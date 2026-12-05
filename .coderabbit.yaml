@@ -7,8 +7,8 @@ tone_instructions: >-
 
 reviews:
   profile: chill
-  # A rate-limited or errored review fails its status instead of passing.
-  fail_commit_status: true
+  # Advisory only (not a required check), so a rate-limited run must not show a red status.
+  fail_commit_status: false
   high_level_summary: false
   poem: false
   auto_review:

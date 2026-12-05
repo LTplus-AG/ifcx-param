@@ -31,8 +31,9 @@ pins.
 ## Pull requests
 
 - One topic per PR. Conventional commit titles (`docs(spec): ...`, `feat(param): ...`).
-- A PR merges by squash once CI, CodeRabbit and Claude review are green on its head and every
-  review thread is answered. A review that was rate-limited or skipped is not green. Claude review
+- A PR merges by squash once CI and Claude review are green on its head, a correctness review of
+  that head commit is recorded on the PR, and every review thread is answered. CodeRabbit is
+  advisory. A review that was rate-limited or skipped is not green. Claude review
   does not run on fork PRs; a maintainer reviews those instead.
 - Every review finding gets one stated outcome: fixed, rejected with evidence, or deferred with a
   reason. A review comment does not widen the PR's scope.

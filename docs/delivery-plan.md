@@ -21,10 +21,8 @@ A WP that names several PRs (W1.15: m0b to m0e) runs each through the steps belo
    brief and the spec. The maintainer fixes small findings.
 4. **Pre-flight.** A simplification pass, then a correctness review, on the exact commit.
 5. **Publish.** The PR opens ready for review, with the gates' output in its description.
-6. **Merge.** Once CI, CodeRabbit and Claude review are genuinely green on the head commit (a
-   skipped or rate-limited bot review is not a pass; on a fork PR a maintainer review replaces
-   Claude review) and every review thread is answered, the
-   orchestrator squash-merges a PR in this repository ([AGENTS.md](../AGENTS.md#pull-requests)),
+6. **Merge.** When the [merge rule](../AGENTS.md#pull-requests) holds on the head commit, with
+   the step 4 review recorded on the PR, the orchestrator squash-merges a PR in this repository,
    on Louis's standing authorisation of 2026-12-04 for the PRs in this plan. ifc-lite PRs, under
    the same authorisation and the same green rule, go through ifc-lite's merge queue (the
    `mergify-trial` label).

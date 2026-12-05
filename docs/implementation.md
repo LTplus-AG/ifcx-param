@@ -437,8 +437,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `cargo clippy --workspace --all-targets --locked -- -D warnings` with the determinism bans in
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), and the wasm32 build;
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, offline link check;
-- CodeRabbit and Claude review, both actually run, then a squash merge
-  ([AGENTS.md](../AGENTS.md#pull-requests)).
+- the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
+  of the head commit, then a squash merge.
 
 The wasm32 build only compiles. m0d, the first PR with numeric tests, adds a wasm32 test run to
 `ci.yml`, so from then on determinism pins compare x86_64, aarch64 and wasm32 in CI.
