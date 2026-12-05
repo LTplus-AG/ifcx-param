@@ -2,11 +2,14 @@
 
 Status: draft, December 2026. This plan says what is built, in which order, and how each
 piece is checked. The scope of each milestone is in the [implementation plan](implementation.md#milestones);
-this file does not repeat it. W0.1 is written and awaits merge with W0.2; nothing else has started.
+this file does not repeat it. Done: W0.1 and W0.2 (ifc-lite #12625), W1.10 (#12755), W1.13
+(#12758), W1.14 (#12773), the TypeScript half of W1.9 (#12778) and W1.12 (PR m0a, ifc-lite #12756,
+moved to this repository).
 
 ## How work is done
 
-Every work package (WP) below is one pull request against `main`, unless it says otherwise.
+Every work package (WP) below is one pull request against `main` of the repository its PR lands in
+([M0.5 list](implementation.md#m05-pull-requests)): this one, or ifc-lite for integration work.
 
 1. **Brief.** The maintainer writes a brief: the WP, the spec sections it implements, the gates
    from the implementation plan, the files it may touch.
@@ -17,10 +20,12 @@ Every work package (WP) below is one pull request against `main`, unless it says
    brief and the spec. The maintainer fixes small findings.
 4. **Pre-flight.** A simplification pass, then a correctness review, on the exact commit.
 5. **Publish.** The PR opens ready for review, with the gates' output in its description.
-6. **Merge.** Once every check is genuinely green (a skipped or rate-limited bot review is not a
-   pass), the orchestrator adds the `mergify-trial` label and the Mergify queue squash-merges, on
-   Louis's standing authorisation of 2026-12-04 for the PRs in this plan. The repository refuses
-   admin merges.
+6. **Merge.** Once CI, CodeRabbit and Claude review are genuinely green on the head commit (a
+   skipped or rate-limited bot review is not a pass) and every review thread is answered, the
+   orchestrator squash-merges a PR in this repository ([AGENTS.md](../AGENTS.md#pull-requests)),
+   on Louis's standing authorisation of 2026-12-04 for the PRs in this plan. ifc-lite PRs, under
+   the same authorisation and the same green rule, go through ifc-lite's merge queue (the
+   `mergify-trial` label).
 
 A WP is done when its PR is merged and its milestone's exit criterion, if it is the last WP of the
 milestone, has been run and recorded. "Built" without the gate output does not count.
@@ -42,8 +47,8 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 
 | WP | What | Kind or owner | Depends on |
 |---|---|---|---|
-| W0.1 | Write the 2026-12-04 decisions into the docs (written) | core | none |
-| W0.2 | Docs PR 12625 out of draft and merged | maintainer | W0.1 |
+| W0.1 | Write the 2026-12-04 decisions into the docs (done) | core | none |
+| W0.2 | Docs PR 12625 out of draft and merged (done) | maintainer | W0.1 |
 | W0.3 | Ask the IFCX group the procedural-geometry question and record the answer in ADR 0005 | author | none |
 
 ### Wave 1: M0, specification and foundations
@@ -58,20 +63,21 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 | W1.6 | Value resolution, evaluation order and diagnostics (6, 7) | core | W1.3 |
 | W1.7 | Op catalogue with the mesh op, transforms, identity fixtures (8, 9) | core | W1.3 |
 | W1.8 | Hash preimages, record schema, worked vectors, limits (10, 11, 12) | core | W1.6, W1.7 |
-| W1.9 | RFC 8785 canonicaliser in Rust and TypeScript (13) | routine | none |
-| W1.10 | Kernel `union` budget trip test (14) | routine | none |
+| W1.9 | RFC 8785 canonicaliser in Rust (13); TypeScript done in ifc-lite #12778 | routine | none |
+| W1.10 | Kernel `union` budget trip test (14) (done) | routine | none |
 | W1.11 | Settable-attribute allowlist (15) | routine | W0.2 |
-| W1.12 | PR m0a: `rust/param` skeleton and publish plumbing | routine | none |
-| W1.13 | PR f: IFCX load probe | routine | none |
-| W1.14 | PR a: shared async finalize in `packages/ifcx` | routine | W1.13 (for before numbers) |
+| W1.12 | PR m0a: `rust/param` skeleton (done) | routine | none |
+| W1.13 | PR f: IFCX load probe (done) | routine | none |
+| W1.14 | PR a: shared async finalize in `packages/ifcx` (done) | routine | W1.13 (for before numbers) |
 | W1.15 | PRs m0b to m0e: parser, units and types, maths library, conformance runner | core | W1.4, W1.5, W1.2, W1.12 |
+| W1.16 | ifc-lite cleanup: `docs/architecture/parametric-objects` becomes a pointer to this repository; `rust/param` leaves ifc-lite's workspace, `Cargo.lock`, its perf-sensitive line and the Rust API page | routine | none |
 
 M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded.
 
 ### Wave 2: M0.5, vertical slice
 
-PRs b0, b, c, d, e, h from the [M0.5 list](implementation.md#m05-pull-requests), in that order;
-c runs beside b.
+PRs b0, b0-i, b, c, d, e, h from the [M0.5 list](implementation.md#m05-pull-requests), in that
+order; c runs beside b.
 
 ### Wave 3: M1a, core
 
@@ -85,7 +91,7 @@ resource profile; ifc-lite viewer integration (`unverified` status, type classes
 | Lane | Milestone | Blocked on |
 |---|---|---|
 | Catalog | M1b: tables, packages, ports, envelopes, ETIM importer, batch CLI | legal review of the output grant before definitions are published |
-| Runtime | M1c: binding graph, cache, CRDT merge, instancing | nothing outside the repo |
+| Runtime | M1c: binding graph, cache, CRDT merge, instancing | nothing outside ifc-lite |
 | Export | M1d: IFC4 and IFC4.3 export, flex panel, npm package and wheel; **v1.0 announced** | M1b |
 
 ### Waves 5 to 7: v1.1, v1.2, v1.3

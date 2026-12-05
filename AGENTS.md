@@ -12,10 +12,8 @@ implementation and the first consumer. This repository must not depend on ifc-li
 | `docs/examples/` | Worked examples and the Node scripts that build and check them |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
 
-Paths in `docs/implementation.md` and the implementation ADRs that are not under `docs/` or
-`rust/param/` (for example `rust/geometry`, `packages/ifcx`) name files in ifc-lite. Its publishing
-section and PR plan still describe the crate as `ifc-lite-param` inside ifc-lite; they are being
-rewritten for this repository.
+In `docs/implementation.md` and the implementation ADRs, a path the text does not place in this
+repository (for example `rust/geometry`, `packages/ifcx`) names a file in ifc-lite.
 
 ## Checks
 

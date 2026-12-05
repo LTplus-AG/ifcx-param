@@ -40,8 +40,10 @@ Chosen option: "IFCX-native".
 * Geometry goes through the decoder-free API `rust/geometry` already exports
   (`extrude_profile`, `ClippingProcessor::subtract_operand` for `difference`, `clip_mesh`,
   `kernel::mesh_bridge::union`, and `ClippingProcessor::subtract_mesh` for M2 openings
-  only). The crate-private program constructors stay closed. M0 will determine what the
-  existing public API can support on wasm32 and native, including budget-failure
+  only). Proposed: an ifc-lite adapter behind the `ifcx-param` `Kernel` trait makes these
+  calls ([implementation plan](../../implementation.md#kernel-seam-proposed)). The
+  crate-private program constructors stay closed. M0 will determine what the existing public API
+  can support on wasm32 and native, including budget-failure
   reporting, and publish one per-op mapping. `rust/param` will tessellate `revolve` itself,
   unproven until M0. There is no STEP fallback; an op the API cannot serve moves to the release
   that needs it ([0005](../0005-geometry-ops-emit-procedural-tier.md)).
@@ -80,9 +82,11 @@ Chosen option: "IFCX-native".
 * If M0 shows the existing API is not enough, `rust/geometry` needs new public surface,
   with its own review.
 * Hashing lives in two languages, so the shared canonicaliser vectors gate both.
-* `rust/param` joins the repository's perf-sensitive paths, and its PRs need a perf verdict and
-  the determinism pins the
+* The ifc-lite code that runs `ifcx-param` (the `Kernel` adapter, proposed in the
+  [implementation plan](../../implementation.md#kernel-seam-proposed)) joins ifc-lite's
+  perf-sensitive paths, and its PRs need a perf verdict and the determinism pins the
   [contributing guide](https://github.com/LTplus-AG/ifc-lite/blob/main/CONTRIBUTING.md) requires.
+  `ifcx-param` pins record determinism in its own CI on all three targets from PR m0d.
 * `parseIfcx` must be refactored to share the finalize step it duplicates today, and that
   step becomes async.
 * Each commit costs a full reload until incremental recompose exists.

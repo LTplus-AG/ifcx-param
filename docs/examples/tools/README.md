@@ -3,11 +3,11 @@
 Scripts that generate and check the [examples](../README.md). They implement the
 [spec sketch](../../spec-sketch.md) only as far as the examples need: a provisional lowering,
 the example evaluator (a small scalar one using JavaScript's `Math`), and an illustrative mesh
-bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, as the rest of the repository.
+bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
-They live under `docs/` so the examples folder can be copied and run on its own. For that
-reason they sit outside the repository's module-size and test-wiring gates, and CI does not run
-them.
+They live under `docs/` so the examples folder can be copied and run on its own. CI runs
+`verify.mjs` on each IFCX file and `selftest.mjs` (`.github/workflows/ci.yml`, `Docs and examples`
+job).
 
 | File | Purpose |
 |---|---|
@@ -250,7 +250,7 @@ stops the loop, so no error is listed twice.
 ### ifc-lite parser
 
 Needs a built `packages/ifcx` from an ifc-lite checkout (`pnpm install` and
-`pnpm --filter @ifc-lite/ifcx build` at the repository root).
+`pnpm --filter @ifc-lite/ifcx build` at the root of that checkout).
 
 ```sh
 IFCX_DIST=<repo>/packages/ifcx/dist node tools/check-ifclite.mjs catalog-products.ifcx
