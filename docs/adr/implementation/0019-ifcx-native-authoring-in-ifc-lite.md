@@ -86,7 +86,8 @@ Chosen option: "IFCX-native".
   [implementation plan](../../implementation.md#kernel-seam-proposed)) joins ifc-lite's
   perf-sensitive paths, and its PRs need a perf verdict and the determinism pins the
   [contributing guide](https://github.com/LTplus-AG/ifc-lite/blob/main/CONTRIBUTING.md) requires.
-  `ifcx-param` pins record determinism in its own CI on all three targets from PR m0d.
+  `ifcx-param` compares its pins in its own CI on all three targets
+  ([when](../../implementation.md#m05-pull-requests)).
 * `parseIfcx` must be refactored to share the finalize step it duplicates today, and that
   step becomes async.
 * Each commit costs a full reload until incremental recompose exists.
