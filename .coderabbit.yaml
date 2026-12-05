@@ -1,0 +1,24 @@
+# Schema: https://storage.googleapis.com/coderabbit_public_assets/schema.v2.json
+language: en-US
+
+tone_instructions: >-
+  Be direct and concrete. State the failing input or the file:line. Do not soften a real defect
+  and do not invent one. No praise.
+
+reviews:
+  profile: chill
+  # A rate-limited or errored review fails its status instead of passing.
+  fail_commit_status: true
+  high_level_summary: false
+  poem: false
+  auto_review:
+    drafts: false
+  path_instructions:
+    - path: "docs/**/*.md"
+      instructions: >-
+        This is a draft standard. Flag contradictions with other documents in docs/, normative
+        statements (MUST, SHOULD) that conflict, and claims about the examples that the files in
+        docs/examples do not support. Ignore style.
+    - path: "rust/**"
+      instructions: >-
+        Check the determinism rules in AGENTS.md and ADR 0004.

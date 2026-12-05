@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["rust/param"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["ifcx-param contributors"]
+license = "MPL-2.0"
+repository = "https://github.com/LTplus-AG/ifcx-param"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
