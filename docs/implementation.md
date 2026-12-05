@@ -311,14 +311,10 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
    ifcx-param definitions and measure what [the proposal](proposal.md#iso-16757-and-vdi-3805)
    lists. Confirm the envelope mapping to the ISO 16757-2 space types in
    [Envelopes](spec-sketch.md#envelopes).
-1. **Reference math library.** Choose by experiment between a pure-Rust crate
-   pinned by exact version and reviewed on its non-FMA path (pxfm 0.1.30 is the candidate; it
-   is not in ifc-lite's `Cargo.lock`) and a hand port of `sin`, `cos`, `tan` and `atan2`. Ship it as
-   Rust source and as a small wasm module that `param-ts` loads. Record the choice in
-   [ADR 0004](adr/0004-numeric-determinism.md). The only `libm` in ifc-lite's lock is 0.2.16;
-   ifc-lite's wasm32 and native mesh manifests already differ by libm trig in normals
-   ([`docs/architecture/mesh-determinism.md`](https://github.com/LTplus-AG/ifc-lite/blob/main/docs/architecture/mesh-determinism.md),
-   "Known gap: libm trig ULP").
+1. **Reference math library.** Decided: a hand port of fdlibm for `sin`, `cos`, `tan` and
+   `atan2`, recorded in [ADR 0004](adr/0004-numeric-determinism.md) from the experiment in
+   [research note 09](research/09-maths-library-experiment.md); pxfm 0.1.30 was rejected. Ship
+   it as Rust source and as a small wasm module that `param-ts` loads.
 2. **Wire schemas.** Versioned schemas for definition and data package documents, both
    identified by `id` and `version`, with `form: source | canonical`, required and optional
    keys, unknown fields, and which fields take expressions. A standalone core schema for
@@ -458,7 +454,7 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | m0a | Crate skeleton, workspace, CI | this repository | ~250 lines | **Done.** Built in ifc-lite #12756 as `ifc-lite-param` and moved here as `ifcx-param` 0.1.0, unpublished |
 | m0b | Lexer, parser, lowering, printer; starts from `docs/examples/tools/lower.mjs` as the reference and is gated on M0 deliverable 3 | this repository | m0b to m0e: 4,000 to 6,000 lines together | CI; round trip of every v1.0 example; each dependency declared in the PR that first uses it |
 | m0c | Units, type rules, error model | this repository | | as m0b |
-| m0d | Math library; waits for the deliverable 1 decision and its ADR 0004 record | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
+| m0d | Math library: the fdlibm port from ADR 0004, `libm` `=0.2.16` as test oracle, the licence notices, conformance vectors drawn from the experiment corpus | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
 | m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0 ([publishing](#publishing-the-crate)) |
 | f | IFCX load probe: an IFCX readiness rule in new sibling modules `scripts/perf/viewer-load-probe-ifcx.mjs` and `load-scoreboard-ifcx.mjs` (both named files are near the 400-line limit, not allowlisted); a plan JSON naming fixtures (the largest `ifc5/*.ifcx` in `tests/models/manifest.json` (`Tekla_House_TeklaHouse.ifcx`) and `IFC_Hero_Model_IFC_Hero_Model.ifcx`) and restricting lanes to `browser-cold` and its settled variant; ledger entry | ifc-lite | 300 to 450 lines | **Merged** as ifc-lite #12758. `pnpm check:module-size`; an A/A run on main proving the IFCX lane's noise floor; verdict in `scripts/perf/README.md` (ifc-lite guidelines, Performance) |
 | a | One async finalize in a new `packages/ifcx/src/finalize.ts`, shared by `parseIfcx`, `parseFederatedIfcx` and `addIfcxOverlay`; `return await` in the overlay path. The only behavioural change is the `return await` contract, pinned by the overlay rollback test in `georeference.test.ts` | ifc-lite | 250 to 350 lines | **Merged** as ifc-lite #12773. `pnpm check:module-size` and `pnpm lint:module-size-baseline` to lower `index.ts`'s row; oracle manifest keyed on `packages/ifcx/src/finalize.ts`, mutation removing the `await`, test `packages/ifcx/src/georeference.test.ts`; probe numbers before and after the change; changeset decision recorded (no `models.size` gate: this is a `packages/ifcx` refactor) |
@@ -505,7 +501,7 @@ in ingest (M1c); `ifcxViewerPayload` converts meshes per occurrence today
 
 | Risk | Mitigation |
 |---|---|
-| No pinned trig library is both pure Rust and permissively licensed with a JS counterpart. Among its transcendental functions, `libm` 0.2.16 rounds only `cbrt` correctly; pxfm has separate FMA and non-FMA paths and only empirical error bounds; the `core-math` crate needs a C compiler. | First M0 task decides by experiment; `param-ts` loads the Rust library as wasm, so one algorithm runs everywhere. |
+| Trig results differ across targets: pxfm's bits depend on FMA, platform `libm` differs between aarch64 and x86_64, and `libm`'s maintainers may change algorithms in a minor release ([research note 09](research/09-maths-library-experiment.md)). | Resolved by the M0 experiment: an fdlibm hand port with no FMA ([ADR 0004](adr/0004-numeric-determinism.md)); `param-ts` loads the Rust library as wasm, so one algorithm runs everywhere. |
 | Crate dependency weight: `ifc-lite-geometry` and `ifc-lite-core` pull in `jpeg-decoder` (ifc-lite `rust/geometry/Cargo.toml`) and `futures-util` (ifc-lite `rust/core/Cargo.toml`). | With the proposed Kernel seam only the ifc-lite adapter depends on them, and ifc-lite's wasm links them already; `ifcx-param`, its npm package and its wheel stay free of them. If the seam is rejected, measure in M0.5 and slim before the M1d releases. |
 | The public geometry API does not cover an op, or differs between wasm32 and native. | M0 wasm32 check in ifc-lite, `union` included; uncovered ops move to the release that needs them; revolve tessellated in `ifcx-param`. |
 | `ifcx-param` and ifc-lite drift apart: a `Kernel` trait or API change breaks the adapter, or ifc-lite lags a release. | ifc-lite pins one `ifcx-param` minor version and takes each bump in one integration PR; the trait stays one method per kernel op. |
