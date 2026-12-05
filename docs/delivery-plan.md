@@ -10,6 +10,7 @@ moved to this repository).
 
 Every work package (WP) below is one pull request against `main` of the repository its PR lands in
 ([M0.5 list](implementation.md#m05-pull-requests)): this one, or ifc-lite for integration work.
+A WP that names several PRs (W1.15: m0b to m0e) runs each through the steps below.
 
 1. **Brief.** The maintainer writes a brief: the WP, the spec sections it implements, the gates
    from the implementation plan, the files it may touch.
@@ -21,7 +22,8 @@ Every work package (WP) below is one pull request against `main` of the reposito
 4. **Pre-flight.** A simplification pass, then a correctness review, on the exact commit.
 5. **Publish.** The PR opens ready for review, with the gates' output in its description.
 6. **Merge.** Once CI, CodeRabbit and Claude review are genuinely green on the head commit (a
-   skipped or rate-limited bot review is not a pass) and every review thread is answered, the
+   skipped or rate-limited bot review is not a pass; on a fork PR a maintainer review replaces
+   Claude review) and every review thread is answered, the
    orchestrator squash-merges a PR in this repository ([AGENTS.md](../AGENTS.md#pull-requests)),
    on Louis's standing authorisation of 2026-12-04 for the PRs in this plan. ifc-lite PRs, under
    the same authorisation and the same green rule, go through ifc-lite's merge queue (the
