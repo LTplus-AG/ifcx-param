@@ -109,7 +109,7 @@ provisionally (Annex C item 52).
 | `valueType` | a stored value of the wrong JSON type for its input; an `ifcxparam::ref`, `ifcxparam::row` or `ifcxparam::catalog` of the wrong shape | same |
 | `enumMember` | a stored enum value that is not a member id | same |
 | `typeOverride` | an occurrence's own key for a type-scoped input | same |
-| `missingMaterial` | a material input that no key in its occurrence's resolution table row supplies, or a type-scoped one its type node holds no key for | [Resolution table](value-resolution.md#resolution-table) |
+| `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
 | `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
