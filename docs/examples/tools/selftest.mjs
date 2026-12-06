@@ -581,6 +581,12 @@ const direct = [
       && error(() => v('= roundTo(n, 0)', 1)) instanceof EvaluationError && error(() => v('= roundTo(7, n)', -2)) instanceof EvaluationError
       && [[2.5, '= roundTo(n, 2)'], [1e20, '= roundTo(n, 2)'], [-2.5, '= roundTo(7, n)'], [2.5, '= roundTo(7, n)']]
         .every(([n, t]) => toolError(() => v(t, n))); }],
+  ['a lookup of an integer column is range-checked whether the table is inline or in a package', () => {
+    const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
+    const lit = (v) => ({ op: 'lit', args: [v] });
+    const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };
+    const overflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(plusOne); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
+    return overflows({ tables: { t: table } }, {}) && overflows({ tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } }, { t: table }); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });
     const v = (t) => evaluator(doc, {}).ev(exprOf(t));

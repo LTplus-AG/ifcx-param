@@ -115,12 +115,14 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
   // div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
   // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
+  // A lookup table's resolved form: inline in the definition, or the pinned data package.
+  const tableOf = (name) => { const decl = own(doc.tables, name); return decl?.package ? own(packages, name) : decl; };
   const isInt = (n) => {
     const a = n.args;
     if (n.op === 'lit') return a.length === 1 && typeof a[0] === 'number';
     if (n.op === 'ref') return declared(n) === 'integer';
-    // A lookup of an inline table's integer column.
-    if (n.op === 'lookup') return own(own(own(doc.tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
+    // A lookup of an integer column, inline or in the table's package.
+    if (n.op === 'lookup') return own(own(tableOf(a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
@@ -215,10 +217,10 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     }
   };
   const lookup = ([tableRef, keysNode, colNode, modeNode]) => {
-    const name = tableRef.args[0]; const decl = own(doc.tables, name);
+    const name = tableRef.args[0];
     // A lookup on a catalog table is a load error.
-    if (!decl) throw new Error(`${name} is not a lookup table`);
-    const t = decl.package ? own(packages, name) : decl;
+    if (!own(doc.tables, name)) throw new Error(`${name} is not a lookup table`);
+    const t = tableOf(name);
     if (!t) throw new Error(`lookup package for table ${name} is not resolved`);
     if (!Array.isArray(t.keys) || !t.keys.length) throw new Error(`table ${name} has no keys`);
     const col = colNode.args[0]; const mode = modeNode.args[0];
