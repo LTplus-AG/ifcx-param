@@ -43,7 +43,7 @@ Chosen option: "pin, resolve offline, upgrade explicitly".
 * **Two digests.** `sourceHash` uses the evaluation digest, which leaves out the metadata the
   sketch lists (top-level, input and enum member labels, `ui`, check messages, licence fields,
   migrations, flex cases); labels elsewhere stay in it
-  ([Hashes](../spec-sketch.md#hashes), [Annex C](../spec-sketch.md#annex-c-open-items) item 45). A metadata-only release changes the document
+  ([Hashes and records](../../spec/hashes-records.md#document-digests), [Annex C](../spec-sketch.md#annex-c-open-items) item 45). A metadata-only release changes the document
   digest and `inputsHash`, not `sourceHash`; an evaluating writer then refreshes the stamp
   without re-meshing ([0006](0006-always-baked-geometry.md)).
 * **Data packages.** A definition pins only packages its evaluation reads (lookup packages).

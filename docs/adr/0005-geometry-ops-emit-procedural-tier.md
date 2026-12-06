@@ -31,7 +31,10 @@ Chosen option: "procedural records". ifcx-param defines its own procedural recor
 Profile records reuse PR #93's 2D profile shapes; solid, boolean and structure records are
 ifcx-param's own until IFC5 defines them. Records are internal to the evaluator: files
 store meshes ([0006](0006-always-baked-geometry.md)). Ops address named anchors and op
-outputs (from v1.1 also datums), never faces or edges.
+outputs (from v1.1 also datums), never faces or edges. The record schema and worked records
+are in [Hashes and records](../../spec/hashes-records.md#procedural-records); its layout and
+boolean records are provisional ([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and
+107), and a "yes" from the IFCX group on procedural geometry reopens it.
 
 The ops (profiles, solids and structure), their common members and the members of each op
 are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`

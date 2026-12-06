@@ -56,8 +56,8 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   tie and per signed-zero input.
 * **Records.** Conformance would require bit-identical canonical records
   ([0013](0013-conformance-and-second-implementation.md)). Shared trig alone does not fix
-  conversions, accumulation or record encoding; those rules and the record vectors are
-  pending.
+  conversions, accumulation or record encoding; the record encoding and its vectors are in
+  [Hashes and records](../../spec/hashes-records.md).
 * **Meshes.** Curves tessellate under the [segment-count rule](../../spec/ops.md#tessellation),
   and the [mesh rules](../../spec/ops.md#meshes) fix the mesh of every record but a boolean's;
   boolean meshes are kernel-specific. Meshes are compared by volume, area, bounding box and
@@ -65,7 +65,7 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   `tolerance` is open, and so is whether the meshes the rules fix become conformance values
   ([Annex C](../spec-sketch.md#annex-c-open-items)); until then a `Body` `outputDigest` verifies
   the stored mesh and is not a cross-implementation conformance value.
-* **Three claims, kept apart** ([hashes](../spec-sketch.md#hashes)): byte consistency
+* **Three claims, kept apart** ([hashes](../../spec/hashes-records.md)): byte consistency
   (digests match payloads), input match (stamps match current inputs) and local output
   comparison (this reader re-evaluated and matched within its own tolerance). The third is
   never stored. No hash says how geometry was made, who made it, that it is current or that

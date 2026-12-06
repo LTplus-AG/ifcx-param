@@ -130,11 +130,14 @@ returns beside the document. A document with no `language` gets no release check
 keeps the releases of derived record members in its own short table, `RECORD_SINCE`, and applies
 the same comparison.
 
-The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `steps`, catalog
-`accessories` or the cable port fields; lowering rejects each of them.
+The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `steps` or the cable
+port fields; lowering rejects each of them. Lowering checks the shape of a package's `accessories`,
+and no tool writes them into `ifcxparam::catalog`.
 
-Lowering does not check: a missing `form`, `kind`, `id` or `version`, since the self-test lowers
-document fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
+Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
+package's `for` definition (`verify.mjs` checks it per package and definition pair a type node
+pins); a missing `form`, `kind`, `id` or `version`, since the self-test lowers document
+fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
 material, slot or later-release input; the member list and `role` of a table or package column, or that
 `rows` and `columns` are maps; that a
 derived value, check or interface output has `expr`, an anchor `point`, or a datum one of its
@@ -165,7 +168,7 @@ nothing else.
 ### What `verify.mjs` checks
 
 It first rejects a file that is not JSON, then one with a duplicate member name anywhere. It then
-recomputes, with the preimages in the [sketch](../../spec-sketch.md#hashes): embedded document
+recomputes, with the preimages in [Hashes and records](../../../spec/hashes-records.md): embedded document
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded

@@ -24,8 +24,8 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `id` | an op id, `[a-z][A-Za-z0-9]*` | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). Whether an error in `when` fails the instance is Annex C item 53. |
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. Whether an op named in an `of` is also drawn on its own, and whether an `emit: false` operand takes part, is Annex C item 4. |
-| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)) |
-| `label`, `description` | localised text, literal-only | none | metadata ([Hashes](../docs/spec-sketch.md#hashes) says which locations the evaluation digest drops) |
+| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it provisionally places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), provisionally, H2) |
+| `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | an expression of type `material` | none | solids and `mesh` only; a solid without one is Annex C item 47 |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; meaning pending (Annex C item 37) |
@@ -70,11 +70,11 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
 
-The record schema, and so the bytes of each record, is M0 deliverable 10. A block-form `extrude`
+The record schema, and so the bytes of each record, is in [Hashes and records](hashes-records.md#procedural-records). A block-form `extrude`
 record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable from an `extrude` of a
 `rectangle`, since its mesh is built from the bounds, not from an origin and a size (the case
 "block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
-the record vectors of deliverable 10 will test the record itself).
+a block-form record has `block` and no `profile`, which the [record schema](schemas/record-1.schema.json) checks).
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
 [O2](#open-items).
 

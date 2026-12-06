@@ -241,7 +241,7 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 
 `values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
-([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
+([Hashes](hashes-records.md)), so a quantity as its SI double, an enum as its member id,
 a material as its node path (a material that a flex case does not set, or that a use site neither
 binds nor sets, as its default URI, and so any such URI a binding passes on, provisionally:
 [V5](value-resolution.md#open-items), which also leaves open how `childValue` compares such a URI with a
