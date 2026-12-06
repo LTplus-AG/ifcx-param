@@ -118,7 +118,7 @@ const meshes = {
   segmentErrors: [0, -0.5, 6.283185307179587].map((a) => ({ angle: s(a), error: errorOf(() => G.sweepSegments(a)) })),
   cases: [
     mCase('block, no frame (basin bowl)', { op: 'block', x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }),
-    mCase('block bounds kept: x1 is 0.5, not -0.303 + (0.5 - -0.303)', { op: 'block', x: [-0.303, 0.5], y: [0, 1], z: [0, 1] }),
+    mCase('block bounds kept: x1 bakes to 0.000002; a rectangle of size x1 - x0 at x0 gives 0.000001', { op: 'block', x: [-0.3, 0.0000015], y: [0, 1], z: [0, 1] }),
     mCase('block in a frame', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
       [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a rectangle with an origin', { op: 'extrude', depth: 0.07,
@@ -164,7 +164,8 @@ function recompute() {
   for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
 }
 
-// The example tools' meshes follow the rules: the elbow at every allowed angle and the basin bowl.
+// The example tools' meshes follow the rules: the elbow at every allowed angle, the basin bowl and
+// the handle Body.
 // Uses V8's trig on both sides, so it checks structure and order, not trig.
 function examplesFollowRules() {
   const trig = { sin: Math.sin, cos: Math.cos };
@@ -178,11 +179,28 @@ function examplesFollowRules() {
   }
   const bowl = G.bake(G.block({ x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }), []);
   if (!isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl)) throw new Error('the example basin bowl does not follow the mesh rules');
+  // The handle Body is three blocks: each 8 points is rebaked from its own bounds and appended.
+  const doc = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data;
+  const hPath = identity.cases.find((c) => c.useSite === 'handle:sash1').path;
+  const body = doc.find((n) => n.path === doc.find((h) => h.path === hPath).children.Body).attributes['usd::usdgeom::mesh'];
+  const ours = { faceVertexIndices: [], points: [] };
+  for (let k = 0; k < body.points.length; k += 8) {
+    const P = body.points.slice(k, k + 8);
+    const b = G.bake(G.block(Object.fromEntries(['x', 'y', 'z'].map((a, i) => [a, [Math.min(...P.map((p) => p[i])), Math.max(...P.map((p) => p[i]))]]))), []);
+    ours.faceVertexIndices.push(...b.faceVertexIndices.map((f) => f + k)); ours.points.push(...b.points);
+  }
+  if (!isDeepStrictEqual(body, ours)) throw new Error('the example handle Body does not follow the mesh rules');
+}
+
+// A block keeps its bounds: its mesh differs from that of a rectangle of size x1 - x0 at x0.
+function blockKeepsBounds() {
+  const viaRect = G.bake(G.extrude({ depth: 1, profile: { op: 'rectangle', x: 0.0000015 - -0.3, y: 1, origin: [-0.3, 0] } }), []);
+  const c = meshes.cases.find((m) => m.name.startsWith('block bounds kept'));
+  if (isDeepStrictEqual(S(viaRect.points), c.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
 // Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a
-// closed mesh (each directed edge once, its reverse once) with positive volume, and the counts the
-// rules give.
+// closed mesh (each directed edge once, its reverse once) with positive volume.
 function closedAndOutward() {
   const trig = { sin: Math.sin, cos: Math.cos };
   const profiles = [
@@ -217,6 +235,7 @@ function fmt(v, ind = '') {
 
 recompute();
 examplesFollowRules();
+blockKeepsBounds();
 closedAndOutward();
 const files = { 'identity.json': identity, 'transforms.json': transforms, 'meshes.json': meshes };
 const read = (url) => { try { return readFileSync(url, 'utf8'); } catch { return null; } };

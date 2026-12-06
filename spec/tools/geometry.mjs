@@ -47,8 +47,9 @@ export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
 // A direction through a frame: rotation only.
 const rotate = (F, v) => [0, 1, 2].map((i) => v[0] * F.x[i] + v[1] * F.y[i] + v[2] * F.z[i]);
 
-// A frame carried outwards through the enclosing frames, innermost first.
-export const compose = ([inner, ...outer]) => outer.reduce((C, F) =>
+// A frame carried outwards through the enclosing frames, innermost first; none is the identity.
+const IDENTITY = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+export const compose = ([inner = IDENTITY, ...outer]) => outer.reduce((C, F) =>
   ({ o: apply(F, C.o), x: rotate(F, C.x), y: rotate(F, C.y), z: rotate(F, C.z) }), inner);
 
 // usd::xformop transform: row-vector, rows x, y, z, origin; -0 written as 0.
