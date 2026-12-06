@@ -101,7 +101,8 @@ error or a rejected value while expanding a type node is a validation error of t
 ([step 7](#expanding-a-type-node)). A file that breaks a writer MUST is a validation error unless
 the rule states another kind.
 
-Every failure has a code in the [error code registry](../spec/error-codes.md);
+Every failure but a failed check, which carries none ([Flex cases](#flex-cases)), has a code in the
+[error code registry](../spec/error-codes.md);
 [Evaluation order and diagnostics](../spec/evaluation.md) says which failure an instance reports
 and how a tool locates it. No carrier key holds a diagnostic in v1.0.
 
@@ -1618,3 +1619,6 @@ Each item names the section it belongs to.
 80. An occurrence that holds `ifcxparam::ref`, inherits no type node and is not a type node; provisional choice in [Value resolution](../spec/value-resolution.md#open-items) V3 ([IFCX carrier](#ifcx-carrier)).
 81. Where ports, properties and `ifc` attributes fall in the canonical evaluation order, and when a shared child's outputs evaluate; provisional choice in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E1 ([Steps](#steps)).
 82. Codes and field paths of load errors other than the limits; provisionally the one code `load` ([Evaluation order and diagnostics](../spec/evaluation.md#open-items) E2) ([Error kinds](#error-kinds)).
+83. An occurrence whose own `ifcxparam::ref` differs from its type node's; provisionally `typeOverride` ([Value resolution](../spec/value-resolution.md#open-items) V4) ([IFCX carrier](#ifcx-carrier)).
+84. The value of a material input with no key in a flex case or at a use site that neither binds nor sets it; provisionally its default URI ([Value resolution](../spec/value-resolution.md#open-items) V5) ([Inputs](#inputs), [Flex cases](#flex-cases)).
+85. A `nearest` lookup whose key cells are all `null`; provisionally `lookupMiss` ([Evaluation order and diagnostics](../spec/evaluation.md#open-items) E3) ([Tables](#tables-and-data-packages)).

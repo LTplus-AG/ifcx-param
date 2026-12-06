@@ -68,7 +68,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (has(derived, name)) return derived[name];
     if (has(doc.derived || {}, name)) {
       try { derived[name] = outside(() => ev(doc.derived[name].expr)); } catch (e) {
-        if (e instanceof EvaluationError) e.path ??= `/derived/${name}/expr`;
+        if (e instanceof EvaluationError) e.path ??= `/derived/${name.replaceAll('~', '~0').replaceAll('/', '~1')}/expr`;
         throw e;
       }
       return derived[name];
@@ -220,7 +220,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         if (!best || Math.abs(v - k) < Math.abs(keyOf(best) - k) || (Math.abs(v - k) === Math.abs(keyOf(best) - k) && v < keyOf(best))) best = row;
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
-    if (!best) fail('range lookup below the first key', 'lookupMiss');
+    // No row: a range lookup below the first key, or a nearest lookup whose key cells are all null.
+    if (!best) fail(`${mode} lookup with no row`, 'lookupMiss');
     return si(own(best, col));
   };
   const checks = {}; const errors = {};

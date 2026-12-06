@@ -43,7 +43,7 @@ expression.
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtins](../docs/spec-sketch.md#builtins) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
-| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value | [Tables](../docs/spec-sketch.md#tables-and-data-packages) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` lookup whose key cells are all `null`, provisionally ([E3](evaluation.md#open-items)) | [Tables](../docs/spec-sketch.md#tables-and-data-packages) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |

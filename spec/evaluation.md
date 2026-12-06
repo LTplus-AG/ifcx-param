@@ -49,14 +49,18 @@ in parallel. Three rules fix what it observes:
 3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
-   effect.
+   effect. Where that vertex is a member Annex C item 53 leaves open (`when`, the op member
+   `material`, `at`, `part`, `ui.enabled`, `ui.visible`, an envelope outside the effective profile),
+   this rule and the canonical order are provisional: they settle only the order of failures among
+   members that are geometry arguments, ports, properties or `ifc` attributes.
 
 ### Canonical order
 
 1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
    all of them; with any, the instance is not evaluable and nothing below runs. Then the value
-   tests of the occurrence's own keys, in input id order. Then the per-instance charges and
-   `slotCycle`.
+   tests of the occurrence's own keys, in input id order. Then `slotCycle`, then the per-instance
+   charges in the order of the [registry](error-codes.md#resource-limits): `limitUseDepth`,
+   `limitUseCount`, `limitCost`.
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
    first check in id order that fails with severity `error` is the failure. A failed `warning`
@@ -116,7 +120,7 @@ JSON Pointer into the canonical form of the definition used there, naming a memb
 | an input | `/inputs/width` |
 | a derived value's expression | `/derived/area/expr` |
 | a check | `/checks/fits` |
-| an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/body/key` |
+| an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/key` |
 | a `use` binding | `/representations/0/ops/3/values/projection` |
 | a frame member | `/representations/0/ops/1/at/axis` |
 | a port member | `/interface/ports/outlet/size` |
@@ -138,12 +142,15 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error; a validation error found by evaluating a type node's properties or `ifc.type` | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
+| `path` | an evaluation error other than a failed check; a validation error found by evaluating a type node's properties or `ifc.type` | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
-| `node`, `attribute` | a validation error; a value test of a value a node holds | the node's path and the key |
+| `node`, `attribute` | a validation error of a node; a value test of a value a node holds | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
+A failed check, whether its expression is false or raises an error, is reported as `kind`
+`evaluation` and `check` alone: the error inside it is not reported, so it carries no `code`, `path`
+or `at`. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
 A validation error found by evaluating a type node also carries `node` and `attribute`, the
 attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error's
 diagnostic is provisional ([E2](#open-items)): `kind` `load`, its code, and as `path` the member
@@ -159,7 +166,7 @@ is known, and writes all of them in one layer save, so no composed stack holds p
 |---|---|---|
 | current | baked nodes, the derived record, properties, `ifcxparam::ifc`, the generated children with their stored values, and the deletion of children no key produces any more | |
 | failed | the `failed` marker, as the [marker rule](../docs/spec-sketch.md#instance-status) says | any output of the unit, child deletions included; the stored body stays and is shown |
-| not evaluable | nothing | anything; the stored body is shown with a diagnostic |
+| not evaluable | nothing | anything; the stored body is shown with a diagnostic, except in a file over an intake limit, which is not rendered ([Steps](../docs/spec-sketch.md#steps) step 1) |
 | pending | nothing | the interrupted instance's partial results ([Resource limits](../docs/spec-sketch.md#resource-limits)) |
 
 A type node with a validation error is not written at all. A flex case writes nothing in any
@@ -173,6 +180,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 |---|---|---|---|
 | E1 | 81 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
 | E2 | 82 | Codes and field paths of the load errors other than the limits | one code, `load`, with `path` naming the member that breaks the rule where there is one |
+| E3 | 85 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors
 
@@ -186,8 +194,9 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
   "cases": [ <case>, ... ] }
 ```
 
-A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, one
-subject and `expect`:
+A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
+one subject and `expect`, and no other member; `expect` and each diagnostic have only the members
+named here:
 
 * **Node subject**: `nodes` maps a node path to `{attributes, inherits?}`, `inherits` mapping an
   edge name to a node path; `instance` names the occurrence evaluated. Paths are opaque strings.
@@ -209,7 +218,8 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 `values` holds every declared input of the root, and `uses` every expanded use site, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
-a material as its node path, a slot as `{definition: "<id>", values}` and an unset input as `null`.
+a material as its node path (an unbound material in a flex case or at a use site as its default
+URI, [V5](value-resolution.md#open-items)), a slot as `{definition: "<id>", values}` and an unset input as `null`.
 `checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
 
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`
