@@ -38,8 +38,24 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         if: matrix.os == 'ubuntu-latest'
       - run: cargo test --workspace --locked
-      # Compiles only: nothing runs on wasm32 until the evaluator has numeric tests.
+      # The shipping wasm32 target; the tests run on wasm32 in the next steps.
       - run: cargo build --workspace --locked --target wasm32-unknown-unknown
+        if: matrix.os == 'ubuntu-latest'
+      # The same tests, maths vectors included, on wasm32-wasip1 under a pinned wasmtime.
+      - name: Install wasmtime
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          VERSION: v47.0.3
+          SHA256: ca1fc56d1afc40c8782e96c297fd182a0da162f9a8f52a1e7b094e1dd648e178
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o wasmtime.tar.xz \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$VERSION/wasmtime-$VERSION-x86_64-linux.tar.xz"
+          echo "$SHA256  wasmtime.tar.xz" | sha256sum -c -
+          tar -xJf wasmtime.tar.xz
+          echo "$RUNNER_TEMP/wasmtime-$VERSION-x86_64-linux" >> "$GITHUB_PATH"
+      # The runner is set in .cargo/config.toml.
+      - run: cargo test --workspace --locked --target wasm32-wasip1
         if: matrix.os == 'ubuntu-latest'
 
   docs:
