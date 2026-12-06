@@ -1328,15 +1328,17 @@ mod limits {
             ("limitAstDepth" | "limitPow", Some(_), Want::Load(_)) => {
                 verdict(file, case, typing, false)
             }
-            // This crate gives other codes or none; a broken case still fails.
+            // This crate gives other codes or none; a broken case still fails, as does an error
+            // case whose scope fails.
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
-                return match (verdict(file, case, typing, false), &want) {
-                    (Verdict::Broken(e), _) => Outcome::Fail(e),
-                    (Verdict::ScopeFails(e), Want::Ok | Want::Error(..)) => {
-                        Outcome::Fail(format!("its scope fails: {e}"))
+                match (verdict(file, case, typing, false), &want) {
+                    (v @ Verdict::Broken(_), _) | (v @ Verdict::ScopeFails(_), Want::Error(..)) => {
+                        v
                     }
                     (Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_), _)
-                    | (Verdict::ScopeFails(_), Want::Load(_)) => Outcome::NotYet(NotYet::Limit),
+                    | (Verdict::ScopeFails(_), Want::Ok | Want::Load(_)) => {
+                        return Outcome::NotYet(NotYet::Limit)
+                    }
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
