@@ -13,7 +13,8 @@
   the caller, and `format` may build a result two code points over the string cap before it
   rejects it.
 - `conformance`: the runner evaluates every case of `numerics.json` and `builtins.json`; all 271
-  pass, up from 99, and none is left not yet decidable. `NotYet::Evaluator` is removed.
+  pass, up from 99, and none is left not yet decidable. `NotYet::Evaluator` now covers only
+  `Limits` expression cases, which the runner lowers and types but does not evaluate yet.
 
 ## 0.1.0
 

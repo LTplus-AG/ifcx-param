@@ -177,7 +177,7 @@
     {"id":"leading-zero-unit","rule":"tokens","text":"= 012 mm","error":"load","why":"leading zero in expression text"},
     {"id":"json-quantity-leading-zero","rule":"json-values","value":{"q":"012","u":"mm"},"note":"the q pattern of a JSON quantity allows leading zeros","ast":{"op":"lit","args":[0.012,{"m":1}]}},
     {"id":"pow","rule":"rule-7","text":"= pow(a, 2)","ast":{"op":"pow","args":[{"op":"ref","args":["a"]},{"op":"lit","args":[2]}]}},
-    {"id":"pow-limit","rule":"rule-7","text":"= pow(a, 16)","note":"the exponent limit is a placeholder (Resource limits)","ast":{"op":"pow","args":[{"op":"ref","args":["a"]},{"op":"lit","args":[16]}]}},
+    {"id":"pow-limit","rule":"rule-7","text":"= pow(a, 16)","note":"the exponent limit is provisional (limitPow, spec/limits.md)","ast":{"op":"pow","args":[{"op":"ref","args":["a"]},{"op":"lit","args":[16]}]}},
     {"id":"pow-zero","rule":"rule-7","text":"= pow(a, 0)","ast":{"op":"pow","args":[{"op":"ref","args":["a"]},{"op":"lit","args":[0]}]}},
     {"id":"pow-over-limit","rule":"rule-7","text":"= pow(a, 17)","error":"load","why":"exponent above the limit"},
     {"id":"pow-negative","rule":"rule-7","text":"= pow(a, -1)","error":"load","why":"exponent below 0"},

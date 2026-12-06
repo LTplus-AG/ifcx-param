@@ -59,9 +59,9 @@ examples, Annex B observations about other implementations and Annex C the open 
 | value key | The attribute on a node that holds one input's value ([Stored values](#stored-values)). |
 | pinned node | A node whose composed attributes hold `ifcxparam::ref`: a type node, an occurrence that inherits one, or a generated child. |
 | candidate | The definition a slot value names, tested against the slot input's `requires`. |
-| static cost bound | The weighted cost of a definition, computed at load ([Resource limits](#resource-limits)). |
-| per-file limit | A limit in a Per file row of [Resource limits](#resource-limits). |
-| watchdog | A non-deterministic limit: memory, kernel steps or wall time ([Resource limits](#resource-limits)). |
+| static cost bound | The weighted cost of a definition, computed at load ([Limits](../spec/limits.md#the-static-recurrence)). |
+| per-file limit | A limit in a Per file row of [Limits](../spec/limits.md#watchdogs-and-per-file-limits). |
+| watchdog | A non-deterministic limit: memory, kernel steps or wall time ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)). |
 | diagnostic | A message a tool reports to its user ([Error kinds](#error-kinds)). |
 | file bundle | The IFCX files being composed, with the documents they embed. |
 | content-addressed cache | A local store of documents keyed by their document digest. |
@@ -82,7 +82,7 @@ implementation can skip them.
 ## Error kinds
 
 A failing rule in Part 1 has one of these consequences. A watchdog or a per-file limit is not an
-error; it leaves instances pending ([Resource limits](#resource-limits)).
+error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)).
 
 * A *load error* means the document cannot be used at all: a loader rejects it, and nothing that
   pins it is evaluated.
@@ -382,7 +382,7 @@ A writer that expands a type node whose value for that input, its default includ
 Evaluation never reads `accessories`; the accessory's geometry, if it has any, comes from ops whose
 `when` reads the same input.
 
-**Splitting.** A catalog larger than the table limits ([Resource limits](#resource-limits)) is
+**Splitting.** A catalog larger than the table limits ([Limits](../spec/limits.md#the-table)) is
 published as several packages with the same `for`, split along a column the publisher chooses, such
 as a product series. A type node pins the one package that holds its row. How the definition's
 `catalog` member, which names one package id, names the packages of a split catalog is open
@@ -457,7 +457,7 @@ choose the mesh through an `input` column.
   when a lookup reads it. The record's `dependencies` lists it under `meshes` ([Hashes](#hashes)).
 * **Bake.** Each point is transformed by the op's frame and rounded as [Meshes](#meshes) says;
   triangles keep their order and their index order. The intake limits for a baked mesh apply to an
-  embedded mesh node, and the bake limits to the placed mesh ([Resource limits](#resource-limits)).
+  embedded mesh node, and the bake limits to the placed mesh ([Limits](../spec/limits.md#the-table)).
 
 ### `repeat`
 
@@ -820,7 +820,7 @@ which says how errors propagate and which one an instance reports.
 ### Steps
 
 1. **Intake.** The intake limits apply before parsing materialises anything; an over-limit payload
-   is a validation error of the file and is not rendered ([Resource limits](#resource-limits)).
+   is a validation error of the file and is not rendered ([Limits](../spec/limits.md#the-table)).
 2. **Resolve** each pinned definition and package from the file bundle, then the content-addressed
    cache; a network fetch only as an explicit policy-gated step. A reader MUST NOT evaluate a digest
    that is not on its locally provisioned pin list, or whose document's id and version differ from
@@ -831,13 +831,13 @@ which says how errors propagate and which one an instance reports.
    bindings within the document (a load error; what a binding cycle is, given that `values` binds in
    the parent scope, is open, [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the
-   [static cost bound](#resource-limits), charging every expanded `use` and each slot `use` at zero.
+   [static recurrence](../spec/limits.md#the-static-recurrence) bounds (`use` depth, `use` occurrences, cost).
    Then apply the [union-only](#supplied-meshes) containment check.
 4. **Resolve values and context.** Values as [Value resolution](../spec/value-resolution.md) says:
    composed value and slot keys, defaults, the tests of type-node values and of the instance's own
    values, and slot candidates. Then the reserved `handedness` context, and:
    * **Per-instance charges.** The limits that sum over the expanded tree (the
-     [Resource limits](#resource-limits) rows that point here) are charged with the candidates the
+     [Limits](../spec/limits.md#the-table) rows checked in step 4) are charged with the candidates the
      instance's slot values select; exceeding one is an evaluation error of the instance. A cycle
      between definitions through `ref` is a load error; one that closes through a slot value is
      found here and is an evaluation error of the instance.
@@ -870,7 +870,7 @@ which says how errors propagate and which one an instance reports.
 |---|---|---|
 | stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
-| pending | none | An instance that a watchdog or a per-file limit stopped ([Resource limits](#resource-limits)), or that waits for evaluation; not an error. |
+| pending | none | An instance that a watchdog or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
 | not evaluable | none | Never evaluated: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input, or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
@@ -929,41 +929,9 @@ of each solid, assembly of a representation, and which example meshes follow the
 
 ## Resource limits
 
-The On exceed column gives each limit's consequence. A limit of N allows N and is exceeded at N + 1.
-Watchdogs are implementation limits and are not conformance-tested
-([ADR 0017](adr/0017-resource-limits.md)). When a per-file limit or the per-file wall time is
-exceeded the evaluator stops and reports a diagnostic: instances already evaluated keep their
-results; the instance being evaluated loses its partial results and, like the remaining ones, keeps
-its stored geometry and is [pending](#instance-status). Which instances remain depends
-on evaluation order, which is not fixed ([Annex C](#annex-c-open-items) item 64). When one charge
-exceeds both an instance limit and a per-file limit, the per-file limit applies.
-
-| Phase | Limit | Placeholder | On exceed |
-|---|---|---|---|
-| Intake | File bytes, before parsing materialises anything | 512 MiB | validation error of the file |
-| Intake | Embedded definition string, decoded, before allocation | 4 MiB each, 64 MiB in one file | validation error of the file |
-| Intake | Baked mesh or curve read from a file / all in one file | 1,000,000 vertices per node / 50,000,000 elements | validation error of the file |
-| Intake | Nodes, attributes and nesting depth of the IFCX structure | 1,000,000 / 10,000,000 / 64 | validation error of the file |
-| Resolution | `use` nesting depth across documents; cycles rejected | 8 | load error; through a slot value, [step 4](#steps) |
-| Resolution | Expanded `use` occurrences, each charged, repeated ones included | 4,096 | load error; through a slot value, [step 4](#steps) |
-| Load | JSON nesting depth of a document, enforced while parsing | 600 | load error |
-| Load | AST depth / nodes per definition | 256 / 100,000 | load error |
-| Load | `pow` exponent | 16 | load error |
-| Load | Weighted cost (the static cost bound): per-op weights × enclosing iteration bounds × `use` expansion | 10,000,000 units | load error; through a slot value, [step 4](#steps) |
-| Load | Table size / points in one literal | 10,000 rows, 1,000,000 cells / 100,000 | load error |
-| Evaluation | List length (declared `max`) | 10,000 | evaluation error |
-| Evaluation | `lookup` key cells checked and string comparison work, metered before the scan | 10,000,000 units per instance | evaluation error |
-| Evaluation | String length; `format` metered before allocation | 4,096 code points | evaluation error |
-| Evaluation | Aggregate list bytes, metered before allocation | 16 MiB per instance | evaluation error |
-| Bake | Emitted records / baked output per instance | 100,000 / 1,000,000 vertices, 64 MiB | evaluation error |
-| Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
-| Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |
-| Watchdog | Wall time per file | 120 s | evaluation stops (above) |
-| Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
-| Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
-
-AST depth counts the nodes on the longest root-to-leaf path, a `lit`'s arguments adding none, and
-lowering enforces the same cap.
+Moved to [Expression and structure limits](../spec/limits.md): every limit with its counting rule,
+provisional number, code and the step that checks it; the watchdogs and per-file limits; the
+static recurrence behind the static cost bound; and the boundary vectors.
 
 ## Federation and merge
 
@@ -1322,21 +1290,21 @@ Each item names the section it belongs to.
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100.
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2); the branches of `switch` unify as those of `if` do ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
-8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
+8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
-15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).
+15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for most; the rest get cases in M1a, and `limitListLength` with the 1.2 builtins ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the provisional choices are items 111 to 115.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
 20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier)).
 21. Record `evaluator` string format ([IFCX carrier](#ifcx-carrier)).
-22. Per-op cost weights for the static cost bound ([Resource limits](#resource-limits)).
+22. Per-op cost weights for the static cost bound ([Limits](../spec/limits.md#the-static-recurrence)).
 23. Format and location of the locally provisioned pin list, whether a definition embedded in the file counts as provisioned, and the index that will carry yanks ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 24. `ui` members beyond `enabled` and `visible` ([Inputs](#inputs)).
 25. What merging two representation entries with one identifier and view means ([Representations](#representations)).
@@ -1378,7 +1346,7 @@ Each item names the section it belongs to.
 61. Whether `sourceHash` `context` holds the contexts and fields evaluation reads, or every one an expression names, untaken branches included ([Hashes](#hashes)).
 62. Void overshoot: [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) propose that from v1.1 a void overshoots its host by at least 1 mm per face that would otherwise be coplanar with a host face; the rule and its consequence are not in this sketch ([Hosts and cutting](#hosts-and-cutting)).
 63. Whether `ifc.type` may read an instance-scoped input through a datum; the rule names only direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
-64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Resource limits](#resource-limits), [Flex cases](#flex-cases)).
+64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
 65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. Whether a hollow profile's `wall` of zero or below is an evaluation error; only its upper bound is stated ([Ops](#ops)).
@@ -1406,7 +1374,7 @@ Each item names the section it belongs to.
 89. The order in which an upgrade applies migrations; provisional choice in [Value resolution](../spec/value-resolution.md#open-items) V2; the format is item 18 ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 90. Edge cases of the value resolution table: an occurrence that holds `ifcxparam::ref`, inherits no type node and is not a type node (provisional choice V3); an occurrence whose own `ifcxparam::ref` differs from its type node's (provisionally `typeOverride`, V4); and the value of a material input that a flex case does not set, or that a use site neither binds nor sets (provisionally its default URI, V5), and how `childValue` compares that URI, or one a binding passes on, with the material node path a shared use's generated child stores (open) ([Value resolution](../spec/value-resolution.md#open-items), [IFCX carrier](#ifcx-carrier), [Inputs](#inputs), [Flex cases](#flex-cases)).
 91. Where ports, properties and `ifc` attributes fall in the canonical evaluation order, when a shared child's outputs evaluate, how the [Op catalogue](../spec/ops.md#open-items)'s O7 order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a mesh coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7) against those of its op's own conditions O7 does not order, against other ops and against the outputs, and which member it names, and which failure an instance or type node reports when a limit metered per instance trips, the members of its diagnostic, what a type node's meter counts over, and, in a flex case, what `expect.checks` records for a root check a `limitLookup` or `limitListBytes` reaches (no provisional choice for the O7 interaction, the mesh coordinate or the `expect.checks` record); provisional choices in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E1 ([Steps](#steps)).
-92. Diagnostics not otherwise defined: the code of a load error that no registry row other than `load` names, the members that locate a load error, the kind of the step 2 outcomes and of a slot candidate that fails to load (provisionally `load`; the failure belongs to the document), whether a mesh whose placement or digest depends on values is a load error, an exception to the [Error kinds](#error-kinds) rule (item 51), whether a slot candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load, and the members of a step 4 charge or `slotCycle`; provisional choices in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E2 ([Error kinds](#error-kinds)).
+92. Diagnostics not otherwise defined: which of several load errors of one document a loader reports (JSON nesting is found first, [Limits](../spec/limits.md#rules)), the code of a load error that no registry row other than `load` names, the members that locate a load error, the kind of the step 2 outcomes and of a slot candidate that fails to load (provisionally `load`; the failure belongs to the document), whether a mesh whose placement or digest depends on values is a load error, an exception to the [Error kinds](#error-kinds) rule (item 51), whether a slot candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load, and the members of a step 4 charge or `slotCycle`; provisional choices in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E2 ([Error kinds](#error-kinds)).
 93. An `extrude` or `revolve` whose profile's `when` is false: an empty result or an error ([Op catalogue](../spec/ops.md#open-items) O1).
 94. Which ops a `difference` or `union` `of` may name (one in another representation entry, inside a `repeat` body, in a `switch` case not taken, a profile), and an empty `of` ([Op catalogue](../spec/ops.md#open-items) O2).
 95. Whether a self-intersecting polygon is an evaluation error, and by which bounded test, since today ear clipping fixes its mesh whenever it completes ([Op catalogue](../spec/ops.md#open-items) O3).
@@ -1420,3 +1388,11 @@ Each item names the section it belongs to.
 103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
 104. Whether `concat` normalises its result to NFC; provisionally it does, so a `concat` result is NFC like every string literal; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#open-items) B2).
 105. A derived value whose expression type unifies to a type other than its declared type (a dimensionless expression for a derived `integer`); provisionally a load error ([Types and numerics](../spec/types-numerics.md#open-items) T4).
+
+Items 106 to 110 are reserved for M0 deliverables 10 and 11.
+
+111. A bound on dimension exponents; provisionally `limitExponent`, the crate's 32-bit bound, on every dimension load reads or typing computes ([Limits](../spec/limits.md#open-items) L1).
+112. A bound on the names in one compound unit; provisionally `limitUnitNames`, counting every name ([Limits](../spec/limits.md#open-items) L2).
+113. A bound on the digits of a numeral or a `q`; provisionally `limitDigits` ([Limits](../spec/limits.md#open-items) L3).
+114. The shape of the static recurrence (every representation entry whatever the bake profile, each envelope charged as an op, a string `lit` charged by its length, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load, and in step 4 every slot use counting with the candidate its use site resolves; a cycle check first, a chain of uses reaching a definition already on it being `slotCycle` when it holds a slot use) and a bound on `repeat` `max`, provisionally `limitRepeat`; and a bound on the walks' work ([Limits](../spec/limits.md#open-items) L4).
+115. Rows of the limit table whose scope or number M0 sets: polygon points, list length only for lists built at evaluation, the string cap on `concat` and `format` results and on strings read from inputs, slot values and `lookup`, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements as points, baked bytes and embedded supplied meshes under the embedded-string cap; JSON nesting counted on canonical form rather than the form received; and a bound on the depth of composed `children` and `inherits` chains, which no limit sets yet ([Limits](../spec/limits.md#open-items) L5).
