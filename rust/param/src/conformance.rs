@@ -423,15 +423,22 @@ impl Failed {
     }
 
     /// Declares `name` in `scope`, recording a failure. A name the failure leaves undeclared is
-    /// declared as a derived name in its place, so an expression naming it still lowers for the
-    /// read check. True when this declaration or its stand-in holds the name, false when an
-    /// earlier declaration does.
+    /// declared in its place as a context when it takes fields, else as a derived name, so an
+    /// expression naming it still lowers for the read check. A later declaration of that name
+    /// then fails as a duplicate too, which only adds to the failures. True when this
+    /// declaration or its stand-in holds the name; false when it stays undeclared or an earlier
+    /// declaration holds it.
     fn declare(&mut self, scope: &mut Scope, name: &str, kind: NameKind) -> bool {
         let Err(e) = scope.declare(name, kind) else {
             return true;
         };
         self.note(name, Err(e));
-        scope.declare(name, NameKind::Derived).is_ok()
+        let stand_in = if kind.takes_fields() {
+            NameKind::Context
+        } else {
+            NameKind::Derived
+        };
+        scope.declare(name, stand_in).is_ok()
     }
 
     /// The first failure's message, when any declaration failed.
@@ -448,10 +455,10 @@ impl Failed {
             .filter(|(name, _)| node.reads(name))
             .map(|(_, e)| check_code(case, e.code));
         let Some(first) = checks.next() else {
-            let names: Vec<&str> = self.0.iter().map(|(name, _)| name.as_str()).collect();
+            let names: BTreeSet<&str> = self.0.iter().map(|(name, _)| name.as_str()).collect();
             return Some(format!(
                 "reads none of the names whose declaration fails ({}): {}",
-                names.join(", "),
+                names.into_iter().collect::<Vec<_>>().join(", "),
                 self.first().unwrap_or_default()
             ));
         };
@@ -563,6 +570,9 @@ mod lowering {
                 Ok(v) => v,
                 Err(e) if load_error && failed.first().is_none() => {
                     return check_code(case, Some(e.registry_code()))
+                }
+                Err(e) if failed.first().is_some() => {
+                    return Some(format!("fails in its own scope and in its valueJson: {e}"))
                 }
                 Err(e) => return Some(format!("valueJson: {e}")),
             },
@@ -833,12 +843,12 @@ mod expressions {
             }
             (Ok(n), Some(first)) => {
                 return match typecheck(&n, &env) {
-                    Ok(Some(_)) => Loaded::DeclarationError(first.to_string(), failed, n),
-                    Ok(None) => Loaded::Broken("typing leaves the expression pending".into()),
+                    // Pending is no type error: the declaration decides the case.
+                    Ok(_) => Loaded::DeclarationError(first.to_string(), failed, n),
                     Err(e) => Loaded::Broken(format!(
                         "fails in its own scope and in typing its expression: {e}"
                     )),
-                }
+                };
             }
             (Err(e), Some(_)) => {
                 return Loaded::Broken(format!("fails in its own scope and in its expression: {e}"))

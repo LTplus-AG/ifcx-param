@@ -209,6 +209,13 @@ fn malformed_cases_fail_whatever_they_expect() {
         one_file(Kind::Expressions, expressions_id).unwrap(),
         ["Pass"]
     );
+    // A stand-in keeps a field path, and a pending type does not break the case.
+    let set = r#"{"id": "set", "text": "= Ls.layers", "scope": {"inputs": {"Ls": "layerSet"}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Lowering, set).unwrap(), ["Pass"]);
+    let pending = r#"{"id": "path", "text": "= P", "scope": {"inputs": {"P": {"type": "path"}}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Expressions, pending).unwrap(), ["Pass"]);
     // An input and a table of one name: the table fails, and the input still types.
     let clash = r#"{"id": "clash", "text": "= a", "error": "load",
         "scope": {"inputs": {"a": {"type": "length"}}, "tables": {"a": {"keys": [], "columns": {}}}}}"#;

@@ -65,15 +65,15 @@ The runner relies on these members:
   a typing one may also be the declaration, in the case's own `scope`, of a name its expression
   reads.
 - Both: when a declaration in the case's own `scope` fails, the expression must still lower (and,
-  for `Expressions`, type) in the names that did declare, and the lowered node must read a name
-  whose declaration failed: a ref to it outside a lambda that shadows it, or a literal of that
-  enum. For this, an enum with a bad member id is declared with its other members, and a name a
-  failed declaration leaves undeclared is declared as a derived name. Both kinds declare enums
-  first. Every failed declaration counts, not only the first. A declaration that fails in the file's own `scope`
-  fails every case. An optional `code`, the
-  registry code (`spec/error-codes.md`) a load error must carry, compared with
-  `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,
-  `why` and `note` are labels. Each kind's member names and JSON types are listed as `Shape`s in
+  for `Expressions`, type, possibly pending) in the names that did declare, and the lowered node
+  must read a name whose declaration failed: a ref to it outside a lambda that shadows it, or a
+  literal of that enum. For this, an enum with a bad member id is declared with its other members,
+  and a name a failed declaration leaves undeclared is declared as a context when it takes fields,
+  else as a derived name. Both kinds declare enums first. Every failed declaration counts, not only
+  the first. A declaration that fails in the file's own `scope` fails every case. An optional
+  `code`, the registry code (`spec/error-codes.md`) a load error must carry, compared with
+  `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`, `why` and `note`
+  are labels. Each kind's member names and JSON types are listed as `Shape`s in
   `src/conformance.rs`. A case with any other member, a member of the wrong JSON type, or a host
   that is missing fails, whatever it expects.
 
