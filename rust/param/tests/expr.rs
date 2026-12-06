@@ -253,6 +253,23 @@ fn error_codes_and_offsets() {
         let e = error(text);
         assert_eq!((e.code, e.at), (code, Some(at)), "{text:?}: {e}");
     }
+    // Source JSON values: typed literals that name no declared member or no base unit.
+    let mut scope = Scope::new();
+    scope.declare_enum("DN", ["dn15"]).unwrap();
+    for (json, code) in [
+        (r#"{"enum":"DN","member":"Dn15"}"#, ErrorCode::UnknownMember),
+        (
+            r#"{"enum":"D N","member":"dn15"}"#,
+            ErrorCode::UnknownMember,
+        ),
+        (
+            r#"{"op":"lit","args":[1,{"mm":1}]}"#,
+            ErrorCode::MalformedNode,
+        ),
+    ] {
+        let e = lower(&parse(json).unwrap(), &scope).unwrap_err();
+        assert_eq!(e.code, code, "{json}: {e}");
+    }
 }
 
 #[test]
@@ -370,6 +387,24 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
     )
     .unwrap();
     assert_eq!(to_text(&shadowed).unwrap_err().code, ErrorCode::NoTextForm);
+    // The variable shadows the enum anywhere in the body: under a get, an operator, a nested
+    // lambda.
+    let dn = r#"{"op":"lit","args":[{"enum":"DN","member":"dn25"}]}"#;
+    for body in [
+        format!(r#"{{"op":"get","args":[{dn},"code"]}}"#),
+        format!(r#"{{"op":"==","args":[{{"op":"ref","args":["DN"]}},{dn}]}}"#),
+        format!(r#"{{"op":"lambda","args":["w",{dn}]}}"#),
+    ] {
+        let wire = format!(
+            r#"{{"op":"map","args":[{{"op":"ref","args":["xs"]}},{{"op":"lambda","args":["DN",{body}]}}]}}"#
+        );
+        let node = Node::from_json(&parse(&wire).unwrap()).unwrap();
+        assert_eq!(
+            to_text(&node).unwrap_err().code,
+            ErrorCode::NoTextForm,
+            "{wire}"
+        );
+    }
 }
 
 #[test]
