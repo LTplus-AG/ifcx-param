@@ -126,7 +126,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows, an evaluation error ([O7](#open-items)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items), an evaluation error); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
@@ -311,6 +311,6 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   orientation or signed area that overflows while every point is finite is an error. The reference
   tool checks an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's
   points checked as finite and its area for overflow after the count and equality tests and before
-  the zero-area test, then outline points,
-  then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0; rounding comes last. Ear
-  clipping on an overflowing orientation runs as it falls.
+  the zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then
+  `angle`, then x < 0; rounding comes last. Ear clipping on an overflowing orientation runs as it
+  falls.
