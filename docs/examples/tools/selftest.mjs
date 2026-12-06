@@ -10,10 +10,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
+// The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
+// check; the lowering vectors (check-lowering.mjs) cover that check.
+const lower = (d) => lowerChecked(d, { checkNames: false });
 // The source examples by declared release: v1.0, and later.
 const V10_SOURCES = ['wall-basin.json', 'pipe-elbow.json', 'lever-handle.json', 'splitter-silencer.json'];
 const LATER_SOURCES = ['casement-window.json', 'interior-door.json', 'wall.json', 'railing.json', 'stair.json'];
@@ -1052,6 +1055,16 @@ const direct = [
   ['a lambda variable shadows an enum name in its body; outside it a bare enum name is still a load error', () => {
     const d = (expr) => ({ enums: { DN: ['a'] }, derived: { r: { type: 'integer', expr } } });
     return loads('1.2', d('= sum(map([1], DN => DN))')) && !loads('1.2', d('= sum(map([1], x => DN))')); }],
+  ['with the name check on, a repeat index is read in its key and body only, an outer index in a nested body, and an op id is no name', () => {
+    const box = (x = '= [0 m, 1 m]') => ({ op: 'block', id: 'b', x, y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
+    const rep = (members, extra = {}) => ({ inputs: {}, ...extra, representations: [{ identifier: 'Body', ops: [
+      { op: 'repeat', id: 'r', index: 'i', count: 2, max: 2, body: box(), ...members }] }] });
+    const loads = (d) => !throws(() => lowerChecked(d));
+    const unnamed = (d) => { try { lowerChecked(d); return false; } catch (e) { return /not declared or bound/.test(e.message); } };
+    const nested = { op: 'repeat', id: 'q', index: 'j', count: 2, max: 2, body: box('= [0 m, (i + j) * 1 m]') };
+    return loads(rep({ key: '= concat("k", format(i, "0"))' })) && loads(rep({ body: box('= [0 m, i * 1 m]') })) && loads(rep({ body: nested }))
+      && unnamed(rep({ count: '= i' })) && unnamed(rep({}, { derived: { d: { type: 'integer', expr: '= i' } } }))
+      && unnamed(rep({}, { derived: { d: { type: 'integer', expr: '= r' } } })); }],
 ];
 for (const [name, fn] of direct) {
   let pass = false; try { pass = fn(); } catch { pass = false; }

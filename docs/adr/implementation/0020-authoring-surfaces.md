@@ -29,7 +29,7 @@ Chosen option: "several surfaces over the stored form", none a source of truth. 
 document (`form: source`) holds expressions as `=`-prefixed text in the normative grammar.
 A canonical document (`form: canonical`) holds the AST, and digests are over it
 ([0003](../0003-expression-language-units-and-geometric-types.md),
-[lowering](../../spec-sketch.md#lowering)). Tools canonicalise on publish.
+[lowering](../../../spec/grammar-and-lowering.md#lowering)). Tools canonicalise on publish.
 
 * **Text form** for expressions and whole definitions. It lowers to one AST and prints
   back from it.
