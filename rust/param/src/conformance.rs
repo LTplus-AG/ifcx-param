@@ -431,15 +431,20 @@ impl Failed {
     /// `node`, its expression lowered in the names that did declare, reads a name whose
     /// declaration failed, with that failure's code when the case pins one.
     fn as_load_error(&self, case: &Value, node: &Node) -> Option<String> {
-        let read: Vec<_> = self.0.iter().filter(|(n, _)| node.reads(n)).collect();
-        match read.first() {
-            None => Some(format!(
+        // One code check per failure the node reads; `None` is a match.
+        let mut checks = (self.0.iter())
+            .filter(|(name, _)| node.reads(name))
+            .map(|(_, e)| check_code(case, e.code));
+        let Some(first) = checks.next() else {
+            return Some(format!(
                 "fails in a declaration its expression does not read: {}",
                 self.first().unwrap_or_default()
-            )),
-            Some(_) if read.iter().any(|(_, e)| check_code(case, e.code).is_none()) => None,
-            Some((_, e)) => check_code(case, e.code),
+            ));
+        };
+        if first.is_none() || checks.any(|c| c.is_none()) {
+            return None;
         }
+        first
     }
 }
 
@@ -453,6 +458,7 @@ fn declare_enums(scope: &mut Scope, enums: Option<&Value>, failed: &mut Failed) 
             .collect();
         if let Err(e) = scope.declare_enum(name, ids.iter().cloned()) {
             failed.note(name, Err(e));
+            // The failure is recorded; the retry only gives later references a declaration.
             let _ = scope.declare_enum(name, ids.into_iter().filter(|m| is_id(m)));
         }
     }
@@ -529,18 +535,19 @@ mod lowering {
         if let Some(e) = file_scope_fails(&declare(file, None).1) {
             return Some(e);
         }
+        let load_error = ast.is_none();
         let (scope, failed) = declare(file, get(case, "scope"));
         let scope = match host(file, case, scope) {
             Ok(scope) => scope,
             Err(Bad::NoHost(e)) => return Some(e),
-            Err(Bad::Load(e)) if ast.is_none() => return check_code(case, e.code),
+            Err(Bad::Load(e)) if load_error => return check_code(case, e.code),
             Err(Bad::Load(e)) => return Some(e.message),
         };
         let value = match (get(case, "text"), string(get(case, "valueJson"))) {
             (Some(text), _) => text.clone(),
             (None, Some(json)) => match parse(json) {
                 Ok(v) => v,
-                Err(e) if ast.is_none() => return check_code(case, Some(e.registry_code())),
+                Err(e) if load_error => return check_code(case, Some(e.registry_code())),
                 Err(e) => return Some(format!("valueJson: {e}")),
             },
             (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
