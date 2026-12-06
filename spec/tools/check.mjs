@@ -120,7 +120,7 @@ const cases = [
   ['a quantity with an exponent', basin, (d) => { d.inputs.width.default = { q: '6e2', u: 'mm' }; }],
   ['a unit outside the unit table', basin, (d) => { d.inputs.width.default = { q: '600', u: 'furlong' }; }],
   ['a compound unit in an input default', basin, (d) => { d.inputs.width.default = { q: '600', u: 'mm.m/m' }; }],
-  ['a compound displayUnit', basin, (d) => { d.inputs.width.displayUnit = 'kg/m3'; }, true],
+  ['a compound displayUnit', basin, (d) => { d.inputs.width.displayUnit = 'mm.m/m'; }, true],
   ['a displayUnit compound with deg', basin, (d) => { d.inputs.width.displayUnit = 'deg/s'; }],
   ['allowed together with range', basin, (d) => { d.inputs.width.allowed = [{ q: '600', u: 'mm' }]; }],
   ['allowed on a string input', basin, (d) => { d.inputs.code = { type: 'string', default: 'a', allowed: ['a'] }; }],

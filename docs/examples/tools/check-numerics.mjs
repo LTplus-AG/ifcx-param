@@ -32,7 +32,7 @@ for (const file of files) {
     if (seen.has(c.id)) fail(`${where}: duplicate id`);
     seen.add(c.id);
     if (Object.hasOwn(c, 'text') === Object.hasOwn(c, 'value') || Object.hasOwn(c, 'result') === Object.hasOwn(c, 'error')
-      || (c.error && (!['load', 'evaluation'].includes(c.error) || typeof c.why !== 'string'))) { fail(`${where}: malformed case`); continue; }
+      || (c.error && (!['load', 'evaluation'].includes(c.error) || typeof c.why !== 'string')) || (c.typing === true && c.error !== 'load')) { fail(`${where}: malformed case`); continue; }
     if (c.typing === true) { skipped++; continue; }
     run++;
     const scope = { ...vectors.scope, ...c.scope };

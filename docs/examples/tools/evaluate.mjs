@@ -175,7 +175,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // arguments are integers (Annex C item 102).
       case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return int(n, roundHalfEven(x / st) * st); }
       // abs(a - b) <= tol, with the errors of `-`.
-      case 'approx': return Math.abs(ev({ op: '-', args: [a[0], a[1]] })) <= ev(a[2]);
+      // abs(a - b) <= tol at the unified type: an integer subtraction only when all three are integers.
+      case 'approx': return Math.abs(a.every(isInt) ? ev({ op: '-', args: [a[0], a[1]] }) : finite(ev(a[0]) - ev(a[1]))) <= ev(a[2]);
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));
@@ -204,7 +205,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     // A row with a null key cell is skipped by every mode.
     const rows = Object.values(t.rows).filter((row) => t.keys.every((k) => own(row, k) != null));
     if (mode === 'exact') {
-      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return si(own(row, col));
+      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return norm(si(own(row, col)));
       fail('exact lookup miss');
     }
     // nearest and range take one numeric key column.
@@ -218,7 +219,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
     if (!best) fail('range lookup below the first key');
-    return si(own(best, col));
+    return norm(si(own(best, col)));
   };
   const checks = {}; const errors = {};
   // Derived values are evaluated on demand: one that nothing reads cannot fail the run. An error in

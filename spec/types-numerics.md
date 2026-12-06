@@ -241,7 +241,7 @@ is the dimensionless 1. The signature is in the [catalogue](builtins.md#catalogu
 ## Elementary functions
 
 The signatures of `sin`, `cos`, `tan` and `atan2` are in the [catalogue](builtins.md#catalogue);
-an angle argument is its SI double in radians, and `atan2` gives an angle in [−π, π].
+an angle argument is its SI double in radians, and `atan2` gives an angle in (−π, π].
 
 **Definition.** For every finite argument, an implementation MUST return the same binary64 bit
 pattern as the functions `sin`, `cos`, `tan` and `atan2` of the module `rust/param/src/math` of
@@ -261,8 +261,9 @@ Since no argument is `-0`, `atan2(0, x)` is π for every negative x, and `atan2(
 the cases drawn from the corpus of
 [research note 09](../docs/research/09-maths-library-experiment.md): edge values, multiples of π/2
 within 2 ulp, the hard reduction case 6381956970095103·2^797, and random draws. Each line gives an
-argument and the expected result as binary64 bit patterns. An implementation conforms when it
-gives every expected result. Cases with an infinite or NaN argument test the port and are outside
+argument and the expected result as binary64 bit patterns. The cases are necessary, not sufficient:
+conformance is bit identity with the module for every finite argument, and the experiment found
+coefficients that can move by one ulp without changing any case. Cases with an infinite or NaN argument test the port and are outside
 the language. The repository's CI runs the cases on x86_64, aarch64 and wasm32.
 
 **Not promised.** The results are not correctly rounded: the experiment measured up to 0.75 ulp for
@@ -280,8 +281,9 @@ are strict JSON. Each holds a `scope` and `cases`:
   stored values of an instance (input id to a value as a node holds it, in SI). A case's own
   `scope` members replace the file's.
 * A case has an `id`, the `section` it exercises, and either `text` (expression text, with its
-  `=`) or `value` (a JSON expression value, such as a quantity literal), placed in a check's `expr`
-  of a source definition that declares the scope. It has either `result` or `error`, and may have a
+  `=`) or `value` (a JSON expression value, such as a quantity literal), evaluated as
+  an expression of a source definition that declares the scope, in a position that imposes no
+  type on it: the runner takes the expression's own type, so a non-boolean result is no error. It has either `result` or `error`, and may have a
   `note`.
 * `result` is `{type, value}`. `type` is `"integer"`, `"boolean"`, `"string"`, `{"enum": E}`, a
   dimension object for a quantity (`{}` for dimensionless), or a list of these for a list. `value`
@@ -296,7 +298,8 @@ are strict JSON. Each holds a `scope` and `cases`:
 An implementation conforms on a case when it lowers, typechecks and evaluates the expression with
 the scope's values and gives the result's type and the exact bits of its value, or fails with the
 error kind. The CI job "Docs and examples" runs `docs/examples/tools/check-numerics.mjs`, which
-checks the example lowering and evaluator against both files. It does not check `type`, and it
+places each case in a check's `expr`, since the example tools do not typecheck, and checks the
+example lowering and evaluator against both files. It does not check `type`, and it
 skips the cases marked `typing`, since the example tools have no type checker.
 
 ## Open items

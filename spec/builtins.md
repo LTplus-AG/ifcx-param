@@ -47,7 +47,7 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `abs(x)` | 1.0 | a number | the same type | the magnitude |
 | `floor(x)`, `ceil(x)`, `round(x)` | 1.0 | a number | `integer` for an integer or dimensionless `x`, otherwise `Q(D)` | [Rounding to an integral value](types-numerics.md#rounding-to-an-integral-value); `round` ties to even |
 | `roundTo(x, step)` | 1.0 | two numbers that unify | the unified type | [Rounding](#rounding) |
-| `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol`, with the errors of `-`; a negative `tol` gives `false` |
+| `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol` at the unified type, with the errors of `-` (an integer range check only when all three are integers); a negative `tol` gives `false` |
 | `sqrt(x)` | 1.0 | a number whose exponents are all even | exponents halved; an integer `x` gives `Q({})` | the IEEE 754 square root; a negative `x` is an evaluation error |
 | `pow(x, n)` | 1.0 | a number; `n` an integer literal from 0 to the `pow` exponent limit ([Resource limits](../docs/spec-sketch.md#resource-limits)) | exponents times `n`; an integer `x` gives `Q({})` | [`pow`](types-numerics.md#pow) |
 | `div(a, b)`, `mod(a, b)` | 1.0 | two integers | `integer` | [Floor division](types-numerics.md#floor-division) |
@@ -113,7 +113,8 @@ so each mode below selects at most one row, and the order of `rows` never change
   after unification: keys compare as SI doubles, so `[0.6 m]` matches a cell of `600 mm`, and an
   integer cell matches a dimensionless key of the same value. No such row is an evaluation error.
 * **`nearest`** selects the row whose key cell c has the least distance `abs(c - k)` to the key
-  value k, the subtraction rounded once in binary64. An infinite distance is larger than every
+  value k, computed on the SI doubles (integers promoted), the subtraction rounded once in binary64
+  with no integer range check. An infinite distance is larger than every
   finite one and is not an error. Of two rows at the same distance, the one with the smaller key
   cell is selected. With cells 300, 600 and 900 mm, 750 mm selects 600 mm (both distances are
   0.15000000000000002), and 450 mm selects 600 mm too (0.14999999999999997 against
