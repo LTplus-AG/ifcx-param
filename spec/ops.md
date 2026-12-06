@@ -40,7 +40,7 @@ Lengths are SI doubles after evaluation. A length interval is a `list` of two le
 a `list` of two lengths. A member of the wrong type or dimension is a load error (typechecking,
 [step 3](../docs/spec-sketch.md#steps)). The conditions in the Fails columns are evaluation errors of
 the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel's rejection, at
-[step 7](../docs/spec-sketch.md#steps); their codes are in the [registry](error-codes.md#structure-and-geometry).
+[step 7](../docs/spec-sketch.md#steps); their codes are in the [registry](error-codes.md).
 
 ### Profiles
 
