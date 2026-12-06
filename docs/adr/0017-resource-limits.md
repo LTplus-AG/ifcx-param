@@ -29,15 +29,16 @@ input.
 ## Decision Outcome
 
 Chosen option: "normative profile", in two kinds. The table is in the
-[spec sketch](../spec-sketch.md#resource-limits). The draft proposes shared counters and
-error codes; the limit values and test vectors remain open.
+[spec sketch](../spec-sketch.md#resource-limits). Each deterministic limit has an error code in the
+[registry](../../spec/error-codes.md#resource-limits); the limit values and test vectors remain open.
 
 * **Semantic counters** cover intake, resolution, load, evaluation and expansion. They are
   meant to be deterministic: every conforming evaluator would count them the same way.
   The table's On exceed column gives each limit's kind of error; an evaluation error leaves
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
-  ([step 4](../spec-sketch.md#steps)). A *per-file limit* that is exceeded leaves the remaining
+  ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is an open
+  exception ([E2](../../spec/evaluation.md#open-items)). A *per-file limit* that is exceeded leaves the remaining
   instances, the one being evaluated included, **pending**. The draft proposes a conformance
   case for each semantic counter. Which instances are pending after a per-file limit depends
   on evaluation order, which is not fixed, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).

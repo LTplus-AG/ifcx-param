@@ -39,7 +39,7 @@ Lengths are SI doubles after evaluation. A length interval is a `list` of two le
 a `list` of two lengths. A member of the wrong type or dimension is a load error (typechecking,
 [step 3](../docs/spec-sketch.md#steps)). The conditions in the Fails columns are evaluation errors of
 the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel's rejection, at
-[step 7](../docs/spec-sketch.md#steps); their codes are Annex C item 8.
+[step 7](../docs/spec-sketch.md#steps); their codes are in the [registry](error-codes.md).
 
 ### Profiles
 
@@ -166,7 +166,7 @@ Each point is computed in the op's local frame, taken to object coordinates thro
 frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `round(v × 10^6) /
 10^6`, each operation in binary64, `round` giving the nearest integer with halves towards +∞, and
 `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the evaluation
-error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite result,
+error `nonFinite` of the [registry](error-codes.md#expressions),
 and so is an outline point that is not finite. Record values, ports included, are not rounded: the
 basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
@@ -283,8 +283,10 @@ cap's ear clipping reads those coordinates, in triangle order.
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
 their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
-condition, its reason follows the reference tool's order ([O7](#open-items)). Meshes that need `sin`
-or `cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
+condition, its reason follows the reference tool's order ([O7](#open-items)) for an `extrude` or
+`revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
+mesh coordinate that is not finite aside, [E1](evaluation.md#open-items)). Meshes that need `sin` or
+`cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
 extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
@@ -304,14 +306,16 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   `switch` case or a `repeat` body.
 * **O6.** Rules M0 adds with no earlier decision behind them, for confirmation: the polygon errors
   (fewer than 3 points, two points equal, zero signed area, no ear), dropping a last point equal to
-  the first, the empty-operand rules of `difference` and `union`, and a composed frame and its
-  stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
-  carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
-  collapses or turns over.
-* **O7.** Which error an op reports when it trips more than one condition, and whether an
-  orientation or signed area that overflows while every point is finite is an error. The reference
-  tool checks an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's
-  points checked as finite and its area for overflow after the count and equality tests and before
-  the zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then
-  `angle`, then x < 0; rounding comes last. Ear clipping on an overflowing orientation runs as it
-  falls.
+  the first, the empty-operand rules of `difference` and `union`, O7's scoping (item 99), and a
+  composed frame and its stored placement ([Composed frames](transforms-identity.md#frames): no
+  renormalisation, ŷ carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles
+  that rounding collapses or turns over.
+* **O7.** Which error an `extrude` or `revolve` with its profile, or a profile op on its own (in its
+  order as a profile; whether it may stand alone is O5), reports when it trips more than one
+  condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh
+  coordinate that is not finite aside, [E1](evaluation.md#open-items)), and whether an orientation
+  or signed area that overflows while every point is finite is an error. The reference tool checks
+  an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's points
+  checked as finite and its area for overflow after the count and equality tests and before the
+  zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then `angle`,
+  then x < 0; rounding comes last. Ear clipping on an overflowing orientation runs as it falls.

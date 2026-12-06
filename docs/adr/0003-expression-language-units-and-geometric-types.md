@@ -71,7 +71,7 @@ length. `derived` expressions form a DAG; cycles are a load error.
   numbers, angles in radians.
 * **Errors.** An error propagates strictly; `if`, `switch` (1.1), `&&` and `||` evaluate lazily,
   left to right. When an error in a derived value takes effect is in the
-  [error model](../spec-sketch.md#error-model).
+  [evaluation order](../../spec/evaluation.md#evaluation-order).
 * **Numbers.** Integers are 53-bit; overflow is an error. `/` subtracts dimension
   exponents: a quantity divided by a dimensionless value keeps its dimension (`depth / 4` is
   a length, `angle / 2` an angle), and a quotient whose exponents cancel is dimensionless.
