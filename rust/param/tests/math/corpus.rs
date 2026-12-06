@@ -137,7 +137,9 @@ fn unary_edges() -> Vec<f64> {
         1e22,
         f64::from_bits(0x4139_21FB_5444_2D18), // 2^20·π/2, medium/large reduction switch
         f64::from_bits(0x4139_21FB_5444_2D19),
-        f64::from_bits(0x5FCD_A7FF_8F1E_6C6F), // about 6381956970095103·2^797, hard reduction case
+        // 8347490384243823·2^457. The experiment meant 6381956970095103·2^797, the
+        // hardest case for reduction by π/2, but used these bits; `noted` adds that case.
+        f64::from_bits(0x5FCD_A7FF_8F1E_6C6F),
         1e300,
         f64::from_bits(0x7FE0_0000_0000_0000), // 2^1023
         f64::MAX,
@@ -281,9 +283,16 @@ pub fn corpus() -> Vec<Case> {
     cases
 }
 
-/// Inputs named in research note 09 that are not in the corpus: the worst `atan2`
-/// case, the three `tan` inputs on which pxfm's FMA and non-FMA builds disagree,
-/// and the `cos` input pxfm misrounds.
+/// Inputs the corpus lacks:
+///
+/// - those named in research note 09: the worst `atan2` case, the three `tan`
+///   inputs on which pxfm's FMA and non-FMA builds disagree, and the `cos` input
+///   pxfm misrounds;
+/// - 6381956970095103·2^797, the double closest to a multiple of π/2 (residual
+///   about 2^-60.9), and its ±2 ulp neighbours, both signs, for `sin`, `cos`, `tan`;
+/// - inputs whose result changes when `C1` (k_cos) or `AT[0]` (atan) moves by
+///   one ulp either way, so the vector file alone catches such a change. Found by
+///   mutating each constant and comparing over the corpus and the stress inputs.
 pub fn noted() -> Vec<Case> {
     let c = |func: Func, a: f64, b: f64| Case {
         func,
@@ -297,6 +306,39 @@ pub fn noted() -> Vec<Case> {
     }
     for x in [1.0536712127723505e-08, -1.0536712127723505e-08] {
         v.push(c(Func::Cos, x, 0.0));
+    }
+    let hard = f64::from_bits(0x7506_AC5B_262C_A1FF);
+    for func in [Func::Sin, Func::Cos, Func::Tan] {
+        for d in -2i64..=2 {
+            v.push(c(func, step(hard, d), 0.0));
+            v.push(c(func, -step(hard, d), 0.0));
+        }
+    }
+    // C1 + 1 ulp, then C1 - 1 ulp.
+    for x in [
+        0x3FEC_FBF4_AD59_E360u64,
+        0x4000_6210_8316_CC78,
+        0x3FE9_B3DD_A2EE_AB00,
+        0xBFEF_D343_7AE8_4DB0,
+        0x4015_C3D2_2CA6_7D5E,
+        0x4015_39EB_B814_D6D8,
+        0x401D_6BA0_4404_B0C4,
+        0xC002_9E20_54A8_43F8,
+    ] {
+        v.push(c(Func::Sin, f64::from_bits(x), 0.0));
+    }
+    // AT[0] + 1 ulp, then AT[0] - 1 ulp.
+    for (y, x) in [
+        (0x3FE1_F48F_8E05_5270u64, 0x3FCA_3A23_BD13_FF40u64),
+        (0x400E_3A05_B9DD_C880, 0x4022_0B40_7980_5A9C),
+        (0x3FEF_9D3E_1ABD_BCB0, 0x401A_D186_F0B3_C18C),
+        (0xC020_A881_A62A_4142, 0xC006_C4CD_8644_AAB8),
+        (0x3FE6_A6C8_5430_0940, 0x4018_4CB0_A8F0_6EA8),
+        (0x3FE3_C344_0F36_9F60, 0x3FFC_628F_031B_4D38),
+        (0xC00E_1FBC_3081_7D44, 0x4023_F074_CEF7_628E),
+        (0x3FFF_0333_E1ED_95B8, 0x401C_3328_9DC1_8E14),
+    ] {
+        v.push(c(Func::Atan2, f64::from_bits(y), f64::from_bits(x)));
     }
     v
 }

@@ -50,7 +50,14 @@ fn hex(v: f64) -> String {
 }
 
 /// The vector file's cases: every edge case and noted input, k·π/2 neighbours for
-/// k up to 16 and the large k, and every 50th random draw per function.
+/// k up to 16 and the large k, and every 50th random draw per function, each
+/// distinct case once.
+///
+/// The vectors catch a one-ulp change to most polynomial coefficients, but not
+/// to every correction term: moving `S6`, `C6`, `T[12]`, `AT[10]`, `PI_LO`,
+/// `PIO4_LO`, `INV_PIO2`, the `PIO2_*T` tails, `PIO2[1]` or the last `IPIO2`
+/// entries by one ulp changed no result over 2.1M inputs. Those constants are
+/// pinned by matching the fdlibm source, not by vectors.
 fn vector_cases() -> Vec<Case> {
     let mut drawn = [0usize; 4];
     let mut out: Vec<Case> = corpus()
@@ -66,6 +73,8 @@ fn vector_cases() -> Vec<Case> {
         })
         .collect();
     out.extend(noted());
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|c| seen.insert((c.func as u8, c.a.to_bits(), c.b.to_bits())));
     out
 }
 

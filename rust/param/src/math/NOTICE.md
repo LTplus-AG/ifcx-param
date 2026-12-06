@@ -7,13 +7,23 @@ notices below cover the code this port derives from and stay with it.
 
 ## Sun fdlibm
 
-Each file derived from an fdlibm source keeps that source's notice in its header. The notice
-reads, with "SunPro" or "SunSoft" as in the original file:
+Each file derived from an fdlibm source keeps that source's notice in its header. All but
+`k_tan.rs` carry the 1993 notice, with "SunPro" or "SunSoft" as in the original file:
 
 ```text
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 
 Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```
+
+`k_tan.rs` carries the 2004 notice:
+
+```text
+Copyright 2004 Sun Microsystems, Inc.  All Rights Reserved.
+
 Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
