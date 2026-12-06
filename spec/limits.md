@@ -37,8 +37,9 @@ from the table. Every number is provisional until it is calibrated on real conte
     ([E1](evaluation.md#open-items)).
 * JSON nesting is found while parsing, before any other rule. Which of several other load errors
   a loader reports is not fixed ([E2](evaluation.md#open-items)).
-* Each code is in the [registry](error-codes.md#resource-limits). The same condition on a type
-  node is a validation error with the same code.
+* Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
+  found while a type node is expanded is a validation error of that node with the same code; an
+  intake or load limit stays an error of the file or document.
 
 ## The table
 
@@ -132,8 +133,11 @@ resolves by [value resolution](value-resolution.md#slots-and-nested-values): the
 slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
 resolves them again. An unset slot counts as at load. A walk keeps a visited set per path: a definition
 that reaches itself through `ref` is a load error, and through a slot value the evaluation error
-`slotCycle`. The walk stops once Depth passes the `use` depth limit or a sum passes its limit, so it ends on hostile
-input. At load an implementation may cache Uses and Cost per document. In step 4 the same document
+`slotCycle`. A path deeper than the `use` depth limit is `limitUseDepth` whether or not it would
+close a cycle further on. So the reported code follows the canonical order, the walks run in that
+order: one walk to the depth limit plus one over the whole expansion, which reports `slotCycle` if
+it found a cycle and else `limitUseDepth` if it passed the limit; then Uses, then Cost, each of
+which may stop as soon as its sum passes its limit. Every walk therefore ends on hostile input. At load an implementation may cache Uses and Cost per document. In step 4 the same document
 can count differently at two use sites, since each site's values may select other slot candidates,
 so a cache there is keyed by the document and the candidates in effect.
 

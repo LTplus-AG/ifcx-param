@@ -35,9 +35,9 @@ error code in the [registry](../../spec/error-codes.md#resource-limits). The num
 and boundary vectors cover the limits whose cases fit in a vector file
 ([Vectors](../../spec/limits.md#vectors)).
 
-* **Semantic counters** cover intake, resolution, load, evaluation and expansion. They are
+* **Semantic counters** cover intake, load (with the `use` walks), evaluation and expansion. They are
   meant to be deterministic: every conforming evaluator would count them the same way.
-  The table's On exceed column gives each limit's kind of error; an evaluation error leaves
+  The table's Checked column gives each limit's kind of error; an evaluation error leaves
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
   ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is an open
