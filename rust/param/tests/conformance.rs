@@ -341,4 +341,12 @@ fn limit_cases_check_what_they_pin() {
         )),
         Outcome::NotYet(NotYet::Evaluator)
     );
+    // Past their limit the exponent, unit-name and digit cases wait, whatever they expect.
+    assert_eq!(
+        outcome(&case(
+            "limitExponent",
+            r#""text": "= 1 m", "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
 }

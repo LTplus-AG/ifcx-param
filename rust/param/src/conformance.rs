@@ -1023,14 +1023,13 @@ mod limits {
             return Outcome::NotYet(NotYet::Evaluator);
         }
         let verdict = match (own, expression, &want) {
-            ("limitExponent" | "limitUnitNames" | "limitDigits", _, Want::Load(_)) => {
+            ("limitAstDepth" | "limitPow", Some(e), Want::Ok | Want::Load(_))
+            | ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), Want::Ok) => {
+                lower_and_type(e, typing)
+            }
+            ("limitExponent" | "limitUnitNames" | "limitDigits", _, _) => {
                 return Outcome::NotYet(NotYet::Limit)
             }
-            (
-                "limitAstDepth" | "limitPow" | "limitExponent" | "limitUnitNames" | "limitDigits",
-                Some(e),
-                Want::Ok | Want::Load(_),
-            ) => lower_and_type(e, typing),
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
                 let document = get(case, "document").unwrap_or(&Value::Null);
                 match canonical_string(document) {
@@ -1044,7 +1043,7 @@ mod limits {
             (_, None, _) => return Outcome::NotYet(NotYet::Loader),
             // The decidable part first: the expression must lower and type.
             (_, Some(e), _) => {
-                return match lower_and_type(e, false) {
+                return match lower_and_type(e, typing) {
                     Verdict::Accepted => Outcome::NotYet(NotYet::Evaluator),
                     Verdict::Load(code) => Outcome::Fail(format!("a load error ({code})")),
                     Verdict::Broken(e) => Outcome::Fail(e),
@@ -1064,7 +1063,7 @@ mod limits {
             (Want::Load(None), Verdict::Load(got)) => {
                 (got == own).then(|| format!("registry code {got:?}, expected any other"))
             }
-            (Want::Other, _) => unreachable!("an evaluation case waits above"),
+            (Want::Other, _) => Some("expected an evaluation error, got a load verdict".into()),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
