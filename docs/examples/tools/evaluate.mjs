@@ -48,6 +48,11 @@ const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
+  // Typing reads a package table's columns before any lookup runs, so every pinned package must
+  // be resolved up front.
+  for (const [name, t] of Object.entries(doc.tables || {})) {
+    if (t?.package && !own(packages, name)) throw new Error(`lookup package for table ${name} is not resolved`);
+  }
   // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
   context = normDeep(context);
   const values = {};
@@ -112,17 +117,10 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
-  // A lookup table's resolved form: inline in the definition, or the pinned data package, which
-  // must be resolved even where the lookup is not evaluated, since typing reads its columns.
-  const tableOf = (name) => {
-    const decl = own(doc.tables, name);
-    if (!decl?.package) return decl;
-    const t = own(packages, name);
-    if (!t) throw new Error(`lookup package for table ${name} is not resolved`);
-    return t;
-  };
+  // A lookup table's resolved form: inline in the definition, or the pinned data package.
+  const tableOf = (name) => { const decl = own(doc.tables, name); return decl?.package ? own(packages, name) : decl; };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
-  // div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
+  // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
   // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
