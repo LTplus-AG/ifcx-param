@@ -108,8 +108,9 @@ them.
 The instance's failure ends its evaluation. A tool MAY evaluate past it, but it MUST report that
 failure as the instance's error and MUST NOT let anything evaluated after it change the outcome.
 In a flex case, `expect.error` is the code of that failure; a failed check has no code, so the case
-expects `error` absent unless a `limitLookup` or `limitListBytes` took the check's place
-([Canonical order](#canonical-order) items 2 and 3; [Flex cases](../docs/spec-sketch.md#flex-cases)).
+expects `error` absent unless a `limitLookup` or `limitListBytes` took the check's place,
+provisionally ([E1](#open-items); [Canonical order](#canonical-order) items 2 and 3;
+[Flex cases](../docs/spec-sketch.md#flex-cases)).
 
 ### Type nodes
 
