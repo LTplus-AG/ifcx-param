@@ -286,16 +286,29 @@ fn nested(wrap: &str, leaf: &str, close: &str, n: usize) -> String {
     format!("= {}{leaf}{}", wrap.repeat(n), close.repeat(n))
 }
 
-/// Every shape at the deepest depth that lowers evaluates on the default stack of a test thread
-/// in a debug build (2 MiB natively, 1 MiB on wasm32-wasip1), so evaluation reaches as deep as
-/// lowering and typing do. This is the tripwire for the evaluator's frame sizes: CI runs it on
-/// wasm32-wasip1 too.
+/// Runs `f` on a thread with `size` bytes of stack. wasm32-wasip1 has no threads, so there `f`
+/// runs on the caller's stack, which is 1 MiB.
+fn on_stack<T: Send>(size: usize, f: impl FnOnce() -> T + Send) -> T {
+    if cfg!(target_family = "wasm") {
+        return f();
+    }
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(size);
+        t.spawn_scoped(s, f).unwrap().join().unwrap()
+    })
+}
+
+/// Every shape at the deepest depth that lowers evaluates on a 1 MiB stack in a debug build, so
+/// evaluation reaches as deep as lowering and typing do. Natively, lowering and typing run on a
+/// larger stack, so the 1 MiB is `evaluate`'s alone. This is the tripwire for the evaluator's
+/// frame sizes, and CI also runs it on wasm32-wasip1.
 #[test]
-fn the_deepest_expressions_evaluate_on_the_default_stack() {
+fn the_deepest_expressions_evaluate_on_a_small_stack() {
     let n = ifcx_param::expr::MAX_AST_DEPTH - 1;
     let deep = i64::try_from(n).unwrap();
     // 0.5^n, exactly.
     let tiny = f64::from_bits((1023 - n as u64) << 52);
+    let list = (0..n).fold(Val::Integer(7), |v, _| Val::List(vec![v]));
     let cases = [
         ("abs(", "n", ")", Val::Integer(7)),
         ("floor(", "1.5", ")", Val::Integer(1)),
@@ -303,16 +316,23 @@ fn the_deepest_expressions_evaluate_on_the_default_stack() {
         ("1 + (", "n", ")", Val::Integer(7 + deep)),
         ("0.5 * (", "1", ")", Val::Number(tiny)),
         ("if(true, ", "len", ", 1 m)", Val::Number(2.0)),
+        ("if(false, 1 m, ", "len", ")", Val::Number(2.0)),
         ("min(n, ", "1", ")", Val::Integer(1)),
         ("true && (", "true", ")", Val::Boolean(true)),
+        ("false || (", "true", ")", Val::Boolean(true)),
         ("concat(\"\", ", "\"x\"", ")", Val::String("x".into())),
+        ("[", "n", "]", list),
     ];
+    let (scope, env, values) = setup();
     for (wrap, leaf, close, want) in cases {
-        let text = nested(wrap, leaf, close, n);
-        assert_eq!(eval(&text), Ok(want), "{wrap}");
+        let node = on_stack(64 << 20, || {
+            lower(&Value::String(nested(wrap, leaf, close, n)), &scope).unwrap()
+        });
+        let typed = on_stack(64 << 20, || typecheck(&node, &env).unwrap().unwrap());
+        let got = on_stack(1 << 20, || evaluate(&typed, &values));
+        assert_eq!(got, Ok(want), "{wrap}");
     }
     let text = nested("abs(", "n", ")", n + 1);
-    let scope = setup().0;
     assert!(
         lower(&Value::String(text), &scope).is_err(),
         "one deeper does not lower"

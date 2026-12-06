@@ -119,13 +119,17 @@ impl Val {
     fn at_type(self, ty: &Type) -> Result<Val, EvalError> {
         Ok(match (self, ty) {
             (Val::Integer(n), Type::Quantity(_)) => Val::Number(n as f64),
-            (Val::List(items), Type::List(tys)) if items.len() == tys.len() => Val::List(
-                items
-                    .into_iter()
-                    .zip(tys.iter())
-                    .map(|(v, t)| v.at_type(t))
-                    .collect::<Result<_, _>>()?,
-            ),
+            (Val::List(items), Type::List(tys)) if items.len() == tys.len() => {
+                // A plain loop, as in `evaluate_all`: nested lists recurse through here.
+                let mut out = Vec::with_capacity(items.len());
+                for (v, t) in items.into_iter().zip(tys.iter()) {
+                    match v.at_type(t) {
+                        Ok(v) => out.push(v),
+                        Err(e) => return Err(e),
+                    }
+                }
+                Val::List(out)
+            }
             (v @ Val::List(_), _) | (v, Type::List(_)) => {
                 return Err(mismatch(&v, "a list of its type"))
             }
@@ -356,8 +360,8 @@ fn integer(n: i128) -> Result<Val, EvalError> {
 /// - Strings are capped at 4,096 code points. `format` checks a lower bound of its
 ///   result's length before building the digits and the exact length after, so it may build a
 ///   result of up to two code points over the cap before it rejects it.
-/// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] it needs less stack than
-///   lowering the same expression, a few hundred KiB in a debug build.
+/// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] `evaluate` itself fits in a
+///   1 MiB stack in a debug build. Lowering and typing the same expression may need more.
 pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
     let v = match expr.node {
         Node::Call { op, args } => call(expr, op.name, args, values),
@@ -404,9 +408,9 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
 }
 
 /// The recursion's own step for a call: it evaluates the arguments an op selects and hands their
-/// values on. Everything else is out of line in [`lazy`], [`special`] and [`apply`], so that each
-/// level of the recursion costs little stack in a debug build; the depth-limit test in
-/// `tests/eval.rs` guards that.
+/// values on, with [`lazy_call`] for the lazy ops. Everything else is out of line in [`lazy`],
+/// [`second`], [`special`], [`lookup`] and [`apply`], so that each level of the recursion costs
+/// little stack in a debug build; the depth-limit test in `tests/eval.rs` guards that.
 fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
     match op {
         "&&" | "||" | "if" => lazy_call(expr, op, values),
