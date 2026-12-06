@@ -249,7 +249,8 @@ an angle argument is its SI double in radians, and `atan2` gives an angle in (âˆ
 
 **Definition.** For every finite argument, an implementation MUST return the same binary64 bit
 pattern as the functions `sin`, `cos`, `tan` and `atan2` of the module `rust/param/src/math` of
-this repository at commit `1924caf8b4bb9b774ef50cd2f8decc1c41469aab`. That module is a port of
+this repository at commit `1924caf8b4bb9b774ef50cd2f8decc1c41469aab`, and then read a `-0` result
+as `+0` ([Signed zero](#signed-zero)), as when `atan2`'s `y / x` underflows below zero. That module is a port of
 fdlibm through the Rust crate `libm` 0.2.16, and its results equal that crate's bit for bit
 ([ADR 0004](../docs/adr/0004-numeric-determinism.md)). It uses only binary64 `+ - * /`,
 comparisons, conversions, and integer and bit operations, in source order, so a transcription that
@@ -257,8 +258,6 @@ performs the same operations in the same order gives the same bits on any platfo
 arithmetic follows IEEE 754. A self-contained prose transcription of the module is pending
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 13); until it exists, the module is the
 definition.
-A `-0` the module returns, as `atan2` does when `y / x` underflows below zero, is then read as
-`+0` ([Signed zero](#signed-zero)), so `atan2(-tiny, huge)` is 0.
 
 For a finite argument each of the four gives a finite result, so none raises an evaluation error.
 Since no argument is `-0`, `atan2(0, x)` is Ï€ for every negative x, and `atan2(0, 0)` is 0.
