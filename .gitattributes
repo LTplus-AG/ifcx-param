@@ -1,2 +1,2 @@
-# The vector file is compared byte for byte; keep LF on every checkout.
-rust/param/tests/vectors/*.txt text eol=lf
+# The vector files are compared byte for byte; keep checkout from rewriting line endings.
+rust/param/tests/vectors/** -text

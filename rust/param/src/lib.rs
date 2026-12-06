@@ -4,9 +4,11 @@
 
 //! Reference evaluator for ifcx-param parametric object definitions.
 //!
-//! So far only the reference [`math`] library is here; the language (lexer,
-//! parser, type rules, evaluation) lands in later changes.
+//! So far it holds [`jcs`], the RFC 8785 canonicaliser every hash is taken over, and [`math`],
+//! the reference math library; the language (lexer, parser, type rules, evaluation) lands in
+//! later changes.
 
+pub mod jcs;
 pub mod math;
 
 /// Version of this crate, equal to the workspace version.

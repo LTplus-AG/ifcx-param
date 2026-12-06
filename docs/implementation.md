@@ -85,9 +85,10 @@ one exception: readers without an evaluator need document digests, `inputsHash` 
 (the baked-node verifier) in TypeScript (`packages/ifcx`), so those hashes are also computed there.
 `packages/ifcx/src/canonical.ts` (NFC plus blake3) is a different scheme. ifc-lite #12778 added the
 TypeScript RFC 8785 canonicaliser (`packages/ifcx/src/param/jcs.ts`) and the shared vector file
-(`tests/vectors/jcs/rfc8785.json`); the Rust one lands in `ifcx-param` and must pass a copy of
-that file. This exception sits against ifc-lite's Rust-first rule. `param-ts` is a second
-exception, for the second evaluator above.
+(`tests/vectors/jcs/rfc8785.json`); the Rust one is `rust/param/src/jcs.rs` and passes a copy of
+that file ([provenance](../rust/param/tests/vectors/jcs/PROVENANCE.md)). This exception sits
+against ifc-lite's Rust-first rule. `param-ts` is a second exception, for the second evaluator
+above.
 
 ## Seams and code paths
 
@@ -351,7 +352,8 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
 12. **Expression and structure limits.** Counting rules and the static recurrence with
     provisional numbers; vectors generated from the table. Kernel weights follow in M1a.
 13. **RFC 8785 canonicaliser** in Rust and TypeScript, gated on one shared vector file. The
-    TypeScript one merged in ifc-lite #12778; the Rust one lands in `ifcx-param`.
+    TypeScript one merged in ifc-lite #12778; the Rust one is `ifcx_param::jcs`, which passes a
+    copy of that file and a number corpus checked against V8.
 14. **Kernel `union` budget trip.** Prove with a test that `union` followed by
     `budget::tripped()` distinguishes a trip from an empty result; change the kernel only if
     it does not. Done in ifc-lite #12755.
