@@ -531,7 +531,8 @@ fn value(t: Typed<'_>) -> Result<Typed<'_>, Error> {
 
 /// `what` takes `want`, and got these types.
 fn wrong(what: &str, want: &str, got: &[&Type]) -> Error {
-    // Names up to twice a name's budget, since `min`, `max` and `concat` take any number.
+    // No name starts past twice a name's budget, since `min`, `max` and `concat` take any
+    // number of arguments; the last one written may run a name's length over.
     let mut text = String::new();
     for (i, t) in got.iter().enumerate() {
         if i > 0 {
@@ -788,7 +789,7 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
     if matches!(ty, Type::Material | Type::Slot) {
         return Err(Error::new(
             ErrorCode::InvalidValue,
-            format!("a {} input has no literal form", ty.name()),
+            format!("{} input has no literal form", ty.name()),
         ));
     }
     let not_literal = || type_error(format!("not a literal of type {}", ty.name()));

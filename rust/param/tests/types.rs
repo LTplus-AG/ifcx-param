@@ -427,6 +427,10 @@ fn deeply_shared_list_types_stay_cheap() {
     ] {
         let err = typecheck(&node(&bad), &env).unwrap_err().to_string();
         assert!(err.len() < 400, "{err}");
+        assert!(
+            !bad.starts_with(r#"{"op":"max""#) || err.ends_with("... 1998 more"),
+            "{err}"
+        );
     }
 }
 
@@ -578,6 +582,12 @@ fn input_literals_take_named_units_of_their_type() {
             .unwrap_err()
             .code,
         ErrorCode::InvalidValue
+    );
+    let err = lit(r#"{"uri": "https://example.org/m"}"#, &Type::Slot).unwrap_err();
+    assert!(
+        err.to_string()
+            .ends_with(": a slot input has no literal form"),
+        "{err}"
     );
 }
 
