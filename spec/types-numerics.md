@@ -296,9 +296,9 @@ are strict JSON. Each holds a `scope` and `cases`:
   number syntax that rounds to nearest, ties to even, to exactly the expected binary64 (`"0"` is
   `+0`); for a boolean or a string, the JSON value; for an enum member, its id; for a list, an
   array of these.
-* `error` is `"load"` or `"evaluation"`, with `why` naming the rule. Error codes are Annex C
-  item 8; a case does not pin a code. `typing: true` marks a load error that only typechecking
-  finds.
+* `error` is `"load"` or `"evaluation"`, with `why` naming the rule. Error codes are in the
+  [registry](error-codes.md); a case does not pin a code. `typing: true` marks a load error that
+  only typechecking finds.
 
 An implementation conforms on a case when it lowers, typechecks and evaluates the expression with
 the scope's values and gives the result's type and the exact bits of its value, or fails with the
