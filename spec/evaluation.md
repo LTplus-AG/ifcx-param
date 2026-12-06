@@ -148,9 +148,8 @@ free text and is not compared.
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
-A failed check, whether its expression is false or raises an error, is reported as `kind`
-`evaluation` and `check` alone: the error inside it is not reported, so it carries no `code`, `path`
-or `at`. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
+A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised an
+error, which is not reported. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
 A validation error found by evaluating a type node also carries `node` and `attribute`, the
 attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error's
 diagnostic is provisional ([E2](#open-items)): `kind` `load`, its code, and as `path` the member

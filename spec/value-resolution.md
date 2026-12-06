@@ -61,7 +61,8 @@ package's rows never override a type node's keys; with `mustMatchRow` they are c
 ([Rows](#rows)).
 
 An occurrence's own `ifcxparam::ref` that differs from its type node's is `typeOverride` on that
-key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped override rule needs a type node. An occurrence that holds `ifcxparam::ref` but
+key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped override rule needs a
+type node. An occurrence that holds `ifcxparam::ref` but
 inherits no type node is open ([V3](#open-items)).
 
 ## Composition
@@ -75,8 +76,8 @@ names that node.
 
 A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node in the occurrence's
-composition, the occurrence or any node it inherits from, supply the same resolved key, equal values
-or not, that node has `inheritsConflict` for that key, and value resolution reads neither. An own attribute replaces an inherited one whole; a later layer replaces an attribute
+composition, the occurrence or any node it inherits from, supply the same resolved key, equal
+values or not, that node has `inheritsConflict` for that key, and value resolution reads neither. An own attribute replaces an inherited one whole; a later layer replaces an attribute
 whole, never merging its members.
 
 ## Stored values
@@ -155,15 +156,13 @@ where the sketch is silent:
 1. **Which table.** The row is found in the catalog package the type node pins in
    `ifcxparam::catalog` (`package`, `digest`) when it pins one, and otherwise in the definition's
    inline tables that have `rows`. A row id found in none of them is `rowUnknown`, one found in more
-than one table is `rowAmbiguous`, both on `ifcxparam::row` and naming the node that holds it.
+than one table is `rowAmbiguous`, both on `ifcxparam::row`.
 2. **`mustMatchRow`.** When the table that holds the row declares `"mustMatchRow": true`, each
    `input` column is compared with the type node's composed value key of the input the column
    names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
-   whose key does not match is `rowMismatch`, reported on that value key and naming the node that
-   holds it, or the type node when the key is absent. A key with a stored-value diagnostic is not
-   compared, and a key with `rowMismatch` is not range tested. Cells of material and slot inputs
-   are not compared.
+   whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
+   the key is absent. Cells of material and slot inputs are not compared.
 3. **No row.** A type node without `ifcxparam::row` is compared with nothing, and its values
    stand, also under `mustMatchRow`.
 
@@ -176,11 +175,11 @@ not evaluable.
 A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
 names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says;
 an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
-code the [registry](error-codes.md#resolution) gives, whether or not step 6 expands a `use` of that
-slot. These carrier checks apply to every slot value of the type node's composed node and of the
-occurrence's own attributes that passes [Stored values](#stored-values), on the node that holds it,
-whether it is the value that resolves or one an own key overrides, and whether or not step 6
-expands a `use` of it:
+code the [registry](error-codes.md#resolution). That rule and these carrier checks apply whether or
+not step 6 expands a `use` of the slot. The carrier checks apply to every slot value of the type
+node's composed node and of the occurrence's own attributes that passes
+[Stored values](#stored-values), on the node that holds it, whether it is the value that resolves
+or one an own key overrides:
 
 | Code | The slot value |
 |---|---|
@@ -221,7 +220,7 @@ the order in which an upgrade applies migrations is open ([V2](#open-items)).
 
 Flex cases run without the carrier: no node, no type node and no row, so no check of
 [Composition](#composition), [Stored values](#stored-values) or [Rows](#rows) applies, and no
-`missingMaterial`; a material input the case does not set reads its default URI ([V5](#open-items)). Inputs resolve by the Flex case row of the [resolution table](#resolution-table),
+`missingMaterial`. Inputs resolve by the Flex case row of the [resolution table](#resolution-table),
 and values are tested as [Range, step and allowed](#range-step-and-allowed) says
 ([Flex cases](../docs/spec-sketch.md#flex-cases)).
 
