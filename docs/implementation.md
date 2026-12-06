@@ -394,16 +394,17 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 ## Publishing the crate
 
-`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It
-is first published as 0.1.0 after m0e, an intermediate M0 release. 0.1.0 lowers, types and
-prints expressions and decides their load errors and literal values. The expression suite's
-evaluation cases need the Rust expression evaluator, which follows m0e as a PR inside M0; the M0 exit criterion that Rust passes the expression suite is met when it
-lands, not at 0.1.0. m0e removed `publish = false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
-in `.github/workflows/ci.yml`); `cargo semver-checks`
-against the last published version starts with the release after, when a baseline exists. A
-maintainer does the first publish by hand, since a new crate's first publish cannot use trusted
-publishing; later releases publish from a tag through trusted publishing (proposed). While the
-version is 0.x a minor bump may break the API, and ifc-lite takes each bump in one integration PR.
+`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It is
+first published as 0.1.0 after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
+expressions and decides their load errors and literal values. The expression suite's evaluation
+cases need the Rust expression evaluator, which follows m0e as a PR inside M0; the M0 exit criterion
+that Rust passes the expression suite is met when it lands, not at 0.1.0. m0e removed `publish =
+false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo
+public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks` against the last
+published version starts with the release after, when a baseline exists. A maintainer does the first
+publish by hand, since a new crate's first publish cannot use trusted publishing; later releases
+publish from a tag through trusted publishing (proposed). While the version is 0.x a minor bump may
+break the API, and ifc-lite takes each bump in one integration PR.
 
 ifc-lite depends on published versions only. A git or path dependency would break its crate
 release: `ifc-lite-wasm` is published, and a published crate's dependencies must already exist on
