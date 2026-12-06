@@ -22,12 +22,12 @@ export const UNITS = new Map(Object.entries({
   rad: [1n, 1n, { rad: 1 }], deg: [null, null, { rad: 1 }],
 }));
 // A compound unit: named units other than deg joined by `.`, then at most one `/` and one named
-// unit or a parenthesised product (kg/m3, W/(m2.K)). Its factor and dimension, or null.
+// unit or a parenthesised product (kg/m3, W/(m2.K)). Its factor and dimension, or undefined.
 const PRODUCT = '[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*';
 const COMPOUND = new RegExp(`^(${PRODUCT})(?:/(?:([A-Za-z_][A-Za-z0-9_]*)|\\((${PRODUCT})\\)))?$`);
 function compound(u) {
   const m = COMPOUND.exec(u);
-  if (!m) return null;
+  if (!m) return undefined;
   let n = 1n; let d = 1n; const dim = {};
   const factors = (text, sign) => text.split('.').every((name) => {
     const f = name !== 'deg' && UNITS.get(name);
@@ -37,10 +37,16 @@ function compound(u) {
     return true;
   });
   const denominator = m[2] ?? m[3];
-  return factors(m[1], 1) && (denominator === undefined || factors(denominator, -1)) ? [n, d, dim] : null;
+  return factors(m[1], 1) && (denominator === undefined || factors(denominator, -1)) ? [n, d, dim] : undefined;
 }
-// A named or compound unit: [numerator, denominator, dimension], or undefined.
-export const unitOf = (u) => (typeof u !== 'string' ? undefined : UNITS.get(u) ?? compound(u) ?? undefined);
+// A named or compound unit: [numerator, denominator, dimension], or undefined. Compounds are cached.
+const COMPOUNDS = new Map();
+export function unitOf(u) {
+  if (typeof u !== 'string') return undefined;
+  if (UNITS.has(u)) return UNITS.get(u);
+  if (!COMPOUNDS.has(u)) COMPOUNDS.set(u, compound(u));
+  return COMPOUNDS.get(u);
+}
 // The value types of the sketch's value-type table: dimension (null for a type that is not a
 // quantity), and the IFCX dataType and quantity kind of a generated value schema.
 const quantityType = (dim, quantityKind) => ({ dim, dataType: 'Real', quantityKind });

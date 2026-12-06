@@ -144,13 +144,12 @@ in range is a binary64.
 * Two lists of the same length unify element by element, to the list of the unified element
   types ([open item T2](#open-items)).
 * Any other pair does not unify; that is a load error where unification is required. In
-  particular `integer` and `Q(D)` with D not empty do not unify, nor do two enums, two lists of
+  particular `integer` and `Q(D)` with D not empty do not unify, nor do two different enums, two lists of
   different lengths, or a list and a value that is not one.
 
-More than two types unify left to right. The branches of `if` unify, as do the arguments of `min`,
-`max`, `roundTo`, `approx` and `atan2`, the operands of `+`, `-`, the comparisons and `==`, and
-each key of `lookup` with its key column ([Builtin catalogue](builtins.md)). When a value of type
-`integer` is used at a unified type `Q({})`, it is promoted.
+More than two types unify left to right. Signatures here and in the
+[catalogue](builtins.md#catalogue) say where types unify. When a value
+of type `integer` is used at a unified type `Q({})`, it is promoted.
 
 ## Operators
 
@@ -179,11 +178,10 @@ other operand combination is a load error: `1 + 1 m`, `1 m + 1 rad`, `2 * true`,
 
 ## Integers
 
-An integer result is computed exactly. A result outside ±(2^53 − 1), that is beyond
-9007199254740991 in magnitude, is an evaluation error (integer overflow). The operations with
-integer results are `+`, `-`, `*` and unary `-` on integers, `abs`, `min`, `max`, `if` and `roundTo`
-when every argument is an integer, `floor`, `ceil` and `round` of a dimensionless value, and `div`
-and `mod`. Since the operands lie in range, computing `+`, `-` or `*` in binary64 and then
+An integer result, that is the result of every operation whose result type is `integer`
+([Operators](#operators), [catalogue](builtins.md#catalogue)), is computed exactly. A result
+outside ±(2^53 − 1), that is beyond 9007199254740991 in magnitude, is an evaluation error (integer
+overflow). Since the operands lie in range, computing `+`, `-` or `*` in binary64 and then
 testing the magnitude gives the same answer: an exact result of magnitude 2^53 or more rounds to
 a double of magnitude 2^53 or more. An integer literal outside the range is a load error
 ([lowering rule 3](grammar-and-lowering.md#lowering)).
@@ -242,8 +240,8 @@ is the dimensionless 1. The signature is in the [catalogue](builtins.md#catalogu
 
 ## Elementary functions
 
-`sin`, `cos` and `tan` take one angle, as its SI double in radians, and give a dimensionless
-quantity. `atan2(y, x)` takes two numbers whose types unify and gives an angle in [−π, π].
+The signatures of `sin`, `cos`, `tan` and `atan2` are in the [catalogue](builtins.md#catalogue);
+an angle argument is its SI double in radians, and `atan2` gives an angle in [−π, π].
 
 **Definition.** For every finite argument, an implementation MUST return the same binary64 bit
 pattern as the functions `sin`, `cos`, `tan` and `atan2` of the module `rust/param/src/math` of
@@ -260,13 +258,12 @@ For a finite argument each of the four gives a finite result, so none raises an 
 Since no argument is `-0`, `atan2(0, x)` is π for every negative x, and `atan2(0, 0)` is 0.
 
 **Conformance.** [rust/param/tests/vectors/math.txt](../rust/param/tests/vectors/math.txt) holds
-3,437 cases (944 `sin`, 936 `cos`, 939 `tan`, 618 `atan2`) drawn from the corpus of
+the cases drawn from the corpus of
 [research note 09](../docs/research/09-maths-library-experiment.md): edge values, multiples of π/2
 within 2 ulp, the hard reduction case 6381956970095103·2^797, and random draws. Each line gives an
 argument and the expected result as binary64 bit patterns. An implementation conforms when it
 gives every expected result. Cases with an infinite or NaN argument test the port and are outside
-the language. The repository's CI runs the cases on Linux and Windows x86_64, macOS aarch64 and
-wasm32.
+the language. The repository's CI runs the cases on x86_64, aarch64 and wasm32.
 
 **Not promised.** The results are not correctly rounded: the experiment measured up to 0.75 ulp for
 `sin`, `cos` and `tan` and 1.2 ulp for `atan2`, as maxima over its inputs, not proven bounds.
@@ -293,18 +290,18 @@ are strict JSON. Each holds a `scope` and `cases`:
   `+0`); for a boolean or a string, the JSON value; for an enum member, its id; for a list, an
   array of these.
 * `error` is `"load"` or `"evaluation"`, with `why` naming the rule. Error codes are Annex C
-  item 8; a case does not pin a code.
+  item 8; a case does not pin a code. `typing: true` marks a load error that only typechecking
+  finds.
 
 An implementation conforms on a case when it lowers, typechecks and evaluates the expression with
 the scope's values and gives the result's type and the exact bits of its value, or fails with the
 error kind. The CI job "Docs and examples" runs `docs/examples/tools/check-numerics.mjs`, which
 checks the example lowering and evaluator against both files. It does not check `type`, and it
-skips the cases only a type checker can reject, since the example tools have none; the script
-lists each skipped case with its reason.
+skips the cases marked `typing`, since the example tools have no type checker.
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 98 to 100. The
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 99 to 101. The
 vectors follow each provisional choice.
 
 * **T1.** The named unit set and the compound-unit grammar. Provisional: the table under

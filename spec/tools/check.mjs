@@ -21,7 +21,7 @@ import { load } from './schemas.mjs';
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
 const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { validate, canonicalCurrent, core, generated } = load();
+const { validate, canonicalCurrent, core, generated, common } = load();
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
@@ -53,16 +53,18 @@ for (const t of new Set([...Object.keys(generated.value), ...Object.keys(VALUE_T
 const slotInput = { type: { slot: { class: 'IfcBeam', requires: {} } } };
 ok(isDeepStrictEqual(inputSchema(slotInput), projection(slotInput)), 'the example tools\' projection of a slot equals generated-1.json');
 
-// The unit pattern accepts exactly the units the example tools convert, on the named units and on
-// sample compounds; each declared type lists the named units of its dimension.
-const common = JSON.parse(readFileSync(new URL('../schemas/common-1.schema.json', import.meta.url), 'utf8')).$defs;
+// The unit pattern is the compound-unit grammar over the example tools' named units, and agrees
+// with their parser on sample strings; each declared type lists the named units of its dimension.
+const name = `(?:${[...UNITS.keys()].filter((u) => u !== 'deg').join('|')})`;
+const product = `${name}(?:\\.${name})*`;
+ok(common.unit.pattern === `^(?:deg|${product}(?:/(?:${name}|\\(${product}\\)))?)$`, 'the unit pattern of common-1.schema.json is built from the named units');
 const unitPattern = new RegExp(common.unit.pattern);
 for (const u of [...UNITS.keys(), 'kg/m3', 'W/(m2.K)', 'm3/h', 'N.m', 'W/(K)', 'deg/s', 'm/s/s', 'W/m2.K', 'kg / m3', 'furlong', 'l/min']) {
   ok(unitPattern.test(u) === (unitOf(u) !== undefined), `the unit pattern and the example tools agree on ${u}`);
 }
 for (const [t, { dim }] of Object.entries(VALUE_TYPES).filter(([, v]) => v.dim)) {
   const named = [...UNITS].filter(([, f]) => isDeepStrictEqual(f[2], dim)).map(([u]) => u);
-  ok(isDeepStrictEqual(common[`quantity-${t}`].properties.u.enum, named), `the ${t} units of common-1.schema.json are the named units of its dimension`);
+  ok(isDeepStrictEqual(new Set(common[`quantity-${t}`].properties.u.enum), new Set(named)), `the ${t} units of common-1.schema.json are the named units of its dimension`);
 }
 
 for (const f of files.filter((f) => f.endsWith('.ifcx'))) {

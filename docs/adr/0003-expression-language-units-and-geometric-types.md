@@ -97,7 +97,7 @@ The text grammar and lowering rules, with test vectors, are in
 its provisional choices are Annex C items 84 to 87. Types, the full unit table, operator
 signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.md), and the v1.0
 builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
-their provisional choices are Annex C items 98 to 102. The signatures of the five 1.1 builtins
+their provisional choices are Annex C items 99 to 103. The signatures of the five 1.1 builtins
 (`switch`, `len`, `at`, `sum`, `flatten`) are M2.
 
 ### Consequences

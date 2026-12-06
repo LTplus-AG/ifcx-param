@@ -226,14 +226,11 @@ the result.
    `2 * m` reads the input. A literal takes one unit and no compound: `1 l/s` is `1 l` divided by
    the name `s`, an error unless `s` is declared; write `5 l / 1 s` for 5 l/s.
 7. **`pow`.** `pow(x, n)` takes an integer literal `n` from 0 to the exponent limit
-   ([Resource limits](../docs/spec-sketch.md#resource-limits)) and evaluates as `1 * x * x ...`,
-   left to right, `n` multiplications. v1.0 has no `pow` with a real exponent.
-8. **`format`.** `format(x, pattern)` takes an integer or dimensionless `x` (divide a length by a
-   unit first) and a string literal matching `0+(\.0+)?` (`"0"`, `"00"`, `"0.000"`). It rounds the
-   exact decimal expansion of the double half to even at the last pattern digit, pads with
-   leading zeros, keeps integer digits beyond the pattern, and prefixes `-` to a negative value
-   unless it rounds to zero. Rules 7 and 8 stay here to keep their numbers; the
-   [builtin catalogue](builtins.md) owns `pow` and `format` and gives their full rules.
+   ([Resource limits](../docs/spec-sketch.md#resource-limits)); v1.0 has no `pow` with a real
+   exponent. Its multiplication order is in [Types and numerics](types-numerics.md#pow).
+8. **`format`.** `format(x, pattern)` takes a pattern string literal (`"0"`, `"00"`, `"0.000"`); the
+   [builtin catalogue](builtins.md#format) gives the pattern grammar and the result. Rules 7 and 8
+   stay here to keep their numbers.
 9. **Lists.** `[a, b]` lowers to one `list` node, element by element; `[0, -1, 0]` is a `list`
    of three integer `lit`s and `[]` a `list` with no args. A JSON array lowers the same way
    ([JSON values](#json-values)). This is the only form of a vector, point or list.

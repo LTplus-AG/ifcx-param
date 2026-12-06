@@ -3,8 +3,9 @@
 Status: draft, M0 deliverable 5 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
 This file is the normative text for the builtin functions: their releases, overloads, load-time
 argument rules and results. It replaces the Builtins section of the
-[spec sketch](../docs/spec-sketch.md#builtins) and owns `pow` and `format`, which
-[lowering rules 7 and 8](grammar-and-lowering.md#lowering) introduce.
+[spec sketch](../docs/spec-sketch.md#builtins) and owns `format`, which
+[lowering rule 8](grammar-and-lowering.md#lowering) introduces; `pow`'s multiplication order is in
+[Types and numerics](types-numerics.md#pow).
 [ADR 0003](../docs/adr/0003-expression-language-units-and-geometric-types.md) records the
 decisions.
 
@@ -28,18 +29,13 @@ choice this file and its vectors make.
 
 ## Calls
 
-A call to a name that is not a builtin of this catalogue is a load error
-([lowering rule 10](grammar-and-lowering.md#lowering)). For each call, a loader checks at load, in
-untaken branches too: the release, the arity, the arguments that must be literals or names, and
-the argument types. Any failure is a load error. Arguments are evaluated left to right, and an
-error in an argument is the error of the call, except where a row says an argument is evaluated
-only when needed (`if`). A literal argument is a `lit` node in the canonical AST; a negative
-integer literal is one `lit` after minus folding ([lowering rule 4](grammar-and-lowering.md#lowering)).
-
-A builtin that takes a quantity accepts an integer, promoted to dimensionless; that is how
-`sqrt(2)` and `pow(2, 3)` type. For a builtin whose signature is pending, only its name, its
-release and the constraints in its row are checked at load, and an expression containing the call
-is not typechecked further (Annex C items 6 and 37).
+[Lowering rule 10](grammar-and-lowering.md#lowering) says which calls load: a builtin of this
+catalogue, with its release, arity, literal arguments and argument types checked at load, in
+untaken branches too. Arguments are evaluated left to right, and an error in an argument is the
+error of the call, except that `if` evaluates only the branch it selects. A literal argument is a
+`lit` node; a negative integer literal is one `lit` after minus folding
+([lowering rule 4](grammar-and-lowering.md#lowering)). A builtin that takes a quantity accepts an
+integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 
 ## Catalogue
 
@@ -49,7 +45,7 @@ is not typechecked further (Annex C items 6 and 37).
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type | evaluates `c`, then only the branch it selects |
 | `min(a, b, ...)`, `max(a, b, ...)` | 1.0 | two or more numbers that unify | the unified type; `integer` when all are integers | the least or greatest value |
 | `abs(x)` | 1.0 | a number | the same type | the magnitude |
-| `floor(x)`, `ceil(x)`, `round(x)` | 1.0 | a number | `integer` for an integer or dimensionless `x`, otherwise `Q(D)` | [Rounding](#rounding) |
+| `floor(x)`, `ceil(x)`, `round(x)` | 1.0 | a number | `integer` for an integer or dimensionless `x`, otherwise `Q(D)` | [Rounding to an integral value](types-numerics.md#rounding-to-an-integral-value); `round` ties to even |
 | `roundTo(x, step)` | 1.0 | two numbers that unify | the unified type | [Rounding](#rounding) |
 | `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol`, with the errors of `-`; a negative `tol` gives `false` |
 | `sqrt(x)` | 1.0 | a number whose exponents are all even | exponents halved; an integer `x` gives `Q({})` | the IEEE 754 square root; a negative `x` is an evaluation error |
@@ -76,10 +72,6 @@ the integer 7. `pow(2, 3)` is the dimensionless 8, not an integer.
 
 ## Rounding
 
-`floor`, `ceil` and `round` round the SI double of their argument to an integral value
-([Rounding to an integral value](types-numerics.md#rounding-to-an-integral-value)); `round` rounds
-half to even, so `round(2.5)` is 2 and `round(-2.5)` is −2.
-
 `roundTo(x, step)` evaluates `x`, then `step`. A `step` that is not positive is an evaluation
 error, a literal one included, since the test is on the value. Otherwise, in binary64: the quotient
 `x / step` (both promoted when the result type is `Q({})`), rounded to an integral double with
@@ -87,8 +79,7 @@ ties to even, times `step`. The integral quotient is not an integer result and i
 ([open item B1](#open-items)): `roundTo(far, 1 mm)` with `far` = 1e20 m is 1e20 m though the
 quotient is 1e23. When both arguments are integers, the result is an integer and range-checked:
 `roundTo(7, 2)` is 8, `roundTo(5, 2)` is 4, and `roundTo(9007199254740991, 2)` is an integer
-overflow. A quotient or product that is not finite makes the result not finite, an evaluation
-error.
+overflow.
 
 ## `isSet`
 
@@ -180,15 +171,12 @@ a result longer than the string cap is an evaluation error, metered before alloc
 ## Vectors
 
 [vectors/builtins.json](vectors/builtins.json) holds the golden boundary vectors of this file, in
-the format of [Types and numerics](types-numerics.md#vectors): ties and exact decimals for
-`format` and `roundTo`, the string cap, integer overflow inside `roundTo` and `approx`, `isSet` on
-unset, defaulted and set inputs, and `lookup` key order, ties, misses, skipped `null` keys and
-load-time argument rules. The values of `sin`, `cos`, `tan` and `atan2` are in
+the format of [Types and numerics](types-numerics.md#vectors). The values of `sin`, `cos`, `tan` and `atan2` are in
 [the maths vectors](types-numerics.md#elementary-functions).
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 101 and 102.
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 102 and 103.
 The vectors follow each provisional choice.
 
 * **B1.** Edge cases the sketch's Builtins and Tables sections leave open. Provisional:

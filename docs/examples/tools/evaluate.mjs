@@ -42,12 +42,14 @@ function formatNumber(x, pattern) {
 // Floor division of two safe integers, exact.
 const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigInt(a) % BigInt(b) !== 0n && (a < 0) !== (b < 0) ? q - 1n : q); };
 const STRING_CAP = 4096;
+// A string result within the cap, counted in code points.
+const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
   const values = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
     const v = own(given, id);
-    // A stored -0 reads as +0 (Annex C item 100).
+    // A stored -0 reads as +0 (Annex C item 101).
     values[id] = norm(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
   }
   const derived = {}; const datums = {};
@@ -106,7 +108,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
-  // div, mod; + - * unary minus, min, max and abs of integers; an if whose branches are both
+  // div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
   // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
@@ -169,21 +171,22 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         // `%` is exact on doubles (`x - y * q` rounds once |y * q| passes 2^53); floor it to the divisor's sign, zero as +0.
         const r = x % y; return int(n, r === 0 ? 0 : (r < 0) !== (y < 0) ? r + y : r);
       }
-      // The quotient rounds to an integral double without the integer range check (Annex C item 101).
+      // The quotient rounds to an integral double and is not range-checked; the result is when both
+      // arguments are integers (Annex C item 102).
       case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return int(n, roundHalfEven(x / st) * st); }
       // abs(a - b) <= tol, with the errors of `-`.
-      case 'approx': return Math.abs(int({ op: '-', args: [a[0], a[1]] }, ev(a[0]) - ev(a[1]))) <= ev(a[2]);
+      case 'approx': return Math.abs(ev({ op: '-', args: [a[0], a[1]] })) <= ev(a[2]);
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));
       case 'concat': {
         const parts = a.map(ev);
         if (!parts.every((x) => typeof x === 'string')) throw new Error('concat takes strings');
-        const out = parts.join(''); if ([...out].length > STRING_CAP) fail('string over its cap'); return out;
+        return capped(parts.join(''));
       }
       case 'format': {
         const x = ev(a[0]); if (typeof x !== 'number') throw new Error('format takes a number');
-        const out = formatNumber(x, a[1].args[0]); if (out.length > STRING_CAP) fail('string over its cap'); return out;
+        return capped(formatNumber(x, a[1].args[0]));
       }
       default: throw new Error('evaluator does not implement ' + n.op);
     }
