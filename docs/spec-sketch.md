@@ -1,7 +1,9 @@
 # ifcx-param spec sketch
 
 This is a design sketch, not yet a specification, but it governs where documents differ, except
-where [Text grammar and lowering](../spec/grammar-and-lowering.md) replaces one of its sections. It fixes
+where a file under [spec/](../spec/README.md) replaces one of its sections, as
+[Text grammar and lowering](../spec/grammar-and-lowering.md), [Value resolution](../spec/value-resolution.md)
+and [Evaluation order and diagnostics](../spec/evaluation.md) do. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
 examples. The op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
@@ -89,8 +91,8 @@ error; it leaves instances pending ([Resource limits](#resource-limits)).
   pins it is evaluated.
 * An *evaluation error* fails one instance, and none of its outputs is written ([step 9](#steps)). An
   error while evaluating a generated child is an evaluation error of the top-level instance that
-  generates it. The [Error model](#error-model) lists the evaluation errors and says how errors
-  propagate.
+  generates it. The [error code registry](../spec/error-codes.md) lists the evaluation errors, and
+  [Evaluation order and diagnostics](../spec/evaluation.md) says how they propagate.
 * A *validation error* means a file or a node breaks a carrier rule, and a validator reports it
   against that file or node. What a reader or evaluator then does with a failed node is open
   ([Annex C](#annex-c-open-items) item 52).
@@ -252,7 +254,8 @@ nearest with ties to even, with no fused multiply-add and no extended precision,
 operands in AST order ([ADR 0004](adr/0004-numeric-determinism.md)). `sin`, `cos`, `tan` and
 `atan2` MUST match, bit-exact, the algorithm ADR 0004 pins (fdlibm; informative: the same results as
 `libm` 0.2.16). Until its prose text and test vectors are written (PR m0d), their results, and any digest that depends on them, are not
-conformance values. How errors arise and propagate is in the [Error model](#error-model).
+conformance values. Which errors arise is in the [error code registry](../spec/error-codes.md), and
+how they propagate in [Evaluation order and diagnostics](../spec/evaluation.md).
 
 ## Member kinds
 

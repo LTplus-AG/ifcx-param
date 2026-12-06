@@ -37,7 +37,7 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any | a result that is not finite | [Error model](../docs/spec-sketch.md#error-model) |
+| `nonFinite` | evaluation | any | a result that is not finite | this registry |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | same |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | same |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
