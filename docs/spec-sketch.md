@@ -4,12 +4,15 @@ This is a design sketch, not yet a specification, but it governs where documents
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
 examples. The normative text grammar, the op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
-[milestone](implementation.md#milestones), which has no date. An ADR records a decision and its
-reasons. Full example files are in [examples/](examples/README.md).
+[milestone](implementation.md#milestones), which has no date. Written deliverables live under
+[spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
+it. An ADR records a decision and its reasons. Full example files are in
+[examples/](examples/README.md).
 
 **Conventions.** Part 1 is the proposed normative text for v1.0, except its examples and its rows
-for later releases ([Release](#definition-documents)). Example files are illustrative, the core
-schema descriptors they carry included ([Core schema](#ifcx-carrier)). Parts 2 and 3 are design direction and the annexes are
+for later releases ([Release](#definition-documents)). Example files are illustrative; the core
+schema descriptors they carry are copies of the [core schema](../spec/wire-schemas.md#core-schema).
+Parts 2 and 3 are design direction and the annexes are
 informative. Every rule in Part 1 names its consequence, one of the [error kinds](#error-kinds).
 Duties on writers, readers, validators and exporters use MUST and MUST NOT as in BCP 14 (RFC 2119,
 RFC 8174) when, and only when, they appear in capitals. Placeholders and undecided rules are listed
@@ -316,44 +319,8 @@ conformance values. How errors arise and propagate is in the [Error model](#erro
 
 ## Member kinds
 
-Each member of a document part is an expression position, structural (a JSON literal; expression text or an AST node there, at any
-depth, is a load error) or literal-only (typed literals; an AST node there is a load error, and a
-string beginning with `=` is a string). A member that holds ops or representation entries holds
-each as its own row says, so the expressions inside a structural `ops`, `body`, `profile` or
-`cases` follow the Op row. A group (`inputs`, `derived`, `checks`, `tables`, `enums`, `context`,
-`datums`, each map in `interface`, a table's `rows`) maps ids to parts, each as its row says. Map
-keys (input, derived, check, port, case, row and property ids) are names, never expressions. In
-canonical form an object is allowed in an expression position only where a row below gives its members (a frame, its
-`rotate`, a mirror plane); any other object there is a load error. Member lists are closed
-([Release](#definition-documents)). Every part a row below gives members for, other than a
-`use` op's `values`, `properties` and its values, a frame and a mirror plane, may also carry `label`
-and `description`, both literal-only; the rows do not repeat them. A definition's members,
-`interface`'s included, are those of the layer table in [Definition documents](#definition-documents).
-
-| Part | Release | Expressions | Structural | Literal-only |
-|---|---|---|---|---|
-| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `displayUnit` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
-| Derived value | 1.0 | `expr` | `type` | |
-| Check | 1.0 | `expr` | `severity` | `message` |
-| Table, package | 1.0 | | `catalog`, `package`, `digest`, `mustMatchRow`, `keys`, `columns` | row cells, in `rows`, a map of row id to cells |
-| Representation entry | 1.0 | `when` | `identifier` ([Representations](#representations)), `targetView`, `ops` (a list of ops) | |
-| Op ([Ops](#ops)) | 1.0 | every other member, including `when`, `at`, `material` | `id`, `op`, `of`, `ref`, `slot`, `shared`, `emit`, `index`, `keyKind`, `part`, `kind`, `class`, `style`, `closed`; op-valued `body` (one op or a list), `profile` (one op), `cases`, `ops`, each op as this row | `max` |
-| `use` op `values` (an id map) | 1.0 | each value | the keys | |
-| `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
-| Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle` | | |
-| `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
-| Port | 1.0 | `frame`, `size`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
-| Envelope ([Envelopes](#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
-| Anchor | 1.0 | `point` | | |
-| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |
-| Document | 1.0 | | identity members other than the literal-only ones; a package's `for` | `flex`, `migrations`, `disclaimer`, `manufacturer`, `classification`, a package's `accessories` |
-| Enum member | 1.0 | | | `id`, `code` |
-| Flex case ([Flex cases](#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |
-| Context declaration ([Context](#context)) | 1.1 | | every member: `from` (`parent`), `kind` (`viewCut`; `level` (1.2), `joins` (1.2)), `class`, `required`, `provides` (the members inside it, `type`, `from`, `output` and `attribute`, have this row's release), `max` (1.2) | |
-| Datum ([Datums](#datums)) | 1.1 | `at`, `by`; `frame` (1.3) | `plane`, `offset`, `midpoint`, `mirror`, `about`; `in` (1.3) | |
-| Interface output | 1.1 | `expr` | `type` | |
-| Void, an op in `interface.voids` | 1.1 | as its op | | |
-| 2D op (`line`, `arc`, `polyline`) | 1.1 | as the Op row | as the Op row | |
+Moved to [Wire schemas](../spec/wire-schemas.md#member-kinds): which members of each document
+part are expression positions, structural or literal-only. The schemas there encode the table.
 
 ## Values, types and units
 
@@ -843,12 +810,11 @@ An opinion addressed through a child path (`<occurrence>/Body`) changes that use
 only, so `outputDigest` is checked on the composed node at each use. An ifcx-param reader MUST NOT
 show the children of a removed node. A writer MUST NOT write `null` into a typed attribute.
 
-**Core schema.** Published once by ifcx-param, version 1. Its exact descriptor JSON is not yet
-published ([Annex C](#annex-c-open-items) item 36); the descriptors in
-[catalog-products.ifcx](examples/catalog-products.ifcx) are illustrative. Two files that carry a
-descriptor for the same key carry the same one, so files federate in either order. `derived` is one Object
-schema that requires only `sourceHash`, `outputDigest` (child name to digest) and `evaluator`. A
-record that lacks a member its role requires, or holds one its role does not list, is a validation
+**Core schema.** Published once by ifcx-param as [core-1.ifcx](../spec/schemas/core-1.ifcx)
+([Wire schemas](../spec/wire-schemas.md#core-schema)). Two files that carry a descriptor for the
+same key carry the same one, so files federate in either order. `derived` is one Object schema
+that requires only `sourceHash`, `outputDigest` (child name to digest) and `evaluator`. A record
+that lacks a member its role requires, or holds one its role does not list, is a validation
 error:
 
 | Role | Release | Required | Optional |
@@ -862,11 +828,8 @@ for later members and keys. The record's `context` is the `sourceHash` `context`
 ([Hashes](#hashes)); it is present exactly when that object is not empty. An `ifcxparam::` key the key table above does not
 list is a validation error.
 
-**Generated schema.** Produced from the pinned definition: one entry per input, typed after the
-[value-type table](#values-types-and-units); a material Object `{ref: String}`; a slot Object
-`{definition: String, digest: String, values?: Object}`. ifcx-param validation checks enum
-membership against the pinned definition, so a key's generated schema stays the same when members
-are appended. Changing an input's type needs a new id and a `rename` migration.
+**Generated schema.** Produced from the pinned definition, one descriptor per input, by the
+projection in [Wire schemas](../spec/wire-schemas.md#generated-schema).
 
 **Schemas in files.** A file inlines every schema it uses, the stock `bsi::` and `usd::` entries
 included, and its `imports` is empty; a non-empty `imports` is a validation error. When two layers
@@ -877,7 +840,7 @@ stock or publisher keys can differ. A loader that works offline or on pinned con
 follow an import URL. A writer MUST put a property the stock schemas lack under a publisher key,
 never under `bsi::`: the elbow's nominal diameter is `org.example::prop::NominalDiameter`. An inline
 core or generated schema that differs from the one regenerated from the pinned definitions is a
-validation error. With an unresolved definition, a reader MUST treat the object as baked only and
+validation error; [Wire schemas](../spec/wire-schemas.md#core-schema) defines "differs". With an unresolved definition, a reader MUST treat the object as baked only and
 MUST NOT trust its inline generated schema.
 
 **Baked children.** Names are `<identifier>`, plus `@<targetView>` when the entry has one, plus
@@ -1614,7 +1577,7 @@ Each item names the section it belongs to.
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
-5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable ([Units](#units)).
+5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
@@ -1645,17 +1608,14 @@ Each item names the section it belongs to.
 33. Where a shared `use` child, which has no type node, stores its definition's `ifc.type` ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 34. The choices in steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) are provisional.
 35. Whether frame normalisation and the orthogonality test are exact or within a tolerance ([Representations](#representations)).
-36. The exact JSON of every core schema descriptor, `ifcxparam::stale`'s included, and one
-    published file holding them; the exact JSON of a generated schema descriptor, and whether an
-    inline schema "differs" from the regenerated one byte for byte or structurally; the example
-    files carry illustrative copies ([IFCX carrier](#ifcx-carrier)).
+36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 37. Named, not yet specified. These constructs of releases after 1.0 are named in this sketch or the ADRs but have no row, so no release allows them, or a row whose members are only named, so a document using them loads but their meaning is not fixed: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
 38. Whether the [step test](#inputs) keeps its tie rule, taken from the example tools, for (v − base) / step exactly midway between two integers ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. What the members of the 1.1 2D ops mean: `from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed` ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. The window's hinge convention against IFC handing and EN 12519 ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 41. When a writer clears `ifcxparam::stale` after a successful rebake, and the format of its `reason` ([IFCX carrier](#ifcx-carrier)).
 42. Closed value sets for port `domain`, `flow` and `system` and for `keyKind`, and the consequence of another value ([Ports](#ports), [`repeat`](#repeat)).
-43. The shape of a table's `columns` and how an `input` column names its input ([Tables and data packages](#tables-and-data-packages)).
+43. The shape of a table's `columns` and how an `input` column names its input; the [wire schemas](../spec/wire-schemas.md) take the examples' shape provisionally: a column id to `{role, type?, property?, uri?, displayUnit?}`, an `input` column named by its input's id ([Tables and data packages](#tables-and-data-packages)).
 44. Values of `frameConvention` other than `etim-mc`, and their consequence ([Frame convention](#frame-convention)).
 45. Whether `label` and `description` outside the locations [Hashes](#hashes) lists (on ops, representation entries, envelopes, anchors, ports, derived values, checks, datums, context declarations, tables, `interface`, interface outputs, `ifc`, and an enum member's `description`) are metadata; today they enter the evaluation digest ([Member kinds](#member-kinds), [Hashes](#hashes)).
 46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](#lowering)).
@@ -1670,7 +1630,7 @@ Each item names the section it belongs to.
 55. Flex cases: the form of `expect.properties`, and which bake profile a case evaluates under ([Flex cases](#flex-cases); see item 53).
 56. Baked child names that collide: a `Clearance` representation entry beside envelopes, and a part named like an envelope (`Clearance.material` against an envelope `material`) ([IFCX carrier](#ifcx-carrier)).
 57. With no boolean mesh rule, two kernels can disagree on whether a boolean fails, and so on whether an instance fails and on a flex `geometry: "none"` ([Steps](#steps), item 30).
-58. The types of a `repeat`'s `count` (an integer), `max` (an integer literal) and `key` (a string), and whether a value of another type is a load or an evaluation error ([`repeat`](#repeat)).
+58. The types of a `repeat`'s `count` (an integer), `max` (an integer literal) and `key` (a string), and whether a value of another type is a load or an evaluation error; the [wire schemas](../spec/wire-schemas.md) reject a `max` that is not a non-negative integer, provisionally ([`repeat`](#repeat)).
 59. What a cycle in `use` value bindings is, given that `values` binds in the parent scope ([Steps](#steps), [`use` and slots](#use-and-slots)).
 60. What `lookup` returns for a `null` cell in the column it reads ([Tables and data packages](#tables-and-data-packages)).
 61. Whether `sourceHash` `context` holds the contexts and fields evaluation reads, or every one an expression names, untaken branches included ([Hashes](#hashes)).
@@ -1684,3 +1644,9 @@ Each item names the section it belongs to.
 69. Accessories: an accessory selected by an instance-scoped input or an enum member, an article number or GTIN that differs per row, and how the [export mapping](export-ifc4.md#catalog-fields) writes `accessories` ([Tables and data packages](#tables-and-data-packages)).
 70. Cable port fields: the alignment of `voltage`, `phases` and `crossSection` with ETIM features (unverified), whether `voltage` means AC RMS or allows DC, an upper bound for `phases`, the export of each field, and a declarable `voltage` value type, so that an input can carry a voltage ([Ports](#ports), item 65).
 71. How a reader without an evaluator detects a bake profile change that arrives in another layer, and how a writer flags objects in layers it has no write authority over after changing the profile, since `inputsHash` does not cover the profile ([Hashes](#hashes)).
+72. Required document members beyond `form`, `kind`, `id`, `version` and `language` (and a data package's): whether a definition requires `class`, `inputs` or `representations`, and which frame members are required; the [wire schemas](../spec/wire-schemas.md#required-members) take them as optional, provisionally ([Definition documents](#definition-documents)).
+73. Whether a source document may hold an AST node in an expression position; the [wire schemas](../spec/wire-schemas.md#expression-positions) accept one, as the example lowering does, provisionally ([Expression forms](#expression-forms)).
+74. Whether `label`, `description` and `message` are localised texts everywhere, as `disclaimer` and an input's `label` are; the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) take them so, provisionally ([Member kinds](#member-kinds)).
+75. Whether the three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and whether an inline table takes `mustMatchRow`, as the window's does; the [wire schemas](../spec/wire-schemas.md#required-members) take the forms as exclusive and allow `mustMatchRow` on an inline table, provisionally ([Tables and data packages](#tables-and-data-packages)).
+76. The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor` ([IFCX carrier](#ifcx-carrier), [Context](#context)).
+77. Whether a later release takes a new wire schema version, and what the version of a schema changes on; version 1 covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).

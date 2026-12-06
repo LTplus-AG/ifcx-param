@@ -73,6 +73,12 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   schemas for one key, the last layer wins. A property the stock schemas lack takes a publisher
   key, never `bsi::`. A validator that knows ifcx-param regenerates the core
   and generated schemas from the pinned definitions and rejects a file whose inline copy differs.
+* **Core and generated schemas, version 1.** The core schema is published as
+  [core-1.ifcx](../../spec/schemas/core-1.ifcx), the generated-schema projection as
+  [generated-1.json](../../spec/schemas/generated-1.json)
+  ([Wire schemas](../../spec/wire-schemas.md#core-schema)). An inline copy differs when it is a
+  different JSON value; member order and whitespace do not count. Byte-for-byte comparison was
+  rejected because a file's layout is the writer's choice and says nothing about the schema.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
   membership, reference resolution) and rejects duplicate JSON member names in definitions,
   packages and extension attributes
@@ -84,7 +90,8 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
 ### Confirmation
 
 Both example files load in the IFC5 reference validator at commit 1a63082 with no errors and
-federate in either order. ifc-lite's parser extracted their meshes but did not resolve the
+federate in either order. `spec/tools/check.mjs` compares every inline `ifcxparam::` descriptor in
+them with the core schema and the projection. ifc-lite's parser extracted their meshes but did not resolve the
 basin and elbow type links. No other IFCX viewer has displayed them
 ([what was run](../examples/README.md#what-was-run)).
 

@@ -80,6 +80,7 @@
             "validTo": {"dataType": "String", "optional": true},
             "text": {"dataType": "Object", "optional": true},
             "disclaimer": {"dataType": "Object", "optional": true},
+            "accessories": {"dataType": "Object", "optional": true},
             "package": {"dataType": "String", "optional": true},
             "digest": {"dataType": "String", "optional": true}
           }

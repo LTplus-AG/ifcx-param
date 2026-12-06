@@ -1,0 +1,10 @@
+{
+  "name": "ifcx-param-spec-tools",
+  "private": true,
+  "description": "Checks the wire schemas against the examples. See wire-schemas.md.",
+  "license": "MPL-2.0",
+  "type": "module",
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

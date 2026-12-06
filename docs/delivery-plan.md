@@ -36,7 +36,7 @@ label; its PRs close or reference it.
 ## Where the normative text goes
 
 M0 writes the normative text in parallel. Many builders editing `spec-sketch.md` at once would
-collide, so each M0 deliverable gets its own file under `spec/` (proposed), and
+collide, so each M0 deliverable gets its own file under `spec/`, and
 `spec-sketch.md` links to it and shrinks as sections move.
 
 ## Waves
