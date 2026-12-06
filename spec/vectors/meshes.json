@@ -124,6 +124,18 @@
       "faceVertexIndices": [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
     },
     {
+      "name": "block thinner than 0.5 µm: rounding collapses x, the triangles are kept",
+      "op": {
+        "op": "block",
+        "x": ["0", "1e-7"],
+        "y": ["0", "1"],
+        "z": ["0", "1"]
+      },
+      "frames": [],
+      "points": [["0","0","0"], ["0","0","0"], ["0","1","0"], ["0","1","0"], ["0","0","1"], ["0","0","1"], ["0","1","1"], ["0","1","1"]],
+      "faceVertexIndices": [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+    },
+    {
       "name": "block in a frame",
       "op": {
         "op": "block",
@@ -362,6 +374,16 @@
         }
       },
       "error": "profile reaches x < 0"
+    },
+    {
+      "name": "block bounds that overflow when scaled by 10^6",
+      "op": {
+        "op": "block",
+        "x": ["1e+303", "2e+303"],
+        "y": ["0", "1"],
+        "z": ["0", "1"]
+      },
+      "error": "point not finite"
     },
     {
       "name": "revolve polygon with one point at x < 0",

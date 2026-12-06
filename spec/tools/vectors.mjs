@@ -130,6 +130,7 @@ const meshes = {
   cases: [
     mCase('block, no frame (basin bowl)', { op: 'block', x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }),
     mCase(KEPT.name, KEPT.op),
+    mCase('block thinner than 0.5 µm: rounding collapses x, the triangles are kept', { op: 'block', x: [0, 0.0000001], y: [0, 1], z: [0, 1] }),
     mCase('block in a frame', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
       [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a rectangle with an origin', { op: 'extrude', depth: 0.07,
@@ -158,9 +159,10 @@ const meshes = {
     ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
+    ['block bounds that overflow when scaled by 10^6', { op: 'block', x: [1e303, 2e303], y: [0, 1], z: [0, 1] }],
     ['revolve polygon with one point at x < 0', { op: 'revolve', angle: 1.5707963267948966,
       profile: { op: 'polygon', points: [[1, 0], [2, 0], [2, 1], [-0.1, 1]] } }],
-  ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => solid(op)) })),
+  ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => G.bake(solid(op), [])) })),
 };
 
 // ---- Frame inputs survive the string form: each case recomputes from its own strings. ----

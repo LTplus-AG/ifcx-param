@@ -126,8 +126,8 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes); these never fail at step 7 | no | a condition in its Fails column (step 6); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
-| `difference`, `union` | the kernel's mesh | when the kernel returns no triangles, the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes); these fail at step 7 only on a point that is not finite | no | a condition in its Fails column (step 6); a point coordinate that is not finite, before or after rounding ([Error model](../docs/spec-sketch.md#error-model)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
+| `difference`, `union` | the kernel's mesh | when the kernel returns no triangles, the call succeeds with none, and a `union` still appends its supplied mesh operands ([Assembly](#assembly)) | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested failure is an evaluation error of the top-level instance |
@@ -166,7 +166,9 @@ every record except a boolean's.
 Each point is computed in the op's local frame, taken to object coordinates through every
 enclosing frame ([Frames](transforms-identity.md#frames)), and only then rounded, once:
 `round(v × 10^6) / 10^6`, each operation in binary64, `round` giving the nearest integer with halves
-towards +∞, and `-0` written as `0`. Record values, ports included, are not rounded: the basin's
+towards +∞, and `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the
+evaluation error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite
+result. Record values, ports included, are not rounded: the basin's
 waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
 ### Outlines
@@ -254,7 +256,8 @@ are kernel-specific (Annex C item 57). In a `union`, a supplied mesh operand ski
 triangles follow the kernel's result of the other operands, in `of` order.
 
 For every valid record but a boolean's, these rules give a closed mesh with each triangle
-counter-clockwise seen from outside. A supplied mesh keeps the winding it was published with.
+counter-clockwise seen from outside, before rounding. Rounding can collapse a triangle to zero area,
+as when two bounds lie within 0.5 µm; such a triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it was published with.
 
 ### Status of the meshes
 
@@ -299,4 +302,5 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   (fewer than 3 points, two points equal, zero signed area, no ear), dropping a last point equal to
   the first, the empty-operand rules of `difference` and `union`, and a composed frame and its
   stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
-  carried, the row layout, unrounded, `-0` written as `0`).
+  carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
+  collapses.

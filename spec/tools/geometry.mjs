@@ -204,7 +204,9 @@ export function revolve(r, trig) {
 // Points to object coordinates through the frames (innermost first), then rounded.
 export const bake = (mesh, frames) => ({
   faceVertexIndices: mesh.faces,
-  points: mesh.points.map((p) => applyAll(frames, p).map(round6)),
+  points: mesh.points.map((p) => applyAll(frames, p).map((v) => {
+    const r = round6(v); if (!Number.isFinite(v) || !Number.isFinite(r)) fail('point not finite'); return r;
+  })),
 });
 
 // ---- Generated identity (transforms-identity.md, Generated identity) ----
