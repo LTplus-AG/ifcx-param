@@ -1,2 +1,2 @@
-# The vector files are compared byte for byte (PROVENANCE.md); keep checkout from rewriting line endings.
+# The vector files are compared byte for byte; keep checkout from rewriting line endings.
 rust/param/tests/vectors/** -text

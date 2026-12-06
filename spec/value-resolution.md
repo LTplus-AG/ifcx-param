@@ -234,11 +234,11 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| V1 | 78 | Rows: which table `ifcxparam::row` names when several tables have rows; a row id found in none; a type node without `row` under `mustMatchRow`; what a `null` cell matches; comparing material and slot cells | the [Rows](#rows) rules |
-| V2 | 79 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
-| V3 | 80 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
-| V4 | 83 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 84 | The value of a material input with no key where there is no node: a flex case, or a use site that neither binds nor sets it | its `default` URI; `values` and `uses` write it as the URI string, the one place a URI stands for a material |
+| V1 | 88 | Rows: which table `ifcxparam::row` names when several tables have rows; a row id found in none; a type node without `row` under `mustMatchRow`; what a `null` cell matches; comparing material and slot cells | the [Rows](#rows) rules |
+| V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
+| V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
+| V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
+| V5 | 90 | The value of a material input with no key where there is no node: a flex case, or a use site that neither binds nor sets it | its `default` URI; `values` and `uses` write it as the URI string, the one place a URI stands for a material |
 
 ## Vectors
 

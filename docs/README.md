@@ -66,8 +66,9 @@ specification, but it governs where documents differ; terms in its
 research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-pythonparts.md),
 [BricsCAD](research/03-bricscad-autocad.md), [CATIA](research/04-catia-mcad-codecad.md),
 [IFC5](research/05-ifcx-ifc-parametrics.md), [ifc-lite](research/06-ifclite-seams.md),
-[content ecosystems](research/07-ecosystem-runtime.md), [ISO 16757](research/08-iso-16757-vdi-3805.md) and
-the [maths library experiment](research/09-maths-library-experiment.md).
+[content ecosystems](research/07-ecosystem-runtime.md), [ISO 16757](research/08-iso-16757-vdi-3805.md),
+the [maths library experiment](research/09-maths-library-experiment.md) and the
+[ISO 16757 comparison](research/10-iso-16757-comparison.md) (partial).
 
 ## Releases
 
@@ -85,5 +86,7 @@ construct's release.
 
 The specification text is licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example tools and reference code are
-MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. Redistribution of the example
+MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. The reference math library ports
+MIT and Sun fdlibm code; its notices are in
+[rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md). Redistribution of the example
 data and its inlined stock schemas is still open ([ADR 0018](adr/0018-licence-and-output-grant.md)).

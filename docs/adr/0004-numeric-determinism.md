@@ -86,5 +86,5 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   neither build can be the norm. Correct rounding was not pursued: it needs error bounds,
   rounding tests, a fallback path and large tables, and is hard to state in prose.
 * The experiment ran on Apple Silicon (aarch64 native, x86_64 under Rosetta 2, wasm32 in V8 and
-  wasmtime). Real x86_64 hardware, Linux, Windows and other JavaScript engines are not yet
-  covered. m0d is planned to run the vectors on Linux x86_64 and Windows in CI; the rest stays open.
+  wasmtime). Since m0d, CI runs the vectors on Linux x86_64, Windows x86_64, macOS aarch64 and
+  wasm32 (wasmtime). x86 with x87 only and JavaScript engines other than V8 stay open.

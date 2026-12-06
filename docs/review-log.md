@@ -35,6 +35,7 @@ The code and outputs of these runs are not published, and none is an outside rev
 ## Not run
 
 - No conforming evaluator or conformance suite exists, so nothing has been checked against one.
-- wasm32: nothing has been run on wasm32.
+- wasm32: only the reference math library has run on wasm32: the M0 experiment
+  ([research note 09](research/09-maths-library-experiment.md)) and its tests in CI.
 - The casement example has not been exported to IFC.
 - The buildingSMART validation service has not been run on any export.
