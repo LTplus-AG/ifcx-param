@@ -25,7 +25,7 @@ nested input it binds.
 and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
 errors; a cycle that closes through a slot value is `slotCycle` in step 4. In v1.0 no cycle can
 close through `values`: a binding is an expression in the parent scope, a name there resolves to a
-parent input, derived value, table, `handedness` or `repeat` index ([rule 5](../docs/spec-sketch.md#lowering)),
+parent input, derived value, table, `handedness` or `repeat` index ([rule 5](grammar-and-lowering.md#lowering)),
 and no expression in a parent reads a value of a nested definition. So every binding edge runs from
 the parent into the nested definition. What a binding cycle is from v1.1 stays Annex C item 59.
 
