@@ -8,7 +8,10 @@
 //! Both files are read at compile time, so the tests run on wasm32-wasip1 without file access.
 
 use ifcx_param::expr::{lower, to_text, ErrorCode, NameKind, Node, Scope};
-use ifcx_param::jcs::{canonical_string, parse, Value};
+use ifcx_param::jcs::{parse, Value};
+
+mod common;
+use common::{canon, entries, get, items, member_ids, text};
 
 const VECTORS: &str = include_str!("../../../spec/vectors/lowering.json");
 
@@ -36,46 +39,6 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "wall-basin.json",
     "wall.json",
 ];
-
-fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Object(m) => m.get(key),
-        _ => None,
-    }
-}
-
-fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
-    match v {
-        Some(Value::Object(m)) => m.iter().collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn items(v: Option<&Value>) -> &[Value] {
-    match v {
-        Some(Value::Array(a)) => a,
-        _ => &[],
-    }
-}
-
-fn text(v: &Value) -> &str {
-    match v {
-        Value::String(s) => s,
-        other => panic!("expected a string, got {other:?}"),
-    }
-}
-
-fn canon(v: &Value) -> String {
-    canonical_string(v).unwrap()
-}
-
-/// An enum's member ids: each a string or `{id, ...}`.
-fn member_ids(members: &Value) -> Vec<String> {
-    items(Some(members))
-        .iter()
-        .map(|m| text(get(m, "id").unwrap_or(m)).to_string())
-        .collect()
-}
 
 /// Lowers `value`, prints the node, lowers the text again, and checks the two nodes are equal.
 fn round_trip(node: &Node, scope: &Scope) -> Result<(), String> {

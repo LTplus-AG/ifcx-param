@@ -5,7 +5,7 @@
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
 use super::ast::{self, members, Lit, Node};
-use super::units::{self, Decimal};
+use super::units::{Decimal, Unit, UnitError, MAX_COMPOUND_NAMES};
 use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -79,13 +79,30 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
             format!("q {q:?} is not an exact decimal"),
         )
     })?;
-    let unit = units::unit(u)
-        .ok_or_else(|| Error::new(ErrorCode::InvalidValue, format!("{u:?} is not a unit")))?;
-    Lit::quantity(&decimal, unit).ok_or_else(|| {
+    let unit = Unit::parse(u).map_err(|err| {
+        let head: String = u.chars().take(32).collect();
+        let head = if head.len() < u.len() {
+            format!("{head:?}...")
+        } else {
+            format!("{head:?}")
+        };
+        let message = match err {
+            UnitError::NotAUnit => format!("{head} is not a unit"),
+            UnitError::TooManyNames => {
+                format!("unit {head} names more than {MAX_COMPOUND_NAMES} units on one side")
+            }
+        };
+        Error::new(ErrorCode::InvalidValue, message)
+    })?;
+    let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,
             format!("{q} {u} rounds past the largest finite binary64"),
         )
+    })?;
+    Ok(Lit::Quantity {
+        value,
+        dim: unit.dim,
     })
 }
 

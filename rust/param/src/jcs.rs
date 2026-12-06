@@ -22,12 +22,16 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
-/// Nesting limit, equal to the TypeScript `JCS_MAX_DEPTH`. It guards against runaway recursion
-/// and is not a normative limit: the loader rejects documents nested past the spec's limit
-/// (600) before they are hashed. A scalar at the root has depth 0; each container adds one.
+/// Nesting limit of [`parse`] and the writers, equal to the TypeScript `JCS_MAX_DEPTH`. It guards
+/// against runaway recursion and is not a normative limit: [`parse_document`] applies the spec's
+/// limit, [`MAX_DOCUMENT_DEPTH`]. A scalar at the root has depth 0; each container adds one.
 /// The recursive parser and writer need about 0.5 MiB of stack at this depth in a release
 /// build and 2 MiB in a debug build.
 pub const MAX_DEPTH: usize = 1024;
+
+/// The JSON nesting depth limit of a document, 600, a load error past it (spec sketch, Resource
+/// limits; a placeholder there). Depth counts as for [`MAX_DEPTH`], and a limit of N allows N.
+pub const MAX_DOCUMENT_DEPTH: usize = 600;
 
 /// A JSON value. Object members are keyed by name, so a name cannot repeat.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,8 +63,12 @@ pub enum JcsError {
         /// Byte offset of the escape.
         offset: usize,
     },
-    /// Nesting beyond [`MAX_DEPTH`].
-    TooDeep,
+    /// Nesting beyond the limit: [`MAX_DEPTH`], or [`MAX_DOCUMENT_DEPTH`] for
+    /// [`parse_document`].
+    TooDeep {
+        /// The limit that was exceeded.
+        limit: usize,
+    },
     /// An object member name that occurs twice. RFC 8785 section 3.1 forbids it, and a duplicate
     /// member name is a load error in the spec, so it is rejected, not resolved.
     DuplicateKey {
@@ -86,9 +94,20 @@ impl JcsError {
         match self {
             Self::NonFiniteNumber => "non-finite-number",
             Self::LoneSurrogate { .. } => "lone-surrogate",
-            Self::TooDeep => "too-deep",
+            Self::TooDeep { .. } => "too-deep",
             Self::DuplicateKey { .. } => "duplicate-key",
             Self::Syntax { .. } => "invalid-json",
+        }
+    }
+
+    /// The code of the spec's error-code registry (`spec/error-codes.md`, proposed and not merged
+    /// yet, so provisional) when the error is met
+    /// while loading a document: nesting is `limitJsonDepth`, since both limits exceed
+    /// [`MAX_DOCUMENT_DEPTH`], and every other error the provisional `load` (registry open item E2).
+    pub fn registry_code(&self) -> &'static str {
+        match self {
+            Self::TooDeep { .. } => "limitJsonDepth",
+            _ => "load",
         }
     }
 }
@@ -100,7 +119,7 @@ impl fmt::Display for JcsError {
             Self::LoneSurrogate { offset } => {
                 write!(f, "unpaired surrogate escape at byte {offset}")
             }
-            Self::TooDeep => write!(f, "nesting exceeds {MAX_DEPTH} levels"),
+            Self::TooDeep { limit } => write!(f, "nesting exceeds the depth limit of {limit}"),
             Self::DuplicateKey { key } => write!(f, "duplicate member name {key:?}"),
             Self::Syntax { offset, message } => {
                 write!(f, "invalid JSON at byte {offset}: {message}")
@@ -164,8 +183,12 @@ fn write_value(out: &mut String, value: &Value, depth: usize) -> Result<(), JcsE
 }
 
 fn enter(depth: usize) -> Result<(), JcsError> {
-    if depth >= MAX_DEPTH {
-        Err(JcsError::TooDeep)
+    enter_within(depth, MAX_DEPTH)
+}
+
+fn enter_within(depth: usize, max: usize) -> Result<(), JcsError> {
+    if depth >= max {
+        Err(JcsError::TooDeep { limit: max })
     } else {
         Ok(())
     }
@@ -286,10 +309,21 @@ fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
 /// [`JcsError::DuplicateKey`]. A `\u` escape that is not half of a valid surrogate pair is
 /// [`JcsError::LoneSurrogate`]. Nesting beyond [`MAX_DEPTH`] is [`JcsError::TooDeep`].
 pub fn parse(json: &str) -> Result<Value, JcsError> {
+    parse_within(json, MAX_DEPTH)
+}
+
+/// [`parse`] for a document: nesting beyond [`MAX_DOCUMENT_DEPTH`] is [`JcsError::TooDeep`], a
+/// load error with the registry code `limitJsonDepth`.
+pub fn parse_document(json: &str) -> Result<Value, JcsError> {
+    parse_within(json, MAX_DOCUMENT_DEPTH)
+}
+
+fn parse_within(json: &str, max_depth: usize) -> Result<Value, JcsError> {
     let mut p = Parser {
         text: json,
         bytes: json.as_bytes(),
         pos: 0,
+        max_depth,
     };
     p.skip_ws();
     let value = p.value(0)?;
@@ -308,6 +342,7 @@ pub(crate) fn decode_string(text: &str, start: usize) -> Result<(String, usize),
         text,
         bytes: text.as_bytes(),
         pos: start,
+        max_depth: MAX_DEPTH,
     };
     let s = p.string()?;
     Ok((s, p.pos))
@@ -317,6 +352,7 @@ struct Parser<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    max_depth: usize,
 }
 
 impl Parser<'_> {
@@ -370,7 +406,7 @@ impl Parser<'_> {
     }
 
     fn array(&mut self, depth: usize) -> Result<Value, JcsError> {
-        enter(depth)?;
+        enter_within(depth, self.max_depth)?;
         self.pos += 1; // [
         let mut items = Vec::new();
         self.skip_ws();
@@ -394,7 +430,7 @@ impl Parser<'_> {
     }
 
     fn object(&mut self, depth: usize) -> Result<Value, JcsError> {
-        enter(depth)?;
+        enter_within(depth, self.max_depth)?;
         self.pos += 1; // {
         let mut members = BTreeMap::new();
         self.skip_ws();

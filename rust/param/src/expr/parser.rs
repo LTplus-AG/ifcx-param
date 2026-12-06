@@ -599,7 +599,7 @@ impl<'t> Parser<'_, 't> {
     /// numeral is its unit (rule 6).
     fn number(&mut self, decimal: Decimal<'_>, at: usize) -> Result<Parsed, Error> {
         let unit = match self.peek() {
-            Some(Tok::Name(u)) => units::unit(u),
+            Some(Tok::Name(u)) => units::named(u),
             _ => None,
         };
         let range = || {
@@ -611,7 +611,10 @@ impl<'t> Parser<'_, 't> {
         };
         let lit = if let Some(unit) = unit {
             self.i += 1;
-            Lit::quantity(&decimal, unit).ok_or_else(range)?
+            Lit::Quantity {
+                value: unit.to_si(&decimal).ok_or_else(range)?,
+                dim: unit.dimension(),
+            }
         } else if decimal.frac.is_empty() {
             Lit::Integer(decimal.integer().ok_or_else(|| {
                 Error::at(
@@ -622,7 +625,7 @@ impl<'t> Parser<'_, 't> {
             })?)
         } else {
             Lit::Quantity {
-                value: decimal.scaled(1, 0).ok_or_else(range)?,
+                value: decimal.to_f64().ok_or_else(range)?,
                 dim: Dimension::new(),
             }
         };

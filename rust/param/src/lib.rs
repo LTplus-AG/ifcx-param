@@ -4,10 +4,10 @@
 
 //! Reference evaluator for ifcx-param parametric object definitions.
 //!
-//! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST
-//! and prints it back (`spec/grammar-and-lowering.md`); [`jcs`], the RFC 8785 canonicaliser
-//! every hash is taken over; and [`math`], the reference math library. Type rules and
-//! evaluation land in later changes.
+//! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST,
+//! types it (`spec/grammar-and-lowering.md`, `spec/types-numerics.md`, `spec/builtins.md`) and
+//! prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over; and [`math`],
+//! the reference math library. Evaluation lands in a later change.
 
 pub mod expr;
 pub mod jcs;
