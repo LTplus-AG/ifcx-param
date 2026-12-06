@@ -147,10 +147,8 @@ These come before any language detail is frozen.
    see the envelope mapping above (Annex C items 81 and 82).
 5. **L6, input tables.** ISO 16757-5 restricts variants with a multi-column table of valid
    combinations. A table with `input` columns is enforced only by `mustMatchRow`: an instance off the
-   table, or a type node with no row, passes unless something repeats the table. `lookup` cannot
-   read it, since `lookup` reads only `lookup`-role columns. A second table whose `lookup`-role key
-   columns repeat the combinations works: an evaluated exact `lookup` on it fails off-table (Annex C
-   item 83).
+   table, or a type node with no row, passes unless a check repeats the table. `lookup` cannot read
+   `input` columns, so the combinations need a second, `lookup`-role table (Annex C item 83).
 
 ## What would complete this
 
