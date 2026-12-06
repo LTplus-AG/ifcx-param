@@ -1578,7 +1578,7 @@ Each item names the section it belongs to.
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
-5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable ([Units](#units)).
+5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist (M0) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
@@ -1651,4 +1651,3 @@ Each item names the section it belongs to.
 75. Whether the three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and whether an inline table takes `mustMatchRow`, as the window's does; the [wire schemas](../spec/wire-schemas.md#required-members) take the forms as exclusive and allow `mustMatchRow` on an inline table, provisionally ([Tables and data packages](#tables-and-data-packages)).
 76. The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor` ([IFCX carrier](#ifcx-carrier), [Context](#context)).
 77. Whether a later release takes a new wire schema version, and what the version of a schema changes on; version 1 covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
-78. The wire schemas list the current units and base units; item 5 extends both ([Wire schemas](../spec/wire-schemas.md#identifiers-and-literals)).

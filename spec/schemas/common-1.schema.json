@@ -99,13 +99,19 @@
       "additionalProperties": false,
       "properties": { "uri": { "$ref": "#/$defs/httpsUri" } }
     },
-    "slotLiteral": {
+    "pinRef": {
+      "description": "A pinned document: {definition, digest}.",
       "type": "object",
       "required": ["definition", "digest"],
-      "additionalProperties": false,
       "properties": {
         "definition": { "$ref": "#/$defs/pin" },
-        "digest": { "$ref": "#/$defs/digest" },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "slotLiteral": {
+      "$ref": "#/$defs/pinRef",
+      "unevaluatedProperties": false,
+      "properties": {
         "values": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/id" },

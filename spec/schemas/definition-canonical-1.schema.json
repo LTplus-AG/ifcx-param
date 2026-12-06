@@ -1933,20 +1933,8 @@
       ],
       "properties": {
         "ref": {
-          "type": "object",
-          "required": [
-            "definition",
-            "digest"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "definition": {
-              "$ref": "urn:ifcx-param:schema:common:1#/$defs/pin"
-            },
-            "digest": {
-              "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest"
-            }
-          }
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/pinRef",
+          "unevaluatedProperties": false
         },
         "slot": {
           "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"

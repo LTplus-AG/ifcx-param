@@ -38,9 +38,7 @@ later release takes a new schema version is open (Annex C item 77).
 **Source and canonical.** The two definition schemas differ only in what an expression position
 and an enum member hold ([Expression positions](#expression-positions)). The canonical one is
 generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`, `title`, `form`,
-`$defs/expr` and `$defs/enumMember`. JSON Schema can express that parameter with `$dynamicRef`,
-but Ajv 8.20.0 does not resolve it for this pattern, so the copy is generated and the check
-fails when it is stale.
+`$defs/expr` and `$defs/enumMember`, and the check fails when the copy is stale.
 
 ## Documents
 
@@ -112,7 +110,7 @@ names are Annex C item 46.
 | `displayUnit` | a unit of the unit table |
 
 The unit list and the base units of a dimension are the current tables; Annex C item 5 extends
-them (item 78).
+them.
 
 ## Member kinds
 
@@ -204,9 +202,6 @@ only `sourceHash`, `outputDigest` and `evaluator`; which members a role requires
 descriptor. Integers, array bounds, enum membership and references are extension checks
 ([ADR 0001](../docs/adr/0001-ifcx-extension-namespace.md)).
 
-Against the illustrative descriptors the example files carried before, version 1 adds
-`accessories` to `catalog` and the `mesh` key.
-
 ## Generated schema
 
 For each input of a pinned definition the generated schema holds one descriptor: under
@@ -241,15 +236,5 @@ resource limit.
 
 ## Checking
 
-`spec/tools/check.mjs` validates every `docs/examples/*.json`, the canonical form the example
-lowering gives each source example, and every document embedded in `docs/examples/*.ifcx`; it
-compares each inline `ifcxparam::` descriptor in those files with the core schema or the
-projection, checks that the canonical schema is current, and runs mutation cases that must be
-rejected. CI runs it in the "Docs and examples" job:
-
-```sh
-cd spec && npm ci && node tools/check.mjs ../docs/examples
-```
-
-Its one dependency is Ajv 8.20.0, pinned with its lockfile, the JSON Schema 2020-12 validator
-the check needs.
+`spec/tools/check.mjs` validates the examples against these files; [spec/README.md](README.md#checks)
+says what it checks and how to run it. CI runs it in the "Docs and examples" job.

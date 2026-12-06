@@ -6,9 +6,10 @@
 // 1. The canonical definition schema is current with the source one.
 // 2. Every document in <examples dir>/*.json validates.
 // 3. Every source definition there, lowered by the example tool, validates as canonical.
-// 4. In every <examples dir>/*.ifcx: each embedded document validates and is canonical, each
+// 4. The example tools' core schema and projection equal the published ones, every key and type.
+// 5. In every <examples dir>/*.ifcx: each embedded document validates and is canonical, each
 //    inline ifcxparam:: descriptor equals the core schema or the generated-schema projection.
-// 5. Mutation cases: each edits a valid document and must be rejected (or, where stated, accepted).
+// 6. Mutation cases: each edits a valid document and must be rejected (or, where stated, accepted).
 // Exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,7 +19,7 @@ import { load } from './schemas.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { validate, canonicalCurrent, core, generated } = load();
 
 let checks = 0; let failures = 0;
@@ -40,14 +41,17 @@ for (const f of files.filter((f) => f.endsWith('.json'))) {
   }
 }
 
-// The generated-schema descriptor of one input, or undefined when its type has none yet.
-function projection(input) {
-  const t = input.type;
-  if (typeof t === 'string') return generated.value[t];
-  if (t.enum !== undefined) return generated.value.enum;
-  if (t.slot !== undefined) return generated.slot;
-  return undefined;
+// The published projection of one input: its key family and descriptor.
+const projection = (input) => (input.type?.slot !== undefined ? ['slot', generated.slot]
+  : ['value', generated.value[input.type?.enum !== undefined ? 'enum' : input.type]]);
+
+ok(isDeepStrictEqual(CORE_SCHEMAS, core), 'the example tools\' core schema equals core-1.ifcx');
+for (const t of Object.keys(generated.value)) {
+  const input = { type: t === 'enum' ? { enum: 'E' } : t };
+  ok(isDeepStrictEqual(inputSchema(input), projection(input)), `the example tools' projection of ${t} equals generated-1.json`);
 }
+const slotInput = { type: { slot: { class: 'IfcBeam', requires: {} } } };
+ok(isDeepStrictEqual(inputSchema(slotInput), projection(slotInput)), 'the example tools\' projection of a slot equals generated-1.json');
 
 for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
   const file = read(f);
@@ -61,13 +65,14 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     if (doc.kind === 'definition') byKey[definitionKey(doc.id)] = doc;
   }
   for (const [key, descriptor] of Object.entries(file.schemas)) {
-    if (!key.startsWith('ifcxparam::')) continue;
+    if (!key.startsWith(PARAM)) continue;
     if (Object.hasOwn(core, key)) { ok(isDeepStrictEqual(descriptor, core[key]), `${f}: ${key} equals the core schema`); continue; }
     const m = /^ifcxparam::(value|slot)::(.+)::([^:]+)$/.exec(key);
     const input = m && byKey[m[2]]?.inputs?.[m[3]];
-    const family = input && (input.type?.slot === undefined ? 'value' : 'slot');
-    ok(input && family === m[1], `${f}: ${key} names an input of an embedded definition under its key family`);
-    if (input && family === m[1]) ok(isDeepStrictEqual(descriptor, projection(input)), `${f}: ${key} equals the generated-schema projection`);
+    const [family, expected] = input ? projection(input) : [];
+    const fits = family === m?.[1];
+    ok(fits, `${f}: ${key} names an input of an embedded definition under its key family`);
+    if (fits) ok(isDeepStrictEqual(descriptor, expected), `${f}: ${key} equals the generated-schema projection`);
   }
 }
 
@@ -117,6 +122,8 @@ const cases = [
   ['an extrude whose profile is a block', basin, (d) => { d.representations[0].ops[1].profile = { op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }; }],
   ['clips on a mesh op', basin, (d) => { d.representations[0].ops[1] = { id: 'm', op: 'mesh', digest: 'sha256-' + '0'.repeat(64), clips: '= x' }; }],
   ['a use with both ref and slot', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', slot: 'handle', ref: { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) } }); }],
+  ['a use ref with an extra member', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', ref: { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64), values: {} } }); }],
+  ['a slot default with an extra member', basin, (d) => { d.inputs.h = { type: { slot: { class: 'IfcBeam', requires: {} } }, default: { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64), extra: 1 } }; }],
   ['a use with neither ref nor slot', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use' }); }],
   ['a use without id', basin, (d) => { d.representations[0].ops.push({ op: 'use', slot: 'handle' }); }],
   ['a repeat whose max is an expression', basin, (d) => { d.representations[0].ops.push({ op: 'repeat', index: 'i', count: 2, max: '= 2', body: op0(d) }); }],

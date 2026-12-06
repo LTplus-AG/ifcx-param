@@ -10,7 +10,12 @@ the text that moved here.
 
 ## Checks
 
-Node 22 or later, from this directory:
+`tools/check.mjs` validates every example document, the canonical form the example lowering gives
+each source example, and every document embedded in an example IFCX file; compares each inline
+`ifcxparam::` descriptor in those files, and the example tools' tables, with the core schema and
+the generated-schema projection; checks that the canonical schema is current; and runs mutation
+cases that must be rejected. Its one dependency is Ajv, pinned with its lockfile. Node 22 or
+later, from this directory:
 
 ```sh
 npm ci --ignore-scripts
