@@ -38,7 +38,7 @@ expression.
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
 | `nonFinite` | evaluation | any | a result that is not finite; a point coordinate of a geometry call, outline points included, that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | this registry, [Op catalogue](ops.md#geometry-calls) |
-| `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | same |
+| `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | this registry |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | same |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtins](../docs/spec-sketch.md#builtins) |
@@ -55,8 +55,8 @@ expression.
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
 | `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
-| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](../docs/spec-sketch.md#generated-identity) |
-| `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](../docs/spec-sketch.md#generated-identity) |
+| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
+| `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` not below its `radius` or half its smaller side | same |

@@ -40,7 +40,7 @@ Lengths are SI doubles after evaluation. A length interval is a `list` of two le
 a `list` of two lengths. A member of the wrong type or dimension is a load error (typechecking,
 [step 3](../docs/spec-sketch.md#steps)). The conditions in the Fails columns are evaluation errors of
 the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel's rejection, at
-[step 7](../docs/spec-sketch.md#steps); their codes are Annex C item 8.
+[step 7](../docs/spec-sketch.md#steps); their codes are in the [registry](error-codes.md#structure-and-geometry).
 
 ### Profiles
 
@@ -167,7 +167,7 @@ Each point is computed in the op's local frame, taken to object coordinates thro
 frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `round(v × 10^6) /
 10^6`, each operation in binary64, `round` giving the nearest integer with halves towards +∞, and
 `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the evaluation
-error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite result,
+error `nonFinite` of the [registry](error-codes.md#expressions),
 and so is an outline point that is not finite. Record values, ports included, are not rounded: the
 basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 

@@ -80,8 +80,10 @@ in parallel. Three rules fix what it observes:
    `meshDigest`) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is
    tested after the frame's last member, at `refDirection`. Any other condition between members
    (`hollowWall`, `revolveProfile`) is tested after the op's last member, at the member it names:
-   `wall` or `profile`. Which of several conditions an op reports when they fall at one member, as
-   in `polygon`, is [O7](ops.md#open-items). Then the envelopes in id order,
+   `wall` or `profile`. The point conditions (a coordinate that is not finite, `polygon`'s ear test)
+   are tested after the op's last member, at the op, provisionally ([E1](#open-items)). Where an op
+   trips more than one of its conditions, which it reports is [O7](ops.md#open-items), which
+   overrides this order within the op. Then the envelopes in id order,
    when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
@@ -111,9 +113,11 @@ and a writer that finds one MUST NOT write the type node.
 ## Field paths
 
 A field path locates a member of a definition at a use site: `<use site>#<pointer>`. The use site
-is empty for the root definition and otherwise as
-[Generated identity](../docs/spec-sketch.md#generated-identity) writes it: the op id, `:<key>` for
-each enclosing `repeat`, nested sites joined by `/`, as `handle:sash1`. The pointer is an RFC 6901
+is empty for the root definition and otherwise written as
+[Generated identity](../spec/transforms-identity.md#generated-identity) writes one: the op id,
+`:<key>` for each enclosing `repeat`, nested sites joined by `/`, as `handle:sash1`. Unlike a
+generated child's use site, it runs from the top-level instance through every enclosing `use`,
+shared ones included. The pointer is an RFC 6901
 JSON Pointer into the canonical form of the definition used there, naming a member:
 
 | Member | Pointer |
@@ -183,7 +187,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
+| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, and where an op's point conditions fall | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; the point conditions after the op's last member, at the op |
 | E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch`; whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
