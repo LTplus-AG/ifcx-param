@@ -23,10 +23,9 @@ M1a. Graph, table editor and publish stay in M5.
   a crate code (`leading-zero`, finer than the registry's) and a byte offset into the expression
   string (`Error` in `rust/param/src/expr/mod.rs`). The printer writes SI: `= depth - 2mm` prints
   as `= depth - 0.002 m`. Typing (m0c) and evaluation (b0, M0.5) do not exist yet.
-- Two wasm vehicles are planned: ifc-lite exports the crate and its kernel adapter through
-  `@ifc-lite/wasm` at M0.5 (PR b) for the viewer's evaluator worker, and this repository builds a
-  kernel-free npm package at M1d ([implementation plan](implementation.md#publishing-the-crate)).
-  The authoring tools need the second, since this repository must not depend on ifc-lite.
+- ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
+  package follows at M1d ([publishing](implementation.md#publishing-the-crate)). The tools here
+  need the npm package, since this repository must not depend on ifc-lite ([D16](#6-open-decisions)).
 - Open PR #12 adds `spec/error-codes.md` (a stable code registry) and `spec/evaluation.md`
   (the diagnostic shape and field paths such as `#/representations/0/ops/1/depth`). A field path
   names a member, never a position inside an expression.
@@ -58,8 +57,8 @@ What an author sees: the JSON document, with
   Schema aware editor (VS Code, CodeMirror with a JSON Schema plugin) gives this today, with no
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
-  diagnostic, with its code and field path where it has them (a failed check has no code), plus, for an expression error, the byte
-  offset inside the string. A field path becomes a source range by [D12](#6-open-decisions).
+  diagnostic with its code and field path (none for a failed check), plus, for an expression
+  error, the byte offset inside the string. A field path becomes a source range by [D12](#6-open-decisions).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
@@ -134,8 +133,8 @@ a path, and no tool is `mutate`: `param_check` and `param_cases` take scope `val
 
 | Tool | Input | Output |
 |---|---|---|
-| `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` for the definitions and packages in `docs/examples`, with releases past what the tools evaluate marked `draft`; with `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, offset?, message?, hint?}`: the diagnostic exactly as PR #12 defines it, beside tool-side extras (a byte offset in an expression string, free text, a fix hint) |
+| `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, offset?, message?, hint?}`, with `diagnostic` exactly as PR #12 defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -205,7 +204,7 @@ ifc-lite kernel adapter and comes later.
 | Unit-preserving printer option | formatting, graph to text | not planned | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | not planned; m0c or with PR #12 | none |
 | Field path to source range mapping | editor squiggles | not planned; crate or JavaScript side ([D12](#6-open-decisions)) | none |
-| Kernel-free wasm build and npm package with a document API (check, explain, print, flex) | browser editor, MCP | npm package and wheel; one Rust document module that `@ifc-lite/wasm` can also export | M1d |
+| Kernel-free wasm build and npm package with a document API | browser editor, MCP | npm package and wheel | M1d |
 | Hint text per code | MCP, editor | not planned; registry or tool side ([D11](#6-open-decisions)) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |
@@ -235,8 +234,7 @@ Recommended: **(b) + (c)**, ordered as
 5. M5: node graph, table editor, publish with confirmation, as planned.
 
 Reason: both options need the same wasm document API, and the kernel-free npm package is
-already planned for M1d; moving it earlier costs the API, not new scope. `@ifc-lite/wasm` (M0.5)
-can export the same document module, so the viewer does not get a second API. Read-only tools add no write path, so ADR 0020's
+already planned for M1d; moving it earlier costs the API, not new scope. Read-only tools add no write path, so ADR 0020's
 safety condition holds. Agent drafts are the cheapest way to test the notation and the
 diagnostics before v1.0 is announced and codes are frozen.
 
@@ -260,3 +258,5 @@ Each has a provisional choice this plan assumes.
 | D12 | Who maps a field path to a source range | The crate, returning a byte span with each diagnostic; `jcs::parse` keeps no positions today, so this is new span tracking there. JavaScript side if that proves costly |
 | D13 | Accept expression text (`"= 900 mm"`) for defaults, ranges and steps in the source form, lowered to the typed literal | Raise with the spec owner; no change before evals show the two notations cost errors |
 | D14 | Tools take the document inline or by handle | Inline, as the IDS tools do; add an in-memory handle only if evals show the token cost matters |
+| D15 | Who owns error codes | The crate keeps its finer codes, each mapped to exactly one registry code in the crate; tools show the registry code |
+| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions. Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
