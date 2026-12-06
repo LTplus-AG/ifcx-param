@@ -83,10 +83,9 @@ is reported even where the node holds the key as its own attribute, which it the
 occurrence's type edge and another of its edges both supply is not read by the occurrence; the type
 node is still checked on its own composed node. No
 `missingMaterial` follows from a key a conflict removed from what the occurrence reads through the
-type node. When the occurrence holds no `ref` as its own attribute and conflicts leave it no
-composed `ref`, value resolution stops with its `ref` conflicts alone. With a malformed composed
-`ref` it stops with the `ref` conflicts and `valueType` on the node that holds the `ref`, unless a
-`ref` conflict already names that node. Otherwise conflicts are reported with the other diagnostics.
+type node. Without a well-formed composed `ref`, value resolution stops with the `ref` conflicts,
+plus `valueType` on the node that holds the `ref` when there is one and no `ref` conflict names it.
+Otherwise conflicts are reported with the other diagnostics.
 Value resolution applies to an occurrence when any node in its composition holds `ifcxparam::ref`,
 a conflict having removed it or not; this is wider than the sketch's pinned node, which needs the
 composed attributes to hold it. Any other occurrence is outside value resolution. An own

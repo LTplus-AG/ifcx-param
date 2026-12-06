@@ -130,18 +130,19 @@ const hashValues = (doc, vals) => Object.fromEntries(Object.entries(doc.inputs).
 function compose(nodes, name, depth = 0) {
   const n = own(nodes, name);
   if (!n || depth > 8) unsupported(`node ${name}`);
-  const ownAttrs = unwrap(n.attributes || {}); const inherited = {}; const holder = {}; const conflicts = []; const here = new Set();
+  const ownAttrs = unwrap(n.attributes || {}); const inherited = {}; const holder = {}; const here = new Set();
+  const conflicts = new Map(); // JSON [node, key] to the pair, so a diamond reports each once
   for (const target of Object.values(n.inherits || {})) {
     const sub = compose(nodes, target, depth + 1);
-    for (const x of sub.conflicts) if (!conflicts.some((y) => isDeepStrictEqual(x, y))) conflicts.push(x);
+    for (const x of sub.conflicts) conflicts.set(JSON.stringify(x), x);
     for (const [k, v] of Object.entries(sub.attrs)) {
       if (Object.hasOwn(inherited, k) || here.has(k)) { here.add(k); delete inherited[k]; delete holder[k]; }
       else { inherited[k] = v; holder[k] = sub.holder[k]; }
     }
   }
-  for (const k of here) conflicts.push([name, k]);
+  for (const k of here) conflicts.set(JSON.stringify([name, k]), [name, k]);
   for (const k of Object.keys(ownAttrs)) holder[k] = name;
-  return { own: ownAttrs, holder, conflicts, attrs: { ...inherited, ...ownAttrs } };
+  return { own: ownAttrs, holder, conflicts: [...conflicts.values()], attrs: { ...inherited, ...ownAttrs } };
 }
 
 // Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
@@ -296,19 +297,15 @@ function runNodes(c) {
   // Value, slot, row and catalog keys are inherited through the type node only; `ref` is read from
   // the occurrence's composed node.
   const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`;
-  const conflicts = occ.conflicts.filter(([, k]) => k === REF || k.startsWith(`${PARAM}value::`) || k.startsWith(`${PARAM}slot::`) || k === ROW || k === CAT);
-  // A key the type edge and another edge of the occurrence both supply: the occurrence reads it from
-  // neither, while the type node is still checked on its own composed node.
-  const unread = new Set(conflicts.filter(([n, k]) => n === c.instance && tc && Object.hasOwn(tc.attrs, k)).map(([, k]) => k));
   const ref = occ.attrs[REF];
+  const refConflicts = occ.conflicts.filter(([, k]) => k === REF);
   // Without a well-formed pin nothing else resolves: the `ref` conflicts, then valueType on the
-  // holder unless a conflict already names that node and key or left no ref at all.
-  if (ref === undefined && !conflicts.some(([, k]) => k === REF)) unsupported('an occurrence with no ref anywhere in its composition is outside value resolution');
+  // holder unless a `ref` conflict names it or left no ref at all.
+  if (ref === undefined && !refConflicts.length) unsupported('an occurrence with no ref anywhere in its composition is outside value resolution');
   if (!refOk(ref)) {
-    const refConflicts = conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute }));
-    const holder = occ.holder[REF] ?? c.instance;
-    const covered = refConflicts.some((d) => d.node === holder) || (ref === undefined && refConflicts.length > 0);
-    return { status: 'notEvaluable', diagnostics: [...refConflicts, ...(covered ? [] : [{ kind: 'validation', code: 'valueType', node: holder, attribute: REF }])] };
+    const holder = occ.holder[REF];
+    const covered = ref === undefined || refConflicts.some(([node]) => node === holder);
+    return { status: 'notEvaluable', diagnostics: [...refConflicts.map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute })), ...(covered ? [] : [{ kind: 'validation', code: 'valueType', node: holder, attribute: REF }])] };
   }
   const pin = ref.definition;
   const doc = defOf(pin);
@@ -322,9 +319,13 @@ function runNodes(c) {
     const at = JSON.stringify([node, attribute, extra.pointer ?? null]);
     if (!bad.has(at)) { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(at); }
   };
-  for (const [n, k] of conflicts) if (resolvedKey(k)) diag(n, k, 'inheritsConflict');
-  // Keys a conflict removed from what the occurrence reads from the type node: no missingMaterial.
-  const conflicted = new Set([...unread, ...(tc ? tc.conflicts.map(([, k]) => k) : [])]);
+  const conflicts = occ.conflicts.filter(([, k]) => resolvedKey(k));
+  for (const [n, k] of conflicts) diag(n, k, 'inheritsConflict');
+  // A key the type edge and another edge of the occurrence both supply: the occurrence reads it from
+  // neither, while the type node is still checked on its own composed node.
+  const unread = new Set(conflicts.filter(([n, k]) => n === c.instance && tc && Object.hasOwn(tc.attrs, k)).map(([, k]) => k));
+  // Keys a conflict removed from the type node's composed node: not compared, no missingMaterial.
+  const tcRemoved = new Set(tc ? tc.conflicts.map(([, k]) => k) : []);
   // Slot candidates (value-resolution.md, Slots and nested values) of a stored slot value.
   const slotUses = [];
   const findUses = (x) => { if (Array.isArray(x)) x.forEach(findUses); else if (isPlainObject(x)) { if (x.op === 'use' && x.slot) slotUses.push(x); Object.values(x).forEach(findUses); } };
@@ -376,7 +377,7 @@ function runNodes(c) {
         for (const [col, spec] of Object.entries(t.columns)) {
           const inp = own(doc.inputs, col); const key = PV + col;
           const has = Object.hasOwn(tc.attrs, key);
-          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || (!has && tc.conflicts.some(([, k]) => k === key))) continue;
+          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || (!has && tcRemoved.has(key))) continue;
           const cell = own(t.rows[row], col) ?? null;
           if (cell === null ? has : !(has && si(cell) === tc.attrs[key])) diag(tHolder(key) ?? typeName, key, 'rowMismatch');
         }
@@ -401,7 +402,7 @@ function runNodes(c) {
       vals[id] = occ.own[key]; holders[id] = { node: c.instance, attribute: key }; ownTests.push(id);
     } else if (unread.has(key)) continue;
     else if (tc && Object.hasOwn(tc.attrs, key)) { vals[id] = tc.attrs[key]; holders[id] = { node: tHolder(key), attribute: key }; }
-    else if (conflicted.has(key)) continue;
+    else if (tcRemoved.has(key)) continue;
     else if (inp.type === 'material') diag(scopeOf(inp) === 'type' && typeName ? typeName : c.instance, key, 'missingMaterial');
     else vals[id] = literal(inp, inp.default);
   }
@@ -443,6 +444,7 @@ const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
 const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'] };
 const EXPECT = { current: ['status', 'values', 'uses', 'checks'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'] };
+const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics) };
 const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
 const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
 const sameSet = (a, b) => isDeepStrictEqual(a.map(jcs).sort(), b.map(jcs).sort());
@@ -454,9 +456,7 @@ for (const c of bundle.cases) {
   const shape = c.nodes !== undefined ? 'nodes' : 'flex';
   if (!ok(only(c, CASE[shape]) && (shape === 'nodes' ? c.instance !== undefined : c.definition !== undefined && only(c.flex, ['values'])), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
   const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
-  const REQUIRED = { current: 'values', failed: 'diagnostic', notEvaluable: 'diagnostics' };
-  const wellFormed = only(c.expect, EXPECT[c.expect?.status] ?? []) && c.expect[REQUIRED[c.expect.status]] !== undefined
-    && (c.expect.status !== 'notEvaluable' || Array.isArray(c.expect.diagnostics)) && ds.every((d) => only(d, DIAG));
+  const wellFormed = only(c.expect, EXPECT[c.expect?.status] ?? []) && REQUIRED[c.expect.status](c.expect) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code), `${name}: code ${d.code} is not in error-codes.md`);
   let got;
