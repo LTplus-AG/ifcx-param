@@ -1327,7 +1327,9 @@ mod limits {
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
                 return match verdict(file, case, typing, false) {
                     Verdict::Broken(e) => Outcome::Fail(e),
-                    _ => Outcome::NotYet(NotYet::Limit),
+                    Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_) => {
+                        Outcome::NotYet(NotYet::Limit)
+                    }
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
