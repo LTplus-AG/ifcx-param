@@ -63,8 +63,8 @@ its declared sizes before work starts (a semantic counter, with the outcome give
 cancellable meshing and tested memory and time controls; none exists yet.
 Nested definition walks use a chain check with a memo of finished nodes, the depth cap and
 an expansion charge for every `use` occurrence
-([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the use sites and step 4
-nodes the walks expand is open ([L4](../../spec/limits.md#open-items)). When a per-file limit is
+([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the walks' work is
+open ([L4](../../spec/limits.md#open-items)). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
