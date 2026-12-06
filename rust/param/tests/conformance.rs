@@ -353,9 +353,10 @@ fn limit_cases_check_what_they_pin() {
         "limitExponent",
         r#""text": "= pow(", "typing": true, "outcome": {"kind": "load", "code": "limitExponent"}"#
     )));
+    // This crate leaves a `map` lambda's type pending.
     assert!(failed(&case(
         "limitDigits",
-        r#""text": "= map([1 m], z => z + true)", "outcome": {"kind": "evaluation"}"#
+        r#""text": "= map([1 m], z => z)", "outcome": {"kind": "evaluation"}"#
     )));
     assert_eq!(
         outcome(&case("limitDigits", r#""document": {}, "outcome": "ok""#)),
