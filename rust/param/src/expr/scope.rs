@@ -10,6 +10,7 @@ use super::{is_id, is_identifier, Error, ErrorCode};
 
 /// What a declared name is. It decides whether a field path may follow it (rule 5.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NameKind {
     /// An input of any value type other than `layerSet` and `profileSet`.
     Input,

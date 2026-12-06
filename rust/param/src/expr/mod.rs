@@ -64,6 +64,7 @@ pub const MAX_AST_DEPTH: usize = 256;
 ///
 /// [Error kinds]: https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#error-kinds
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Error {
     /// What went wrong, as a stable code.
     pub code: ErrorCode,
