@@ -259,7 +259,7 @@ as follows. In a canonical document every expression position holds an AST node 
 | any other number | `lit` with the number and dimension `{}`; a number that does not round to a finite binary64 is an error |
 | `true`, `false` | `lit` with the boolean |
 | a string not beginning with `=` | `lit` with the string in NFC |
-| `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` ([Expression forms](../docs/spec-sketch.md#expression-forms); leading zeros allowed) and `u` is a unit, otherwise an error |
+| `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` ([Expression forms](../docs/spec-sketch.md#expression-forms)) and `u` is a unit, otherwise an error |
 | `{"enum": <name>, "member": <id>}` | `lit` with that object; a member the enum does not declare is an error |
 | an array | `list` of its elements, each lowered as an expression value (text or JSON) |
 | `null` | an error ([open item G3](#open-items)) |
@@ -271,12 +271,12 @@ as follows. In a canonical document every expression position holds an AST node 
 and values that MUST be rejected. Each case has an `id`, the `rule` or section it exercises, a `text`
 (expression text, with its `=`) or a `value` (a JSON value), and either `ast` or `error: "load"`
 with a `why`. A case lowers in a source definition that declares the file's `scope`, with the
-case's own `scope` members replacing the file's. `scope` may hold `inputs` (input names, of type
-`length` unless `inputTypes` maps a name to another type), `derived`, `tables`, `datums` and
-`contexts` (names) and `enums` (name to member ids). A case without `repeat` places its value in
-a check's `expr`. A case with `repeat: {"index", "member"}` places it in a `repeat` op with that
-index: in its `key`, its `count`, its `body` (an op's member), or `after` it (a sibling op's
-member). The vectors do not test typing. A conforming lowering produces each `ast`
+case's own `scope` members replacing the file's. `scope` holds `inputs` (input name to value
+type, each input optional), `derived`, `tables`, `datums` and `contexts` (names; the checker gives
+each a minimal declaration) and `enums` (name to member ids). A case without `host` places its
+value in a check's `expr`. A case with `host` names an entry of the file's `hosts`: the ops of
+one `Body` representation, with the value in place of the string `"$value"`. The vectors do not
+test typing. A conforming lowering produces each `ast`
 byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
 rejects it until error codes exist (Annex C item 8); its `why` names the rule it targets.
 
