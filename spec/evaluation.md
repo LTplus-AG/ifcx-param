@@ -77,11 +77,11 @@ in parallel. Three rules fix what it observes:
      (`profile`, `ops` in list order) evaluated where its name falls.
 
    A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for its sum of squares,
-   `meshDigest`) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is
+   `meshDigest`, `polygon` for its count, equal points and zero area) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is
    tested after the frame's last member, at `refDirection`. Any other condition between members
    (`hollowWall`, `revolveProfile`) is tested after the op's last member, at the member it names:
-   `wall` or `profile`. The point conditions (a coordinate that is not finite, every `polygon`
-   condition, a signed area that overflows) are tested after the op's last member, at its `op`
+   `wall` or `profile`. The point conditions (a coordinate that is not finite, `polygon`'s ear
+   test, a signed area that overflows) are tested after the op's last member, at its `op`
    member, provisionally ([E1](#open-items)). Where an op
    trips more than one of its conditions, which it reports is [O7](ops.md#open-items), which
    overrides this order within the op. Then the envelopes in id order,
@@ -148,7 +148,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a point condition, the op's `op` member, provisionally ([E1](#open-items)); for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, where its provisional rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate, provisionally ([E2](#open-items)) | the node's path and the key |
@@ -225,7 +225,7 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 * `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation
   errors, compared as a set.
 
-`values` holds every declared input of the root, and `uses` every expanded use site, keyed as a field path writes it, each mapped to
+`values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
 a material as its node path (an unbound material in a flex case or at a use site as its default
