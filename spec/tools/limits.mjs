@@ -60,7 +60,7 @@ pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`,
 // JSON nesting of the canonical form: a block whose x is a list holding 254 nested abs around a
 // quantity, which canonical form nests BASE deep with the document around it; each group adds 2
 // and a repeat 1. The source nests under 100.
-const ABS = 254, BASE = 10 + 2 * ABS;
+const ABS = 254, SHELL = 10, BASE = SHELL + 2 * ABS;
 const canonicalDepth = (name, groups, repeats) => {
   let op = { ...block, x: `= [${'abs('.repeat(ABS)}0 m${')'.repeat(ABS)}, 1 m]` };
   for (let i = 0; i < repeats; i++) op = { op: 'repeat', id: `r${i}`, index: `i${i}`, count: 1, max: 1, body: op };
@@ -167,11 +167,11 @@ const nodes = (n) => (n.op === 'lit' ? [] : n.args.filter((a) => a !== null && t
 const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
 const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
-  // A canonical case by its shape: 10 levels around the block's x list, 2 per abs, 2 per group,
-  // 1 per repeat (canonicalDepth above), counted without the lowering it checks.
+  // A canonical case by its shape: SHELL levels around the block's x list, 2 per abs, 2 per
+  // group, 1 per repeat (canonicalDepth above), counted without the lowering it checks.
   limitJsonDepth: (c) => {
     if (!c.canonical) return jsonDepth(c.document);
-    let d = 10, op = c.document.representations[0].ops[0];
+    let d = SHELL, op = c.document.representations[0].ops[0];
     for (;;) {
       if (op.op === 'group') { d += 2; op = op.ops[0]; } else if (op.op === 'repeat') { d += 1; op = op.body; } else break;
     }
