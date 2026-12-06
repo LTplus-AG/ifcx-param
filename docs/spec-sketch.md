@@ -389,8 +389,8 @@ as a product series. A type node pins the one package that holds its row. How th
 
 ### Derived values and checks
 
-A derived value is `{type, expr}`; one whose expression's type does not unify with `type`
-([Types and numerics](../spec/types-numerics.md#promotion-and-unification)) is a load error. A check is `{expr, severity, message}` with severity `error`
+A derived value is `{type, expr}`; one whose expression's type does not unify with `type`, or
+unifies to another type ([Types and numerics](../spec/types-numerics.md#promotion-and-unification), item 105), is a load error. A check is `{expr, severity, message}` with severity `error`
 or `warning`; any other severity is a load error. A check, `when`, `ui.enabled` or `ui.visible`
 expression that is not boolean is a load error.
 
@@ -1445,3 +1445,4 @@ Each item names the section it belongs to.
 102. A `-0` anywhere in a stored value, a table cell or a context binding; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).
 103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
 104. Whether `concat` normalises its result to NFC; provisionally it does, so a `concat` result is NFC like every string literal; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#open-items) B2).
+105. A derived value whose expression type unifies with its declared type but differs from it, which is only a dimensionless expression for a derived `integer`; provisionally a load error ([Types and numerics](../spec/types-numerics.md#open-items) T4).

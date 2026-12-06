@@ -22,7 +22,10 @@ const seen = new Set();
 // the list type's length. Anything else, an unknown type tag included, is a malformed case.
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
-const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum');
+// A dimension: base units mapped to non-zero integer exponents ({} is dimensionless).
+const BASE = new Set(['m', 'kg', 's', 'A', 'K', 'mol', 'cd', 'rad']);
+const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum')
+  && Object.entries(type).every(([k, e]) => BASE.has(k) && Number.isInteger(e) && e !== 0);
 const numeric = (v, re, ok) => { if (typeof v !== 'string' || !re.test(v)) return false; const x = Number(v); return ok(x) && !Object.is(x, -0); };
 const wellFormed = (v, type) => {
   if (Array.isArray(type)) return Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]));

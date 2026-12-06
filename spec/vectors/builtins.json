@@ -23,6 +23,7 @@
     {"id": "approx-negative-tol", "section": "approx", "text": "= approx(1, 1, -1)", "note": "a negative tolerance is no error; abs(a - b) is never below it", "result": {"type": "boolean", "value": false}},
     {"id": "approx-overflow", "section": "approx", "text": "= approx(huge, -huge, 1 m)", "error": "evaluation", "why": "a - b is not finite"},
     {"id": "approx-int-overflow", "section": "approx", "text": "= approx(big, -big, 1)", "error": "evaluation", "why": "a - b is an integer past the range"},
+    {"id": "approx-int-overflow-negative-tol", "section": "approx", "text": "= approx(big, -big, -1)", "error": "evaluation", "why": "a - b is checked before tol, so its range error wins over a negative tol"},
     {"id": "approx-int-real-tol", "section": "approx", "text": "= approx(big, -big, 1.0)", "note": "tol is dimensionless, so a and b are promoted and a - b is a binary64 subtraction", "result": {"type": "boolean", "value": false}},
     {"id": "approx-mixed", "section": "approx", "text": "= approx(1 m, 1, 1 m)", "error": "load", "why": "an integer does not unify with a length", "typing": true},
     {"id": "isset-unset", "section": "isSet", "text": "= isSet(opt)", "result": {"type": "boolean", "value": false}},

@@ -28,7 +28,7 @@ with the provisional choice this file and its vectors make.
 
 ## Types
 
-Every v1.0 expression has one of these types:
+Every v1.0 expression other than a material or slot input read by name has one of these types:
 
 | Type | Values | Written here |
 |---|---|---|
@@ -58,7 +58,7 @@ A **declared type** (of an input, a derived value or a table column) is a row of
 quantities of the dimensions that table gives, and `integer`, `boolean`, `string` and
 `{"enum": E}` are the types of the same names. A derived value whose expression type does not
 unify with its declared type, or unifies to another type, is a load error; so a derived
-`integer` rejects a dimensionless expression.
+`integer` rejects a dimensionless expression ([open item T4](#open-items)).
 
 ## Units
 
@@ -257,6 +257,8 @@ performs the same operations in the same order gives the same bits on any platfo
 arithmetic follows IEEE 754. A self-contained prose transcription of the module is pending
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 13); until it exists, the module is the
 definition.
+A `-0` the module returns, as `atan2` does when `y / x` underflows below zero, is then read as
+`+0` ([Signed zero](#signed-zero)), so `atan2(-tiny, huge)` is 0.
 
 For a finite argument each of the four gives a finite result, so none raises an evaluation error.
 Since no argument is `-0`, `atan2(0, x)` is π for every negative x, and `atan2(0, 0)` is 0.
@@ -308,7 +310,7 @@ only checks that the cases marked `typing` lower, since the example tools have n
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102. The
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105. The
 vectors follow each provisional choice.
 
 * **T1.** The named unit set and the compound-unit grammar. Provisional: the table under
@@ -319,3 +321,5 @@ vectors follow each provisional choice.
 * **T2.** List types. Provisional: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node.
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Provisional: it reads as `+0`.
+* **T4.** A derived value whose expression type unifies with its declared type but differs from it,
+  which is only a dimensionless expression for a derived `integer`. Provisional: a load error.

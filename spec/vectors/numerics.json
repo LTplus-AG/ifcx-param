@@ -132,6 +132,7 @@
     {"id": "zero-product", "section": "signed zero", "text": "= 0.0 * -1.0", "result": {"type": {}, "value": "0"}},
     {"id": "zero-neg", "section": "signed zero", "text": "= -(0.0)", "result": {"type": {}, "value": "0"}},
     {"id": "zero-atan2", "section": "signed zero", "text": "= atan2(0 m * -1, -1 m)", "note": "the product is +0, so atan2 gives +pi, never -pi", "result": {"type": {"rad": 1}, "value": "3.141592653589793"}},
+    {"id": "zero-atan2-underflow", "section": "signed zero", "text": "= atan2(-tiny, huge)", "note": "the pinned atan2 returns -0 when y / x underflows; that result reads as +0", "result": {"type": {"rad": 1}, "value": "0"}},
     {"id": "zero-ceil-int", "section": "signed zero", "text": "= ceil(-0.5)", "result": {"type": "integer", "value": "0"}},
     {"id": "zero-ceil-length", "section": "signed zero", "text": "= ceil(-0.5 m)", "result": {"type": {"m": 1}, "value": "0"}},
     {"id": "zero-underflow", "section": "signed zero", "text": "= -tiny * 0.000000000000000000001", "result": {"type": {"m": 1}, "value": "0"}},
