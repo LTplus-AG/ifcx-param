@@ -349,10 +349,8 @@ fn depth_limits() {
         ErrorCode::TooDeep
     );
     // JSON arrays count toward the AST depth of the text inside them.
-    let mut v = Value::String(deep(250));
-    for _ in 0..5 {
-        v = Value::Array(vec![v]);
-    }
+    let in_arrays = |text: String| (0..5).fold(Value::String(text), |v, _| Value::Array(vec![v]));
+    let v = in_arrays(deep(250));
     assert!(lower(&v, &scope).is_ok());
     assert_eq!(
         lower(&Value::Array(vec![v]), &scope).unwrap_err().code,
@@ -360,15 +358,9 @@ fn depth_limits() {
     );
     // So they do for calls: inside five arrays, 250 calls around a ref are at the limit, and
     // with 252 the second call from outside (byte 6) is the 257th node.
-    let in_arrays = |n: usize| {
-        let mut v = Value::String(nest("abs(", ")", n));
-        for _ in 0..5 {
-            v = Value::Array(vec![v]);
-        }
-        v
-    };
-    assert!(lower(&in_arrays(250), &scope).is_ok());
-    let e = lower(&in_arrays(252), &scope).unwrap_err();
+    let calls = |n: usize| in_arrays(nest("abs(", ")", n));
+    assert!(lower(&calls(250), &scope).is_ok());
+    let e = lower(&calls(252), &scope).unwrap_err();
     assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(6)));
 }
 
