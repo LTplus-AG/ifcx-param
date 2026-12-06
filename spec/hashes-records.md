@@ -175,9 +175,9 @@ The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "p
 "representation", "values", "context", "cuts"}`: the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
-host's `base`, which the other members determine. A representation
-reads every name its entries' expressions hold, in every branch, closed over derived values; the
-`Clearance` representation also reads its envelopes' expressions. Checks do not enter: an instance
+host's `base`, which the other members determine. A representation reads every name its entries'
+expressions hold, in every branch, closed over derived values; the `Clearance` representation also
+reads its envelopes' expressions. Checks do not enter: an instance
 whose check fails has no geometry to cache. The restriction is [H4](#open-items). The basin's
 `Body` key leaves out `tapHoleOffset`, so two basins that differ only there share a `Body` key and
 have different `sourceHash` values.

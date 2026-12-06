@@ -134,10 +134,9 @@ The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `ste
 port fields; lowering rejects each of them. Lowering checks the shape of a package's `accessories`,
 and no tool writes them into `ifcxparam::catalog`.
 
-Lowering does not check whether an accessory's `input` names a boolean, type-scoped input of the
-package's `for` definition; `verify.mjs` checks it once per package and definition pair that a type
-node pins. Lowering also does not check: a missing `form`, `kind`, `id` or `version`, since the self-test lowers
-document fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
+Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
+package's `for` definition (`verify.mjs` checks it per package and definition pair a type node
+pins); a missing `form`, `kind`, `id` or `version`, since the self-test lowers document fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
 material, slot or later-release input; the member list and `role` of a table or package column, or that
 `rows` and `columns` are maps; that a
 derived value, check or interface output has `expr`, an anchor `point`, or a datum one of its

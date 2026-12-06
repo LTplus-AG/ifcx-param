@@ -78,8 +78,11 @@ const editDoc = (f, id, fn) => { const n = docNode(f, id); const d = getDoc(n); 
 // Edit the wall-basin definition, repin it and restamp both hashes.
 const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { length: 1 }] }] };
 const editBasin = (f, fn) => { editDoc(f, 'example.org/sanitary/wall-basin', fn); restamp(f, { source: true }); };
-// Give the basin a boolean `wasteSet` input with the given scope.
-const wasteSet = (f, scope) => editBasin(f, (d) => { d.inputs.wasteSet = { type: 'boolean', default: false, scope }; d.version = '1.0.1'; });
+// Give the basin a boolean `wasteSet` input with the given scope, and the catalog an accessory it selects.
+const wasteSet = (scope) => (f) => {
+  editBasin(f, (d) => { d.inputs.wasteSet = { type: 'boolean', default: false, scope }; d.version = '1.0.1'; });
+  accessory('wasteSet')(f);
+};
 // Release the basin catalog with one accessory selected by `input`.
 const accessory = (input) => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
   d.accessories = { waste: { input, article: 'WS-1' } }; d.version = '2026.1.1';
@@ -119,8 +122,8 @@ const cases = [
     typeRow(f, 'B600').attributes[P + 'catalog'].articleNumber = 'WB-600-451'; }],
   ['catalog accessory selected by a length input', 'caught', accessory('width')],
   ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
-  ['catalog accessory selected by a boolean, type-scoped input', 'ignored', (f) => { wasteSet(f, 'type'); accessory('wasteSet')(f); }],
-  ['catalog accessory selected by a boolean, instance-scoped input', 'caught', (f) => { wasteSet(f, 'instance'); accessory('wasteSet')(f); }],
+  ['catalog accessory selected by a boolean, type-scoped input', 'ignored', wasteSet('type')],
+  ['catalog accessory selected by a boolean, instance-scoped input', 'caught', wasteSet('instance')],
   ['article change repinned but the copied field left stale', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; }); }],
   ['label edited in the embedded definition, no repin', 'caught', (f) => {
