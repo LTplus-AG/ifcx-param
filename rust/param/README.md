@@ -57,8 +57,9 @@ The runner relies on these members:
   is named `<list>/<name>`.
 - `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
   `src/conformance.rs`, each of its type.
-- `Hashes`: a case's `json`, `preimage` or (with neither) `text` must canonicalise to its
-  `bytes`, and a `text` must be canonical exactly when its `canonical` says so; then a case with
+- `Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text` with neither
+  must equal its `bytes` (a stored document's bytes are its text), and a `text` must be canonical
+  exactly when its `canonical` says so; then a case with
   a `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not
   checked; any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal

@@ -418,6 +418,8 @@ function selfCheck(h, r) {
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
         ok((jcs(JSON.parse(c.text)) === c.text) === c.canonical, `${s} "${c.name}": canonical`);
+        // A stored document's bytes are its text as it stands.
+        if (c.bytes !== undefined && c.preimage === undefined && c.json === undefined) ok(c.bytes === c.text, `${s} "${c.name}": bytes are the text`);
         if (c.canonical !== false) ok(sha(c.text) === c.digest, `${s} "${c.name}": digest`);
       }
       if (c.document !== undefined) ok(isDeepStrictEqual(c.preimage, s === 'packages' ? packageEvaluationProjection(c.document) : evaluationProjection(c.document)), `${s} "${c.name}": projection`);

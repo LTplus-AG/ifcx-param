@@ -1050,14 +1050,15 @@ mod hashes {
             (Some(pre), None) => Some(canon(pre)),
             (None, Some(json)) => Some(parsed("json", json)?),
             (Some(_), Some(_)) => return Err("both a preimage and json".into()),
+            // A stored document's bytes are its text as it stands.
             (None, None) => text
                 .as_ref()
                 .filter(|_| bytes.is_some())
-                .map(|(_, c)| c.clone()),
+                .map(|(t, _)| t.to_string()),
         };
         match (&got, bytes) {
             (Some(got), Some(bytes)) if got != bytes => {
-                return Err(format!("canonicalises to {got}, not {bytes}"))
+                return Err(format!("gives {got}, not {bytes}"))
             }
             (Some(_), None) => return Err("a preimage or json without bytes".into()),
             (None, Some(_)) => return Err("bytes without a preimage, json or text".into()),

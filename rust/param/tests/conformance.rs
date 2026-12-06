@@ -8,7 +8,10 @@
 //! it does not list. The files are read at compile time, so the run works on wasm32-wasip1
 //! without file access. `cargo test --test conformance -- --nocapture` prints the summary.
 
+use std::collections::BTreeMap;
+
 use ifcx_param::conformance::{run, Kind, NotYet, Outcome};
+use ifcx_param::jcs::{canonical_string, parse, Value};
 use Outcome::{Fail, NotYet as Wait, Pass};
 
 /// A registered vector file.
@@ -345,7 +348,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "n", "text": "{ \"a\": 1 }", "canonical": false}"#,
         r#"{"name": "o", "canonical": false}"#,
         r#"{"id": "r", "text": "[1]", "canonical": true, "bytes": "[1]"}"#,
-        r#"{"name": "s", "text": "[1.0]", "canonical": false, "bytes": "[1.0]"}"#,
+        r#"{"name": "s", "text": "[1.0]", "canonical": false, "bytes": "[1]"}"#,
     ]
     .join(", ");
     let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
@@ -372,7 +375,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 o,
                 Pass,
                 s,
-            ] if fails("canonicalises to [1]", c)
+            ] if fails("gives [1], not [1.0]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
                 && fails("both", j)
@@ -382,7 +385,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 && fails("flag says true", g)
                 && fails("canonical flag", h)
                 && fails("canonical flag", o)
-                && fails("canonicalises to [1]", s)
+                && fails("gives [1.0], not [1]", s)
         ),
         "{got:?}"
     );
@@ -427,23 +430,40 @@ fn every_hash_vector_bytes_member_is_checked() {
         .find(|v| v.file == "hashes.json")
         .unwrap()
         .source;
+    // Applies `edit` to every case of every list; how many cases it changed, and the file.
+    let mutate = |edit: fn(&mut BTreeMap<String, Value>) -> bool| {
+        let mut file = parse(source).unwrap();
+        let mut n = 0;
+        if let Value::Object(lists) = &mut file {
+            for list in lists.values_mut() {
+                if let Value::Array(cases) = list {
+                    for case in cases {
+                        if let Value::Object(case) = case {
+                            n += usize::from(edit(case));
+                        }
+                    }
+                }
+            }
+        }
+        (n, canonical_string(&file).unwrap())
+    };
     let failed = |file: &str| run(Kind::Hashes, file).unwrap().tally().fail;
-    let n = source.matches(r#""bytes": ""#).count();
+    let (n, corrupted) = mutate(|case| match case.get_mut("bytes") {
+        Some(Value::String(b)) => {
+            b.push('x');
+            true
+        }
+        _ => false,
+    });
     assert!(n > 50, "hashes.json looks truncated: {n} bytes members");
-    assert_eq!(
-        source.matches(r#""bytes""#).count(),
-        n,
-        "a bytes member the guard misses"
-    );
-    assert_eq!(
-        failed(&source.replace(r#""bytes": ""#, r#""bytes": "x"#)),
-        n
-    );
-    // And every canonical flag: flipped, each of those cases fails.
-    let flags = source.matches(r#""canonical": "#).count();
-    let flipped = source
-        .replace(r#""canonical": true"#, "FLAG")
-        .replace(r#""canonical": false"#, r#""canonical": true"#)
-        .replace("FLAG", r#""canonical": false"#);
+    assert_eq!(failed(&corrupted), n);
+    let (flags, flipped) = mutate(|case| match case.get_mut("canonical") {
+        Some(Value::Bool(flag)) => {
+            *flag = !*flag;
+            true
+        }
+        _ => false,
+    });
+    assert!(flags > 0);
     assert_eq!(failed(&flipped), flags);
 }
