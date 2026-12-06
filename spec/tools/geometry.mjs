@@ -101,7 +101,7 @@ const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 // checked before a cap is clipped; polygonal outlines get their cap here.
 export function profileLoops(p, trig) {
   const lp = outlines(p, trig);
-  [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2).forEach(finite);
+  for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
   return lp.capped ? { outer: lp.outer, cap: earClip(lp.outer) } : lp;
 }
 
@@ -131,6 +131,8 @@ function outlines(p, trig) {
       if (P.length < 3) fail('fewer than 3 points');
       if (P.some((q, i) => P.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) fail('two points equal');
       const a = signedArea2(P);
+      // Provisional (O7): an overflowing area would otherwise pick the winding.
+      if (!Number.isFinite(a)) fail('signed area not finite');
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       return solid(L);
