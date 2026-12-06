@@ -16,7 +16,7 @@ job).
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
-| `mesh.mjs` | Illustrative mesh helpers and envelope boxes, as the sketch's [Meshes](../../spec-sketch.md#meshes) section describes them. |
+| `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the boxes follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
 | `lib.mjs` | Re-exports the six files above; the scripts import from it. |
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../spec-sketch.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
@@ -206,8 +206,7 @@ A malformed file gives failed checks and exit 1, not a crash.
   dimensions, so `length < angle`, `A.x == B.x` and `if(1, …)` pass. An integer result is
   range-checked only where literals and declared input and derived types show it is one.
 - Load rules beyond those listed above: the arity of builtins whose signature is pending,
-  undeclared names, typing, and the geometry validity rules listed after the sketch's
-  [Ops](../../spec-sketch.md#ops) table.
+  undeclared names, typing, and the [geometry errors](../../../spec/ops.md#geometry-errors).
 - Enumeration membership of `ifc` values against the IFC schema.
 - Value rules on stored values: enum membership of value keys and instance overrides of type-scoped inputs (composition lets the occurrence
   win). Ranges and steps are checked on instances and in flex cases; a value an occurrence inherits

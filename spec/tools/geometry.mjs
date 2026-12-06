@@ -1,0 +1,217 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Reference computations for spec/ops.md (tessellation and mesh rules) and
+// spec/transforms-identity.md (frames and generated identity). Every step is the binary64
+// operation the text writes, in its order. sin and cos are parameters: the text requires the
+// ADR 0004 functions, which JavaScript does not have, so only results that use no trig are
+// conformance vectors.
+
+import { uuidv5, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
+
+export class GeometryError extends Error {}
+const fail = (m) => { throw new GeometryError(m); };
+
+// ---- Frames (transforms-identity.md, Frames) ----
+
+const norm = (a) => {
+  const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+  if (l === 0) fail('zero length');
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+// An evaluated frame {origin?, axis?, refDirection?}, numbers in SI, to {o, x, y, z}.
+export function frame(f) {
+  const o = f.origin ?? [0, 0, 0];
+  if ((f.axis === undefined) !== (f.refDirection === undefined)) fail('axis without refDirection, or the reverse');
+  if (f.axis === undefined) return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  const a = f.axis; const r = f.refDirection;
+  const z = norm(a); const x = norm(r);
+  if (a[0] * r[0] + a[1] * r[1] + a[2] * r[2] !== 0) fail('not orthogonal');
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return { o, x, y, z };
+}
+
+export const apply = (F, p) =>
+  [0, 1, 2].map((i) => F.o[i] + p[0] * F.x[i] + p[1] * F.y[i] + p[2] * F.z[i]);
+
+// Frames listed innermost first.
+export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
+
+// ---- Mesh rounding (ops.md, Meshes) ----
+
+export const round6 = (v) => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r; };
+
+// ---- Segment-count rule (ops.md, Tessellation) ----
+
+export const RING = 16;
+const TWO_PI = 2 * Math.PI;
+export function sweepSegments(a) {
+  if (!(a > 0 && a <= TWO_PI)) fail('revolve angle outside (0, 360 deg]');
+  return 8 * Math.ceil(a / (Math.PI / 2));
+}
+
+// ---- Profiles (ops.md, Profiles) ----
+
+const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+export function signedArea2(L) {
+  let s = 0;
+  for (let i = 0; i < L.length; i++) { const j = (i + 1) % L.length; s = s + (L[i][0] * L[j][1] - L[j][0] * L[i][1]); }
+  return s;
+}
+
+// Ear clipping: triangles as index triples into L, which is counter-clockwise.
+export function earClip(L) {
+  const rem = L.map((_, i) => i); const tris = [];
+  while (rem.length >= 3) {
+    const n = rem.length; let found = false;
+    for (let s = 1; s <= n && !found; s++) {
+      const a = rem[(s - 1) % n]; const b = rem[s % n]; const c = rem[(s + 1) % n];
+      if (!(orient(L[a], L[b], L[c]) > 0)) continue;
+      const blocked = rem.some((q) => q !== a && q !== b && q !== c &&
+        orient(L[a], L[b], L[q]) >= 0 && orient(L[b], L[c], L[q]) >= 0 && orient(L[c], L[a], L[q]) >= 0);
+      if (blocked) continue;
+      tris.push([a, b, c]); rem.splice(s % n, 1); found = true;
+    }
+    if (!found) fail('no ear');
+  }
+  return tris;
+}
+
+const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
+
+// Outline loops of a profile op with evaluated members, in the profile plane.
+export function profileLoops(p, trig) {
+  const [ou, ov] = p.origin ?? [0, 0];
+  const ring = (r) => Array.from({ length: RING }, (_, k) => {
+    const t = (2 * Math.PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
+  });
+  const rect = (x, y) => [[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]];
+  switch (p.op) {
+    case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return { outer: rect(p.x, p.y) };
+    case 'rectangleHollow': {
+      positive(p.x, 'x'); positive(p.y, 'y');
+      if (!(p.wall < Math.min(p.x, p.y) / 2)) fail('wall not below half the smaller side');
+      const w = p.wall;
+      return { outer: rect(p.x, p.y), inner: [[ou + w, ov + w], [ou + p.x - w, ov + w], [ou + p.x - w, ov + p.y - w], [ou + w, ov + p.y - w]] };
+    }
+    case 'circle': positive(p.radius, 'radius'); return { outer: ring(p.radius), centre: [ou, ov] };
+    case 'circleHollow':
+      positive(p.radius, 'radius');
+      if (!(p.wall < p.radius)) fail('wall not below radius');
+      return { outer: ring(p.radius), inner: ring(p.radius - p.wall) };
+    case 'polygon': {
+      const P = p.points;
+      if (P.length < 3) fail('fewer than 3 points');
+      const a = signedArea2(P);
+      if (a === 0) fail('zero area');
+      const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
+      return { outer: L, cap: earClip(L) };
+    }
+    default: return fail(`not a profile: ${p.op}`);
+  }
+}
+
+const capOf = (lp) => lp.cap ?? earClip(lp.outer);
+
+// ---- Solids, in the op's local frame (ops.md, Meshes) ----
+
+// Two levels of the loops at local z0 and z1. block passes its z bounds; extrude 0 and depth.
+function prism(lp, z0, z1) {
+  const n = lp.outer.length; const P = []; const F = [];
+  const lvl = (L, z) => { for (const [u, v] of L) P.push([u, v, z]); };
+  if (lp.inner) {
+    lvl(lp.outer, z0); lvl(lp.outer, z1); lvl(lp.inner, z0); lvl(lp.inner, z1);
+    const O = (j, k) => j * n + (k % n); const I = (j, k) => 2 * n + j * n + (k % n);
+    for (let k = 0; k < n; k++) F.push(
+      O(0, k), O(0, k + 1), O(1, k + 1), O(0, k), O(1, k + 1), O(1, k),
+      I(0, k), I(1, k + 1), I(0, k + 1), I(0, k), I(1, k), I(1, k + 1),
+      O(0, k), I(0, k + 1), O(0, k + 1), O(0, k), I(0, k), I(0, k + 1),
+      O(1, k), O(1, k + 1), I(1, k + 1), O(1, k), I(1, k + 1), I(1, k));
+  } else if (lp.centre) {
+    lvl(lp.outer, z0); lvl(lp.outer, z1);
+    const c0 = P.length; P.push([lp.centre[0], lp.centre[1], z0]); const c1 = P.length; P.push([lp.centre[0], lp.centre[1], z1]);
+    for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; F.push(k, k1, n + k1, k, n + k1, n + k, c0, k1, k, c1, n + k, n + k1); }
+  } else {
+    lvl(lp.outer, z0); lvl(lp.outer, z1);
+    const T = capOf(lp);
+    for (const [a, b, c] of T) F.push(a, c, b);
+    for (const [a, b, c] of T) F.push(n + a, n + b, n + c);
+    for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; F.push(k, k1, n + k1, k, n + k1, n + k); }
+  }
+  return { points: P, faces: F };
+}
+
+export function block(b) {
+  const [[x0, x1], [y0, y1], [z0, z1]] = [b.x, b.y, b.z];
+  for (const [lo, hi] of [b.x, b.y, b.z]) if (!(lo < hi)) fail('interval bounds not increasing');
+  return prism({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }, z0, z1);
+}
+
+export function extrude(e, trig) {
+  positive(e.depth, 'depth');
+  return prism(profileLoops(e.profile, trig), 0, e.depth);
+}
+
+export function revolve(r, trig) {
+  const lp = profileLoops(r.profile, trig);
+  const m = sweepSegments(r.angle);
+  for (const L of [lp.outer, lp.inner ?? []]) for (const [u] of L) if (u < 0) fail('profile reaches x < 0');
+  const full = r.angle === TWO_PI;
+  const rings = full ? m : m + 1;
+  const n = lp.outer.length; const P = []; const F = [];
+  const sweep = (L) => {
+    for (let j = 0; j < rings; j++) {
+      const t = (r.angle * j) / m; const c = trig.cos(t); const s = trig.sin(t);
+      for (const [u, v] of L) P.push([u * c, v, -(u * s)]);
+    }
+  };
+  sweep(lp.outer); if (lp.inner) sweep(lp.inner);
+  const J = (j) => j % rings;
+  const O = (j, k) => J(j) * n + (k % n); const I = (j, k) => rings * n + J(j) * n + (k % n);
+  for (let j = 0; j < m; j++) for (let k = 0; k < n; k++) {
+    F.push(O(j, k), O(j + 1, k), O(j + 1, k + 1), O(j, k), O(j + 1, k + 1), O(j, k + 1));
+    if (lp.inner) F.push(I(j, k), I(j + 1, k + 1), I(j + 1, k), I(j, k), I(j, k + 1), I(j + 1, k + 1));
+  }
+  if (full) return { points: P, faces: F };
+  if (lp.inner) {
+    for (let k = 0; k < n; k++) F.push(
+      O(0, k), O(0, k + 1), I(0, k + 1), O(0, k), I(0, k + 1), I(0, k),
+      O(m, k), I(m, k + 1), O(m, k + 1), O(m, k), I(m, k), I(m, k + 1));
+  } else if (lp.centre) {
+    const [cu, cv] = lp.centre;
+    const centre = (t) => { const c = trig.cos(t); const s = trig.sin(t); P.push([cu * c, cv, -(cu * s)]); return P.length - 1; };
+    const cs = centre(0); const ce = centre((r.angle * m) / m);
+    for (let k = 0; k < n; k++) F.push(cs, O(0, k), O(0, k + 1), ce, O(m, k + 1), O(m, k));
+  } else {
+    const T = capOf(lp);
+    for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
+    for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
+  }
+  return { points: P, faces: F };
+}
+
+// Points to object coordinates through the frames (innermost first), then rounded.
+export const bake = (mesh, frames) => ({
+  faceVertexIndices: mesh.faces,
+  points: mesh.points.map((p) => applyAll(frames, p).map(round6)),
+});
+
+// ---- Generated identity (transforms-identity.md, Generated identity) ----
+
+const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+const OP_ID = /^[a-z][A-Za-z0-9]*$/;
+
+// steps: [{op, keys: [...]}], the enclosing non-shared uses then the use op itself.
+export function identity(parentPath, steps) {
+  for (const s of steps) {
+    if (!OP_ID.test(s.op)) fail(`op id ${JSON.stringify(s.op)}`);
+    for (const k of s.keys) if (typeof k !== 'string' || !KEY.test(k)) fail(`key ${JSON.stringify(k)}`);
+  }
+  const useSite = steps.map((s) => [s.op, ...s.keys].join(':')).join('/');
+  const preimage = parentPath + steps.map((s) => ['', s.op, ...s.keys].join('/')).join('');
+  const path = uuidv5(ID_NS, preimage);
+  return { useSite, childName: useSite.replaceAll('/', '~'), preimage, path, globalId: globalId(path) };
+}

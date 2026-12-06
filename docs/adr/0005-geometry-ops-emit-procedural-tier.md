@@ -53,9 +53,9 @@ file bundle or the content-addressed cache by digest, and the stamp lists the di
 `dependencies.meshes` ([Supplied meshes](../spec-sketch.md#supplied-meshes)). Open details are
 [Annex C](../spec-sketch.md#annex-c-open-items) item 51.
 
-**Kernel.** A kernel meshes records under the segment-count rules
-([0004](0004-numeric-determinism.md)) and the [mesh rules](../spec-sketch.md#meshes), both
-placeholders until M0. A boolean the kernel rejects is an evaluation
+**Kernel.** A kernel meshes records under the [segment-count rule](../../spec/ops.md#tessellation)
+and the [mesh rules](../../spec/ops.md#meshes) ([0004](0004-numeric-determinism.md)), which fix
+every mesh but a boolean's. A boolean the kernel rejects is an evaluation
 error; a boolean cancelled by a work budget leaves the instance pending
 ([0017](0017-resource-limits.md)). For ifc-lite, M0 will determine what the existing public
 geometry API can support, including budget-failure reporting; the per-op mapping is in the

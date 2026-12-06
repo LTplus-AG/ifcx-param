@@ -7,6 +7,8 @@ the text that moved here.
 | Deliverable | File |
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
+| 9. Transform equations, identity fixtures and use-site addresses | [transforms-identity.md](transforms-identity.md), [vectors/transforms.json](vectors/transforms.json), [vectors/identity.json](vectors/identity.json) |
 
 ## Checks
 
@@ -21,4 +23,14 @@ later, from this directory:
 npm ci --ignore-scripts
 node tools/check.mjs ../docs/examples   # validates the examples against the schemas
 node tools/schemas.mjs                  # regenerates the canonical definition schema
+```
+
+`tools/vectors.mjs` checks that the files in [vectors/](vectors/) match what `tools/geometry.mjs`,
+the reference computation of the mesh, frame and identity rules, gives; with `--write` it
+regenerates them. It also checks that the example elbow and basin bowl meshes follow the mesh
+rules. It needs no dependencies:
+
+```sh
+node tools/vectors.mjs           # checks
+node tools/vectors.mjs --write   # regenerates spec/vectors/
 ```
