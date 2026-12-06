@@ -163,8 +163,9 @@ const recount = {
   limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
   // Uses: max × (1 + Uses of the leaf, which holds no use).
   limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
-  // The max call, its arguments, and the derived literal.
-  limitAstNodes: (c) => 1 + c.document.derived.a.expr.split(',').length + 1,
+  // The max call, its arguments, and the derived literal, read from the text so the recount does
+  // not depend on the lowering it checks; it holds for this one shape.
+  limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,

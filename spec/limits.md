@@ -137,9 +137,10 @@ The walks run in the canonical order, each over the graph of definitions the exp
 visiting each node once: a node is a document at load, and in step 4 a document with the slot
 candidates in effect, since one document can count differently at two use sites. First a cycle
 check over that graph: a cycle through `ref` alone is a load error, and in step 4 one through a slot
-value is `slotCycle`. Then Depth, Uses and Cost, each stored per node, the first two stopping once
-they pass their limit. With no cycle and each node walked once, the work is linear in the
-definitions and ops reached, not in paths, and every walk ends on hostile input.
+value is `slotCycle`. Then Depth, Uses and Cost, each stored per node and each stopping once it
+passes its limit. An implementation may fuse these passes into one if it reports in this order. So
+the work is linear in the definitions and ops reached, not in paths, and every walk ends on hostile
+input.
 
 Example: the vector `use-count-4096` holds one `repeat` with `max` 4096 whose body is a `use` of a
 definition without uses, so Uses is 4096 × (1 + 0) = 4096 and Depth is 1.
