@@ -2,18 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Lowering and printing: every case of `spec/vectors/lowering.json`, and a print-and-relower
-//! round trip of every expression in `docs/examples`.
+//! Lowering and printing beyond the vectors (`tests/conformance.rs` runs
+//! `spec/vectors/lowering.json`), and a print-and-relower round trip of every expression in
+//! `docs/examples`.
 //!
-//! Both files are read at compile time, so the tests run on wasm32-wasip1 without file access.
+//! The examples are read at compile time, so the tests run on wasm32-wasip1 without file access.
 
 use ifcx_param::expr::{lower, to_text, ErrorCode, NameKind, Node, Scope};
 use ifcx_param::jcs::{parse, Value};
 
 mod common;
 use common::{canon, entries, get, items, member_ids, text};
-
-const VECTORS: &str = include_str!("../../../spec/vectors/lowering.json");
 
 /// The repository's example documents, by file name.
 macro_rules! examples {
@@ -54,9 +53,6 @@ fn round_trip(node: &Node, scope: &Scope) -> Result<(), String> {
     Ok(())
 }
 
-// The vector file. A case lowers in a definition that declares the file's scope, with the case's
-// own scope members replacing the file's, either in a check or at "$value" in a named host.
-
 /// A scope declaring `names` and the enums of an `enums` member.
 fn scope_of<'a>(
     names: impl IntoIterator<Item = (&'a str, NameKind)>,
@@ -72,110 +68,12 @@ fn scope_of<'a>(
     Ok(scope)
 }
 
-fn vector_scope(file: &Value, case: &Value) -> Result<Scope, ifcx_param::expr::Error> {
-    let member = |k: &str| {
-        get(case, "scope")
-            .and_then(|s| get(s, k))
-            .or_else(|| get(get(file, "scope").unwrap(), k))
-    };
-    let inputs = entries(member("inputs"))
-        .into_iter()
-        .map(|(n, ty)| (n.as_str(), NameKind::input(text(ty))));
-    let others = [
-        ("derived", NameKind::Derived),
-        ("tables", NameKind::Table),
-        ("datums", NameKind::Datum),
-        ("contexts", NameKind::Context),
-    ]
-    .into_iter()
-    .flat_map(|(key, kind)| items(member(key)).iter().map(move |n| (text(n), kind)));
-    scope_of(inputs.chain(others), member("enums"))
-}
-
-/// The scope at "$value" in a host's ops: a repeat's index is in scope in its `key` and `body`.
-/// `None` when `x` holds no "$value".
-fn host_scope(x: &Value, scope: &Scope) -> Option<Result<Scope, ifcx_param::expr::Error>> {
-    match x {
-        Value::String(s) if s == "$value" => Some(Ok(scope.clone())),
-        Value::Array(a) => a.iter().find_map(|v| host_scope(v, scope)),
-        Value::Object(m) => m.iter().find_map(|(k, v)| match repeat_index(x) {
-            Some(i) if k == "key" || k == "body" => match scope.with_repeat_index(i) {
-                Ok(inner) => host_scope(v, &inner),
-                Err(e) => host_scope(v, scope).map(|_| Err(e)),
-            },
-            _ => host_scope(v, scope),
-        }),
-        _ => None,
-    }
-}
-
 /// The index name of a repeat op.
 fn repeat_index(x: &Value) -> Option<&str> {
     match (get(x, "op"), get(x, "index")) {
         (Some(Value::String(op)), Some(Value::String(i))) if op == "repeat" => Some(i),
         _ => None,
     }
-}
-
-/// A case's value and the scope it lowers in; an error where building them is the load error.
-fn vector_input(file: &Value, case: &Value) -> Result<(Value, Scope), String> {
-    let value = if let Some(t) = get(case, "text") {
-        t.clone()
-    } else if let Some(json) = get(case, "valueJson") {
-        parse(text(json)).map_err(|e| format!("valueJson: {e}"))?
-    } else {
-        get(case, "value")
-            .expect("a case has text, value or valueJson")
-            .clone()
-    };
-    let mut scope = vector_scope(file, case).map_err(|e| format!("scope: {e}"))?;
-    if let Some(host) = get(case, "host") {
-        let ops = get(get(file, "hosts").unwrap(), text(host))
-            .unwrap_or_else(|| panic!("no host {host:?}"));
-        scope = host_scope(ops, &scope)
-            .expect("the host holds \"$value\"")
-            .map_err(|e| format!("host: {e}"))?;
-    }
-    Ok((value, scope))
-}
-
-#[test]
-fn lowering_vectors() {
-    let file = parse(VECTORS).unwrap();
-    let cases = items(get(&file, "cases"));
-    assert!(cases.len() >= 220, "vector file looks truncated");
-    let mut failures = Vec::new();
-    for case in cases {
-        let id = text(get(case, "id").unwrap());
-        let lowered = vector_input(&file, case).and_then(|(value, scope)| {
-            lower(&value, &scope)
-                .map(|n| (n, scope))
-                .map_err(|e| e.to_string())
-        });
-        match (get(case, "ast"), lowered) {
-            (Some(want), Ok((node, scope))) => {
-                let got = canon(&node.to_json());
-                if got != canon(want) {
-                    failures.push(format!("{id}: lowers to {got}, expected {}", canon(want)));
-                } else if let Err(e) = round_trip(&node, &scope) {
-                    failures.push(format!("{id}: {e}"));
-                }
-            }
-            (Some(_), Err(e)) => failures.push(format!("{id}: {e}")),
-            (None, Ok((node, _))) => failures.push(format!(
-                "{id}: lowers to {}, expected a load error",
-                canon(&node.to_json())
-            )),
-            (None, Err(_)) => {}
-        }
-    }
-    assert!(
-        failures.is_empty(),
-        "{} of {} vectors failed:\n{}",
-        failures.len(),
-        cases.len(),
-        failures.join("\n")
-    );
 }
 
 // Error codes and positions the vectors do not pin.

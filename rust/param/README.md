@@ -15,18 +15,90 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   applies the spec's JSON nesting limit of 600, and `JcsError::registry_code` gives
   `limitJsonDepth` for nesting and `load` otherwise.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
+- `conformance`, with the `conformance` feature (off by default): the runner for the vector files
+  of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
+  release.
 - `VERSION`.
 
-`tests/expr.rs` runs every case of `spec/vectors/lowering.json` and round-trips every expression
-in `docs/examples` through the printer. `tests/types.rs` lowers and types every case of
-`spec/vectors/numerics.json` and `spec/vectors/builtins.json`, checking each result type, each
-load error, and each value lowering alone decides. Both read their files at compile time from the
-repository.
+`tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
+expression in `docs/examples` through the printer.
+
+## Conformance runner
+
+`conformance::run(kind, source)` reads one vector file of a `Kind` and gives every case an
+outcome: pass, fail, or not yet decidable with what it waits for. `tests/conformance.rs` registers
+each file of `spec/vectors` with its kind and runs them all; it fails on any failed case, on a
+file that does not have its kind's shape, and on a file it does not register. Per-file counts:
+
+```
+cargo test -p ifcx-param --test conformance -- --nocapture
+```
+
+Adding a file in a known format means one line in `VECTORS` in `tests/conformance.rs`: its name,
+its kind, the fewest cases it holds (so a truncated file fails) and the fewest that must pass (so
+a decided case cannot quietly fall back to not yet decidable). A new format needs a new `Kind`.
+
+| Kind | Files | Format | Decided today |
+|---|---|---|---|
+| `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
+| `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | the result type, the value where lowering gives a literal, and load errors |
+| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | nothing: needs value resolution |
+| `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
+| `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
+| `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
+
+The runner relies on these members:
+
+- Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
+  case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
+  the file), else its list and index.
+- `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
+  `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
+  `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
+  members replace the file's, an optional `host`, and either `ast` or `"error": "load"`. A load
+  error may be in the expression, in the host's repeat index, or in the declaration, in the case's
+  own `scope`, of a name the expression reads.
+- `Expressions`: a file `scope` (`inputs` as name to `{type, default?}`, `tables` as name to
+  `{keys, columns, rows?}`, `enums`, `values`). A case has exactly one of `text` and `value`, an
+  optional `scope`, and either `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`);
+  `typing: true` marks a load error that typing, not lowering, must find. A load error other than
+  a typing one may also be the declaration, in the case's own `scope`, of a name its expression
+  reads.
+- Both: when a declaration in the case's own `scope` fails, the expression must still lower (and,
+  for `Expressions`, type, possibly pending) in the names that did declare, and the lowered node
+  must read a name whose declaration failed: a ref to it outside a lambda that shadows it, or a
+  literal of that enum. For this, an enum with a bad member id is declared with its other members,
+  and a name a failed declaration leaves undeclared is declared as a context when it takes fields,
+  else as a derived name. Lowering declares `enums`, `inputs`, `derived`, `tables`, `datums`,
+  `contexts`; Expressions declares `enums`, `inputs`, `tables` (`values` declares no name). Of a
+  name declared twice, the first declaration holds it and the expression is checked against that.
+  Every failed declaration counts, not only the first. A declaration that fails in the file's own
+  `scope` fails every case. An optional `code`, the registry code (`spec/error-codes.md`) a load
+  error must carry, compared with `ErrorCode::registry_code`. No current case pins one. `id`,
+  `rule`, `section`, `why` and `note` are labels. Each kind's member names and JSON types are listed
+  as `Shape`s in `src/conformance.rs`. A case with any other member, a member of the wrong JSON
+  type, or a host that is missing fails, whatever it expects.
+
+Not yet decidable, by reason:
+
+- **needs evaluator**: an `Expressions` result whose value lowering does not decide (its type is
+  still checked, and a wrong type fails), and every evaluation error (the case must still lower
+  and type).
+- **needs value resolution**: every `Resolution` case. Its diagnostics are the only vectors that
+  pin a field path today.
+- **needs generated identity**: `Identity` cases, error cases and GlobalIds.
+- **needs frames**: `Transforms` frames, placements and errors.
+- **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
+
+The test files read the vectors at compile time from the repository, so the tests run on
+wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate
+is its own dev-dependency with `conformance` on, so a plain `cargo test` runs the suite.
 
 Dependencies: `unicode-normalization` (pinned, Unicode 17.0) for the NFC that lowering applies to
 every string; `libm` as a test oracle only.
 
-Licensed under MPL-2.0; see the repository's LICENSE. `math` is a port of MIT and
-Sun fdlibm code; its notices are in `src/math/NOTICE.md`.
+Licensed under MPL-2.0 (`LICENSE`), with MIT for the code `math` ports from MIT and Sun fdlibm
+sources: `MPL-2.0 AND MIT`. The notices are in `src/math/NOTICE.md`.
 
-Not published to crates.io yet.
+Releases are listed in `CHANGELOG.md`. The public API is pinned in `public-api.txt`, which CI
+compares with `cargo public-api -p ifcx-param -ss` (cargo-public-api 0.51.0).
