@@ -115,8 +115,8 @@ its ops.
 
 * Uses(d) is Uses(L) over the op lists of d's representation entries.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
-  depth of `group`, `repeat` and `switch`, d′ being the definition a `ref` names, or in step 4 the
-  slot's candidate; a slot use adds nothing at load.
+  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches (slot uses:
+  below).
 * Cost(d) is the AST nodes of every expression of d outside its representations (derived values,
   checks, inputs' `ui`, ports, properties, `ifc` attributes, envelopes) plus, for each representation entry, the
   nodes of its `when` and Cost of its ops.
@@ -134,10 +134,11 @@ slot value's `values`, a binding or the slot input's `default`, resolved for the
 resolves them again. An unset slot counts as at load. A walk keeps a visited set per path: a definition
 that reaches itself through `ref` is a load error, and through a slot value the evaluation error
 `slotCycle`. A path deeper than the `use` depth limit is `limitUseDepth` whether or not it would
-close a cycle further on. So the reported code follows the canonical order, the walks run in that
-order: one walk to the depth limit plus one over the whole expansion, which reports `slotCycle` if
-it found a cycle and else `limitUseDepth` if it passed the limit; then Uses, then Cost, each of
-which may stop as soon as its sum passes its limit. Every walk therefore ends on hostile input. At load an implementation may cache Uses and Cost per document. In step 4 the same document
+close a cycle further on. The walks run in the canonical order: Depth walks the whole expansion to
+the limit plus one and reports `slotCycle` if it found a cycle, else `limitUseDepth` if it passed
+the limit; then Uses and Cost each stop once their sum passes the limit. So every walk ends on
+hostile input. At load an implementation may cache Uses and Cost per document. In step 4 the
+same document
 can count differently at two use sites, since each site's values may select other slot candidates,
 so a cache there is keyed by the document and the candidates in effect.
 
@@ -156,7 +157,7 @@ Three limits close gaps the reference evaluator `rust/param` meets
   factor is not a power of ten, at 64 on each side of the `/`, since only those grow the exact
   factor. This file counts every name, at 64 in all: the count no longer depends on which units in
   the table have such a factor, and it still bounds the factor. The crate accepts some unit strings
-  this rule rejects; it follows in a later change.
+  this rule rejects and adopts it in a later change.
 * **Digits.** A numeral or a `q` is converted exactly, at a cost that grows with its digits, and
   the crate bounds none. The shortest decimal of any finite binary64, written without an exponent
   as both forms require, has at most 325 digits (one integer digit and 324 fraction digits near the
@@ -216,5 +217,5 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load, and in step 4 every slot use, at any depth, counting with the candidate its use site resolves; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points plus triangles. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitEmbedded` covering embedded supplied meshes, so one is at most 4 MiB |
+| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above; `limitRepeat` at 10,000 |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points plus triangles. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitEmbedded` covering embedded supplied meshes |

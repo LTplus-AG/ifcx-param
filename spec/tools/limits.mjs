@@ -45,17 +45,18 @@ const err = (code) => ({ kind: KIND[TABLE.get(code).checked].split(' ')[0].repla
 // A case holds `text` or `value` (an expression, as numerics.json evaluates one) or `document`
 // (with `bundle`, the definitions its uses name), the count it reaches, and its outcome.
 const cases = [];
-const exact = new Set(); // cases whose count is exactly the limit or one past it
-const add = (code, id, count, fields, outcome) => { const c = { id, code, count, ...fields, outcome }; cases.push(c); return c; };
-// For each limit: `make(n)` gives the cases' id suffix and fields, at the limit (ok) and one past it.
-const pair = (code, make) => [limitOf(code), limitOf(code) + 1].forEach((n, i) => {
-  for (const [id, fields] of make(n)) exact.add(add(code, `${id}-${n}`, n, fields, i === 0 ? 'ok' : err(code)));
+const add = (code, id, count, fields, outcome) => cases.push({ id, code, count, ...fields, outcome });
+// For each limit: `make(n)` gives each case's id prefix and fields, at the limit (outcome `atLimit`)
+// and one past it (the limit's own error).
+const pair = (code, make, atLimit = 'ok') => [limitOf(code), limitOf(code) + 1].forEach((n, i) => {
+  for (const [id, fields] of make(n)) add(code, `${id}-${n}`, n, fields, i === 0 ? atLimit : err(code));
 });
 
-// JSON nesting: arrays nested in a derived value at depth 3 of the document.
-pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]]);
-// At the limit those arrays still break other load rules: a load error with any code but its own.
-cases.find((c) => c.id === 'json-depth-600').outcome = { kind: 'load' };
+// JSON nesting: arrays nested in a derived value at depth 3 of the document. No member takes free
+// JSON that deep, so at the limit the arrays break other load rules: a load error with any code
+// but its own.
+pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]],
+  { kind: 'load' });
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
 pair('limitAstDepth', (n) => [
   ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
@@ -120,8 +121,7 @@ pair('limitString', (n) => [
       rows: { r0: { k: 0, v: 1 } } },
   } };
   const four = list(4, () => `lookup(t, ["${probe}"], "v", "exact")`).join(' + ');
-  exact.add(add('limitLookup', 'lookup-10000000', 10000000, { scope, text: `= ${four}` }, 'ok'));
-  exact.add(add('limitLookup', 'lookup-10000001', 10000001, { scope, text: `= ${four} + lookup(u, [0], "v", "exact")` }, err('limitLookup')));
+  pair('limitLookup', (n) => [['lookup', { scope, text: `= ${four}${n > limitOf('limitLookup') ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
 }
 
 const LIMITS = Object.fromEntries([...new Set(cases.map((c) => c.code))].map((code) => [code, limitOf(code)]));
@@ -185,7 +185,6 @@ for (const c of cases) {
   const where = `case ${c.id}`;
   check(!ids.has(c.id), `${where}: duplicate id`); ids.add(c.id);
   const limit = limitOf(c.code);
-  check(!exact.has(c) || c.count === limit || c.count === limit + 1, `${where}: count is neither the limit nor one past it`);
   // Within the limit a case passes or breaks another rule; past it, it breaks this one.
   check(c.count <= limit ? c.outcome === 'ok' || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
   const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
