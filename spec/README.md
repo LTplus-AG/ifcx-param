@@ -8,6 +8,7 @@ the text that moved here.
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
 | 3. Text grammar and lowering | [grammar-and-lowering.md](grammar-and-lowering.md), [vectors/lowering.json](vectors/lowering.json) |
+| 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
 
@@ -27,3 +28,6 @@ npm ci --ignore-scripts
 node tools/check.mjs ../docs/examples   # validates the examples against the schemas
 node tools/schemas.mjs                  # regenerates the canonical definition schema
 ```
+
+`tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
+files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).
