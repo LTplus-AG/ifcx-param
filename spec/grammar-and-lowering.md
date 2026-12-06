@@ -121,7 +121,8 @@ These rules settle where the grammar alone would allow two parses:
 3. **Units.** `Unit` matches only a unit name of the [unit table](../docs/spec-sketch.md#units)
    (lowering rule 6); any other name after a numeral fails (`2 x`, `2 mmx`).
 4. **Calls.** A `Name` followed by `(` is a `Call`, whitespace or not, so `foo (a)` is a call.
-5. **Literals.** The names `true` and `false` are always the boolean literals.
+5. **Literals.** The names `true` and `false` are always the boolean literals, so neither is a
+   field name: `host.true` and `(a).false` are errors.
 6. **Trailing commas** are errors: `min(a, b,)`, `[a,]`.
 
 ## Operators
