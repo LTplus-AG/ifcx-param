@@ -18,6 +18,11 @@ readme = "README.md"
 publish = false
 include = ["src/**", "tests/**", "Cargo.toml", "README.md"]
 
+# NFC for every string lowering writes (spec sketch, Lowering): Unicode 17.0 tables, pinned
+# exactly so the normalisation cannot change under a lockfile refresh.
+[dependencies]
+unicode-normalization = { version = "=0.1.25", default-features = false }
+
 # Test oracle only (ADR 0004): the reference library is the port in src/math.
 [dev-dependencies]
 libm = "=0.2.16"

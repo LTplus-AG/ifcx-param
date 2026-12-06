@@ -1,0 +1,150 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The names in scope at one expression position (lowering rule 5).
+
+use std::collections::BTreeMap;
+
+use super::{is_id, is_identifier, Error, ErrorCode};
+
+/// What a declared name is. It decides whether a field path may follow it (rule 5.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameKind {
+    /// An input of any value type other than `layerSet` and `profileSet`.
+    Input,
+    /// A `layerSet` or `profileSet` input: a field path on it is pending (Annex C item 37) and
+    /// lowers.
+    SetInput,
+    /// A derived value.
+    Derived,
+    /// A table.
+    Table,
+    /// A datum (1.1).
+    Datum,
+    /// A context name (1.1): the one kind a field path is allowed on.
+    Context,
+    /// `handedness`, always in scope.
+    Handedness,
+    /// A `repeat` index, in scope in that repeat's `key` and `body`.
+    RepeatIndex,
+}
+
+impl NameKind {
+    /// The kind of an input of that value type name.
+    pub fn input(value_type: &str) -> Self {
+        match value_type {
+            "layerSet" | "profileSet" => Self::SetInput,
+            _ => Self::Input,
+        }
+    }
+
+    /// Whether a field path may follow the name (rule 5.4).
+    pub fn takes_fields(self) -> bool {
+        matches!(self, Self::Context | Self::SetInput)
+    }
+}
+
+/// The names in scope at one expression position: the definition's shared namespace (inputs,
+/// derived values, tables, enums, datums, contexts), `handedness`, and any repeat indices
+/// around the position. Lambda variables are not here; lowering binds them itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Scope {
+    names: BTreeMap<String, NameKind>,
+    enums: BTreeMap<String, Vec<String>>,
+}
+
+const HANDEDNESS: &str = "handedness";
+
+impl Scope {
+    /// A scope with `handedness` only.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Declares a name of the shared namespace. A name declared twice, `handedness`, and a name
+    /// text cannot write are errors.
+    pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
+        self.check_new(name)?;
+        self.names.insert(name.to_string(), kind);
+        Ok(())
+    }
+
+    /// Declares an enum and its member ids. Member ids follow the id grammar
+    /// `[a-z][A-Za-z0-9]*`, which excludes `true` and `false`.
+    pub fn declare_enum<I, S>(&mut self, name: &str, members: I) -> Result<(), Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.check_new(name)?;
+        let members: Vec<String> = members.into_iter().map(Into::into).collect();
+        if let Some(bad) = members.iter().find(|m| !is_id(m)) {
+            return Err(Error::new(
+                ErrorCode::InvalidId,
+                format!("enum member id {bad:?} of {name} is outside the id grammar"),
+            ));
+        }
+        self.enums.insert(name.to_string(), members);
+        Ok(())
+    }
+
+    /// This scope with a repeat index added, for the repeat's `key` and `body`. An index equal to
+    /// a name of the shared namespace, `handedness` included, is an error (rule 5.3). An index
+    /// equal to an enclosing repeat's index replaces it (Annex C item 46 leaves this open).
+    pub fn with_repeat_index(&self, index: &str) -> Result<Self, Error> {
+        if self.get(index).is_some_and(|k| k != NameKind::RepeatIndex)
+            || self.enums.contains_key(index)
+        {
+            return Err(Error::new(
+                ErrorCode::DuplicateName,
+                format!("repeat index {index} is a name of the shared namespace"),
+            ));
+        }
+        if !is_identifier(index) {
+            return Err(Error::new(
+                ErrorCode::InvalidId,
+                format!("repeat index {index:?} is not a name"),
+            ));
+        }
+        let mut inner = self.clone();
+        inner.names.insert(index.to_string(), NameKind::RepeatIndex);
+        Ok(inner)
+    }
+
+    /// What a declared name is; `handedness` is always in scope. Enum names are not values and
+    /// are not returned.
+    pub fn get(&self, name: &str) -> Option<NameKind> {
+        if name == HANDEDNESS {
+            return Some(NameKind::Handedness);
+        }
+        self.names.get(name).copied()
+    }
+
+    /// The member ids of a declared enum.
+    pub fn enum_members(&self, name: &str) -> Option<&[String]> {
+        self.enums.get(name).map(Vec::as_slice)
+    }
+
+    fn check_new(&self, name: &str) -> Result<(), Error> {
+        if name == HANDEDNESS || name == "true" || name == "false" {
+            return Err(Error::new(
+                ErrorCode::ReservedName,
+                format!("{name} is reserved"),
+            ));
+        }
+        if !is_identifier(name) {
+            return Err(Error::new(
+                ErrorCode::InvalidId,
+                format!("{name:?} is not a name text can write"),
+            ));
+        }
+        if self.names.contains_key(name) || self.enums.contains_key(name) {
+            return Err(Error::new(
+                ErrorCode::DuplicateName,
+                format!("{name} is declared twice"),
+            ));
+        }
+        Ok(())
+    }
+}
