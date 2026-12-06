@@ -80,11 +80,16 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         )
     })?;
     let unit = Unit::parse(u).map_err(|err| {
+        let head: String = u.chars().take(32).collect();
+        let head = if head.len() < u.len() {
+            format!("{head:?}...")
+        } else {
+            format!("{head:?}")
+        };
         let message = match err {
-            UnitError::NotAUnit => format!("{u:?} is not a unit"),
+            UnitError::NotAUnit => format!("{head} is not a unit"),
             UnitError::TooManyNames => {
-                let head: String = u.chars().take(32).collect();
-                format!("unit {head:?}... names more than {MAX_COMPOUND_NAMES} units on one side")
+                format!("unit {head} names more than {MAX_COMPOUND_NAMES} units on one side")
             }
         };
         Error::new(ErrorCode::InvalidValue, message)

@@ -249,22 +249,26 @@ impl Unit {
     /// Every name must be a unit name before the count is checked, so a string of 65 non-names
     /// is no unit rather than too long a one.
     fn product(&mut self, text: &str, sign: i32) -> Result<(), UnitError> {
-        let units = text
-            .split('.')
-            .map(|name| named(name).filter(|u| u.factor.is_some()))
-            .collect::<Option<Vec<_>>>()
-            .ok_or(UnitError::NotAUnit)?;
-        if units.len() > MAX_COMPOUND_NAMES {
+        let units = || {
+            text.split('.')
+                .map(|name| named(name).and_then(|u| Some((u.factor?, u.dim))))
+        };
+        if units().any(|u| u.is_none()) {
+            return Err(UnitError::NotAUnit);
+        }
+        if text.split('.').nth(MAX_COMPOUND_NAMES).is_some() {
             return Err(UnitError::TooManyNames);
         }
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        for u in units {
-            let (n, exp) = u.factor.expect("filtered above");
+        // The cap keeps both sums far from overflow; an overflow would only mean more names.
+        for ((n, exp), dim) in units().flatten() {
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
-            // Named exponents are single digits, so 64 names on each side overflow neither sum.
-            f.exp += i64::from(sign) * exp;
-            for &(base, e) in u.dim {
-                add_exponent(&mut self.dim, base, sign * e).expect("64 names stay in bounds");
+            f.exp = f
+                .exp
+                .checked_add(i64::from(sign) * exp)
+                .ok_or(UnitError::TooManyNames)?;
+            for &(base, e) in dim {
+                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::TooManyNames)?;
             }
         }
         Ok(())
