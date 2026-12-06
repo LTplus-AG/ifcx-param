@@ -267,7 +267,7 @@ const outputCase = (name, layers, inherits, extra = {}) => {
 };
 // The marker a case states: the composed node's, its topmost `ifcxparam::baked`.
 const composedMarker = (layers) => Object.assign({}, ...layers)['ifcxparam::baked']?.outputDigest;
-// The basin's baked children in catalog-products.ifcx, which carry their own stamps.
+// Two of the basin's baked children in catalog-products.ifcx, as worked cases against their stamps.
 const BAKED = ['Body', 'Clearance.installation'];
 const bakedName = (child) => `${child} of ${P.basin1} (catalog-products.ifcx)`;
 const bakedNode = (child) => node(catalog, node(catalog, P.basin1).children[child]);
@@ -486,7 +486,8 @@ function carrierCheck() {
   for (const child of BAKED) {
     const c = hashes.outputDigest.find((x) => x.name === bakedName(child));
     const baked = bakedNode(child);
-    ok(c && c.digest === composedMarker([baked.attributes]) && c.path === baked.path, `${bakedName(child)}: digest and path equal the carrier`);
+    const stamp = composedMarker([baked.attributes]);
+    ok(c && c.digest === stamp && c.marker === stamp && c.path === baked.path, `${bakedName(child)}: digest, marker and path equal the carrier`);
   }
   const embeddedNode = casement.find((n) => n.attributes?.['ifcxparam::definition'] === handleText);
   ok(embeddedNode?.path === hashes.meshes[1].path, 'the embedded handle node path equals the vector');
@@ -541,7 +542,7 @@ function mutationCheck(h, r) {
     try { selfCheck(h2, r2); } catch (e) { threw = true; error = e; }
     const hit = problems.length > before;
     problems.length = before;
-    if (threw) problems.push(`mutation "${what}" threw: ${String(error?.message ?? error)}`);
+    if (threw) problems.push(`mutation "${what}" threw: ${error?.message || String(error)}`);
     else if (hit) caught++; else problems.push(`mutation "${what}" was not caught`);
   }
   return caught;
