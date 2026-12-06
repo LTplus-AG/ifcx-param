@@ -53,7 +53,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const tables = Object.create(null);
   for (const [name, t] of Object.entries(doc.tables || {})) {
     tables[name] = t?.package ? own(packages, name) : t;
-    if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
+    if (t?.package && !tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
   }
   // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
   context = normDeep(context);
@@ -226,7 +226,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const name = tableRef.args[0];
     // A lookup on a catalog table is a load error.
     const t = own(tables, name);
-    if (!t) throw new Error(`${name} is not a lookup table`);
+    if (!t || t.catalog) throw new Error(`${name} is not a lookup table`);
     if (!Array.isArray(t.keys) || !t.keys.length) throw new Error(`table ${name} has no keys`);
     const col = colNode.args[0]; const mode = modeNode.args[0];
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
