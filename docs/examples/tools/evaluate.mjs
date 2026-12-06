@@ -180,15 +180,15 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // The quotient rounds to an integral double and is not range-checked; the result is when both
       // arguments are integers (Annex C item 102).
       case 'roundTo': {
-        const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive');
+        // A null (a null cell, open as Annex C item 60) reads as 0, as in + and -. An integer
+        // operand out of range or not integral is an illegal document, so a tool error, as in div
+        // and mod, whatever its sign.
+        const [x, st] = a.map((e) => ev(e) ?? 0);
+        if (isInt(n) && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
+        if (!(st > 0)) fail('roundTo step must be positive');
         if (!isInt(n)) return finite(roundHalfEven(x / st) * st);
-        // Two integers: the exact quotient rounded half to even, times the step. A null x (a null
-        // cell, open as Annex C item 60) reads as 0, as in + and -; a null step fails above. An
-        // integer operand out of range or not integral is an illegal document, so a tool error, as
-        // in div and mod.
-        const xi = x ?? 0;
-        if (!Number.isSafeInteger(xi) || !Number.isSafeInteger(st)) throw new Error('roundTo takes two integers');
-        const [bx, bs] = [BigInt(xi), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
+        // Two integers: the exact quotient rounded half to even, times the step.
+        const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
         if (r < 0n) { q -= 1n; r += bs; }
         if (2n * r > bs || (2n * r === bs && q % 2n !== 0n)) q += 1n;
         return int(n, Number(q * bs));

@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
@@ -569,6 +569,13 @@ const direct = [
       && throws(() => v('= sqrt(-1 m2)')) && v('= pow(2 m, 3)') === 8 && v('= atan2(1 m, 1 m)') === Math.atan2(1, 1)
       && v('= concat("a", "b", "c")') === 'abc' && v('= format(2.5, "0")') === '2' && v('= format(0.125, "0.00")') === '0.12'
       && v('= format(7, "000")') === '007' && v('= format(-0.004, "0.00")') === '0.00' && v('= format(1234.5, "00.0")') === '1234.5'; }],
+  ['an integer roundTo is exact; an integer operand out of range or not integral is a tool error, whatever its sign', () => {
+    const doc = lowered({ inputs: { n: { type: 'integer', default: 1 } } });
+    const v = (t, n) => evaluator(doc, { n }).ev(exprOf(t));
+    const toolError = (fn) => { try { fn(); return false; } catch (e) { return !(e instanceof EvaluationError); } };
+    return v('= roundTo(n, 3)', 6755399441055748) === 6755399441055747 && throws(() => v('= roundTo(n, 0)', 1))
+      && [[2.5, '= roundTo(n, 2)'], [1e20, '= roundTo(n, 2)'], [-2.5, '= roundTo(7, n)'], [2.5, '= roundTo(7, n)']]
+        .every(([n, t]) => toolError(() => v(t, n))); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });
     const v = (t) => evaluator(doc, {}).ev(exprOf(t));
