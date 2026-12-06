@@ -9,6 +9,9 @@
 // conformance vectors.
 
 import { uuidv5, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
+import { r6 as round6 } from '../../docs/examples/tools/mesh.mjs';
+
+export { round6 };
 
 export class GeometryError extends Error {}
 const fail = (m) => { throw new GeometryError(m); };
@@ -38,10 +41,6 @@ export const apply = (F, p) =>
 
 // Frames listed innermost first.
 export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
-
-// ---- Mesh rounding (ops.md, Meshes) ----
-
-export const round6 = (v) => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r; };
 
 // ---- Segment-count rule (ops.md, Tessellation) ----
 
@@ -86,11 +85,12 @@ const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 export function profileLoops(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
   const ring = (r) => Array.from({ length: RING }, (_, k) => {
-    const t = (2 * Math.PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
+    const t = (TWO_PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
   });
   const rect = (x, y) => [[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]];
+  const solid = (L) => ({ outer: L, cap: earClip(L) });
   switch (p.op) {
-    case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return { outer: rect(p.x, p.y) };
+    case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return solid(rect(p.x, p.y));
     case 'rectangleHollow': {
       positive(p.x, 'x'); positive(p.y, 'y');
       if (!(p.wall < Math.min(p.x, p.y) / 2)) fail('wall not below half the smaller side');
@@ -108,13 +108,11 @@ export function profileLoops(p, trig) {
       const a = signedArea2(P);
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
-      return { outer: L, cap: earClip(L) };
+      return solid(L);
     }
     default: return fail(`not a profile: ${p.op}`);
   }
 }
-
-const capOf = (lp) => lp.cap ?? earClip(lp.outer);
 
 // ---- Solids, in the op's local frame (ops.md, Meshes) ----
 
@@ -122,8 +120,9 @@ const capOf = (lp) => lp.cap ?? earClip(lp.outer);
 function prism(lp, z0, z1) {
   const n = lp.outer.length; const P = []; const F = [];
   const lvl = (L, z) => { for (const [u, v] of L) P.push([u, v, z]); };
+  lvl(lp.outer, z0); lvl(lp.outer, z1);
   if (lp.inner) {
-    lvl(lp.outer, z0); lvl(lp.outer, z1); lvl(lp.inner, z0); lvl(lp.inner, z1);
+    lvl(lp.inner, z0); lvl(lp.inner, z1);
     const O = (j, k) => j * n + (k % n); const I = (j, k) => 2 * n + j * n + (k % n);
     for (let k = 0; k < n; k++) F.push(
       O(0, k), O(0, k + 1), O(1, k + 1), O(0, k), O(1, k + 1), O(1, k),
@@ -131,12 +130,10 @@ function prism(lp, z0, z1) {
       O(0, k), I(0, k + 1), O(0, k + 1), O(0, k), I(0, k), I(0, k + 1),
       O(1, k), O(1, k + 1), I(1, k + 1), O(1, k), I(1, k + 1), I(1, k));
   } else if (lp.centre) {
-    lvl(lp.outer, z0); lvl(lp.outer, z1);
     const c0 = P.length; P.push([lp.centre[0], lp.centre[1], z0]); const c1 = P.length; P.push([lp.centre[0], lp.centre[1], z1]);
     for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; F.push(k, k1, n + k1, k, n + k1, n + k, c0, k1, k, c1, n + k, n + k1); }
   } else {
-    lvl(lp.outer, z0); lvl(lp.outer, z1);
-    const T = capOf(lp);
+    const T = lp.cap;
     for (const [a, b, c] of T) F.push(a, c, b);
     for (const [a, b, c] of T) F.push(n + a, n + b, n + c);
     for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; F.push(k, k1, n + k1, k, n + k1, n + k); }
@@ -147,7 +144,8 @@ function prism(lp, z0, z1) {
 export function block(b) {
   const [[x0, x1], [y0, y1], [z0, z1]] = [b.x, b.y, b.z];
   for (const [lo, hi] of [b.x, b.y, b.z]) if (!(lo < hi)) fail('interval bounds not increasing');
-  return prism({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }, z0, z1);
+  const L = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return prism({ outer: L, cap: earClip(L) }, z0, z1);
 }
 
 export function extrude(e, trig) {
@@ -162,13 +160,10 @@ export function revolve(r, trig) {
   const full = r.angle === TWO_PI;
   const rings = full ? m : m + 1;
   const n = lp.outer.length; const P = []; const F = [];
-  const sweep = (L) => {
-    for (let j = 0; j < rings; j++) {
-      const t = (r.angle * j) / m; const c = trig.cos(t); const s = trig.sin(t);
-      for (const [u, v] of L) P.push([u * c, v, -(u * s)]);
-    }
-  };
-  sweep(lp.outer); if (lp.inner) sweep(lp.inner);
+  // cos and sin of tj = (a × j) / m, j = 0 to m; the point (u, v) turned to tj.
+  const cs = Array.from({ length: m + 1 }, (_, j) => { const t = (r.angle * j) / m; return [trig.cos(t), trig.sin(t)]; });
+  const turn = ([u, v], j) => { const [c, s] = cs[j]; return P.push([u * c, v, -(u * s)]) - 1; };
+  for (const L of [lp.outer, lp.inner ?? []]) for (let j = 0; j < rings; j++) for (const p of L) turn(p, j);
   const J = (j) => j % rings;
   const O = (j, k) => J(j) * n + (k % n); const I = (j, k) => rings * n + J(j) * n + (k % n);
   for (let j = 0; j < m; j++) for (let k = 0; k < n; k++) {
@@ -181,12 +176,10 @@ export function revolve(r, trig) {
       O(0, k), O(0, k + 1), I(0, k + 1), O(0, k), I(0, k + 1), I(0, k),
       O(m, k), I(m, k + 1), O(m, k + 1), O(m, k), I(m, k), I(m, k + 1));
   } else if (lp.centre) {
-    const [cu, cv] = lp.centre;
-    const centre = (t) => { const c = trig.cos(t); const s = trig.sin(t); P.push([cu * c, cv, -(cu * s)]); return P.length - 1; };
-    const cs = centre(0); const ce = centre((r.angle * m) / m);
-    for (let k = 0; k < n; k++) F.push(cs, O(0, k), O(0, k + 1), ce, O(m, k + 1), O(m, k));
+    const c0 = turn(lp.centre, 0); const cm = turn(lp.centre, m);
+    for (let k = 0; k < n; k++) F.push(c0, O(0, k), O(0, k + 1), cm, O(m, k + 1), O(m, k));
   } else {
-    const T = capOf(lp);
+    const T = lp.cap;
     for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
     for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
   }

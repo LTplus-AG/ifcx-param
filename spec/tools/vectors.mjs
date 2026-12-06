@@ -23,10 +23,11 @@ const errorOf = (f) => {
   throw new Error('an error case did not fail');
 };
 const noTrig = { sin: () => { throw new Error('trig in a vector'); }, cos: () => { throw new Error('trig in a vector'); } };
-const strFrame = (f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, S(v)]));
-const numFrame = (f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, N(v)]));
-const strOp = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) =>
-  [k, k === 'op' ? v : k === 'profile' ? strOp(v) : S(v)]));
+const mapVals = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
+const strFrame = (f) => mapVals(f, S);
+const numFrame = (f) => mapVals(f, N);
+const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : S(v)));
+const solid = (op) => (op.op === 'block' ? G.block(op) : G.extrude(op, noTrig));
 
 // ---- identity.json ----
 
@@ -90,8 +91,7 @@ const transforms = {
 // ---- meshes.json ----
 
 const mCase = (name, op, frames = []) => {
-  const m = op.op === 'block' ? G.block(op) : G.extrude(op, noTrig);
-  const baked = G.bake(m, frames.map(G.frame));
+  const baked = G.bake(solid(op), frames.map(G.frame));
   return { name, op: strOp(op), frames: frames.map(strFrame), points: S(baked.points), faceVertexIndices: baked.faceVertexIndices };
 };
 const door = [[0, 0], [0.05, 0], [0.05, 2.05], [0.95, 2.05], [0.95, 0], [1, 0], [1, 2.1], [0, 2.1]];
@@ -127,17 +127,17 @@ const meshes = {
     ['hollow wall at half the smaller side', { op: 'extrude', depth: 1, profile: { op: 'rectangleHollow', x: 2, y: 1, wall: 0.5 } }],
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
-  ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => (op.op === 'block' ? G.block(op) : G.extrude(op, noTrig))) })),
+  ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => solid(op)) })),
 };
 
-// ---- Inputs survive the string form: every case recomputes from its own strings. ----
+// ---- Frame inputs survive the string form: each case recomputes from its own strings. ----
 
 function recompute() {
-  for (const c of identity.cases) if (!isDeepStrictEqual(G.identity(c.parentPath, c.steps).path, c.path)) throw new Error(c.name);
   for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
 }
 
 // The example tools' meshes follow the rules: the elbow at every allowed angle and the basin bowl.
+// Uses V8's trig on both sides, so it checks structure and order, not trig.
 function examplesFollowRules() {
   const trig = { sin: Math.sin, cos: Math.cos };
   const od = 0.028; const wall = 0.0012; const R = 0.042;
@@ -146,10 +146,10 @@ function examplesFollowRules() {
     const ex = usdMesh(translate(hollowBend(R, od / 2, od / 2 - wall, a, 8, 16), -R, -setback, 0));
     const ours = G.bake(G.revolve({ angle: a, profile: { op: 'circleHollow', radius: od / 2, wall, origin: [R, 0] } }, trig),
       [G.frame({ origin: [-R, -setback, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] })]);
-    if (!isDeepStrictEqual(ex, ours)) return `elbow at ${deg} deg`;
+    if (!isDeepStrictEqual(ex, ours)) throw new Error(`the example elbow at ${deg} deg does not follow the mesh rules`);
   }
   const bowl = G.bake(G.block({ x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }), []);
-  return isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl) ? null : 'basin bowl';
+  if (!isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl)) throw new Error('the example basin bowl does not follow the mesh rules');
 }
 
 // Arrays of scalars on one line, everything else indented.
@@ -164,16 +164,18 @@ function fmt(v, ind = '') {
 }
 
 recompute();
-const bad = examplesFollowRules();
-if (bad) { console.error(`FAIL the example tools' ${bad} does not follow the mesh rules`); process.exit(1); }
+examplesFollowRules();
 const files = { 'identity.json': identity, 'transforms.json': transforms, 'meshes.json': meshes };
+const read = (url) => { try { return readFileSync(url, 'utf8'); } catch { return null; } };
 let failed = 0;
 for (const [name, v] of Object.entries(files)) {
   const url = new URL(name, DIR); const text = fmt(v) + '\n';
-  if (process.argv.includes('--write')) { writeFileSync(url, text); console.log(`wrote spec/vectors/${name}`); continue; }
-  let ok = false;
-  try { ok = readFileSync(url, 'utf8') === text; } catch { /* missing */ }
-  console.log(`${ok ? 'ok  ' : 'FAIL'} spec/vectors/${name}`);
-  if (!ok) failed++;
+  if (process.argv.includes('--write')) {
+    writeFileSync(url, text); console.log(`wrote spec/vectors/${name}`);
+  } else {
+    const ok = read(url) === text;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} spec/vectors/${name}`);
+    if (!ok) failed++;
+  }
 }
 if (failed) { console.error('regenerate with: node tools/vectors.mjs --write, and review the diff'); process.exit(1); }

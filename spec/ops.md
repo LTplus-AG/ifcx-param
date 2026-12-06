@@ -137,9 +137,7 @@ none of its outputs.
 
 ### Geometry errors
 
-The evaluation errors of the Fails columns above, with the frame errors of
-[Frames](transforms-identity.md#frames), are the geometry errors the sketch's
-[Error model](../docs/spec-sketch.md#error-model) lists at step 6.
+The Fails columns above and the frame errors of [Frames](transforms-identity.md#frames).
 
 ## Tessellation
 

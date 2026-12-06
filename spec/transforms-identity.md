@@ -65,12 +65,9 @@ kind changes as below.
 | Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | Annex C item 4 |
 | Port frame in the derived record | as evaluated, in the object frame | Annex C item 4 |
 
-Negating x then swapping two indices keeps a closed mesh counter-clockwise from outside, and the
-child placed at the reflected frame with x negated covers exactly the reflected geometry.
-
 ## Generated identity
 
-Moved from the sketch and made exact. Every `use` op, and `element` (1.1), has a required `id`.
+Every `use` op, and `element` (1.1), has a required `id`.
 
 **Address.** A generated child's parent node is the nearest node that encloses its op: the
 top-level instance, or a shared generated child. Its address is a list of steps from that node: one
@@ -90,8 +87,8 @@ deliverable 10.
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.
 
-**Path.** The child's path is UUIDv5(identity namespace, N), where N is the UTF-8 encoding, which
-here is ASCII, of the parent node's path followed, for each step, by `/` and its op id and then `/`
+**Path.** The child's path is UUIDv5(identity namespace, N), where N is the UTF-8 encoding of the
+parent node's path followed, for each step, by `/` and its op id and then `/`
 and each of its keys:
 
 ```text

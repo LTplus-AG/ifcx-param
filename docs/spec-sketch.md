@@ -614,10 +614,9 @@ of the node that holds it.
 store the resolved value of every input of its definition on the child, so a reader sees them
 without evaluating. A writer MUST NOT edit them directly; it edits the parent or its slot value.
 
-**Mirroring** a `use` with a `mirror` op (1.1) passes `handedness: mirrored`; the child is placed at the reflected frame with
-local x negated, so its placement stays rigid, and its mesh is baked mirrored with each triangle's
-winding reversed ([Meshes](#meshes),
-[ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)). `handedness` is a reserved
+**Mirroring** a `use` with a `mirror` op (1.1) passes `handedness: mirrored`; the child's placement
+and mesh are in [Reflection and winding](../spec/transforms-identity.md#reflection-and-winding)
+([ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)). `handedness` is a reserved
 context, a string `normal` or `mirrored`, in the [shared namespace](#definition-documents); any
 other name `handedness` there is a load error. It reads as a bare name in any definition and is
 `normal` unless a mirroring `use` produced the element.
