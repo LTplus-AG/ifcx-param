@@ -109,7 +109,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `values` | every declared input of the root after defaults, as below |
 | `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](../docs/spec-sketch.md#context) evaluation reads (which reads count is Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
-| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest |
+| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
@@ -174,7 +174,8 @@ preimage plus `representation`; the bytes below are the reference evaluator's.
 The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "packages",
 "representation", "values", "context", "cuts"}`: the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
-`values` and `context` restricted to the entries that the representation reads. A representation
+`values` and `context` restricted to the entries that the representation reads. It leaves out a cut
+host's `base`, which the other members determine. A representation
 reads every name its entries' expressions hold, in every branch, closed over derived values; the
 `Clearance` representation also reads its envelopes' expressions. Checks do not enter: an instance
 whose check fails has no geometry to cache. The restriction is [H4](#open-items). The basin's
