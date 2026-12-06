@@ -88,13 +88,15 @@ const opt = (d) => ({ ...d, optional: true });
 const arr = (value, extra = {}) => ({ dataType: 'Array', arrayRestrictions: { value, ...extra } });
 const enumOf = (options) => ({ dataType: 'Enum', enumRestrictions: { options } });
 const cutsSchema = opt(arr(obj({ child: str, void: str, digest: str, transform: arr(arr(real, { min: 4, max: 4 }), { min: 4, max: 4 }) })));
+// The core schema. spec/schemas/core-1.ifcx is the published copy; spec/tools/check.mjs compares the files with it.
 const coreSchemas = {
   'ifcxparam::ref': { value: obj({ definition: str, digest: str }) },
   'ifcxparam::row': S('String'),
   'ifcxparam::catalog': { value: obj({
     manufacturer: str, uri: str, articleNumber: opt(str), gtin: opt(str), gln: opt(str),
     status: opt(enumOf(['active', 'discontinued'])), successor: opt(str), validFrom: opt(str), validTo: opt(str),
-    text: opt({ dataType: 'Object' }), disclaimer: opt({ dataType: 'Object' }), package: opt(str), digest: opt(str),
+    text: opt({ dataType: 'Object' }), disclaimer: opt({ dataType: 'Object' }), accessories: opt({ dataType: 'Object' }),
+    package: opt(str), digest: opt(str),
   }) },
   'ifcxparam::classification': { value: arr(obj({ system: str, code: str, version: opt(str), uri: opt(str) })) },
   // Evaluated IFC attributes: `type` on a type node, `occurrence` on an occurrence. The allowlist is an ifcx-param check.
@@ -108,6 +110,7 @@ const coreSchemas = {
   'ifcxparam::baked': { value: obj({ outputDigest: str }) },
   'ifcxparam::bakeProfile': { value: obj({ representations: arr(str), cutHeight: opt({ dataType: 'Real', quantityKind: 'Length' }) }) },
   'ifcxparam::definition': S('String'),
+  'ifcxparam::mesh': S('String'),
   'ifcxparam::stale': { value: obj({ status: enumOf(['stale', 'failed']), reason: str }) },
 };
 // Generated schema: one entry per input, from the canonical definition, after the value-type table.

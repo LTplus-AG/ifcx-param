@@ -1,0 +1,2529 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:definition-canonical:1",
+  "title": "ifcx-param wire schema 1: definition document, canonical form",
+  "description": "GENERATED from definition-source-1.schema.json by spec/tools/schemas.mjs; do not edit. A definition with form canonical. See spec/wire-schemas.md.",
+  "type": "object",
+  "required": [
+    "form",
+    "kind",
+    "id",
+    "version",
+    "language"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "form": {
+      "const": "canonical"
+    },
+    "kind": {
+      "const": "definition"
+    },
+    "id": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/docId"
+    },
+    "version": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/semver"
+    },
+    "language": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/language"
+    },
+    "class": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+    },
+    "manufacturer": {
+      "type": "string"
+    },
+    "uri": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/httpsUri"
+    },
+    "classification": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/classification"
+    },
+    "frameConvention": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+    },
+    "licence": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+    },
+    "outputGrant": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+    },
+    "disclaimer": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/localisedText"
+    },
+    "enums": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/enumMember"
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/input"
+      }
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/table"
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/contextDeclaration"
+      }
+    },
+    "derived": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/typedExpression"
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "datums": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/datum"
+      }
+    },
+    "representations": {
+      "$ref": "#/$defs/representations"
+    },
+    "interface": {
+      "$ref": "#/$defs/interface"
+    },
+    "properties": {
+      "$ref": "#/$defs/properties"
+    },
+    "ifc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/ifcAttributes"
+        },
+        "occurrence": {
+          "$ref": "#/$defs/ifcAttributes"
+        }
+      }
+    },
+    "migrations": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/migrations"
+    },
+    "flex": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/flexCase"
+      }
+    },
+    "label": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+    },
+    "description": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+    }
+  },
+  "$defs": {
+    "expr": {
+      "description": "An expression position.",
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/astNode"
+    },
+    "enumMember": {
+      "description": "Canonical form writes every member as an object.",
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/enumMemberObject"
+    },
+    "frame": {
+      "description": "A frame object, or an expression.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "$ref": "#/$defs/expr"
+            },
+            "axis": {
+              "$ref": "#/$defs/expr"
+            },
+            "refDirection": {
+              "$ref": "#/$defs/expr"
+            },
+            "rotate": {
+              "type": "object",
+              "required": [
+                "axis",
+                "angle"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/expr"
+                },
+                "angle": {
+                  "$ref": "#/$defs/expr"
+                }
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/expr"
+        }
+      ]
+    },
+    "mirrorPlane": {
+      "description": "An object with exactly one of x, y, z, or an expression.",
+      "anyOf": [
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "$ref": "#/$defs/expr"
+            },
+            "y": {
+              "$ref": "#/$defs/expr"
+            },
+            "z": {
+              "$ref": "#/$defs/expr"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/expr"
+        }
+      ]
+    },
+    "inputType": {
+      "anyOf": [
+        {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/valueTypeName"
+        },
+        {
+          "enum": [
+            "material",
+            "path",
+            "layerSet",
+            "profileSet"
+          ]
+        },
+        {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/enumType"
+        },
+        {
+          "type": "object",
+          "required": [
+            "slot"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "slot": {
+              "type": "object",
+              "required": [
+                "class",
+                "requires"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "class": {
+                  "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+                },
+                "requires": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "inputs": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/$defs/inputType"
+                      }
+                    },
+                    "ports": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "input": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/inputType"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "scope": {
+          "enum": [
+            "type",
+            "instance"
+          ]
+        },
+        "schedulable": {
+          "type": "boolean"
+        },
+        "uri": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/httpsUri"
+        },
+        "portCode": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "displayUnit": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "ui": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/expr"
+            },
+            "visible": {
+              "$ref": "#/$defs/expr"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+          }
+        },
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+        },
+        "range": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "step": true,
+        "allowed": {
+          "type": "array",
+          "minItems": 1
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1
+        }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "default"
+              ]
+            },
+            {
+              "required": [
+                "optional"
+              ],
+              "properties": {
+                "optional": {
+                  "const": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "required": [
+              "schedulable"
+            ],
+            "properties": {
+              "schedulable": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "uri"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "allowed"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "range"
+                  ]
+                },
+                {
+                  "required": [
+                    "step"
+                  ]
+                },
+                {
+                  "required": [
+                    "steps"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "steps"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "range"
+                  ]
+                },
+                {
+                  "required": [
+                    "step"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "length"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-length"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "angle"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-angle"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "area"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-area"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "volume"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-volume"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "mass"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-mass"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "power"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-power"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "temperatureDifference"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-temperatureDifference"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "integer"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-integer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "boolean"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other",
+            "properties": {
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "string"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other",
+            "properties": {
+              "default": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "type": "object",
+                "required": [
+                  "enum"
+                ]
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other",
+            "properties": {
+              "default": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/enumLiteral"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "material"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other",
+            "properties": {
+              "default": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/materialLiteral"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "type": "object",
+                "required": [
+                  "slot"
+                ]
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other",
+            "properties": {
+              "default": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/slotLiteral"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "path",
+                  "layerSet",
+                  "profileSet"
+                ]
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/literals-other"
+          }
+        }
+      ]
+    },
+    "literals-length": {
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-length"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-length"
+          }
+        },
+        "step": {
+          "$ref": "#/$defs/step-length"
+        },
+        "allowed": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-length"
+          }
+        },
+        "steps": {
+          "items": {
+            "type": "object",
+            "required": [
+              "range",
+              "step"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "range": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-length"
+                }
+              },
+              "step": {
+                "$ref": "#/$defs/step-length"
+              }
+            }
+          }
+        }
+      }
+    },
+    "step-length": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-length",
+      "properties": {
+        "q": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+        }
+      }
+    },
+    "literals-angle": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-angle"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-angle"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-angle",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-area": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-area"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-area"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-area",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-volume": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volume"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volume"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volume",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-mass": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-mass"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-mass"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-mass",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-power": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-power"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-power"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-power",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-temperatureDifference": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference",
+          "properties": {
+            "q": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal"
+            }
+          }
+        }
+      }
+    },
+    "literals-integer": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger"
+        },
+        "range": {
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger"
+          }
+        },
+        "step": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "literals-other": {
+      "description": "Inputs that are neither quantities nor integers take no range, step, allowed or steps.",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "range"
+            ]
+          },
+          {
+            "required": [
+              "step"
+            ]
+          },
+          {
+            "required": [
+              "allowed"
+            ]
+          },
+          {
+            "required": [
+              "steps"
+            ]
+          }
+        ]
+      }
+    },
+    "noAllowed": {
+      "description": "Only length inputs take allowed or steps.",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "allowed"
+            ]
+          },
+          {
+            "required": [
+              "steps"
+            ]
+          }
+        ]
+      }
+    },
+    "table": {
+      "description": "An inline table, a pinned lookup package or a catalog package; the three forms are exclusive.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "catalog": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/docId"
+        },
+        "package": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/pin"
+        },
+        "digest": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest"
+        },
+        "mustMatchRow": {
+          "type": "boolean"
+        },
+        "keys": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/keys"
+        },
+        "columns": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/columns"
+        },
+        "rows": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/rows"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "columns",
+            "rows"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "catalog"
+                ]
+              },
+              {
+                "required": [
+                  "package"
+                ]
+              },
+              {
+                "required": [
+                  "digest"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "package",
+            "digest"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "catalog"
+                ]
+              },
+              {
+                "required": [
+                  "columns"
+                ]
+              },
+              {
+                "required": [
+                  "rows"
+                ]
+              },
+              {
+                "required": [
+                  "keys"
+                ]
+              },
+              {
+                "required": [
+                  "mustMatchRow"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "catalog"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "package"
+                ]
+              },
+              {
+                "required": [
+                  "digest"
+                ]
+              },
+              {
+                "required": [
+                  "columns"
+                ]
+              },
+              {
+                "required": [
+                  "rows"
+                ]
+              },
+              {
+                "required": [
+                  "keys"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "contextDeclaration": {
+      "description": "v1.1 and later; Part 2 of the sketch is design direction.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "const": "parent"
+        },
+        "kind": {
+          "enum": [
+            "viewCut",
+            "level",
+            "joins"
+          ]
+        },
+        "class": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+          }
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "provides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/inputType"
+              },
+              "from": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "output": {
+                    "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+                  },
+                  "attribute": {
+                    "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "typedExpression": {
+      "description": "A derived value or an interface output: {type, expr}.",
+      "type": "object",
+      "required": [
+        "type",
+        "expr"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/derivedType"
+        },
+        "expr": {
+          "$ref": "#/$defs/expr"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "expr",
+        "severity",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "expr": {
+          "$ref": "#/$defs/expr"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning"
+          ]
+        },
+        "message": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "datum": {
+      "description": "v1.1 and later; Part 2 of the sketch is design direction.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plane": {
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/expr"
+        },
+        "offset": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+        },
+        "by": {
+          "$ref": "#/$defs/expr"
+        },
+        "midpoint": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+          }
+        },
+        "mirror": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+        },
+        "about": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+        },
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "in": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "representations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/representation"
+      }
+    },
+    "representation": {
+      "type": "object",
+      "required": [
+        "identifier",
+        "ops"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "identifier": {
+          "enum": [
+            "Body",
+            "Clearance",
+            "FootPrint",
+            "Annotation",
+            "Axis"
+          ]
+        },
+        "targetView": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "when": {
+          "$ref": "#/$defs/expr"
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "opOrList": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/op"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        }
+      ]
+    },
+    "opIds": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+      }
+    },
+    "profileOp": {
+      "$ref": "#/$defs/op",
+      "properties": {
+        "op": {
+          "enum": [
+            "rectangle",
+            "rectangleHollow",
+            "circle",
+            "circleHollow",
+            "polygon"
+          ]
+        }
+      }
+    },
+    "op": {
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "rectangle",
+            "rectangleHollow",
+            "circle",
+            "circleHollow",
+            "polygon",
+            "block",
+            "extrude",
+            "revolve",
+            "difference",
+            "union",
+            "mesh",
+            "group",
+            "switch",
+            "repeat",
+            "use",
+            "place",
+            "mirror",
+            "element",
+            "line",
+            "arc",
+            "polyline",
+            "sweep",
+            "sweepLayers",
+            "polyline3"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "rectangle"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-rectangle"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "rectangleHollow"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-rectangleHollow"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "circle"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-circle"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "circleHollow"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-circleHollow"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "polygon"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-polygon"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "block"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-block"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "extrude"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-extrude"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "revolve"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-revolve"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "difference",
+                  "union"
+                ]
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-boolean"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "mesh"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-mesh"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "group"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-group"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "switch"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-switch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "repeat"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-repeat"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "use"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-use"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "place"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-place"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "mirror"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-mirror"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "element"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-element"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "line"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-line"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "arc"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-arc"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "polyline"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-polyline"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "sweep"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-sweep"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "sweepLayers"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-sweepLayers"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "polyline3"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/op-polyline3"
+          }
+        }
+      ]
+    },
+    "opCommon": {
+      "description": "Members every op takes.",
+      "properties": {
+        "id": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+        },
+        "op": true,
+        "when": {
+          "$ref": "#/$defs/expr"
+        },
+        "emit": {
+          "type": "boolean"
+        },
+        "at": {
+          "$ref": "#/$defs/frame"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "opSolid": {
+      "description": "Members of solids. clips is 1.2.",
+      "properties": {
+        "material": {
+          "$ref": "#/$defs/expr"
+        },
+        "part": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "clips": {
+          "$ref": "#/$defs/expr"
+        }
+      }
+    },
+    "op-rectangle": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/expr"
+        },
+        "y": {
+          "$ref": "#/$defs/expr"
+        },
+        "origin": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-rectangleHollow": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "x",
+        "y",
+        "wall"
+      ],
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/expr"
+        },
+        "y": {
+          "$ref": "#/$defs/expr"
+        },
+        "wall": {
+          "$ref": "#/$defs/expr"
+        },
+        "origin": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-circle": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "radius"
+      ],
+      "properties": {
+        "radius": {
+          "$ref": "#/$defs/expr"
+        },
+        "origin": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-circleHollow": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "radius",
+        "wall"
+      ],
+      "properties": {
+        "radius": {
+          "$ref": "#/$defs/expr"
+        },
+        "wall": {
+          "$ref": "#/$defs/expr"
+        },
+        "origin": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-polygon": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "points"
+      ],
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-block": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/expr"
+        },
+        "y": {
+          "$ref": "#/$defs/expr"
+        },
+        "z": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-extrude": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "required": [
+        "profile",
+        "depth"
+      ],
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/profileOp"
+        },
+        "depth": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-revolve": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "required": [
+        "profile",
+        "angle"
+      ],
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/profileOp"
+        },
+        "angle": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-boolean": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "required": [
+        "of"
+      ],
+      "properties": {
+        "of": {
+          "$ref": "#/$defs/opIds"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-mesh": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "digest"
+      ],
+      "properties": {
+        "digest": {
+          "$ref": "#/$defs/expr"
+        },
+        "material": {
+          "$ref": "#/$defs/expr"
+        },
+        "part": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-group": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "ops"
+      ],
+      "properties": {
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-switch": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "on",
+        "cases"
+      ],
+      "properties": {
+        "on": {
+          "$ref": "#/$defs/expr"
+        },
+        "cases": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/opOrList"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-repeat": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "count",
+        "max",
+        "index",
+        "body"
+      ],
+      "properties": {
+        "count": {
+          "$ref": "#/$defs/expr"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "index": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/name"
+        },
+        "key": {
+          "$ref": "#/$defs/expr"
+        },
+        "keyKind": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "body": {
+          "$ref": "#/$defs/opOrList"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-use": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "id"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "ref"
+          ]
+        },
+        {
+          "required": [
+            "slot"
+          ]
+        }
+      ],
+      "properties": {
+        "ref": {
+          "type": "object",
+          "required": [
+            "definition",
+            "digest"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/pin"
+            },
+            "digest": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest"
+            }
+          }
+        },
+        "slot": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expr"
+          }
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "context": true
+      },
+      "unevaluatedProperties": false
+    },
+    "op-place": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "properties": {
+        "of": {
+          "$ref": "#/$defs/opIds"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-mirror": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "properties": {
+        "of": {
+          "$ref": "#/$defs/opIds"
+        },
+        "plane": {
+          "$ref": "#/$defs/mirrorPlane"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-element": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "class": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "material": {
+          "$ref": "#/$defs/expr"
+        },
+        "ifc": {
+          "$ref": "#/$defs/ifcAttributes"
+        },
+        "representations": {
+          "$ref": "#/$defs/representations"
+        },
+        "properties": {
+          "$ref": "#/$defs/properties"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-line": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/op2d"
+        }
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/expr"
+        },
+        "to": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-arc": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/op2d"
+        }
+      ],
+      "properties": {
+        "center": {
+          "$ref": "#/$defs/expr"
+        },
+        "radius": {
+          "$ref": "#/$defs/expr"
+        },
+        "start": {
+          "$ref": "#/$defs/expr"
+        },
+        "end": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-polyline": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/op2d"
+        }
+      ],
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/expr"
+        },
+        "closed": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op2d": {
+      "properties": {
+        "class": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "style": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        }
+      }
+    },
+    "op-sweep": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/profileOp"
+        },
+        "path": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-sweepLayers": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        },
+        {
+          "$ref": "#/$defs/opSolid"
+        }
+      ],
+      "properties": {
+        "layers": {
+          "$ref": "#/$defs/expr"
+        },
+        "path": {
+          "$ref": "#/$defs/expr"
+        },
+        "height": {
+          "$ref": "#/$defs/expr"
+        },
+        "offset": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "op-polyline3": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/opCommon"
+        }
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/expr"
+        },
+        "style": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "point"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "point": {
+                "$ref": "#/$defs/expr"
+              },
+              "label": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+              },
+              "description": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+              }
+            }
+          }
+        },
+        "ports": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "envelopes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/envelope"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/typedExpression"
+          }
+        },
+        "voids": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/opOrList"
+          }
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    },
+    "port": {
+      "type": "object",
+      "required": [
+        "frame",
+        "domain",
+        "flow"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "frame": {
+          "$ref": "#/$defs/frame"
+        },
+        "domain": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "flow": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "system": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+        },
+        "code": {
+          "$ref": "#/$defs/expr"
+        },
+        "connectionTypes": {
+          "$ref": "#/$defs/expr"
+        },
+        "nominalSize": {
+          "$ref": "#/$defs/expr"
+        },
+        "size": {
+          "$ref": "#/$defs/expr"
+        },
+        "voltage": {
+          "$ref": "#/$defs/expr"
+        },
+        "phases": {
+          "$ref": "#/$defs/expr"
+        },
+        "crossSection": {
+          "$ref": "#/$defs/expr"
+        },
+        "when": {
+          "$ref": "#/$defs/expr"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      },
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "CABLE"
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "size"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "voltage"
+              ]
+            },
+            {
+              "required": [
+                "phases"
+              ]
+            },
+            {
+              "required": [
+                "crossSection"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "envelope": {
+      "description": "One block, or for kind cutOut one extrude of a circle.",
+      "type": "object",
+      "required": [
+        "kind",
+        "op"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "installation",
+            "operation",
+            "maintenance",
+            "functional",
+            "cutOut"
+          ]
+        },
+        "op": {
+          "enum": [
+            "block",
+            "extrude"
+          ]
+        },
+        "id": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/id"
+        },
+        "when": {
+          "$ref": "#/$defs/expr"
+        },
+        "at": {
+          "$ref": "#/$defs/frame"
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "x": {
+          "$ref": "#/$defs/expr"
+        },
+        "y": {
+          "$ref": "#/$defs/expr"
+        },
+        "z": {
+          "$ref": "#/$defs/expr"
+        },
+        "profile": {
+          "$ref": "#/$defs/op",
+          "properties": {
+            "op": {
+              "const": "circle"
+            }
+          }
+        },
+        "depth": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "cutOut"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "op": {
+            "const": "extrude"
+          }
+        },
+        "required": [
+          "profile",
+          "depth"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "x"
+              ]
+            },
+            {
+              "required": [
+                "y"
+              ]
+            },
+            {
+              "required": [
+                "z"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "op": {
+            "const": "block"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "profile"
+              ]
+            },
+            {
+              "required": [
+                "depth"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "properties": {
+      "description": "A property key to an expression, or to {expr, displayUnit}.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "expr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "expr": {
+                "$ref": "#/$defs/expr"
+              },
+              "displayUnit": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/unit"
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/expr"
+          }
+        ]
+      }
+    },
+    "ifcAttributes": {
+      "description": "An IFC attribute name to an expression. Which attributes are settable is Annex C item 7.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/expr"
+      }
+    },
+    "flexCase": {
+      "description": "Literal-only.",
+      "type": "object",
+      "required": [
+        "values",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/typedLiteral"
+          }
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+          }
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "derived": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "urn:ifcx-param:schema:common:1#/$defs/scalarLiteral"
+              }
+            },
+            "checks": {
+              "type": "object",
+              "additionalProperties": {
+                "enum": [
+                  "pass",
+                  "fail"
+                ]
+              }
+            },
+            "ports": {
+              "type": "object"
+            },
+            "properties": {
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+            },
+            "error": {
+              "type": "string"
+            },
+            "geometry": {
+              "const": "none"
+            }
+          }
+        },
+        "label": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        },
+        "description": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/text"
+        }
+      }
+    }
+  }
+}
