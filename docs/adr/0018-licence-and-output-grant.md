@@ -56,9 +56,9 @@ listing". The grant is recommended on a definition and required on a data packag
   [0007](0007-types-instances-variant-tables-and-parameter-identity.md). Nothing prevents a
   third party from stripping them.
 * `licence`, `outputGrant` and `disclaimer` stay out of the evaluation digest.
-* The specification text is CC BY 4.0. Reference code, the example tools included, is MPL-2.0
-  like the rest of the repository, subject to dependency review. The repository's MPL-2.0
-  `LICENSE` does not decide third-party fixtures or dependencies. Rights to redistribute the
+* The specification text is CC BY 4.0. Reference code, the example tools included, is MPL-2.0,
+  subject to dependency review. The MPL-2.0 `LICENSE` of the ifcx-param repository does not
+  decide third-party fixtures or dependencies. Rights to redistribute the
   examples and the inlined copies of the stock schemas, and the contribution route, still need
   confirming. A formal
   submission would require the relevant buildingSMART IPR participation arrangements.

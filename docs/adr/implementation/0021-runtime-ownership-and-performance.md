@@ -56,8 +56,10 @@ Diagnostics go to the load diagnostics and the property panel.
 
 Performance rules:
 
-* `rust/param` joins the repository's list of perf-sensitive paths. That line lands with PR m0a,
-  which creates the crate.
+* The ifc-lite `Kernel` adapter joins ifc-lite's list of perf-sensitive paths, replacing the
+  `rust/param` line that ifc-lite #12756 added and W1.16 removes. It lands with PR b0-i, which
+  creates the adapter
+  ([implementation plan](../../implementation.md#m05-pull-requests)).
 * Baked nodes with identical payloads are one node, since its path comes from `outputDigest`
   ([0006](../0006-always-baked-geometry.md)). Uploading it once as GPU instances needs
   IFCX instancing in ingest (M1c).
