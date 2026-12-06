@@ -393,46 +393,54 @@ fn scope_member<'a>(file: &'a Value, own: Option<&'a Value>, key: &str) -> Optio
         .or_else(|| get(file, "scope").and_then(|s| get(s, key)))
 }
 
-/// A load error found while building a case's input, the case's subject, or a format problem.
-enum Bad {
-    Load {
-        message: String,
-        code: Option<&'static str>,
-        /// The declared name whose declaration failed, for a declaration error.
-        name: Option<String>,
-    },
-    /// The case does not follow its kind's format, whatever it expects.
-    Format(String),
+/// A load error: its message, its registry code, and the declared name whose declaration failed,
+/// for a declaration error (empty otherwise).
+struct LoadError {
+    message: String,
+    code: Option<&'static str>,
+    name: String,
 }
 
-impl Bad {
-    fn load(context: &str, e: &crate::expr::Error) -> Self {
-        Self::Load {
+impl LoadError {
+    fn new(context: &str, e: &crate::expr::Error) -> Self {
+        Self {
             message: format!("{context}{e}"),
             code: e.code.registry_code(),
-            name: None,
+            name: String::new(),
         }
     }
 
     /// The declaration of `name` failed.
     fn declaring(name: &str, e: &crate::expr::Error) -> Self {
-        Self::Load {
-            message: format!("{name}: {e}"),
-            code: e.code.registry_code(),
-            name: Some(name.to_string()),
+        Self {
+            name: name.to_string(),
+            ..Self::new(&format!("{name}: "), e)
         }
     }
 }
 
+/// Why a lowering case's input could not be built: a load error, the case's subject, or a
+/// missing host, which fails the case whatever it expects.
+enum Bad {
+    Load(LoadError),
+    NoHost(String),
+}
+
+impl From<LoadError> for Bad {
+    fn from(e: LoadError) -> Self {
+        Self::Load(e)
+    }
+}
+
 /// Declares the enums of an `enums` member.
-fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), Bad> {
+fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), LoadError> {
     for (name, members) in entries(enums) {
         let ids = items(Some(members))
             .iter()
             .filter_map(|m| string(get(m, "id").or(Some(m))).map(str::to_string));
         scope
             .declare_enum(name, ids)
-            .map_err(|e| Bad::declaring(name, &e))?;
+            .map_err(|e| LoadError::declaring(name, &e))?;
     }
     Ok(())
 }
@@ -488,10 +496,10 @@ mod lowering {
         let lowered = input(file, case).and_then(|(value, scope)| {
             lower(&value, &scope)
                 .map(|n| (n, scope))
-                .map_err(|e| Bad::load("", &e))
+                .map_err(|e| LoadError::new("", &e).into())
         });
         let problem = match (get(case, "ast"), string(get(case, "error")), lowered) {
-            (_, _, Err(Bad::Format(e))) => Some(e),
+            (_, _, Err(Bad::NoHost(e))) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both ast and error".into()),
             (Some(want), None, Ok((node, scope))) => {
                 let got = canon(&node.to_json());
@@ -501,12 +509,12 @@ mod lowering {
                     round_trip(&node, &scope).err()
                 }
             }
-            (Some(_), None, Err(Bad::Load { message, .. })) => Some(message),
+            (Some(_), None, Err(Bad::Load(e))) => Some(e.message),
             (None, Some("load"), Ok((node, _))) => Some(format!(
                 "lowers to {}, expected a load error",
                 canon(&node.to_json())
             )),
-            (None, Some("load"), Err(Bad::Load { code, .. })) => check_code(case, code),
+            (None, Some("load"), Err(Bad::Load(e))) => check_code(case, e.code),
             (None, other, _) => Some(format!("expected ast or error \"load\", got {other:?}")),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
@@ -531,10 +539,10 @@ mod lowering {
     fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Bad> {
         let value = match (get(case, "text"), string(get(case, "valueJson"))) {
             (Some(text), _) => text.clone(),
-            (None, Some(json)) => parse(json).map_err(|e| Bad::Load {
+            (None, Some(json)) => parse(json).map_err(|e| LoadError {
                 message: format!("valueJson: {e}"),
                 code: Some(e.registry_code()),
-                name: None,
+                name: String::new(),
             })?,
             (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
         };
@@ -544,7 +552,7 @@ mod lowering {
             let kind = NameKind::input(string(Some(ty)).unwrap_or_default());
             scope
                 .declare(name, kind)
-                .map_err(|e| Bad::declaring(name, &e))?;
+                .map_err(|e| LoadError::declaring(name, &e))?;
         }
         for (key, kind) in [
             ("derived", NameKind::Derived),
@@ -558,17 +566,17 @@ mod lowering {
             {
                 scope
                     .declare(name, kind)
-                    .map_err(|e| Bad::declaring(name, &e))?;
+                    .map_err(|e| LoadError::declaring(name, &e))?;
             }
         }
         declare_enums(&mut scope, scope_member(file, own, "enums"))?;
         if let Some(host) = string(get(case, "host")) {
             let ops = get(file, "hosts")
                 .and_then(|h| get(h, host))
-                .ok_or_else(|| Bad::Format(format!("no host {host:?}")))?;
+                .ok_or_else(|| Bad::NoHost(format!("no host {host:?}")))?;
             scope = host_scope(ops, &scope)
-                .ok_or_else(|| Bad::Format(format!("host {host:?} holds no \"$value\"")))?
-                .map_err(|e| Bad::load("host: ", &e))?;
+                .ok_or_else(|| Bad::NoHost(format!("host {host:?} holds no \"$value\"")))?
+                .map_err(|e| LoadError::new("host: ", &e))?;
         }
         Ok((value, scope))
     }
@@ -663,9 +671,8 @@ mod expressions {
         Typed(Type, Node),
         /// Lowering, or a declaration of the file's scope, failed.
         LoadError(String, Option<&'static str>),
-        /// A declaration in the case's own `scope` failed: the message, the registry code, and
-        /// the name declared.
-        DeclarationError(String, Option<&'static str>, Option<String>),
+        /// A declaration in the case's own `scope` failed.
+        DeclarationError(LoadError),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
         /// Not a load outcome: typing left the node pending, or failed with another code.
@@ -699,7 +706,9 @@ mod expressions {
             (
                 Some(_),
                 None,
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
+                Loaded::LoadError(e, _)
+                | Loaded::TypeError(e, _)
+                | Loaded::DeclarationError(LoadError { message: e, .. }),
             ) => Some(e),
             (None, Some("evaluation"), Loaded::Typed(..)) => {
                 return Outcome::NotYet(NotYet::Evaluator)
@@ -707,7 +716,9 @@ mod expressions {
             (
                 None,
                 Some("evaluation"),
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
+                Loaded::LoadError(e, _)
+                | Loaded::TypeError(e, _)
+                | Loaded::DeclarationError(LoadError { message: e, .. }),
             ) => Some(format!("an evaluation error case fails at load: {e}")),
             (None, Some("load"), Loaded::LoadError(e, _)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails earlier: {e}"
@@ -715,22 +726,27 @@ mod expressions {
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
-            (None, Some("load"), Loaded::DeclarationError(e, ..)) if typing => Some(format!(
-                "a typing case must lower and fail to type, but fails in its scope: {e}"
+            (None, Some("load"), Loaded::DeclarationError(e)) if typing => Some(format!(
+                "a typing case must lower and fail to type, but fails in its scope: {}",
+                e.message
             )),
-            (None, Some("load"), Loaded::DeclarationError(e, code, name)) => {
-                match load(file, case, None) {
-                    Loaded::Typed(_, node) if name.is_some_and(|n| reads(&node.to_json(), &n)) => {
-                        check_code(case, code)
-                    }
-                    Loaded::Typed(..) => Some(format!(
-                        "fails in a declaration its expression does not read: {e}"
-                    )),
-                    _ => Some(format!(
-                        "fails in its scope and also in its expression: {e}"
-                    )),
-                }
-            }
+            (
+                None,
+                Some("load"),
+                Loaded::DeclarationError(LoadError {
+                    message: e,
+                    code,
+                    name,
+                }),
+            ) => match load(file, case, None) {
+                Loaded::Typed(_, node) if node.reads(&name) => check_code(case, code),
+                Loaded::Typed(..) => Some(format!(
+                    "fails in a declaration its expression does not read: {e}"
+                )),
+                _ => Some(format!(
+                    "fails in its scope and also in its expression: {e}"
+                )),
+            },
             (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
                 canon(&ty.to_json())
@@ -742,32 +758,14 @@ mod expressions {
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
-    /// Whether a wire node reads `name`: a `ref` to it, or a literal of the enum it names.
-    fn reads(node: &Value, name: &str) -> bool {
-        match node {
-            Value::Object(m) => {
-                let refs = string(m.get("op")) == Some("ref")
-                    && string(items(m.get("args")).first()) == Some(name);
-                refs || string(m.get("enum")) == Some(name) || m.values().any(|v| reads(v, name))
-            }
-            Value::Array(a) => a.iter().any(|v| reads(v, name)),
-            _ => false,
-        }
-    }
-
     /// Lowers and types a case in the file's scope, with `own`, the case's own scope members,
     /// replacing the file's.
     fn load(file: &Value, case: &Value, own: Option<&Value>) -> Loaded {
         let (scope, env) = match environment(file, own) {
             Ok(x) => x,
-            Err(Bad::Format(e)) => return Loaded::Broken(e),
-            Err(Bad::Load {
-                message,
-                code,
-                name,
-            }) if own.is_some() => return Loaded::DeclarationError(message, code, name),
-            Err(Bad::Load { message, .. }) => {
-                return Loaded::Broken(format!("the file's scope fails to load: {message}"))
+            Err(e) if own.is_some() => return Loaded::DeclarationError(e),
+            Err(e) => {
+                return Loaded::Broken(format!("the file's scope fails to load: {}", e.message))
             }
         };
         let value = get(case, "text")
@@ -789,7 +787,7 @@ mod expressions {
 
     /// The scope and type environment of a case. A material or slot default has no literal
     /// form; the loader checks it, so it goes unchecked here.
-    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), Bad> {
+    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), LoadError> {
         let member = |k: &str| scope_member(file, own, k);
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
@@ -800,7 +798,7 @@ mod expressions {
             let kind = string(Some(ty_json)).map_or(NameKind::Input, NameKind::input);
             scope
                 .declare(name, kind)
-                .map_err(|e| Bad::declaring(name, &e))?;
+                .map_err(|e| LoadError::declaring(name, &e))?;
             env.input(name, Type::declared(ty_json));
         }
         // Defaults once every name is declared, since an enum default names an enum.
@@ -810,13 +808,13 @@ mod expressions {
                 get(decl, "default"),
                 ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
             ) {
-                input_literal(default, &ty, &scope).map_err(|e| Bad::declaring(name, &e))?;
+                input_literal(default, &ty, &scope).map_err(|e| LoadError::declaring(name, &e))?;
             }
         }
         for (name, t) in entries(member("tables")) {
             scope
                 .declare(name, NameKind::Table)
-                .map_err(|e| Bad::declaring(name, &e))?;
+                .map_err(|e| LoadError::declaring(name, &e))?;
             let keys = items(get(t, "keys"))
                 .iter()
                 .filter_map(|k| string(Some(k)).map(str::to_string))
