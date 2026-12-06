@@ -28,7 +28,7 @@ function place(x, value, path = []) {
   return [out, at];
 }
 function vectorDoc(c, scope) {
-  const value = Object.hasOwn(c, 'text') ? c.text : c.value;
+  const value = Object.hasOwn(c, 'text') ? c.text : Object.hasOwn(c, 'valueJson') ? JSON.parse(c.valueJson) : c.value;
   const doc = {
     inputs: Object.fromEntries(Object.entries(scope.inputs || {}).map(([n, type]) => [n, { type, optional: true }])),
     derived: names(scope.derived, () => ({ type: 'integer', expr: 1 })),
@@ -38,7 +38,10 @@ function vectorDoc(c, scope) {
     enums: scope.enums || {},
   };
   if (!c.host) return [{ ...doc, checks: { vector: { severity: 'warning', expr: value } } }, (d) => d.checks.vector.expr];
+  // A host that does not exist or holds no "$value" is a mistake in the file, not a lowering error.
+  if (!Object.hasOwn(vectors.hosts || {}, c.host)) throw new Error(`vector ${c.id}: no host ${c.host}`);
   const [ops, path] = place(vectors.hosts[c.host], value);
+  if (!path) throw new Error(`vector ${c.id}: host ${c.host} holds no "$value"`);
   return [{ ...doc, representations: [{ identifier: 'Body', ops }] }, (d) => path.reduce((x, k) => x[k], d.representations[0].ops)];
 }
 const ids = new Set();
@@ -46,7 +49,9 @@ for (const c of vectors.cases) {
   if (ids.has(c.id)) fail(`vector ${c.id}: duplicate id`);
   ids.add(c.id);
   let got; let error;
-  try { const [doc, read] = vectorDoc(c, { ...vectors.scope, ...c.scope }); got = read(lower(doc).doc); } catch (e) { error = e.message; }
+  let doc; let read;
+  try { [doc, read] = vectorDoc(c, { ...vectors.scope, ...c.scope }); } catch (e) { fail(e.message); continue; }
+  try { got = read(lower(doc).doc); } catch (e) { error = e.message; }
   if (c.error) { if (!error) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected a ${c.error} error`); }
   else if (error) fail(`vector ${c.id}: ${error}`);
   else if (jcs(got) !== jcs(c.ast)) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected ${jcs(c.ast)}`);

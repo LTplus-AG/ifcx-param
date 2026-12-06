@@ -138,7 +138,7 @@ Lowest precedence first: `x => y => x` is `x => (y => x)`, `!a == b` is `(!a) ==
 | 5 | `<`, `>`, `<=`, `>=` | left | 1.0 |
 | 6 | `+`, `-` | left | 1.0 |
 | 7 | `*`, `/` | left | 1.0 |
-| 8 | unary `-`, `!` | prefix | 1.0 |
+| 8 | unary `-`, `!` | prefix | 1.0; a `-` before a numeral folds into it first (rule 4), so `-2.x` is a field of `-2` |
 | 9 | call on a name, field `.` | postfix | call 1.0; field path 1.1; `.` after a value that is not a name 1.2 |
 
 ## Canonical AST
@@ -255,7 +255,7 @@ as follows. In a canonical document every expression position holds an AST node 
 
 | Value | Node |
 |---|---|
-| a number whose value is an integer within ±(2^53 − 1) | `lit` with that integer and no dimension; the value decides, not the JSON lexeme, so `1.0` and `1e2` are integers and `-0` is `0` |
+| a number whose binary64 value is an integer within ±(2^53 − 1) | `lit` with that integer and no dimension; the binary64 the number rounds to decides, not the JSON lexeme, so `1.0`, `1e2` and `1.0000000000000001` are integers and `-0` is `0` |
 | any other number | `lit` with the number and dimension `{}`; a number that does not round to a finite binary64 is an error |
 | `true`, `false` | `lit` with the boolean |
 | a string not beginning with `=` | `lit` with the string in NFC |
@@ -269,11 +269,14 @@ as follows. In a canonical document every expression position holds an AST node 
 
 [vectors/lowering.json](vectors/lowering.json) holds source values and the node each lowers to,
 and values that MUST be rejected. Each case has an `id`, the `rule` or section it exercises, a `text`
-(expression text, with its `=`) or a `value` (a JSON value), and either `ast` or `error: "load"`
-with a `why`. A case lowers in a source definition that declares the file's `scope`, with the
-case's own `scope` members replacing the file's. `scope` holds `inputs` (input name to value
-type, each input optional), `derived`, `tables`, `datums` and `contexts` (names; the checker gives
-each a minimal declaration) and `enums` (name to member ids). A case without `host` places its
+(expression text, with its `=`), a `value` (a JSON value) or a `valueJson`, and either `ast` or `error: "load"`
+with a `why`. A `valueJson` is a JSON text the runner parses itself, used where the lexeme of a
+JSON number matters (`1.0`, `1e400`) or would be lost by a JSON reader. A case lowers in a source
+definition that declares the file's `scope`, with the case's own `scope` members replacing the
+file's. `scope` holds `inputs` (input name to value type; each input is `{type, optional: true}`),
+`derived` (each `{type: "integer", expr: 1}`), `tables` (each `{}`), `datums` (each
+`{plane: "x", at: "= 0 m"}`), `contexts` (each `{from: "parent"}`) and `enums` (name to member
+ids). A case without `host` places its
 value in a check's `expr`. A case with `host` names an entry of the file's `hosts`: the ops of
 one `Body` representation, with the value in place of the string `"$value"`. The vectors do not
 test typing. A conforming lowering produces each `ast`
