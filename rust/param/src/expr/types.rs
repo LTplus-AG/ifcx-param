@@ -12,9 +12,12 @@
 
 use std::collections::BTreeMap;
 
-use super::ast::{Lit, Node};
-use super::lower::check_enum;
-use super::units::{named, Dimension};
+use super::ast::{dimension_json, members, Lit, Node};
+use super::lower::is_text;
+use super::units::{
+    add_exponent, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS, POWER,
+    TEMPERATURE, VOLUME,
+};
 use super::{Error, ErrorCode, Scope};
 use crate::jcs::Value;
 
@@ -51,20 +54,16 @@ impl Type {
     /// `path`, `layerSet` and `profileSet` included, whose expressions are not typed yet
     /// (Annex C item 37).
     pub fn declared(v: &Value) -> Option<Type> {
-        let q = |dim: &[(&str, i32)]| {
-            Some(Type::Quantity(
-                dim.iter().map(|&(b, e)| (b.to_string(), e)).collect(),
-            ))
-        };
+        let q = |dim| Some(Type::Quantity(dimension(dim)));
         match v {
             Value::String(s) => match s.as_str() {
-                "length" => q(&[("m", 1)]),
-                "angle" => q(&[("rad", 1)]),
-                "area" => q(&[("m", 2)]),
-                "volume" => q(&[("m", 3)]),
-                "mass" => q(&[("kg", 1)]),
-                "power" => q(&[("kg", 1), ("m", 2), ("s", -3)]),
-                "temperatureDifference" => q(&[("K", 1)]),
+                "length" => q(LENGTH),
+                "angle" => q(ANGLE),
+                "area" => q(AREA),
+                "volume" => q(VOLUME),
+                "mass" => q(MASS),
+                "power" => q(POWER),
+                "temperatureDifference" => q(TEMPERATURE),
                 "integer" => Some(Type::Integer),
                 "boolean" => Some(Type::Boolean),
                 "string" => Some(Type::String),
@@ -94,11 +93,7 @@ impl Type {
                 "enum".to_string(),
                 Value::String(e.clone()),
             )])),
-            Type::Quantity(dim) => Value::Object(
-                dim.iter()
-                    .map(|(k, &e)| (k.clone(), Value::Number(f64::from(e))))
-                    .collect(),
-            ),
+            Type::Quantity(dim) => dimension_json(dim),
             Type::List(items) => Value::Array(items.iter().map(Type::to_json).collect()),
         }
     }
@@ -155,13 +150,7 @@ impl Type {
             Type::Slot => "a slot".into(),
             Type::Enum(e) => format!("enum {e}"),
             Type::Quantity(d) if d.is_empty() => "dimensionless".into(),
-            Type::Quantity(d) => format!(
-                "Q({})",
-                d.iter()
-                    .map(|(b, e)| format!("{b}^{e}"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
+            Type::Quantity(d) => format!("Q({})", dimension_text(d)),
             Type::List(items) => format!(
                 "[{}]",
                 items.iter().map(Type::name).collect::<Vec<_>>().join(", ")
@@ -191,13 +180,21 @@ pub struct Column {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Binding {
-    /// An input of a type typing knows, and whether it is one.
-    Value { ty: Type, input: bool },
+    /// An input; `None` for a 1.2 type typing does not know yet.
+    Input(Option<Type>),
+    /// A name that is not an input and whose value has a type.
+    Value(Type),
     /// A table.
     Table(Table),
-    /// A name typing does not type yet: an input of a 1.2 type (`input` true), or a context
-    /// (1.1). An expression that reads one is not typechecked (lowering rule 10).
-    Pending { input: bool },
+    /// A context (1.1), whose fields typing does not know yet.
+    Context,
+}
+
+impl Binding {
+    /// Whether an expression that reads the name is left untyped (lowering rule 10).
+    fn pending(&self) -> bool {
+        matches!(self, Binding::Input(None) | Binding::Context)
+    }
 }
 
 /// The types of the names in scope at one expression position, as [`Scope`] holds their kinds.
@@ -216,31 +213,20 @@ impl Default for TypeEnv {
 impl TypeEnv {
     /// An environment with `handedness` only.
     pub fn new() -> Self {
-        let names = BTreeMap::from([(
-            "handedness".to_string(),
-            Binding::Value {
-                ty: Type::String,
-                input: false,
-            },
-        )]);
+        let names = BTreeMap::from([("handedness".to_string(), Binding::Value(Type::String))]);
         Self { names }
     }
 
     /// An input of a declared type; `None` for a type typing does not know yet (`path`,
     /// `layerSet`, `profileSet`), which leaves an expression that reads it untyped.
     pub fn input(&mut self, name: &str, ty: Option<Type>) {
-        let binding = match ty {
-            Some(ty) => Binding::Value { ty, input: true },
-            None => Binding::Pending { input: true },
-        };
-        self.names.insert(name.to_string(), binding);
+        self.names.insert(name.to_string(), Binding::Input(ty));
     }
 
     /// A name whose value has a type and that is not an input: a derived value at its declared
     /// type, a datum (a length), a repeat index (an integer).
     pub fn value(&mut self, name: &str, ty: Type) {
-        self.names
-            .insert(name.to_string(), Binding::Value { ty, input: false });
+        self.names.insert(name.to_string(), Binding::Value(ty));
     }
 
     /// A table.
@@ -251,8 +237,7 @@ impl TypeEnv {
     /// A context name (1.1). Its fields are not typed yet, so an expression that reads it is not
     /// typechecked.
     pub fn context(&mut self, name: &str) {
-        self.names
-            .insert(name.to_string(), Binding::Pending { input: false });
+        self.names.insert(name.to_string(), Binding::Context);
     }
 
     fn get(&self, name: &str) -> Result<&Binding, Error> {
@@ -300,7 +285,7 @@ fn pending(node: &Node, env: &TypeEnv) -> Result<bool, Error> {
     Ok(match node {
         Node::Lit(_) => false,
         Node::Get(..) | Node::Lambda(..) => true,
-        Node::Ref(path) => path.len() > 1 || matches!(env.get(&path[0])?, Binding::Pending { .. }),
+        Node::Ref(path) => path.len() > 1 || env.get(&path[0])?.pending(),
         Node::Call { op, .. } if op.arity.is_none() => true,
         // The argument of these is a name, not a value read.
         Node::Call { op, .. } if matches!(op.name, "isSet" | "isBound") => false,
@@ -350,12 +335,14 @@ fn check<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
             Lit::Quantity { dim, .. } => Type::Quantity(dim.clone()),
         })),
         Node::Ref(path) => match env.get(&path[0])? {
-            Binding::Value { ty, .. } => Ok(leaf(ty.clone())),
+            Binding::Value(ty) | Binding::Input(Some(ty)) => Ok(leaf(ty.clone())),
             Binding::Table(_) => Err(type_error(format!(
                 "the table name {} is not a value",
                 path[0]
             ))),
-            Binding::Pending { .. } => unreachable!("typecheck skips pending names"),
+            Binding::Input(None) | Binding::Context => {
+                unreachable!("typecheck skips pending names")
+            }
         },
         Node::List(items) => {
             let args = items
@@ -401,22 +388,15 @@ fn unify_numbers(what: &str, tys: &[&Type]) -> Result<Type, Error> {
 }
 
 /// `a` plus `sign` times `b`, exponents that become zero dropped.
-fn combine(a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Error> {
-    let mut out = a;
+fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Error> {
     for (base, &e) in b {
-        let sum = out
-            .get(base)
-            .copied()
-            .unwrap_or(0)
-            .checked_add(sign * e)
-            .ok_or_else(|| type_error("a dimension exponent past the implementation limit"))?;
-        if sum == 0 {
-            out.remove(base);
-        } else {
-            out.insert(base.clone(), sum);
-        }
+        add_exponent(&mut a, base, sign * e).ok_or_else(exponent_limit)?;
     }
-    Ok(out)
+    Ok(a)
+}
+
+fn exponent_limit() -> Error {
+    type_error("a dimension exponent past the implementation limit")
 }
 
 fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
@@ -462,8 +442,9 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
                 b.name()
             ))
         }),
-        ("floor" | "ceil" | "round", [Type::Integer]) => Ok(Type::Integer),
-        ("floor" | "ceil" | "round", [Type::Quantity(d)]) if d.is_empty() => Ok(Type::Integer),
+        ("floor" | "ceil" | "round", [t]) if t.dim().is_some_and(|d| d.is_empty()) => {
+            Ok(Type::Integer)
+        }
         ("floor" | "ceil" | "round", [Type::Quantity(d)]) => q(d.clone()),
         ("sqrt" | "pow", [Type::Integer, ..]) => Ok(Type::dimensionless()),
         ("sqrt", [Type::Quantity(d)]) if d.values().all(|e| e % 2 == 0) => {
@@ -481,7 +462,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
                     .map(|(b, e)| e.checked_mul(n).map(|e| (b.clone(), e)))
                     .collect::<Option<Dimension>>()
                     .map(Type::Quantity)
-                    .ok_or_else(|| type_error("a dimension exponent past the implementation limit"))
+                    .ok_or_else(exponent_limit)
             }
         }
         ("div" | "mod", [Type::Integer, Type::Integer]) => Ok(Type::Integer),
@@ -490,7 +471,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
         {
             Ok(Type::dimensionless())
         }
-        ("atan2", _) => unify_numbers(op, &tys).map(|_| Type::Quantity(rad())),
+        ("atan2", _) => unify_numbers(op, &tys).map(|_| Type::Quantity(dimension(ANGLE))),
         ("concat", _) if tys.iter().all(|t| **t == Type::String) => Ok(Type::String),
         ("format", [Type::Integer, _]) => Ok(Type::String),
         ("format", [Type::Quantity(d), _]) if d.is_empty() => Ok(Type::String),
@@ -501,10 +482,6 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
         ty,
         args: typed,
     })
-}
-
-fn rad() -> Dimension {
-    Dimension::from([("rad".to_string(), 1)])
 }
 
 /// What an operator or builtin takes, for messages.
@@ -530,11 +507,10 @@ fn name_test<'n>(node: &'n Node, op: &str, arg: &Node, env: &TypeEnv) -> Result<
     let Node::Ref(path) = arg else {
         unreachable!("lowering checks the argument is a name")
     };
-    let ok = match (op, env.get(&path[0])?) {
-        ("isSet", Binding::Value { input, .. } | Binding::Pending { input, .. }) => *input,
-        ("isBound", Binding::Pending { input }) => !input,
-        _ => false,
-    };
+    let ok = matches!(
+        (op, env.get(&path[0])?),
+        ("isSet", Binding::Input(_)) | ("isBound", Binding::Context)
+    );
     if !ok {
         let want = if op == "isSet" {
             "an input"
@@ -627,36 +603,35 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
 /// (not a compound one) of the type's dimension (open item T1). Range, step and default rules
 /// beyond the literal's type are not checked here.
 pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Error> {
-    let lit = super::lower(value, scope)?;
+    let not_literal = || type_error(format!("not a literal of type {}", ty.name()));
+    if is_text(value) {
+        return Err(not_literal());
+    }
+    let Node::Lit(lit) = super::lower(value, scope)? else {
+        return Err(not_literal());
+    };
     let ok = match (&lit, ty) {
-        (Node::Lit(Lit::Integer(_)), Type::Integer)
-        | (Node::Lit(Lit::Bool(_)), Type::Boolean)
-        | (Node::Lit(Lit::String(_)), Type::String) => !is_text(value),
-        (Node::Lit(Lit::Enum { name, member }), Type::Enum(e)) => {
-            check_enum(scope, name, member)?;
-            name == e
-        }
-        (Node::Lit(Lit::Quantity { .. }), Type::Quantity(dim)) => {
-            let Some(Value::String(u)) = super::ast::members(value, ["q", "u"]).map(|[_, u]| u)
-            else {
-                return Err(type_error(format!("not a literal of type {}", ty.name())));
-            };
-            let Some(unit) = named(u) else {
-                return Err(Error::new(
-                    ErrorCode::InvalidValue,
-                    format!("{u:?} is not a named unit, as an input's literal needs"),
-                ));
-            };
-            unit.has_dimension(dim)
-        }
+        (Lit::Integer(_), Type::Integer)
+        | (Lit::Bool(_), Type::Boolean)
+        | (Lit::String(_), Type::String) => true,
+        (Lit::Enum { name, .. }, Type::Enum(e)) => name == e,
+        (Lit::Quantity { .. }, Type::Quantity(dim)) => match members(value, ["q", "u"]) {
+            Some([_, Value::String(u)]) => match named(u) {
+                Some(unit) => unit.has_dimension(dim),
+                None => {
+                    return Err(Error::new(
+                        ErrorCode::InvalidValue,
+                        format!("{u:?} is not a named unit, as an input's literal needs"),
+                    ))
+                }
+            },
+            _ => false,
+        },
         _ => false,
     };
-    match lit {
-        Node::Lit(lit) if ok => Ok(lit),
-        _ => Err(type_error(format!("not a literal of type {}", ty.name()))),
+    if ok {
+        Ok(lit)
+    } else {
+        Err(not_literal())
     }
-}
-
-fn is_text(v: &Value) -> bool {
-    matches!(v, Value::String(s) if s.starts_with('='))
 }

@@ -16,35 +16,13 @@ use ifcx_param::expr::{
     input_literal, lower, typecheck, Column, ErrorCode, Lit, NameKind, Node, Scope, Table, Type,
     TypeEnv,
 };
-use ifcx_param::jcs::{canonical_string, parse, parse_document, JcsError, Value};
+use ifcx_param::jcs::{parse, parse_document, JcsError, Value};
+
+mod common;
+use common::{canon, entries, get, member_ids, text};
 
 const NUMERICS: &str = include_str!("../../../spec/vectors/numerics.json");
 const BUILTINS: &str = include_str!("../../../spec/vectors/builtins.json");
-
-fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Object(m) => m.get(key),
-        _ => None,
-    }
-}
-
-fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
-    match v {
-        Some(Value::Object(m)) => m.iter().collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn text(v: &Value) -> &str {
-    match v {
-        Value::String(s) => s,
-        other => panic!("expected a string, got {other:?}"),
-    }
-}
-
-fn canon(v: &Value) -> String {
-    canonical_string(v).unwrap()
-}
 
 /// The scope and type environment of a case: the file's `scope`, with the case's own `scope`
 /// members replacing the file's. An error where a declaration is the load error.
@@ -58,10 +36,7 @@ fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), String> {
     let mut env = TypeEnv::new();
     let e = |e: ifcx_param::expr::Error| e.to_string();
     for (name, members) in entries(member("enums")) {
-        let Value::Array(ms) = members else {
-            panic!("enum {name}")
-        };
-        scope.declare_enum(name, ms.iter().map(text)).map_err(e)?;
+        scope.declare_enum(name, member_ids(members)).map_err(e)?;
     }
     let inputs = entries(member("inputs"));
     for &(name, decl) in &inputs {

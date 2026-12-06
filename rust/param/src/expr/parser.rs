@@ -611,7 +611,10 @@ impl<'t> Parser<'_, 't> {
         };
         let lit = if let Some(unit) = unit {
             self.i += 1;
-            Lit::quantity(&decimal, &unit.unit()).ok_or_else(range)?
+            Lit::Quantity {
+                value: unit.to_si(&decimal).ok_or_else(range)?,
+                dim: unit.dimension(),
+            }
         } else if decimal.frac.is_empty() {
             Lit::Integer(decimal.integer().ok_or_else(|| {
                 Error::at(

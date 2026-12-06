@@ -44,7 +44,6 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 pub use ast::{Lit, Node};
 pub use builtins::Builtin;
-pub use builtins::POW_MAX;
 pub use lower::lower;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
@@ -116,7 +115,7 @@ pub enum ErrorCode {
     /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10), or a
     /// negative `pow` exponent.
     LiteralArgument,
-    /// A `pow` exponent above [`POW_MAX`].
+    /// A `pow` exponent above the exponent limit, 16 (a placeholder in Resource limits).
     PowLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
     LambdaPosition,

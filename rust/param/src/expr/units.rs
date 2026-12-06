@@ -32,26 +32,27 @@ pub const MAX_INTEGER: i64 = (1 << 53) - 1;
 pub(crate) struct Named {
     /// The unit's name as written after a numeral or in a `{q, u}` literal.
     pub name: &'static str,
-    /// The exact factor to SI as numerator and denominator; `None` for `deg`.
-    factor: Option<(u64, u64)>,
+    /// The exact factor to SI as `n × 10^exp`, `n` with no factor 10; `None` for `deg`.
+    factor: Option<(u32, i64)>,
     dim: &'static [(&'static str, i32)],
 }
 
-const LENGTH: &[(&str, i32)] = &[("m", 1)];
-const AREA: &[(&str, i32)] = &[("m", 2)];
-const VOLUME: &[(&str, i32)] = &[("m", 3)];
-const MASS: &[(&str, i32)] = &[("kg", 1)];
+pub(crate) const LENGTH: &[(&str, i32)] = &[("m", 1)];
+pub(crate) const AREA: &[(&str, i32)] = &[("m", 2)];
+pub(crate) const VOLUME: &[(&str, i32)] = &[("m", 3)];
+pub(crate) const MASS: &[(&str, i32)] = &[("kg", 1)];
 const TIME: &[(&str, i32)] = &[("s", 1)];
 const FORCE: &[(&str, i32)] = &[("kg", 1), ("m", 1), ("s", -2)];
 const PRESSURE: &[(&str, i32)] = &[("kg", 1), ("m", -1), ("s", -2)];
 const ENERGY: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -2)];
-const POWER: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -3)];
-const ANGLE: &[(&str, i32)] = &[("rad", 1)];
+pub(crate) const POWER: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -3)];
+pub(crate) const TEMPERATURE: &[(&str, i32)] = &[("K", 1)];
+pub(crate) const ANGLE: &[(&str, i32)] = &[("rad", 1)];
 
-const fn unit(name: &'static str, n: u64, d: u64, dim: &'static [(&'static str, i32)]) -> Named {
+const fn unit(name: &'static str, n: u32, exp: i64, dim: &'static [(&'static str, i32)]) -> Named {
     Named {
         name,
-        factor: Some((n, d)),
+        factor: Some((n, exp)),
         dim,
     }
 }
@@ -59,49 +60,73 @@ const fn unit(name: &'static str, n: u64, d: u64, dim: &'static [(&'static str, 
 /// The named units, in the order of the table in `spec/types-numerics.md`. Dimensions list their
 /// base units in sorted order.
 pub(crate) const NAMED: &[Named] = &[
-    unit("m", 1, 1, LENGTH),
-    unit("cm", 1, 100, LENGTH),
-    unit("mm", 1, 1000, LENGTH),
-    unit("in", 254, 10000, LENGTH),
-    unit("ft", 3048, 10000, LENGTH),
-    unit("m2", 1, 1, AREA),
-    unit("cm2", 1, 10_000, AREA),
-    unit("mm2", 1, 1_000_000, AREA),
-    unit("m3", 1, 1, VOLUME),
-    unit("cm3", 1, 1_000_000, VOLUME),
-    unit("mm3", 1, 1_000_000_000, VOLUME),
-    unit("l", 1, 1000, VOLUME),
-    unit("kg", 1, 1, MASS),
-    unit("g", 1, 1000, MASS),
-    unit("t", 1000, 1, MASS),
-    unit("s", 1, 1, TIME),
-    unit("min", 60, 1, TIME),
-    unit("h", 3600, 1, TIME),
-    unit("Hz", 1, 1, &[("s", -1)]),
-    unit("A", 1, 1, &[("A", 1)]),
-    unit("K", 1, 1, &[("K", 1)]),
-    unit("mol", 1, 1, &[("mol", 1)]),
-    unit("cd", 1, 1, &[("cd", 1)]),
-    unit("N", 1, 1, FORCE),
-    unit("kN", 1000, 1, FORCE),
-    unit("Pa", 1, 1, PRESSURE),
-    unit("kPa", 1000, 1, PRESSURE),
-    unit("mbar", 100, 1, PRESSURE),
-    unit("bar", 100_000, 1, PRESSURE),
-    unit("J", 1, 1, ENERGY),
-    unit("kJ", 1000, 1, ENERGY),
-    unit("Wh", 3600, 1, ENERGY),
-    unit("kWh", 3_600_000, 1, ENERGY),
-    unit("W", 1, 1, POWER),
-    unit("kW", 1000, 1, POWER),
-    unit("V", 1, 1, &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)]),
-    unit("rad", 1, 1, ANGLE),
+    unit("m", 1, 0, LENGTH),
+    unit("cm", 1, -2, LENGTH),
+    unit("mm", 1, -3, LENGTH),
+    unit("in", 254, -4, LENGTH),
+    unit("ft", 3048, -4, LENGTH),
+    unit("m2", 1, 0, AREA),
+    unit("cm2", 1, -4, AREA),
+    unit("mm2", 1, -6, AREA),
+    unit("m3", 1, 0, VOLUME),
+    unit("cm3", 1, -6, VOLUME),
+    unit("mm3", 1, -9, VOLUME),
+    unit("l", 1, -3, VOLUME),
+    unit("kg", 1, 0, MASS),
+    unit("g", 1, -3, MASS),
+    unit("t", 1, 3, MASS),
+    unit("s", 1, 0, TIME),
+    unit("min", 6, 1, TIME),
+    unit("h", 36, 2, TIME),
+    unit("Hz", 1, 0, &[("s", -1)]),
+    unit("A", 1, 0, &[("A", 1)]),
+    unit("K", 1, 0, TEMPERATURE),
+    unit("mol", 1, 0, &[("mol", 1)]),
+    unit("cd", 1, 0, &[("cd", 1)]),
+    unit("N", 1, 0, FORCE),
+    unit("kN", 1, 3, FORCE),
+    unit("Pa", 1, 0, PRESSURE),
+    unit("kPa", 1, 3, PRESSURE),
+    unit("mbar", 1, 2, PRESSURE),
+    unit("bar", 1, 5, PRESSURE),
+    unit("J", 1, 0, ENERGY),
+    unit("kJ", 1, 3, ENERGY),
+    unit("Wh", 36, 2, ENERGY),
+    unit("kWh", 36, 5, ENERGY),
+    unit("W", 1, 0, POWER),
+    unit("kW", 1, 3, POWER),
+    unit("V", 1, 0, &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)]),
+    unit("rad", 1, 0, ANGLE),
     Named {
         name: "deg",
         factor: None,
         dim: ANGLE,
     },
 ];
+
+/// A dimension from a static list of exponents.
+pub(crate) fn dimension(dim: &[(&str, i32)]) -> Dimension {
+    dim.iter().map(|&(b, e)| (b.to_string(), e)).collect()
+}
+
+/// Adds `e` to the exponent of `base`, dropping it when it becomes zero; `None` on overflow.
+pub(crate) fn add_exponent(dim: &mut Dimension, base: &str, e: i32) -> Option<()> {
+    let sum = dim.get(base).copied().unwrap_or(0).checked_add(e)?;
+    if sum == 0 {
+        dim.remove(base);
+    } else {
+        dim.insert(base.to_string(), sum);
+    }
+    Some(())
+}
+
+/// A dimension as text, such as `m^1 s^-1`, for messages.
+pub(crate) fn dimension_text(dim: &Dimension) -> String {
+    dim.iter()
+        .map(|(b, e)| format!("{b}^{e}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 impl Named {
     /// Whether the unit has this dimension; compares without allocating.
@@ -116,14 +141,20 @@ impl Named {
 
     /// Whether the factor is exactly 1, so the unit writes an SI value unchanged.
     pub fn is_si(&self) -> bool {
-        self.factor == Some((1, 1))
+        self.factor == Some((1, 0))
     }
 
-    /// The unit as a [`Unit`].
-    pub fn unit(&self) -> Unit {
-        Unit {
-            factor: self.factor.map(|(n, d)| (Big::from(n), Big::from(d))),
-            dim: self.dim.iter().map(|&(b, e)| (b.to_string(), e)).collect(),
+    /// The unit's dimension.
+    pub fn dimension(&self) -> Dimension {
+        dimension(self.dim)
+    }
+
+    /// The SI value of a decimal in this unit: rules 1 and 2. `None` when it rounds past the
+    /// largest finite binary64.
+    pub fn to_si(&self, decimal: &Decimal<'_>) -> Option<f64> {
+        match self.factor {
+            Some((n, exp)) => decimal.scaled(&Big::from(u64::from(n)), None, exp),
+            None => Some(norm(decimal.to_f64()? * DEG)),
         }
     }
 }
@@ -133,11 +164,19 @@ pub(crate) fn named(name: &str) -> Option<&'static Named> {
     NAMED.iter().find(|u| u.name == name)
 }
 
+/// The factor of a compound unit, `num / den × 10^exp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Factor {
+    num: Big,
+    den: Big,
+    exp: i64,
+}
+
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
-    /// Numerator and denominator of the factor to SI; `None` for `deg` (lowering rule 2).
-    factor: Option<(Big, Big)>,
+    /// `None` for `deg` (lowering rule 2).
+    factor: Option<Factor>,
     /// The unit's dimension.
     pub dim: Dimension,
 }
@@ -153,9 +192,6 @@ impl Unit {
     ///
     /// matched exactly, with no whitespace. `None` for any other string.
     pub fn parse(s: &str) -> Option<Unit> {
-        if let Some(u) = named(s) {
-            return Some(u.unit());
-        }
         let (above, below) = match s.split_once('/') {
             Some((above, below)) => {
                 let below = match below.strip_prefix('(') {
@@ -165,10 +201,20 @@ impl Unit {
                 };
                 (above, Some(below))
             }
+            None if s == "deg" => {
+                return Some(Unit {
+                    factor: None,
+                    dim: dimension(ANGLE),
+                })
+            }
             None => (s, None),
         };
         let mut unit = Unit {
-            factor: Some((Big::from(1), Big::from(1))),
+            factor: Some(Factor {
+                num: Big::from(1),
+                den: Big::from(1),
+                exp: 0,
+            }),
             dim: Dimension::new(),
         };
         unit.product(above, 1)?;
@@ -180,25 +226,14 @@ impl Unit {
 
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
     fn product(&mut self, text: &str, sign: i32) -> Option<()> {
+        let f = self.factor.as_mut().expect("a compound unit has a factor");
         for name in text.split('.') {
             let u = named(name)?;
-            let (n, d) = u.factor?;
-            let (num, den) = self.factor.as_mut()?;
-            let (n, d) = if sign > 0 { (n, d) } else { (d, n) };
-            *num = num.mul(&Big::from(n));
-            *den = den.mul(&Big::from(d));
+            let (n, exp) = u.factor?;
+            if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
+            f.exp = f.exp.checked_add(i64::from(sign) * exp)?;
             for &(base, e) in u.dim {
-                let sum = self
-                    .dim
-                    .get(base)
-                    .copied()
-                    .unwrap_or(0)
-                    .checked_add(sign * e)?;
-                if sum == 0 {
-                    self.dim.remove(base);
-                } else {
-                    self.dim.insert(base.to_string(), sum);
-                }
+                add_exponent(&mut self.dim, base, sign * e)?;
             }
         }
         Some(())
@@ -208,7 +243,7 @@ impl Unit {
     /// largest finite binary64.
     pub fn to_si(&self, decimal: &Decimal<'_>) -> Option<f64> {
         match &self.factor {
-            Some((n, d)) => decimal.scaled(n, d),
+            Some(f) => decimal.scaled(&f.num, Some(&f.den), f.exp),
             None => Some(norm(decimal.to_f64()? * DEG)),
         }
     }
@@ -261,15 +296,26 @@ impl<'a> Decimal<'a> {
     /// The binary64 nearest to the decimal, `-0` written as `0`; `None` when it rounds past the
     /// largest finite binary64.
     pub fn to_f64(self) -> Option<f64> {
-        self.scaled(&Big::from(1), &Big::from(1))
+        self.scaled(&Big::from(1), None, 0)
     }
 
-    /// The binary64 nearest to `self × n / d`, ties to even, `-0` written as `0`; `None` when it
-    /// rounds past the largest finite binary64.
-    fn scaled(&self, n: &Big, d: &Big) -> Option<f64> {
-        let digits = format!("{}{}", self.int, self.frac);
-        let product = Big::from_decimal(digits.trim_start_matches('0')).mul(n);
-        let v = round(&product.to_decimal(), self.frac.len(), d);
+    /// The binary64 nearest to `self × n / d × 10^exp`, ties to even, `-0` written as `0`
+    /// (`d` is 1 when `None`); `None` when it rounds past the largest finite binary64.
+    fn scaled(&self, n: &Big, d: Option<&Big>, exp: i64) -> Option<f64> {
+        let mut text = String::with_capacity(self.int.len() + self.frac.len() + 32);
+        text.push_str(self.int);
+        text.push_str(self.frac);
+        if !n.is_one() {
+            text = Big::from_decimal(&text).mul(n).to_decimal();
+        }
+        let mut scale = self.frac.len() as i64 - exp;
+        if let Some(d) = d.filter(|d| !d.is_one()) {
+            (text, scale) = divide(&text, scale, d);
+        }
+        write!(text, "e{}", -scale).expect("writing to a String cannot fail");
+        let v: f64 = text
+            .parse()
+            .expect("digits and an exponent parse as a float");
         v.is_finite()
             .then(|| norm(if self.negative { -v } else { v }))
     }
@@ -278,52 +324,40 @@ impl<'a> Decimal<'a> {
 /// Fraction digits past which no rounding boundary lies. Every boundary of binary64 rounding is
 /// a midpoint between two adjacent doubles (or the overflow threshold, an integer), so a dyadic
 /// rational m × 2^-k with k <= 1075, whose decimal expansion ends within 1075 fraction digits.
-const BOUNDARY_DIGITS: usize = 1075;
+const BOUNDARY_DIGITS: i64 = 1075;
 
-/// The binary64 nearest to `digits × 10^-scale / d`, ties to even, infinite past the largest
-/// finite binary64. `digits` is a non-negative integer in decimal, possibly empty for zero.
+/// `digits × 10^-scale / d` as decimal digits and their scale, rounding to binary64 as the exact
+/// quotient does. `d` is above 1; `digits` is a non-negative integer in decimal.
 ///
 /// The quotient is written out to at least [`BOUNDARY_DIGITS`] fraction digits. When the
 /// division leaves a remainder, the exact value lies strictly between that truncated quotient T
 /// and T + 10^-F, F its fraction digits. No boundary lies strictly inside that interval, since
 /// each boundary is a multiple of 10^-F; so appending a digit `1` gives a decimal inside the same
 /// interval, which rounds the same way as the exact value.
-fn round(digits: &str, scale: usize, d: &Big) -> f64 {
+fn divide(digits: &str, mut scale: i64, d: &Big) -> (String, i64) {
     let mut text = String::with_capacity(digits.len() + 32);
-    let mut scale = scale as u64;
-    if d.is_one() {
-        text.push_str(digits);
-    } else {
-        let mut r = Big::from(0);
-        let mut step = |r: &mut Big, digit: u32| {
-            r.mul_add(10, digit);
-            let mut q = b'0';
-            while r.cmp(d) != Ordering::Less {
-                r.sub_assign(d);
-                q += 1;
-            }
-            text.push(char::from(q));
-        };
-        for b in digits.bytes() {
-            step(&mut r, u32::from(b - b'0'));
+    let mut r = Big::from(0);
+    let mut step = |r: &mut Big, digit: u32| {
+        r.mul_add(10, digit);
+        let mut q = b'0';
+        while r.cmp(d) != Ordering::Less {
+            r.sub_assign(d);
+            q += 1;
         }
-        let mut extra = BOUNDARY_DIGITS.saturating_sub(scale as usize);
-        while extra > 0 && !r.is_zero() {
-            step(&mut r, 0);
-            scale += 1;
-            extra -= 1;
-        }
-        if !r.is_zero() {
-            text.push('1');
-            scale += 1;
-        }
+        text.push(char::from(q));
+    };
+    for b in digits.bytes() {
+        step(&mut r, u32::from(b - b'0'));
     }
-    if text.is_empty() {
-        return 0.0;
+    while scale < BOUNDARY_DIGITS && !r.is_zero() {
+        step(&mut r, 0);
+        scale += 1;
     }
-    write!(text, "e-{scale}").expect("writing to a String cannot fail");
-    text.parse()
-        .expect("digits and an exponent parse as a float")
+    if !r.is_zero() {
+        text.push('1');
+        scale += 1;
+    }
+    (text, scale)
 }
 
 /// `-0` as `0`: RFC 8785 writes both as `0`, and a literal holds the value it writes.
@@ -367,13 +401,11 @@ impl Big {
         Big(limbs)
     }
 
-    /// Decimal digits with no leading zeros; empty for zero.
+    /// Decimal digits with no leading zeros; `0` for zero.
     fn to_decimal(&self) -> String {
-        let mut s = String::with_capacity(self.0.len() * 9);
+        let mut s = String::with_capacity(self.0.len() * 9 + 1);
         let mut limbs = self.0.iter().rev();
-        if let Some(top) = limbs.next() {
-            write!(s, "{top}").expect("writing to a String cannot fail");
-        }
+        write!(s, "{}", limbs.next().unwrap_or(&0)).expect("writing to a String cannot fail");
         for limb in limbs {
             write!(s, "{limb:09}").expect("writing to a String cannot fail");
         }
@@ -426,9 +458,6 @@ impl Big {
         while carry > 0 {
             self.0.push((carry % LIMB) as u32);
             carry /= LIMB;
-        }
-        while self.0.last() == Some(&0) {
-            self.0.pop();
         }
     }
 
