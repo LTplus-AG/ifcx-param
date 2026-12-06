@@ -68,8 +68,9 @@ What callers learn:
   and the ifc-lite adapter is the only place that calls `rust/geometry` ([Kernel
   seam](#kernel-seam-proposed)).
 
-`ifcx-param` is first published to crates.io as 0.1.0 after m0e, with the load side of the
-expression language ([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
+`ifcx-param` is first published to crates.io as 0.1.0 after m0e, an intermediate M0 release with
+the load side of the expression language; the Rust expression evaluator follows inside M0
+([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
 M1d from this repository. With the kernel-free core, only the ifc-lite adapter carries the
 dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 
@@ -380,7 +381,7 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 | M | Release | Scope | Exit criteria | Size | Main cost |
 |---|---|---|---|---|---|
-| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided. Commit cost recorded. | L | Language breadth; math library |
+| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner; then the Rust expression evaluator, a follow-up PR inside M0. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided. Commit cost recorded. | L | Language breadth; math library |
 | M0.5 | v1.0 | Vertical slice: one extrude definition, two length inputs, no tables, delivered as the [PR list](#m05-pull-requests). Informal engagement with the IFC5 group. | Every PR passes its gates. Determinism pins on x86_64, arm64 and wasm32 ([where compared](#m05-pull-requests)): the slice's records from b0, its geometry from b0-i. IFCX load probe numbers, before and after the change. Targets set from them. | M | wasm surface, worker, finalize refactor |
 | M1a | v1.0 | Core: definitions, typed and optional values with allowed lists and segmented steps, core and generated schemas, `use`, the `mesh` op and embedded meshes, materials, `when` and the `switch` op, geometric types, parameter ids, `ui`, classification, hashes and stamp dependencies, baked bodies, stale handling, `checkBakedNodes`, resolution and trust, resource profile with kernel weights. Revolve tessellation. Extension shape checks and duplicate-key rejection; stale detection from composed inputs, placement and stamps; root filtering of removed nodes. ifc-lite: MEP type classes as types, type-node geometry suppressed, parameter values as properties, `unverified` reader status in the viewer. | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N. Stale detection by `inputsHash` without an evaluator. Rust passes the record suite for M1a scope. Every M1a semantic limit has a case. `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors. Nothing here needs M1b. | XL + L | Breadth of the core and the record suite |
 | M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Draft host exchange contract schema. Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |
@@ -395,10 +396,11 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 ## Publishing the crate
 
 `ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It
-is first published as 0.1.0 after m0e. 0.1.0 lowers, types and prints expressions and decides
-their load errors and literal values; the expression suite's evaluation cases wait for the
-evaluator in 0.2.0, so 0.1.0 does not meet the M0 exit criterion that Rust passes the expression
-suite. m0e removed `publish = false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
+is first published as 0.1.0 after m0e, an intermediate M0 release. 0.1.0 lowers, types and
+prints expressions and decides their load errors and literal values. The expression suite's
+evaluation cases need the Rust expression evaluator, the remaining M0 Rust work, which follows
+m0e as a PR inside M0; the M0 exit criterion that Rust passes the expression suite is met when it
+lands, not at 0.1.0. m0e removed `publish = false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
 in `.github/workflows/ci.yml`); `cargo semver-checks`
 against the last published version starts with the release after, when a baseline exists. A
 maintainer does the first publish by hand, since a new crate's first publish cannot use trusted
@@ -418,7 +420,7 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 
 | `ifcx-param` | Contents | First consumed in ifc-lite by |
 |---|---|---|
-| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite | nothing; ifc-lite takes no M0 dependency |
+| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite. An intermediate M0 release: the expression evaluator, the remaining M0 Rust work, follows in a later M0 PR and release | nothing; ifc-lite takes no M0 dependency |
 | 0.2.0 | M0.5: the slice evaluator, hashes, the `Kernel` trait (b0) | PR b0-i |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
@@ -462,7 +464,7 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | m0b | Lexer, parser, lowering, printer; starts from `docs/examples/tools/lower.mjs` as the reference and is gated on M0 deliverable 3 | this repository | m0b to m0e: 4,000 to 6,000 lines together | CI; round trip of every v1.0 example; each dependency declared in the PR that first uses it |
 | m0c | Units, type rules, error model | this repository | | as m0b |
 | m0d | Math library: the fdlibm port from ADR 0004, `libm` `=0.2.16` as test oracle, the licence notices, conformance vectors drawn from the experiment corpus | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
-| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0 ([publishing](#publishing-the-crate)) |
+| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0, an intermediate M0 release ([publishing](#publishing-the-crate)). The Rust expression evaluator, which the M0 exit needs, is the remaining M0 Rust work and follows as its own PR |
 | f | IFCX load probe: an IFCX readiness rule in new sibling modules `scripts/perf/viewer-load-probe-ifcx.mjs` and `load-scoreboard-ifcx.mjs` (both named files are near the 400-line limit, not allowlisted); a plan JSON naming fixtures (the largest `ifc5/*.ifcx` in `tests/models/manifest.json` (`Tekla_House_TeklaHouse.ifcx`) and `IFC_Hero_Model_IFC_Hero_Model.ifcx`) and restricting lanes to `browser-cold` and its settled variant; ledger entry | ifc-lite | 300 to 450 lines | **Merged** as ifc-lite #12758. `pnpm check:module-size`; an A/A run on main proving the IFCX lane's noise floor; verdict in `scripts/perf/README.md` (ifc-lite guidelines, Performance) |
 | a | One async finalize in a new `packages/ifcx/src/finalize.ts`, shared by `parseIfcx`, `parseFederatedIfcx` and `addIfcxOverlay`; `return await` in the overlay path. The only behavioural change is the `return await` contract, pinned by the overlay rollback test in `georeference.test.ts` | ifc-lite | 250 to 350 lines | **Merged** as ifc-lite #12773. `pnpm check:module-size` and `pnpm lint:module-size-baseline` to lower `index.ts`'s row; oracle manifest keyed on `packages/ifcx/src/finalize.ts`, mutation removing the `await`, test `packages/ifcx/src/georeference.test.ts`; probe numbers before and after the change; changeset decision recorded (no `models.size` gate: this is a `packages/ifcx` refactor) |
 | b0 | Slice evaluator: definition subset, `extrude` lowering, `inputsHash`, `sourceHash`, the `outputDigest` function over a supplied mesh, derived record; the `Kernel` trait (proposed seam); record determinism pins on x86_64, aarch64 and wasm32 | this repository | ~900 lines | CI; bound tests for the `use` and `inherits` walks ([ADR 0017](adr/0017-resource-limits.md)); then release 0.2.0 |
