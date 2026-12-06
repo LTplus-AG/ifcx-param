@@ -81,9 +81,9 @@ in parallel. Three rules fix what it observes:
    that member is evaluated. A frame's `frameAxis` for orthogonality is tested after the frame's
    last member, at `refDirection`. Any other condition between members (`hollowWall`,
    `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
-   `profile`. A coordinate that is not finite, which only scaling or a frame can produce, is tested
-   after the last member of the op whose point it is, at its `op` member: the profile for an outline
-   point, as [Geometry calls](ops.md#geometry-calls) lists it, provisionally ([E1](#open-items)).
+   `profile`. A coordinate that is not finite is tested after the last member of the op whose point
+   it is, at its `op` member: the profile for an outline point, as
+   [Geometry calls](ops.md#geometry-calls) lists it, provisionally ([E1](#open-items)).
    Where an op trips more than one of its conditions, which it reports is [O7](ops.md#open-items),
    which overrides this order within the op. Then the envelopes in id order, when the effective
    profile includes `Clearance`.
