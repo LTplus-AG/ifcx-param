@@ -585,7 +585,12 @@ const direct = [
     const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
     const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };
     const overflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(plusOne); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
-    return overflows({ tables: { t: table } }, {}) && overflows({ tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } }, { t: table }); }],
+    const pinned = { tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } };
+    // Typing the if reads the untaken branch, so an unresolved package fails though no lookup runs.
+    const unresolved = { op: 'if', args: [lit(false), plusOne, lit(1)] };
+    const rejectsWith = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+    return overflows({ tables: { t: table } }, {}) && overflows(pinned, { t: table })
+      && rejectsWith(() => evaluator({ inputs: {}, ...pinned }, {}, {}).ev(unresolved), /package for table t is not resolved/); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });
     const v = (t) => evaluator(doc, {}).ev(exprOf(t));
