@@ -1,0 +1,475 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Runs the value resolution and evaluation order vectors (spec/evaluation.md, Vectors).
+// Usage: node tools/check-resolution.mjs <examples dir> <vectors file>
+// 1. Every definition passes the source schema, lowers with the example lowering, and the result
+//    passes the canonical schema.
+// 2. Every case id is unique, every `section` names a heading of a spec file, and every code in an
+//    expected diagnostic is in error-codes.md.
+// 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
+//    of the example evaluator, and gives exactly its `expect`.
+// It covers the ops the vectors use (block, extrude of a rectangle or circle, group, switch,
+// repeat, use) and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { load } from './schemas.mjs';
+
+const [EX, VECTORS] = process.argv.slice(2);
+if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
+const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs } = lib;
+const { validate } = load();
+const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
+
+let checks = 0; let failures = 0;
+const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } return cond; };
+
+// GitHub heading anchors of a spec file, read once per file.
+const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+const anchorCache = new Map();
+const anchors = (file) => {
+  if (!anchorCache.has(file)) {
+    let text = '';
+    try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    anchorCache.set(file, new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))));
+  }
+  return anchorCache.get(file);
+};
+const CODES = new Set([...readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8').matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
+
+ok(bundle.format === 'ifcx-param-resolution-vectors/1', 'format is ifcx-param-resolution-vectors/1');
+const defs = {};
+for (const [pin, src] of Object.entries(bundle.definitions)) {
+  ok(pin === `${src.id}@${src.version}`, `${pin}: key is the definition's id@version`);
+  if (!ok(validate(src), `${pin}: source schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`)) continue;
+  // The example lowering predates `allowed` and `steps` and rejects them. Both are literal-only, so
+  // the canonical form keeps them as written: lower without them and copy them back.
+  const stripped = structuredClone(src); const kept = {};
+  for (const [id, inp] of Object.entries(stripped.inputs || {})) {
+    for (const m of ['allowed', 'steps']) if (Object.hasOwn(inp, m)) { (kept[id] ??= {})[m] = inp[m]; delete inp[m]; }
+  }
+  try { defs[pin] = lower(stripped).doc; } catch (e) { ok(false, `${pin} lowers: ${e.message}`); continue; }
+  for (const [id, m] of Object.entries(kept)) {
+    const inp = Object.assign(defs[pin].inputs[id], m);
+    // The load checks the lowering skipped: distinct `allowed` values, ordered segments that share
+    // at most an endpoint, and a default that passes the step test.
+    if (inp.allowed) ok(new Set(inp.allowed.map(si)).size === inp.allowed.length, `${pin} ${id}: allowed values are distinct`);
+    if (inp.steps) ok(inp.steps.every((g, i) => si(g.range[0]) < si(g.range[1]) && (i === 0 || si(inp.steps[i - 1].range[1]) <= si(g.range[0]))), `${pin} ${id}: steps are ordered and do not overlap`);
+    if (inp.default !== undefined) ok(rangeStepError(inp, si(inp.default)) === null, `${pin} ${id}: default passes the step test`);
+  }
+  ok(validate(defs[pin]), `${pin} lowered: canonical schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+}
+
+// A diagnostic, a status outcome or an unsupported construct ends a case run.
+class Failure { constructor(d) { this.diagnostic = d; } }
+class Unsupported extends Error {}
+const unsupported = (what) => { throw new Unsupported(what); };
+const sorted = (o) => Object.keys(o || {}).sort();
+const PROFILE = ['Body'];
+// {"real": "<decimal>"} to its double, anywhere in a value. A bare number must be a safe integer.
+const unwrap = (x) => {
+  if (typeof x === 'number' && !Number.isSafeInteger(x)) throw new Error(`bare number ${x}: write {"real": "<decimal>"}`);
+  if (Array.isArray(x)) return x.map(unwrap);
+  if (!isPlainObject(x)) return x;
+  const k = Object.keys(x);
+  if (k.length === 1 && k[0] === 'real' && typeof x.real === 'string') return decimalToDouble(x.real);
+  return Object.fromEntries(Object.entries(x).map(([a, b]) => [a, unwrap(b)]));
+};
+const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
+const scopeOf = (inp) => inp.scope ?? 'type';
+
+// Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
+const PIN = /^[a-z0-9.-]+(\/[a-z0-9][a-z0-9-]*)+@[^@\s]+$/; const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// A pin and digest pair, as in `ifcxparam::ref` and a slot value.
+const pinned = (v) => isPlainObject(v) && PIN.test(v.definition) && DIGEST.test(v.digest);
+function storedError(doc, inp, v) {
+  const t = inp.type;
+  const vt = (good) => (good ? null : 'valueType');
+  if (v === null) return 'valueType';
+  if (typeof t === 'string' && own(VALUE_TYPES, t)?.dim) return vt(typeof v === 'number');
+  if (t === 'integer') return vt(Number.isSafeInteger(v));
+  if (t === 'boolean') return vt(typeof v === 'boolean');
+  if (t === 'string') return vt(typeof v === 'string');
+  if (t === 'material') return vt(isPlainObject(v) && isDeepStrictEqual(Object.keys(v), ['ref']) && typeof v.ref === 'string');
+  if (isPlainObject(t) && t.enum !== undefined) {
+    if (typeof v !== 'string') return 'valueType';
+    return doc.enums[t.enum].some((m) => m.id === v) ? null : 'enumMember';
+  }
+  if (isSlot(inp)) {
+    return vt(isPlainObject(v) && Object.keys(v).every((k) => ['definition', 'digest', 'values'].includes(k))
+      && pinned(v) && (v.values === undefined || isPlainObject(v.values)));
+  }
+  return unsupported(`input type ${JSON.stringify(t)}`);
+}
+// Range, step and allowed (value-resolution.md): a code or null.
+const testValue = (inp, v) => (typeof v === 'number' ? rangeStepError(inp, v) : null);
+const defOf = (pin) => own(defs, pin) || unsupported(`unresolved ${pin}`);
+// A default or typed literal as an evaluation value.
+const literal = (inp, lit) => {
+  if (lit === undefined) return null;
+  if (inp.type === 'material') return lit; // {uri}: an unbound material in a flex case or at a use site (V5)
+  if (isSlot(inp)) return { ...lit, values: Object.fromEntries(Object.entries(lit.values || {}).map(([k, v]) => [k, si(v)])) };
+  return si(lit);
+};
+// The sourceHash `values` form of resolved values.
+const hashValues = (doc, vals) => Object.fromEntries(Object.entries(doc.inputs).map(([id, inp]) => {
+  const v = vals[id];
+  if (v === null) return [id, null];
+  if (inp.type === 'material') return [id, v.ref ?? v.uri];
+  if (isSlot(inp)) return [id, { definition: v.definition.split('@')[0], values: v.values || {} }];
+  return [id, v];
+}));
+
+// Composition (value-resolution.md): own and composed attributes, the node that holds each one as
+// an own attribute, and the [node, key] conflicts anywhere below. A conflicted key is read from
+// neither edge.
+function compose(nodes, name, depth = 0) {
+  const n = own(nodes, name);
+  if (!n || depth > 8) unsupported(`node ${name}`);
+  const ownAttrs = unwrap(n.attributes || {}); const inherited = {}; const holder = {}; const here = new Set();
+  const conflicts = new Map(); // JSON [node, key] to the pair, so a diamond reports each once
+  for (const target of Object.values(n.inherits || {})) {
+    const sub = compose(nodes, target, depth + 1);
+    for (const x of sub.conflicts) conflicts.set(JSON.stringify(x), x);
+    for (const [k, v] of Object.entries(sub.attrs)) {
+      if (Object.hasOwn(inherited, k) || here.has(k)) { here.add(k); delete inherited[k]; delete holder[k]; }
+      else { inherited[k] = v; holder[k] = sub.holder[k]; }
+    }
+  }
+  for (const k of here) conflicts.set(JSON.stringify([name, k]), [name, k]);
+  for (const k of Object.keys(ownAttrs)) holder[k] = name;
+  return { own: ownAttrs, holder, conflicts: [...conflicts.values()], attrs: { ...inherited, ...ownAttrs } };
+}
+
+// Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
+// repeatKeys, values, uses, holders}.
+const STRUCTURAL = new Set(['id', 'op', 'of', 'emit', 'part', 'kind', 'when', 'label', 'description', 'ref', 'slot', 'shared', 'index', 'keyKind', 'max', 'class', 'style', 'closed']);
+const fp = (ctx, ptr) => `${ctx.site}#${ptr}`;
+function evalAt(ctx, node, ptr) {
+  try { return ctx.E.evWith(Object.fromEntries(ctx.locals), node); } catch (e) {
+    if (!(e instanceof EvaluationError)) throw e;
+    if (!e.code) unsupported(`evaluation error without a code: ${e.message}`);
+    const d = { kind: 'evaluation', code: e.code, path: fp(ctx, e.path ?? ptr) };
+    if (e.path) d.at = fp(ctx, ptr);
+    throw new Failure(d);
+  }
+}
+const fail = (ctx, code, ptr) => { throw new Failure({ kind: 'evaluation', code, path: fp(ctx, ptr) }); };
+function evalFrame(ctx, at, ptr) {
+  if (!isPlainObject(at) || at.op !== undefined) return evalAt(ctx, at, ptr);
+  const f = {};
+  for (const m of sorted(at)) {
+    f[m] = evalAt(ctx, at[m], `${ptr}/${m}`);
+    if ((m === 'axis' || m === 'refDirection') && f[m].every((c) => c === 0)) fail(ctx, 'frameAxis', `${ptr}/${m}`);
+  }
+  if (f.axis && f.refDirection && f.axis.reduce((s, c, i) => s + c * f.refDirection[i], 0) !== 0) fail(ctx, 'frameAxis', `${ptr}/refDirection`);
+  return f;
+}
+const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
+function walkOp(ctx, op, ptr) {
+  if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return;
+  if (op.op === 'repeat') {
+    const count = evalAt(ctx, op.count, `${ptr}/count`);
+    if (!Number.isSafeInteger(count) || count < 0 || count > op.max) fail(ctx, 'repeatCount', `${ptr}/count`);
+    const keys = new Set();
+    for (let i = 0; i < count; i++) {
+      const sub = { ...ctx, locals: new Map(ctx.locals).set(op.index, i) };
+      if (op.key !== undefined) {
+        const k = evalAt(sub, op.key, `${ptr}/key`);
+        if (typeof k !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/u.test(k)) fail(ctx, 'malformedKey', `${ptr}/key`);
+        if (keys.has(k)) fail(ctx, 'duplicateKey', `${ptr}/key`);
+        keys.add(k); sub.repeatKeys = [...ctx.repeatKeys, k];
+      }
+      walkBody(sub, op.body, `${ptr}/body`);
+    }
+    return;
+  }
+  if (op.op === 'switch') {
+    const on = evalAt(ctx, op.on, `${ptr}/on`);
+    if (Object.hasOwn(op.cases, on)) walkBody(ctx, op.cases[on], `${ptr}/cases/${on}`);
+    return;
+  }
+  if (op.op === 'use') return expandUse(ctx, op, ptr);
+  if (!['block', 'extrude', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
+  const v = {};
+  for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
+    const p = `${ptr}/${m}`;
+    if (m === 'material') unsupported('material member');
+    else if (m === 'profile') walkOp(ctx, op.profile, p);
+    else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
+    else if (m === 'at') evalFrame(ctx, op.at, p);
+    else {
+      v[m] = evalAt(ctx, op[m], p);
+      if (op.op === 'block' && !(v[m][0] < v[m][1])) fail(ctx, 'interval', p);
+      if (op.op !== 'block' && ['x', 'y', 'radius', 'depth'].includes(m) && !(v[m] > 0)) fail(ctx, 'nonPositiveSize', p);
+      if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
+    }
+  }
+  if (op.op === 'rectangleHollow' && !(v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  if (op.op === 'circleHollow' && !(v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+}
+// The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
+function runChecks(ctx) {
+  const out = {}; let first = null;
+  for (const id of sorted(ctx.doc.checks)) {
+    const c = ctx.doc.checks[id]; let r;
+    try { r = ctx.E.ev(c.expr); } catch (e) { if (!(e instanceof EvaluationError)) throw e; r = null; }
+    out[id] = r === true ? 'pass' : 'fail';
+    if (first === null && r !== true && (r === null || c.severity === 'error')) first = id;
+  }
+  return { checks: out, failure: first === null ? null : new Failure({ kind: 'evaluation', check: fp(ctx, `/checks/${first}`) }) };
+}
+function geometry(ctx) {
+  ctx.doc.representations.forEach((rep, ri) => {
+    if (!PROFILE.includes(rep.identifier)) return;
+    const base = `/representations/${ri}`;
+    if (rep.when !== undefined && !evalAt(ctx, rep.when, `${base}/when`)) return;
+    rep.ops.forEach((op, j) => walkOp(ctx, op, `${base}/ops/${j}`));
+  });
+}
+function outputs(ctx) {
+  for (const id of sorted(ctx.doc.interface?.ports)) {
+    const p = ctx.doc.interface.ports[id]; const base = `/interface/ports/${id}`;
+    if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
+    for (const m of sorted(p).filter((k) => !['when', 'domain', 'flow', 'system', 'label', 'description'].includes(k))) {
+      const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, p[m], `${base}/${m}`);
+      if (m === 'phases' && v < 1) fail(ctx, 'portPhases', `${base}/phases`);
+    }
+  }
+  for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
+  for (const k of sorted(ctx.doc.ifc?.occurrence).filter((a) => a !== 'label' && a !== 'description')) evalAt(ctx, ctx.doc.ifc.occurrence[k], `/ifc/occurrence/${k}`);
+}
+// A use op: `at`, the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
+function expandUse(ctx, op, ptr) {
+  if (op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
+  const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
+  let pin; let sv = null; let holder = null;
+  if (op.ref) pin = op.ref.definition;
+  else {
+    sv = ctx.values[op.slot];
+    if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
+    pin = sv.definition; holder = ctx.holders[op.slot];
+  }
+  const nd = defOf(pin);
+  const bound = {};
+  for (const k of sorted(op.values)) bound[k] = evalAt(ctx, op.values[k], `${ptr}/values/${k}`);
+  const vals = {}; const tests = {};
+  for (const [id, inp] of Object.entries(nd.inputs)) {
+    if (Object.hasOwn(bound, id)) { vals[id] = bound[id]; tests[id] = { at: fp(ctx, `${ptr}/values/${id}`) }; }
+    else if (sv && Object.hasOwn(sv.values || {}, id)) {
+      if (holder) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
+      else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: fp(ctx, `/inputs/${op.slot}/default/values/${id}`) }; }
+    } else vals[id] = literal(inp, inp.default);
+  }
+  for (const id of sorted(tests)) {
+    const code = testValue(nd.inputs[id], vals[id]);
+    if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
+  }
+  ctx.uses[site] = hashValues(nd, vals);
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {} };
+  const { failure } = runChecks(sub);
+  if (failure) throw failure;
+  geometry(sub);
+}
+// Steps 5, 6 and the outputs for resolved root values.
+function evaluateRoot(doc, vals, holders, result) {
+  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders };
+  const { checks: c, failure } = runChecks(ctx);
+  result.checks = c;
+  if (failure) throw failure;
+  geometry(ctx);
+  outputs(ctx);
+  result.uses = ctx.uses;
+}
+
+// Value resolution of an occurrence (value-resolution.md), then evaluation.
+const refOk = (r) => pinned(r) && Object.keys(r).length === 2;
+function runNodes(c) {
+  const occ = compose(c.nodes, c.instance);
+  const typeEdges = Object.entries(c.nodes[c.instance].inherits || {}).filter(([e]) => e.endsWith('Type'));
+  if (typeEdges.length > 1) unsupported('two *Type edges');
+  const typeName = typeEdges[0]?.[1];
+  const tc = typeName ? compose(c.nodes, typeName) : null;
+  // Value, slot, row and catalog keys are inherited through the type node only; `ref` is read from
+  // the occurrence's composed node.
+  const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`;
+  const ref = occ.attrs[REF];
+  const refConflicts = occ.conflicts.filter(([, k]) => k === REF);
+  // Without a well-formed pin nothing else resolves: the `ref` conflicts, then valueType on the
+  // holder unless a `ref` conflict names it or left no ref at all.
+  if (ref === undefined && !refConflicts.length) unsupported('an occurrence with no ref anywhere in its composition is outside value resolution');
+  if (!refOk(ref)) {
+    const holder = occ.holder[REF];
+    const covered = ref === undefined || refConflicts.some(([node]) => node === holder);
+    return { status: 'notEvaluable', diagnostics: [...refConflicts.map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute })), ...(covered ? [] : [{ kind: 'validation', code: 'valueType', node: holder, attribute: REF }])] };
+  }
+  const pin = ref.definition;
+  const doc = defOf(pin);
+  const dk = definitionKey(doc.id);
+  const PV = `${PARAM}value::${dk}::`; const PS = `${PARAM}slot::${dk}::`;
+  const resolvedKey = (k) => [REF, ROW, CAT].includes(k) || k.startsWith(PV) || k.startsWith(PS);
+  const keyOf = (id) => (isSlot(doc.inputs[id]) ? PS : PV) + id;
+  const diags = [];
+  const bad = new Set(); // JSON [node, attribute, pointer] of each diagnostic: at most one per key and pointer
+  const diag = (node, attribute, code, extra = {}) => {
+    const at = JSON.stringify([node, attribute, extra.pointer ?? null]);
+    if (!bad.has(at)) { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(at); }
+  };
+  const conflicts = occ.conflicts.filter(([, k]) => resolvedKey(k));
+  for (const [n, k] of conflicts) diag(n, k, 'inheritsConflict');
+  // A key the type edge and another edge of the occurrence both supply: the occurrence reads it from
+  // neither, while the type node is still checked on its own composed node.
+  const unread = new Set(conflicts.filter(([n, k]) => n === c.instance && tc && Object.hasOwn(tc.attrs, k)).map(([, k]) => k));
+  // Keys a conflict removed from the type node's composed node: not compared, no missingMaterial.
+  const tcRemoved = new Set(tc ? tc.conflicts.map(([, k]) => k) : []);
+  // Slot candidates (value-resolution.md, Slots and nested values) of a stored slot value.
+  const slotUses = [];
+  const findUses = (x) => { if (Array.isArray(x)) x.forEach(findUses); else if (isPlainObject(x)) { if (x.op === 'use' && x.slot) slotUses.push(x); Object.values(x).forEach(findUses); } };
+  findUses(doc.representations);
+  const checkSlot = (node, attribute, inp, sv) => {
+    const slot = inp.type.slot; const cand = defOf(sv.definition);
+    if (cand.class !== slot.class) diag(node, attribute, 'slotClass');
+    const req = slot.requires || {};
+    if (Object.entries(req.inputs || {}).some(([r, t]) => !isDeepStrictEqual(own(cand.inputs, r)?.type, t))
+      || (req.ports || []).some((p) => !own(cand.interface?.ports, p))) diag(node, attribute, 'slotRequires');
+    for (const k of sorted(sv.values)) {
+      const cinp = own(cand.inputs, k);
+      if (slotUses.some((u) => u.slot === attribute.slice(PS.length) && Object.hasOwn(u.values || {}, k))) diag(node, attribute, 'slotBound', { pointer: `/values/${k}` });
+      const code = !cinp ? 'undeclaredKey' : storedError(cand, cinp, sv.values[k]);
+      if (code) diag(node, attribute, code, { pointer: `/values/${k}` });
+    }
+  };
+  // Stored values of `keys`, each reported on `at(k)`, the node that holds it; slot values that pass
+  // also get their candidate checks.
+  const checkKeys = (keys, at, override) => {
+    for (const [k, v] of Object.entries(keys)) {
+      const holder = at(k);
+      if ((k === ROW && typeof v !== 'string') || (k === CAT && !isPlainObject(v)) || (k === REF && !refOk(v))) { diag(holder, k, 'valueType'); continue; }
+      const prefix = [PV, PS].find((x) => k.startsWith(x));
+      if (!prefix) continue;
+      const inp = own(doc.inputs, k.slice(prefix.length));
+      if (!inp || (prefix === PS) !== isSlot(inp)) diag(holder, k, 'undeclaredKey');
+      else if (v === null) diag(holder, k, 'nullValue');
+      else {
+        const e = storedError(doc, inp, v);
+        if (e) diag(holder, k, e);
+        else if (override && scopeOf(inp) === 'type') diag(holder, k, 'typeOverride');
+        else if (prefix === PS) checkSlot(holder, k, inp, v);
+      }
+    }
+  };
+  const tHolder = (k) => tc.holder[k];
+  if (tc) {
+    checkKeys(tc.attrs, tHolder, false);
+    // Rows: inline tables only. Row codes name the node that holds the key they report on.
+    const row = tc.attrs[ROW];
+    if (typeof row === 'string') {
+      if (tc.attrs[CAT]?.package) unsupported('catalog package rows');
+      const holdersOfRow = Object.values(doc.tables || {}).filter((t) => t.rows && Object.hasOwn(t.rows, row));
+      if (!holdersOfRow.length) diag(tHolder(ROW), ROW, 'rowUnknown');
+      else if (holdersOfRow.length > 1) diag(tHolder(ROW), ROW, 'rowAmbiguous');
+      else if (holdersOfRow[0].mustMatchRow === true) {
+        const t = holdersOfRow[0];
+        for (const [col, spec] of Object.entries(t.columns)) {
+          const inp = own(doc.inputs, col); const key = PV + col;
+          const has = Object.hasOwn(tc.attrs, key);
+          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || (!has && tcRemoved.has(key))) continue;
+          const cell = own(t.rows[row], col) ?? null;
+          if (cell === null ? has : !(has && si(cell) === tc.attrs[key])) diag(tHolder(key) ?? typeName, key, 'rowMismatch');
+        }
+      }
+    }
+    for (const id of sorted(doc.inputs)) {
+      const key = PV + id;
+      if (!Object.hasOwn(tc.attrs, key) || isSlot(doc.inputs[id])) continue;
+      const code = testValue(doc.inputs[id], tc.attrs[key]);
+      if (code) diag(tHolder(key), key, code);
+    }
+  }
+  checkKeys(occ.own, () => c.instance, !!tc);
+  // An own `ref` that differs from the type node's is an override (V4).
+  if (tc && Object.hasOwn(occ.own, REF) && refOk(tc.attrs[REF]) && !isDeepStrictEqual(occ.own[REF], tc.attrs[REF])) diag(c.instance, REF, 'typeOverride');
+  // Resolution table: own key, key inherited from the type node, default. Without a type node, own
+  // keys of every scope (V3).
+  const vals = {}; const holders = {}; const ownTests = [];
+  for (const id of sorted(doc.inputs)) {
+    const inp = doc.inputs[id]; const key = keyOf(id);
+    if (Object.hasOwn(occ.own, key) && (scopeOf(inp) === 'instance' || !tc)) {
+      vals[id] = occ.own[key]; holders[id] = { node: c.instance, attribute: key }; ownTests.push(id);
+    } else if (unread.has(key)) continue;
+    else if (tc && Object.hasOwn(tc.attrs, key)) { vals[id] = tc.attrs[key]; holders[id] = { node: tHolder(key), attribute: key }; }
+    else if (tcRemoved.has(key)) continue;
+    else if (inp.type === 'material') diag(scopeOf(inp) === 'type' && typeName ? typeName : c.instance, key, 'missingMaterial');
+    else vals[id] = literal(inp, inp.default);
+  }
+  if (diags.length) return { status: 'notEvaluable', diagnostics: diags };
+  return evaluateInstance(doc, vals, ownTests, holders);
+}
+// Step 4 value tests of `tested` in id order, then steps 5, 6 and the outputs: the case outcome.
+function evaluateInstance(doc, vals, tested, holders) {
+  const result = { values: hashValues(doc, vals) };
+  try {
+    for (const id of tested) {
+      const code = testValue(doc.inputs[id], vals[id]);
+      if (code) throw new Failure({ kind: 'evaluation', code, path: `#/inputs/${id}`, ...holders[id] });
+    }
+    evaluateRoot(doc, vals, holders, result);
+  } catch (e) { if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result }; throw e; }
+  return { status: 'current', ...result };
+}
+// A flex case: no carrier; values over defaults, each tested whatever its scope.
+function runFlex(c) {
+  const doc = defOf(c.definition);
+  const vals = {};
+  for (const [k, lit] of Object.entries(c.flex.values)) {
+    const inp = own(doc.inputs, k);
+    if (!inp) unsupported(`flex value ${k} names no input`);
+    const t = inp.type; const dim = typeof t === 'string' ? own(VALUE_TYPES, t)?.dim : null;
+    const fits = dim ? isPlainObject(lit) && 'q' in lit && UNITS.has(lit.u) && isDeepStrictEqual(quantity(lit).dim, dim)
+      : t === 'integer' ? Number.isSafeInteger(lit)
+        : t === 'boolean' || t === 'string' ? typeof lit === t
+          : isPlainObject(t) && t.enum !== undefined ? isPlainObject(lit) && lit.enum === t.enum && doc.enums[t.enum].some((m) => m.id === lit.member)
+            : false; // material and slot flex values are outside these vectors
+    if (!fits) unsupported(`flex value ${k} is not a literal of its input's type`);
+  }
+  for (const [id, inp] of Object.entries(doc.inputs)) vals[id] = literal(inp, Object.hasOwn(c.flex.values, id) ? c.flex.values[id] : inp.default);
+  return evaluateInstance(doc, vals, sorted(c.flex.values), {});
+}
+
+const ids = new Set();
+// The members a case and its `expect` may have (evaluation.md, Vectors).
+const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'] };
+const EXPECT = { current: ['status', 'values', 'uses', 'checks'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'] };
+const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics) };
+const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
+const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
+const sameSet = (a, b) => isDeepStrictEqual(a.map(jcs).sort(), b.map(jcs).sort());
+for (const c of bundle.cases) {
+  const name = `case ${c.id}`;
+  ok(!ids.has(c.id), `${name}: duplicate id`); ids.add(c.id);
+  const [file, anchor] = String(c.section).split('#');
+  ok(anchors(file).has(anchor), `${name}: section ${c.section} names no heading`);
+  const shape = c.nodes !== undefined ? 'nodes' : 'flex';
+  if (!ok(only(c, CASE[shape]) && (shape === 'nodes' ? c.instance !== undefined : c.definition !== undefined && only(c.flex, ['values'])), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
+  const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
+  const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
+  if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
+  for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code), `${name}: code ${d.code} is not in error-codes.md`);
+  let got; let want;
+  try { want = unwrap(c.expect); got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
+    ok(false, `${name}: ${e instanceof Unsupported ? 'unsupported: ' : ''}${e.message}`); continue;
+  }
+  if (!ok(got.status === want.status, `${name}: expected ${want.status}, got ${got.status} ${jcs(got.diagnostic ?? got.diagnostics ?? null)}`)) continue;
+  if (want.status === 'notEvaluable') { ok(sameSet(got.diagnostics, want.diagnostics), `${name}: diagnostics ${jcs(got.diagnostics)}`); continue; }
+  if (want.status === 'failed') ok(isDeepStrictEqual(got.diagnostic, want.diagnostic), `${name}: diagnostic ${jcs(got.diagnostic)}`);
+  if (want.status === 'current' || want.values !== undefined) ok(isDeepStrictEqual(got.values, want.values), `${name}: values ${jcs(got.values)}`);
+  if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);
+  if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
+}
+console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
+process.exit(failures ? 1 : 0);

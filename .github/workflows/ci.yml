@@ -82,6 +82,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node tools/check.mjs ../docs/examples
+      - name: Resolution vectors
+        working-directory: spec
+        run: node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
       - name: Mesh, frame and identity vectors
         working-directory: spec
         run: node tools/vectors.mjs

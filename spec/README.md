@@ -10,6 +10,8 @@ the text that moved here.
 | 3. Text grammar and lowering | [grammar-and-lowering.md](grammar-and-lowering.md), [vectors/lowering.json](vectors/lowering.json) |
 | 4. Type and numeric annex | [types-numerics.md](types-numerics.md), [vectors/numerics.json](vectors/numerics.json) |
 | 5. Builtin catalogue | [builtins.md](builtins.md), [vectors/builtins.json](vectors/builtins.json) |
+| 6. Value resolution table | [value-resolution.md](value-resolution.md), [vectors/resolution.json](vectors/resolution.json) |
+| 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 | 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
 | 9. Transform equations, identity fixtures and use-site addresses | [transforms-identity.md](transforms-identity.md), [vectors/transforms.json](vectors/transforms.json), [vectors/identity.json](vectors/identity.json) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
@@ -50,3 +52,10 @@ node tools/vectors.mjs --write   # regenerates spec/vectors/
 
 `tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
 files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).
+
+`tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors). From this
+directory, after `npm ci`:
+
+```sh
+node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
+```
