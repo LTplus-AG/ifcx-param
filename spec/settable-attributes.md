@@ -240,11 +240,8 @@ Every enumeration value they use is a member in both schemas.
   file the export mapping read: 254 entity checks, 0 failures.
 - The enumeration values the examples use were looked up in both schemas through IfcOpenShell.
 - `node tools/check-settable.mjs ../../spec/settable-attributes.json .` from `docs/examples/`:
-  35 checks, 0 failures. Fourteen mutations each gave one failure: an owned attribute on a type, on
-  a node and on an element; a type `Tag`; `constructor` as a key; a non-boolean
-  `ParameterTakesPrecedence`; a lower-case enumeration value; a string, an area (source and
-  canonical), a zero and a negative value for a length; a length for a string (source and
-  canonical).
+  35 checks, 0 failures; then its 17 fixed cases (one valid set of each kind, and owned, inherited,
+  wrong-kind, wrong-dimension, non-positive and malformed values that must fail): 0 disagreements.
 
 Neither script is published. The published IFC4.3 ADD2 EXPRESS and HTML documentation on
 standards.buildingsmart.org refused scripted downloads (HTTP 403) when this was written.

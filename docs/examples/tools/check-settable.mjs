@@ -5,7 +5,8 @@
 // Checks every IFC attribute the examples set against the settable-attribute allowlist
 // (spec/settable-attributes.md): `ifc.type` and `ifc.occurrence` of each definition, source,
 // canonical or embedded in an IFCX file, each `element` op's `ifc`, and each `ifcxparam::ifc` key
-// on an IFCX node. A literal or stored value must fit the attribute's value kind. Usage:
+// on an IFCX node. A literal or stored value must fit the attribute's value kind. Then runs fixed
+// cases, each of which must pass or fail as named. Usage:
 // node check-settable.mjs <settable-attributes.json> <examples dir>; exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,66 +30,119 @@ const FITS = {
   area: quantityOf(VALUE_TYPES.area.dim),
 };
 const KINDS = ['type', 'occurrence'];
-let checks = 0; let fails = 0;
-const fail = (m) => { fails++; console.log(`FAIL ${m}`); };
-// `literalOf` gives the value to check (a quantity as above), or undefined for an expression.
-function check(where, cls, kind, attrs, literalOf) {
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === 'label' || k === 'description') continue;
-    checks++;
-    if (!cls) { fail(`${where}: no IFC class to check ${kind} attribute ${k} against`); continue; }
-    const own = Object.hasOwn(classes, cls) ? classes[cls][kind] : {};
-    const row = Object.hasOwn(own, k) ? own[k] : undefined;
-    if (!row) { fail(`${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
-    const lit = literalOf(v);
-    if (lit !== undefined && !FITS[row.value](lit, row.ifc)) fail(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
-  }
-}
-// Source form: text starting with `=` is an expression; `{q, u}` is a quantity. Canonical form:
-// only a `lit` node is a literal, `[value, dim]` for a quantity. A stored IFCX number is SI.
+const MALFORMED = { value: NaN, dim: {} };
+const isPlain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+// Literals: `literalOf(v, row)` gives the value to check, or undefined for an expression.
+// Canonical form: only a `lit` node is a literal, `[value, dim]` for a quantity.
+const canonicalLiteral = (v) => {
+  if (!isPlain(v) || v.op !== 'lit' || !Array.isArray(v.args)) return undefined;
+  if (v.args.length === 2) return isPlain(v.args[1]) ? { value: v.args[0], dim: v.args[1] } : MALFORMED;
+  return isLitOf(v, () => true) ? v.args[0] : MALFORMED;
+};
+// Source form: text starting with `=` and an AST node other than `lit` are expressions; `{q, u}`
+// is a quantity; any other value is the literal itself.
 const sourceLiteral = (v) => {
   if (typeof v === 'string' && v.startsWith('=')) return undefined;
-  if (v === null || typeof v !== 'object' || !('q' in v)) return v;
-  try { return quantity(v); } catch { return { value: NaN, dim: {} }; }
+  if (isPlain(v) && 'op' in v) return canonicalLiteral(v);
+  if (!isPlain(v) || !('q' in v)) return v;
+  try { return quantity(v); } catch { return MALFORMED; }
 };
-const canonicalLiteral = (v) => {
-  if (!v || v.op !== 'lit') return undefined;
-  const [x, dim] = v.args;
-  if (v.args.length === 2) return { value: x, dim };
-  return isLitOf(v, (y) => y === null || typeof y !== 'object') ? x : undefined;
-};
-const storedLiteral = (v) => (typeof v === 'number' ? { value: v, dim: null } : v);
+// A stored IFCX number for a length or area is SI.
+const storedLiteral = (v, row) => (typeof v === 'number' && (row.value === 'length' || row.value === 'area') ? { value: v, dim: null } : v);
+
+// Returns the failures of one attribute map.
+function check(where, cls, kind, attrs, literalOf) {
+  const out = [];
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'label' || k === 'description') continue;
+    if (!cls) { out.push(`${where}: no IFC class to check ${kind} attribute ${k} against`); continue; }
+    const own = (Object.hasOwn(classes, cls) && classes[cls][kind]) || {};
+    const row = Object.hasOwn(own, k) ? own[k] : undefined;
+    if (!row) { out.push(`${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
+    if (!Object.hasOwn(FITS, row.value)) { out.push(`${where}: ${cls} ${kind} ${k} has value kind ${row.value}, which this check does not know`); continue; }
+    const lit = literalOf(v, row);
+    if (lit !== undefined && !FITS[row.value](lit, row.ifc)) out.push(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
+  }
+  return out;
+}
+const count = (attrs) => Object.keys(attrs || {}).filter((k) => k !== 'label' && k !== 'description').length;
+
+// `element` ops (1.1) at any depth set their generated child's occurrence attributes.
 function definition(d, where) {
   const lit = d.form === 'canonical' ? canonicalLiteral : sourceLiteral;
-  for (const kind of KINDS) check(where, d.class, kind, d.ifc?.[kind], lit);
-  // `element` ops (1.1) at any depth: their `ifc` sets the generated child's occurrence attributes.
+  const maps = KINDS.map((kind) => [where, d.class, kind, d.ifc?.[kind]]);
   const walk = (x) => {
     if (Array.isArray(x)) { x.forEach(walk); return; }
-    if (!x || typeof x !== 'object') return;
-    if (x.op === 'element' && x.ifc) check(`${where} element ${x.id}`, x.class, 'occurrence', x.ifc, lit);
+    if (!isPlain(x)) return;
+    if (x.op === 'element' && x.ifc) maps.push([`${where} element ${x.id}`, x.class, 'occurrence', x.ifc]);
     Object.values(x).forEach(walk);
   };
-  walk(d.representations);
+  walk({ ...d, ifc: undefined });
+  return maps.map((m) => [...m, lit]);
 }
-
-const files = readdirSync(dir).sort();
-for (const f of files.filter((n) => n.endsWith('.json'))) {
-  const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));
-  if (d.kind === 'definition') definition(d, f);
-}
-for (const f of files.filter((n) => n.endsWith('.ifcx'))) {
-  const nodes = JSON.parse(readFileSync(join(dir, f), 'utf8')).data;
+function ifcxMaps(file, f) {
+  const nodes = file.data;
   const byPath = new Map(nodes.map((n) => [n.path, n]));
   const classOf = (n) => n.attributes?.['bsi::ifc::class']?.code
     ?? Object.entries(n.inherits || {}).filter(([e]) => e.endsWith('Type')).map(([, p]) => byPath.get(p)?.attributes?.['bsi::ifc::class']?.code).find(Boolean);
+  const maps = [];
   for (const n of nodes) {
     const a = n.attributes || {};
-    if (a['ifcxparam::definition']) { const d = JSON.parse(a['ifcxparam::definition']); definition(d, `${f} embedded ${d.id}`); }
+    if (a['ifcxparam::definition']) { const d = JSON.parse(a['ifcxparam::definition']); maps.push(...definition(d, `${f} embedded ${d.id}`)); }
     const ifc = a['ifcxparam::ifc'];
-    if (!ifc) continue;
-    const cls = classOf(n);
-    for (const kind of KINDS) check(`${f} node ${n.path}`, cls, kind, ifc[kind], storedLiteral);
+    if (ifc) for (const kind of KINDS) maps.push([`${f} node ${n.path}`, classOf(n), kind, ifc[kind], storedLiteral]);
   }
+  return maps;
+}
+
+let checks = 0; let fails = 0;
+const files = readdirSync(dir).sort();
+const maps = [
+  ...files.filter((n) => n.endsWith('.json')).map((f) => [f, JSON.parse(readFileSync(join(dir, f), 'utf8'))])
+    .filter(([, d]) => d.kind === 'definition').flatMap(([f, d]) => definition(d, f)),
+  ...files.filter((n) => n.endsWith('.ifcx')).flatMap((f) => ifcxMaps(JSON.parse(readFileSync(join(dir, f), 'utf8')), f)),
+];
+for (const m of maps) {
+  checks += count(m[3]);
+  for (const msg of check(...m)) { fails++; console.log(`FAIL ${msg}`); }
 }
 console.log(`settable attributes: ${checks} checks, ${fails} failures`);
-process.exitCode = fails ? 1 : 0;
+
+// Fixed cases: [name, maps, whether the maps must give a failure].
+const src = (cls, ifc) => definition({ form: 'source', class: cls, ifc }, 'case');
+const can = (cls, ifc) => definition({ form: 'canonical', class: cls, ifc }, 'case');
+const lit = (...args) => ({ op: 'lit', args });
+const node = (cls, ifc) => ifcxMaps({ data: [{ path: 'p', attributes: { 'bsi::ifc::class': { code: cls }, 'ifcxparam::ifc': ifc } }] }, 'case');
+const CASES = [
+  ['valid values of each kind', [
+    ...src('IfcDoor', { type: { PredefinedType: 'DOOR', ParameterTakesPrecedence: false, Description: 'd' }, occurrence: { OverallWidth: { q: '900', u: 'mm' }, Tag: '= tag' } }),
+    ...can('IfcWindow', { occurrence: { OverallWidth: lit(1.2, { m: 1 }), ObjectType: lit('x') } }),
+    ...src('IfcStair', { occurrence: { Description: { op: 'ref', args: ['x'] } } }),
+    ...node('IfcStairFlight', { occurrence: { NumberOfRisers: 12, RiserHeight: 0.17 } }),
+    ...src('IfcStair', { representations: [{ ops: [{ op: 'element', id: 'f', class: 'IfcStairFlight', ifc: { NumberOfTreads: 11 } }] }] }),
+  ], false],
+  ['an owned attribute on a type', src('IfcDoor', { type: { Name: 'x' } }), true],
+  ['a type Tag', src('IfcDoor', { type: { Tag: 'x' } }), true],
+  ['an inherited Object key', src('IfcDoor', { type: { constructor: 'x' } }), true],
+  ['an inherited Object key as class', src('__proto__', { type: { PredefinedType: 'X' } }), true],
+  ['an owned attribute on an element in an envelope', definition({ form: 'source', class: 'IfcStair', interface: { envelopes: { e: { op: 'element', id: 'f', class: 'IfcMember', ifc: { Representation: 'x' } } } } }, 'case'), true],
+  ['a lower-case enumeration value', src('IfcDoor', { type: { PredefinedType: 'door' } }), true],
+  ['a string for a boolean', src('IfcDoor', { type: { ParameterTakesPrecedence: 'no' } }), true],
+  ['an area for a length, source', src('IfcDoor', { occurrence: { OverallWidth: { q: '2', u: 'm2' } } }), true],
+  ['an area for a length, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, { m: 2 }) } }), true],
+  ['a null dimension, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, null) } }), true],
+  ['zero for a positive length', src('IfcDoor', { occurrence: { OverallWidth: { q: '0', u: 'm' } } }), true],
+  ['a negative stored length', node('IfcDoor', { occurrence: { OverallWidth: -1 } }), true],
+  ['a length for a string, canonical', can('IfcDoor', { occurrence: { Description: lit(0.9, { m: 1 }) } }), true],
+  ['a document enum member for an enumeration, canonical', can('IfcDoor', { type: { OperationType: lit({ enum: 'E', member: 'm' }) } }), true],
+  ['a source lit node of the wrong kind', src('IfcDoor', { type: { ParameterTakesPrecedence: lit('X') } }), true],
+  ['a fraction for an integer', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12.5 } }), true],
+];
+let caseFails = 0;
+for (const [name, cms, mustFail] of CASES) {
+  const failed = cms.some((m) => check(...m).length > 0);
+  if (failed !== mustFail) { caseFails++; console.log(`FAIL case "${name}": ${mustFail ? 'not caught' : 'rejected'}`); }
+}
+console.log(`settable attribute cases: ${CASES.length} cases, ${caseFails} disagreements`);
+process.exitCode = fails || caseFails ? 1 : 0;

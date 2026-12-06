@@ -18,8 +18,8 @@ repository (for example `rust/geometry`, `packages/ifcx`) names a file in ifc-li
 ## Checks
 
 Before every push, run the commands in `.github/workflows/ci.yml`: `cargo fmt`, `cargo clippy`,
-`cargo test`, the wasm32 build, and from `docs/examples/` the `verify.mjs` and `selftest.mjs`
-checks.
+`cargo test`, the wasm32 build, and from `docs/examples/` the `verify.mjs`, `selftest.mjs`
+and `check-settable.mjs` checks.
 
 ## Determinism
 
