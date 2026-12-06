@@ -3,8 +3,8 @@
 Status: draft, December 2026. This plan says what is built, in which order, and how each
 piece is checked. The scope of each milestone is in the [implementation plan](implementation.md#milestones);
 this file does not repeat it. Done: W0.1 and W0.2 (ifc-lite #12625), W1.10 (#12755), W1.13
-(#12758), W1.14 (#12773), the TypeScript half of W1.9 (#12778) and W1.12 (PR m0a, ifc-lite #12756,
-moved to this repository).
+(#12758), W1.14 (#12773), W1.9 (TypeScript in ifc-lite #12778, Rust in this repository) and W1.12
+(PR m0a, ifc-lite #12756, moved to this repository).
 
 ## How work is done
 
@@ -63,7 +63,7 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 | W1.6 | Value resolution, evaluation order and diagnostics (6, 7) | core | W1.3 |
 | W1.7 | Op catalogue with the mesh op, transforms, identity fixtures (8, 9) | core | W1.3 |
 | W1.8 | Hash preimages, record schema, worked vectors, limits (10, 11, 12) | core | W1.6, W1.7 |
-| W1.9 | RFC 8785 canonicaliser in Rust (13); TypeScript done in ifc-lite #12778 | routine | none |
+| W1.9 | RFC 8785 canonicaliser in Rust (13) (done); TypeScript done in ifc-lite #12778 | routine | none |
 | W1.10 | Kernel `union` budget trip test (14) (done) | routine | none |
 | W1.11 | Settable-attribute allowlist (15) | routine | W0.2 |
 | W1.12 | PR m0a: `rust/param` skeleton (done) | routine | none |
