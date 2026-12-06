@@ -9,6 +9,7 @@
 //! without file access. `cargo test --test conformance -- --nocapture` prints the summary.
 
 use ifcx_param::conformance::{run, Kind, NotYet, Outcome};
+use Outcome::{Fail, NotYet as Wait, Pass};
 
 /// A registered vector file.
 struct Vectors {
@@ -306,6 +307,11 @@ fn hashes_file(encoding: &str, documents: &str) -> String {
     format!(r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}}}"#)
 }
 
+/// Whether `o` is a failure whose reason contains `want`.
+fn fails(want: &str, o: &Outcome) -> bool {
+    matches!(o, Fail(why) if why.contains(want))
+}
+
 fn outcomes(kind: Kind, file: &str) -> Vec<Outcome> {
     run(kind, file)
         .unwrap()
@@ -323,12 +329,20 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "c", "json": "[1.0]", "bytes": "[1.0]", "digest": "sha256-0"}"#,
         r#"{"name": "d", "json": "[1]"}"#,
         r#"{"name": "e", "bytes": "[1]"}"#,
+        r#"{"name": "i", "preimage": {"b": [], "a": 1}, "bytes": "{\"a\":1,\"b\":[]}"}"#,
+        r#"{"name": "j", "preimage": 1, "json": "1", "bytes": "1"}"#,
+        r#"{"name": "k", "json": 1, "bytes": "1"}"#,
+        r#"{"name": "l", "dependencies": {}}"#,
+        r#"{"name": "m", "compare": []}"#,
+        r#"{"name": "p", "json": "1", "byte": "1"}"#,
     ]
     .join(", ");
     let documents = [
         r#"{"name": "f", "text": "{\"a\":1}", "canonical": true, "digest": "sha256-0"}"#,
         r#"{"name": "g", "text": "{ \"a\": 1 }", "canonical": true}"#,
         r#"{"name": "h", "text": "{ \"a\": 1 }"}"#,
+        r#"{"name": "n", "text": "{ \"a\": 1 }", "canonical": false}"#,
+        r#"{"name": "o", "canonical": false}"#,
     ]
     .join(", ");
     let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
@@ -336,15 +350,31 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         matches!(
             &got[..],
             [
-                Outcome::Pass,
-                Outcome::NotYet(NotYet::Stamps),
-                Outcome::Fail(_),
-                Outcome::Fail(_),
-                Outcome::Fail(_),
-                Outcome::NotYet(NotYet::Stamps),
-                Outcome::Fail(_),
-                Outcome::Fail(_),
-            ]
+                Pass,
+                Wait(NotYet::Stamps),
+                c,
+                d,
+                e,
+                Pass,
+                j,
+                k,
+                Wait(NotYet::Resolution),
+                Wait(NotYet::Stamps),
+                p,
+                Wait(NotYet::Stamps),
+                g,
+                h,
+                Pass,
+                o,
+            ] if fails("canonicalises to [1]", c)
+                && fails("without bytes", d)
+                && fails("without a preimage", e)
+                && fails("both", j)
+                && fails("case.json: not a string", k)
+                && fails("unknown member \"byte\"", p)
+                && fails("flag says true", g)
+                && fails("canonical flag", h)
+                && fails("canonical flag", o)
         ),
         "{got:?}"
     );
@@ -357,21 +387,40 @@ fn trig_entries_are_the_reference_library() {
         {"fn": "atan2", "y": "-0", "x": "1", "result": "-0"},
         {"fn": "atan2", "y": "-0", "x": "1", "result": "0"},
         {"fn": "cot", "x": "0", "result": "0"},
-        {"fn": "sin", "x": "zero", "result": "0"}],
+        {"fn": "sin", "x": "zero", "result": "0"},
+        {"x": "0", "result": "0"},
+        {"fn": 1, "x": "0", "result": "0"}],
         "examples": [{"name": "e"}]}"#;
     let got = outcomes(Kind::Records, file);
     assert!(
         matches!(
             &got[..],
-            [
-                Outcome::Pass,
-                Outcome::Pass,
-                Outcome::Fail(_),
-                Outcome::Fail(_),
-                Outcome::Fail(_),
-                Outcome::NotYet(NotYet::Records),
-            ]
+            [Pass, Pass, a, b, c, d, e, Wait(NotYet::Records)]
+                if fails("gives -0.0, not 0.0", a)
+                    && fails("no function", b)
+                    && fails("not a number", c)
+                    && fails("without fn", d)
+                    && fails("case.fn: not a string", e)
         ),
         "{got:?}"
     );
+}
+
+/// Every `bytes` member of `hashes.json` is checked, though its case then waits for stamps: with
+/// each corrupted, each of those cases fails.
+#[test]
+fn every_hash_vector_bytes_member_is_checked() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "hashes.json")
+        .unwrap()
+        .source;
+    let n = source.matches(r#""bytes": ""#).count();
+    assert!(n > 50, "hashes.json looks truncated: {n} bytes members");
+    let corrupted = source.replace(r#""bytes": ""#, r#""bytes": "x"#);
+    let failed = outcomes(Kind::Hashes, &corrupted)
+        .iter()
+        .filter(|o| matches!(o, Outcome::Fail(_)))
+        .count();
+    assert_eq!(failed, n);
 }

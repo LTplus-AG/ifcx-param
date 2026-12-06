@@ -983,7 +983,39 @@ mod hashes {
 
     use super::*;
 
+    /// Every member a hash case may have; the ones the checks read are typed.
+    const CASE: Shape = Shape::Object(
+        &[
+            ("name", Shape::Str),
+            ("json", Shape::Str),
+            ("bytes", Shape::Str),
+            ("digest", Shape::Str),
+            ("text", Shape::Str),
+            ("canonical", Shape::Bool),
+            ("preimage", Shape::Any),
+            ("document", Shape::Any),
+            ("childName", Shape::Str),
+            ("pathName", Shape::Str),
+            ("path", Shape::Str),
+            ("definition", Shape::Any),
+            ("type", Shape::Any),
+            ("occurrence", Shape::Any),
+            ("given", Shape::Any),
+            ("layers", Shape::Any),
+            ("inherits", Shape::Any),
+            ("marker", Shape::Str),
+            ("filePath", Shape::Str),
+            ("representation", Shape::Any),
+            ("dependencies", Shape::Any),
+            ("compare", Shape::Any),
+        ],
+        &[],
+    );
+
     pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+        if let Err(why) = super::check(case, CASE, "case") {
+            return Outcome::Fail(why);
+        }
         if get(case, "dependencies").is_some() {
             return Outcome::NotYet(NotYet::Resolution);
         }
@@ -1011,16 +1043,17 @@ mod hashes {
             (None, Some(_)) => return Err("bytes without a preimage or json".into()),
             _ => {}
         }
-        if let Some(text) = string(get(case, "text")) {
-            let Some(Value::Bool(flag)) = get(case, "canonical") else {
-                return Err("a text without a canonical flag".into());
-            };
-            let canonical = canon(&parse(text).map_err(|e| format!("text: {e}"))?) == text;
-            if canonical != *flag {
-                return Err(format!(
-                    "the text is canonical: {canonical}, the flag says {flag}"
-                ));
+        match (string(get(case, "text")), get(case, "canonical")) {
+            (Some(text), Some(Value::Bool(flag))) => {
+                let canonical = canon(&parse(text).map_err(|e| format!("text: {e}"))?) == text;
+                if canonical != *flag {
+                    return Err(format!(
+                        "the text is canonical: {canonical}, the flag says {flag}"
+                    ));
+                }
             }
+            (None, None) => {}
+            _ => return Err("a text needs a boolean canonical flag, and the flag a text".into()),
         }
         Ok(())
     }
@@ -1033,9 +1066,34 @@ mod records {
     use super::*;
     use crate::math;
 
+    /// A trig entry's members, typed, and a worked example's.
+    const CASE: Shape = Shape::Object(
+        &[
+            ("fn", Shape::Str),
+            ("x", Shape::Str),
+            ("y", Shape::Str),
+            ("result", Shape::Str),
+            ("name", Shape::Str),
+            ("definition", Shape::Any),
+            ("digest", Shape::Str),
+            ("values", Shape::Any),
+            ("bakeProfile", Shape::Any),
+            ("records", Shape::Any),
+            ("partition", Shape::Any),
+            ("carrier", Shape::Any),
+        ],
+        &[],
+    );
+
     pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+        if let Err(why) = super::check(case, CASE, "case") {
+            return Outcome::Fail(why);
+        }
         let Some(f) = string(get(case, "fn")) else {
-            return Outcome::NotYet(NotYet::Records);
+            return match get(case, "result") {
+                None => Outcome::NotYet(NotYet::Records),
+                Some(_) => Outcome::Fail("a trig entry without fn".into()),
+            };
         };
         let num = |k: &str| -> Result<f64, String> {
             let s = string(get(case, k)).ok_or(format!("no {k}"))?;

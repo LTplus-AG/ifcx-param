@@ -55,6 +55,14 @@ The runner relies on these members:
   case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
   the file), else its list and index. In `Hashes` a name is unique in its list only, and the case
   is named `<list>/<name>`.
+- `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
+  `src/conformance.rs`, each of its type.
+- `Hashes`: a case's `json` (a string) or `preimage` must canonicalise to its `bytes`, and a
+  `text` must be canonical exactly when its boolean `canonical` says so; then a case with a
+  `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not checked.
+- `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
+  the reference library's value bit for bit; a case with neither `fn` nor `result` is a worked
+  example.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -87,13 +95,13 @@ Not yet decidable, by reason:
 - **needs evaluator**: an `Expressions` result whose value lowering does not decide (its type is
   still checked, and a wrong type fails), and every evaluation error (the case must still lower
   and type).
-- **needs value resolution**: every `Resolution` case. Its diagnostics are the only vectors that
-  pin a field path today.
+- **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
+  The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
 - **needs stamps**: a `Hashes` case with a digest, once its bytes check, and every scenario; the
-  crate has no SHA-256 yet. A `dependencies` case needs value resolution.
+  crate has no SHA-256 yet.
 - **needs procedural records**: every `Records` worked example.
 
 The test files read the vectors at compile time from the repository, so the tests run on
