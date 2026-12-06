@@ -117,7 +117,7 @@ pub(crate) fn builtin(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.name == name)
 }
 
-/// The `pow` exponent limit, `limitPow` in spec/limits.md (lowering rule 7), provisional there.
+/// The `pow` exponent limit, `limitPow` (lowering rule 7), provisional in spec/limits.md.
 pub(crate) const POW_MAX: i64 = 16;
 
 /// The load-time rules of a call or operator node over its arguments: arity, and the arguments

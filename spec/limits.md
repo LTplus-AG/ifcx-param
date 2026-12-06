@@ -63,7 +63,7 @@ from the table. Every number is provisional until it is calibrated on real conte
 | `use` depth | `limitUseDepth` | load; evaluation, step 4 | 8 | Depth of the root definition ([recurrence](#the-static-recurrence)). |
 | `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). |
 | Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)); the op weights come with the kernel weights in M1a. |
-| String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), and each string an expression reads from an input, a slot value or a `lookup` result, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
+| String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an input or slot value supplies, checked once when it is bound, and each string a `lookup` returns, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
@@ -138,17 +138,19 @@ resolves by [value resolution](value-resolution.md#slots-and-nested-values): the
 slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
 resolves them again. An unset slot counts as at load.
 
-The walks run in the canonical order, each over the graph of definitions the expansion reaches,
-visiting each node once: a node is a document at load, and in step 4 a document with the slot
-candidates in effect, since one document can count differently at two use sites. First a cycle
-check over that graph: a cycle through `ref` alone is a load error, and in step 4 one through a slot
-value is `slotCycle`. Then Depth, Uses and Cost, each stored per node and each stopping once it
-passes its limit. An implementation may fuse these passes into one if it reports in this order. So
-the work is linear in the definitions and ops reached, not in paths, and every walk ends on hostile
-input.
+The walks run in the canonical order. First a cycle check over the definitions the expansion
+reaches, each visited once, with an edge for every `ref` use and, in step 4, for every slot use to
+each candidate a use site of it resolves. A cycle through `ref` alone is a load error; in step 4 a
+cycle that closes through a slot value is `slotCycle`, as the [registry](error-codes.md) defines it,
+whatever candidates are in effect when the walk returns to a definition. Then Depth, Uses and Cost,
+each over the nodes the expansion reaches, a node being a document at load and in step 4 a document
+with the slot candidates in effect, since one document can count differently at two use sites. Each
+is stored per node and stops once it passes its limit. An implementation may fuse these passes into
+one if it reports in this order. So the cycle check is linear in the definitions reached and the
+other walks in the nodes reached, not in paths, and every walk ends on hostile input.
 
-Example: the vector `use-count-4096` holds one `repeat` with `max` 4096 whose body is a `use` of a
-definition without uses, so Uses is 4096 × (1 + 0) = 4096 and Depth is 1.
+Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
+of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
 ## Units, exponents and digits
 
@@ -162,13 +164,13 @@ Three limits close gaps the reference evaluator `rust/param` meets
   and `InvalidValue` for a unit; it reports `limitExponent` in a later change.
 * **Unit names.** A compound unit may hold any number of names. The crate bounds only the names whose
   factor is not a power of ten, at 64 on each side of the `/`, since only those grow the exact
-  factor. This file counts every name, at 64 in all: the count no longer depends on which units in
+  factor. This file counts every name: the count no longer depends on which units in
   the table have such a factor, and it still bounds the factor. The crate accepts some unit strings
   this rule rejects and adopts it in a later change.
 * **Digits.** A numeral or a `q` is converted exactly, at a cost that grows with its digits, and
   the crate bounds none. The shortest decimal of any finite binary64, written without an exponent
   as both forms require, has at most 325 digits (one integer digit and 324 fraction digits near the
-  smallest normal number), so 400 leaves room for a unit with a larger factor. Until the crate
+  smallest normal number), so the table's number leaves room for a unit with a larger factor. Until the crate
   adopts the bound, it accepts every numeral and `q` this rule rejects.
 
 ## Vectors
@@ -200,9 +202,8 @@ default depth bound is lower, such as serde_json's 128, needs it raised.
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
 `"ok"`, except `json-depth-600`, whose arrays also break other load rules (AST depth, the derived
 value's type): its outcome is `{kind}` alone, a load error with any code but its own. A case past
-the limit raises its own code. The `json-depth-canonical` cases are source definitions of JSON
-nesting under 100 whose canonical forms reach the limit and one past it, and one more past it
-built as 42 `group`s around a block. `typing: true` marks a load error that only typechecking finds. The two
+the limit raises its own code. The `json-depth-canonical` cases are shallow source definitions
+whose canonical forms reach the limit and pass it. `typing: true` marks a load error that only typechecking finds. The two
 `exponent-pow` cases nest `pow` seven deep with exponent 16 and close with 7 or 8, reaching
 7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
 
@@ -232,5 +233,5 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep; this gives one verdict whatever form a loader receives, and the alternative, counting the form received, would let a definition load as text and fail once embedded; `limitEmbedded` covering embedded supplied meshes |
+| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat` |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep; this gives one verdict whatever form a loader receives, and the alternative, counting the form received, would let a definition load as text and fail once embedded; `limitEmbedded` covering embedded supplied meshes |

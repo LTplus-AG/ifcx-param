@@ -11,11 +11,9 @@ import { load } from './schemas.mjs';
 import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the first number of its Number cell ----
-// (Only the first: no vector tests a second number, such as table cells or a per-file sum.)
 
-const SPEC = readFileSync(new URL('../limits.md', import.meta.url), 'utf8');
 const TABLE = new Map();
-for (const line of SPEC.split('\n')) {
+for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8').split('\n')) {
   const cells = line.split('|').slice(1, -1).map((c) => c.trim());
   const code = /^`(limit[A-Za-z]+)`$/.exec(cells[1] ?? '')?.[1];
   if (!code || cells.length !== 5) continue;
@@ -60,16 +58,17 @@ const pair = (code, make, atLimit = 'ok') => [limitOf(code), limitOf(code) + 1].
 pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]],
   { kind: 'load' });
 // JSON nesting of the canonical form: a block whose x is a list holding 254 nested abs around a
-// quantity, which canonical form nests 518 deep with the document around it; each group adds 2
+// quantity, which canonical form nests BASE deep with the document around it; each group adds 2
 // and a repeat 1. The source nests under 100.
+const ABS = 254, BASE = 10 + 2 * ABS;
 const canonicalDepth = (name, groups, repeats) => {
-  let op = { ...block, x: `= [${'abs('.repeat(254)}0 m${')'.repeat(254)}, 1 m]` };
+  let op = { ...block, x: `= [${'abs('.repeat(ABS)}0 m${')'.repeat(ABS)}, 1 m]` };
   for (let i = 0; i < repeats; i++) op = { op: 'repeat', id: `r${i}`, index: `i${i}`, count: 1, max: 1, body: op };
   for (let i = 0; i < groups; i++) op = { op: 'group', id: `g${i}`, ops: [op] };
   return { document: doc(name, body(op)), canonical: true };
 };
-pair('limitJsonDepth', (n) => [['json-depth-canonical', canonicalDepth(`json-depth-canonical-${n}`, (n - 518) >> 1, (n - 518) & 1)]]);
-add('limitJsonDepth', 'json-depth-canonical-42-groups', 518 + 2 * 42, canonicalDepth('json-depth-canonical-42-groups', 42, 0), err('limitJsonDepth'));
+pair('limitJsonDepth', (n) => [['json-depth-canonical', canonicalDepth(`json-depth-canonical-${n}`, (n - BASE) >> 1, (n - BASE) & 1)]]);
+add('limitJsonDepth', 'json-depth-canonical-42-groups', BASE + 2 * 42, canonicalDepth('json-depth-canonical-42-groups', 42, 0), err('limitJsonDepth'));
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
 pair('limitAstDepth', (n) => [
   ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
@@ -127,7 +126,6 @@ pair('limitString', (n) => [
 // charges 1,000 × (1 + N / 1,000 − 1) = N; one more on a 1-row integer table adds 1.
 {
   const N = limitOf('limitLookup');
-  if (N % 1000) throw new Error('limitLookup must be a multiple of 1,000 for this case');
   const probe = 'k'.repeat(N / 1000 - 1);
   const scope = { tables: {
     t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'string' }, v: { role: 'lookup', type: 'integer' } },
@@ -159,12 +157,6 @@ check(current === text, 'spec/vectors/limits.json is not what tools/limits.mjs g
 
 // Every code of the table has a registry row whose Kind matches its Checked cell.
 const registry = readFileSync(new URL('../error-codes.md', import.meta.url), 'utf8');
-// Numbers limits.md repeats outside the table match it.
-for (const [code, re] of [['limitRepeat', /`limitRepeat` at ([\d,]+)/], ['limitPoints', /`limitPoints` \(([\d,]+)/],
-  ['limitUnitNames', /at (\d+) in all/], ['limitDigits', /so (\d+) leaves room/], ['limitUseCount', /`use-count-(\d+)`/]]) {
-  const m = re.exec(SPEC);
-  check(m && Number(m[1].replaceAll(',', '')) === limitOf(code), `limits.md repeats ${code} as ${m?.[1]}, not the table's number`);
-}
 for (const [code, { checked }] of TABLE) check(registry.includes(`| \`${code}\` | ${KIND[checked]} |`), `error-codes.md has no row for ${code} of kind ${KIND[checked]}`);
 
 // Recounts by the counting rules, independent of how a case was built (so they do not reuse the
