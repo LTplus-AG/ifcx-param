@@ -206,9 +206,8 @@ const cases = [
 // Record mutation cases: [what, base, edit, validator, accept].
 const occurrence = derivedRecords.find((r) => r.ports !== undefined);
 const plainHost = derivedRecords.find((r) => r.inputsHash === undefined);
-const basinExample = recordSets.find((e) => e.name === 'basin B600 (catalog-products.ifcx)');
-if (!basinExample) { console.log('FAIL records.json has no basin B600 example'); process.exit(1); }
-const basinSet = basinExample.records;
+const basinSet = recordSets.find((e) => e.name === 'basin B600 (catalog-products.ifcx)')?.records;
+if (!basinSet) { console.log('FAIL records.json has no basin B600 example'); process.exit(1); }
 const bowl = (s) => s.representations.Body[0];
 const tail = (s) => s.representations.Body[1];
 const recordCases = [

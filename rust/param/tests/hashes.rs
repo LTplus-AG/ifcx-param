@@ -75,7 +75,7 @@ fn preimages_canonicalise_to_their_bytes() {
 }
 
 #[test]
-fn elbow_trig_is_the_reference_library() {
+fn record_trig_is_the_reference_library() {
     let doc = parse(RECORDS).unwrap();
     let Some(Value::Array(trig)) = member(&doc, "trig") else {
         panic!("no trig list")

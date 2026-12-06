@@ -9,7 +9,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, effectiveProfile, sourcePreimage, isName } from '../../docs/examples/tools/lib.mjs';
-import { signedArea2 } from './geometry.mjs';
+import { profileLoops } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
 const PROFILES = {
@@ -27,19 +27,8 @@ function frameRecord(at, ev) {
 }
 const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(op.at, ev), ...frames]);
 
-// The outline order of ops.md Outlines for a polygon: a last point equal to the first dropped,
-// then counter-clockwise by the sign of the doubled area.
-function polygonOutline(points) {
-  let p = points;
-  const [a, z] = [p[0], p[p.length - 1]];
-  if (p.length > 1 && a[0] === z[0] && a[1] === z[1]) p = p.slice(0, -1);
-  if (p.length < 3 || p.some((q, i) => p.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) {
-    throw new Error('a polygon with fewer than three points or two equal points');
-  }
-  const s = signedArea2(p);
-  if (!Number.isFinite(s) || s === 0) throw new Error('a polygon with zero or no finite area');
-  return s < 0 ? [p[0], ...p.slice(1).reverse()] : p;
-}
+// The outline order of ops.md Outlines for a polygon, with its failures: the mesh code's outline.
+const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
 
 function profileRecord(p, ev) {
   if (p.op === 'polygon') return { profile: 'polygon', points: polygonOutline(ev(p.points)) };
