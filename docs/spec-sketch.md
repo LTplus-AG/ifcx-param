@@ -460,8 +460,8 @@ lookup key column ids. A column's `role` is one of:
 
 A `status` cell other than `active` or `discontinued`, a `validFrom` or `validTo` cell that is not
 an ISO 8601 date, and a `successor` row id that names no row of its own table, are load errors. A
-cell may be `null`. A null `input` cell writes no value key, so the input is unset
-([Unset](#unset)).
+cell may be `null`. A null `input` cell writes no value key, so the input reads its default, or is
+unset without one ([Unset](#unset)).
 
 `lookup(table, keys, column, mode)` takes one key value per entry of `keys`, in that order, and may
 read only columns whose role is `lookup`, key columns included; reading any other column is a load

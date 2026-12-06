@@ -105,7 +105,7 @@ provisionally (Annex C item 52).
 | `inheritsConflict` | two `inherits` edges of one node supply the same resolved key | [Composition](value-resolution.md#composition) |
 | `undeclaredKey` | a value or slot key, or a slot value's `values` member, names no declared input of its family | [Stored values](value-resolution.md#stored-values) |
 | `nullValue` | a resolved key holds `null` | same |
-| `valueType` | a stored value of the wrong JSON type for its input | same |
+| `valueType` | a stored value of the wrong JSON type for its input; an `ifcxparam::ref`, `ifcxparam::row` or `ifcxparam::catalog` of the wrong shape | same |
 | `enumMember` | a stored enum value that is not a member id | same |
 | `typeOverride` | an occurrence's own key for a type-scoped input | same |
 | `missingMaterial` | a material input with no value key | [Resolution table](value-resolution.md#resolution-table) |
@@ -116,6 +116,21 @@ provisionally (Annex C item 52).
 | `slotRequires` | a slot candidate that lacks a required input or port | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |
 | `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
+
+### Resolution
+
+Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
+provisionally of kind `load` ([E2](evaluation.md#open-items)). The diagnostic carries `node` and
+`attribute` of the key that pins the document: `ifcxparam::ref`, a slot key, or for a mesh the value
+key of the input that supplies its digest. A slot candidate that resolves but fails to load reports
+its own load or limit code, with `node` and `attribute` of the slot key.
+
+| Code | Condition | Defined at |
+|---|---|---|
+| `unresolved` | a pinned definition, package or slot candidate found neither in the file bundle nor in the cache | [Steps](../docs/spec-sketch.md#steps) step 2 |
+| `notPinned` | a digest that is not on the locally provisioned pin list (Annex C item 23) | same |
+| `pinMismatch` | a resolved document whose id and version differ from the reference | same |
+| `meshUnresolved` | a supplied mesh the instance places that is unresolved | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 
 ### Load
 
