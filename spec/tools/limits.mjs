@@ -147,18 +147,23 @@ check(current === text, 'spec/vectors/limits.json is not what tools/limits.mjs g
 const registry = readFileSync(new URL('../error-codes.md', import.meta.url), 'utf8');
 for (const [code, { checked }] of TABLE) check(registry.includes(`| \`${code}\` | ${KIND[checked]} |`), `error-codes.md has no row for ${code} of kind ${KIND[checked]}`);
 
-// Recounts by the counting rules, on the parsed or lowered form, independent of how a case was built
-// (so they do not reuse the example lowering's own depth walk). A case without one is counted by
-// construction only.
+// Recounts by the counting rules, independent of how a case was built (so they do not reuse the
+// example lowering's own depth walk); every code with vectors has one.
 const maxOf = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
 const jsonDepth = (v) => (v === null || typeof v !== 'object' ? 0 : 1 + maxOf(Object.values(v), jsonDepth));
-const nodes = (n) => n.args.filter((a) => typeof a === 'object' && n.op !== 'lit');
+const nodes = (n) => (n.op === 'lit' ? [] : n.args.filter((a) => a !== null && typeof a === 'object'));
 const astNodes = (n) => 1 + nodes(n).reduce((s, a) => s + astNodes(a), 0);
 const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
 const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
   limitJsonDepth: (c) => jsonDepth(c.document),
-  limitAstDepth: (c) => (c.value ? astDepth(c.value) : undefined),
+  limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
+  limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
+  limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
+  limitRepeat: (c) => c.document.representations[0].ops[0].max,
+  limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
+  // Uses: max × (1 + Uses of the leaf, which holds no use).
+  limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
   limitAstNodes: (c, lowered) => lowered && Object.values(lowered[0].derived).reduce((s, d) => s + astNodes(d.expr), 0),
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
@@ -167,7 +172,7 @@ const recount = {
   limitString: (c) => quoted(c.text).reduce((s, q) => s + [...q].length, 0),
   // R × (K + L) per lookup.
   limitLookup: (c) => [...c.text.matchAll(/lookup\((\w), \[([^\]]*)\]/g)].reduce((s, [, t, k]) =>
-    s + Object.keys(c.scope.tables[t].rows).length * (1 + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
+    s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
 // The codes the example tools enforce, and how their errors read.
 const ENFORCED = {
@@ -195,7 +200,7 @@ for (const c of cases) {
     }
   } catch (e) { got = e; }
   const n = recount[c.code]?.(c, lowered);
-  check(n === undefined || n === c.count, `${where}: recounts to ${n}`);
+  check(n === c.count, `${where}: recounts to ${n}`);
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code).kind, `${where}: outcome kind is not its code's`);
   const expected = c.outcome === 'ok' ? null : ENFORCED[c.outcome.code];
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
