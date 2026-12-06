@@ -74,6 +74,7 @@ jobs:
         run: |
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
           node tools/selftest.mjs .
+          node tools/check-settable.mjs ../../spec/settable-attributes.json .
       - name: Wire schemas
         working-directory: spec
         run: |
