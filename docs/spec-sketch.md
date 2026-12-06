@@ -242,8 +242,8 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
 
-`lit`, `ref`, `list`, `neg`, `lambda` and `get` are AST nodes, not builtins
-([rule 10](../spec/grammar-and-lowering.md#lowering)).
+The AST nodes `lit`, `ref`, `list`, `neg`, `lambda` and `get` have no call form in text
+([rule 10](../spec/grammar-and-lowering.md#lowering)); the rows above give the text forms.
 
 ### Numbers
 
