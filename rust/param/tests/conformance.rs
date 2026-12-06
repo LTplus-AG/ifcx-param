@@ -333,4 +333,12 @@ fn limit_cases_check_what_they_pin() {
         )),
         Outcome::NotYet(NotYet::Evaluator)
     );
+    // A limit this crate checks at load still waits when the case expects an evaluation error.
+    assert_eq!(
+        outcome(&case(
+            "limitPow",
+            r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
 }
