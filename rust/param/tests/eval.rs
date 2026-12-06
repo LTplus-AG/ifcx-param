@@ -310,28 +310,39 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
     // 0.5^n, exactly.
     let tiny = f64::from_bits((1023 - n as u64) << 52);
     let list = (0..n).fold(Val::Integer(7), |v, _| Val::List(vec![v]));
+    let deepest = |wrap, leaf, close| nested(wrap, leaf, close, n);
     let cases = [
-        ("abs(", "n", ")", Val::Integer(7)),
-        ("floor(", "1.5", ")", Val::Integer(1)),
-        ("-(", "n", ")", Val::Integer([7, -7][n % 2])),
-        ("1 + (", "n", ")", Val::Integer(7 + deep)),
-        ("0.5 * (", "1", ")", Val::Number(tiny)),
-        ("if(true, ", "len", ", 1 m)", Val::Number(2.0)),
-        ("if(false, 1 m, ", "len", ")", Val::Number(2.0)),
-        ("min(n, ", "1", ")", Val::Integer(1)),
-        ("true && (", "true", ")", Val::Boolean(true)),
-        ("false || (", "true", ")", Val::Boolean(true)),
-        ("concat(\"\", ", "\"x\"", ")", Val::String("x".into())),
-        ("[", "n", "]", list),
+        (deepest("abs(", "n", ")"), Val::Integer(7)),
+        (deepest("floor(", "1.5", ")"), Val::Integer(1)),
+        (deepest("-(", "n", ")"), Val::Integer([7, -7][n % 2])),
+        (deepest("!(", "true", ")"), Val::Boolean(n % 2 == 0)),
+        (deepest("1 + (", "n", ")"), Val::Integer(7 + deep)),
+        (deepest("0.5 * (", "1", ")"), Val::Number(tiny)),
+        (deepest("true == (", "true", ")"), Val::Boolean(true)),
+        (deepest("if(true, ", "len", ", 1 m)"), Val::Number(2.0)),
+        (deepest("if(false, 1 m, ", "len", ")"), Val::Number(2.0)),
+        (deepest("min(n, ", "1", ")"), Val::Integer(1)),
+        (deepest("true && (", "true", ")"), Val::Boolean(true)),
+        (deepest("false || (", "true", ")"), Val::Boolean(true)),
+        (
+            deepest("concat(\"\", ", "\"x\"", ")"),
+            Val::String("x".into()),
+        ),
+        (deepest("[", "n", "]"), list),
+        // The key list adds a level, so half as many lookups.
+        (
+            nested("lookup(t, [", "len", r#"], "w", "exact")"#, n / 2),
+            Val::Number(2.0),
+        ),
     ];
     let (scope, env, values) = setup();
-    for (wrap, leaf, close, want) in cases {
+    for (text, want) in cases {
         let got = on_stack(64 << 20, || {
-            let node = lower(&Value::String(nested(wrap, leaf, close, n)), &scope).unwrap();
+            let node = lower(&Value::String(text.clone()), &scope).unwrap();
             let typed = typecheck(&node, &env).unwrap().unwrap();
             on_stack(1 << 20, || evaluate(&typed, &values))
         });
-        assert_eq!(got, Ok(want), "{wrap}");
+        assert_eq!(got, Ok(want), "{}", &text[..20]);
     }
     let text = nested("abs(", "n", ")", n + 1);
     assert!(

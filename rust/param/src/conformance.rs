@@ -63,7 +63,8 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Evaluating a `Limits` expression case, which this runner only lowers and types.
+    /// A `Limits` expression case past lowering and typing: the `Limits` runner does not
+    /// evaluate yet, nor declare a case's `scope`.
     Evaluator,
     /// Value resolution and the evaluation of an instance.
     Resolution,
