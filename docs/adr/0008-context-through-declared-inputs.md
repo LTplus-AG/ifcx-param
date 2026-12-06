@@ -53,7 +53,7 @@ context, and a `context` member on a definition or a `use` op is a load error.
 
 Resolved context values enter `sourceHash`. `handedness` enters it when an expression names
 it, and always for an element produced by a `use`. The
-preimage is in the [spec sketch](../spec-sketch.md#hashes).
+preimage is in [Hashes and records](../../spec/hashes-records.md).
 
 ### Consequences
 

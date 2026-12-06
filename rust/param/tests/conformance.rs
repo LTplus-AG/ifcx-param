@@ -8,7 +8,11 @@
 //! it does not list. The files are read at compile time, so the run works on wasm32-wasip1
 //! without file access. `cargo test --test conformance -- --nocapture` prints the summary.
 
-use ifcx_param::conformance::{run, Kind};
+use std::collections::BTreeMap;
+
+use ifcx_param::conformance::{run, Kind, NotYet, Outcome};
+use ifcx_param::jcs::{canonical_string, parse, Value};
+use Outcome::{Fail, NotYet as Wait, Pass};
 
 /// A registered vector file.
 struct Vectors {
@@ -37,11 +41,13 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 24),
+    ("hashes.json", Hashes, 78, 1),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 39, 12),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 75),
+    ("records.json", Records, 7, 2),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
 ];
@@ -268,11 +274,202 @@ fn malformed_files_are_errors() {
     let numeric_id = r#"{"id": 1, "text": "= a", "error": "load"}"#;
     assert!(one_file(Kind::Lowering, numeric_id).is_err());
     assert!(run(Kind::Meshes, r#"{"spec": "", "round6": []}"#).is_err());
+    let x = r#"{"name": "x"}"#;
+    let ids: Vec<String> = run(Kind::Hashes, &hashes_file(x, x))
+        .unwrap()
+        .cases
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ids, ["encoding/x", "documents/x"]);
+    assert!(run(Kind::Hashes, &hashes_file(&format!("{x}, {x}"), ""))
+        .unwrap_err()
+        .contains("duplicate"));
     assert!(run(
         Kind::Transforms,
         r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#
     )
     .is_err());
+}
+
+/// A hash vector file with these `encoding` and `documents` cases and every other list empty. The
+/// lists are those of the runner's `Kind::Hashes` layout, which rejects a file missing one.
+fn hashes_file(encoding: &str, documents: &str) -> String {
+    let rest = [
+        "evaluation",
+        "packages",
+        "meshes",
+        "inputsHash",
+        "sourceHash",
+        "outputDigest",
+        "bodyKey",
+        "dependencies",
+        "scenarios",
+    ]
+    .map(|l| format!(r#", "{l}": []"#))
+    .concat();
+    format!(r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}}}"#)
+}
+
+/// Whether `o` is a failure whose reason contains `want`.
+fn fails(want: &str, o: &Outcome) -> bool {
+    matches!(o, Fail(why) if why.contains(want))
+}
+
+fn outcomes(kind: Kind, file: &str) -> Vec<Outcome> {
+    run(kind, file)
+        .unwrap()
+        .cases
+        .into_iter()
+        .map(|c| c.outcome)
+        .collect()
+}
+
+#[test]
+fn hash_cases_check_their_bytes_before_their_digest() {
+    let encoding = [
+        r#"{"name": "a", "json": "{\"b\":1,\"a\":2}", "bytes": "{\"a\":2,\"b\":1}"}"#,
+        r#"{"name": "b", "json": "[1]", "bytes": "[1]", "digest": "sha256-0"}"#,
+        r#"{"name": "c", "json": "[1.0]", "bytes": "[1.0]", "digest": "sha256-0"}"#,
+        r#"{"name": "d", "json": "[1]"}"#,
+        r#"{"name": "e", "bytes": "[1]"}"#,
+        r#"{"name": "i", "preimage": {"b": [], "a": 1}, "bytes": "{\"a\":1,\"b\":[]}"}"#,
+        r#"{"name": "j", "preimage": 1, "json": "1", "bytes": "1"}"#,
+        r#"{"name": "k", "json": 1, "bytes": "1"}"#,
+        r#"{"name": "l", "dependencies": {}}"#,
+        r#"{"name": "m", "compare": []}"#,
+        r#"{"name": "p", "json": "1", "byte": "1"}"#,
+        r#"{"name": "q", "definition": "d"}"#,
+    ]
+    .join(", ");
+    let documents = [
+        r#"{"name": "f", "text": "{\"a\":1}", "canonical": true, "digest": "sha256-0"}"#,
+        r#"{"name": "g", "text": "{ \"a\": 1 }", "canonical": true}"#,
+        r#"{"name": "h", "text": "{ \"a\": 1 }"}"#,
+        r#"{"name": "n", "text": "{ \"a\": 1 }", "canonical": false}"#,
+        r#"{"name": "o", "canonical": false}"#,
+        r#"{"id": "r", "text": "[1]", "canonical": true, "bytes": "[1]"}"#,
+        r#"{"name": "s", "text": "[1.0]", "canonical": false, "bytes": "[1]"}"#,
+        r#"{"name": "t", "text": "[1.0]", "canonical": false, "digest": "sha256-0"}"#,
+    ]
+    .join(", ");
+    let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
+    assert!(
+        matches!(
+            &got[..],
+            [
+                Pass,
+                Wait(NotYet::Stamps),
+                c,
+                d,
+                e,
+                Pass,
+                j,
+                k,
+                Wait(NotYet::Resolution),
+                Wait(NotYet::Stamps),
+                p,
+                q,
+                Wait(NotYet::Stamps),
+                g,
+                h,
+                Pass,
+                o,
+                Pass,
+                s,
+                t,
+            ] if fails("gives [1], not [1.0]", c)
+                && fails("without bytes", d)
+                && fails("without a preimage", e)
+                && fails("both", j)
+                && fails("case.json: not a string", k)
+                && fails("unknown member \"byte\"", p)
+                && fails("nothing to check", q)
+                && fails("flag says true", g)
+                && fails("canonical flag", h)
+                && fails("canonical flag", o)
+                && fails("gives [1.0], not [1]", s)
+                && fails("has no digest", t)
+        ),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn trig_entries_are_the_reference_library() {
+    let file = r#"{"spec": "", "trig": [
+        {"fn": "tan", "x": "0", "result": "0"},
+        {"fn": "atan2", "y": "-0", "x": "1", "result": "-0"},
+        {"fn": "atan2", "y": "-0", "x": "1", "result": "0"},
+        {"fn": "cot", "x": "0", "result": "0"},
+        {"fn": "sin", "x": "zero", "result": "0"},
+        {"x": "0", "result": "0"},
+        {"fn": 1, "x": "0", "result": "0"},
+        {"x": "0", "y": "1"},
+        {"fn": "sin", "y": "1", "x": "0", "result": "0"}],
+        "examples": [{"name": "e"}]}"#;
+    let got = outcomes(Kind::Records, file);
+    assert!(
+        matches!(
+            &got[..],
+            [Pass, Pass, a, b, c, d, e, f, g, Wait(NotYet::Records)]
+                if fails("gives -0.0, not 0.0", a)
+                    && fails("no function", b)
+                    && fails("not a number", c)
+                    && fails("without fn", d)
+                    && fails("case.fn: not a string", e)
+                    && fails("without fn", f)
+                    && fails("sin takes no y", g)
+        ),
+        "{got:?}"
+    );
+}
+
+/// Every `bytes` member and `canonical` flag of `hashes.json` is checked, though its case then
+/// waits for stamps: with each corrupted, each of those cases fails.
+#[test]
+fn every_hash_vector_bytes_member_is_checked() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "hashes.json")
+        .unwrap()
+        .source;
+    // Applies `edit` to every case of every list; how many cases it changed, and the file.
+    let mutate = |edit: fn(&mut BTreeMap<String, Value>) -> bool| {
+        let mut file = parse(source).unwrap();
+        let mut n = 0;
+        if let Value::Object(lists) = &mut file {
+            for list in lists.values_mut() {
+                if let Value::Array(cases) = list {
+                    for case in cases {
+                        if let Value::Object(case) = case {
+                            n += usize::from(edit(case));
+                        }
+                    }
+                }
+            }
+        }
+        (n, canonical_string(&file).unwrap())
+    };
+    let failed = |file: &str| run(Kind::Hashes, file).unwrap().tally().fail;
+    let (n, corrupted) = mutate(|case| match case.get_mut("bytes") {
+        Some(Value::String(b)) => {
+            b.push('x');
+            true
+        }
+        _ => false,
+    });
+    assert!(n > 50, "hashes.json looks truncated: {n} bytes members");
+    assert_eq!(failed(&corrupted), n);
+    let (flags, flipped) = mutate(|case| match case.get_mut("canonical") {
+        Some(Value::Bool(flag)) => {
+            *flag = !*flag;
+            true
+        }
+        _ => false,
+    });
+    assert!(flags > 0);
+    assert_eq!(failed(&flipped), flags);
 }
 
 #[test]

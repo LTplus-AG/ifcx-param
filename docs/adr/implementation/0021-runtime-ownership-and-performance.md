@@ -35,7 +35,7 @@ Chosen option: "separate param-runtime module". It owns:
 * re-evaluation order; a cycle inside one definition is a load error and a cycle through `bind::`
   keys across nodes a validation error ([0008](../0008-context-through-declared-inputs.md));
 * a result cache keyed by the body key: the `sourceHash` fields that reach one
-  representation plus the representation ([hashes](../../spec-sketch.md#hashes)). The key
+  representation plus the representation ([hashes](../../../spec/hashes-records.md)). The key
   is local and never an identity. The cache holds only output this evaluator computed,
   never meshes read from a file;
 * the evaluator worker client, on the `RemeshClient` pattern (one long-lived worker,

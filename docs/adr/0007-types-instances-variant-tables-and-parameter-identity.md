@@ -96,7 +96,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   `disclaimer` and each role field are present exactly when the definition or the row
   supplies a value. Conformant exporters keep every field through the mapping in
   [0012](0012-ifc4-export.md). Nothing prevents a third party from stripping them.
-* **Two digests** ([hashes](../spec-sketch.md#hashes)). The document digest covers every
+* **Two digests** ([hashes](../../spec/hashes-records.md)). The document digest covers every
   canonical byte and is what pins verify. The evaluation digest removes metadata at
   schema-defined locations only; `sourceHash` uses it, so a metadata-only release does not
   make instances stale.

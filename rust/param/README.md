@@ -46,13 +46,26 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
+| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, and the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases |
 
 The runner relies on these members:
 
 - Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
   case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
-  the file), else its list and index.
+  the file), else its list and index. In `Hashes` a name is unique in its list only, and the case
+  is named `<list>/<name>`.
+- `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
+  `src/conformance.rs`, each of its type.
+- `Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text` with neither
+  must equal its `bytes` (a stored document's bytes are its text), and a `text` must be canonical
+  exactly when its `canonical` says so; then a case with
+  a `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not
+  checked; any other case with nothing to check fails.
+- `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
+  the reference library's value bit for bit, and only `atan2` takes `y`; a case with none of
+  `fn`, `x`, `y` and `result` is a worked example.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -86,11 +99,14 @@ Not yet decidable, by reason:
   still checked, and a wrong type fails), and every evaluation error (the case must still lower
   and type). `Limits` expression cases outside the limits this runner checks (they must still
   lower and type), and any `Limits` case with a `scope`, which it does not declare.
-- **needs value resolution**: every `Resolution` case. Its diagnostics are the only vectors that
-  pin a field path today.
+- **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
+  The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
+- **needs stamps**: a `Hashes` case with a digest, once its bytes check, and every scenario; the
+  crate has no SHA-256 yet.
+- **needs procedural records**: every `Records` worked example.
 - **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
   limit, whose outcome is any other load error.
 - **needs the limit or its code**: `Limits` cases past `limitExponent`, `limitUnitNames` and

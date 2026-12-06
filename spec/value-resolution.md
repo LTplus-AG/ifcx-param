@@ -157,7 +157,7 @@ Reading an unset input is the evaluation error `unsetInput`, except as the argum
 ([`isSet`](builtins.md#isset)), which is false exactly when the input is unset. Expanding a `use` whose `slot` names an unset slot input
 reads it, and so is `unsetInput`. An optional input with a default is never unset, so `isSet` of it
 is true. An unset input enters `sourceHash` `values` as `null`
-([Hashes](../docs/spec-sketch.md#hashes)).
+([Hashes](hashes-records.md)).
 
 A `null` cell writes no value key ([Tables](../docs/spec-sketch.md#tables-and-data-packages)), so the
 input resolves to its next source, its default or unset. A `null` cell never stands for `null`

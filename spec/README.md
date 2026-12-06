@@ -14,6 +14,8 @@ the text that moved here.
 | 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 | 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
 | 9. Transform equations, identity fixtures and use-site addresses | [transforms-identity.md](transforms-identity.md), [vectors/transforms.json](vectors/transforms.json), [vectors/identity.json](vectors/identity.json) |
+| 10. Hash preimages and record schema | [hashes-records.md](hashes-records.md), [schemas/record-1.schema.json](schemas/record-1.schema.json), [vectors/hashes.json](vectors/hashes.json) |
+| 11. Worked example vectors | [hashes-records.md](hashes-records.md#worked-examples), [vectors/records.json](vectors/records.json) |
 | 12. Expression and structure limits | [limits.md](limits.md), [vectors/limits.json](vectors/limits.json), [tools/limits.mjs](tools/limits.mjs) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
@@ -28,7 +30,8 @@ the text that moved here.
 `node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json`.
 
 `tools/check.mjs` validates every example document, the canonical form the example lowering gives
-each source example, and every document embedded in an example IFCX file; compares each inline
+each source example, every document embedded in an example IFCX file, every derived record in those
+files and every record set in [vectors/records.json](vectors/records.json); compares each inline
 `ifcxparam::` descriptor in those files, and the example tools' tables, with the core schema and
 the generated-schema projection; checks that the canonical schema is current; and runs mutation
 cases that must be rejected. Its one dependency is Ajv, pinned with its lockfile. Node 22 or
@@ -53,6 +56,16 @@ node tools/vectors.mjs --write   # regenerates spec/vectors/
 
 `tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
 files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).
+
+`tools/hashes.mjs` checks the [hash and record vectors](hashes-records.md#vectors): every
+preimage's bytes and digest from the files alone, the scenarios, that the files equal what the
+example tools and `tools/emit.mjs` build and that the stamps equal the example carriers', and
+mutation cases. From this directory, after `npm ci`:
+
+```sh
+node tools/hashes.mjs           # checks
+node tools/hashes.mjs --write   # regenerates vectors/hashes.json and vectors/records.json
+```
 
 `tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors). From this
 directory, after `npm ci`:

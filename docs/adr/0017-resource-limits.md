@@ -70,7 +70,7 @@ instances are pending as above, never silently current. Per-op weights are publi
 profile.
 
 The other limits are in the [limit table](../../spec/limits.md#the-table);
-mesh validity is not a limit and is stated under [Hashes](../spec-sketch.md#hashes).
+mesh validity is not a limit and is stated under [Hashes](../../spec/hashes-records.md).
 
 A catalog larger than the table limits is split into several data
 packages for the same definition, each under the limits. The splitting rule is in the
