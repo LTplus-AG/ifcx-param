@@ -406,6 +406,7 @@ impl TypeEnv {
 /// for `isSet` and `isBound` it is empty, and for `lookup` it holds the elements of the keys list.
 /// A `lit` or `ref` has none.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Typed<'n> {
     /// The node.
     pub node: &'n Node,

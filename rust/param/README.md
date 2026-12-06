@@ -15,7 +15,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   applies the spec's JSON nesting limit of 600, and `JcsError::registry_code` gives
   `limitJsonDepth` for nesting and `load` otherwise.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
-- `conformance`, the runner for the vector files of `spec/vectors` (below).
+- `conformance`, with the `conformance` feature (off by default): the runner for the vector files
+  of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
+  release.
 - `VERSION`.
 
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
@@ -52,18 +54,19 @@ The runner relies on these members:
   the file), else its list and index.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
-  `"$value"`). A case has `text`, `value` or `valueJson`, an optional `scope` whose members replace
-  the file's, an optional `host`, and either `ast` or `"error": "load"`.
+  `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
+  members replace the file's, an optional `host`, and either `ast` or `"error": "load"`.
 - `Expressions`: a file `scope` (`inputs` as name to `{type, default?}`, `tables` as name to
-  `{keys, columns}`, `enums`). A case has `text` or `value`, an optional `scope`, and either
-  `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`); `typing: true` marks a load
-  error that typing, not lowering, must find. A load error other than a typing one may also be in
-  a declaration of the case's own `scope`, when the expression alone loads.
+  `{keys, columns, rows}`, `enums`, `values`). A case has exactly one of `text` and `value`, an
+  optional `scope`, and either `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`);
+  `typing: true` marks a load error that typing, not lowering, must find. A load error other than
+  a typing one may also be the declaration, in the case's own `scope`, of a name its expression
+  reads, when the expression alone loads in the file's scope.
 - Both: an optional `code`, the registry code (`spec/error-codes.md`) a load error must carry,
   compared with `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,
-  `why` and `note` are labels. Any other case or scope member fails the case, as does a case that
-  breaks the format (a missing host, no expression, a `result` without `type` and `value`),
-  whatever it expects.
+  `why` and `note` are labels. Each kind's member names and JSON types are listed as `Shape`s in
+  `src/conformance.rs`. A case with any other member, a member of the wrong JSON type, or a host
+  that is missing fails, whatever it expects.
 
 Not yet decidable, by reason:
 
@@ -77,13 +80,14 @@ Not yet decidable, by reason:
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
 
 The test files read the vectors at compile time from the repository, so the tests run on
-wasm32-wasip1 without file access, and run from a checkout rather than from the package.
+wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate
+is its own dev-dependency with `conformance` on, so a plain `cargo test` runs the suite.
 
 Dependencies: `unicode-normalization` (pinned, Unicode 17.0) for the NFC that lowering applies to
 every string; `libm` as a test oracle only.
 
-Licensed under MPL-2.0 (`LICENSE`). `math` is a port of MIT and Sun fdlibm code; its notices are
-in `src/math/NOTICE.md`.
+Licensed under MPL-2.0 (`LICENSE`), with MIT for the code `math` ports from MIT and Sun fdlibm
+sources: `MPL-2.0 AND MIT`. The notices are in `src/math/NOTICE.md`.
 
 Releases are listed in `CHANGELOG.md`. The public API is pinned in `public-api.txt`, which CI
-compares with `cargo public-api -p ifcx-param -sss` (cargo-public-api 0.51.0).
+compares with `cargo public-api -p ifcx-param -ss` (cargo-public-api 0.51.0).

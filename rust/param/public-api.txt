@@ -1,41 +1,4 @@
 pub mod ifcx_param
-pub mod ifcx_param::conformance
-#[non_exhaustive] pub enum ifcx_param::conformance::Kind
-pub ifcx_param::conformance::Kind::Expressions
-pub ifcx_param::conformance::Kind::Identity
-pub ifcx_param::conformance::Kind::Lowering
-pub ifcx_param::conformance::Kind::Meshes
-pub ifcx_param::conformance::Kind::Resolution
-pub ifcx_param::conformance::Kind::Transforms
-#[non_exhaustive] pub enum ifcx_param::conformance::NotYet
-pub ifcx_param::conformance::NotYet::Evaluator
-pub ifcx_param::conformance::NotYet::Frames
-pub ifcx_param::conformance::NotYet::Geometry
-pub ifcx_param::conformance::NotYet::Identity
-pub ifcx_param::conformance::NotYet::Resolution
-impl core::fmt::Display for ifcx_param::conformance::NotYet
-pub fn ifcx_param::conformance::NotYet::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-#[non_exhaustive] pub enum ifcx_param::conformance::Outcome
-pub ifcx_param::conformance::Outcome::Fail(alloc::string::String)
-pub ifcx_param::conformance::Outcome::NotYet(ifcx_param::conformance::NotYet)
-pub ifcx_param::conformance::Outcome::Pass
-#[non_exhaustive] pub struct ifcx_param::conformance::CaseResult
-pub ifcx_param::conformance::CaseResult::id: alloc::string::String
-pub ifcx_param::conformance::CaseResult::outcome: ifcx_param::conformance::Outcome
-#[non_exhaustive] pub struct ifcx_param::conformance::Report
-pub ifcx_param::conformance::Report::cases: alloc::vec::Vec<ifcx_param::conformance::CaseResult>
-impl ifcx_param::conformance::Report
-pub fn ifcx_param::conformance::Report::failures(&self) -> alloc::vec::Vec<alloc::string::String>
-pub fn ifcx_param::conformance::Report::tally(&self) -> ifcx_param::conformance::Tally
-#[non_exhaustive] pub struct ifcx_param::conformance::Tally
-pub ifcx_param::conformance::Tally::fail: usize
-pub ifcx_param::conformance::Tally::not_yet: alloc::collections::btree::map::BTreeMap<ifcx_param::conformance::NotYet, usize>
-pub ifcx_param::conformance::Tally::pass: usize
-impl ifcx_param::conformance::Tally
-pub fn ifcx_param::conformance::Tally::run(&self) -> usize
-impl core::fmt::Display for ifcx_param::conformance::Tally
-pub fn ifcx_param::conformance::Tally::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub fn ifcx_param::conformance::run(kind: ifcx_param::conformance::Kind, source: &str) -> core::result::Result<ifcx_param::conformance::Report, alloc::string::String>
 pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity
@@ -66,6 +29,21 @@ pub ifcx_param::expr::ErrorCode::UnknownMember
 impl ifcx_param::expr::ErrorCode
 pub fn ifcx_param::expr::ErrorCode::as_str(self) -> &'static str
 pub fn ifcx_param::expr::ErrorCode::registry_code(self) -> core::option::Option<&'static str>
+impl core::clone::Clone for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::clone(&self) -> ifcx_param::expr::ErrorCode
+impl core::cmp::Eq for ifcx_param::expr::ErrorCode
+impl core::cmp::Ord for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::cmp(&self, other: &ifcx_param::expr::ErrorCode) -> core::cmp::Ordering
+impl core::cmp::PartialEq for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::eq(&self, other: &ifcx_param::expr::ErrorCode) -> bool
+impl core::cmp::PartialOrd for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::partial_cmp(&self, other: &ifcx_param::expr::ErrorCode) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for ifcx_param::expr::ErrorCode
+pub fn ifcx_param::expr::ErrorCode::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for ifcx_param::expr::ErrorCode
+impl core::marker::StructuralPartialEq for ifcx_param::expr::ErrorCode
 #[non_exhaustive] pub enum ifcx_param::expr::Lit
 pub ifcx_param::expr::Lit::Bool(bool)
 pub ifcx_param::expr::Lit::Enum
@@ -76,7 +54,14 @@ pub ifcx_param::expr::Lit::Quantity
 pub ifcx_param::expr::Lit::Quantity::dim: ifcx_param::expr::Dimension
 pub ifcx_param::expr::Lit::Quantity::value: f64
 pub ifcx_param::expr::Lit::String(alloc::string::String)
-pub enum ifcx_param::expr::NameKind
+impl core::clone::Clone for ifcx_param::expr::Lit
+pub fn ifcx_param::expr::Lit::clone(&self) -> ifcx_param::expr::Lit
+impl core::cmp::PartialEq for ifcx_param::expr::Lit
+pub fn ifcx_param::expr::Lit::eq(&self, other: &ifcx_param::expr::Lit) -> bool
+impl core::fmt::Debug for ifcx_param::expr::Lit
+pub fn ifcx_param::expr::Lit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Lit
+#[non_exhaustive] pub enum ifcx_param::expr::NameKind
 pub ifcx_param::expr::NameKind::Context
 pub ifcx_param::expr::NameKind::Datum
 pub ifcx_param::expr::NameKind::Derived
@@ -89,6 +74,15 @@ impl ifcx_param::expr::NameKind
 pub fn ifcx_param::expr::NameKind::input(value_type: &str) -> Self
 pub fn ifcx_param::expr::NameKind::is_input(self) -> bool
 pub fn ifcx_param::expr::NameKind::takes_fields(self) -> bool
+impl core::clone::Clone for ifcx_param::expr::NameKind
+pub fn ifcx_param::expr::NameKind::clone(&self) -> ifcx_param::expr::NameKind
+impl core::cmp::Eq for ifcx_param::expr::NameKind
+impl core::cmp::PartialEq for ifcx_param::expr::NameKind
+pub fn ifcx_param::expr::NameKind::eq(&self, other: &ifcx_param::expr::NameKind) -> bool
+impl core::fmt::Debug for ifcx_param::expr::NameKind
+pub fn ifcx_param::expr::NameKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::expr::NameKind
+impl core::marker::StructuralPartialEq for ifcx_param::expr::NameKind
 #[non_exhaustive] pub enum ifcx_param::expr::Node
 pub ifcx_param::expr::Node::Call
 pub ifcx_param::expr::Node::Call::args: alloc::vec::Vec<ifcx_param::expr::Node>
@@ -101,6 +95,13 @@ pub ifcx_param::expr::Node::Ref(alloc::vec::Vec<alloc::string::String>)
 impl ifcx_param::expr::Node
 pub fn ifcx_param::expr::Node::from_json(value: &ifcx_param::jcs::Value) -> core::result::Result<ifcx_param::expr::Node, ifcx_param::expr::Error>
 pub fn ifcx_param::expr::Node::to_json(&self) -> ifcx_param::jcs::Value
+impl core::clone::Clone for ifcx_param::expr::Node
+pub fn ifcx_param::expr::Node::clone(&self) -> ifcx_param::expr::Node
+impl core::cmp::PartialEq for ifcx_param::expr::Node
+pub fn ifcx_param::expr::Node::eq(&self, other: &ifcx_param::expr::Node) -> bool
+impl core::fmt::Debug for ifcx_param::expr::Node
+pub fn ifcx_param::expr::Node::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Node
 #[non_exhaustive] pub enum ifcx_param::expr::Type
 pub ifcx_param::expr::Type::Boolean
 pub ifcx_param::expr::Type::Enum(alloc::string::String)
@@ -116,26 +117,56 @@ pub fn ifcx_param::expr::Type::dimensionless() -> ifcx_param::expr::Type
 pub fn ifcx_param::expr::Type::fits(&self, declared: &ifcx_param::expr::Type) -> bool
 pub fn ifcx_param::expr::Type::to_json(&self) -> ifcx_param::jcs::Value
 pub fn ifcx_param::expr::Type::unify(&self, other: &ifcx_param::expr::Type) -> core::option::Option<ifcx_param::expr::Type>
+impl core::clone::Clone for ifcx_param::expr::Type
+pub fn ifcx_param::expr::Type::clone(&self) -> ifcx_param::expr::Type
+impl core::cmp::Eq for ifcx_param::expr::Type
 impl core::cmp::PartialEq for ifcx_param::expr::Type
 pub fn ifcx_param::expr::Type::eq(&self, other: &ifcx_param::expr::Type) -> bool
+impl core::fmt::Debug for ifcx_param::expr::Type
+pub fn ifcx_param::expr::Type::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ifcx_param::expr::Builtin
 pub ifcx_param::expr::Builtin::arity: core::option::Option<(usize, usize)>
 pub ifcx_param::expr::Builtin::callable: bool
 pub ifcx_param::expr::Builtin::lambda_args: bool
 pub ifcx_param::expr::Builtin::name: &'static str
 pub ifcx_param::expr::Builtin::since: &'static str
+impl core::clone::Clone for ifcx_param::expr::Builtin
+pub fn ifcx_param::expr::Builtin::clone(&self) -> ifcx_param::expr::Builtin
+impl core::cmp::Eq for ifcx_param::expr::Builtin
+impl core::cmp::PartialEq for ifcx_param::expr::Builtin
+pub fn ifcx_param::expr::Builtin::eq(&self, other: &ifcx_param::expr::Builtin) -> bool
+impl core::fmt::Debug for ifcx_param::expr::Builtin
+pub fn ifcx_param::expr::Builtin::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::expr::Builtin
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Builtin
 #[non_exhaustive] pub struct ifcx_param::expr::Column
 pub ifcx_param::expr::Column::lookup: bool
 pub ifcx_param::expr::Column::ty: core::option::Option<ifcx_param::expr::Type>
 impl ifcx_param::expr::Column
 pub fn ifcx_param::expr::Column::new(lookup: bool, ty: core::option::Option<ifcx_param::expr::Type>) -> Self
-pub struct ifcx_param::expr::Error
+impl core::clone::Clone for ifcx_param::expr::Column
+pub fn ifcx_param::expr::Column::clone(&self) -> ifcx_param::expr::Column
+impl core::cmp::Eq for ifcx_param::expr::Column
+impl core::cmp::PartialEq for ifcx_param::expr::Column
+pub fn ifcx_param::expr::Column::eq(&self, other: &ifcx_param::expr::Column) -> bool
+impl core::fmt::Debug for ifcx_param::expr::Column
+pub fn ifcx_param::expr::Column::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Column
+#[non_exhaustive] pub struct ifcx_param::expr::Error
 pub ifcx_param::expr::Error::at: core::option::Option<usize>
 pub ifcx_param::expr::Error::code: ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::Error::message: alloc::string::String
+impl core::clone::Clone for ifcx_param::expr::Error
+pub fn ifcx_param::expr::Error::clone(&self) -> ifcx_param::expr::Error
+impl core::cmp::Eq for ifcx_param::expr::Error
+impl core::cmp::PartialEq for ifcx_param::expr::Error
+pub fn ifcx_param::expr::Error::eq(&self, other: &ifcx_param::expr::Error) -> bool
 impl core::error::Error for ifcx_param::expr::Error
+impl core::fmt::Debug for ifcx_param::expr::Error
+pub fn ifcx_param::expr::Error::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for ifcx_param::expr::Error
 pub fn ifcx_param::expr::Error::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Error
 pub struct ifcx_param::expr::Scope
 impl ifcx_param::expr::Scope
 pub fn ifcx_param::expr::Scope::declare(&mut self, name: &str, kind: ifcx_param::expr::NameKind) -> core::result::Result<(), ifcx_param::expr::Error>
@@ -144,6 +175,16 @@ pub fn ifcx_param::expr::Scope::enum_members(&self, name: &str) -> core::option:
 pub fn ifcx_param::expr::Scope::get(&self, name: &str) -> core::option::Option<ifcx_param::expr::NameKind>
 pub fn ifcx_param::expr::Scope::new() -> Self
 pub fn ifcx_param::expr::Scope::with_repeat_index(&self, index: &str) -> core::result::Result<Self, ifcx_param::expr::Error>
+impl core::clone::Clone for ifcx_param::expr::Scope
+pub fn ifcx_param::expr::Scope::clone(&self) -> ifcx_param::expr::Scope
+impl core::cmp::Eq for ifcx_param::expr::Scope
+impl core::cmp::PartialEq for ifcx_param::expr::Scope
+pub fn ifcx_param::expr::Scope::eq(&self, other: &ifcx_param::expr::Scope) -> bool
+impl core::default::Default for ifcx_param::expr::Scope
+pub fn ifcx_param::expr::Scope::default() -> ifcx_param::expr::Scope
+impl core::fmt::Debug for ifcx_param::expr::Scope
+pub fn ifcx_param::expr::Scope::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Scope
 #[non_exhaustive] pub struct ifcx_param::expr::Table
 pub ifcx_param::expr::Table::catalog: bool
 pub ifcx_param::expr::Table::columns: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::expr::Column>
@@ -151,6 +192,16 @@ pub ifcx_param::expr::Table::keys: alloc::vec::Vec<alloc::string::String>
 impl ifcx_param::expr::Table
 pub fn ifcx_param::expr::Table::catalog(self) -> Self
 pub fn ifcx_param::expr::Table::new(keys: alloc::vec::Vec<alloc::string::String>, columns: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::expr::Column>) -> Self
+impl core::clone::Clone for ifcx_param::expr::Table
+pub fn ifcx_param::expr::Table::clone(&self) -> ifcx_param::expr::Table
+impl core::cmp::Eq for ifcx_param::expr::Table
+impl core::cmp::PartialEq for ifcx_param::expr::Table
+pub fn ifcx_param::expr::Table::eq(&self, other: &ifcx_param::expr::Table) -> bool
+impl core::default::Default for ifcx_param::expr::Table
+pub fn ifcx_param::expr::Table::default() -> ifcx_param::expr::Table
+impl core::fmt::Debug for ifcx_param::expr::Table
+pub fn ifcx_param::expr::Table::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::Table
 pub struct ifcx_param::expr::TypeEnv
 impl ifcx_param::expr::TypeEnv
 pub fn ifcx_param::expr::TypeEnv::context(&mut self, name: &str)
@@ -158,12 +209,27 @@ pub fn ifcx_param::expr::TypeEnv::input(&mut self, name: &str, ty: core::option:
 pub fn ifcx_param::expr::TypeEnv::new() -> Self
 pub fn ifcx_param::expr::TypeEnv::table(&mut self, name: &str, table: ifcx_param::expr::Table)
 pub fn ifcx_param::expr::TypeEnv::value(&mut self, name: &str, ty: ifcx_param::expr::Type)
+impl core::clone::Clone for ifcx_param::expr::TypeEnv
+pub fn ifcx_param::expr::TypeEnv::clone(&self) -> ifcx_param::expr::TypeEnv
+impl core::cmp::Eq for ifcx_param::expr::TypeEnv
+impl core::cmp::PartialEq for ifcx_param::expr::TypeEnv
+pub fn ifcx_param::expr::TypeEnv::eq(&self, other: &ifcx_param::expr::TypeEnv) -> bool
 impl core::default::Default for ifcx_param::expr::TypeEnv
 pub fn ifcx_param::expr::TypeEnv::default() -> Self
-pub struct ifcx_param::expr::Typed<'n>
+impl core::fmt::Debug for ifcx_param::expr::TypeEnv
+pub fn ifcx_param::expr::TypeEnv::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::TypeEnv
+#[non_exhaustive] pub struct ifcx_param::expr::Typed<'n>
 pub ifcx_param::expr::Typed::args: alloc::vec::Vec<ifcx_param::expr::Typed<'n>>
 pub ifcx_param::expr::Typed::node: &'n ifcx_param::expr::Node
 pub ifcx_param::expr::Typed::ty: ifcx_param::expr::Type
+impl<'n> core::clone::Clone for ifcx_param::expr::Typed<'n>
+pub fn ifcx_param::expr::Typed<'n>::clone(&self) -> ifcx_param::expr::Typed<'n>
+impl<'n> core::cmp::PartialEq for ifcx_param::expr::Typed<'n>
+pub fn ifcx_param::expr::Typed<'n>::eq(&self, other: &ifcx_param::expr::Typed<'n>) -> bool
+impl<'n> core::fmt::Debug for ifcx_param::expr::Typed<'n>
+pub fn ifcx_param::expr::Typed<'n>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'n> core::marker::StructuralPartialEq for ifcx_param::expr::Typed<'n>
 pub const ifcx_param::expr::MAX_AST_DEPTH: usize
 pub fn ifcx_param::expr::input_literal(value: &ifcx_param::jcs::Value, ty: &ifcx_param::expr::Type, scope: &ifcx_param::expr::Scope) -> core::result::Result<ifcx_param::expr::Lit, ifcx_param::expr::Error>
 pub fn ifcx_param::expr::lower(value: &ifcx_param::jcs::Value, scope: &ifcx_param::expr::Scope) -> core::result::Result<ifcx_param::expr::Node, ifcx_param::expr::Error>
@@ -171,7 +237,7 @@ pub fn ifcx_param::expr::to_text(node: &ifcx_param::expr::Node) -> core::result:
 pub fn ifcx_param::expr::typecheck<'n>(node: &'n ifcx_param::expr::Node, env: &ifcx_param::expr::TypeEnv) -> core::result::Result<core::option::Option<ifcx_param::expr::Typed<'n>>, ifcx_param::expr::Error>
 pub type ifcx_param::expr::Dimension = alloc::collections::btree::map::BTreeMap<alloc::string::String, i32>
 pub mod ifcx_param::jcs
-pub enum ifcx_param::jcs::JcsError
+#[non_exhaustive] pub enum ifcx_param::jcs::JcsError
 pub ifcx_param::jcs::JcsError::DuplicateKey
 pub ifcx_param::jcs::JcsError::DuplicateKey::key: alloc::string::String
 pub ifcx_param::jcs::JcsError::LoneSurrogate
@@ -185,9 +251,17 @@ pub ifcx_param::jcs::JcsError::TooDeep::limit: usize
 impl ifcx_param::jcs::JcsError
 pub fn ifcx_param::jcs::JcsError::code(&self) -> &'static str
 pub fn ifcx_param::jcs::JcsError::registry_code(&self) -> &'static str
+impl core::clone::Clone for ifcx_param::jcs::JcsError
+pub fn ifcx_param::jcs::JcsError::clone(&self) -> ifcx_param::jcs::JcsError
+impl core::cmp::Eq for ifcx_param::jcs::JcsError
+impl core::cmp::PartialEq for ifcx_param::jcs::JcsError
+pub fn ifcx_param::jcs::JcsError::eq(&self, other: &ifcx_param::jcs::JcsError) -> bool
 impl core::error::Error for ifcx_param::jcs::JcsError
+impl core::fmt::Debug for ifcx_param::jcs::JcsError
+pub fn ifcx_param::jcs::JcsError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for ifcx_param::jcs::JcsError
 pub fn ifcx_param::jcs::JcsError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::jcs::JcsError
 pub enum ifcx_param::jcs::Value
 pub ifcx_param::jcs::Value::Array(alloc::vec::Vec<ifcx_param::jcs::Value>)
 pub ifcx_param::jcs::Value::Bool(bool)
@@ -195,6 +269,13 @@ pub ifcx_param::jcs::Value::Null
 pub ifcx_param::jcs::Value::Number(f64)
 pub ifcx_param::jcs::Value::Object(alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>)
 pub ifcx_param::jcs::Value::String(alloc::string::String)
+impl core::clone::Clone for ifcx_param::jcs::Value
+pub fn ifcx_param::jcs::Value::clone(&self) -> ifcx_param::jcs::Value
+impl core::cmp::PartialEq for ifcx_param::jcs::Value
+pub fn ifcx_param::jcs::Value::eq(&self, other: &ifcx_param::jcs::Value) -> bool
+impl core::fmt::Debug for ifcx_param::jcs::Value
+pub fn ifcx_param::jcs::Value::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::jcs::Value
 pub const ifcx_param::jcs::MAX_DEPTH: usize
 pub const ifcx_param::jcs::MAX_DOCUMENT_DEPTH: usize
 pub fn ifcx_param::jcs::canonical_bytes(value: &ifcx_param::jcs::Value) -> core::result::Result<alloc::vec::Vec<u8>, ifcx_param::jcs::JcsError>

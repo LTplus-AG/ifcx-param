@@ -2,17 +2,18 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# First published as 0.1.0 at the M0 exit (docs/implementation.md, Publishing the crate).
+# First published as 0.1.0 after m0e (docs/implementation.md, Publishing the crate).
 [package]
 name = "ifcx-param"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+# MPL-2.0 for the crate; src/math ports MIT code, whose notices are in src/math/NOTICE.md.
+license = "MPL-2.0 AND MIT"
 repository.workspace = true
 description = "Reference evaluator for ifcx-param parametric object definitions"
 keywords = ["ifc", "ifcx", "parametric", "bim", "aec"]
-categories = ["data-structures"]
+categories = ["parser-implementations"]
 readme = "README.md"
 rust-version = "1.82"
 # The tests read the spec's vectors and examples from the repository at compile time, so they
@@ -24,9 +25,16 @@ include = ["src/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 [dependencies]
 unicode-normalization = { version = "=0.1.25", default-features = false }
 
-# Test oracle only (ADR 0004): the reference library is the port in src/math.
+# `conformance`, the runner for spec/vectors: unstable, off by default, and outside the API
+# snapshot. tests/conformance.rs needs it.
+[features]
+conformance = []
+
+# Test oracle only (ADR 0004): the reference library is the port in src/math. The crate itself
+# with `conformance` on, for tests/conformance.rs.
 [dev-dependencies]
 libm = "=0.2.16"
+ifcx-param = { path = ".", features = ["conformance"] }
 
 [lints]
 workspace = true

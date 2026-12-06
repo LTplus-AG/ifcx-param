@@ -68,8 +68,8 @@ What callers learn:
   and the ifc-lite adapter is the only place that calls `rust/geometry` ([Kernel
   seam](#kernel-seam-proposed)).
 
-`ifcx-param` exists as a skeleton (PR m0a) and is first published to crates.io at the M0 exit
-([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
+`ifcx-param` is first published to crates.io as 0.1.0 after m0e, with the load side of the
+expression language ([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
 M1d from this repository. With the kernel-free core, only the ifc-lite adapter carries the
 dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 
@@ -395,8 +395,10 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 ## Publishing the crate
 
 `ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It
-is first published at the M0 exit, after m0e. m0e removed `publish = false`, packages the licence
-text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
+is first published as 0.1.0 after m0e. 0.1.0 lowers, types and prints expressions and decides
+their load errors and literal values; the expression suite's evaluation cases wait for the
+evaluator in 0.2.0, so 0.1.0 does not meet the M0 exit criterion that Rust passes the expression
+suite. m0e removed `publish = false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
 in `.github/workflows/ci.yml`); `cargo semver-checks`
 against the last published version starts with the release after, when a baseline exists. A
 maintainer does the first publish by hand, since a new crate's first publish cannot use trusted
@@ -416,7 +418,7 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 
 | `ifcx-param` | Contents | First consumed in ifc-lite by |
 |---|---|---|
-| 0.1.0 | M0: parser, units and types, maths library, conformance runner (m0a to m0e) | nothing; ifc-lite takes no M0 dependency |
+| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite | nothing; ifc-lite takes no M0 dependency |
 | 0.2.0 | M0.5: the slice evaluator, hashes, the `Kernel` trait (b0) | PR b0-i |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 

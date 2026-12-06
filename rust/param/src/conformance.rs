@@ -4,6 +4,9 @@
 
 //! The conformance runner: runs the vector files of `spec/vectors` against this crate.
 //!
+//! Unstable: behind the `conformance` feature, off by default, outside the API snapshot, and
+//! free to change in any release as the evaluator grows.
+//!
 //! A vector file has a [`Kind`], its format. [`run`] reads one file of a kind and classifies
 //! every case: a case this crate decides today runs and passes or fails; any other case is
 //! [`Outcome::NotYet`], with the part of the evaluator it waits for. A case that is only partly
@@ -278,7 +281,8 @@ fn layout(kind: Kind) -> Layout {
     }
 }
 
-// JSON helpers.
+// JSON helpers. A case's members are checked against its kind's [`Shape`] before it runs, so the
+// lenient accessors below only read members of the right type.
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -312,60 +316,125 @@ fn canon(v: &Value) -> String {
     canonical_string(v).unwrap_or_else(|e| format!("<{e}>"))
 }
 
+/// The JSON a member of a case or a scope must be.
+#[derive(Clone, Copy)]
+enum Shape {
+    Any,
+    Str,
+    Bool,
+    /// An object with only these members, each of its shape, and at least the required ones.
+    Object(&'static [(&'static str, Shape)], &'static [&'static str]),
+    /// An object whose every member is of this shape.
+    Map(&'static Shape),
+    /// An array whose every item is of this shape.
+    List(&'static Shape),
+    /// An enum member: a string, or an object with a string `id`.
+    Member,
+}
+
+/// Checks `v` against `shape`; the error names the path of the first member that breaks it.
+fn check(v: &Value, shape: Shape, path: &str) -> Result<(), String> {
+    let bad = |what: &str| Err(format!("{path}: {what}, got {}", canon(v)));
+    match (shape, v) {
+        (Shape::Any, _) | (Shape::Str, Value::String(_)) | (Shape::Bool, Value::Bool(_)) => Ok(()),
+        (Shape::Object(members, required), Value::Object(m)) => {
+            if let Some(r) = required.iter().find(|r| !m.contains_key(**r)) {
+                return Err(format!("{path}: no member {r:?}"));
+            }
+            m.iter().try_for_each(
+                |(k, item)| match members.iter().find(|(name, _)| name == k) {
+                    Some(&(_, inner)) => check(item, inner, &format!("{path}.{k}")),
+                    None => Err(format!("{path}: unknown member {k:?}")),
+                },
+            )
+        }
+        (Shape::Map(inner), Value::Object(m)) => m
+            .iter()
+            .try_for_each(|(k, item)| check(item, *inner, &format!("{path}.{k}"))),
+        (Shape::List(inner), Value::Array(a)) => a
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, item)| check(item, *inner, &format!("{path}[{i}]"))),
+        (Shape::Member, Value::String(_)) => Ok(()),
+        (Shape::Member, Value::Object(_)) if string(get(v, "id")).is_some() => Ok(()),
+        (Shape::Str, _) => bad("not a string"),
+        (Shape::Bool, _) => bad("not a boolean"),
+        (Shape::Object(..) | Shape::Map(_), _) => bad("not an object"),
+        (Shape::List(_), _) => bad("not an array"),
+        (Shape::Member, _) => bad("not a string or an object with a string id"),
+    }
+}
+
+/// Checks a case, and the file's `scope`, against a kind's shapes, and that the case has exactly
+/// one of the members that hold its expression.
+fn check_case(
+    file: &Value,
+    case: &Value,
+    case_shape: Shape,
+    scope_shape: Shape,
+    expression: &[&str],
+) -> Result<(), String> {
+    if let Some(scope) = get(file, "scope") {
+        check(scope, scope_shape, "file scope")?;
+    }
+    check(case, case_shape, "case")?;
+    match expression.iter().filter(|k| get(case, k).is_some()).count() {
+        1 => Ok(()),
+        _ => Err(format!("a case needs exactly one of {expression:?}")),
+    }
+}
+
+const NAMES: Shape = Shape::List(&Shape::Str);
+const ENUMS: Shape = Shape::Map(&Shape::List(&Shape::Member));
+
 /// A member of a case's own `scope`, or else of the file's.
 fn scope_member<'a>(file: &'a Value, own: Option<&'a Value>, key: &str) -> Option<&'a Value> {
     own.and_then(|s| get(s, key))
         .or_else(|| get(file, "scope").and_then(|s| get(s, key)))
 }
 
-/// Declares the enums of an `enums` member: each member a string or `{id, ...}`.
-fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), Bad> {
-    for (name, members) in entries(enums) {
-        let ids = items(Some(members))
-            .iter()
-            .map(|m| string(get(m, "id").or(Some(m))).map(str::to_string))
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| Bad::Format(format!("enum {name}: a member that is not a string")))?;
-        scope
-            .declare_enum(name, ids)
-            .map_err(|e| Bad::load("scope: ", &e))?;
-    }
-    Ok(())
-}
-
-/// Why a case's input could not be built.
+/// A load error found while building a case's input, the case's subject, or a format problem.
 enum Bad {
-    /// A load error, the case's subject: its message and registry code.
-    Load(String, Option<&'static str>),
+    Load {
+        message: String,
+        code: Option<&'static str>,
+        /// The declared name whose declaration failed, for a declaration error.
+        name: Option<String>,
+    },
     /// The case does not follow its kind's format, whatever it expects.
     Format(String),
 }
 
 impl Bad {
     fn load(context: &str, e: &crate::expr::Error) -> Self {
-        Self::Load(format!("{context}{e}"), e.code.registry_code())
+        Self::Load {
+            message: format!("{context}{e}"),
+            code: e.code.registry_code(),
+            name: None,
+        }
+    }
+
+    /// The declaration of `name` failed.
+    fn declaring(name: &str, e: &crate::expr::Error) -> Self {
+        Self::Load {
+            message: format!("{name}: {e}"),
+            code: e.code.registry_code(),
+            name: Some(name.to_string()),
+        }
     }
 }
 
-/// Declares the names of `members` of kind `kind`, each a string.
-fn declare_names(scope: &mut Scope, members: &[Value], kind: NameKind) -> Result<(), Bad> {
-    for name in members {
-        let name = string(Some(name))
-            .ok_or_else(|| Bad::Format(format!("a name that is not a string: {}", canon(name))))?;
+/// Declares the enums of an `enums` member.
+fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), Bad> {
+    for (name, members) in entries(enums) {
+        let ids = items(Some(members))
+            .iter()
+            .filter_map(|m| string(get(m, "id").or(Some(m))).map(str::to_string));
         scope
-            .declare(name, kind)
-            .map_err(|e| Bad::load("scope: ", &e))?;
+            .declare_enum(name, ids)
+            .map_err(|e| Bad::declaring(name, &e))?;
     }
     Ok(())
-}
-
-/// A member of the file's or the case's `scope` that the kind does not know.
-fn unknown_scope_member(file: &Value, case: &Value, known: &[&str]) -> Option<String> {
-    [get(file, "scope"), get(case, "scope")]
-        .into_iter()
-        .flat_map(|s| entries(s))
-        .find(|(k, _)| !known.contains(&k.as_str()))
-        .map(|(k, _)| format!("unknown scope member {k:?}"))
 }
 
 /// A mismatch with the case's `code`, when it pins one, for an error of registry code `got`.
@@ -382,28 +451,39 @@ mod lowering {
 
     use super::*;
 
-    const MEMBERS: &[&str] = &[
-        "id",
-        "rule",
-        "text",
-        "value",
-        "valueJson",
-        "scope",
-        "host",
-        "ast",
-        "error",
-        "code",
-        "why",
-        "note",
-    ];
+    const SCOPE: Shape = Shape::Object(
+        &[
+            ("inputs", Shape::Map(&Shape::Str)),
+            ("derived", NAMES),
+            ("tables", NAMES),
+            ("datums", NAMES),
+            ("contexts", NAMES),
+            ("enums", ENUMS),
+        ],
+        &[],
+    );
 
-    const SCOPE: &[&str] = &["inputs", "derived", "tables", "datums", "contexts", "enums"];
+    const CASE: Shape = Shape::Object(
+        &[
+            ("id", Shape::Str),
+            ("rule", Shape::Str),
+            ("text", Shape::Str),
+            ("value", Shape::Any),
+            ("valueJson", Shape::Str),
+            ("scope", SCOPE),
+            ("host", Shape::Str),
+            ("ast", Shape::Any),
+            ("error", Shape::Str),
+            ("code", Shape::Str),
+            ("why", Shape::Str),
+            ("note", Shape::Str),
+        ],
+        &[],
+    );
 
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
-        if let Some(bad) =
-            unknown_member(case, MEMBERS).or_else(|| unknown_scope_member(file, case, SCOPE))
-        {
-            return Outcome::Fail(bad);
+        if let Err(e) = check_case(file, case, CASE, SCOPE, &["text", "value", "valueJson"]) {
+            return Outcome::Fail(e);
         }
         let lowered = input(file, case).and_then(|(value, scope)| {
             lower(&value, &scope)
@@ -421,12 +501,12 @@ mod lowering {
                     round_trip(&node, &scope).err()
                 }
             }
-            (Some(_), None, Err(Bad::Load(e, _))) => Some(e),
+            (Some(_), None, Err(Bad::Load { message, .. })) => Some(message),
             (None, Some("load"), Ok((node, _))) => Some(format!(
                 "lowers to {}, expected a load error",
                 canon(&node.to_json())
             )),
-            (None, Some("load"), Err(Bad::Load(_, code))) => check_code(case, code),
+            (None, Some("load"), Err(Bad::Load { code, .. })) => check_code(case, code),
             (None, other, _) => Some(format!("expected ast or error \"load\", got {other:?}")),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
@@ -447,26 +527,24 @@ mod lowering {
     }
 
     /// A case's value and the scope it lowers in; an error where building them is the load
-    /// error, or where the case does not follow the format.
+    /// error, or where a named host is missing.
     fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Bad> {
-        let value = if let Some(t) = get(case, "text") {
-            t.clone()
-        } else if let Some(json) = string(get(case, "valueJson")) {
-            parse(json)
-                .map_err(|e| Bad::Load(format!("valueJson: {e}"), Some(e.registry_code())))?
-        } else {
-            get(case, "value")
-                .cloned()
-                .ok_or_else(|| Bad::Format("a case has text, value or valueJson".into()))?
+        let value = match (get(case, "text"), string(get(case, "valueJson"))) {
+            (Some(text), _) => text.clone(),
+            (None, Some(json)) => parse(json).map_err(|e| Bad::Load {
+                message: format!("valueJson: {e}"),
+                code: Some(e.registry_code()),
+                name: None,
+            })?,
+            (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
         };
         let own = get(case, "scope");
         let mut scope = Scope::new();
         for (name, ty) in entries(scope_member(file, own, "inputs")) {
-            let ty = string(Some(ty))
-                .ok_or_else(|| Bad::Format(format!("input {name}: a type that is not a string")))?;
+            let kind = NameKind::input(string(Some(ty)).unwrap_or_default());
             scope
-                .declare(name, NameKind::input(ty))
-                .map_err(|e| Bad::load("scope: ", &e))?;
+                .declare(name, kind)
+                .map_err(|e| Bad::declaring(name, &e))?;
         }
         for (key, kind) in [
             ("derived", NameKind::Derived),
@@ -474,7 +552,14 @@ mod lowering {
             ("datums", NameKind::Datum),
             ("contexts", NameKind::Context),
         ] {
-            declare_names(&mut scope, items(scope_member(file, own, key)), kind)?;
+            for name in items(scope_member(file, own, key))
+                .iter()
+                .filter_map(|n| string(Some(n)))
+            {
+                scope
+                    .declare(name, kind)
+                    .map_err(|e| Bad::declaring(name, &e))?;
+            }
         }
         declare_enums(&mut scope, scope_member(file, own, "enums"))?;
         if let Some(host) = string(get(case, "host")) {
@@ -519,51 +604,86 @@ mod expressions {
     //! `scope`, with the case's own members replacing the file's. A `result` case must type to
     //! its `type`, and when it lowers to a literal its value must be the expected binary64, bit
     //! for bit; otherwise the value waits for the evaluator. A load error case must fail to lower
-    //! or to type (a `typing: true` case must lower and then fail to type), or fail in a
-    //! declaration of its own `scope` while its expression alone loads. An evaluation error case
-    //! must lower and type, and then waits for the evaluator.
+    //! or to type (a `typing: true` case must lower and then fail to type), or fail in the
+    //! declaration of a name in its own `scope` that its expression reads, while its expression
+    //! alone loads. An evaluation error case must lower and type, and then waits for the
+    //! evaluator.
 
     use super::*;
 
-    const MEMBERS: &[&str] = &[
-        "id", "section", "text", "value", "scope", "result", "error", "code", "typing", "why",
-        "note",
-    ];
+    const INPUT: Shape = Shape::Object(
+        &[
+            ("type", Shape::Any),
+            ("default", Shape::Any),
+            ("optional", Shape::Bool),
+        ],
+        &["type"],
+    );
+    const COLUMN: Shape = Shape::Object(&[("role", Shape::Str), ("type", Shape::Any)], &[]);
+    const TABLE: Shape = Shape::Object(
+        &[
+            ("keys", NAMES),
+            ("columns", Shape::Map(&COLUMN)),
+            ("rows", Shape::Any),
+        ],
+        &[],
+    );
+    const SCOPE: Shape = Shape::Object(
+        &[
+            ("inputs", Shape::Map(&INPUT)),
+            ("tables", Shape::Map(&TABLE)),
+            ("enums", ENUMS),
+            ("values", Shape::Map(&Shape::Any)),
+        ],
+        &[],
+    );
+    const RESULT: Shape = Shape::Object(
+        &[("type", Shape::Any), ("value", Shape::Any)],
+        &["type", "value"],
+    );
+    const CASE: Shape = Shape::Object(
+        &[
+            ("id", Shape::Str),
+            ("section", Shape::Str),
+            ("text", Shape::Str),
+            ("value", Shape::Any),
+            ("scope", SCOPE),
+            ("result", RESULT),
+            ("error", Shape::Str),
+            ("code", Shape::Str),
+            ("typing", Shape::Bool),
+            ("why", Shape::Str),
+            ("note", Shape::Str),
+        ],
+        &[],
+    );
 
     /// What lowering and typing a case came to.
     enum Loaded {
         Typed(Type, Node),
         /// Lowering, or a declaration of the file's scope, failed.
         LoadError(String, Option<&'static str>),
-        /// A declaration in the case's own `scope` failed.
-        DeclarationError(String, Option<&'static str>),
+        /// A declaration in the case's own `scope` failed: the message, the registry code, and
+        /// the name declared.
+        DeclarationError(String, Option<&'static str>, Option<String>),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
-        /// Not a load outcome: typing left the node pending, failed with another code, or the
-        /// case is malformed.
+        /// Not a load outcome: typing left the node pending, or failed with another code.
         Broken(String),
     }
 
-    const SCOPE: &[&str] = &["inputs", "tables", "enums", "values"];
-
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
-        if let Some(bad) =
-            unknown_member(case, MEMBERS).or_else(|| unknown_scope_member(file, case, SCOPE))
-        {
-            return Outcome::Fail(bad);
+        if let Err(e) = check_case(file, case, CASE, SCOPE, &["text", "value"]) {
+            return Outcome::Fail(e);
         }
-        // A result's expected type and value.
-        let result = match get(case, "result") {
-            None => None,
-            Some(r) => match (get(r, "type"), get(r, "value")) {
-                (Some(want), Some(value)) => Some((want, value)),
-                _ => return Outcome::Fail("a result needs a type and a value".into()),
-            },
-        };
+        // The shape check makes `type` and `value` present.
+        let result = get(case, "result").map(|r| {
+            let member = |k| get(r, k).unwrap_or(&Value::Null);
+            (member("type"), member("value"))
+        });
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let own = get(case, "scope");
-        let loaded = load(file, case, own);
-        let problem = match (result, string(get(case, "error")), loaded) {
+        let problem = match (result, string(get(case, "error")), load(file, case, own)) {
             (_, _, Loaded::Broken(e)) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both result and error".into()),
             (Some((want, value)), None, Loaded::Typed(ty, node)) => {
@@ -579,7 +699,7 @@ mod expressions {
             (
                 Some(_),
                 None,
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
             ) => Some(e),
             (None, Some("evaluation"), Loaded::Typed(..)) => {
                 return Outcome::NotYet(NotYet::Evaluator)
@@ -587,7 +707,7 @@ mod expressions {
             (
                 None,
                 Some("evaluation"),
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
             ) => Some(format!("an evaluation error case fails at load: {e}")),
             (None, Some("load"), Loaded::LoadError(e, _)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails earlier: {e}"
@@ -595,12 +715,17 @@ mod expressions {
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
-            (None, Some("load"), Loaded::DeclarationError(e, _)) if typing => Some(format!(
+            (None, Some("load"), Loaded::DeclarationError(e, ..)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails in its scope: {e}"
             )),
-            (None, Some("load"), Loaded::DeclarationError(e, code)) => {
+            (None, Some("load"), Loaded::DeclarationError(e, code, name)) => {
                 match load(file, case, None) {
-                    Loaded::Typed(..) => check_code(case, code),
+                    Loaded::Typed(_, node) if name.is_some_and(|n| reads(&node.to_json(), &n)) => {
+                        check_code(case, code)
+                    }
+                    Loaded::Typed(..) => Some(format!(
+                        "fails in a declaration its expression does not read: {e}"
+                    )),
                     _ => Some(format!(
                         "fails in its scope and also in its expression: {e}"
                     )),
@@ -617,20 +742,37 @@ mod expressions {
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
+    /// Whether a wire node reads `name`: a `ref` to it, or a literal of the enum it names.
+    fn reads(node: &Value, name: &str) -> bool {
+        match node {
+            Value::Object(m) => {
+                let refs = string(m.get("op")) == Some("ref")
+                    && string(items(m.get("args")).first()) == Some(name);
+                refs || string(m.get("enum")) == Some(name) || m.values().any(|v| reads(v, name))
+            }
+            Value::Array(a) => a.iter().any(|v| reads(v, name)),
+            _ => false,
+        }
+    }
+
     /// Lowers and types a case in the file's scope, with `own`, the case's own scope members,
     /// replacing the file's.
     fn load(file: &Value, case: &Value, own: Option<&Value>) -> Loaded {
         let (scope, env) = match environment(file, own) {
             Ok(x) => x,
             Err(Bad::Format(e)) => return Loaded::Broken(e),
-            Err(Bad::Load(e, code)) if own.is_some() => return Loaded::DeclarationError(e, code),
-            Err(Bad::Load(e, _)) => {
-                return Loaded::Broken(format!("the file's scope fails to load: {e}"))
+            Err(Bad::Load {
+                message,
+                code,
+                name,
+            }) if own.is_some() => return Loaded::DeclarationError(message, code, name),
+            Err(Bad::Load { message, .. }) => {
+                return Loaded::Broken(format!("the file's scope fails to load: {message}"))
             }
         };
-        let Some(value) = get(case, "text").or_else(|| get(case, "value")) else {
-            return Loaded::Broken("a case has text or value".into());
-        };
+        let value = get(case, "text")
+            .or_else(|| get(case, "value"))
+            .unwrap_or(&Value::Null);
         let node = match lower(value, &scope) {
             Ok(n) => n,
             Err(e) => return Loaded::LoadError(format!("lowering: {e}"), e.code.registry_code()),
@@ -649,7 +791,6 @@ mod expressions {
     /// form; the loader checks it, so it goes unchecked here.
     fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), Bad> {
         let member = |k: &str| scope_member(file, own, k);
-        let failed = |e: crate::expr::Error| Bad::load("", &e);
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
         declare_enums(&mut scope, member("enums"))?;
@@ -657,7 +798,9 @@ mod expressions {
         for &(name, decl) in &inputs {
             let ty_json = get(decl, "type").unwrap_or(&Value::Null);
             let kind = string(Some(ty_json)).map_or(NameKind::Input, NameKind::input);
-            scope.declare(name, kind).map_err(failed)?;
+            scope
+                .declare(name, kind)
+                .map_err(|e| Bad::declaring(name, &e))?;
             env.input(name, Type::declared(ty_json));
         }
         // Defaults once every name is declared, since an enum default names an enum.
@@ -667,12 +810,13 @@ mod expressions {
                 get(decl, "default"),
                 ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
             ) {
-                input_literal(default, &ty, &scope)
-                    .map_err(|e| Bad::load(&format!("{name}: "), &e))?;
+                input_literal(default, &ty, &scope).map_err(|e| Bad::declaring(name, &e))?;
             }
         }
         for (name, t) in entries(member("tables")) {
-            scope.declare(name, NameKind::Table).map_err(failed)?;
+            scope
+                .declare(name, NameKind::Table)
+                .map_err(|e| Bad::declaring(name, &e))?;
             let keys = items(get(t, "keys"))
                 .iter()
                 .filter_map(|k| string(Some(k)).map(str::to_string))
@@ -717,12 +861,4 @@ mod expressions {
             canon(want)
         ))
     }
-}
-
-/// A member of a case its kind does not know, so that a new member is not silently ignored.
-fn unknown_member(case: &Value, known: &[&str]) -> Option<String> {
-    entries(Some(case))
-        .into_iter()
-        .find(|(k, _)| !known.contains(&k.as_str()))
-        .map(|(k, _)| format!("unknown case member {k:?}"))
 }

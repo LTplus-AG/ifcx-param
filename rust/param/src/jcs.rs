@@ -53,6 +53,7 @@ pub enum Value {
 
 /// A value or input that has no RFC 8785 serialisation.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum JcsError {
     /// NaN, an infinity, or a number literal beyond binary64 range.
     NonFiniteNumber,

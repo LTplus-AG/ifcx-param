@@ -117,11 +117,32 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "scope-typo", "text": "= b", "scope": {"input": {"b": "length"}}, "error": "load"}"#,
         r#"{"id": "bad-type", "text": "= b", "scope": {"inputs": {"b": 1}}, "error": "load"}"#,
         r#"{"id": "extra", "text": "= a", "ast": {"op": "ref", "args": ["a"]}, "extra": 1}"#,
+        // Members of the wrong JSON type.
+        r#"{"id": "derived-string", "scope": {"derived": "d"}, "text": "= d", "error": "load"}"#,
+        r#"{"id": "inputs-list", "scope": {"inputs": ["a"]}, "text": "= a", "error": "load"}"#,
+        r#"{"id": "enums-list", "scope": {"enums": ["DN"]}, "text": "= DN.dn15", "error": "load"}"#,
+        r#"{"id": "host-number", "host": 1, "text": "= a", "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "scope-string", "scope": "oops", "text": "= a +", "error": "load"}"#,
+        r#"{"id": "scope-list", "scope": [1], "text": "= a +", "error": "load"}"#,
+        r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
+        r#"{"id": "two-values", "text": "= a", "value": 1, "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "error-null", "text": "= a", "error": null, "ast": {"op": "ref", "args": ["a"]}}"#,
     ];
     let expressions = [
         r#"{"id": "typing-in-scope", "text": "= a", "typing": true, "error": "load",
             "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
         r#"{"id": "no-value", "text": "= a", "result": {"type": {"m": 1}}}"#,
+        r#"{"id": "typing-string", "text": "= a +", "error": "load", "typing": "true"}"#,
+        r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
+        r#"{"id": "result-extra", "text": "= a", "result": {"type": {"m": 1}, "value": "1", "unit": "m"}}"#,
+        r#"{"id": "input-typo", "text": "= b", "error": "load",
+            "scope": {"inputs": {"b": {"type": "length", "defualt": {"q": "1", "u": "m"}}}}}"#,
+        r#"{"id": "table-keys", "text": "= a", "error": "load",
+            "scope": {"tables": {"t": {"keys": [1, 2], "columns": {}, "rows": []}}}}"#,
+        // A bad declaration the expression does not read is not the case's load error.
+        r#"{"id": "unread-declaration", "text": "= a", "error": "load",
+            "scope": {"inputs": {"a": {"type": "length"},
+                                 "z": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
     ];
     for (kind, cases) in [
         (Kind::Lowering, &lowering[..]),
