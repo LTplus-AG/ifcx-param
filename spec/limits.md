@@ -143,12 +143,11 @@ at load and in step 4 a document with the slot candidates in effect, since one d
 differently at two use sites. First a cycle check, depth first over uses in document order: a chain
 of uses that reaches a definition already on it is a cycle, whatever candidates are in effect at
 each. A cycle of `ref` uses alone is a load error; in step 4 one with a slot use is `slotCycle`
-([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)). The check stops a chain once it
-passes `limitUseDepth` uses, and stops altogether once it has visited more than `limitUseCount`
-nodes besides the root; Depth or Uses then reports that overrun, as a cycle it did not reach also
-makes Depth pass its limit. Then Depth, Uses and Cost, each visiting each node once and stopping once
-it passes its limit; an implementation may fuse the walks if it reports in this order. So every walk
-is bounded by the limits, not by paths, and ends on hostile input.
+([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)). Then Depth, Uses and Cost. Every
+walk expands each node once, a finished node keeping what it found, and stops once a chain passes
+`limitUseDepth` uses or it has reached more than `limitUseCount` distinct nodes besides the root,
+which is then reported as that limit, never as `slotCycle`; an implementation may fuse the walks if
+it reports in this order. So every walk is bounded by the limits, not by paths.
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
