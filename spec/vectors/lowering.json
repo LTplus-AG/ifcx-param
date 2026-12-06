@@ -229,7 +229,7 @@
     {"id":"json-uri","rule":"json-values","value":{"uri":"https://example.org/m"},"error":"load","why":"a material reference only in a material default"},
     {"id":"json-quantity-exponent","rule":"json-values","value":{"q":"1e3","u":"m"},"error":"load","why":"q is an exact decimal: no exponent"},
     {"id":"json-quantity-plus","rule":"json-values","value":{"q":"+1","u":"m"},"error":"load","why":"q is an exact decimal: no plus"},
-    {"id":"json-quantity-unit","rule":"rule-1","value":{"q":"1","u":"furlong"},"error":"load","why":"not a unit"},
+    {"id":"json-quantity-unit","rule":"json-values","value":{"q":"1","u":"furlong"},"error":"load","why":"not a unit"},
     {"id":"json-enum-unknown","rule":"json-values","value":{"enum":"DN","member":"dn99"},"error":"load","why":"not a member of DN"}
   ]
 }
