@@ -38,7 +38,7 @@ for (const [range, names] of [
 ]) for (const name of names) ARITY[name] = range;
 export const CMP = { '<': (x, y) => x < y, '<=': (x, y) => x <= y, '>': (x, y) => x > y, '>=': (x, y) => x >= y };
 const ORDERING = new Set(Object.keys(CMP));
-const isLitOf = (n, test) => n && n.op === 'lit' && n.args.length === 1 && test(n.args[0]);
+export const isLitOf = (n, test) => n && n.op === 'lit' && n.args.length === 1 && test(n.args[0]);
 export const isName = (n) => n && n.op === 'ref' && n.args.length === 1;
 // Resource limit placeholders the lowering enforces: the pow exponent and the JSON nesting depth of a document.
 const POW_MAX = 16;
@@ -322,7 +322,7 @@ const IFC_ATTRIBUTES = {
     IfcWindow: { OverallWidth: 'length', OverallHeight: 'length' }, IfcDoor: { OverallWidth: 'length', OverallHeight: 'length' },
   },
 };
-const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
+export const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
 function checkIfc(map, kind, cls, where) {
   const allowed = { ...IFC_ATTRIBUTES[kind]['*'], ...own(IFC_ATTRIBUTES[kind], cls) };
   for (const [k, v] of Object.entries(map || {})) {

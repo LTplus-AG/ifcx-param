@@ -9,23 +9,25 @@
 // node check-settable.mjs <settable-attributes.json> <examples dir>; exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { ENUMERATION_NAME, isLitOf } from './lower.mjs';
 
 const [listPath, dir] = process.argv.slice(2);
 if (!listPath || !dir) { console.error('usage: node check-settable.mjs <settable-attributes.json> <examples dir>'); process.exit(2); }
 const { classes } = JSON.parse(readFileSync(listPath, 'utf8'));
 
-const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
+const isNumber = (v) => typeof v === 'number';
 const FITS = {
   string: (v) => typeof v === 'string',
   enum: (v) => typeof v === 'string' && ENUMERATION_NAME.test(v),
   boolean: (v) => typeof v === 'boolean',
-  integer: (v) => Number.isInteger(v),
-  length: (v) => typeof v === 'number',
-  area: (v) => typeof v === 'number',
+  integer: Number.isInteger,
+  length: isNumber,
+  area: isNumber,
 };
+const KINDS = ['type', 'occurrence'];
 let checks = 0; let fails = 0;
 // `literalOf` gives the plain value to check, or undefined for an expression.
-function check(where, cls, kind, attrs, literalOf) {
+function check(where, cls, kind, attrs, literalOf = (v) => v) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'label' || k === 'description') continue;
     checks++;
@@ -38,11 +40,10 @@ function check(where, cls, kind, attrs, literalOf) {
 // Source form: text starting with `=` is an expression; a quantity `{q, u}` is checked as a
 // number. Canonical form: only a `lit` node is a literal.
 const sourceLiteral = (v) => (typeof v === 'string' && v.startsWith('=') ? undefined : (v && typeof v === 'object' && 'q' in v ? Number(v.q) : v));
-const canonicalLiteral = (v) => (v && v.op === 'lit' ? (Array.isArray(v.args[0]) || typeof v.args[0] === 'object' ? undefined : v.args[0]) : undefined);
+const canonicalLiteral = (v) => (isLitOf(v, (x) => x === null || typeof x !== 'object') ? v.args[0] : undefined);
 function definition(d, where) {
   const lit = d.form === 'canonical' ? canonicalLiteral : sourceLiteral;
-  check(where, d.class, 'type', d.ifc?.type, lit);
-  check(where, d.class, 'occurrence', d.ifc?.occurrence, lit);
+  for (const kind of KINDS) check(where, d.class, kind, d.ifc?.[kind], lit);
   // `element` ops (1.1) at any depth: their `ifc` sets the generated child's occurrence attributes.
   const walk = (x) => {
     if (Array.isArray(x)) { x.forEach(walk); return; }
@@ -69,8 +70,7 @@ for (const f of files.filter((n) => n.endsWith('.ifcx'))) {
     const ifc = a['ifcxparam::ifc'];
     if (!ifc) continue;
     const cls = classOf(n);
-    check(`${f} node ${n.path}`, cls, 'type', ifc.type, (v) => v);
-    check(`${f} node ${n.path}`, cls, 'occurrence', ifc.occurrence, (v) => v);
+    for (const kind of KINDS) check(`${f} node ${n.path}`, cls, kind, ifc[kind]);
   }
 }
 console.log(`settable attributes: ${checks} checks, ${fails} failures`);
