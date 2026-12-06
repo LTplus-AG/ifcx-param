@@ -60,10 +60,10 @@ supplies an input value ([Tables](../docs/spec-sketch.md#tables-and-data-package
 package's rows never override a type node's keys; with `mustMatchRow` they are compared with them
 ([Rows](#rows)).
 
-An occurrence's own `ifcxparam::ref` that differs from its type node's is `typeOverride` on that
-key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped override rule needs a
-type node. An occurrence that holds `ifcxparam::ref` but
-inherits no type node is open ([V3](#open-items)).
+An occurrence's own `ifcxparam::ref` that differs from its type node's well-formed one is
+`typeOverride` on that key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped
+override rule needs a type node. An occurrence that holds `ifcxparam::ref` but inherits no type node
+is open ([V3](#open-items)).
 
 ## Composition
 
@@ -77,15 +77,19 @@ names that node.
 A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node in the occurrence's
 composition, the occurrence or any node it inherits from, supply the same resolved key, equal
-values or not, that node has `inheritsConflict` for that key, and value resolution reads neither. An own attribute replaces an inherited one whole; a later layer replaces an attribute
-whole, never merging its members.
+values or not, that node has `inheritsConflict` for that key, and value resolution reads neither
+value: it checks neither, and the key is absent from that node's composed attributes. A conflicted
+`ref` the occurrence does not hold itself stops value resolution with that diagnostic alone. An own
+attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
+its members.
 
 ## Stored values
 
 Each value or slot key of the occurrence's own attributes and of the type node's composed node is
 checked against the input it names, in the pinned definition, and reported on the node that holds
-it as an own attribute. A key gets at most one diagnostic in all of value resolution: the first that
-applies of this table, then [Rows](#rows), then the type node's
+it as an own attribute. A key on a node gets at most one diagnostic in all of value resolution,
+apart from those on a slot value's `values` members ([Slots](#slots-and-nested-values)): the first
+that applies of this table, then [Rows](#rows), then the type node's
 [range test](#range-step-and-allowed). In this table the order is:
 
 | Code | The key |
@@ -175,7 +179,7 @@ not evaluable.
 A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
 names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says;
 an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
-code the [registry](error-codes.md#resolution). That rule and these carrier checks apply whether or
+code the [registry](error-codes.md#resolution) gives. That rule and these carrier checks apply whether or
 not step 6 expands a `use` of the slot. The carrier checks apply to every slot value of the type
 node's composed node and of the occurrence's own attributes that passes
 [Stored values](#stored-values), on the node that holds it, whether it is the value that resolves
@@ -190,8 +194,8 @@ or one an own key overrides:
 
 The diagnostic names the slot key, and for a `values` member the JSON Pointer
 `/values/<input id>` within it. The key gets at most one of `slotClass` and `slotRequires`, in
-that order, and each `values` member at most one diagnostic, in table order. A slot `default` is not on a node; its checks are load checks of
-the definition that declares it, outside this file.
+that order, and each `values` member at most one diagnostic, in table order. A slot `default` is
+not on a node; its checks are load checks of the definition that declares it, outside this file.
 
 At each expanded `use`, the nested inputs resolve by the Use site row of the
 [resolution table](#resolution-table), bindings evaluated in the parent scope, and a nested
