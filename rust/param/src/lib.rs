@@ -4,8 +4,10 @@
 
 //! Reference evaluator for ifcx-param parametric object definitions.
 //!
-//! Skeleton only: the language (lexer, parser, type rules, math library,
-//! evaluation) lands in later changes.
+//! Only [`jcs`], the RFC 8785 canonicaliser every hash is taken over, exists so far: the
+//! language (lexer, parser, type rules, math library, evaluation) lands in later changes.
+
+pub mod jcs;
 
 /// Version of this crate, equal to the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
