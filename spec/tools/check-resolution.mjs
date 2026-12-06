@@ -303,7 +303,7 @@ function runNodes(c) {
   const ref = occ.attrs[REF];
   // Without a well-formed pin nothing else resolves: the `ref` conflicts, then valueType on the
   // holder unless a conflict already names that node and key or left no ref at all.
-  if (ref === undefined && !conflicts.some(([, k]) => k === REF)) unsupported('an occurrence with no ref is not a pinned node');
+  if (ref === undefined && !conflicts.some(([, k]) => k === REF)) unsupported('an occurrence with no ref anywhere in its composition is outside value resolution');
   if (!refOk(ref)) {
     const refConflicts = conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute }));
     const holder = occ.holder[REF] ?? c.instance;

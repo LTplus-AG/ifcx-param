@@ -87,8 +87,8 @@ type node. When the occurrence holds no `ref` as its own attribute and conflicts
 composed `ref`, value resolution stops with its `ref` conflicts alone. With a malformed composed
 `ref` it stops with the `ref` conflicts and `valueType` on the node that holds the `ref`, unless a
 `ref` conflict already names that node. Otherwise conflicts are reported with the other diagnostics.
-An occurrence with no composed `ref` and no conflict on it is not a pinned node, and value
-resolution does not apply to it. An own
+Value resolution applies to an occurrence when its own attributes or any node in its composition
+hold `ifcxparam::ref`, a conflict having removed it or not; any other occurrence is outside it. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
 its members.
 
