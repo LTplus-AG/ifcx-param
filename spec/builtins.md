@@ -73,13 +73,15 @@ the integer 7. `pow(2, 3)` is the dimensionless 8, not an integer.
 ## Rounding
 
 `roundTo(x, step)` evaluates `x`, then `step`. A `step` that is not positive is an evaluation
-error, a literal one included, since the test is on the value. Otherwise, in binary64: the quotient
-`x / step` (both promoted when the result type is `Q({})`), rounded to an integral double with
-ties to even, times `step`. The integral quotient is not an integer result and is not range-checked
+error, a literal one included, since the test is on the value. When both arguments are integers,
+the result is computed exactly, like every integer result: the exact quotient `x / step` rounded
+to the nearest integer with ties to even, times `step`, then range-checked. Otherwise, in binary64:
+the quotient `x / step` (both promoted), rounded to an integral double with ties to even, times
+`step`. The integral quotient is not an integer result and is not range-checked
 ([open item B1](#open-items)): `roundTo(far, 1 mm)` with `far` = 1e20 m is 1e20 m though the
-quotient is 1e23. When both arguments are integers, the result is an integer and range-checked:
-`roundTo(7, 2)` is 8, `roundTo(5, 2)` is 4, and `roundTo(9007199254740991, 2)` is an integer
-overflow.
+quotient is 1e23. With integers, `roundTo(7, 2)` is 8, `roundTo(5, 2)` is 4,
+`roundTo(6755399441055748, 3)` is 6755399441055747 (a binary64 quotient would round to a tie and
+give 6755399441055750), and `roundTo(9007199254740991, 2)` is an integer overflow.
 
 ## `isSet`
 
@@ -114,9 +116,10 @@ so each mode below selects at most one row, and the order of `rows` never change
   integer cell matches a dimensionless key of the same value. No such row is an evaluation error.
 * **`nearest`** selects the row whose key cell c has the least distance `abs(c - k)` to the key
   value k, computed on the SI doubles (integers promoted), the subtraction rounded once in binary64
-  with no integer range check. An infinite distance is larger than every
-  finite one and is not an error. Of two rows at the same distance, the one with the smaller key
-  cell is selected. With cells 300, 600 and 900 mm, 750 mm selects 600 mm (both distances are
+  with no integer range check. An infinite distance is larger than every finite one and is not an
+  error. Two rows at the same rounded distance, two infinite distances included, tie even when
+  their exact distances differ, and the one with the smaller key cell is selected
+  ([open item B1](#open-items)). With cells 300, 600 and 900 mm, 750 mm selects 600 mm (both distances are
   0.15000000000000002), and 450 mm selects 600 mm too (0.14999999999999997 against
   0.15000000000000002).
 * **`range`** selects the row with the greatest key cell `<= k`. No such row is an evaluation
@@ -181,8 +184,9 @@ These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as item
 The vectors follow each provisional choice.
 
 * **B1.** Edge cases the sketch's Builtins and Tables sections leave open. Provisional:
-  `roundTo`'s integral quotient is not range-checked, and its result is an integer when both
-  arguments are; a `nearest` or `range` lookup on a table with no row whose key cell is set is an
+  `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not
+  range-checked; `nearest` compares rounded binary64 distances, so a rounded tie picks the smaller
+  key cell; a `nearest` or `range` lookup on a table with no row whose key cell is set is an
   evaluation error.
 * **B2.** Whether `concat` normalises its result to NFC. Provisional: it does not, and `==`
   compares the code points as they are.

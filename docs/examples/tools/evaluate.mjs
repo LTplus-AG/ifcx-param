@@ -84,7 +84,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const field = ([name, ...path]) => {
     if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
     if (own(context, name) == null) fail('unbound context ' + name);
-    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]);
+    // A context field holding -0 reads as +0 (Annex C item 101).
+    return norm(path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]));
   };
   // The declared type of an input or derived value named by a one-name ref.
   const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
@@ -173,8 +174,15 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       }
       // The quotient rounds to an integral double and is not range-checked; the result is when both
       // arguments are integers (Annex C item 102).
-      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return int(n, roundHalfEven(x / st) * st); }
-      // abs(a - b) <= tol, with the errors of `-`.
+      case 'roundTo': {
+        const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive');
+        if (!isInt(n)) return finite(roundHalfEven(x / st) * st);
+        // Two integers: the exact quotient rounded half to even, times the step.
+        const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
+        if (r < 0n) { q -= 1n; r += bs; }
+        if (2n * r > bs || (2n * r === bs && q % 2n !== 0n)) q += 1n;
+        return int(n, Number(q * bs));
+      }
       // abs(a - b) <= tol at the unified type: an integer subtraction only when all three are integers.
       case 'approx': return Math.abs(a.every(isInt) ? ev({ op: '-', args: [a[0], a[1]] }) : finite(ev(a[0]) - ev(a[1]))) <= ev(a[2]);
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
@@ -218,7 +226,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         if (!best || Math.abs(v - k) < Math.abs(keyOf(best) - k) || (Math.abs(v - k) === Math.abs(keyOf(best) - k) && v < keyOf(best))) best = row;
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
-    if (!best) fail('range lookup below the first key');
+    if (!best) fail(mode === 'range' ? 'range lookup below the first key' : 'nearest lookup with no set key');
     return norm(si(own(best, col)));
   };
   const checks = {}; const errors = {};

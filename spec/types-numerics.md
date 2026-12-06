@@ -218,8 +218,8 @@ overflow, as in `huge * 10` or `huge + huge`. Underflow to a subnormal or to zer
 ### Signed zero
 
 No value is `-0`. A literal is never `-0` ([Canonical AST](grammar-and-lowering.md#canonical-ast)),
-every result that would be `-0` is `+0`, and a stored value or a table cell that holds `-0` reads
-as `+0` ([open item T3](#open-items)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
+every result that would be `-0` is `+0`, and a stored value, a table cell or a context field (1.1) that
+holds `-0` reads as `+0` ([open item T3](#open-items)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
 `atan2(0 m * -1, -1 m)` is π and never −π, and `1 m / (-tiny * 0.000000000000000000001)`, whose
 divisor underflows, is a division by zero.
 
@@ -314,4 +314,4 @@ vectors follow each provisional choice.
   list the units of each declared type.
 * **T2.** List types. Provisional: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node.
-* **T3.** A stored value or table cell that holds `-0`. Provisional: it reads as `+0`.
+* **T3.** A stored value, table cell or context field that holds `-0`. Provisional: it reads as `+0`.
