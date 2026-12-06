@@ -29,12 +29,12 @@
     "id": {
       "description": "Input, enum member and op ids.",
       "type": "string",
-      "pattern": "^[a-z][A-Za-z0-9]*$"
+      "pattern": "^(?!(?:true|false)$)[a-z][A-Za-z0-9]*$"
     },
     "name": {
       "description": "A name in expression text: a ref argument, a repeat index.",
       "type": "string",
-      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      "pattern": "^(?!(?:true|false)$)[A-Za-z_][A-Za-z0-9_]*$"
     },
     "structuralString": {
       "description": "A string in a structural member. Expression text there is a load error.",
@@ -259,7 +259,7 @@
         },
         {
           "if": { "properties": { "op": { "const": "get" } } },
-          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/astNode" }, { "type": "string" }], "minItems": 2, "maxItems": 2 } } }
+          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/astNode" }, { "$ref": "#/$defs/name" }], "minItems": 2, "maxItems": 2 } } }
         },
         {
           "if": { "properties": { "op": { "not": { "enum": ["lit", "ref", "lambda", "get"] } } } },

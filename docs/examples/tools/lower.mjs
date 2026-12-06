@@ -6,14 +6,15 @@
 import { jcs, own } from './canon.mjs';
 import { UNITS, VALUE_TYPES, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
-const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
+export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
 const litQuantity = (lit) => { const { value, dim } = quantity(lit); return ast('lit', value, dim); };
 const memberIds = (members) => members.map((m) => (typeof m === 'string' ? m : m.id));
 // Name -> release for a list of names: one block of rows of a Release column.
 const rows = (release, names) => Object.fromEntries(names.map((n) => [n, release]));
 // Every AST op name the sketch defines (operators, leaves, builtins), with the release that first
-// allows it (the Builtins table); any other name is a load error.
+// allows it (the Builtins table; `lit`, `ref`, `list` and `neg` are 1.0, since "anything else Part 1 lists is 1.0");
+// any other name is a load error.
 const BUILTIN_SINCE = {
   ...rows('1.0', ['lit', 'ref', 'list', 'neg', '!', ...Object.keys(PRIO).filter((o) => o !== '=>'),
     'if', 'min', 'max', 'abs', 'floor', 'ceil', 'round', 'roundTo', 'sqrt', 'pow', 'div', 'mod', 'sin', 'cos', 'tan', 'atan2',
@@ -65,8 +66,9 @@ function checkCall(n) {
   return n;
 }
 // A name, field or lambda variable is an identifier. Unit names are not reserved; true and false are.
+const BOOL_LITERALS = new Set(['true', 'false']);
 const identifier = (t, what) => {
-  if (!/^[A-Za-z_]\w*$/.test(t || '') || t === 'true' || t === 'false') throw new Error(`expected ${what}, got ${t}`);
+  if (!/^[A-Za-z_]\w*$/.test(t || '') || BOOL_LITERALS.has(t)) throw new Error(`expected ${what}, got ${t}`);
   return t;
 };
 // Writers normalise strings to NFC; a lone surrogate is an error.
@@ -121,7 +123,7 @@ class Parser {
     else if (t === '(') { n = this.expr(); this.expect(')'); paren = true; }
     else if (t === '[') n = ast('list', ...this.items(']'));
     else if (t.startsWith('"')) n = ast('lit', nfc(JSON.parse(t)));
-    else if (t === 'true' || t === 'false') n = ast('lit', t === 'true');
+    else if (BOOL_LITERALS.has(t)) n = ast('lit', t === 'true');
     else if (/^[0-9]/.test(t)) n = this.number(t, 1);
     else if (this.peek() === '(') { this.pop(); n = ast(builtin(t), ...this.items(')')); }
     else n = ast('ref', identifier(t, 'a name'));
@@ -152,6 +154,9 @@ class Parser {
   }
   parse() { const n = this.expr(); if (this.i !== this.t.length) throw new Error('trailing ' + this.t.slice(this.i)); checkTree(n); return n; }
 }
+// One expression text, with its leading `=`, to its AST, given the document's enums. Names are
+// not resolved here; the load checks reject a name that is not declared or bound.
+export const parseExpression = (text, enums = {}) => new Parser(text, enums).parse();
 
 // Lowering by position, after the Member kinds table in the sketch. Each member of a known shape
 // is an expression (E), structural (S: kept as written; expression text or an AST node at any
@@ -197,15 +202,15 @@ const TABLE_MEMBERS = [...TABLE_STRUCTURAL, ...TABLE_LITERAL, 'rows'];
 // with `=` is a string. Every other document member with no rule of its own is structural.
 const ROOT_LITERAL = ['flex', 'migrations', 'rows', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
 // Document members that can hold an expression: the expression walks visit these only.
-const WALKED = [...Object.keys(ROOT), 'inputs'];
-const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
+export const WALKED = [...Object.keys(ROOT), 'inputs'];
+export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
 const isTypedLiteral = (x) => x && typeof x === 'object' && !Array.isArray(x)
   && (Object.keys(x).sort().join() === 'q,u' || Object.keys(x).sort().join() === 'enum,member');
 export const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 export const isMap = (x) => isPlainObject(x) && !isAstNode(x) && !isTypedLiteral(x);
 // A property's expression: the value itself, or the expr of {expr, displayUnit}.
 export const propExpr = (p) => (isMap(p) ? p.expr : p);
-const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
+export const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
 
 // Shape rules for canonical AST nodes that the tools rely on: a ref names an input, derived
 // value or context by strings only; a lit holds one value and, for quantities, a dimension.
@@ -222,6 +227,10 @@ export function checkAst(n) {
   const body = n.args[1];
   if (n.op === 'lambda' && !(n.args.length === 2 && typeof n.args[0] === 'string'
     && (isAstNode(body) || isTypedLiteral(body) || Array.isArray(body) || typeof body === 'number' || typeof body === 'boolean'))) throw new Error('malformed lambda ' + JSON.stringify(n));
+  // An AST names what text could name: ref segments, a get field and a lambda variable are identifiers.
+  if (n.op === 'ref') n.args.forEach((a) => identifier(a, 'a name'));
+  if (n.op === 'get' && typeof n.args[1] === 'string') identifier(n.args[1], 'a field');
+  if (n.op === 'lambda') identifier(n.args[0], 'a lambda variable');
   checkCall(n);
 }
 // The same checks on every node of a parsed tree; lit arguments and name strings are not nodes.
@@ -294,7 +303,8 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 };
 // A value type that is ordered and stepped: a quantity or an integer.
 const ordered = (t) => !!VALUE_TYPES[t]?.dim || t === 'integer';
-const ID_GRAMMAR = /^[a-z][A-Za-z0-9]*$/;
+// The id grammar: `[a-z][A-Za-z0-9]*` other than the literals.
+const isId = (s) => /^[a-z][A-Za-z0-9]*$/.test(s) && !BOOL_LITERALS.has(s);
 const DOC_ID = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9][a-z0-9-]*)+$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-((0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 // An absolute https URI without userinfo or backslashes (a URL parser reads `\` as `/`), and one a
@@ -470,7 +480,7 @@ export function releaseAllows(language, release) {
   return declared < 0 || releaseIndex(release) <= declared;
 }
 // Load rules on a lowered document that the lowering itself does not enforce.
-function loadChecks(d) {
+function loadChecks(d, checkNames) {
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
   if (Object.hasOwn(d, 'context') && !isPlainObject(d.context)) throw new Error('context is a map of context name to a declaration');
@@ -503,17 +513,17 @@ function loadChecks(d) {
     for (const m of members) {
       if (!isPlainObject(m) || typeof m.id !== 'string') throw new Error(`a member of enums.${name} has no id`);
       closed(m, ['id', 'code', ...TEXT_MEMBERS], `enums.${name}`);
-      if (!ID_GRAMMAR.test(m.id)) throw new Error(`enum member id ${JSON.stringify(m.id)} of ${name} does not match the id grammar`);
+      if (!isId(m.id)) throw new Error(`enum member id ${JSON.stringify(m.id)} of ${name} does not match the id grammar`);
     }
   }
   // The shared namespace: one name, one declaration; `handedness` is reserved, `true` and `false` are literals.
   const shared = new Set();
   for (const n of ['inputs', 'derived', 'tables', 'enums', 'datums', 'context'].flatMap((m) => (isPlainObject(d[m]) ? Object.keys(d[m]) : []))) {
-    if (shared.has(n) || ['handedness', 'true', 'false'].includes(n)) throw new Error(`${n} is declared twice or reserved in the shared namespace`);
+    if (shared.has(n) || n === 'handedness' || BOOL_LITERALS.has(n)) throw new Error(`${n} is declared twice or reserved in the shared namespace`);
     shared.add(n);
   }
   for (const [id, inp] of Object.entries(d.inputs || {})) {
-    if (!ID_GRAMMAR.test(id)) throw new Error(`input id ${JSON.stringify(id)} does not match the id grammar`);
+    if (!isId(id)) throw new Error(`input id ${JSON.stringify(id)} does not match the id grammar`);
     if (!Object.hasOwn(inp, 'default') && inp.optional !== true) throw new Error(`inputs.${id} has no default and is not optional`);
     closed(inp, INPUT_MEMBERS, `inputs.${id}`);
     const t = inp.type;
@@ -600,9 +610,13 @@ function loadChecks(d) {
     ...Object.keys(d.derived || {}), ...Object.keys(d.tables || {}), ...Object.keys(enums), ...Object.keys(d.datums || {}), 'handedness']);
   // `fieldless` holds the names in scope that cannot take a field: a repeat index joins it in its
   // repeat's key and body, and a lambda variable, which shadows any name, leaves it in its body.
+  // `scope` holds every name a ref may read (lowering rule 5): the shared namespace but enums,
+  // `handedness`, a repeat index in its repeat's key and body, and a lambda variable in its body.
   // A lambda is allowed only as a direct argument of `map`; one as a lambda's body is pending and loads.
-  const visitAst = (n, fieldless, parent, depth = 1) => {
+  const declared = new Set([...shared].filter((n) => !Object.hasOwn(enums, n))).add('handedness');
+  const visitAst = (n, fieldless, scope, parent, depth = 1) => {
     if (depth > AST_DEPTH) throw new Error(`an expression deeper than ${AST_DEPTH} nodes`);
+    if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
     if (n.op === 'lookup') {
@@ -616,13 +630,14 @@ function loadChecks(d) {
       if (t.columns && n.args[3].args[0] !== 'exact' && !(t.keys?.length === 1 && ordered(col(t.keys[0])?.type))) throw new Error('nearest and range need one numeric key column');
     }
     const inner = n.op === 'lambda' ? new Set([...fieldless].filter((x) => x !== n.args[0])) : fieldless;
-    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, n.op, depth + 1);
+    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0]]) : scope;
+    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, innerScope, n.op, depth + 1);
   };
   const opIds = new Set(); const opOf = {};
   // `keyless`: inside the body of a repeat with no key, where a use or element is a load error.
-  const walk = (x, fieldless, keyless = false) => {
-    if (isAstNode(x)) return visitAst(x, fieldless);
-    if (Array.isArray(x)) return x.forEach((v) => walk(v, fieldless, keyless));
+  const walk = (x, fieldless, scope, keyless = false) => {
+    if (isAstNode(x)) return visitAst(x, fieldless, scope);
+    if (Array.isArray(x)) return x.forEach((v) => walk(v, fieldless, scope, keyless));
     if (!isPlainObject(x)) return;
     if (typeof x.op === 'string' && Object.hasOwn(OPS, x.op)) {
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
@@ -634,16 +649,21 @@ function loadChecks(d) {
         identifier(x.index, 'a repeat index name');
       }
       if (Object.hasOwn(x, 'id')) {
-        if (!ID_GRAMMAR.test(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
+        if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;
       }
     }
     if (x.op === 'element' && x.ifc) checkIfc(x.ifc, 'occurrence', x.class, `element ${x.id} ifc`);
-    const inner = x.op === 'repeat' && typeof x.index === 'string' ? new Set([...fieldless, x.index]) : fieldless;
+    const indexed = x.op === 'repeat' && typeof x.index === 'string';
+    const inner = indexed ? new Set([...fieldless, x.index]) : fieldless;
+    const innerScope = indexed ? new Set([...scope, x.index]) : scope;
     const innerKeyless = keyless || (x.op === 'repeat' && !Object.hasOwn(x, 'key'));
-    for (const [k, v] of Object.entries(x)) walk(v, k === 'key' || k === 'body' ? inner : fieldless, k === 'body' ? innerKeyless : keyless);
+    for (const [k, v] of Object.entries(x)) {
+      const own = k === 'key' || k === 'body';
+      walk(v, own ? inner : fieldless, own ? innerScope : scope, k === 'body' ? innerKeyless : keyless);
+    }
   };
-  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, names);
+  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, names, declared);
   // No cycle among derived values or among op references.
   const derivedReads = Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
   acyclic(derivedReads, 'derived');
@@ -665,7 +685,9 @@ function loadChecks(d) {
   }
   return releaseCheck(d);
 }
-export function lower(doc) {
+// `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
+// self-test, whose fixtures name undeclared inputs freely, turns it off.
+export function lower(doc, { checkNames = true } = {}) {
   if (jsonDepth(doc) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
   const enums = doc.enums || {};
   let count = 0;
@@ -685,7 +707,7 @@ export function lower(doc) {
   // An expression position. Canonical input keeps its AST nodes, except a quantity literal still
   // in {q, u} form, which is lowered. A bare string argument of an AST node is a name, never a literal.
   const expr = (x, where) => {
-    if (x === null) return x;
+    if (x === null) throw new Error(`null in an expression position: ${where}`);
     if (isAstNode(x)) {
       checkAst(x);
       const quantityLit = x.op === 'lit' && x.args.length === 1 && isTypedLiteral(x.args[0]) && 'q' in x.args[0];
@@ -786,7 +808,7 @@ export function lower(doc) {
     else out[k] = checkStructural(v, k);
   }
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
-  const warnings = loadChecks(out);
+  const warnings = loadChecks(out, checkNames);
   out.form = 'canonical';
   return { doc: out, count, warnings };
 }

@@ -6,7 +6,7 @@ the example evaluator (a small scalar one using JavaScript's `Math`), and an ill
 bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
-`verify.mjs` on each IFCX file, `selftest.mjs` and `check-settable.mjs`
+`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs` and `check-settable.mjs`
 (`.github/workflows/ci.yml`, `Docs and examples` job).
 
 | File | Purpose |
@@ -18,8 +18,9 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
 | `lib.mjs` | Re-exports the six files above; the scripts import from it. |
-| `build.mjs` | Lowers every source definition with the [lowering rules](../../spec-sketch.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
+| `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
+| `check-lowering.mjs` | Checks `lower.mjs` against the [lowering vectors](../../../spec/vectors/lowering.json) and round-trips every expression in the examples through a printer and back. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
@@ -52,6 +53,7 @@ node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"
 node tools/verify.mjs catalog-products.ifcx
 node tools/verify.mjs casement-in-wall.ifcx
 node tools/selftest.mjs .
+node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
 
 # IFC attributes against the allowlist (needs the repository's spec/ folder).
 node tools/check-settable.mjs ../../spec/settable-attributes.json .
@@ -59,7 +61,9 @@ node tools/check-settable.mjs ../../spec/settable-attributes.json .
 
 ### Load rules in `lower.mjs`
 
-Lowering rejects, besides the expression rules: an id outside the id grammar, a `version` that is
+Lowering rejects, besides the expression rules of [Text grammar and lowering](../../../spec/grammar-and-lowering.md)
+(a name that is not declared or bound included; `selftest.mjs` turns that check off, since its fixtures
+name undeclared inputs freely): an id outside the id grammar, a `version` that is
 not Semantic Versioning 2.0.0, a URI member that is not an absolute `https` URI, an unknown member
 of an input, port, envelope, check, derived value, anchor, interface output, enum member, inline
 table, flex case or classification entry (`label` and `description` are allowed on each but a
@@ -133,8 +137,7 @@ material, slot or later-release input; the member list and `role` of a table or 
 `rows` and `columns` are maps; that a
 derived value, check or interface output has `expr`, an anchor `point`, or a datum one of its
 defining pairs; a missing `language`; that a document declares no later release than the loader
-implements (the tools implement 1.3); undeclared names, a `repeat` index read outside its `key`
-and `body` included; typing: dimensions, operand and argument types, unified `if` branches,
+implements (the tools implement 1.3); typing: dimensions, operand and argument types, unified `if` branches,
 boolean checks, `when`, `ui.enabled` and `ui.visible`, and the dimensions and lengths of frame and
 profile lists, in untaken branches too; cycles through `use` value bindings or
 across documents; a `switch` case key that is not a member of the enum it switches on; `status`,
@@ -210,7 +213,7 @@ A malformed file gives failed checks and exit 1, not a crash.
   dimensions, so `length < angle`, `A.x == B.x` and `if(1, …)` pass. An integer result is
   range-checked only where literals and declared input and derived types show it is one.
 - Load rules beyond those listed above: the arity of builtins whose signature is pending,
-  undeclared names, typing, and the [geometry errors](../../../spec/ops.md#geometry-errors).
+  typing, and the [geometry errors](../../../spec/ops.md#geometry-errors).
 - Enumeration membership of `ifc` values against the IFC schema.
 - Value rules on stored values: enum membership of value keys and instance overrides of type-scoped inputs (composition lets the occurrence
   win). Ranges and steps are checked on instances and in flex cases; a value an occurrence inherits

@@ -19,7 +19,8 @@ previews, tables of contents and papers only.
 
 ## What exists today
 
-- [Normative text](../spec/README.md) written for M0 so far: the wire schemas.
+- [Normative text](../spec/README.md) written for M0 so far: the wire schemas and the text
+  grammar and lowering.
 - [Examples](examples/README.md): definitions, data packages and two IFCX files, with scripts
   that build them and recompute every hash and path from the file alone. Build and check share
   code, so a pass shows self-consistency only; every digest is illustrative.
