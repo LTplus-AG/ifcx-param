@@ -6,6 +6,7 @@ version = 4
 name = "ifcx-param"
 version = "0.1.0"
 dependencies = [
+ "ifcx-param",
  "libm",
  "unicode-normalization",
 ]

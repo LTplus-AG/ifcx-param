@@ -1,0 +1,275 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The conformance runner over every file of `spec/vectors`.
+//!
+//! `VECTORS` registers each file with its kind; `every_vector_file_is_registered` fails on a file
+//! it does not list. The files are read at compile time, so the run works on wasm32-wasip1
+//! without file access. `cargo test --test conformance -- --nocapture` prints the summary.
+
+use ifcx_param::conformance::{run, Kind};
+
+/// A registered vector file.
+struct Vectors {
+    file: &'static str,
+    kind: Kind,
+    /// The fewest cases the file holds, so a truncated file fails.
+    cases: usize,
+    /// The fewest cases that must pass, so a case this crate decided cannot fall back to not yet
+    /// decidable unnoticed.
+    pass: usize,
+    source: &'static str,
+}
+
+macro_rules! vectors {
+    ($(($file:literal, $kind:ident, $cases:literal, $pass:literal)),* $(,)?) => {
+        &[$(Vectors {
+            file: $file,
+            kind: Kind::$kind,
+            cases: $cases,
+            pass: $pass,
+            source: include_str!(concat!("../../../spec/vectors/", $file)),
+        }),*]
+    };
+}
+
+/// Every vector file: its name, its kind, and its case and pass floors.
+const VECTORS: &[Vectors] = vectors![
+    ("builtins.json", Expressions, 101, 24),
+    ("identity.json", Identity, 22, 0),
+    ("lowering.json", Lowering, 220, 220),
+    ("meshes.json", Meshes, 45, 0),
+    ("numerics.json", Expressions, 170, 75),
+    ("resolution.json", Resolution, 118, 0),
+    ("transforms.json", Transforms, 17, 0),
+];
+
+#[test]
+fn conformance_vectors() {
+    let mut failures = Vec::new();
+    for v in VECTORS {
+        let file = v.file;
+        let report = match run(v.kind, v.source) {
+            Ok(r) => r,
+            Err(e) => {
+                failures.push(format!("{file}: {e}"));
+                continue;
+            }
+        };
+        let tally = report.tally();
+        println!("{file:<16} {tally}");
+        failures.extend(report.failures().into_iter().map(|f| format!("{file} {f}")));
+        if report.cases.len() < v.cases {
+            failures.push(format!(
+                "{file}: {} cases, at least {} expected",
+                report.cases.len(),
+                v.cases
+            ));
+        }
+        if tally.pass < v.pass {
+            failures.push(format!(
+                "{file}: {} cases pass, at least {} must",
+                tally.pass, v.pass
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn every_vector_file_is_registered() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors");
+    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|f| f.ends_with(".json"))
+        .collect();
+    on_disk.sort();
+    let listed: Vec<&str> = VECTORS.iter().map(|v| v.file).collect();
+    assert_eq!(
+        listed, on_disk,
+        "register every file of spec/vectors in VECTORS with its kind"
+    );
+}
+
+/// A file of `kind` holding `cases`, with a scope declaring the length input `a`.
+fn one_file(kind: Kind, cases: &str) -> Result<Vec<String>, String> {
+    let scope = match kind {
+        Kind::Lowering => r#"{"inputs": {"a": "length"}}, "hosts": {"h": ["$value"]}"#,
+        _ => r#"{"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "m"}}}}"#,
+    };
+    let source = format!(r#"{{"description": "", "scope": {scope}, "cases": [{cases}]}}"#);
+    let report = run(kind, &source)?;
+    Ok(report
+        .cases
+        .iter()
+        .map(|c| format!("{:?}", c.outcome))
+        .collect())
+}
+
+#[test]
+fn malformed_cases_fail_whatever_they_expect() {
+    let lowering = [
+        r#"{"id": "typo-host", "host": "hh", "text": "= a + 1 mm", "error": "load"}"#,
+        r#"{"id": "no-text", "error": "load"}"#,
+        r#"{"id": "scope-typo", "text": "= b", "scope": {"input": {"b": "length"}}, "error": "load"}"#,
+        r#"{"id": "bad-type", "text": "= b", "scope": {"inputs": {"b": 1}}, "error": "load"}"#,
+        r#"{"id": "extra", "text": "= a", "ast": {"op": "ref", "args": ["a"]}, "extra": 1}"#,
+        // Members of the wrong JSON type.
+        r#"{"id": "derived-string", "scope": {"derived": "d"}, "text": "= d", "error": "load"}"#,
+        r#"{"id": "inputs-list", "scope": {"inputs": ["a"]}, "text": "= a", "error": "load"}"#,
+        r#"{"id": "enums-list", "scope": {"enums": ["DN"]}, "text": "= DN.dn15", "error": "load"}"#,
+        r#"{"id": "host-number", "host": 1, "text": "= a", "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "scope-string", "scope": "oops", "text": "= a +", "error": "load"}"#,
+        r#"{"id": "scope-list", "scope": [1], "text": "= a +", "error": "load"}"#,
+        r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
+        r#"{"id": "two-values", "text": "= a", "value": 1, "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "error-null", "text": "= a", "error": null, "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "no-expectation", "text": "= a +"}"#,
+        // A bad declaration the expression does not read (a duplicate of the file's `a`).
+        r#"{"id": "unread", "text": "= 1", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        r#"{"id": "member-not-enum", "text": "= DN.dn15", "error": "load",
+            "scope": {"enums": {"DN": ["dn15"]}, "derived": ["dn15", "dn15"]}}"#,
+        r#"{"id": "callee", "text": "= max(a, a)", "scope": {"derived": ["max", "max"]}, "error": "load"}"#,
+        r#"{"id": "shadowed", "text": "= map([1 m], z => z)", "scope": {"derived": ["z", "z"]},
+            "error": "load"}"#,
+        r#"{"id": "string-arg", "value": {"op": "==", "args": ["= z", "q"]},
+            "scope": {"derived": ["z", "z"]}, "error": "load"}"#,
+        // Two load errors: the case cannot tell which one an implementation reports.
+        r#"{"id": "broken-too", "text": "= a +", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        // A missing host fails whatever else fails.
+        r#"{"id": "no-host-bad-scope", "text": "= a", "host": "nope", "scope": {"derived": ["a"]},
+            "error": "load"}"#,
+        r#"{"id": "no-host-bad-json", "valueJson": "[", "host": "nope", "error": "load"}"#,
+        r#"{"id": "bad-json-bad-scope", "valueJson": "[", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        r#"{"id": "wrong-code", "text": "= a", "scope": {"derived": ["a"]}, "error": "load",
+            "code": "tooDeep"}"#,
+    ];
+    let expressions = [
+        r#"{"id": "typing-in-scope", "text": "= a", "typing": true, "error": "load",
+            "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "no-value", "text": "= a", "result": {"type": {"m": 1}}}"#,
+        r#"{"id": "typing-string", "text": "= a +", "error": "load", "typing": "true"}"#,
+        r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
+        r#"{"id": "result-extra", "text": "= a", "result": {"type": {"m": 1}, "value": "1", "unit": "m"}}"#,
+        r#"{"id": "input-typo", "text": "= b", "error": "load",
+            "scope": {"inputs": {"b": {"type": "length", "defualt": {"q": "1", "u": "m"}}}}}"#,
+        r#"{"id": "table-keys", "text": "= a", "error": "load",
+            "scope": {"tables": {"t": {"keys": [1, 2], "columns": {}, "rows": []}}}}"#,
+        // A bad declaration the expression does not read is not the case's load error.
+        r#"{"id": "unread-declaration", "text": "= a", "error": "load",
+            "scope": {"inputs": {"a": {"type": "length"},
+                                 "z": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "table-no-keys", "text": "= a", "error": "load",
+            "scope": {"tables": {"t": {"rows": []}}}}"#,
+        r#"{"id": "unit-not-input", "text": "= 1 mm", "error": "load",
+            "scope": {"inputs": {"mm": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "broken-too", "text": "= a +", "error": "load",
+            "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+    ];
+    for (kind, cases) in [
+        (Kind::Lowering, &lowering[..]),
+        (Kind::Expressions, &expressions[..]),
+    ] {
+        for case in cases {
+            let outcomes = one_file(kind, case).unwrap();
+            assert!(outcomes[0].starts_with("Fail"), "{case}: {outcomes:?}");
+        }
+    }
+}
+
+#[test]
+fn well_formed_cases_pass() {
+    // Well-formed counterparts of the malformed cases pass.
+    let good = r#"{"id": "host", "host": "h", "text": "= a + 1 mm", "ast": {"op": "+", "args":
+        [{"op": "ref", "args": ["a"]}, {"op": "lit", "args": [0.001, {"m": 1}]}]}}"#;
+    assert_eq!(one_file(Kind::Lowering, good).unwrap(), ["Pass"]);
+    let declared = r#"{"id": "in-scope", "text": "= a", "error": "load",
+        "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, declared).unwrap(), ["Pass"]);
+    // Every failed declaration counts, not only the first: here the enum fails first.
+    let second = r#"{"id": "second", "text": "= a", "error": "load",
+        "scope": {"enums": {"DN": ["Bad id"]},
+                  "inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, second).unwrap(), ["Pass"]);
+    // A read failure in a structured value, and an enum with a bad member id, still count.
+    let structured = r#"{"id": "ref", "value": {"op": "ref", "args": ["a"]}, "error": "load",
+        "scope": {"derived": ["a"]}}"#;
+    assert_eq!(one_file(Kind::Lowering, structured).unwrap(), ["Pass"]);
+    let bad_enum = r#"{"id": "enum", "text": "= Flag.no", "error": "load", "code": "load",
+        "scope": {"enums": {"Flag": ["true", "no"]}}}"#;
+    for kind in [Kind::Lowering, Kind::Expressions] {
+        assert_eq!(one_file(kind, bad_enum).unwrap(), ["Pass"]);
+    }
+    // A name its failed declaration leaves undeclared still counts as read.
+    let lowering_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": "length"}},
+        "error": "load"}"#;
+    let expressions_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": {"type": "length"}}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Lowering, lowering_id).unwrap(), ["Pass"]);
+    assert_eq!(
+        one_file(Kind::Expressions, expressions_id).unwrap(),
+        ["Pass"]
+    );
+    // A stand-in keeps a field path, and a pending type does not break the case.
+    let set = r#"{"id": "set", "text": "= Ls.layers", "scope": {"inputs": {"Ls": "layerSet"}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Lowering, set).unwrap(), ["Pass"]);
+    let pending = r#"{"id": "path", "text": "= P", "scope": {"inputs": {"P": {"type": "path"}}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Expressions, pending).unwrap(), ["Pass"]);
+    // An input and a table of one name: the table fails, and the input still types.
+    let clash = r#"{"id": "clash", "text": "= a", "error": "load",
+        "scope": {"inputs": {"a": {"type": "length"}}, "tables": {"a": {"keys": [], "columns": {}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, clash).unwrap(), ["Pass"]);
+    // An enum and an input of one name resolve the same way in both kinds: the enum declares.
+    for (text, want) in [("= dn.x", "Pass"), ("= dn", "Fail")] {
+        let lowering = format!(
+            r#"{{"id": "e", "text": "{text}", "error": "load",
+                "scope": {{"inputs": {{"dn": "length"}}, "enums": {{"dn": ["x"]}}}}}}"#
+        );
+        let expressions = format!(
+            r#"{{"id": "e", "text": "{text}", "error": "load",
+                "scope": {{"inputs": {{"dn": {{"type": "length"}}}}, "enums": {{"dn": ["x"]}}}}}}"#
+        );
+        for (kind, case) in [(Kind::Lowering, lowering), (Kind::Expressions, expressions)] {
+            let outcome = &one_file(kind, &case).unwrap()[0];
+            assert!(outcome.starts_with(want), "{kind:?} {text}: {outcome}");
+        }
+    }
+    // `rule` and `section` are labels in both kinds.
+    let labelled = r#"{"id": "l", "rule": "r", "section": "s", "text": "= a +", "error": "load"}"#;
+    for kind in [Kind::Lowering, Kind::Expressions] {
+        assert_eq!(one_file(kind, labelled).unwrap(), ["Pass"]);
+    }
+}
+
+#[test]
+fn a_file_scope_that_fails_to_load_fails_every_case() {
+    let lowering = r#"{"description": "", "scope": {"inputs": {"a": "length"}, "derived": ["a"]},
+        "hosts": {}, "cases": [{"id": "x", "text": "= 1", "error": "load"}]}"#;
+    let expressions = r#"{"description": "", "scope": {"enums": {"DN": ["Bad"]}},
+        "cases": [{"id": "x", "text": "= 1", "error": "load"}]}"#;
+    for (kind, source) in [(Kind::Lowering, lowering), (Kind::Expressions, expressions)] {
+        let report = run(kind, source).unwrap();
+        assert_eq!(report.tally().fail, 1, "{:?}", report.failures());
+    }
+}
+
+#[test]
+fn malformed_files_are_errors() {
+    let dup = r#"{"id": "x", "text": "= a", "error": "load"}, {"id": "x", "text": "= a", "error": "load"}"#;
+    assert!(one_file(Kind::Lowering, dup)
+        .unwrap_err()
+        .contains("duplicate"));
+    let numeric_id = r#"{"id": 1, "text": "= a", "error": "load"}"#;
+    assert!(one_file(Kind::Lowering, numeric_id).is_err());
+    assert!(run(Kind::Meshes, r#"{"spec": "", "round6": []}"#).is_err());
+    assert!(run(
+        Kind::Transforms,
+        r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#
+    )
+    .is_err());
+}
