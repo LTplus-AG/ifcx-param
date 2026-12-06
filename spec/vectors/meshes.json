@@ -286,6 +286,18 @@
       "error": "fewer than 3 points"
     },
     {
+      "name": "polygon closed by repeating its first point",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["1","0"], ["1","1"], ["0","1"], ["0","0"]]
+        }
+      },
+      "error": "two points equal"
+    },
+    {
       "name": "polygon of zero area",
       "op": {
         "op": "extrude",

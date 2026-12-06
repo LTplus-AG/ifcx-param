@@ -150,7 +150,7 @@
         "axis": ["0", "0", "0"],
         "refDirection": ["1", "0", "0"]
       },
-      "error": "zero length"
+      "error": "length not normal"
     },
     {
       "name": "zero refDirection",
@@ -158,7 +158,7 @@
         "axis": ["0", "0", "1"],
         "refDirection": ["0", "0", "0"]
       },
-      "error": "zero length"
+      "error": "length not normal"
     },
     {
       "name": "axes not orthogonal",
@@ -167,6 +167,22 @@
         "refDirection": ["1", "0", "1"]
       },
       "error": "not orthogonal"
+    },
+    {
+      "name": "axis overflows",
+      "frame": {
+        "axis": ["1e+300", "0", "0"],
+        "refDirection": ["0", "1", "0"]
+      },
+      "error": "length not normal"
+    },
+    {
+      "name": "axis underflows to a subnormal length",
+      "frame": {
+        "axis": ["3e-162", "0", "0"],
+        "refDirection": ["0", "1", "0"]
+      },
+      "error": "length not normal"
     },
     {
       "name": "orthogonal in decimals, not in binary64",

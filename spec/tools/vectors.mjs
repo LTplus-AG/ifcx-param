@@ -84,6 +84,8 @@ const transforms = {
     ['zero axis', { axis: [0, 0, 0], refDirection: [1, 0, 0] }],
     ['zero refDirection', { axis: [0, 0, 1], refDirection: [0, 0, 0] }],
     ['axes not orthogonal', { axis: [0, 0, 1], refDirection: [1, 0, 1] }],
+    ['axis overflows', { axis: [1e300, 0, 0], refDirection: [0, 1, 0] }],
+    ['axis underflows to a subnormal length', { axis: [3e-162, 0, 0], refDirection: [0, 1, 0] }],
     ['orthogonal in decimals, not in binary64', { axis: [0.1, 1, 0], refDirection: [3, -0.3, 0] }],
   ].map(([name, f]) => ({ name, frame: strFrame(f), error: errorOf(() => G.frame(f)) })),
 };
@@ -126,6 +128,7 @@ const meshes = {
     ['rectangle size negative', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: -1, y: 1 } }],
     ['hollow wall at half the smaller side', { op: 'extrude', depth: 1, profile: { op: 'rectangleHollow', x: 2, y: 1, wall: 0.5 } }],
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
+    ['polygon closed by repeating its first point', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => solid(op)) })),
 };

@@ -19,7 +19,8 @@ in the sketch's [View cut and authored 2D](../docs/spec-sketch.md#view-cut-and-a
 parent frame's axes. Which other members a frame may omit is Annex C item 72.
 
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
-evaluation error of the instance: |a| = 0; |r| = 0; and a · r ≠ 0, computed on the evaluated
+evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or
+v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r ≠ 0, computed on the evaluated
 vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test is exact, so integer axes
 are tested exactly; whether a tolerance should replace it is Annex C item 35.
 

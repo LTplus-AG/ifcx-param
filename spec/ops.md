@@ -54,7 +54,7 @@ anywhere else is [O5](#open-items).
 | `rectangleHollow` | `x`, `y`, `wall` lengths; `origin` the lower-left corner | `x` or `y` is not positive; `wall` is not below half the smaller of `x` and `y` | outer and inner rectangle |
 | `circle` | `radius` length; `origin` the centre | `radius` is not positive | ring of 16 points |
 | `circleHollow` | `radius`, `wall` lengths; `origin` the centre | `radius` is not positive; `wall` is not below `radius` | outer and inner ring |
-| `polygon` | `points`, a `list` of 2D points | fewer than 3 points; zero signed area; [ear clipping](#cap-triangulation) finds no ear | the points, counter-clockwise |
+| `polygon` | `points`, a `list` of 2D points | fewer than 3 points; two points equal; zero signed area; [ear clipping](#cap-triangulation) finds no ear | the points, counter-clockwise |
 
 A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecting polygon is
 [O3](#open-items).
@@ -66,7 +66,7 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 | `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record of a rectangle from x0 to x1 and y0 to y1, at local z from z0 to z1 |
 | `extrude` | `profile` (one profile op), `depth` a length | `depth` is not positive; the profile fails | an `extrude` record: the profile at local z = 0, swept along local +z by `depth` |
 | `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); an outline point has local x < 0; the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
-| `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)); a supplied mesh in an operand ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)) | a boolean record: the first operand minus the others, in `of` order |
+| `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)). A supplied mesh in an operand is a load error at step 3, or an evaluation error at step 7 when a `use` brings it ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). | a boolean record: the first operand minus the others, in `of` order |
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
 
@@ -194,7 +194,7 @@ of remaining point indices, initially 0 to n − 1:
    and is removed from R.
 2. Repeat while R holds three or more indices. A pass that finds no ear is an evaluation error.
 
-A convex outline gives the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle list is T.
+A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle list is T.
 
 ### Solids
 
@@ -240,7 +240,7 @@ order and index order ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)
 ### Assembly
 
 A representation, or one part of it, concatenates its solids in op order: representation entries
-in list order, the ops of each in list order, a `group` or taken `switch` case in place, `repeat`
+in list order (what merging two entries with one identifier and view means is Annex C item 25), the ops of each in list order, a `group` or taken `switch` case in place, `repeat`
 iterations by index, and a non-shared `use`'s geometry at the `use`. Each solid's points are
 appended and its indices offset by the points before them, with no union and no shared points. The
 basin `Body` is the block's 8 points then the tail's 34: 42 points and 76 triangles.
@@ -282,7 +282,8 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
 * **O2.** Which ops an `of` may name: one in another representation entry, inside a `repeat`
   body (one id, many iterations), in a `switch` case not taken, or a profile; and an empty `of`.
 * **O3.** A self-intersecting polygon: today ear clipping fixes its mesh whenever it completes;
-  whether it should be an evaluation error, with a test whose cost stays bounded.
+  whether it should be an evaluation error, with a test whose cost stays bounded. And whether a
+  closing point equal to the first, today an evaluation error (two points equal), should be dropped.
 * **O4.** Whether meshes made under these rules, for representations without a boolean, become
   conformance values, as the record vectors are.
 * **O5.** A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a

@@ -241,7 +241,7 @@ and so is an id or key that is not NFC.
    decides: `1` is an integer, `1.0` dimensionless; an integer lexeme outside ±(2^53 − 1) is a load
    error, as is a JSON number that does not round to a finite binary64. A boolean, string or enum
    member lowers to `lit` with its value and no dimension.
-4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
+4. A unary minus whose next token is a numeral folds into that literal, with or without whitespace:
    `-0.5 m` and `- 0.5 m` are `{"op": "lit", "args": [-0.5, {"m": 1}]}`, and `- -2` is `neg` of
    `lit -2`. Anywhere else it is `neg`.
 5. A declared enum's name followed by `.` and a field is an enum member, and this case is decided
@@ -1239,7 +1239,7 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
 - [Representations](#representations): `interface.voids` is an id map; each value is one op or
   a list of ops.
 - [Ops](#ops) and [Builtins](#builtins): the ops `place`, `mirror` and `element` and the builtins
-  `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables; their rules are
+  `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables and the [Op catalogue](../spec/ops.md#later-releases); their rules are
   open ([Annex C](#annex-c-open-items) items 4 and 6).
 
 # Part 3. v1.2 and v1.3 (design direction)
@@ -1469,7 +1469,7 @@ Each item names the section it belongs to.
 1. Status: the normative text grammar, op catalogue with every field, hash byte vectors, record schemas and conformance vectors are M0 deliverables, not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
-4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
+4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist (M0) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
@@ -1545,6 +1545,6 @@ Each item names the section it belongs to.
 77. Whether a later release takes a new wire schema version, and what the version of a schema changes on; version 1 covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
 78. An `extrude` or `revolve` whose profile's `when` is false: an empty result or an error ([Op catalogue](../spec/ops.md#open-items) O1).
 79. Which ops a `difference` or `union` `of` may name (one in another representation entry, inside a `repeat` body, in a `switch` case not taken, a profile), and an empty `of` ([Op catalogue](../spec/ops.md#open-items) O2).
-80. Whether a self-intersecting polygon is an evaluation error, and by which bounded test; today ear clipping fixes its mesh whenever it completes ([Op catalogue](../spec/ops.md#open-items) O3).
+80. Whether a self-intersecting polygon is an evaluation error, and by which bounded test, since today ear clipping fixes its mesh whenever it completes; and whether a closing point equal to the first, today an evaluation error, should be dropped ([Op catalogue](../spec/ops.md#open-items) O3).
 81. Whether meshes made under the mesh rules, for representations without a boolean, become conformance values; [ADR 0013](adr/0013-conformance-and-second-implementation.md) says mesh comparison decides no pass ([Op catalogue](../spec/ops.md#open-items) O4).
 82. A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a `switch` case or a `repeat` body ([Op catalogue](../spec/ops.md#open-items) O5).

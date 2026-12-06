@@ -6,8 +6,8 @@ decision-makers: Louis Trümpler
 
 # Geometry ops emit procedural records; the mesh is derived
 
-**Release:** v1.0. The release of each op and op member is in the spec sketch's
-[Ops](../spec-sketch.md#ops) table.
+**Release:** v1.0. The release of each op and op member is in the
+[Op catalogue](../../spec/ops.md).
 
 
 ## Context and Problem Statement
@@ -34,7 +34,7 @@ store meshes ([0006](0006-always-baked-geometry.md)). Ops address named anchors 
 outputs (from v1.1 also datums), never faces or edges.
 
 The ops (profiles, solids and structure), their common members and the members of each op
-are in the [spec sketch](../spec-sketch.md#ops). Later groups: `place`, `mirror`, `element`
+are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`
 and the 2D ops `line`, `arc` and `polyline` ([0016](0016-2d-symbols-and-representations.md))
 in v1.1; `sweep`, `sweepLayers`, `polyline3` and `clips: list<plane>` on solids in v1.2
 ([0015](0015-materials-and-layer-sets.md)). `fill`, `textAnchor` and an optional derived

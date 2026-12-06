@@ -19,13 +19,15 @@ const fail = (m) => { throw new GeometryError(m); };
 // ---- Frames (transforms-identity.md, Frames) ----
 
 const norm = (a) => {
-  const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-  if (l === 0) fail('zero length');
+  const q = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+  if (!(q >= 2.2250738585072014e-308 && q < Infinity)) fail('length not normal');
+  const l = Math.sqrt(q);
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
 // An evaluated frame {origin?, axis?, refDirection?}, numbers in SI, to {o, x, y, z}.
 export function frame(f) {
+  // Provisional, Annex C item 72: a missing origin is [0, 0, 0], and axis without refDirection fails.
   const o = f.origin ?? [0, 0, 0];
   if ((f.axis === undefined) !== (f.refDirection === undefined)) fail('axis without refDirection, or the reverse');
   if (f.axis === undefined) return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
@@ -105,6 +107,7 @@ export function profileLoops(p, trig) {
     case 'polygon': {
       const P = p.points;
       if (P.length < 3) fail('fewer than 3 points');
+      if (P.some((q, i) => P.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) fail('two points equal');
       const a = signedArea2(P);
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
