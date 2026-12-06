@@ -84,7 +84,7 @@
       "properties": {
         "representations": {
           "type": "object",
-          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.+)?$" },
+          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" },
           "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/record" }, "minItems": 1 }
         },
         "envelopes": {

@@ -200,7 +200,7 @@ const TABLE_LITERAL = TEXT_MEMBERS;
 const TABLE_MEMBERS = [...TABLE_STRUCTURAL, ...TABLE_LITERAL, 'rows'];
 // Document members that are literal-only: test data, rows and free text, where a string beginning
 // with `=` is a string. Every other document member with no rule of its own is structural.
-const ROOT_LITERAL = ['flex', 'migrations', 'rows', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
+const ROOT_LITERAL = ['flex', 'migrations', 'rows', 'accessories', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
 // Document members that can hold an expression: the expression walks visit these only.
 export const WALKED = [...Object.keys(ROOT), 'inputs'];
 export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
@@ -383,7 +383,7 @@ const SINCE = {
     'licence', 'outputGrant', 'disclaimer', 'enums', 'inputs', 'tables', 'derived', 'checks', 'representations', 'interface',
     'properties', 'ifc', 'migrations', 'flex']), ...rows('1.0', TEXT_MEMBERS), context: '1.1', datums: '1.1' },
   package: { ...rows('1.0', ['form', 'kind', 'id', 'version', 'for', 'language', 'licence', 'outputGrant', 'columns', 'rows', 'keys',
-    'migrations']), ...rows('1.0', TEXT_MEMBERS) },
+    'migrations', 'accessories']), ...rows('1.0', TEXT_MEMBERS) },
   interface: { ...rows('1.0', ['anchors', 'ports', 'envelopes']), ...rows('1.0', TEXT_MEMBERS), ...rows('1.1', ['outputs', 'voids']) },
   representation: { ...rows('1.0', ['identifier', 'targetView', 'when', 'ops']), ...rows('1.0', TEXT_MEMBERS) },
   // Representation identifiers, the row of the sketch's Representations section.

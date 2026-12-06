@@ -33,6 +33,9 @@ function polygonOutline(points) {
   let p = points;
   const [a, z] = [p[0], p[p.length - 1]];
   if (p.length > 1 && a[0] === z[0] && a[1] === z[1]) p = p.slice(0, -1);
+  if (p.length < 3 || p.some((q, i) => p.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) {
+    throw new Error('a polygon with fewer than three points or two equal points');
+  }
   const s = signedArea2(p);
   if (!Number.isFinite(s) || s === 0) throw new Error('a polygon with zero or no finite area');
   return s < 0 ? [p[0], ...p.slice(1).reverse()] : p;
@@ -55,7 +58,7 @@ function materialAndPart(op, values, doc) {
     }
     const id = op.material.args[0];
     const fallback = doc.inputs[id].default?.uri;
-    if (values[id] === undefined && fallback === undefined) throw new Error(`material input ${id} has no value and no default uri`);
+    if (values[id] == null && fallback === undefined) throw new Error(`material input ${id} has no value and no default uri`);
     out.material = values[id] ?? { uri: fallback };
     out.part = id; // a bare material input reference names the part; the op's `part` does not apply
   } else if (op.part !== undefined) out.part = op.part;

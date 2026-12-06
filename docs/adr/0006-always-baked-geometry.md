@@ -57,8 +57,8 @@ context and ports only when the [role table](../../spec/hashes-records.md#derive
   that the bake is correct.
 * **Recheck rule.** An `inputsHash` mismatch is a recheck trigger, not an error. An
   evaluating writer recomputes `sourceHash`; if it is unchanged it refreshes the stamp
-  without re-meshing. What `inputsHash` covers is stated in the sketch's
-  [Hashes](../../spec/hashes-records.md) section.
+  without re-meshing. What `inputsHash` covers is stated in
+  [Hashes and records](../../spec/hashes-records.md).
 * **Reader status.** A reader reports `current` only after evaluating locally against its
   pin list. A reader that only checks stamps and digests, or skips the digest check,
   reports `unverified`. An instance that is never evaluated, for example because its definition

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsAttributes, outputPreimage, sourcePreimage, si,
+  inputsAttributes, parseInputKey, outputPreimage, sourcePreimage, si,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -59,9 +59,10 @@ const P = {
 const attrs = (data, path) => node(data, path).attributes;
 const record = (data, path) => attrs(data, path)['ifcxparam::derived'];
 const bk = definitionKey(basin.id); const ek = definitionKey(elbow.id); const hk = definitionKey(handle.id);
-const storedValues = (a, key) => Object.fromEntries(Object.entries(a)
-  .filter(([k]) => k.startsWith(`ifcxparam::value::${key}::`) || k.startsWith(`ifcxparam::slot::${key}::`))
-  .map(([k, v]) => [k.split('::').pop(), v]));
+const storedValues = (a, key) => Object.fromEntries(Object.entries(a).flatMap(([k, v]) => {
+  const p = parseInputKey(k);
+  return p && p.kind !== 'bind' && p.key === key ? [[p.id, v]] : [];
+}));
 
 // Lever handle releases: 1.0.1 changes metadata only; 1.1.0 changes a default.
 const handle101 = clone(handle);
@@ -113,9 +114,9 @@ const pkgSource = {
   columns: { w: { role: 'lookup', type: 'length' }, h: { role: 'lookup', type: 'length' }, art: { role: 'article' }, gtin: { role: 'gtin' } },
   keys: ['w'],
   rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017' }, r2: { art: 'A-2' } },
+  accessories: { bracket: { input: 'finish', article: 'BR-1' } },
 };
-// The loader lists no `accessories` member for packages yet, so it is added after lowering.
-const pkg = { ...lower(pkgSource).doc, accessories: { bracket: { input: 'finish', article: 'BR-1' } } };
+const pkg = lower(pkgSource).doc;
 const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024';
 
 // A parent with two non-shared uses of the handle and a slot use (nested versions per use site).
@@ -342,16 +343,18 @@ const hashes = {
 
 // ---- records.json ----
 
-// The tan arguments the records read, recorded while the examples are emitted.
+// The trig arguments the records read, recorded while the examples are emitted.
 const trigUsed = new Map();
 const recordExample = (name, doc, values, prof, pkgs, carrier) => {
   const set = emitRecords(doc, values, prof, pkgs);
   return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
-// The evaluator calls Math.tan directly, so the generator records through it while it emits.
-const realTan = Math.tan;
-Math.tan = (x) => { const r = realTan(x); trigUsed.set(x, r); return r; };
+// The evaluator calls Math.sin, cos and tan directly, so the generator records through them while
+// it emits.
+const TRIG = ['sin', 'cos', 'tan'];
+const realTrig = Object.fromEntries(TRIG.map((f) => [f, Math[f]]));
+for (const f of TRIG) Math[f] = (x) => { const r = realTrig[f](x); trigUsed.set(`${f} ${x}`, { fn: f, x: String(x), result: String(r) }); return r; };
 let examples;
 try {
   examples = [
@@ -361,10 +364,10 @@ try {
     recordExample('elbow DN 25, 90 deg (catalog-products.ifcx)', elbow, E, profile, { dims }, { file: CATALOG, node: P.elbow1 }),
     recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
   ];
-} finally { Math.tan = realTan; }
+} finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
-  trig: [...trigUsed].map(([x, r]) => ({ fn: 'tan', x: String(x), result: String(r) })),
+  trig: [...trigUsed.values()],
   examples,
 };
 

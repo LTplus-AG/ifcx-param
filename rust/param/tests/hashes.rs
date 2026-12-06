@@ -4,8 +4,8 @@
 
 //! The hash and record vectors (`spec/hashes-records.md`) against this crate: every stated
 //! preimage canonicalises to its stated bytes under `ifcx_param::jcs`, a second RFC 8785
-//! canonicaliser beside the Node one that built them, and every `tan` value the elbow's worked
-//! records read is the reference math library's, bit for bit. Node checks the SHA-256 digests.
+//! canonicaliser beside the Node one that built them, and every `sin`, `cos` and `tan` value the
+//! worked records read is the reference math library's, bit for bit. Node checks the SHA-256 digests.
 
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use ifcx_param::math;
@@ -83,13 +83,13 @@ fn elbow_trig_is_the_reference_library() {
     assert!(!trig.is_empty());
     for t in trig {
         let num = |k| -> f64 { string(member(t, k)).unwrap().parse().unwrap() };
-        assert_eq!(
-            string(member(t, "fn")),
-            Some("tan"),
-            "the elbow reads tan only"
-        );
         let (x, want) = (num("x"), num("result"));
-        let got = math::tan(x);
+        let got = match string(member(t, "fn")) {
+            Some("sin") => math::sin(x),
+            Some("cos") => math::cos(x),
+            Some("tan") => math::tan(x),
+            f => panic!("no function {f:?}"),
+        };
         assert_eq!(
             got.to_bits(),
             want.to_bits(),

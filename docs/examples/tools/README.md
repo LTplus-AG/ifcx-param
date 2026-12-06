@@ -165,7 +165,7 @@ nothing else.
 ### What `verify.mjs` checks
 
 It first rejects a file that is not JSON, then one with a duplicate member name anywhere. It then
-recomputes, with the preimages in the [sketch](../../../spec/hashes-records.md): embedded document
+recomputes, with the preimages in [Hashes and records](../../../spec/hashes-records.md): embedded document
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded

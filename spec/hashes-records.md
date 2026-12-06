@@ -76,7 +76,8 @@ The stamp is `inputsHash`, `sourceHash` and `dependencies` in the [derived recor
 
 The preimage is `{"v": "ifcx-param-inputs/1", "attributes": A}`. `A` holds, from the composed
 node, `ifcxparam::ref`, `ifcxparam::row`, and the value and slot keys of the pinned definition's
-`definitionKey` that name a declared input; from v1.1 also the `bind::` keys of its declared
+`definitionKey` that name a declared input of their kind (a slot key a slot input, a value key any
+other input); from v1.1 also the `bind::` keys of its declared
 contexts ([Context](../docs/spec-sketch.md#context)). Absent keys are omitted, each value is the
 composed attribute value whole, and no other key enters `A`. Any other key with the value, slot or
 bind prefix is a validation error. The composed node is the type node's attributes with the
@@ -302,7 +303,7 @@ origin `[0.042, 0]`), angle 1.5707963267948966, in the frame with origin
 
 **What these vectors fix, and where trig and meshes stop them.** The basin's records hold no value
 computed with trig. The elbow's frame origin holds the setback `radius * tan(angle / 2)`: the
-records were built with V8's `Math.tan`, and `records.json` lists each `tan` argument and result,
+records were built with V8's `Math.tan`, and `records.json` lists each `sin`, `cos` and `tan` argument the records read, with its result,
 which `rust/param/tests/hashes.rs` checks against the reference library
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
@@ -331,7 +332,7 @@ vector of the stored node, not a claim about the mesh.
 
 Each case that states `preimage` (or `json`, or `text`) and `bytes` is checked from the file alone;
 the cases taken from the example carriers equal the stamps there. [vectors/records.json](vectors/records.json)
-holds the worked examples above and the `tan` values they read. Numbers are JSON numbers; their
+holds the worked examples above and the trig values they read. Numbers are JSON numbers; their
 binary64 values are what JSON parsing gives.
 
 ## Checks
@@ -343,7 +344,7 @@ and runs mutation cases that must be caught; `--write` regenerates the files.
 `node tools/check.mjs ../docs/examples` validates every derived record in the example carriers and
 every record set in `records.json` against the record schema, with mutation cases.
 `cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
-`tan` values with the reference library.
+trig values with the reference library.
 
 ## Open items
 
