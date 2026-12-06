@@ -588,7 +588,9 @@ const direct = [
     const pinned = { tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } };
     // Typing reads a package's columns, so an unresolved package is a tool error before any expression runs.
     const unresolved = () => { try { evaluator({ inputs: {}, ...pinned }, {}, {}); return false; } catch (e) { return !(e instanceof EvaluationError) && /package for table t is not resolved/.test(e.message); } };
-    return overflows({ tables: { t: table } }, {}) && overflows(pinned, { t: table })
+    const inIf = { op: 'if', args: [lit(true), plusOne, lit(1)] };
+    const ifOverflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(inIf); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
+    return overflows({ tables: { t: table } }, {}) && overflows(pinned, { t: table }) && ifOverflows(pinned, { t: table })
       && unresolved(); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });

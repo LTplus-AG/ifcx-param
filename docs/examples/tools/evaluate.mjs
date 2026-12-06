@@ -48,10 +48,12 @@ const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
-  // Typing reads a package table's columns before any lookup runs, so every pinned package must
-  // be resolved up front.
+  // Each lookup table in its resolved form: inline in the definition, or the pinned data package.
+  // Typing reads a package's columns before any lookup runs, so every package resolves up front.
+  const tables = Object.create(null);
   for (const [name, t] of Object.entries(doc.tables || {})) {
-    if (t?.package && !own(packages, name)) throw new Error(`lookup package for table ${name} is not resolved`);
+    tables[name] = t?.package ? own(packages, name) : t;
+    if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
   }
   // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
   context = normDeep(context);
@@ -117,17 +119,16 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
-  // A lookup table's resolved form: inline in the definition, or the pinned data package.
-  const tableOf = (name) => { const decl = own(doc.tables, name); return decl?.package ? own(packages, name) : decl; };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
-  // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
-  // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
+  // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of
+  // integers; an if whose branches are both integers; floor, ceil and round of a dimensionless
+  // value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
     if (n.op === 'lit') return a.length === 1 && typeof a[0] === 'number';
     if (n.op === 'ref') return declared(n) === 'integer';
     // A lookup of an integer column, inline or in the table's package.
-    if (n.op === 'lookup') return own(own(tableOf(a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
+    if (n.op === 'lookup') return own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
@@ -224,8 +225,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const lookup = ([tableRef, keysNode, colNode, modeNode]) => {
     const name = tableRef.args[0];
     // A lookup on a catalog table is a load error.
-    if (!own(doc.tables, name)) throw new Error(`${name} is not a lookup table`);
-    const t = tableOf(name);
+    const t = own(tables, name);
+    if (!t) throw new Error(`${name} is not a lookup table`);
     if (!Array.isArray(t.keys) || !t.keys.length) throw new Error(`table ${name} has no keys`);
     const col = colNode.args[0]; const mode = modeNode.args[0];
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
