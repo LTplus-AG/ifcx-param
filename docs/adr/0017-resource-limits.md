@@ -6,8 +6,9 @@ decision-makers: Louis Trümpler
 
 # Resource profile
 
-**Release:** v1.0. Expression and structure limits are an M0 deliverable; kernel weights
-and watchdog values follow in M1a.
+**Release:** v1.0. Expression and structure limits are written in
+[spec/limits.md](../../spec/limits.md) (M0 deliverable 12); kernel weights and watchdog values follow
+in M1a.
 
 ## Context and Problem Statement
 
@@ -28,9 +29,11 @@ input.
 
 ## Decision Outcome
 
-Chosen option: "normative profile", in two kinds. The table is in the
-[spec sketch](../spec-sketch.md#resource-limits). Each deterministic limit has an error code in the
-[registry](../../spec/error-codes.md#resource-limits); the limit values and test vectors remain open.
+Chosen option: "normative profile", in two kinds. The table, with each limit's counting rule, is
+in [Expression and structure limits](../../spec/limits.md#the-table). Each deterministic limit has an
+error code in the [registry](../../spec/error-codes.md#resource-limits). The numbers are provisional
+and boundary vectors cover the limits whose cases fit in a vector file
+([Vectors](../../spec/limits.md#vectors)).
 
 * **Semantic counters** cover intake, resolution, load, evaluation and expansion. They are
   meant to be deterministic: every conforming evaluator would count them the same way.
@@ -46,8 +49,11 @@ Chosen option: "normative profile", in two kinds. The table is in the
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
 
-All numbers are placeholders. Expression and structure limits will be calibrated on real
-content and frozen in M0; kernel weights and watchdog values in M1a.
+All numbers are provisional. Expression and structure limits have counting rules and provisional
+numbers from M0 and are calibrated on real content before they freeze; kernel weights and watchdog
+values follow in M1a. M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
+names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
+([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114).
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
@@ -61,7 +67,7 @@ exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)),
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
 
-The other limits are in the sketch's [resource limits table](../spec-sketch.md#resource-limits);
+The other limits are in the [limit table](../../spec/limits.md#the-table);
 mesh validity is not a limit and is stated under [Hashes](../spec-sketch.md#hashes).
 
 A catalog larger than the table limits is split into several data
@@ -82,4 +88,5 @@ like the rest of the profile.
 Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
-[spec sketch](../spec-sketch.md#evaluation-and-errors).
+[spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
+limits](../../spec/limits.md) (open items L1 to L5, Annex C items 111 to 115).

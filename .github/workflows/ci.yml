@@ -85,6 +85,9 @@ jobs:
       - name: Resolution vectors
         working-directory: spec
         run: node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
+      - name: Limit vectors
+        working-directory: spec
+        run: node tools/limits.mjs
       - name: Mesh, frame and identity vectors
         working-directory: spec
         run: node tools/vectors.mjs

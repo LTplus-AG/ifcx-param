@@ -929,41 +929,9 @@ of each solid, assembly of a representation, and which example meshes follow the
 
 ## Resource limits
 
-The On exceed column gives each limit's consequence. A limit of N allows N and is exceeded at N + 1.
-Watchdogs are implementation limits and are not conformance-tested
-([ADR 0017](adr/0017-resource-limits.md)). When a per-file limit or the per-file wall time is
-exceeded the evaluator stops and reports a diagnostic: instances already evaluated keep their
-results; the instance being evaluated loses its partial results and, like the remaining ones, keeps
-its stored geometry and is [pending](#instance-status). Which instances remain depends
-on evaluation order, which is not fixed ([Annex C](#annex-c-open-items) item 64). When one charge
-exceeds both an instance limit and a per-file limit, the per-file limit applies.
-
-| Phase | Limit | Placeholder | On exceed |
-|---|---|---|---|
-| Intake | File bytes, before parsing materialises anything | 512 MiB | validation error of the file |
-| Intake | Embedded definition string, decoded, before allocation | 4 MiB each, 64 MiB in one file | validation error of the file |
-| Intake | Baked mesh or curve read from a file / all in one file | 1,000,000 vertices per node / 50,000,000 elements | validation error of the file |
-| Intake | Nodes, attributes and nesting depth of the IFCX structure | 1,000,000 / 10,000,000 / 64 | validation error of the file |
-| Resolution | `use` nesting depth across documents; cycles rejected | 8 | load error; through a slot value, [step 4](#steps) |
-| Resolution | Expanded `use` occurrences, each charged, repeated ones included | 4,096 | load error; through a slot value, [step 4](#steps) |
-| Load | JSON nesting depth of a document, enforced while parsing | 600 | load error |
-| Load | AST depth / nodes per definition | 256 / 100,000 | load error |
-| Load | `pow` exponent | 16 | load error |
-| Load | Weighted cost (the static cost bound): per-op weights × enclosing iteration bounds × `use` expansion | 10,000,000 units | load error; through a slot value, [step 4](#steps) |
-| Load | Table size / points in one literal | 10,000 rows, 1,000,000 cells / 100,000 | load error |
-| Evaluation | List length (declared `max`) | 10,000 | evaluation error |
-| Evaluation | `lookup` key cells checked and string comparison work, metered before the scan | 10,000,000 units per instance | evaluation error |
-| Evaluation | String length; `format` metered before allocation | 4,096 code points | evaluation error |
-| Evaluation | Aggregate list bytes, metered before allocation | 16 MiB per instance | evaluation error |
-| Bake | Emitted records / baked output per instance | 100,000 / 1,000,000 vertices, 64 MiB | evaluation error |
-| Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
-| Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |
-| Watchdog | Wall time per file | 120 s | evaluation stops (above) |
-| Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
-| Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
-
-AST depth counts the nodes on the longest root-to-leaf path, a `lit`'s arguments adding none, and
-lowering enforces the same cap.
+Moved to [Expression and structure limits](../spec/limits.md): every limit with its counting rule,
+provisional number, code and the step that checks it; the watchdogs and per-file limits; the
+static recurrence behind the static cost bound; and the boundary vectors.
 
 ## Federation and merge
 
@@ -1329,8 +1297,8 @@ Each item names the section it belongs to.
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
-15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).
+15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for the load limits, `limitString` and `limitLookup`; the intake limits, `limitTable` cells, `limitCost`, `limitListBytes`, `limitRecords` and `limitOutput` get cases in M1a ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the provisional choices are items 111 to 115 ([Resource limits](#resource-limits)).
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
@@ -1420,3 +1388,11 @@ Each item names the section it belongs to.
 103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
 104. Whether `concat` normalises its result to NFC; provisionally it does, so a `concat` result is NFC like every string literal; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#open-items) B2).
 105. A derived value whose expression type unifies to a type other than its declared type (a dimensionless expression for a derived `integer`); provisionally a load error ([Types and numerics](../spec/types-numerics.md#open-items) T4).
+
+Items 106 to 110 are reserved for M0 deliverables 10 and 11.
+
+111. A bound on dimension exponents; provisionally `limitExponent` at 2,147,483,647, on every dimension load reads or typing computes ([Limits](../spec/limits.md#open-items) L1).
+112. A bound on the names in one compound unit; provisionally `limitUnitNames`, 64 names in all ([Limits](../spec/limits.md#open-items) L2).
+113. A bound on the digits of a numeral or a `q`; provisionally `limitDigits`, 400 digits ([Limits](../spec/limits.md#open-items) L3).
+114. The shape of the static recurrence (every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use charged zero at load) and a bound on `repeat` `max`, provisionally `limitRepeat` at 10,000 ([Limits](../spec/limits.md#open-items) L4).
+115. Rows of the limit table whose scope or number M0 sets: polygon points at 10,000, list length only for lists built at evaluation, the string cap only on `concat` and `format` results, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements per file and baked bytes ([Limits](../spec/limits.md#open-items) L5).

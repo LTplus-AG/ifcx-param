@@ -192,7 +192,7 @@ is known, and writes all of them in one layer save, so no composed stack holds p
 | current | baked nodes, the derived record, properties, `ifcxparam::ifc`, the generated children with their stored values, and the deletion of children no key produces any more | |
 | failed | the `failed` marker, as the [marker rule](../docs/spec-sketch.md#instance-status) says | any output of the unit, child deletions included; the stored body stays and is shown |
 | not evaluable | nothing | anything; the stored body is shown with a diagnostic, except in a file over an intake limit, which is not rendered ([Steps](../docs/spec-sketch.md#steps) step 1) |
-| pending | nothing | the interrupted instance's partial results ([Resource limits](../docs/spec-sketch.md#resource-limits)) |
+| pending | nothing | the interrupted instance's partial results ([Limits](limits.md#watchdogs-and-per-file-limits)) |
 
 A type node with a validation error is not written at all. A flex case writes nothing in any
 outcome.
