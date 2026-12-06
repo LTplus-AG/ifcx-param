@@ -350,8 +350,8 @@ returns the row with the greatest key `<= k`, an evaluation error if none. A row
 `null` is skipped by every mode and takes no part in the check for duplicate key tuples. A
 `nearest` or `range` lookup on a table with no row whose key cell is set is provisionally an
 evaluation error ([Builtin catalogue](../spec/builtins.md#lookup), [Annex C](#annex-c-open-items)
-item 103). What `lookup`
-returns for a `null` cell in the column it reads is open ([Annex C](#annex-c-open-items) item 60).
+item 103). What `lookup` returns for a `null` cell in the column it reads is open
+([Annex C](#annex-c-open-items) item 60).
 
 **Data packages.** A data package is a canonical document with `form: "canonical"`,
 `kind: "package"`, `id`, `version`,

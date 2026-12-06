@@ -267,16 +267,16 @@ or `cos` take the pinned functions ([top of this file](#op-catalogue)). Whether 
 values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 
-The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules, but
-for V8 trig (below), which
-`tools/vectors.mjs` checks against the example tools. The basin's tail does not: it was baked under
-the earlier placeholder, which read the ring direction and the first level in the object frame, so
-its ring runs towards object +y from the lower end, where these rules start at the profile plane and
-run towards local +y (object −y). The window and wall meshes in
-[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
-follow them, but the handle `Body` there (three blocks) does in point and triangle order, which
-`tools/vectors.mjs` checks. The examples use V8's `sin` and `cos`, not the pinned functions, so
-their meshes may differ from these rules wherever a trig value differs.
+The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
+that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks them against the
+example tools. The basin's tail does not: it was baked under the earlier placeholder, which read the
+ring direction and the first level in the object frame, so its ring runs towards object +y from the
+lower end, where these rules start at the profile plane and run towards local +y (object −y). The
+window and wall meshes in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are
+assembled from boxes and do not follow them, but the handle `Body` there (three blocks) does in
+point and triangle order, which `tools/vectors.mjs` checks. The examples use V8's `sin` and `cos`,
+not the pinned functions, so their meshes may differ from these rules in coordinates and, where a
+cap's ear clipping reads those coordinates, in triangle order.
 
 ## Vectors
 
