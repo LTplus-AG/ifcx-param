@@ -115,8 +115,8 @@ its ops.
 
 * Uses(d) is Uses(L) over the op lists of d's representation entries.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
-  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches (slot uses:
-  below).
+  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches. A slot use
+  adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
 * Cost(d) is the AST nodes of every expression of d outside its representations (derived values,
   checks, inputs' `ui`, ports, properties, `ifc` attributes, envelopes) plus, for each representation entry, the
   nodes of its `when` and Cost of its ops.
@@ -137,10 +137,10 @@ that reaches itself through `ref` is a load error, and through a slot value the 
 close a cycle further on. The walks run in the canonical order: Depth walks the whole expansion to
 the limit plus one and reports `slotCycle` if it found a cycle, else `limitUseDepth` if it passed
 the limit; then Uses and Cost each stop once their sum passes the limit. So every walk ends on
-hostile input. At load an implementation may cache Uses and Cost per document. In step 4 the
-same document
-can count differently at two use sites, since each site's values may select other slot candidates,
-so a cache there is keyed by the document and the candidates in effect.
+hostile input. Each function is computed once per document at load, and in step 4 once per
+document and slot candidates in effect, since the same document can count differently at two use
+sites; a walk that reaches a document again takes the stored result. So the work is linear in the
+documents and ops the expansion reaches, not in its paths.
 
 Example: the vector `use-count-4096` holds one `repeat` with `max` 4096 whose body is a `use` of a
 definition without uses, so Uses is 4096 × (1 + 0) = 4096 and Depth is 1.
@@ -180,8 +180,8 @@ The file holds `format`, `limits` (each tested code to its number) and `cases`. 
 
 * `text` or `value`: an expression, with an optional `scope`, evaluated as the
   [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
-* `document`: a source definition, loaded, with `bundle`, a map from `<id>@<version>` to the
-  definitions its uses name. Every digest is `sha256-` and 64 zeros; step 2 is outside these
+* `document`: a source definition, loaded, with `bundle`, present when its uses name other
+  definitions: a map from `<id>@<version>` to them. Every digest is `sha256-` and 64 zeros; step 2 is outside these
   vectors.
 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is

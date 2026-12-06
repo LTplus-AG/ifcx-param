@@ -201,7 +201,7 @@ for (const c of cases) {
   const n = recount[c.code]?.(c, lowered);
   check(n === c.count, `${where}: recounts to ${n}`);
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
-  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : (e) => !ENFORCED[c.code](e);
+  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : (e) => !(ENFORCED[c.code]?.(e) ?? e.code === c.code);
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }

@@ -72,7 +72,7 @@ mesh validity is not a limit and is stated under [Hashes](../spec-sketch.md#hash
 
 A catalog larger than the table limits is split into several data
 packages for the same definition, each under the limits. The splitting rule is in the
-[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are placeholders
+[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are provisional
 like the rest of the profile.
 
 ### Consequences
