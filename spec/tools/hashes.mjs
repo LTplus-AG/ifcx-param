@@ -223,7 +223,7 @@ const inputs = [
   inputsCase('inherited type value and an own instance value', projection, typeNode(projection), occOwn),
   inputsCase('an own instance value at its default', projection, typeNode(projection), { ...occOwn, [`ifcxparam::value::${pk}::mountHeight`]: 0.9 }),
   inputsCase('an instance value left at its default has no key', projection, typeNode(projection), { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
-  inputsCase('the same value moved from the type node to the occurrence', projection, projRef(projection), { ...occOwn, [`ifcxparam::value::${pk}::width`]: 0.6 }),
+  inputsCase('the same instance value inherited from the type node', projection, { ...typeNode(projection), [`ifcxparam::value::${pk}::mountHeight`]: 0.85 }, { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
   inputsCase('the type node repinned to a metadata-only release', projection101, typeNode(projection101), occOwn),
 ];
 
@@ -238,11 +238,13 @@ const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
 const sash1 = attrs(casement, P.sash1);
+// The elbow with its `dims` table repinned to the metadata-only package release.
+const elbowDims101 = clone(elbow); Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
   sourceCase('elbow, a lookup package (catalog-products.ifcx)', elbow, { values: E, profile, packages: { dims: dimsEval } }),
-  sourceCase('elbow, package repinned to a metadata-only release', elbow, { values: E, profile, packages: { dims: digestOf(packageEvaluationProjection(dims101)) } }),
+  sourceCase('elbow, package repinned to a metadata-only release', elbowDims101, { values: E, profile, packages: { dims: digestOf(packageEvaluationProjection(dims101)) } }),
   sourceCase('basin B600, project bake profile Body only', basin, { values: B6, profile: { representations: ['Body'] } }),
   sourceCase('elbow, project bake profile Body only', elbow, { values: E, profile: { representations: ['Body'] }, packages: { dims: dimsEval } }),
   sourceCase('basin B600 with tapHoleOffset 100 mm', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }),
@@ -251,8 +253,8 @@ const source = [
     cuts: [{ child: 'opening', void: 'Void', digest: sha('Void'), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.1, 0, 0.2, 1]] }] }),
   sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
   sourceCase('lever handle 1.0.1 type node, metadata only', handle101, handleOpts({ material: { ref: 'material-steel' } })),
-  sourceCase('every metadata location, defaults', projection, { values: {}, profile }),
-  sourceCase('every metadata location, an own instance value at its default', projection, { values: { mountHeight: 0.9 }, profile }),
+  sourceCase('every metadata location, defaults', projection, { values: {}, profile, uses: { grip: evalOf(handle) } }),
+  sourceCase('every metadata location, an own instance value at its default', projection, { values: { mountHeight: 0.9 }, profile, uses: { grip: evalOf(handle) } }),
   sourceCase('handle pair, 1.0.0 and 1.1.0 at two sites', pairVersions, pairOpts(pairVersions, { left: evalOf(handle), right: evalOf(handle110), extra: evalOf(handle) })),
   sourceCase('handle pair, 1.0.0 at both sites', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle) })),
   sourceCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin, pairOpts(pairRepin, { left: evalOf(handle), right: evalOf(handle101), extra: evalOf(handle) })),
@@ -303,13 +305,25 @@ const bodyKey = [
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
+// A definition placing two supplied meshes, one of them twice. The loader puts the `mesh` op in no
+// release, so the document is lowered with a block in each mesh op's place, which is then swapped in.
+const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
+const zero = [{ q: '0', u: 'm' }, { q: '0', u: 'm' }];
+const meshPlacer = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/mesh-placer', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {},
+  representations: [{ identifier: 'Body', ops: placed.map(([id, , x]) => ({ id, op: 'block', x: zero, y: zero, z: zero, at: { origin: [{ q: x, u: 'm' }, ...zero] } })) }],
+}).doc;
+meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id, at }, i) => {
+  const [, mesh] = placed[i];
+  return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
+});
 const dependencies = [
   { name: 'basin B600 (catalog-products.ifcx)', dependencies: record(catalog, P.basin1).dependencies },
   { name: 'elbow (catalog-products.ifcx)', dependencies: record(catalog, P.elbow1).dependencies },
   { name: 'handle pair, 1.0.0 and 1.1.0 at two sites', dependencies: { definition: sha(jcs(pairVersions)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle110)) }, packages: {} } },
   { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
   { name: 'elbow nested at a use site', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
-  { name: 'two supplied meshes, one placed twice', dependencies: { definition: sha(handleText), uses: {}, packages: {}, meshes: [digestOf(tetra), digestOf({ ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] })].sort() } },
+  { name: 'two supplied meshes, one placed twice', dependencies: { definition: sha(jcs(meshPlacer)), uses: {}, packages: {}, meshes: [...new Set(placed.map(([, mesh]) => digestOf(mesh)))].sort() } },
 ];
 
 // Scenarios: [section, case, case, 'same' | 'differ'] comparing the cases' digests.
@@ -342,7 +356,7 @@ const scenarios = [
   { name: 'inherited and own values', compare: [
     ['inputsHash', 'an own instance value at its default', 'an instance value left at its default has no key', 'differ'],
     ['sourceHash', 'every metadata location, defaults', 'every metadata location, an own instance value at its default', 'same'],
-    ['inputsHash', 'inherited type value and an own instance value', 'the same value moved from the type node to the occurrence', 'same'],
+    ['inputsHash', 'inherited type value and an own instance value', 'the same instance value inherited from the type node', 'same'],
   ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
@@ -465,13 +479,21 @@ function selfCheck(h, r) {
   }
   const m = byName.outputDigest['an opinion through a child path changes the digest at that use'];
   ok(m && m.marker !== undefined && m.marker !== m.digest, 'outputDigest: the child-path opinion gives a digest that differs from the marker');
+  // The partition rebuilt from the rule, not with emit.mjs: a key with one part unsplit, else
+  // `<key>.<part>`, each with its part's record indices in order and the material they share; and
+  // `Clearance.<id>` for each envelope.
   for (const e of r.examples) {
-    const reps = e.records.representations;
-    for (const [child, p] of Object.entries(e.partition)) {
-      if (p.envelope !== undefined) { ok(child === `Clearance.${p.envelope}` && e.records.envelopes?.[p.envelope], `records "${e.name}": envelope child ${child}`); continue; }
-      const list = reps[p.representation] ?? [];
-      ok(p.records.length > 0 && p.records.every((i) => list[i]?.part === p.part && list[i]?.material?.ref === p.inherits.material), `records "${e.name}": child ${child} holds its part's records`);
+    const want = {};
+    for (const [key, list] of Object.entries(e.records.representations)) {
+      const parts = [...new Set(list.map((rec) => rec.part))];
+      for (const part of parts) {
+        const records = list.flatMap((rec, i) => (rec.part === part ? [i] : []));
+        const materials = new Set(records.map((i) => list[i].material?.ref));
+        want[parts.length === 1 ? key : `${key}.${part}`] = { representation: key, part, records, inherits: { material: materials.size === 1 ? [...materials][0] : null } };
+      }
     }
+    for (const id of Object.keys(e.records.envelopes ?? {})) want[`Clearance.${id}`] = { envelope: id, inherits: {} };
+    ok(isDeepStrictEqual(e.partition, want), `records "${e.name}": the partition is the rule's`);
   }
   return found.length;
 }
@@ -543,6 +565,8 @@ const MUTATIONS = [
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
   ['a partition child that names another part\'s record', (h, r) => { r.examples[0].partition.Body.part = 'other'; }],
   ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
+  ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],
+  ['a partition with an envelope child dropped', (h, r) => { delete r.examples[0].partition['Clearance.functional']; }],
 ];
 function mutationCheck(h, r) {
   let caught = 0;

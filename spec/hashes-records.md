@@ -85,7 +85,8 @@ occurrence's own over them ([Composition](value-resolution.md#composition)).
 
 So `A` sees where nothing came from: the same value inherited from the type node or held by the
 occurrence gives one `inputsHash`, and an input left at its default (no key) gives another than the
-same value written as a key, though `sourceHash` is equal for both. A mismatch is a recheck
+same value written as a key. `sourceHash` is equal for both, unless a slot input's nested `values`
+are written differently: `sourceHash` keeps them as stored. A mismatch is a recheck
 trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if it is unchanged, the
 writer refreshes `inputsHash` without re-meshing; otherwise the object is stale.
 
@@ -177,9 +178,9 @@ replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, 
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
 host's `base`, which the other members determine. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
-reads its envelopes' expressions. Checks do not enter: an instance
-whose check fails has no geometry to cache. The restriction is [H4](#open-items). The basin's
-`Body` key leaves out `tapHoleOffset`, so two basins that differ only there share a `Body` key and
+reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
+geometry to cache. The restriction is [H4](#open-items); a slot that a non-shared `use` reads
+through `slot` is open ([H6](#open-items)). The basin's `Body` key leaves out `tapHoleOffset`, so two basins that differ only there share a `Body` key and
 have different `sourceHash` values.
 
 ## Derived record
@@ -249,7 +250,9 @@ Values are the binary64 results of evaluation, never rounded; only baked mesh po
 ([Numbers](ops.md#numbers)). A `-0` is written `0`; the mesh rules give the same mesh for either
 sign, since rounding writes `-0` as `0` and no comparison in them tells the two apart.
 
-An op whose `when` is false, or with `emit: false`, emits no record. `group`, `switch` and `repeat`
+An op whose `when` is false emits no record. An op with `emit: false` emits no record where it
+stands; whether one that a `difference` or `union` names in `of` still enters its `operands` is
+Annex C item 4. `group`, `switch` and `repeat`
 emit none of their own; their ops' records carry their frames. A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
 A shared `use` emits no record into its parent: its generated child is evaluated as its own
@@ -271,7 +274,8 @@ whose records all have one part is stored unsplit under the key; otherwise each 
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
 Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part`, a part
-whose records name different materials, and names that collide are open (Annex C items 47 and 56).
+whose records name different materials, and names that collide are open (Annex C items 47 and 56);
+so is a part whose `material` is the default URI, which names no node ([H7](#open-items)).
 
 ## Worked examples
 
@@ -368,6 +372,8 @@ Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number 
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
+| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names: whether the body key takes the slot value, and in which form | none; the reference emitter has no record for `use`, so no vector holds one |
+| H7 | 117 | A part whose `material` is the default URI: which node its baked child inherits `material` from | none; the reference emitter throws for it, so no vector holds one |
 
 H2 sets aside two alternatives. Operand chains measured from the boolean, with the kernel applying
 the boolean's chain to the result, fail when `of` names an operand that the frames enclosing the

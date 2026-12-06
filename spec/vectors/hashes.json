@@ -4722,21 +4722,21 @@
       "digest": "sha256-a0828d170073616abce01d83854524daacf54f24b51ef55a5c3ce4c30f44bc66"
     },
     {
-      "name": "the same value moved from the type node to the occurrence",
+      "name": "the same instance value inherited from the type node",
       "definition": "example.org/test/projection@2.1.0",
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
           "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
-        }
+        },
+        "ifcxparam::value::org.example::test.projection::width": 0.6,
+        "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
       },
       "occurrence": {
         "bsi::ifc::class": {
           "code": "IfcBuildingElementProxy",
           "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcBuildingElementProxy"
-        },
-        "ifcxparam::value::org.example::test.projection::mountHeight": 0.85,
-        "ifcxparam::value::org.example::test.projection::width": 0.6
+        }
       },
       "preimage": {
         "v": "ifcx-param-inputs/1",
@@ -4745,8 +4745,8 @@
             "definition": "example.org/test/projection@2.1.0",
             "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
           },
-          "ifcxparam::value::org.example::test.projection::mountHeight": 0.85,
-          "ifcxparam::value::org.example::test.projection::width": 0.6
+          "ifcxparam::value::org.example::test.projection::width": 0.6,
+          "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
       "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
@@ -5129,7 +5129,9 @@
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
         "definition": "sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6",
-        "uses": {},
+        "uses": {
+          "grip": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
+        },
         "packages": {},
         "bakeProfile": {
           "representations": ["Body"]
@@ -5147,8 +5149,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-a70eb469f1ac176b4c88aa4ec8907617d736cd689ef89f416bd2a8a3c49d106b"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-62678aa7cf3f441e894064e4ae2e1bb25644428d52a00557d3da951457d36af4"
     },
     {
       "name": "every metadata location, an own instance value at its default",
@@ -5160,7 +5162,9 @@
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
         "definition": "sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6",
-        "uses": {},
+        "uses": {
+          "grip": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
+        },
         "packages": {},
         "bakeProfile": {
           "representations": ["Body"]
@@ -5178,8 +5182,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-a70eb469f1ac176b4c88aa4ec8907617d736cd689ef89f416bd2a8a3c49d106b"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-62678aa7cf3f441e894064e4ae2e1bb25644428d52a00557d3da951457d36af4"
     },
     {
       "name": "handle pair, 1.0.0 and 1.1.0 at two sites",
@@ -5749,7 +5753,7 @@
     {
       "name": "two supplied meshes, one placed twice",
       "dependencies": {
-        "definition": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
+        "definition": "sha256-fdc2287c03656de63deb44516b9809f8b53b1db38386f168fda5b547216ccd2d",
         "uses": {},
         "packages": {},
         "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
@@ -5779,7 +5783,7 @@
     },
     {
       "name": "inherited and own values",
-      "compare": [["inputsHash","an own instance value at its default","an instance value left at its default has no key","differ"], ["sourceHash","every metadata location, defaults","every metadata location, an own instance value at its default","same"], ["inputsHash","inherited type value and an own instance value","the same value moved from the type node to the occurrence","same"]]
+      "compare": [["inputsHash","an own instance value at its default","an instance value left at its default has no key","differ"], ["sourceHash","every metadata location, defaults","every metadata location, an own instance value at its default","same"], ["inputsHash","inherited type value and an own instance value","the same instance value inherited from the type node","same"]]
     },
     {
       "name": "body key against sourceHash",
