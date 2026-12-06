@@ -6,7 +6,7 @@
 import { jcs, own } from './canon.mjs';
 import { UNITS, VALUE_TYPES, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
-const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
+export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
 const litQuantity = (lit) => { const { value, dim } = quantity(lit); return ast('lit', value, dim); };
 const memberIds = (members) => members.map((m) => (typeof m === 'string' ? m : m.id));
@@ -200,15 +200,15 @@ const TABLE_MEMBERS = [...TABLE_STRUCTURAL, ...TABLE_LITERAL, 'rows'];
 // with `=` is a string. Every other document member with no rule of its own is structural.
 const ROOT_LITERAL = ['flex', 'migrations', 'rows', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
 // Document members that can hold an expression: the expression walks visit these only.
-const WALKED = [...Object.keys(ROOT), 'inputs'];
-const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
+export const WALKED = [...Object.keys(ROOT), 'inputs'];
+export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
 const isTypedLiteral = (x) => x && typeof x === 'object' && !Array.isArray(x)
   && (Object.keys(x).sort().join() === 'q,u' || Object.keys(x).sort().join() === 'enum,member');
 export const isPlainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 export const isMap = (x) => isPlainObject(x) && !isAstNode(x) && !isTypedLiteral(x);
 // A property's expression: the value itself, or the expr of {expr, displayUnit}.
 export const propExpr = (p) => (isMap(p) ? p.expr : p);
-const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
+export const isExpressionText = (x) => typeof x === 'string' && x.startsWith('=');
 
 // Shape rules for canonical AST nodes that the tools rely on: a ref names an input, derived
 // value or context by strings only; a lit holds one value and, for quantities, a dimension.
@@ -605,7 +605,7 @@ function loadChecks(d, checkNames) {
   // `scope` holds every name a ref may read (lowering rule 5): the shared namespace but enums,
   // `handedness`, a repeat index in its repeat's key and body, and a lambda variable in its body.
   // A lambda is allowed only as a direct argument of `map`; one as a lambda's body is pending and loads.
-  const declared = new Set([...['inputs', 'derived', 'tables', 'datums', 'context'].flatMap((m) => (isPlainObject(d[m]) ? Object.keys(d[m]) : [])), 'handedness']);
+  const declared = new Set([...shared].filter((n) => !Object.hasOwn(enums, n))).add('handedness');
   const visitAst = (n, fieldless, scope, parent, depth = 1) => {
     if (depth > AST_DEPTH) throw new Error(`an expression deeper than ${AST_DEPTH} nodes`);
     if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);

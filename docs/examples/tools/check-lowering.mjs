@@ -7,7 +7,7 @@
 // The printer is a test aid; the grammar does not fix one text form. Exits 1 on any failure.
 // Usage: node check-lowering.mjs <vectors.json> <examples dir>
 import { readFileSync, readdirSync } from 'node:fs';
-import { jcs, lower, parseExpression, isPlainObject } from './lib.mjs';
+import { PRIO, UNITS, WALKED, isAstNode, isExpressionText, isPlainObject, jcs, lower, parseExpression } from './lib.mjs';
 
 const [vectorsPath, EX = '.'] = process.argv.slice(2);
 const failures = [];
@@ -36,10 +36,10 @@ for (const c of vectors.cases) {
 
 // Printer. Each node prints with the precedence of its text form; an operand of lower precedence
 // is parenthesised (the right operand of a left-associative operator at equal precedence too).
-const BINARY = { '||': 2, '&&': 3, '==': 4, '!=': 4, '<': 5, '>': 5, '<=': 5, '>=': 5, '+': 6, '-': 6, '*': 7, '/': 7 };
-// A dimension with a unit of factor 1, so the shortest decimal of the double lowers back to it.
-const UNIT_OF = { '{"m":1}': 'm', '{"m":2}': 'm2', '{"m":3}': 'm3', '{"rad":1}': 'rad', '{"kg":1}': 'kg', '{"s":1}': 's',
-  '{"K":1}': 'K', '{"kg":1,"m":-1,"s":-2}': 'Pa', '{"kg":1,"m":2,"s":-3}': 'W', '{"A":-1,"kg":1,"m":2,"s":-3}': 'V' };
+// The parser's precedence table; `=>` prints as a lambda, not a binary operator.
+const BINARY = Object.fromEntries(Object.entries(PRIO).filter(([o]) => o !== '=>'));
+// Each dimension's unit of factor 1, so the shortest decimal of the double lowers back to it.
+const UNIT_OF = Object.fromEntries([...UNITS].filter(([, [n, d]]) => n === 1n && d === 1n).map(([u, [, , dim]]) => [jcs(dim), u]));
 // The shortest round-trip decimal of a double, without an exponent.
 function decimal(v) {
   const [mant, exp = '0'] = String(Math.abs(v)).split('e');
@@ -49,7 +49,6 @@ function decimal(v) {
     : point >= digits.length ? digits + '0'.repeat(point - digits.length) : digits.slice(0, point) + '.' + digits.slice(point);
   return (v < 0 ? '-' : '') + body.replace(/^0+(?=\d)/, '');
 }
-const isNumberLit = (n) => n.op === 'lit' && typeof n.args[0] === 'number';
 function print(n) {
   const wrap = (x, min) => { const [t, p] = print(x); return p < min ? `(${t})` : t; };
   if (n.op === 'lit') {
@@ -67,13 +66,14 @@ function print(n) {
   if (n.op === 'ref') return [n.args.join('.'), 9];
   if (n.op === 'list') return [`[${n.args.map((a) => print(a)[0]).join(', ')}]`, 9];
   // A minus before a numeral would fold into it (rule 4), so neg of a number literal keeps parentheses.
-  if (n.op === 'neg') return [isNumberLit(n.args[0]) ? `-(${print(n.args[0])[0]})` : `-${wrap(n.args[0], 8)}`, 8];
+  if (n.op === 'neg') return [n.args[0].op === 'lit' && typeof n.args[0].args[0] === 'number' ? `-(${print(n.args[0])[0]})` : `-${wrap(n.args[0], 8)}`, 8];
   if (n.op === '!') return [`!${wrap(n.args[0], 8)}`, 8];
   if (n.op === 'lambda') return [`${n.args[0]} => ${print(n.args[1])[0]}`, 1];
   if (n.op === 'get') {
     // A field after a name or a literal would extend a field path or a numeral, so those keep parentheses.
     const [v, f] = n.args; const t = print(v)[0];
-    return [`${['ref', 'lit'].includes(v.op) && !(v.op === 'lit' && typeof v.args[0] === 'string') ? `(${t})` : t}.${f}`, 9];
+    const bare = v.op !== 'ref' && !(v.op === 'lit' && typeof v.args[0] !== 'string');
+    return [`${bare ? t : `(${t})`}.${f}`, 9];
   }
   if (Object.hasOwn(BINARY, n.op)) {
     const p = BINARY[n.op];
@@ -83,15 +83,10 @@ function print(n) {
 }
 
 // Round trip. Every top-level AST of a lowered document, and every expression text of a source one.
-const isAst = (x) => isPlainObject(x) && Object.keys(x).sort().join() === 'args,op';
-const asts = (x, out = []) => {
-  if (isAst(x)) out.push(x);
-  else if (x && typeof x === 'object') Object.values(x).forEach((v) => asts(v, out));
-  return out;
-};
-const texts = (x, out = []) => {
-  if (typeof x === 'string' && x.startsWith('=')) out.push(x);
-  else if (x && typeof x === 'object') Object.values(x).forEach((v) => texts(v, out));
+// The outermost values at any depth of x that pass the test.
+const collect = (x, test, out = []) => {
+  if (test(x)) out.push(x);
+  else if (x && typeof x === 'object') Object.values(x).forEach((v) => collect(v, test, out));
   return out;
 };
 let roundTrips = 0;
@@ -117,14 +112,14 @@ for (const [name, doc] of documents) {
   try { lowered = lower(doc).doc; } catch (e) { fail(`${name}: ${e.message}`); continue; }
   const enums = lowered.enums || {};
   // A canonical document holds no expression text; its strings beginning with `=` are op names.
-  for (const t of doc.form === 'canonical' ? [] : texts(doc)) {
+  for (const t of doc.form === 'canonical' ? [] : collect(doc, isExpressionText)) {
     let ast;
     try { ast = parseExpression(t, enums); } catch (e) { fail(`${name}: ${t}: ${e.message}`); continue; }
     roundTrip(`${name}: ${t}`, ast, enums);
   }
   // Expression positions only: literal-only members (rows, flex, defaults) hold no AST.
-  for (const k of ['inputs', 'derived', 'checks', 'datums', 'representations', 'interface', 'properties', 'ifc']) {
-    for (const ast of asts(lowered[k])) roundTrip(`${name}: ${k}`, ast, enums);
+  for (const k of WALKED) {
+    for (const ast of collect(lowered[k], isAstNode)) roundTrip(`${name}: ${k}`, ast, enums);
   }
 }
 

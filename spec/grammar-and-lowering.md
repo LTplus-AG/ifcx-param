@@ -112,22 +112,18 @@ These rules settle where the grammar alone would allow two parses:
 
 1. **Lambda.** `Lambda` applies when a `Name` token is followed by `=>`. Its left side is one
    name: `(v) => v`, `v.x => v` and `b || v => v` are errors.
-2. **Signed numbers.** Where a `Unary` begins with `-` and the next token is a `Numeral`, the
-   `-` is the sign of that `Number` (rule 4), not the `"-" Unary` alternative. A `-` after a
-   complete operand is the binary operator: `a -2` is `a - 2`.
-3. **Units.** `Unit` applies only when the token directly after the `Numeral` is a `Name` that is
-   a unit name of the [unit table](../docs/spec-sketch.md#units) (rule 6). Any other name there
-   is left for the grammar, which then fails (`2 x`, `2 mmx`).
+2. **Signed numbers.** A `Unary` that begins with `-` followed by a `Numeral` is a signed
+   `Number` (lowering rule 4); a `-` after a complete operand is binary: `a -2` is `a - 2`.
+3. **Units.** `Unit` matches only a unit name of the [unit table](../docs/spec-sketch.md#units)
+   (lowering rule 6); any other name after a numeral fails (`2 x`, `2 mmx`).
 4. **Calls.** A `Name` followed by `(` is a `Call`, whitespace or not, so `foo (a)` is a call.
 5. **Literals.** The names `true` and `false` are always the boolean literals.
 6. **Trailing commas** are errors: `min(a, b,)`, `[a,]`.
 
 ## Operators
 
-Lowest precedence first. Binary operators other than `=>` are left-associative; `=>` is
-right-associative (`x => y => x` is `x => (y => x)`). Unary `-` and `!` bind tighter than every
-binary operator (`!a == b` is `(!a) == b`); a field `.` and a call bind tightest. Parentheses
-group and add no node.
+Lowest precedence first: `x => y => x` is `x => (y => x)`, `!a == b` is `(!a) == b` and
+`a - b - c` is `(a - b) - c`. Parentheses group and add no node.
 
 | Precedence | Operators | Associativity | Release |
 |---|---|---|---|
@@ -140,8 +136,6 @@ group and add no node.
 | 7 | `*`, `/` | left | 1.0 |
 | 8 | unary `-`, `!` | prefix | 1.0 |
 | 9 | call, field `.` | postfix | call 1.0; field path 1.1; `.` after a value that is not a name 1.2 |
-
-`a - b - c` is `(a - b) - c` and `a < b < c` is `(a < b) < c`, which then fails typing.
 
 ## Canonical AST
 
@@ -216,7 +210,7 @@ the result.
       `get(at(l, 0), "t")`. A parenthesised name is not a name here: `(a).x` is `get`.
 
    A builtin name followed by `(` is a call (rule 10) and otherwise a name, so `floor` and `len`
-   are valid ids. `true` and `false` are literals and not valid ids.
+   are valid ids; `true` and `false` are not.
 6. **Unit names.** A unit name directly after a numeral is that numeral's unit; anywhere else it is
    a name under rule 5. Unit names are not reserved: with an input `m`, `2 m` is two metres and
    `2 * m` reads the input. A literal takes one unit and no compound: `1 l/s` is `1 l` divided by
