@@ -11,7 +11,7 @@ error kinds are used as in the sketch's conventions.
 Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
 [Types and numerics](types-numerics.md#elementary-functions) defines, bit for bit, by a pinned port.
-Whether meshes are conformance values is [O4](#open-items). π is the binary64 nearest to π.
+π is the binary64 nearest to π.
 
 ## Common members
 

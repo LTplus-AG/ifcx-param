@@ -10,9 +10,8 @@ A JSON format for parametric catalog products, such as a wall-hung basin or a pi
 definition holds typed inputs with units, catalog tables, a formula language that is not executable
 code, and geometry operations. It travels inside IFCX, the JSON encoding of IFC5, next to
 precomputed meshes that a tool without an evaluator still shows. Two conforming evaluators should
-give bit-identical numbers; the maths library is an fdlibm port at a pinned commit, and that port
-defines the [elementary functions](../spec/types-numerics.md#elementary-functions), with its vectors
-as a necessary, not sufficient, test set ([ADR 0004](adr/0004-numeric-determinism.md)); a prose
+give bit-identical numbers; a pinned fdlibm port ([ADR 0004](adr/0004-numeric-determinism.md))
+defines the [elementary functions](../spec/types-numerics.md#elementary-functions), and a prose
 transcription is not yet written.
 
 ISO 16757 (in practice VDI 3805) already standardises most of this domain model for
