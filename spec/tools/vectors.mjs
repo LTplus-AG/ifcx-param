@@ -204,7 +204,8 @@ function blockKeepsBounds() {
   if (!isDeepStrictEqual(viaRect(control), G.bake(G.block(control), []))) throw new Error('block bounds control differs');
   const kept = meshes.cases.find((m) => m.name === KEPT.name);
   const r = viaRect(KEPT.op);
-  if (isDeepStrictEqual(r.faceVertexIndices, kept.faceVertexIndices) && isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
+  if (!isDeepStrictEqual(r.faceVertexIndices, kept.faceVertexIndices)) throw new Error('block and rectangle triangles differ');
+  if (isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
 // Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a

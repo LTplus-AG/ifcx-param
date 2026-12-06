@@ -33,8 +33,9 @@ node tools/schemas.mjs                  # regenerates the canonical definition s
 
 `tools/vectors.mjs` checks that the files in [vectors/](vectors/) match what `tools/geometry.mjs`,
 the reference computation of the mesh, frame and identity rules, gives; with `--write` it
-regenerates them. It also checks that the example elbow and basin bowl meshes follow the mesh
-rules. It needs no dependencies:
+regenerates them. It also checks that the example elbow, basin bowl and handle `Body` meshes follow
+the mesh rules, that a `block` keeps its bounds, and that every solid and profile kind gives a
+closed, outward mesh with V8's trig. It needs no dependencies:
 
 ```sh
 node tools/vectors.mjs           # checks

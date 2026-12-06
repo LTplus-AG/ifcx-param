@@ -3,9 +3,8 @@
 This is a design sketch, not yet a specification, but it governs where documents differ, except
 where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
-examples. Hash byte vectors, record
-schemas and conformance vectors are open: they are deliverables of the M0
-[milestone](implementation.md#milestones), which has no date. Written deliverables live under
+examples. The M0 deliverables not yet under spec/, among them hash byte vectors, record schemas
+and conformance vectors, are open; the M0 [milestone](implementation.md#milestones) has no date. Written deliverables live under
 [spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
 it. An ADR records a decision and its reasons. Full example files are in
 [examples/](examples/README.md).
@@ -1399,7 +1398,7 @@ IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
 
 Each item names the section it belongs to.
 
-1. Status: hash byte vectors, record schemas and conformance vectors are M0 deliverables, not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
+1. Status: the M0 deliverables not yet under [spec/](../spec/README.md), among them hash byte vectors, record schemas and conformance vectors, are not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
