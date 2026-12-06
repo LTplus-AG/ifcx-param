@@ -48,12 +48,12 @@ const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
-  // Each lookup table in its resolved form: inline in the definition, or the pinned data package.
-  // Typing reads a package's columns before any lookup runs, so every package resolves up front.
+  // Each table resolved once: inline, or its pinned package, which typing reads before any lookup.
   const tables = Object.create(null);
   for (const [name, t] of Object.entries(doc.tables || {})) {
-    tables[name] = t?.package ? own(packages, name) : t;
-    if (t?.package && !tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
+    if (!t?.package) { tables[name] = t; continue; }
+    tables[name] = own(packages, name);
+    if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
   }
   // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
   context = normDeep(context);

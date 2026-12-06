@@ -584,14 +584,17 @@ const direct = [
   ['a lookup of an integer column is range-checked whether the table is inline or in a package; an unresolved package is a tool error', () => {
     const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
     const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };
-    const overflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(plusOne); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
     const pinned = { tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } };
+    const caught = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+    const overflows = (doc, packages, n) => {
+      const e = caught(() => evaluator({ inputs: {}, ...doc }, {}, packages).ev(n));
+      return e instanceof EvaluationError && e.message === 'integer overflow';
+    };
     // Typing reads a package's columns, so an unresolved package is a tool error before any expression runs.
-    const unresolved = () => { try { evaluator({ inputs: {}, ...pinned }, {}, {}); return false; } catch (e) { return !(e instanceof EvaluationError) && /package for table t is not resolved/.test(e.message); } };
-    const inIf = { op: 'if', args: [lit(true), plusOne, lit(1)] };
-    const ifOverflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(inIf); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
-    return overflows({ tables: { t: table } }, {}) && overflows(pinned, { t: table }) && ifOverflows(pinned, { t: table })
-      && unresolved(); }],
+    const unresolved = caught(() => evaluator({ inputs: {}, ...pinned }, {}, {}));
+    return overflows({ tables: { t: table } }, {}, plusOne) && overflows(pinned, { t: table }, plusOne)
+      && overflows(pinned, { t: table }, { op: 'if', args: [lit(true), plusOne, lit(1)] })
+      && !!unresolved && !(unresolved instanceof EvaluationError) && /package for table t is not resolved/.test(unresolved.message); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });
     const v = (t) => evaluator(doc, {}).ev(exprOf(t));
