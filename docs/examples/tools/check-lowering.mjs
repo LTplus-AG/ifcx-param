@@ -14,21 +14,35 @@ const failures = [];
 const fail = (what) => failures.push(what);
 
 // Vectors. A case lowers one expression value in a source definition whose declarations are the
-// file's scope, with the case's scope members replacing the file's.
+// file's scope, with the case's scope members replacing the file's. The value sits in a check, or
+// with `repeat` in a repeat op's key, count or body, or in a sibling op after it.
 const vectors = JSON.parse(readFileSync(vectorsPath, 'utf8'));
+const names = (list, decl) => Object.fromEntries((list || []).map((n) => [n, decl(n)]));
+const box = (x = '= [0 m, 1 m]') => ({ op: 'block', id: 'box', x, y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
+function vectorDoc(c, scope) {
+  const value = Object.hasOwn(c, 'text') ? c.text : c.value;
+  const doc = {
+    inputs: names(scope.inputs, (n) => ({ type: scope.inputTypes?.[n] ?? 'length', optional: true })),
+    derived: names(scope.derived, () => ({ type: 'integer', expr: 1 })),
+    tables: names(scope.tables, () => ({})),
+    datums: names(scope.datums, () => ({ plane: 'x', at: '= 0 m' })),
+    context: names(scope.contexts, () => ({ from: 'parent' })),
+    enums: scope.enums || {},
+  };
+  if (!c.repeat) return [{ ...doc, checks: { vector: { severity: 'warning', expr: value } } }, (d) => d.checks.vector.expr];
+  const { index, member } = c.repeat;
+  const repeat = { op: 'repeat', id: 'r', index, count: 2, max: 2, key: '= "k"', body: box() };
+  if (member === 'body') repeat.body = box(value); else if (member !== 'after') repeat[member] = value;
+  const ops = member === 'after' ? [repeat, { ...box(value), id: 'next' }] : [repeat];
+  const read = { key: (o) => o[0].key, count: (o) => o[0].count, body: (o) => o[0].body.x, after: (o) => o[1].x }[member];
+  return [{ ...doc, representations: [{ identifier: 'Body', ops }] }, (d) => read(d.representations[0].ops)];
+}
 const ids = new Set();
 for (const c of vectors.cases) {
   if (ids.has(c.id)) fail(`vector ${c.id}: duplicate id`);
   ids.add(c.id);
-  const scope = { ...vectors.scope, ...c.scope };
-  const doc = {
-    inputs: Object.fromEntries((scope.inputs || []).map((n) => [n, { type: 'length', optional: true }])),
-    ...(scope.contexts?.length && { context: Object.fromEntries(scope.contexts.map((n) => [n, { from: 'parent' }])) }),
-    enums: scope.enums || {},
-    checks: { vector: { severity: 'warning', expr: Object.hasOwn(c, 'text') ? c.text : c.value } },
-  };
   let got; let error;
-  try { got = lower(doc).doc.checks.vector.expr; } catch (e) { error = e.message; }
+  try { const [doc, read] = vectorDoc(c, { ...vectors.scope, ...c.scope }); got = read(lower(doc).doc); } catch (e) { error = e.message; }
   if (c.error) { if (!error) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected a ${c.error} error`); }
   else if (error) fail(`vector ${c.id}: ${error}`);
   else if (jcs(got) !== jcs(c.ast)) fail(`vector ${c.id}: lowers to ${jcs(got)}, expected ${jcs(c.ast)}`);

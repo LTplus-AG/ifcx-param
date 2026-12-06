@@ -76,8 +76,12 @@ Punct       ::= "(" | ")" | "[" | "]" | "," | "."
   integer digits start with `0` and have more than one digit is an error (`012`, `00.5`; `0.05`
   is valid). A `.` belongs to the numeral only when a digit follows it; otherwise it is the
   punctuation `.`. So there is no exponent (`1e5` is the numeral `1` and the name `e5`, an error
-  under the grammar), no bare fraction (`.5`), no trailing dot (`1.` is the numeral `1` and a `.`
-  with no field after it) and no sign; a minus is a token of its own (rule 4).
+  under the grammar), no bare fraction (`.5`), no trailing dot (`1.` alone is the numeral `1` and
+  a `.` with no field after it, an error) and no sign; a minus is a token of its own (rule 4). A
+  name after that `.` is a field of the literal: `1.x` and `1.e5` lower to `get` (rule 5.5),
+  which typing then rejects. The leading-zero rule applies to expression text only: the `q` of a
+  JSON quantity follows its own pattern ([JSON values](#json-values)), so `{"q": "012", "u": "mm"}`
+  is 12 mm.
 * **Names** are ASCII. `true` and `false` are names lexically and literals syntactically; no
   other name is reserved, unit names and builtin names included (rules 5 and 6).
 * **Strings** use the JSON string syntax of RFC 8259 section 7. A control character U+0000 to
@@ -135,7 +139,7 @@ Lowest precedence first: `x => y => x` is `x => (y => x)`, `!a == b` is `(!a) ==
 | 6 | `+`, `-` | left | 1.0 |
 | 7 | `*`, `/` | left | 1.0 |
 | 8 | unary `-`, `!` | prefix | 1.0 |
-| 9 | call, field `.` | postfix | call 1.0; field path 1.1; `.` after a value that is not a name 1.2 |
+| 9 | call on a name, field `.` | postfix | call 1.0; field path 1.1; `.` after a value that is not a name 1.2 |
 
 ## Canonical AST
 
@@ -183,7 +187,9 @@ the result.
    `- -2` is `neg` of `lit -2`. Anywhere else unary `-` is `neg` and `!` is `!`: `-a` is
    `{"op": "neg", "args": [{"op": "ref", "args": ["a"]}]}`, `-(2)` is `neg` of `lit 2`. The fold
    happens before the range check of rule 3, so `-9007199254740991` is valid and
-   `-9007199254740992` an error.
+   `-9007199254740992` an error. It also happens before any field: a folded literal is a
+   `Primary`, so `-2 mm.x` is `get(lit -0.002 m, "x")`, while `-host.x` is `neg` of the field path
+   `ref host x`, since a name does not fold.
 5. **Names, enum members and field paths.** A `Name` lowers by what it names, in this order:
    1. A lambda variable bound in an enclosing lambda body shadows every other name, an enum
       name, an input, a repeat index and `handedness` included; it lowers to `ref`.
@@ -249,11 +255,11 @@ as follows. In a canonical document every expression position holds an AST node 
 
 | Value | Node |
 |---|---|
-| a number that is an integer within ±(2^53 − 1) | `lit` with that integer and no dimension (`-0` is `0`) |
+| a number whose value is an integer within ±(2^53 − 1) | `lit` with that integer and no dimension; the value decides, not the JSON lexeme, so `1.0` and `1e2` are integers and `-0` is `0` |
 | any other number | `lit` with the number and dimension `{}`; a number that does not round to a finite binary64 is an error |
 | `true`, `false` | `lit` with the boolean |
 | a string not beginning with `=` | `lit` with the string in NFC |
-| `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` and `u` is a unit, otherwise an error |
+| `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` ([Expression forms](../docs/spec-sketch.md#expression-forms); leading zeros allowed) and `u` is a unit, otherwise an error |
 | `{"enum": <name>, "member": <id>}` | `lit` with that object; a member the enum does not declare is an error |
 | an array | `list` of its elements, each lowered as an expression value (text or JSON) |
 | `null` | an error ([open item G3](#open-items)) |
@@ -264,9 +270,13 @@ as follows. In a canonical document every expression position holds an AST node 
 [vectors/lowering.json](vectors/lowering.json) holds source values and the node each lowers to,
 and values that MUST be rejected. Each case has an `id`, the `rule` or section it exercises, a `text`
 (expression text, with its `=`) or a `value` (a JSON value), and either `ast` or `error: "load"`
-with a `why`. A case lowers in a source definition that declares the file's `scope` (input names,
-context names and enums), with the case's own `scope` members replacing the file's. The input
-types do not matter: the vectors do not test typing. A conforming lowering produces each `ast`
+with a `why`. A case lowers in a source definition that declares the file's `scope`, with the
+case's own `scope` members replacing the file's. `scope` may hold `inputs` (input names, of type
+`length` unless `inputTypes` maps a name to another type), `derived`, `tables`, `datums` and
+`contexts` (names) and `enums` (name to member ids). A case without `repeat` places its value in
+a check's `expr`. A case with `repeat: {"index", "member"}` places it in a `repeat` op with that
+index: in its `key`, its `count`, its `body` (an op's member), or `after` it (a sibling op's
+member). The vectors do not test typing. A conforming lowering produces each `ast`
 byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
 rejects it until error codes exist (Annex C item 8); its `why` names the rule it targets.
 
