@@ -753,11 +753,13 @@ mod expressions {
         /// Lowering failed.
         LoadError(String, Option<&'static str>),
         /// Declarations in the case's own `scope` failed: the first failure's message, every
-        /// failure, and the expression, which lowers and types in the names that did declare.
+        /// failure, and the expression, which lowers and types, possibly pending, in the names
+        /// that did declare. The declaration decides the case, so a pending type is no matter.
         DeclarationError(String, Failed, Node),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
-        /// Not a load outcome: the file's scope failed to load, or typing left the node pending
+        /// Not a load outcome: the file's scope failed to load, the expression failed next to a
+        /// failed declaration, or, with every declaration holding, typing left the node pending
         /// or failed with another code.
         Broken(String),
     }

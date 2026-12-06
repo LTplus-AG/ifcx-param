@@ -178,6 +178,10 @@ fn malformed_cases_fail_whatever_they_expect() {
             assert!(outcomes[0].starts_with("Fail"), "{case}: {outcomes:?}");
         }
     }
+}
+
+#[test]
+fn well_formed_cases_pass() {
     // The same cases, well formed, pass.
     let good = r#"{"id": "host", "host": "h", "text": "= a + 1 mm", "ast": {"op": "+", "args":
         [{"op": "ref", "args": ["a"]}, {"op": "lit", "args": [0.001, {"m": 1}]}]}}"#;
