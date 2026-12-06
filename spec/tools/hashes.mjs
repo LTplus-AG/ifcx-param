@@ -404,11 +404,18 @@ function selfCheck(h, r) {
         if (c.canonical !== false) ok(sha(c.text) === c.digest, `${s} "${c.name}": digest`);
       }
       if (c.document !== undefined) ok(isDeepStrictEqual(c.preimage, s === 'packages' ? packageEvaluationProjection(c.document) : evaluationProjection(c.document)), `${s} "${c.name}": projection`);
-      if (c.pathName !== undefined) ok(c.pathName.endsWith(c.digest) && uuidv5(ID_NS, c.pathName) === c.path, `${s} "${c.name}": path`);
+      // An outputDigest case is a baked node; a meshes case is a mesh or definition node (its child name says which).
+      const kind = s === 'outputDigest' ? 'baked' : c.childName?.split(':')[0];
+      if (c.pathName !== undefined) ok(isDeepStrictEqual({ pathName: c.pathName, path: c.path }, addressed(kind, c.digest)), `${s} "${c.name}": path`);
       if (c.childName !== undefined) ok(c.childName === `${c.pathName.split('/')[0]}:${c.digest.slice(7)}`, `${s} "${c.name}": child name`);
       if (c.layers !== undefined) {
-        const own = Object.fromEntries(Object.entries(Object.assign({}, ...c.layers)).filter(([k]) => k !== 'ifcxparam::baked'));
-        ok(isDeepStrictEqual(c.preimage, { attributes: own, inherits: c.inherits ?? {} }), `${s} "${c.name}": composed preimage`);
+        const composed = (layers) => Object.fromEntries(Object.entries(Object.assign({}, ...layers)).filter(([k]) => k !== 'ifcxparam::baked'));
+        ok(isDeepStrictEqual(c.preimage, { attributes: composed(c.layers), inherits: c.inherits ?? {} }), `${s} "${c.name}": composed preimage`);
+        // A layer's marker is the digest of the node as composed up to that layer.
+        c.layers.forEach((l, i) => {
+          const m = l['ifcxparam::baked']?.outputDigest;
+          if (m !== undefined) ok(m === digestOf({ attributes: composed(c.layers.slice(0, i + 1)), inherits: c.inherits ?? {} }), `${s} "${c.name}": layer ${i} marker`);
+        });
       }
       found.push(c);
     }
@@ -478,6 +485,8 @@ const MUTATIONS = [
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
   ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); Object.assign(c, addressed('baked', c.digest)); }],
+  ['a layer marker that is not its layer\'s digest', (h) => { h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole').layers[0]['ifcxparam::baked'].outputDigest = h.outputDigest.find((x) => x.name === 'no inherits gives {}').digest; }],
+  ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],

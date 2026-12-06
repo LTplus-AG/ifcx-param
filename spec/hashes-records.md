@@ -220,7 +220,7 @@ Every record has these members:
 |---|---|
 | `record` | `extrude`, `revolve`, `boolean` or `mesh` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
-| `frames` | the frames that place the op, innermost first ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing (H2, provisionally). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72, provisionally). An op or enclosing op without `at` adds no frame. |
+| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2, provisionally). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72, provisionally). An op or enclosing op without `at` adds no frame. |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
 | `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent when neither gives one (Annex C item 47) |
 
@@ -365,5 +365,8 @@ Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number 
 
 H2 sets aside two alternatives. Operand chains measured from the boolean, with the kernel applying
 the boolean's chain to the result, fail when `of` names an operand that the frames enclosing the
-boolean do not also enclose, since no chain then runs from the boolean to it. Applying the boolean's chain on top of full operand chains applies the
-shared enclosing frames twice.
+boolean do not also enclose, since no chain then runs from the boolean to it. Applying the
+boolean's chain on top of full operand chains applies the shared enclosing frames twice. A third
+variant stays open: full operand chains with only the boolean's own `at` applied to the result. It
+applies no frame twice; H2 leaves it out only because no example needs a boolean's `at` to move
+anything.
