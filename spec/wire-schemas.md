@@ -92,7 +92,7 @@ other than `enabled` and `visible` (item 24), the entries of `migrations` (item 
 since it takes the form of the derived record's `ports`, which the record schema fixes (item 2).
 
 Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
-a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*`. The patterns of the other
+a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The patterns of the other
 names are Annex C item 46.
 
 ### Identifiers and literals
@@ -169,13 +169,13 @@ as the example lowering does (item 73).
 
 **Canonical form** (`astNode`): an object whose only members are `op` and `args`.
 
-* `op` is an operator symbol, `lit`, `ref`, `list`, `neg` or a name in the
+* `op` is an operator symbol (other than `=>` and `.`), `lit`, `ref`, `list`, `neg`, `lambda`, `get` or a name in the
   [Builtins](../docs/spec-sketch.md#builtins) table, of any release.
 * `lit` holds one integer, boolean, string or enum member literal, or a number and a dimension:
   an object of base-unit exponents, none zero. A non-integer number without a dimension is not a
   `lit`.
-* `ref` holds one or more names `[A-Za-z_][A-Za-z0-9_]*`: a name, then the fields of a field path.
-* `lambda` (1.2) holds a name and a node; `get` (1.2) a node and a field name string.
+* `ref` holds one or more names `[A-Za-z_][A-Za-z0-9_]*` other than `true` and `false`: a name, then the fields of a field path.
+* `lambda` (1.2) holds a name and a node; `get` (1.2) a node and a field name, a name as above.
 * `neg` and `!` take one argument; the binary operators take two. Every other node's arguments
   are nodes.
 

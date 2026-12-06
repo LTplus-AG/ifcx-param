@@ -1,8 +1,9 @@
 # ifcx-param spec sketch
 
-This is a design sketch, not yet a specification, but it governs where documents differ. It fixes
+This is a design sketch, not yet a specification, but it governs where documents differ, except
+where [Text grammar and lowering](../spec/grammar-and-lowering.md) replaces one of its sections. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
-examples. The normative text grammar, the op catalogue with every field, hash byte vectors, record
+examples. The op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
 [milestone](implementation.md#milestones), which has no date. Written deliverables live under
 [spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
@@ -132,7 +133,7 @@ definition that lacks either is a validation error. `classification` is a list o
 `IfcRelAssociatesClassification`; ETIM product classes (EC) and modelling classes (MC) are different
 systems (`ETIM`, `ETIM MC`). `disclaimer` is a localised text shown with the product; a localised
 text is an object keyed by BCP 47 language tags. Input, enum member and op ids match
-`[a-z][A-Za-z0-9]*`; any other id is a load error. Inputs, derived values, tables, enums, datum
+`[a-z][A-Za-z0-9]*` and are not `true` or `false`; any other id is a load error. Inputs, derived values, tables, enums, datum
 names (1.1) and context names (1.1) share one namespace, the shared namespace; a duplicate is a load
 error. Op ids live in their own namespace; a duplicate op id is a load error.
 
@@ -167,29 +168,17 @@ source form: a quantity stays `{q, u}` ([Stored values](#stored-values)).
 | `{"enum": "DN", "member": "dn25"}` | enum member |
 | `{"uri": "…"}` | material reference by dictionary URI; only in a material input's `default` |
 | `{"definition": "<id>@<version>", "digest": "sha256-…", "values"?: {…}}` | slot value; only in a slot input's `default`; `values` maps nested input ids to typed literals |
-| `[0, -1, 0]` | a list; in an expression position it lowers to one `list` node ([rule 9](#lowering)) |
+| `[0, -1, 0]` | a list; in an expression position it lowers to one `list` node ([rule 9](../spec/grammar-and-lowering.md#lowering)) |
 
 Every AST node has one shape, `{"op": <name>, "args": [...]}`. Leaves are `lit` and `ref`. Operators
 use their symbol as `op` (`+ - * / < <= > >= == != && || !`, `neg` for unary minus); functions use
 their name ([Builtins](#builtins)); a list is `list`. A string in expression text uses JSON string
-syntax and escapes ([Annex A](#a-canonical-expression)).
+syntax and escapes ([lexical grammar](../spec/grammar-and-lowering.md#lexical-grammar)).
 
 ### Operators
 
-Lowest precedence first. Binary operators other than `=>` are left-associative; `=>` is
-right-associative ([Part 3](#part-3-v12-and-v13-design-direction)). Unary `-` and `!` bind tighter than
-every binary operator (`!a == b` is `(!a) == b`); a field `.` and a call bind tightest.
-
-| Precedence | Operators |
-|---|---|
-| 1 | `=>` (1.2, [Builtins](#builtins)) |
-| 2 | `\|\|` |
-| 3 | `&&` |
-| 4 | `==`, `!=` |
-| 5 | `<`, `>`, `<=`, `>=` |
-| 6 | `+`, `-` |
-| 7 | `*`, `/` |
-| 8 | unary `-`, `!` |
+The operator table, with precedence and associativity, is in
+[Text grammar and lowering](../spec/grammar-and-lowering.md#operators).
 
 ### Typing
 
@@ -215,76 +204,21 @@ dimensionless; `min`, `max` and `abs` of integers give an integer. Because `rad`
 | unary `-` | a number | the same type |
 
 Lists are not comparable. Any other operand combination is a load error; every v1.0 type is known at
-load ([rule 10](#lowering)). Integer results are range-checked ([Error model](#error-model)).
+load ([rule 10](../spec/grammar-and-lowering.md#lowering)). Integer results are range-checked ([Error model](#error-model)).
 
 ### Lowering
 
-Lowering is a pure function from source to canonical form. Two implementations that follow these
-rules and the [operator table](#operators) produce the same bytes and so the same digests.
-
-Expression text is a sequence of tokens: a numeral `0|[1-9][0-9]*` with an optional `.` and one or
-more fraction digits (no sign, exponent, bare `.5` or trailing `1.`), a name
-`[A-Za-z_][A-Za-z0-9_]*`, a JSON string, the operators of the [operator table](#operators), and the
-punctuation `(`, `)`, `[`, `]`, `,` and `.`. Whitespace (space, tab, LF, CR) between two tokens is
-ignored, so `2mm` and `2 mm` are the same. A trailing comma in a call or list, and any other
-character, is a load error. Lowering writes every string in NFC; a lone surrogate is a load error,
-and so is an id or key that is not NFC.
-
-1. A quantity literal lowers to `{"op": "lit", "args": [<SI double>, <dimension>]}`. The dimension
-   is an object of base-unit exponents (`{"m": 1}`, `{"rad": 1}`, `{"kg": 1, "m": -1, "s": -2}`).
-   The double is the exact decimal times the unit's exact factor, rounded once to the nearest
-   binary64, ties to even. A dimension omits zero exponents; a canonical `lit` never holds `{q, u}`.
-2. `deg` is the one exception: the decimal is rounded to binary64, then multiplied once by the fixed
-   double `0.017453292519943295`.
-3. A JSON number in an expression position lowers to `lit` with no dimension when its value is an
-   integer within ±(2^53 − 1), otherwise to `lit` with dimension `{}`. In expression text the lexeme
-   decides: `1` is an integer, `1.0` dimensionless; an integer lexeme outside ±(2^53 − 1) is a load
-   error, as is a JSON number that does not round to a finite binary64. A boolean, string or enum
-   member lowers to `lit` with its value and no dimension.
-4. A unary minus whose next token is a numeral folds into that literal, with or without whitespace:
-   `-0.5 m` and `- 0.5 m` are `{"op": "lit", "args": [-0.5, {"m": 1}]}`, and `- -2` is `neg` of
-   `lit -2`. Anywhere else it is `neg`.
-5. A declared enum's name followed by `.` and a field is an enum member, and this case is decided
-   first, except where a lambda variable shadows the name ([Builtins](#builtins)): `DN.dn25` is `{"op": "lit", "args": [{"enum": "DN", "member": "dn25"}]}`; an unknown
-   member or a bare enum name is a load error. Input, derived and table names, datum names (1.1),
-   context names (1.1), `handedness`, and a `repeat` index name within that repeat's `key` and
-   `body` lower to `ref` (`{"op": "ref", "args": ["depth"]}`); a name that is not declared or bound
-   there is a load error. A repeat index is in scope in that repeat's `key` and `body` only. One
-   equal to a name declared in the [shared namespace](#definition-documents), `handedness`
-   included, is a load error. Two repeats that are not nested may use the same index name; whether
-   a nested repeat may reuse an outer index is open ([Annex C](#annex-c-open-items) item 46). Any
-   other name followed by `.` and a field is a field path, which lowers to one `ref` whose args are the name and then each
-   field, `{"op": "ref", "args": ["host", "thickness"]}` (the field-path row of
-   [Builtins](#builtins)). A field path is allowed only on a context name; on a datum, a table, a
-   derived value, `handedness`, a `repeat` index or an input of any type other than `layerSet` and
-   `profileSet` it is a load error, and on other names (a `layerSet` or `profileSet` input, a lambda
-   variable) it is pending ([Annex C](#annex-c-open-items) item 37). A builtin name followed by `(`
-   is a call and otherwise a name, so `floor` and `len` are valid ids; `true` and `false` are
-   literals and not valid ids.
-6. A unit name directly after a numeric literal is that literal's unit; anywhere else it is a name.
-   Unit names are not reserved.
-7. `pow(x, n)` takes an integer literal `n` from 0 to the exponent limit
-   ([Resource limits](#resource-limits)) and evaluates as `1 * x * x ...`, left to right, `n`
-   multiplications. v1.0 has no `pow` with a real exponent.
-8. `format(x, pattern)` takes an integer or dimensionless `x` (divide a length by a unit first) and
-   a string literal matching `0+(\.0+)?` (`"0"`, `"00"`, `"0.000"`). It rounds the exact decimal
-   expansion of the double half to even at the last pattern digit, pads with leading zeros, keeps
-   integer digits beyond the pattern, and prefixes `-` to a negative value unless it rounds to zero.
-9. A JSON array in an expression position and the text `[a, b]` both lower to one `list` node,
-   element by element: `[0, -1, 0]` is a `list` of three integer `lit`s. This is the only form of a
-   vector, point or list.
-10. A call to a name that is not a [builtin](#builtins) is a load error. A structural member holding
-    expression text or an AST node is a load error ([Member kinds](#member-kinds)). Builtin arity,
-    literal-only arguments and argument types are checked at load, in untaken branches too. For a
-    builtin whose signature is pending, only its name, its release and the constraints in its
-    [Builtins](#builtins) row are checked at load, and an expression containing the call is not
-    typechecked further ([Annex C](#annex-c-open-items) items 6 and 37).
+Lowering is a pure function from source to canonical form. The text grammar and lowering rules 1
+to 11 are in [Text grammar and lowering](../spec/grammar-and-lowering.md#lowering), which keeps
+the rule numbers this sketch cites. Lowering writes every string of a document in NFC; a lone
+surrogate anywhere is a load error, and so is an id or key that is not NFC. A structural member
+holding expression text or an AST node is a load error ([Member kinds](#member-kinds)).
 
 ### Builtins
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators, `lit`, `ref`, `list`, `neg` | 1.0 | as in [Lowering](#lowering) | |
+| operators other than `=>` and `.` (the field path, `get` and `lambda` rows) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |
@@ -292,19 +226,19 @@ and so is an id or key that is not NFC.
 | `roundTo(x, step)` | 1.0 | equal dimensions, checked at load; a `step` that is not positive is an evaluation error, a literal one included | `round(x / step) * step` in binary64 |
 | `approx(a, b, tol)` | 1.0 | equal dimensions | `abs(a - b) <= tol` |
 | `sqrt(x)` | 1.0 | quantity with even exponents | halved exponents |
-| `pow(x, n)` | 1.0 | quantity; `n` a non-negative integer literal ([rule 7](#lowering)) | exponents times `n` |
+| `pow(x, n)` | 1.0 | quantity; `n` a non-negative integer literal ([rule 7](../spec/grammar-and-lowering.md#lowering)) | exponents times `n` |
 | `div(a, b)`, `mod(a, b)` | 1.0 | two integers | integer; `div` floors; `mod` is `a - b * div(a, b)`, with the sign of `b` |
 | `sin`, `cos`, `tan` | 1.0 | one angle | dimensionless |
 | `atan2(y, x)` | 1.0 | two of equal dimension | angle |
 | `isSet(name)` | 1.0 | an input name | boolean ([Unset](#unset)) |
 | `lookup(table, keys, column, mode)` | 1.0 | a table name, a `list`, two string literals; `mode` is `exact`, `nearest` or `range` ([Tables](#tables-and-data-packages)) | the column's type |
 | `concat` | 1.0 | two or more strings | string |
-| `format(x, pattern)` | 1.0 | an integer or dimensionless number and a pattern literal ([rule 8](#lowering)) | string |
-| field path `a.b` ([rule 5](#lowering)) | 1.1 | a context name and one of its fields ([Context](#context)); on other names a load error or pending, as rule 5 says | the field's type |
+| `format(x, pattern)` | 1.0 | an integer or dimensionless number and a pattern literal ([rule 8](../spec/grammar-and-lowering.md#lowering)) | string |
+| field path `a.b` ([rule 5](../spec/grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](#context)); on other names a load error or pending, as rule 5 says | the field's type |
 | `isBound(name)` | 1.1 | a context name | boolean |
 | `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](#annex-c-open-items) item 6) | |
-| `get(value, "field")` | 1.2 | a value that is not a name, a field name | the field's type |
-| `x => body` (`lambda`) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
+| `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, [rule 10](../spec/grammar-and-lowering.md#lowering), provisionally: [Annex C](#annex-c-open-items) item 84) | 1.2 | a value that is not a name, a field name | the field's type |
+| `x => body` (`lambda`; no call form, [rule 10](../spec/grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
 
@@ -341,7 +275,7 @@ expressions only: no input, derived value or column declares one.
 
 ### Stored values
 
-Every quantity literal converts to its SI double by [lowering rules 1 and 2](#lowering), wherever
+Every quantity literal converts to its SI double by [lowering rules 1 and 2](../spec/grammar-and-lowering.md#lowering), wherever
 it appears: in expressions, defaults, `range` bounds, steps, row cells and flex `values`. Values on
 nodes are stored in SI, angles in radians. A *value key* is the attribute
 `ifcxparam::value::<definitionKey>::<inputId>` that holds one input's value on a node; a slot
@@ -364,7 +298,7 @@ or string as typed; an enum member's id; a point or vector as an Array of 3 Real
 | `W`, `kW` | 1, 1000 | `{"kg": 1, "m": 2, "s": -3}` |
 | `V` | 1 | `{"kg": 1, "m": 2, "s": -3, "A": -1}` |
 | `l/s` | 1/1000 | `{"m": 3, "s": -1}`; in expression text write `5 l / 1 s` for 5 l/s |
-| `rad`, `deg` | 1, [lowering rule 2](#lowering) | `{"rad": 1}` |
+| `rad`, `deg` | 1, [lowering rule 2](../spec/grammar-and-lowering.md#lowering) | `{"rad": 1}` |
 
 Temperatures are differences only; there is no offset unit.
 
@@ -408,7 +342,7 @@ without a range; k is the integer nearest to (v − base) / step, that quotient 
 from the SI doubles of v, base and step, with a half rounded towards +∞. Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
-[lowering rule 2](#lowering). Integer inputs compare integers. [Step 4](#steps) applies this test
+[lowering rule 2](../spec/grammar-and-lowering.md#lowering). Integer inputs compare integers. [Step 4](#steps) applies this test
 to stored values. With step 0.2 m and no range, 1.4 m is on its step: k is 7, and 7 × 0.2 taken
 exactly is 1.4, which rounds to v, while 7 × 0.2 in binary64 is 1.4000000000000001.
 [Testing a step exactly](#testing-a-step-exactly) shows how a check can compare a step in integers.
@@ -573,7 +507,7 @@ and 1.2 name their members only; what they mean is pending ([Annex C](#annex-c-o
 | `mesh` | 1.0 | `digest`, a string ([Supplied meshes](#supplied-meshes)) |
 | `group` | 1.0 | `ops` |
 | `switch` | 1.0 | `on`, `cases` (a member id to one op or a list) |
-| `repeat` | 1.0 | `count`, `max` (literal), `index` (an integer name, 0 to `count` − 1, bound in `key` and `body` only, [rule 5](#lowering)), `key`, `keyKind`, `body`; a shared `use` in `body`, at any depth, is 1.1, and an `element` there, at any depth, 1.3 |
+| `repeat` | 1.0 | `count`, `max` (literal), `index` (an integer name, 0 to `count` − 1, bound in `key` and `body` only, [rule 5](../spec/grammar-and-lowering.md#lowering)), `key`, `keyKind`, `body`; a shared `use` in `body`, at any depth, is 1.1, and an `element` there, at any depth, 1.3 |
 | `use` | 1.0 | `ref` or `slot`, `values`, `shared` ([`use` and slots](#use-and-slots)), `context` (1.1) |
 | `place`, `mirror` | 1.1 | `of`, a list of op ids; `mirror` also `plane` |
 | `element` | 1.1 | `class`, `material`, `ifc`, `representations`, `properties` |
@@ -1031,7 +965,7 @@ arguments, and an error that reaches only an envelope the effective profile leav
    the reference (whether an embedded document counts as provisioned is open,
    [Annex C](#annex-c-open-items) item 23); the instance is [not evaluable](#instance-status).
 3. **Load.** Check the digest on the raw bytes, parse with the document depth cap, reject bytes that
-   are not in canonical form, typecheck ([Lowering](#lowering) rule 10), reject cycles in `derived`, op references and `use` value
+   are not in canonical form, typecheck ([Lowering](../spec/grammar-and-lowering.md#lowering) rule 10), reject cycles in `derived`, op references and `use` value
    bindings within the document (a load error; what a binding cycle is, given that `values` binds in
    the parent scope, is open, [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the
@@ -1573,7 +1507,7 @@ IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
 
 Each item names the section it belongs to.
 
-1. Status: the normative text grammar, op catalogue with every field, hash byte vectors, record schemas and conformance vectors are M0 deliverables, not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
+1. Status: the op catalogue with every field, hash byte vectors, record schemas and conformance vectors are M0 deliverables, not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
@@ -1618,7 +1552,7 @@ Each item names the section it belongs to.
 43. The shape of a table's `columns` and how an `input` column names its input; the [wire schemas](../spec/wire-schemas.md) take the examples' shape provisionally: a column id to `{role, type?, property?, uri?, displayUnit?}`, an `input` column named by its input's id ([Tables and data packages](#tables-and-data-packages)).
 44. Values of `frameConvention` other than `etim-mc`, and their consequence ([Frame convention](#frame-convention)).
 45. Whether `label` and `description` outside the locations [Hashes](#hashes) lists (on ops, representation entries, envelopes, anchors, ports, derived values, checks, datums, context declarations, tables, `interface`, interface outputs, `ifc`, and an enum member's `description`) are metadata; today they enter the evaluation digest ([Member kinds](#member-kinds), [Hashes](#hashes)).
-46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](#lowering)).
+46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
 47. A solid whose `material` is not a bare input reference and whose op has no `part`, a solid without `material`, and a representation that mixes split and unsplit solids ([IFCX carrier](#ifcx-carrier)).
 48. The key of a nested lookup package in `dependencies.packages` and in `sourceHash` `packages`: how the use site prefixes the table name ([Hashes](#hashes)).
 49. What a file without `ifcxparam::bakeProfile` means; the example verifier rejects it ([IFCX carrier](#ifcx-carrier)).
@@ -1656,3 +1590,7 @@ Each item names the section it belongs to.
 81. The envelope kinds have no definitions. Whether each takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; under those definitions the basin's `installation` envelope reads as the product's own extent and its `functional` envelope as access space ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
 82. The ISO 16757-2 overall space is one primitive enclosing the product shape and every other space, not the union of the others as [Envelopes](#envelopes) says; placement and transportation has no kind; ISO spaces may combine several primitives, an envelope is one box. Whether to add kinds or derive the overall space on export ([research note 10](research/10-iso-16757-comparison.md)).
 83. A table with `input` columns (catalog or inline; inline `mustMatchRow` is item 75) is enforced only through `mustMatchRow` on a type node that names a row; values off it load and evaluate unless a check repeats the table, while ISO 16757-5 restricts variants with tables of valid combinations. `lookup` cannot read `input` columns. A second table whose `lookup`-role key columns copy the combinations gives an exact `lookup` an evaluation error off-table, which fails a check it reaches and stops evaluation where it reaches geometry, a port, or an `ifc` or property value; nothing happens where its result is not read, as on a type node unless it feeds a property or `ifc.type`, and rows with an unset (null) input cannot be copied, since a lookup skips them. A catalog's copy cannot live in the catalog (`lookup` on a catalog is a load error). Whether an input table should reject off-table values itself ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
+84. Whether `get` has a call form in expression text; provisionally it has none, and `get(...)` is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G1).
+85. A literal whose exact value rounds past the largest finite binary64; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G2).
+86. `null` in an expression position; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G3).
+87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G4).

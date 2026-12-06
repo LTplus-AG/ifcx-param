@@ -7,9 +7,14 @@ the text that moved here.
 | Deliverable | File |
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 3. Text grammar and lowering | [grammar-and-lowering.md](grammar-and-lowering.md), [vectors/lowering.json](vectors/lowering.json) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
+
+`docs/examples/tools/check-lowering.mjs` checks the lowering vectors
+([Test vectors](grammar-and-lowering.md#test-vectors)); from `docs/examples`, run
+`node tools/check-lowering.mjs ../../spec/vectors/lowering.json .`.
 
 `tools/check.mjs` validates every example document, the canonical form the example lowering gives
 each source example, and every document embedded in an example IFCX file; compares each inline
