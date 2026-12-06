@@ -2,8 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Not on crates.io yet: the PR that first publishes it removes `publish = false`
-# and packages the licence text.
+# First published as 0.1.0 at the M0 exit (docs/implementation.md, Publishing the crate).
 [package]
 name = "ifcx-param"
 version.workspace = true
@@ -15,8 +14,10 @@ description = "Reference evaluator for ifcx-param parametric object definitions"
 keywords = ["ifc", "ifcx", "parametric", "bim", "aec"]
 categories = ["data-structures"]
 readme = "README.md"
-publish = false
-include = ["src/**", "tests/**", "Cargo.toml", "README.md"]
+rust-version = "1.82"
+# The tests read the spec's vectors and examples from the repository at compile time, so they
+# run from a checkout, not from the package.
+include = ["src/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 
 # NFC for every string lowering writes (spec sketch, Lowering): Unicode 17.0 tables, pinned
 # exactly so the normalisation cannot change under a lockfile refresh.

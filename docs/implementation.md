@@ -394,10 +394,10 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 ## Publishing the crate
 
-`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet
-(`publish = false` in `rust/param/Cargo.toml`). It is first published at the M0 exit, after m0e.
-That PR removes `publish = false`, packages the licence text and commits an API snapshot
-(proposed: a `cargo public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks`
+`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It
+is first published at the M0 exit, after m0e. m0e removed `publish = false`, packages the licence
+text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo public-api` dump checked
+in `.github/workflows/ci.yml`); `cargo semver-checks`
 against the last published version starts with the release after, when a baseline exists. A
 maintainer does the first publish by hand, since a new crate's first publish cannot use trusted
 publishing; later releases publish from a tag through trusted publishing (proposed). While the
