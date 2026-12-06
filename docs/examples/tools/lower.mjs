@@ -38,7 +38,7 @@ for (const [range, names] of [
 ]) for (const name of names) ARITY[name] = range;
 export const CMP = { '<': (x, y) => x < y, '<=': (x, y) => x <= y, '>': (x, y) => x > y, '>=': (x, y) => x >= y };
 const ORDERING = new Set(Object.keys(CMP));
-const isLitOf = (n, test) => n && n.op === 'lit' && n.args.length === 1 && test(n.args[0]);
+export const isLitOf = (n, test) => n && n.op === 'lit' && n.args.length === 1 && test(n.args[0]);
 export const isName = (n) => n && n.op === 'ref' && n.args.length === 1;
 // Resource limit placeholders the lowering enforces: the pow exponent and the JSON nesting depth of a document.
 const POW_MAX = 16;
@@ -307,9 +307,10 @@ const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', 'code', 'connectionTypes', 'nominalSize', 'size', 'when', ...TEXT_MEMBERS];
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
 // IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
-// `ifc`, per class ('*' for every class), each with its kind: an illustrative subset of the
-// per-class allowlist (M0). Identity, placement, representation and relationship attributes are
-// never settable.
+// `ifc`, per class ('*' for every class), each with its kind. Illustrative, not the allowlist in
+// spec/settable-attributes.json: it allows less for most classes, and more where '*' grants
+// PredefinedType to a class without one. check-settable.mjs checks the examples against the allowlist.
+// Identity, placement, representation and relationship attributes are never settable.
 const IFC_ATTRIBUTES = {
   type: {
     '*': { PredefinedType: 'enum', ElementType: 'text', Description: 'text' },
