@@ -424,14 +424,14 @@ impl Failed {
 
     /// Declares `name` in `scope`, recording a failure. A name the failure leaves undeclared is
     /// declared as a derived name in its place, so an expression naming it still lowers for the
-    /// read check. True when the name is now this declaration's, false for a duplicate.
+    /// read check. True when this declaration or its stand-in holds the name, false when an
+    /// earlier declaration does.
     fn declare(&mut self, scope: &mut Scope, name: &str, kind: NameKind) -> bool {
         let Err(e) = scope.declare(name, kind) else {
             return true;
         };
         self.note(name, Err(e));
-        let free = scope.get(name).is_none() && scope.enum_members(name).is_none();
-        free && scope.declare(name, NameKind::Derived).is_ok()
+        scope.declare(name, NameKind::Derived).is_ok()
     }
 
     /// The first failure's message, when any declaration failed.
