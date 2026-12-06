@@ -62,7 +62,7 @@ in parallel. Three rules fix what it observes:
    first check in id order that fails with severity `error` is the failure. A failed `warning`
    check is a lint warning.
 3. **Step 6, geometry.** The representation entries whose identifier the effective profile lists,
-   in list order; an entry's `when` first, then its ops in list order. Within an op, `when` first;
+   in the order of `representations`; an entry's `when` first, then its ops in list order. Within an op, `when` first;
    then
    * `repeat`: `count`; then for each index from 0, its `key`, then its `body`;
    * `switch`: `on`, then the case it selects;
@@ -73,9 +73,10 @@ in parallel. Three rules fix what it observes:
      (`profile`, `ops` in list order) evaluated where its name falls.
 
    A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for a zero length,
-   `meshDigest`) is tested when that member is evaluated. A condition between members (`hollowWall`,
-   `frameAxis` for orthogonality, `revolveProfile`) is tested after the op's last member, at the
-   member the condition names: `wall`, `refDirection`, `profile`. Then the envelopes in id order,
+   `meshDigest`) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is
+   tested after the frame's last member, at `refDirection`. Any other condition between members
+   (`hollowWall`, `revolveProfile`) is tested after the op's last member, at the member it names:
+   `wall` or `profile`. Then the envelopes in id order,
    when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
@@ -137,7 +138,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error; a validation error found by evaluating a type node | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
+| `path` | an evaluation error; a validation error found by evaluating a type node's properties or `ifc.type` | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error; a value test of a value a node holds | the node's path and the key |

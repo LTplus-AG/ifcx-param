@@ -63,7 +63,9 @@ inherits no type node is open ([V3](#open-items)).
 
 ## Composition
 
-A writer MUST NOT let two `inherits` edges of one node supply the same attribute
+Value resolution reads an inherited resolved key only through the type node: a key that another
+`inherits` edge of the occurrence supplies is not a source, though it still conflicts with the type
+node's. A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node supply the same resolved
 key, equal values or not, the node has `inheritsConflict` for that key, and value resolution reads
 neither. An own attribute replaces an inherited one whole; a later layer replaces an attribute
@@ -71,8 +73,9 @@ whole, never merging its members.
 
 ## Stored values
 
-Each value or slot key a node holds as its own attribute is checked against the input it names,
-in the pinned definition; an inherited key is checked on the node that holds it. A key gets at most one diagnostic, the first that applies in this order:
+Each value or slot key of the occurrence's own attributes and of the type node's composed node is
+checked against the input it names, in the pinned definition, and reported on the node that holds
+it as an own attribute. A key gets at most one diagnostic, the first that applies in this order:
 
 | Code | The key |
 |---|---|
@@ -86,7 +89,10 @@ Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON num
 for an integer input, an integer within ±(2^53 − 1); `true` or `false`; a string; for an enum, a
 string; for a material, an object whose one member `ref` is a string; for a slot, an object with
 `definition`, a pin `<id>@<version>`, `digest`, a document digest, and optionally `values`, an
-object, and no other member. A key left by an input id that a later version removed is
+object, and no other member. An `ifcxparam::ref` that is not `{definition, digest}` with a pin and a
+document digest, an `ifcxparam::row` that is not a string, and an `ifcxparam::catalog` that is not an
+object breaks the [core schema](wire-schemas.md#core-schema); value resolution reports it as
+`valueType` on that key, and with a malformed `ref` resolves nothing else. A key left by an input id that a later version removed is
 `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
 
 Each of these, and every other diagnostic this file names that is not an evaluation error, is a
@@ -154,7 +160,8 @@ not evaluable.
 
 A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
 names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says;
-an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable. These
+an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
+code the [registry](error-codes.md#resolution) gives. These
 carrier checks apply to the node that holds the slot value, for every slot input, whether or not
 step 6 expands a `use` of it:
 

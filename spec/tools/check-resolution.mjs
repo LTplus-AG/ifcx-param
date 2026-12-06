@@ -33,7 +33,11 @@ const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAI
 const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
 const anchorCache = new Map();
 const anchors = (file) => {
-  if (!anchorCache.has(file)) anchorCache.set(file, new Set(readFileSync(resolve(SPEC, file), 'utf8').split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))));
+  if (!anchorCache.has(file)) {
+    let text = '';
+    try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    anchorCache.set(file, new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))));
+  }
   return anchorCache.get(file);
 };
 const CODES = new Set([...readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8').matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
@@ -177,7 +181,8 @@ function walkOp(ctx, op, ptr) {
   const v = {};
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
-    if (m === 'profile') walkOp(ctx, op.profile, p);
+    if (m === 'material') unsupported('material member');
+    else if (m === 'profile') walkOp(ctx, op.profile, p);
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
     else if (m === 'at') evalFrame(ctx, op.at, p);
     else {
@@ -270,7 +275,15 @@ function runNodes(c) {
   const typeEdges = Object.entries(c.nodes[c.instance].inherits || {}).filter(([e]) => e.endsWith('Type'));
   if (typeEdges.length > 1) unsupported('two *Type edges');
   const typeName = typeEdges[0]?.[1];
-  const pin = occ.attrs['ifcxparam::ref']?.definition;
+  const tc = typeName ? compose(c.nodes, typeName) : null;
+  // Inherited resolved keys come through the type node only; the node that holds each one.
+  const inh = tc ? tc.attrs : {};
+  const holderOf = (k) => (Object.hasOwn(tc.own, k) ? typeName : tc.from[k]);
+  const ownRef = Object.hasOwn(occ.own, 'ifcxparam::ref'); const ref = ownRef ? occ.own['ifcxparam::ref'] : inh['ifcxparam::ref'];
+  if (!(isPlainObject(ref) && isDeepStrictEqual(Object.keys(ref).sort(), ['definition', 'digest']) && PIN.test(ref.definition) && DIGEST.test(ref.digest))) {
+    return { status: 'notEvaluable', diagnostics: [{ kind: 'validation', code: 'valueType', node: ownRef || !tc ? c.instance : holderOf('ifcxparam::ref'), attribute: 'ifcxparam::ref' }] };
+  }
+  const pin = ref.definition;
   const doc = defOf(pin);
   const dk = definitionKey(doc.id);
   const PV = `${PARAM}value::${dk}::`; const PS = `${PARAM}slot::${dk}::`;
@@ -279,24 +292,28 @@ function runNodes(c) {
   const diags = [];
   const bad = new Set(); // `${node} ${key}` of keys with a diagnostic
   const diag = (node, attribute, code, extra = {}) => { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(`${node} ${attribute}`); };
-  const checkNode = (name, comp, override) => {
+  // `keys`: the node's own keys, or for the type node its composed ones, each on `at(k)`, its holder.
+  const checkNode = (name, comp, keys, at, override) => {
     for (const k of [...comp.conflicts].filter(resolvedKey)) diag(name, k, 'inheritsConflict');
-    for (const [k, v] of Object.entries(comp.own)) {
+    for (const [k, v] of Object.entries(keys)) {
+      const holder = at(k);
       const prefix = [PV, PS].find((x) => k.startsWith(x));
       if (!prefix) continue;
       const inp = own(doc.inputs, k.slice(prefix.length));
-      if (!inp || (prefix === PS) !== isSlot(inp)) diag(name, k, 'undeclaredKey');
-      else if (v === null) diag(name, k, 'nullValue');
-      else { const e = storedError(doc, inp, v); if (e) diag(name, k, e); else if (override && scopeOf(inp) === 'type') diag(name, k, 'typeOverride'); }
+      if (!inp || (prefix === PS) !== isSlot(inp)) diag(holder, k, 'undeclaredKey');
+      else if (v === null) diag(holder, k, 'nullValue');
+      else { const e = storedError(doc, inp, v); if (e) diag(holder, k, e); else if (override && scopeOf(inp) === 'type') diag(holder, k, 'typeOverride'); }
     }
   };
-  const tc = typeName ? compose(c.nodes, typeName) : null;
   if (tc) {
-    checkNode(typeName, tc, false);
+    checkNode(typeName, tc, tc.attrs, holderOf, false);
     // Rows: inline tables only.
     const row = tc.attrs['ifcxparam::row'];
-    if (row !== undefined) {
-      if (tc.attrs['ifcxparam::catalog']?.package) unsupported('catalog package rows');
+    const catalog = tc.attrs['ifcxparam::catalog'];
+    if (catalog !== undefined && !isPlainObject(catalog)) diag(holderOf('ifcxparam::catalog'), 'ifcxparam::catalog', 'valueType');
+    if (row !== undefined && typeof row !== 'string') diag(holderOf('ifcxparam::row'), 'ifcxparam::row', 'valueType');
+    else if (row !== undefined) {
+      if (catalog?.package) unsupported('catalog package rows');
       const holdersOfRow = Object.values(doc.tables || {}).filter((t) => t.rows && Object.hasOwn(t.rows, row));
       if (!holdersOfRow.length) diag(typeName, 'ifcxparam::row', 'rowUnknown');
       else if (holdersOfRow.length > 1) diag(typeName, 'ifcxparam::row', 'rowAmbiguous');
@@ -304,7 +321,7 @@ function runNodes(c) {
         const t = holdersOfRow[0];
         for (const [col, spec] of Object.entries(t.columns)) {
           const inp = own(doc.inputs, col);
-          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || bad.has(`${typeName} ${PV + col}`)) continue;
+          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || bad.has(`${holderOf(PV + col)} ${PV + col}`)) continue;
           const cell = own(t.rows[row], col) ?? null; const key = PV + col; const has = Object.hasOwn(tc.attrs, key);
           if (cell === null ? has : !(has && si(cell) === tc.attrs[key])) diag(typeName, key, 'rowMismatch');
         }
@@ -312,19 +329,19 @@ function runNodes(c) {
     }
     for (const id of sorted(doc.inputs)) {
       const key = PV + id;
-      if (!Object.hasOwn(tc.attrs, key) || bad.has(`${typeName} ${key}`) || isSlot(doc.inputs[id])) continue;
+      if (!Object.hasOwn(tc.attrs, key) || bad.has(`${holderOf(key)} ${key}`) || isSlot(doc.inputs[id])) continue;
       const code = testValue(doc.inputs[id], tc.attrs[key]);
-      if (code) diag(typeName, key, code);
+      if (code) diag(holderOf(key), key, code);
     }
   }
-  checkNode(c.instance, occ, !!tc);
+  checkNode(c.instance, occ, occ.own, () => c.instance, !!tc);
   // Resolution table: own key, inherited key, default. Without a type node, own keys of every scope (V3).
   const vals = {}; const holders = {}; const ownTests = [];
   for (const id of sorted(doc.inputs)) {
     const inp = doc.inputs[id]; const key = keyOf(id);
     if (Object.hasOwn(occ.own, key) && (scopeOf(inp) === 'instance' || !tc)) {
       vals[id] = occ.own[key]; holders[id] = { node: c.instance, attribute: key }; ownTests.push(id);
-    } else if (Object.hasOwn(occ.inherited, key)) { vals[id] = occ.inherited[key]; holders[id] = { node: occ.from[key], attribute: key }; }
+    } else if (Object.hasOwn(inh, key)) { vals[id] = inh[key]; holders[id] = { node: holderOf(key), attribute: key }; }
     else if (inp.type === 'material') diag(scopeOf(inp) === 'type' && typeName ? typeName : c.instance, key, 'missingMaterial');
     else vals[id] = literal(inp, inp.default);
   }
