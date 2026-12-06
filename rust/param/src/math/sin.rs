@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// origin: FreeBSD /usr/src/lib/msun/src/s_sin.c */
+// origin: FreeBSD /usr/src/lib/msun/src/s_sin.c
 //
 // ====================================================
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.

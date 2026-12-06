@@ -20,6 +20,8 @@ pub enum Func {
 }
 
 impl Func {
+    pub const ALL: [Func; 4] = [Func::Sin, Func::Cos, Func::Tan, Func::Atan2];
+
     pub fn name(self) -> &'static str {
         match self {
             Func::Sin => "sin",
@@ -30,9 +32,7 @@ impl Func {
     }
 
     pub fn parse(s: &str) -> Option<Func> {
-        [Func::Sin, Func::Cos, Func::Tan, Func::Atan2]
-            .into_iter()
-            .find(|f| f.name() == s)
+        Func::ALL.into_iter().find(|f| f.name() == s)
     }
 }
 

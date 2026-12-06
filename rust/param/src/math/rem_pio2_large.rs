@@ -54,8 +54,7 @@ const PIO2: [f64; 8] = [
 
 // fn rem_pio2_large(x : &[f64], y : &mut [f64], e0 : i32) -> i32
 //
-// This port keeps only prec = 1 (53 bits); the other precisions below
-// describe fdlibm's original routine.
+// This port keeps only fdlibm's prec = 1 (53 bits).
 //
 // Input parameters:
 //      x[]     The input value (must be positive) is broken into nx
@@ -71,35 +70,15 @@ const PIO2: [f64; 8] = [
 //                      x[i] = floor(z)
 //                      z    = (z-x[i])*2**24
 //
-//      y[]     output result in an array of double precision numbers.
-//              The dimension of y[] is:
-//                      24-bit  precision       1
-//                      53-bit  precision       2
-//                      64-bit  precision       2
-//                      113-bit precision       3
-//              The actual value is the sum of them. Thus for 113-bit
-//              precison, one may have to do something like:
+//      y[]     output result: y[0] + y[1] is the reduced argument.
 //
-//              long double t,w,r_head, r_tail;
-//              t = (long double)y[2] + (long double)y[1];
-//              w = (long double)y[0];
-//              r_head = t+w;
-//              r_tail = w - (r_head - t);
-//
-//      e0      The exponent of x[0]. Must be <= 16360 or you need to
-//              expand the ipio2 table.
-//
-//      prec    an integer indicating the precision:
-//                      0       24  bits (single)
-//                      1       53  bits (double)
-//                      2       64  bits (extended)
-//                      3       113 bits (quad)
+//      e0      The exponent of x[0]. Must be <= 1000 for doubles.
 //
 // Here is the description of some local variables:
 //
 //      jk      jk+1 is the initial number of terms of ipio2[] needed
 //              in the computation. The minimum and recommended value
-//              for jk is 3,4,4,6 for single, double, extended, and quad.
+//              for jk is 4 for double.
 //              jk+1 must be 2 larger than you might expect so that our
 //              recomputation test works. (Up to 24 bits in the integer
 //              part (the 24 bits of it that we compute) and 23 bits in
@@ -117,8 +96,6 @@ const PIO2: [f64; 8] = [
 //              is an integer. Thus
 //                      e0-3-24*jv >= 0 or (e0-3)/24 >= jv
 //              Hence jv = max(0,(e0-3)/24).
-//
-//      jp      jp+1 is the number of terms in PIo2[] needed, jp = jk.
 //
 //      q[]     double array with integral value, representing the
 //              24-bits chunk of the product of x and 2/pi.
@@ -165,7 +142,6 @@ pub(crate) fn rem_pio2_large(x: &[f64], y: &mut [f64], e0: i32) -> i32 {
 
     /* initialize jk*/
     let jk = JK;
-    let jp = jk;
 
     /* determine jx,jv,q0, note that 3>q0 */
     let jx = nx - 1;
@@ -319,11 +295,11 @@ pub(crate) fn rem_pio2_large(x: &[f64], y: &mut [f64], e0: i32) -> i32 {
         fw *= x1p_24;
     }
 
-    /* compute PIo2[0,...,jp]*q[jz,...,0] */
+    /* compute PIo2[0,...,jk]*q[jz,...,0] */
     for i in (0..=jz).rev() {
         fw = 0f64;
         let mut k = 0;
-        while (k <= jp) && (k <= jz - i) {
+        while (k <= jk) && (k <= jz - i) {
             fw += PIO2[k] * q[i + k];
             k += 1;
         }

@@ -54,10 +54,9 @@ jobs:
           echo "$SHA256  wasmtime.tar.xz" | sha256sum -c -
           tar -xJf wasmtime.tar.xz
           echo "$RUNNER_TEMP/wasmtime-$VERSION-x86_64-linux" >> "$GITHUB_PATH"
+      # The runner is set in .cargo/config.toml.
       - run: cargo test --workspace --locked --target wasm32-wasip1
         if: matrix.os == 'ubuntu-latest'
-        env:
-          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
 
   docs:
     name: Docs and examples

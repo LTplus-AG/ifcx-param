@@ -13,17 +13,11 @@
 // is preserved.
 // ====================================================
 //
-// Optimized by Bruce D. Evans. */
+// Optimized by Bruce D. Evans.
 use super::rem_pio2_large;
 
-// #if FLT_EVAL_METHOD==0 || FLT_EVAL_METHOD==1
-// #define EPS DBL_EPSILON
+// DBL_EPSILON: Rust evaluates f64 in binary64 (FLT_EVAL_METHOD 0).
 const EPS: f64 = 2.2204460492503131e-16;
-// #elif FLT_EVAL_METHOD==2
-// #define EPS LDBL_EPSILON
-// #endif
-
-// TODO: Support FLT_EVAL_METHOD?
 
 const TO_INT: f64 = 1.5 / EPS;
 /// 53 bits of 2/pi
@@ -44,7 +38,7 @@ const PIO2_3T: f64 = 8.47842766036889956997e-32; /* 0x397B839A, 0x252049C1 */
 // return the remainder of x rem pi/2 in y[0]+y[1]
 // use rem_pio2_large() for large x
 //
-// caller must handle the case when reduction is not needed: |x| ~<= pi/4 */
+// caller must handle the case when reduction is not needed: |x| ~<= pi/4
 pub(crate) fn rem_pio2(x: f64) -> (i32, f64, f64) {
     let x1p24 = f64::from_bits(0x4170000000000000);
 

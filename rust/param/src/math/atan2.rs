@@ -41,7 +41,7 @@
  * to produce the hexadecimal values shown.
  */
 
-use super::{atan, fabs};
+use super::atan;
 
 const PI: f64 = 3.1415926535897931160E+00; /* 0x400921FB, 0x54442D18 */
 const PI_LO: f64 = 1.2246467991473531772E-16; /* 0x3CA1A626, 0x33145C07 */
@@ -107,7 +107,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         /* |y/x| < 0x1p-64, x<0 */
         0.0
     } else {
-        atan(fabs(y / x))
+        atan((y / x).abs())
     };
     match m {
         0 => z,                /* atan(+,+) */

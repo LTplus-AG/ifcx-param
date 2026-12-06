@@ -33,8 +33,6 @@
  * to produce the hexadecimal values shown.
  */
 
-use super::fabs;
-
 const ATANHI: [f64; 4] = [
     4.63647609000806093515e-01, /* atan(0.5)hi 0x3FDDAC67, 0x0561BB4F */
     7.85398163397448278999e-01, /* atan(1.0)hi 0x3FE921FB, 0x54442D18 */
@@ -77,7 +75,9 @@ pub fn atan(x: f64) -> f64 {
             return x;
         }
 
-        let z = ATANHI[3] + f64::from_bits(0x0380_0000); // 0x1p-120f
+        // fdlibm adds 0x1p-120 to raise inexact; the sum rounds to ATANHI[3]
+        // and this port has no floating-point flags.
+        let z = ATANHI[3];
         return if sign != 0 { -z } else { z };
     }
 
@@ -92,7 +92,7 @@ pub fn atan(x: f64) -> f64 {
 
         -1
     } else {
-        x = fabs(x);
+        x = x.abs();
         if ix < 0x3ff30000 {
             /* |x| < 1.1875 */
             if ix < 0x3fe60000 {

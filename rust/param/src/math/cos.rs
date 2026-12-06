@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// origin: FreeBSD /usr/src/lib/msun/src/s_cos.c */
+// origin: FreeBSD /usr/src/lib/msun/src/s_cos.c
 //
 // ====================================================
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -56,10 +56,9 @@ pub fn cos(x: f64) -> f64 {
     if ix <= 0x3fe921fb {
         if ix < 0x3e46a09e {
             /* if x < 2**-27 * sqrt(2) */
-            /* raise inexact if x != 0 */
-            if x as i32 == 0 {
-                return 1.0;
-            }
+            // fdlibm raises inexact here; this port has no floating-point
+            // flags, so the result alone is returned.
+            return 1.0;
         }
         return k_cos(x, 0.0);
     }

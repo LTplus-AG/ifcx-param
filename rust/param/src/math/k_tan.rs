@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// origin: FreeBSD /usr/src/lib/msun/src/k_tan.c */
+// origin: FreeBSD /usr/src/lib/msun/src/k_tan.c
 //
 // ====================================================
 // Copyright 2004 Sun Microsystems, Inc.  All Rights Reserved.

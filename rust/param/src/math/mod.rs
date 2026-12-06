@@ -17,8 +17,8 @@
 //! Changes from `libm` 0.2.16: target dispatch, `no_panic` attributes and the code
 //! that raises floating-point flags removed (flags are not observable here); the
 //! large argument reduction keeps only the double-precision path and the 66-entry
-//! 2/pi table `libm` uses on 32-bit targets; `floor`, `scalbn` and `fabs` written
-//! out below. The results equal `libm` 0.2.16 bit for bit, which the tests check.
+//! 2/pi table `libm` uses on 32-bit targets; `floor` and `scalbn` written out
+//! below, and `fabs` replaced by `f64::abs`, which only clears the sign bit. The results equal `libm` 0.2.16 bit for bit, which the tests check.
 //!
 //! Special values follow C Annex F: `sin`, `tan` and `atan2` keep the sign of a zero
 //! argument, infinite arguments of `sin`, `cos` and `tan` give NaN, and NaN gives NaN.
@@ -56,10 +56,6 @@ use self::rem_pio2::rem_pio2;
 use self::rem_pio2_large::rem_pio2_large;
 pub use self::sin::sin;
 pub use self::tan::tan;
-
-fn fabs(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() & !(1u64 << 63))
-}
 
 /// musl `floor`, bit manipulation only (exact).
 fn floor(x: f64) -> f64 {
