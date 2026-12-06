@@ -180,7 +180,7 @@ struct Factor {
 
 /// The most unit names on either side of a compound unit's `/`. An implementation limit: the
 /// grammar bounds none, and the factor's cost grows with the square of the names.
-pub(crate) const MAX_COMPOUND_NAMES: usize = 64;
+const MAX_COMPOUND_NAMES: usize = 64;
 
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,10 +237,10 @@ impl Unit {
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
     fn product(&mut self, text: &str, sign: i32) -> Option<()> {
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        if text.split('.').count() > MAX_COMPOUND_NAMES {
-            return None;
-        }
-        for name in text.split('.') {
+        for (i, name) in text.split('.').enumerate() {
+            if i == MAX_COMPOUND_NAMES {
+                return None;
+            }
             let u = named(name)?;
             let (n, exp) = u.factor?;
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
@@ -335,21 +335,14 @@ impl<'a> Decimal<'a> {
 
 /// `digits × 10^-scale` written with a decimal point and no exponent. The standard library's
 /// float parser stops reading exponent digits past 0x10000, but takes any number of digits.
-fn point(mut digits: String, scale: i64) -> String {
-    let len = digits.len() as i64;
+fn point(digits: String, scale: i64) -> String {
     if scale <= 0 {
-        digits.extend(std::iter::repeat_n('0', (-scale) as usize));
-        digits
-    } else if scale < len {
-        digits.insert(digits.len() - scale as usize, '.');
-        digits
-    } else {
-        let mut text = String::with_capacity(scale as usize + 2);
-        text.push_str("0.");
-        text.extend(std::iter::repeat_n('0', (scale - len) as usize));
-        text.push_str(&digits);
-        text
+        return digits + &"0".repeat(scale.unsigned_abs() as usize);
     }
+    let scale = scale as usize;
+    let mut text = "0".repeat((scale + 1).saturating_sub(digits.len())) + &digits;
+    text.insert(text.len() - scale, '.');
+    text
 }
 
 /// Fraction digits past which no rounding boundary lies. Every boundary of binary64 rounding is
