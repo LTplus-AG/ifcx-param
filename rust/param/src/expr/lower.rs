@@ -5,7 +5,7 @@
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
 use super::ast::{self, members, Lit, Node};
-use super::units::{Decimal, Unit};
+use super::units::{Decimal, Unit, MAX_COMPOUND_NAMES};
 use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -79,8 +79,15 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
             format!("q {q:?} is not an exact decimal"),
         )
     })?;
-    let unit = Unit::parse(u)
-        .ok_or_else(|| Error::new(ErrorCode::InvalidValue, format!("{u:?} is not a unit")))?;
+    let unit = Unit::parse(u).ok_or_else(|| {
+        Error::new(
+            ErrorCode::InvalidValue,
+            format!(
+                "{u:?} is not a unit, or names more than {MAX_COMPOUND_NAMES} units on one side \
+                 of its /"
+            ),
+        )
+    })?;
     let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,

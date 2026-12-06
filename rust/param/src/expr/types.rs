@@ -309,9 +309,9 @@ pub struct Typed<'n> {
 /// their shape rules (arity, `pow`'s literal exponent, a bare name where one is needed) may panic.
 ///
 /// Dimension exponents are `i32`: an exponent of a `*`, `/` or `pow` result outside ±(2^31 − 1)
-/// is a load error with [`ErrorCode::Type`]. That is an implementation limit; the spec bounds no exponent. Nested
-/// `pow` reaches it, since each multiplies exponents by up to 16: `pow` nested 8 deep on a
-/// length gives 16^8 = 2^32. [`Node::from_json`] applies the same bound to a literal's dimension.
+/// is a load error with [`ErrorCode::Type`]. That is an implementation limit; the spec bounds no
+/// exponent. Nested `pow` reaches it, since each multiplies exponents by up to 16: `pow` nested 8
+/// deep on a length gives 16^8 = 2^32. [`Node::from_json`] applies the same bound to a literal's dimension.
 pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>, Error> {
     if pending(node, env)? {
         return Ok(None);
@@ -648,13 +648,13 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
 /// `allowed` or `steps` member holds one: a JSON integer for `integer`, a boolean, a string, an
 /// enum member the scope declares, or for a quantity type a `{q, u}` whose `u` is a named unit
 /// (not a compound one) of the type's dimension (open item T1). Range, step and default rules
-/// beyond the literal's type are not checked here. A material or slot default is no literal
-/// (`{uri}`, a slot value) and gives [`ErrorCode::InvalidValue`]; the loader checks those shapes.
+/// beyond the literal's type are not checked here. A material or slot input has no literal
+/// form (its default is a `{uri}` or a slot value) and gives [`ErrorCode::InvalidValue`]; the loader checks those shapes.
 pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Error> {
     if matches!(ty, Type::Material | Type::Slot) {
         return Err(Error::new(
             ErrorCode::InvalidValue,
-            format!("{} default is not a literal", ty.name()),
+            format!("a {} input has no literal form", ty.name()),
         ));
     }
     let not_literal = || type_error(format!("not a literal of type {}", ty.name()));

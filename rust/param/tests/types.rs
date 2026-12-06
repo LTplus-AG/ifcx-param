@@ -48,7 +48,8 @@ fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), String> {
         scope.declare(name, kind).map_err(e)?;
         env.input(name, Type::declared(ty_json));
     }
-    // Defaults once every name is declared, since an enum default names an enum.
+    // Defaults once every name is declared, since an enum default names an enum. A material or
+    // slot default has no literal form; the loader checks it, so it goes untested here.
     for (name, decl) in inputs {
         let ty = Type::declared(get(decl, "type").unwrap());
         if let (Some(default), Some(ty)) = (
@@ -280,10 +281,10 @@ fn compound_units() {
     for u in bad {
         assert_eq!(quantity("1", u), Err(ErrorCode::InvalidValue), "{u:?}");
     }
-    // At most 64 names on each side of the `/`, an implementation limit.
+    // At most 1024 names on each side of the `/`, an implementation limit.
     let names = |k: usize| vec!["m"; k].join(".");
-    assert!(quantity("1", &format!("{}/({})", names(64), names(64))).is_ok());
-    assert_eq!(quantity("1", &names(65)), Err(ErrorCode::InvalidValue));
+    assert!(quantity("1", &format!("{}/({})", names(1024), names(1024))).is_ok());
+    assert_eq!(quantity("1", &names(1025)), Err(ErrorCode::InvalidValue));
 }
 
 #[test]
@@ -500,7 +501,7 @@ fn document_depth_limit_is_600() {
     let nested = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
     assert!(parse_document(&nested(600)).is_ok());
     let err = parse_document(&nested(601)).unwrap_err();
-    assert_eq!(err, JcsError::TooDeep);
+    assert_eq!(err, JcsError::TooDeep { limit: 600 });
     assert_eq!(err.registry_code(), "limitJsonDepth");
     // `parse` keeps the canonicaliser's own guard.
     assert!(parse(&nested(601)).is_ok());

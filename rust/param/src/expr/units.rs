@@ -180,7 +180,7 @@ struct Factor {
 
 /// The most unit names on either side of a compound unit's `/`. An implementation limit: the
 /// grammar bounds none, and the factor's cost grows with the square of the names.
-const MAX_COMPOUND_NAMES: usize = 64;
+pub(crate) const MAX_COMPOUND_NAMES: usize = 1024;
 
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]

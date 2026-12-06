@@ -65,7 +65,10 @@ pub enum JcsError {
     },
     /// Nesting beyond the limit: [`MAX_DEPTH`], or [`MAX_DOCUMENT_DEPTH`] for
     /// [`parse_document`].
-    TooDeep,
+    TooDeep {
+        /// The limit that was exceeded.
+        limit: usize,
+    },
     /// An object member name that occurs twice. RFC 8785 section 3.1 forbids it, and a duplicate
     /// member name is a load error in the spec, so it is rejected, not resolved.
     DuplicateKey {
@@ -91,7 +94,7 @@ impl JcsError {
         match self {
             Self::NonFiniteNumber => "non-finite-number",
             Self::LoneSurrogate { .. } => "lone-surrogate",
-            Self::TooDeep => "too-deep",
+            Self::TooDeep { .. } => "too-deep",
             Self::DuplicateKey { .. } => "duplicate-key",
             Self::Syntax { .. } => "invalid-json",
         }
@@ -103,7 +106,7 @@ impl JcsError {
     /// [`MAX_DOCUMENT_DEPTH`], and every other error the provisional `load` (registry open item E2).
     pub fn registry_code(&self) -> &'static str {
         match self {
-            Self::TooDeep => "limitJsonDepth",
+            Self::TooDeep { .. } => "limitJsonDepth",
             _ => "load",
         }
     }
@@ -116,11 +119,7 @@ impl fmt::Display for JcsError {
             Self::LoneSurrogate { offset } => {
                 write!(f, "unpaired surrogate escape at byte {offset}")
             }
-            Self::TooDeep => write!(
-                f,
-                "nesting exceeds the depth limit ({MAX_DOCUMENT_DEPTH} for a document, \
-                 {MAX_DEPTH} otherwise)"
-            ),
+            Self::TooDeep { limit } => write!(f, "nesting exceeds the depth limit of {limit}"),
             Self::DuplicateKey { key } => write!(f, "duplicate member name {key:?}"),
             Self::Syntax { offset, message } => {
                 write!(f, "invalid JSON at byte {offset}: {message}")
@@ -189,7 +188,7 @@ fn enter(depth: usize) -> Result<(), JcsError> {
 
 fn enter_within(depth: usize, max: usize) -> Result<(), JcsError> {
     if depth >= max {
-        Err(JcsError::TooDeep)
+        Err(JcsError::TooDeep { limit: max })
     } else {
         Ok(())
     }
