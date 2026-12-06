@@ -68,8 +68,7 @@ group origin (0.06, 0.11499999999999999, 0.06) around the `use` frame with origi
 (0.6099999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
 `[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`; the first case of
 `placements` in [vectors/transforms.json](vectors/transforms.json) holds it. The example draws the
-handle through `place` (1.1); the stored transform holds the `use` frame and the group around it
-only, and what `place` adds is Annex C item 4.
+handle through `place` (1.1), whose frame is Annex C item 4.
 
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.

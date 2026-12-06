@@ -112,7 +112,7 @@
       "faceVertexIndices": [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
     },
     {
-      "name": "block bounds kept: x1 bakes to 0.000002; a rectangle of size x1 - x0 at x0 gives 0.000001",
+      "name": "block bounds kept, not origin plus size",
       "op": {
         "op": "block",
         "x": ["-0.3", "0.0000015"],

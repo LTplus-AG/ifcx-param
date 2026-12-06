@@ -32,6 +32,10 @@ const solid = (op) => (op.op === 'block' ? G.block(op) : G.extrude(op, noTrig));
 // ---- identity.json ----
 
 const OCC = 'aad3cf1a-bd58-4c55-825a-21ebfacaa264'; // the window occurrence in casement-in-wall.ifcx
+const EXAMPLE = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data;
+const exampleNode = (path) => EXAMPLE.find((n) => n.path === path);
+// Block bounds whose x1 rounds differently from x0 + (x1 - x0), as a rectangle of that size gives.
+const KEPT = { name: 'block bounds kept, not origin plus size', op: { op: 'block', x: [-0.3, 0.0000015], y: [0, 1], z: [0, 1] } };
 const P = '0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70';
 const idCase = (name, parentPath, steps) => ({ name, parentPath, steps, ...G.identity(parentPath, steps) });
 const nested = G.identity(P, [{ op: 'sash', keys: [] }]).path;
@@ -118,7 +122,7 @@ const meshes = {
   segmentErrors: [0, -0.5, 6.283185307179587].map((a) => ({ angle: s(a), error: errorOf(() => G.sweepSegments(a)) })),
   cases: [
     mCase('block, no frame (basin bowl)', { op: 'block', x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }),
-    mCase('block bounds kept: x1 bakes to 0.000002; a rectangle of size x1 - x0 at x0 gives 0.000001', { op: 'block', x: [-0.3, 0.0000015], y: [0, 1], z: [0, 1] }),
+    mCase(KEPT.name, KEPT.op),
     mCase('block in a frame', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
       [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a rectangle with an origin', { op: 'extrude', depth: 0.07,
@@ -154,9 +158,7 @@ function recompute() {
     if (!isDeepStrictEqual(placement(c.frames.map(numFrame)), c.transform)) throw new Error(c.name);
   }
   // The handle:sash1 placement vector is the transform stored in the example.
-  const handle = identity.cases.find((c) => c.useSite === 'handle:sash1');
-  const node = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data
-    .find((n) => n.path === handle.path);
+  const node = exampleNode(identity.cases.find((c) => c.useSite === 'handle:sash1').path);
   const stored = S(node.attributes['usd::xformop'].transform);
   if (!isDeepStrictEqual(stored, transforms.placements.find((c) => c.name.startsWith('handle:sash1')).transform)) {
     throw new Error('handle:sash1 transform differs from the example');
@@ -180,13 +182,12 @@ function examplesFollowRules() {
   const bowl = G.bake(G.block({ x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }), []);
   if (!isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl)) throw new Error('the example basin bowl does not follow the mesh rules');
   // The handle Body is three blocks: each 8 points is rebaked from its own bounds and appended.
-  const doc = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data;
   const hPath = identity.cases.find((c) => c.useSite === 'handle:sash1').path;
-  const body = doc.find((n) => n.path === doc.find((h) => h.path === hPath).children.Body).attributes['usd::usdgeom::mesh'];
+  const body = exampleNode(exampleNode(hPath).children.Body).attributes['usd::usdgeom::mesh'];
   const ours = { faceVertexIndices: [], points: [] };
   for (let k = 0; k < body.points.length; k += 8) {
-    const P = body.points.slice(k, k + 8);
-    const b = G.bake(G.block(Object.fromEntries(['x', 'y', 'z'].map((a, i) => [a, [Math.min(...P.map((p) => p[i])), Math.max(...P.map((p) => p[i]))]]))), []);
+    const [lo, hi] = stats({ points: body.points.slice(k, k + 8), faceVertexIndices: [] }).bbox;
+    const b = G.bake(G.block({ x: [lo[0], hi[0]], y: [lo[1], hi[1]], z: [lo[2], hi[2]] }), []);
     ours.faceVertexIndices.push(...b.faceVertexIndices.map((f) => f + k)); ours.points.push(...b.points);
   }
   if (!isDeepStrictEqual(body, ours)) throw new Error('the example handle Body does not follow the mesh rules');
@@ -194,9 +195,9 @@ function examplesFollowRules() {
 
 // A block keeps its bounds: its mesh differs from that of a rectangle of size x1 - x0 at x0.
 function blockKeepsBounds() {
-  const viaRect = G.bake(G.extrude({ depth: 1, profile: { op: 'rectangle', x: 0.0000015 - -0.3, y: 1, origin: [-0.3, 0] } }), []);
-  const c = meshes.cases.find((m) => m.name.startsWith('block bounds kept'));
-  if (isDeepStrictEqual(S(viaRect.points), c.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
+  const { x: [x0, x1], y: [y0, y1], z: [z0, z1] } = KEPT.op;
+  const viaRect = G.bake(G.extrude({ depth: z1 - z0, profile: { op: 'rectangle', x: x1 - x0, y: y1 - y0, origin: [x0, y0] } }), []);
+  if (isDeepStrictEqual(S(viaRect.points), meshes.cases.find((m) => m.name === KEPT.name).points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
 // Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a

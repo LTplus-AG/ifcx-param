@@ -73,7 +73,8 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 The record schema, and so the bytes of each record, is M0 deliverable 10. A block-form `extrude`
 record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable from an `extrude` of a
 `rectangle`, since its mesh is built from the bounds, not from an origin and a size (the case
-"block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle).
+"block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
+the record vectors of deliverable 10 will test the record itself).
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
 [O2](#open-items).
 
@@ -267,7 +268,7 @@ the earlier placeholder, which read the ring direction and the first level in th
 its ring runs towards object +y from the lower end, where these rules start at the profile plane and
 run towards local +y (object −y). The window and wall meshes in
 [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
-follow them, but the handle `Body` there (three blocks) does, which `tools/vectors.mjs` also checks. The examples also use V8's `sin` and `cos`.
+follow them, but the handle `Body` there (three blocks) does; `tools/vectors.mjs` checks that too. The examples also use V8's `sin` and `cos`.
 
 ## Vectors
 
