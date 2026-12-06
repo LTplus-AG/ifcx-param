@@ -178,6 +178,10 @@ struct Factor {
     exp: i64,
 }
 
+/// The most unit names on either side of a compound unit's `/`. An implementation limit: the
+/// grammar bounds none, and the factor's cost grows with the square of the names.
+pub(crate) const MAX_COMPOUND_NAMES: usize = 64;
+
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
@@ -233,6 +237,9 @@ impl Unit {
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
     fn product(&mut self, text: &str, sign: i32) -> Option<()> {
         let f = self.factor.as_mut().expect("a compound unit has a factor");
+        if text.split('.').count() > MAX_COMPOUND_NAMES {
+            return None;
+        }
         for name in text.split('.') {
             let u = named(name)?;
             let (n, exp) = u.factor?;
@@ -318,12 +325,30 @@ impl<'a> Decimal<'a> {
         if let Some(d) = d.filter(|d| !d.is_one()) {
             (text, scale) = divide(&text, scale, d);
         }
-        write!(text, "e{}", -scale).expect("writing to a String cannot fail");
-        let v: f64 = text
+        let v: f64 = point(text, scale)
             .parse()
-            .expect("digits and an exponent parse as a float");
+            .expect("digits with a point parse as a float");
         v.is_finite()
             .then(|| norm(if self.negative { -v } else { v }))
+    }
+}
+
+/// `digits × 10^-scale` written with a decimal point and no exponent. The standard library's
+/// float parser stops reading exponent digits past 0x10000, but takes any number of digits.
+fn point(mut digits: String, scale: i64) -> String {
+    let len = digits.len() as i64;
+    if scale <= 0 {
+        digits.extend(std::iter::repeat_n('0', (-scale) as usize));
+        digits
+    } else if scale < len {
+        digits.insert(digits.len() - scale as usize, '.');
+        digits
+    } else {
+        let mut text = String::with_capacity(scale as usize + 2);
+        text.push_str("0.");
+        text.extend(std::iter::repeat_n('0', (scale - len) as usize));
+        text.push_str(&digits);
+        text
     }
 }
 

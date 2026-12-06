@@ -116,7 +116,11 @@ impl fmt::Display for JcsError {
             Self::LoneSurrogate { offset } => {
                 write!(f, "unpaired surrogate escape at byte {offset}")
             }
-            Self::TooDeep => f.write_str("nesting exceeds the depth limit"),
+            Self::TooDeep => write!(
+                f,
+                "nesting exceeds the depth limit ({MAX_DOCUMENT_DEPTH} for a document, \
+                 {MAX_DEPTH} otherwise)"
+            ),
             Self::DuplicateKey { key } => write!(f, "duplicate member name {key:?}"),
             Self::Syntax { offset, message } => {
                 write!(f, "invalid JSON at byte {offset}: {message}")

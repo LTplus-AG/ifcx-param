@@ -50,9 +50,10 @@ fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), String> {
     }
     // Defaults once every name is declared, since an enum default names an enum.
     for (name, decl) in inputs {
+        let ty = Type::declared(get(decl, "type").unwrap());
         if let (Some(default), Some(ty)) = (
             get(decl, "default"),
-            Type::declared(get(decl, "type").unwrap()),
+            ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
         ) {
             input_literal(default, &ty, &scope).map_err(|err| format!("{name}: {err}"))?;
         }
@@ -279,6 +280,21 @@ fn compound_units() {
     for u in bad {
         assert_eq!(quantity("1", u), Err(ErrorCode::InvalidValue), "{u:?}");
     }
+    // At most 64 names on each side of the `/`, an implementation limit.
+    let names = |k: usize| vec!["m"; k].join(".");
+    assert!(quantity("1", &format!("{}/({})", names(64), names(64))).is_ok());
+    assert_eq!(quantity("1", &names(65)), Err(ErrorCode::InvalidValue));
+}
+
+#[test]
+fn very_long_decimals_round_correctly() {
+    // Far more digits than the float parser reads in an exponent.
+    let long = format!("1.{}", "0".repeat(700_000));
+    assert_eq!(quantity(&long, "m"), Ok((1.0, r#"{"m":1}"#.to_string())));
+    let (v, _) = quantity(&long, "l/min").unwrap();
+    assert_eq!(v, 1.0 / 60000.0);
+    let tiny = format!("0.{}1", "0".repeat(700_000));
+    assert_eq!(quantity(&tiny, "m").unwrap().0, 0.0);
 }
 
 #[test]
@@ -450,6 +466,12 @@ fn input_literals_take_named_units_of_their_type() {
     assert_eq!(
         lit("7.5", &Type::Integer).unwrap_err().code,
         ErrorCode::Type
+    );
+    assert_eq!(
+        lit(r#"{"uri": "https://example.org/m"}"#, &Type::Material)
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidValue
     );
 }
 
