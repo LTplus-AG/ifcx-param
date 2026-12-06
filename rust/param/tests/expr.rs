@@ -297,15 +297,31 @@ fn depth_limits() {
     );
     let nest =
         |open: &str, close: &str, n: usize| format!("= {}a{}", open.repeat(n), close.repeat(n));
-    assert!(lower(&Value::String(nest("(", ")", 256)), &scope).is_ok());
+    // Parentheses add no node, so the spec allows any number; they cost no stack.
+    for n in [257, 100_000] {
+        let node = lower(&Value::String(nest("(", ")", n)), &scope).unwrap();
+        assert_eq!(canon(&node.to_json()), r#"{"args":["a"],"op":"ref"}"#);
+    }
+    // Each group closed by `) + a` adds a node: 255 of them are at the limit.
+    let chain = |n: usize| format!("= {}a{}", "(".repeat(n), ") + a".repeat(n));
+    assert!(lower(&Value::String(chain(255)), &scope).is_ok());
     assert_eq!(
-        lower(&Value::String(nest("(", ")", 257)), &scope)
+        lower(&Value::String(chain(256)), &scope).unwrap_err().code,
+        ErrorCode::TooDeep
+    );
+    // Prefix operators before parentheses add a node each.
+    assert_eq!(
+        lower(&Value::String(nest("-(", ")", 100_000)), &scope)
             .unwrap_err()
             .code,
         ErrorCode::TooDeep
     );
+    // Parentheses between calls, and around lambdas, do not count toward the limit.
+    assert!(lower(&Value::String(nest("((abs(", ")))", 255)), &scope).is_ok());
+    let lambdas = |n: usize| format!("= map([a], {}a{})", "((v => ".repeat(n), "))".repeat(n));
+    assert!(lower(&Value::String(lambdas(254)), &scope).is_ok());
     assert_eq!(
-        lower(&Value::String(nest("(", ")", 100_000)), &scope)
+        lower(&Value::String(lambdas(255)), &scope)
             .unwrap_err()
             .code,
         ErrorCode::TooDeep
@@ -315,6 +331,12 @@ fn depth_limits() {
     assert!(lower(&Value::String(nest("[", "]", 255)), &scope).is_ok());
     assert_eq!(
         lower(&Value::String(nest("abs(", ")", 256)), &scope)
+            .unwrap_err()
+            .code,
+        ErrorCode::TooDeep
+    );
+    assert_eq!(
+        lower(&Value::String(nest("abs(", ")", 100_000)), &scope)
             .unwrap_err()
             .code,
         ErrorCode::TooDeep

@@ -11,7 +11,7 @@ use super::builtins::{builtin, check_args, Builtin};
 use super::lexer::{tokenize, Tok, Token};
 use super::lower::{check_enum, check_ref};
 use super::units::{self, Decimal, Dimension};
-use super::{Error, ErrorCode, Scope, MAX_AST_DEPTH, MAX_TEXT_NESTING};
+use super::{Error, ErrorCode, Scope, MAX_AST_DEPTH};
 
 /// Binding power of a binary operator, lowest first; `=>` is handled by [`Parser::expr`].
 pub(crate) fn binary_precedence(sym: &str) -> Option<u8> {
@@ -63,6 +63,25 @@ enum Primary<'t> {
     Value(Parsed),
 }
 
+/// A parenthesised group being read, or the whole expression: its operands and pending
+/// operators, and the prefix operators before its `(`.
+#[derive(Default)]
+struct Group {
+    operands: Vec<Parsed>,
+    ops: Vec<(&'static str, u8, usize)>,
+    prefix: Vec<(&'static str, usize)>,
+}
+
+/// What follows an operand in `binary`.
+enum Next {
+    /// A binary operator: another operand.
+    Operand,
+    /// The end of a parenthesised group, which is itself an operand of the group around it.
+    Closed(Parsed),
+    /// The end of the expression.
+    Done(Parsed),
+}
+
 struct Parser<'s, 't> {
     toks: Vec<Token<'t>>,
     i: usize,
@@ -70,6 +89,7 @@ struct Parser<'s, 't> {
     scope: &'s Scope,
     /// Lambda variables bound around the current position, innermost last.
     bound: Vec<String>,
+    /// Calls, lists and lambdas around the current position.
     nesting: usize,
     depth_above: usize,
 }
@@ -126,14 +146,12 @@ impl<'t> Parser<'_, 't> {
         }
     }
 
+    /// Enters a call, list or lambda. Each is a node above everything inside it, so past
+    /// [`MAX_AST_DEPTH`] of them the result is too deep; failing here keeps recursion bounded.
     fn enter(&mut self, at: usize) -> Result<(), Error> {
         self.nesting += 1;
-        if self.nesting > MAX_TEXT_NESTING {
-            return Err(Error::at(
-                ErrorCode::TooDeep,
-                at,
-                format!("text nested deeper than {MAX_TEXT_NESTING} levels"),
-            ));
+        if self.depth_above + self.nesting > MAX_AST_DEPTH {
+            return Err(Error::too_deep().located(at));
         }
         Ok(())
     }
@@ -151,10 +169,11 @@ impl<'t> Parser<'_, 't> {
         Ok(d)
     }
 
-    // The recursive descent. Each nesting level of the text (a group, list, call or lambda) puts
-    // `expr`, `binary`, `unary`, `operand` and `group` (and `args`) on the stack, so those keep
-    // few locals and hand everything else to non-recursive helpers: debug builds give every
-    // local its own stack slot.
+    // The recursive descent. Parentheses add no node, so the spec puts no bound on them; they
+    // are read on an explicit stack in `binary`. Calls, lists and lambdas recurse, each putting
+    // `expr`, `binary`, `operand` and `group` (and `args`) on the stack, so those keep few
+    // locals and hand everything else to non-recursive helpers: debug builds give every local
+    // its own stack slot.
 
     /// `Expr ::= Lambda | Or`; `Lambda` applies when a name is followed by `=>` (rule 1).
     fn expr(&mut self) -> Result<Parsed, Error> {
@@ -205,22 +224,69 @@ impl<'t> Parser<'_, 't> {
     }
 
     /// The operators of `Or` down to `Product`, all left-associative, by precedence climbing
-    /// over an explicit stack, so a long chain costs no recursion.
+    /// over an explicit stack, so a long chain costs no recursion. A `(` that does not open a
+    /// lambda pushes a [`Group`] instead of recursing, so parentheses cost no stack either.
     fn binary(&mut self) -> Result<Parsed, Error> {
-        let first = self.unary()?;
-        if self.binary_op().is_none() {
-            return Ok(first);
+        let mut groups = vec![Group::default()];
+        loop {
+            let prefix = self.prefix();
+            if self.peek_sym("(") && !self.lambda_after_paren() {
+                self.i += 1;
+                groups.push(Group {
+                    prefix,
+                    ..Group::default()
+                });
+                continue;
+            }
+            let mut operand = self.unary(prefix)?;
+            loop {
+                match self.after_operand(&mut groups, operand)? {
+                    Next::Operand => break,
+                    Next::Closed(group) => operand = group,
+                    Next::Done(result) => return Ok(result),
+                }
+            }
         }
-        let mut operands = vec![first];
-        let mut ops = Vec::new();
-        while let Some((op, p, at)) = self.binary_op() {
+    }
+
+    /// Whether the next tokens are `(`, a name and `=>`: a parenthesised lambda, read by
+    /// recursion since the lambda adds a node.
+    fn lambda_after_paren(&self) -> bool {
+        matches!(
+            (self.toks.get(self.i + 1), self.toks.get(self.i + 2)),
+            (
+                Some(Token {
+                    tok: Tok::Name(_),
+                    ..
+                }),
+                Some(Token {
+                    tok: Tok::Sym("=>"),
+                    ..
+                })
+            )
+        )
+    }
+
+    /// Adds an operand to the innermost group and reads what follows it: a binary operator, or
+    /// the end of the group, which reduces it.
+    fn after_operand(&mut self, groups: &mut Vec<Group>, operand: Parsed) -> Result<Next, Error> {
+        let g = groups.last_mut().expect("the outermost group stays");
+        g.operands.push(operand);
+        if let Some((op, p, at)) = self.binary_op() {
             self.i += 1;
-            self.reduce_while(&mut operands, &mut ops, p)?;
-            ops.push((op, p, at));
-            operands.push(self.unary()?);
+            self.reduce_while(&mut g.operands, &mut g.ops, p)?;
+            g.ops.push((op, p, at));
+            return Ok(Next::Operand);
         }
-        self.reduce_while(&mut operands, &mut ops, 0)?;
-        Ok(operands.pop().expect("one operand is left"))
+        self.reduce_while(&mut g.operands, &mut g.ops, 0)?;
+        let inner = g.operands.pop().expect("one operand is left");
+        if groups.len() == 1 {
+            return Ok(Next::Done(inner));
+        }
+        self.expect(")")?;
+        let g = groups.pop().expect("an inner group");
+        let operand = self.fields(Primary::Value(inner))?;
+        Ok(Next::Closed(self.apply_prefix(g.prefix, operand)?))
     }
 
     /// The next token as a binary operator, its precedence and offset.
@@ -259,10 +325,9 @@ impl<'t> Parser<'_, 't> {
         Ok(())
     }
 
-    /// `Unary ::= ("-" | "!") Unary | Postfix`. The prefix operators are collected first and
-    /// applied innermost first; a minus before a numeral is not one of them (rule 4).
-    fn unary(&mut self) -> Result<Parsed, Error> {
-        let prefix = self.prefix();
+    /// `Unary ::= ("-" | "!") Unary | Postfix`, given the prefix operators already read. They
+    /// apply innermost first; a minus before a numeral is not one of them (rule 4).
+    fn unary(&mut self, prefix: Vec<(&'static str, usize)>) -> Result<Parsed, Error> {
         let operand = self.operand()?;
         self.apply_prefix(prefix, operand)
     }
@@ -327,13 +392,16 @@ impl<'t> Parser<'_, 't> {
         }
     }
 
-    /// `"(" Expr ")"`, `List` or `Call` (rule 10).
+    /// `"(" Expr ")"` around a lambda (other parentheses are read by `binary`), `List` or `Call`
+    /// (rule 10). The lambda counts its own nesting.
     fn group(&mut self) -> Result<Parsed, Error> {
         let at = self.here();
-        self.enter(at)?;
         self.i += 1;
+        if self.toks[self.i - 1].tok == Tok::Sym("(") {
+            return self.paren();
+        }
+        self.enter(at)?;
         let parsed = match self.toks[self.i - 1].tok {
-            Tok::Sym("(") => self.paren()?,
             Tok::Sym(_) => self.list(at)?,
             _ => self.call(at)?,
         };
