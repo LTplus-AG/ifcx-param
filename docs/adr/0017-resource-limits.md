@@ -61,8 +61,9 @@ body with a diagnostic. Two mechanisms are distinct: **preflight ceilings** reje
 its declared sizes before work starts (a semantic counter, with the outcome given above);
 **watchdog cancellation** stops work already running (pending). Implementations would need
 cancellable meshing and tested memory and time controls; none exists yet.
-Nested definition walks use a path-scoped visited set, the depth cap and an expansion
-charge for every `use` occurrence. When a per-file limit is
+Nested definition walks use a visited set, the depth cap and an expansion charge for every
+`use` occurrence ([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the nodes the
+step 4 walks expand is open ([L4](../../spec/limits.md#open-items)). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
