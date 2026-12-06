@@ -244,7 +244,7 @@ function outputs(ctx) {
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
   for (const k of sorted(ctx.doc.ifc?.occurrence).filter((a) => a !== 'label' && a !== 'description')) evalAt(ctx, ctx.doc.ifc.occurrence[k], `/ifc/occurrence/${k}`);
 }
-// A use op: `at`, bindings in id order, nested value tests in id order, nested checks, nested geometry.
+// A use op: `at`, the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
   if (op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
   const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
