@@ -243,8 +243,9 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
 a material as its node path (a material that a flex case does not set, or that a use site neither
-binds nor sets, as its default URI, provisionally: [V5](value-resolution.md#open-items), which also
-leaves open how `childValue` compares it with a shared child's stored material node path), a slot as `{definition: "<id>", values}` and an unset input as `null`.
+binds nor sets, as its default URI, and so any such URI a binding passes on, provisionally:
+[V5](value-resolution.md#open-items), which also leaves open how `childValue` compares such a URI with a
+shared child's stored material node path), a slot as `{definition: "<id>", values}` and an unset input as `null`.
 `checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
 
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`
