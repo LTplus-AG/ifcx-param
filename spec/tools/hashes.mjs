@@ -402,6 +402,7 @@ const REQUIRED = {
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
   bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
 };
+for (const s of SECTIONS) if (!REQUIRED[s]) throw new Error(`REQUIRED has no entry for ${s}`);
 function selfCheck(h, r) {
   const found = [];
   const byName = {};
@@ -412,6 +413,7 @@ function selfCheck(h, r) {
       byName[s][c.name] = c;
       const missing = REQUIRED[s].filter((k) => !Object.hasOwn(c, k));
       ok(!missing.length, `${s} "${c.name}": missing ${missing.join(', ')}`);
+      if (c.filePath !== undefined) ok(c.marker !== undefined, `${s} "${c.name}": missing marker`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -515,8 +517,9 @@ const MUTATIONS = [
   ['a definition node with its text dropped, addressed as a mesh', (h) => { const c = h.meshes.find((x) => x.text !== undefined); delete c.text; delete c.canonical; Object.assign(c, addressed('mesh', c.digest), { childName: `mesh:${c.digest.slice(7)}` }); }],
   ['an outputDigest case with its layers dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').layers; }],
   ['a meshes case with its address dropped', (h) => { const c = h.meshes[0]; delete c.pathName; delete c.path; delete c.childName; }],
+  ['a carrier case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.filePath).marker; }],
   ['a child-path case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker; }],
-  ['a child-path marker that is no layer\'s', (h) => { h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker = 'sha256-' + '0'.repeat(64); }],
+  ['a child-path marker that is not the composed node\'s', (h) => { h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker = 'sha256-' + '0'.repeat(64); }],
   ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
@@ -529,10 +532,12 @@ function mutationCheck(h, r) {
   for (const [what, edit] of MUTATIONS) {
     const h2 = clone(h); const r2 = clone(r); edit(h2, r2);
     const before = problems.length;
-    try { selfCheck(h2, r2); } catch { problems.push('thrown'); }
+    let thrown;
+    try { selfCheck(h2, r2); } catch (e) { thrown = e; }
     const hit = problems.length > before;
     problems.length = before;
-    if (hit) caught++; else problems.push(`mutation "${what}" was not caught`);
+    if (thrown) problems.push(`mutation "${what}" threw: ${thrown.message}`);
+    else if (hit) caught++; else problems.push(`mutation "${what}" was not caught`);
   }
   return caught;
 }
