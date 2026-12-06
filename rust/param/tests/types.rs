@@ -508,9 +508,6 @@ fn exponent_overflow_is_a_load_error() {
                                {"op": "lit", "args": [1, {"m": 1}]}]}"#,
     )
     .unwrap();
-    let Node::Call { op, .. } = Node::from_json(&template).unwrap() else {
-        panic!("a call")
-    };
     let lit = |e: i32| {
         Node::Lit(Lit::Quantity {
             value: 1.0,
@@ -518,15 +515,22 @@ fn exponent_overflow_is_a_load_error() {
         })
     };
     let env = TypeEnv::new();
-    for (a, b) in [(1, i32::MIN), (i32::MIN, 1), (-2, i32::MAX)] {
-        let node = Node::Call {
-            op,
-            args: vec![lit(a), lit(b)],
-        };
+    let cases = [(1, i32::MIN), (i32::MIN, 1), (-2, i32::MAX), (-i32::MAX, 1)];
+    for (a, b) in cases {
+        let mut node = Node::from_json(&template).unwrap();
+        if let Node::Call { args, .. } = &mut node {
+            *args = vec![lit(a), lit(b)];
+        }
         assert_eq!(
             typecheck(&node, &env).unwrap_err().code,
             ErrorCode::Type,
             "{a} / {b}"
         );
     }
+    // pow reaching exactly -2^31, outside the bound too.
+    let pow =
+        parse(r#"{"op": "pow", "args": [{"op": "lit", "args": [1, {"m": -134217728}]}, {"op": "lit", "args": [16]}]}"#)
+            .unwrap();
+    let node = Node::from_json(&pow).unwrap();
+    assert_eq!(typecheck(&node, &env).unwrap_err().code, ErrorCode::Type);
 }

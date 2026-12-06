@@ -109,9 +109,15 @@ pub(crate) fn dimension(dim: &[(&str, i32)]) -> Dimension {
     dim.iter().map(|&(b, e)| (b.to_string(), e)).collect()
 }
 
-/// Adds `e` to the exponent of `base`, dropping it when it becomes zero; `None` on overflow.
+/// An exponent within ±(2^31 − 1), this crate's bound on dimension exponents.
+pub(crate) fn bounded(e: i32) -> Option<i32> {
+    (e != i32::MIN).then_some(e)
+}
+
+/// Adds `e` to the exponent of `base`, dropping it when it becomes zero; `None` when the sum
+/// leaves ±(2^31 − 1).
 pub(crate) fn add_exponent(dim: &mut Dimension, base: &str, e: i32) -> Option<()> {
-    let sum = dim.get(base).copied().unwrap_or(0).checked_add(e)?;
+    let sum = bounded(dim.get(base).copied().unwrap_or(0).checked_add(e)?)?;
     if sum == 0 {
         dim.remove(base);
     } else {

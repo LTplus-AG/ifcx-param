@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 
 use super::ast::{dimension_json, members, Lit, Node};
 use super::units::{
-    add_exponent, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS, POWER,
-    TEMPERATURE, VOLUME,
+    add_exponent, bounded, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS,
+    POWER, TEMPERATURE, VOLUME,
 };
 use super::{nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
@@ -121,8 +121,9 @@ impl Type {
     }
 
     /// Whether an expression of this type may stand where `declared` is declared: it is
-    /// `declared`, or unifies with `declared` to `declared` (open item T4). A dimensionless expression does not fit
-    /// an `integer`.
+    /// `declared`, or unifies with `declared` to `declared` (open item T4). A dimensionless
+    /// expression does not fit an `integer`. Equality comes first because material and slot
+    /// types unify with nothing, yet a material input's type fits a material.
     pub fn fits(&self, declared: &Type) -> bool {
         self == declared || self.unify(declared).as_ref() == Some(declared)
     }
@@ -177,16 +178,14 @@ impl Table {
         Self {
             keys,
             columns,
-            catalog: false,
+            ..Self::default()
         }
     }
 
     /// This table as a catalog table.
-    pub fn catalog(self) -> Self {
-        Self {
-            catalog: true,
-            ..self
-        }
+    pub fn catalog(mut self) -> Self {
+        self.catalog = true;
+        self
     }
 }
 
@@ -427,8 +426,9 @@ fn unify_numbers(what: &str, tys: &[&Type]) -> Result<Type, Error> {
 /// `a` plus `sign` times `b`, exponents that become zero dropped.
 fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Error> {
     for (base, &e) in b {
-        let e = e.checked_mul(sign).ok_or_else(exponent_limit)?;
-        add_exponent(&mut a, base, e).ok_or_else(exponent_limit)?;
+        e.checked_mul(sign)
+            .and_then(|e| add_exponent(&mut a, base, e))
+            .ok_or_else(exponent_limit)?;
     }
     Ok(a)
 }
@@ -497,7 +497,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
                 Ok(Type::dimensionless())
             } else {
                 d.iter()
-                    .map(|(b, e)| e.checked_mul(n).map(|e| (b.clone(), e)))
+                    .map(|(b, e)| e.checked_mul(n).and_then(bounded).map(|e| (b.clone(), e)))
                     .collect::<Option<Dimension>>()
                     .map(Type::Quantity)
                     .ok_or_else(exponent_limit)
