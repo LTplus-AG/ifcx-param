@@ -9,6 +9,7 @@ the text that moved here.
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
 | 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
 | 9. Transform equations, identity fixtures and use-site addresses | [transforms-identity.md](transforms-identity.md), [vectors/transforms.json](vectors/transforms.json), [vectors/identity.json](vectors/identity.json) |
+| 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
 
@@ -34,3 +35,6 @@ rules. It needs no dependencies:
 node tools/vectors.mjs           # checks
 node tools/vectors.mjs --write   # regenerates spec/vectors/
 ```
+
+`tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
+files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).

@@ -6,8 +6,8 @@ the example evaluator (a small scalar one using JavaScript's `Math`), and an ill
 bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
-`verify.mjs` on each IFCX file and `selftest.mjs` (`.github/workflows/ci.yml`, `Docs and examples`
-job).
+`verify.mjs` on each IFCX file, `selftest.mjs` and `check-settable.mjs`
+(`.github/workflows/ci.yml`, `Docs and examples` job).
 
 | File | Purpose |
 |---|---|
@@ -21,6 +21,7 @@ job).
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../spec-sketch.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
+| `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
 | `check-bsi-federate.mts` | Reference `Federate` of two files in both orders, each loaded with schema validation on. Exits 1 if either order fails. |
 | `check-ifclite.mjs` | `parseIfcx` of ifc-lite (an open-source IFC toolkit): entities, `DefinesByType` links, meshes. |
@@ -51,6 +52,9 @@ node tools/build.mjs . "$EXT/schemas" "$EXT/build.log"
 node tools/verify.mjs catalog-products.ifcx
 node tools/verify.mjs casement-in-wall.ifcx
 node tools/selftest.mjs .
+
+# IFC attributes against the allowlist (needs the repository's spec/ folder).
+node tools/check-settable.mjs ../../spec/settable-attributes.json .
 ```
 
 ### Load rules in `lower.mjs`

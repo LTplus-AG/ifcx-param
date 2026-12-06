@@ -675,10 +675,9 @@ context, `handedness` included; otherwise on each instance. `TypeName` is set as
 [Expanding a type node](#expanding-a-type-node) says.
 
 `ifc.type` sets attributes of the exported IFC type entity and `ifc.occurrence` those of the
-occurrence, each value an expression. Only attributes on a closed per-class allowlist ([Annex
-C](#annex-c-open-items) item 7) are settable: identity, placement, representation and relationship
-attributes never are. Any other attribute is a load error. Until M0 publishes the allowlist this
-rule is not testable. An enumeration value that is not a member
+occurrence, each value an expression. Only attributes on the closed per-class
+[allowlist](../spec/settable-attributes.md) are settable: identity, placement, representation and
+relationship attributes never are. Any other attribute is a load error. An enumeration value that is not a member
 of the schema enumeration is a load error when it is a literal and an evaluation error when it is
 computed. An exporter skips an allowlisted attribute the target schema lacks, with a diagnostic.
 
@@ -1456,8 +1455,8 @@ array's items. The viewer fetches every import URL without an integrity check, a
 baked nodes that no record lists. The rules in Part 1 do not depend on any of this.
 
 **Example tool.** The examples were produced by a non-conforming [example tool](examples/README.md).
-It accepts a small illustrative `ifc` attribute allowlist
-([Properties and IFC attributes](#properties-and-ifc-attributes)).
+It accepts a small illustrative `ifc` attribute list; `check-settable.mjs` checks the examples
+against the [allowlist](../spec/settable-attributes.md).
 
 **Window handing.** The casement window's hinge convention is its own, to be checked against
 IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
@@ -1472,7 +1471,7 @@ Each item names the section it belongs to.
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
-7. The closed per-class `ifc` attribute allowlist (M0) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
@@ -1494,7 +1493,7 @@ Each item names the section it belongs to.
 26. When a `repeat` key counts as built from the index alone ([`repeat`](#repeat)).
 27. `licence` and `outputGrant` values, defined only in [ADR 0018](adr/0018-licence-and-output-grant.md) ([Definition documents](#definition-documents)).
 28. The 2D carrier for several styled curves per child ([View cut and authored 2D](#view-cut-and-authored-2d)).
-29. Enumeration membership tables for `ifc` values per target schema ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list); which schema a load checks against is that file's open item 7 ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 30. Settled by the [Op catalogue](../spec/ops.md#meshes) and [Transforms and generated identity](../spec/transforms-identity.md#reflection-and-winding): point rounding, the point and triangle order of each solid in its local frame (a tilted extrusion included), the full-turn revolve seam, assembly without union, the revolve direction, the order of arithmetic in a transform, and the two indices a mirrored triangle swaps. A boolean's mesh stays kernel-specific (item 57) ([Meshes](#meshes), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 31. The join seam, the material partition of a layered body and branch-to-interior joins ([Part 3](#part-3-v12-and-v13-design-direction)).
 32. The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares ([Generated identity](#generated-identity)).
