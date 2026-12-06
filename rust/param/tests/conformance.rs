@@ -37,10 +37,12 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 24),
+    ("hashes.json", Hashes, 78, 0),
     ("identity.json", Identity, 22, 0),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 75),
+    ("records.json", Records, 7, 0),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
 ];
@@ -267,6 +269,33 @@ fn malformed_files_are_errors() {
     let numeric_id = r#"{"id": 1, "text": "= a", "error": "load"}"#;
     assert!(one_file(Kind::Lowering, numeric_id).is_err());
     assert!(run(Kind::Meshes, r#"{"spec": "", "round6": []}"#).is_err());
+    let lists = |encoding: &str, documents: &str| {
+        let rest = [
+            "evaluation",
+            "packages",
+            "meshes",
+            "inputsHash",
+            "sourceHash",
+            "outputDigest",
+            "bodyKey",
+            "dependencies",
+            "scenarios",
+        ]
+        .map(|l| format!(r#", "{l}": []"#))
+        .concat();
+        format!(r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}}}"#)
+    };
+    let x = r#"{"name": "x"}"#;
+    let ids: Vec<String> = run(Kind::Hashes, &lists(x, x))
+        .unwrap()
+        .cases
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ids, ["encoding/x", "documents/x"]);
+    assert!(run(Kind::Hashes, &lists(&format!("{x}, {x}"), ""))
+        .unwrap_err()
+        .contains("duplicate"));
     assert!(run(
         Kind::Transforms,
         r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#

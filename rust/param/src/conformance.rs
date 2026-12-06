@@ -56,6 +56,12 @@ pub enum Kind {
     Transforms,
     /// Mesh vectors (`spec/ops.md`, Meshes).
     Meshes,
+    /// Hash vectors (`spec/hashes-records.md`, Vectors): preimages, digests and scenarios. A case
+    /// name is unique within its list, so a case's id is `<list>/<name>`.
+    Hashes,
+    /// Procedural record vectors (`spec/hashes-records.md`, Vectors): record sets, material
+    /// partitions and the trig values they used.
+    Records,
 }
 
 /// What a case that this crate cannot decide yet waits for.
@@ -72,6 +78,10 @@ pub enum NotYet {
     Frames,
     /// Mesh generation.
     Geometry,
+    /// Stamps and the digests they are taken over, which need SHA-256.
+    Stamps,
+    /// Procedural records.
+    Records,
 }
 
 impl fmt::Display for NotYet {
@@ -82,6 +92,8 @@ impl fmt::Display for NotYet {
             Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",
             Self::Geometry => "needs geometry",
+            Self::Stamps => "needs stamps",
+            Self::Records => "needs procedural records",
         })
     }
 }
@@ -102,7 +114,8 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CaseResult {
-    /// The case's `id`, or its `name`, or its member and index (`round6[3]`) when it has neither.
+    /// The case's `id`, or its `name`, or its member and index (`round6[3]`) when it has neither;
+    /// prefixed with its member (`inputsHash/<name>`) where the kind says ids are per list.
     pub id: String,
     /// What the case came to.
     pub outcome: Outcome,
@@ -211,6 +224,7 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
             }
             let id = match get(case, "id").or_else(|| get(case, "name")) {
                 None => format!("{list}[{i}]"),
+                Some(Value::String(s)) if layout.per_list => format!("{list}/{s}"),
                 Some(Value::String(s)) => s.clone(),
                 Some(_) => return Err(format!("{list}[{i}]: an id or name that is not a string")),
             };
@@ -233,6 +247,8 @@ struct Layout {
     lists: &'static [&'static str],
     other: &'static [&'static str],
     cases: Cases,
+    /// Case ids are unique within a list only, and are prefixed with it.
+    per_list: bool,
 }
 
 /// How a kind's cases run: by a checker taking the file and the case, or not yet.
@@ -242,6 +258,19 @@ enum Cases {
 }
 
 fn layout(kind: Kind) -> Layout {
+    const HASHES: &[&str] = &[
+        "encoding",
+        "documents",
+        "evaluation",
+        "packages",
+        "meshes",
+        "inputsHash",
+        "sourceHash",
+        "outputDigest",
+        "bodyKey",
+        "dependencies",
+        "scenarios",
+    ];
     let (lists, other, cases): (&[_], &[_], _) = match kind {
         Kind::Lowering => (
             &["cases"],
@@ -273,11 +302,18 @@ fn layout(kind: Kind) -> Layout {
             &["spec"],
             Cases::NotYet(NotYet::Geometry),
         ),
+        Kind::Hashes => (HASHES, &["spec"], Cases::NotYet(NotYet::Stamps)),
+        Kind::Records => (
+            &["trig", "examples"],
+            &["spec"],
+            Cases::NotYet(NotYet::Records),
+        ),
     };
     Layout {
         lists,
         other,
         cases,
+        per_list: kind == Kind::Hashes,
     }
 }
 

@@ -46,6 +46,8 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | nothing: needs stamps |
+| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | nothing: needs procedural records |
 
 The runner relies on these members:
 
@@ -89,6 +91,11 @@ Not yet decidable, by reason:
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
+- **needs stamps**: every `Hashes` case; the crate has no SHA-256 yet. A case name is unique in
+  its list only, so its id is `<list>/<name>`. `tests/hashes.rs` checks each preimage's
+  canonical bytes meanwhile.
+- **needs procedural records**: every `Records` record set and trig entry; `tests/hashes.rs`
+  checks the trig values against `math` meanwhile.
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate
