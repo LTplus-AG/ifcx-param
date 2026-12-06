@@ -218,7 +218,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators, `lit`, `ref`, `list`, `neg` | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
+| operators; the AST nodes `lit`, `ref`, `list`, `neg` | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering); the nodes are not callable in text ([rule 10](../spec/grammar-and-lowering.md#lowering)) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |

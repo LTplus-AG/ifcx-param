@@ -300,7 +300,7 @@ vectors follow each provisional choice.
 * **G1.** Whether `get` has a call form in text. Provisional: no; a field after a value that is
   not a name is the only text form, and `get(...)` is an error (rule 10).
 * **G2.** A quantity or dimensionless literal whose exact value rounds past the largest finite
-  binary64. Provisional: an error at load, as for a JSON number (rule 3).
+  binary64. Provisional: an error at load, as for a JSON number ([JSON values](#json-values)).
 * **G3.** `null` in an expression position. Provisional: an error at load.
 * **G4.** A record literal. The text grammar has no record syntax; record values reach
   expressions only through the object shapes of Member kinds and through context values.
