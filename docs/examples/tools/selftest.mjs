@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
@@ -470,11 +470,14 @@ const direct = [
     const d = lowered({ derived: { a: { type: 'integer', expr: 1.0 }, b: { type: 'integer', expr: 2 ** 60 }, c: { type: 'integer', expr: 0.5 }, t: { type: 'integer', expr: '= 1.0' }, u: { type: 'integer', expr: '= 1' } } }).derived;
     return isLit(d.a.expr) && isLit(d.b.expr, true) && isLit(d.c.expr, true) && isLit(d.t.expr, true) && isLit(d.u.expr)
       && throws(() => lowered({ derived: { x: { type: 'integer', expr: '= 9007199254740993' } } })); }],
-  ['a field path reads bound context; an unbound or undeclared path is an error', () => {
+  ['a field path reads bound context, with any -0 in it as +0; an unbound or undeclared path is an error', () => {
     const doc = { inputs: {}, context: { host: {} } };
     const host = (ctx, path) => evaluator(doc, {}, {}, ctx).ev({ op: 'ref', args: path });
     return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && throws(() => host({}, ['host', 'thickness']))
-      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness'])); }],
+      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness']))
+      // A -0 in a context, at any depth, reads as +0 (types-numerics.md T3).
+      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0)
+      && Object.is(host({ host: { a: { b: -0 } } }, ['host', 'a', 'b']), 0) && Object.is(host({ host: { a: { b: -0 } } }, ['host']).a.b, 0); }],
   ['a flex case expecting geometry while an error check fails disagrees', () => {
     const b = structuredClone(basin); delete b.flex[1].expect.geometry; return runFlex(b)[1].problems.length === 1; }],
   ['numerals have no leading zero, exponent, bare fraction or trailing point; unary minus folds with or without whitespace', () => {
@@ -569,6 +572,29 @@ const direct = [
       && throws(() => v('= sqrt(-1 m2)')) && v('= pow(2 m, 3)') === 8 && v('= atan2(1 m, 1 m)') === Math.atan2(1, 1)
       && v('= concat("a", "b", "c")') === 'abc' && v('= format(2.5, "0")') === '2' && v('= format(0.125, "0.00")') === '0.12'
       && v('= format(7, "000")') === '007' && v('= format(-0.004, "0.00")') === '0.00' && v('= format(1234.5, "00.0")') === '1234.5'; }],
+  ['an integer roundTo is exact; an integer operand out of range or not integral is a tool error, whatever its sign', () => {
+    const doc = lowered({ inputs: { n: { type: 'integer', default: 1 } } });
+    const v = (t, n) => evaluator(doc, { n }).ev(exprOf(t));
+    const error = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+    const toolError = (fn) => { const e = error(fn); return !!e && !(e instanceof EvaluationError) && e.message === 'roundTo takes two integers'; };
+    return v('= roundTo(n, 3)', 6755399441055748) === 6755399441055747
+      && error(() => v('= roundTo(n, 0)', 1)) instanceof EvaluationError && error(() => v('= roundTo(7, n)', -2)) instanceof EvaluationError
+      && [[2.5, '= roundTo(n, 2)'], [1e20, '= roundTo(n, 2)'], [-2.5, '= roundTo(7, n)'], [2.5, '= roundTo(7, n)']]
+        .every(([n, t]) => toolError(() => v(t, n))); }],
+  ['a lookup of an integer column is range-checked whether the table is inline or in a package; an unresolved package is a tool error', () => {
+    const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
+    const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };
+    const pinned = { tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } };
+    const caught = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+    const overflows = (doc, packages, n) => {
+      const e = caught(() => evaluator({ inputs: {}, ...doc }, {}, packages).ev(n));
+      return e instanceof EvaluationError && e.message === 'integer overflow';
+    };
+    // Typing reads a package's columns, so an unresolved package is a tool error before any expression runs.
+    const unresolved = caught(() => evaluator({ inputs: {}, ...pinned }, {}, {}));
+    return overflows({ tables: { t: table } }, {}, plusOne) && overflows(pinned, { t: table }, plusOne)
+      && overflows(pinned, { t: table }, { op: 'if', args: [lit(true), plusOne, lit(1)] })
+      && !!unresolved && !(unresolved instanceof EvaluationError) && /package for table t is not resolved/.test(unresolved.message); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {
     const doc = lowered({ inputs: { length: { type: 'length', default: { q: '1400', u: 'mm' } } } });
     const v = (t) => evaluator(doc, {}).ev(exprOf(t));

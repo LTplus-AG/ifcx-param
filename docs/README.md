@@ -7,10 +7,12 @@ working title, not a buildingSMART name. [Licence](#licence).
 ## What is proposed
 
 A JSON format for parametric catalog products, such as a wall-hung basin or a pipe elbow. A
-definition holds typed inputs with units, catalog tables, a formula language that is not
-executable code, and geometry operations. It travels inside IFCX, the JSON encoding of IFC5, next
-to precomputed meshes that a tool without an evaluator still shows. Two conforming evaluators
-should give bit-identical numbers; the maths library is chosen (fdlibm, [ADR 0004](adr/0004-numeric-determinism.md)), and its text and the test suite are not yet written.
+definition holds typed inputs with units, catalog tables, a formula language that is not executable
+code, and geometry operations. It travels inside IFCX, the JSON encoding of IFC5, next to
+precomputed meshes that a tool without an evaluator still shows. Two conforming evaluators should
+give bit-identical numbers; a pinned fdlibm port ([ADR 0004](adr/0004-numeric-determinism.md))
+defines the [elementary functions](../spec/types-numerics.md#elementary-functions), and a prose
+transcription is not yet written.
 
 ISO 16757 (in practice VDI 3805) already standardises most of this domain model for
 building-services catalogues; ifcx-param is designed to evaluate without executable code and

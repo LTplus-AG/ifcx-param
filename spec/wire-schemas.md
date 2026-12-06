@@ -105,13 +105,14 @@ names are Annex C item 46.
 | Digest | `sha256-` and 64 lowercase hex digits |
 | URI members | absolute `https`, no user information |
 | `language` | `ifcx-param/1.0` to `ifcx-param/1.3` |
-| Quantity | `{q, u}`; `q` an exact decimal, `u` a unit of the [unit table](../docs/spec-sketch.md#units); in an input's `default`, `range`, `step`, `allowed` and `steps`, a unit of the input's dimension; a `step` positive |
+| Quantity | `{q, u}`; `q` an exact decimal, `u` a named or compound [unit](types-numerics.md#units); in an input's `default`, `range`, `step`, `allowed` and `steps`, a named unit of the input's dimension; a `step` positive |
 | Integer | within ±(2^53 − 1); an integer `step` positive |
 | Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts (item 74) |
-| `displayUnit` | a unit of the unit table |
+| `displayUnit` | a named or compound unit |
 
-The unit list and the base units of a dimension are the current tables; Annex C item 5 extends
-them.
+The unit pattern, the units of each declared type and the base units of a dimension follow
+[Types and numerics](types-numerics.md#units); `tools/check.mjs` checks them against the example
+tools' unit table.
 
 ## Member kinds
 
@@ -170,7 +171,7 @@ as the example lowering does (item 73).
 **Canonical form** (`astNode`): an object whose only members are `op` and `args`.
 
 * `op` is an operator symbol (other than `=>` and `.`), `lit`, `ref`, `list`, `neg`, `lambda`, `get` or a name in the
-  [Builtins](../docs/spec-sketch.md#builtins) table, of any release.
+  [builtin catalogue](builtins.md#catalogue), of any release.
 * `lit` holds one integer, boolean, string or enum member literal, or a number and a dimension:
   an object of base-unit exponents, none zero. A non-integer number without a dimension is not a
   `lit`.

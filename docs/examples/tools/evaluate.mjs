@@ -41,13 +41,28 @@ function formatNumber(x, pattern) {
 }
 // Floor division of two safe integers, exact.
 const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigInt(a) % BigInt(b) !== 0n && (a < 0) !== (b < 0) ? q - 1n : q); };
+// A value read from a node or a context, with every -0 in it read as +0 (open item types-numerics.md T3).
+const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
+  : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
 const STRING_CAP = 4096;
+// A string result within the cap, counted in code points.
+const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
+  // Each table resolved once: inline, or its pinned package, which typing reads before any lookup.
+  const tables = Object.create(null);
+  for (const [name, t] of Object.entries(doc.tables || {})) {
+    if (!t?.package) { tables[name] = t; continue; }
+    tables[name] = own(packages, name);
+    if (!tables[name]) throw new Error(`lookup package for table ${name} is not resolved`);
+  }
+  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
+  context = normDeep(context);
   const values = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
     const v = own(given, id);
-    values[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null);
+    // A stored -0 reads as +0 (open item types-numerics.md T3).
+    values[id] = normDeep(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
   }
   const derived = {}; const datums = {};
   const has = Object.hasOwn;
@@ -105,16 +120,19 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
-  // div, mod; + - * unary minus, min, max and abs of integers; an if whose branches are both
-  // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
+  // a lookup of an integer column, div, mod; + - * unary minus, min, max, abs and roundTo of
+  // integers; an if whose branches are both integers; floor, ceil and round of a dimensionless
+  // value. Their results are range-checked.
   const isInt = (n) => {
     const a = n.args;
     if (n.op === 'lit') return a.length === 1 && typeof a[0] === 'number';
     if (n.op === 'ref') return declared(n) === 'integer';
+    // A lookup of an integer column, inline or in the table's package.
+    if (n.op === 'lookup') return own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
-    return ['+', '-', '*', 'neg', 'min', 'max', 'abs'].includes(n.op) && a.every(isInt);
+    return ['+', '-', '*', 'neg', 'min', 'max', 'abs', 'roundTo'].includes(n.op) && a.every(isInt);
   };
   const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow'); return finite(v); };
   // Ordering takes numbers only: enum members, strings and booleans are unordered.
@@ -168,29 +186,47 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         // `%` is exact on doubles (`x - y * q` rounds once |y * q| passes 2^53); floor it to the divisor's sign, zero as +0.
         const r = x % y; return int(n, r === 0 ? 0 : (r < 0) !== (y < 0) ? r + y : r);
       }
-      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return finite(roundHalfEven(x / st) * st); }
-      case 'approx': return Math.abs(ev(a[0]) - ev(a[1])) <= ev(a[2]);
+      // The quotient rounds to an integral double and is not range-checked; the result is when both
+      // arguments are integers (open item builtins.md B1).
+      case 'roundTo': {
+        // A null cell (Annex C item 60, open) reads as 0. An illegal integer operand is a tool error.
+        const [x, st] = a.map((e) => ev(e) ?? 0); const intOp = isInt(n);
+        if (intOp && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
+        if (!(st > 0)) fail('roundTo step must be positive');
+        if (!intOp) return finite(roundHalfEven(x / st) * st);
+        // Two integers: the exact quotient rounded half to even, times the step.
+        const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
+        if (r < 0n) { q -= 1n; r += bs; }
+        if (2n * r > bs || (2n * r === bs && q % 2n !== 0n)) q += 1n;
+        return int(n, Number(q * bs));
+      }
+      case 'approx': {
+        // Arguments left to right, then abs(a - b) <= tol at the unified type: an integer
+        // subtraction, range-checked, only when all three are integers.
+        const [x, y, tol] = a.map(ev); const d = x - y;
+        if (a.every(isInt) && !Number.isSafeInteger(d)) fail('integer overflow');
+        return Math.abs(finite(d)) <= tol;
+      }
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));
       case 'concat': {
         const parts = a.map(ev);
         if (!parts.every((x) => typeof x === 'string')) throw new Error('concat takes strings');
-        const out = parts.join(''); if ([...out].length > STRING_CAP) fail('string over its cap'); return out;
+        return capped(parts.join('').normalize('NFC'));
       }
       case 'format': {
         const x = ev(a[0]); if (typeof x !== 'number') throw new Error('format takes a number');
-        return formatNumber(x, a[1].args[0]);
+        return capped(formatNumber(x, a[1].args[0]));
       }
       default: throw new Error('evaluator does not implement ' + n.op);
     }
   };
   const lookup = ([tableRef, keysNode, colNode, modeNode]) => {
-    const name = tableRef.args[0]; const decl = own(doc.tables, name);
+    const name = tableRef.args[0];
     // A lookup on a catalog table is a load error.
-    if (!decl) throw new Error(`${name} is not a lookup table`);
-    const t = decl.package ? own(packages, name) : decl;
-    if (!t) throw new Error(`lookup package for table ${name} is not resolved`);
+    const t = own(tables, name);
+    if (!t || t.catalog) throw new Error(`${name} is not a lookup table`);
     if (!Array.isArray(t.keys) || !t.keys.length) throw new Error(`table ${name} has no keys`);
     const col = colNode.args[0]; const mode = modeNode.args[0];
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
@@ -198,7 +234,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     // A row with a null key cell is skipped by every mode.
     const rows = Object.values(t.rows).filter((row) => t.keys.every((k) => own(row, k) != null));
     if (mode === 'exact') {
-      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return si(own(row, col));
+      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return norm(si(own(row, col)));
       fail('exact lookup miss');
     }
     // nearest and range take one numeric key column.
@@ -211,8 +247,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         if (!best || Math.abs(v - k) < Math.abs(keyOf(best) - k) || (Math.abs(v - k) === Math.abs(keyOf(best) - k) && v < keyOf(best))) best = row;
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
-    if (!best) fail('range lookup below the first key');
-    return si(own(best, col));
+    if (!best) fail(mode === 'range' ? 'range lookup below the first key' : 'nearest lookup with no set key');
+    return norm(si(own(best, col)));
   };
   const checks = {}; const errors = {};
   // Derived values are evaluated on demand: one that nothing reads cannot fail the run. An error in

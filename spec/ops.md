@@ -8,11 +8,10 @@ the [wire schemas](wire-schemas.md). Points this file leaves open are under
 [Open items](#open-items) and in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
 error kinds are used as in the sketch's conventions.
 
-Arithmetic is binary64 as the sketch's [Numbers](../docs/spec-sketch.md#numbers) says, each
+Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
-[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until their prose text and test vectors are
-written (Annex C item 13), a result that uses them, and any digest that depends on it, is not a
-conformance value. π is the binary64 nearest to π.
+[Types and numerics](types-numerics.md#elementary-functions) defines, bit for bit, by a pinned port.
+π is the binary64 nearest to π.
 
 ## Common members
 
@@ -264,18 +263,20 @@ triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it w
 ### Status of the meshes
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
-or `cos` wait on Annex C item 13 ([top of this file](#op-catalogue)). Whether meshes become conformance
+or `cos` take the pinned functions ([top of this file](#op-catalogue)). Whether meshes become conformance
 values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 
-The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules, which
-`tools/vectors.mjs` checks against the example tools. The basin's tail does not: it was baked under
-the earlier placeholder, which read the ring direction and the first level in the object frame, so
-its ring runs towards object +y from the lower end, where these rules start at the profile plane and
-run towards local +y (object −y). The window and wall meshes in
-[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
-follow them, but the handle `Body` there (three blocks) does in point and triangle order, which
-`tools/vectors.mjs` checks. The examples also use V8's `sin` and `cos`.
+The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
+that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks them against the
+example tools. The basin's tail does not: it was baked under the earlier placeholder, which read the
+ring direction and the first level in the object frame, so its ring runs towards object +y from the
+lower end, where these rules start at the profile plane and run towards local +y (object −y). The
+window and wall meshes in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are
+assembled from boxes and do not follow them, but the handle `Body` there (three blocks) does in
+point and triangle order, which `tools/vectors.mjs` checks. The examples use V8's `sin` and `cos`,
+not the pinned functions, so their meshes may differ from these rules in coordinates and, where a
+cap's ear clipping reads those coordinates, in triangle order.
 
 ## Vectors
 

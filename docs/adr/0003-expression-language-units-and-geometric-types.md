@@ -7,8 +7,8 @@ decision-makers: Louis Trümpler
 # Typed expression language with units, load-time cost checks and geometric types
 
 **Release:** v1.0. The release of each type and builtin is in the Release columns of the spec
-sketch's [value-type](../spec-sketch.md#values-types-and-units) and
-[Builtins](../spec-sketch.md#builtins) tables; `path` and the path functions are v1.2.
+sketch's [value-type](../spec-sketch.md#values-types-and-units) table and the
+[builtin catalogue](../../spec/builtins.md#catalogue); `path` and the path functions are v1.2.
 
 
 ## Context and Problem Statement
@@ -45,7 +45,7 @@ the others in the [value-type table](../spec-sketch.md#values-types-and-units)).
 `frame`, `list` and `record` are types of expressions only: no input, derived value or column
 declares one, and whether a later release allows that is
 [pending](../spec-sketch.md#annex-c-open-items). No user-defined functions (lambdas, v1.2, appear
-only as [`map` arguments](../spec-sketch.md#builtins); `=>` is the one right-associative operator),
+only as [`map` arguments](../../spec/builtins.md#catalogue); `=>` is the one right-associative operator),
 no recursion, no unbounded loops; list operations take a declared maximum
 length. `derived` expressions form a DAG; cycles are a load error.
 
@@ -61,8 +61,10 @@ length. `derived` expressions form a DAG; cycles are a load error.
   datum names too from v1.1), a field path is allowed only on a context name, a JSON
   array or `[a, b]` becomes one `list` node, and unit
   names follow [lowering rule 6](../../spec/grammar-and-lowering.md#lowering).
-* **Units** ([unit table](../spec-sketch.md#units)). A quantity has integer exponents over
-  the SI base units plus a separate angle base, the radian. `sqrt` needs even exponents.
+* **Units** ([unit table](../../spec/types-numerics.md#units)). A quantity has integer exponents over
+  the SI base units plus a separate angle base, the radian. Catalog units such as `kPa` and `kWh`
+  are named units; `kg/m3` and `W/(m2.K)` are compound units, written only in a quantity literal's
+  `u` and in `displayUnit`, never after a numeral in expression text. `sqrt` needs even exponents.
   Affine units are banned; temperature differences only. A literal's value is the binary64
   nearest the exact `decimal × factor` for rational factors (`mm`, `in`, `ft`); a `deg`
   literal is `double(decimal) × 0.017453292519943295`, one multiplication. IFCX stores SI
@@ -75,9 +77,9 @@ length. `derived` expressions form a DAG; cycles are a load error.
   a length, `angle / 2` an angle), and a quotient whose exponents cancel is dimensionless.
   `div` floors. Every result normalises `-0` to `+0`. `==` is exact;
   `approx(a, b, tol)` is the tolerant form. Enum members are unordered
-  ([typing](../spec-sketch.md#typing)).
+  ([operators](../../spec/types-numerics.md#operators)).
 * **Functions.** A fixed builtin set, listed with arity and types in the
-  [spec sketch](../spec-sketch.md#builtins), each with its release; a call to any other name is
+  [builtin catalogue](../../spec/builtins.md#catalogue), each with its release; a call to any other name is
   a load error.
   `pow` takes an integer literal exponent within a load limit, with a fixed multiplication order;
   `format` has a pinned pattern grammar and rounds half to even.
@@ -92,9 +94,11 @@ length. `derived` expressions form a DAG; cycles are a load error.
 
 The text grammar and lowering rules, with test vectors, are in
 [Text grammar and lowering](../../spec/grammar-and-lowering.md). It writes out the decisions above;
-its provisional choices are Annex C items 84 to 87. The v1.0 builtin signatures, golden vectors
-and the full unit table are M0 deliverables; the signatures of the five 1.1 builtins (`switch`,
-`len`, `at`, `sum`, `flatten`) are M2.
+its provisional choices are Annex C items 84 to 87. Types, the full unit table, operator
+signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.md), and the v1.0
+builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
+their provisional choices are Annex C items 100 to 105. The signatures of the five 1.1 builtins
+(`switch`, `len`, `at`, `sum`, `flatten`) are M2.
 
 ### Consequences
 
