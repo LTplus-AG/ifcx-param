@@ -901,9 +901,9 @@ raise: `range`, `step` or `allowed` for a rejected value, or another evaluation 
 `error` check, or an evaluation error that reaches a check and so fails it, raises no code, so a
 case that expects one writes `checks: {<id>: "fail"}` and `geometry: "none"` without `error`.
 `expect.checks` names the root definition's checks only; a failed check of a nested definition is
-expected with `geometry: "none"` alone. Provisionally, when a `limitLookup` or `limitListBytes`
-takes the failing check's place (step 5), `error` names its code, and what `expect.checks` records
-for that check is open ([E1](../spec/evaluation.md#open-items)). `derived`, `checks`, `ports` and `properties` are compared only
+expected with `geometry: "none"` alone. The exception, provisionally: when a `limitLookup` or
+`limitListBytes` takes the failing check's place (steps 5 and 6), `error` names its code, and what
+`expect.checks` records for a root check it replaces is open ([E1](../spec/evaluation.md#open-items)). `derived`, `checks`, `ports` and `properties` are compared only
 when present, and a check or derived value not listed is not compared. After a value rejected in
 [step 4](#steps) no derived value or check is computed, so a non-empty `derived` or `checks`
 expectation fails the case; after a nested value rejected in step 6 the root's derived values and
