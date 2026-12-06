@@ -11,6 +11,7 @@ use super::{Error, ErrorCode};
 
 /// One AST op name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Builtin {
     /// The `op` of the node.
     pub name: &'static str,
@@ -111,7 +112,7 @@ pub(crate) const BUILTINS: &[Builtin] = &[
 ];
 
 /// The op of that name.
-pub fn builtin(name: &str) -> Option<&'static Builtin> {
+pub(crate) fn builtin(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.name == name)
 }
 

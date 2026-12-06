@@ -27,6 +27,8 @@
 //! assert_eq!(to_text(&node).unwrap(), "= depth - 0.002 m");
 //! ```
 
+#![warn(missing_docs)]
+
 mod ast;
 mod builtins;
 mod lexer;
@@ -34,17 +36,18 @@ mod lower;
 mod parser;
 mod print;
 mod scope;
-pub mod units;
+mod units;
 
 use std::fmt;
 
 use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 pub use ast::{Lit, Node};
-pub use builtins::{builtin, Builtin};
+pub use builtins::Builtin;
 pub use lower::lower;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
+pub use units::Dimension;
 
 /// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
 /// path, a `lit`'s arguments adding none. Lowering enforces it.

@@ -13,6 +13,7 @@ use crate::jcs::Value;
 
 /// A node of the canonical AST (spec, Canonical AST).
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Node {
     /// `lit`: a literal value.
     Lit(Lit),
@@ -26,27 +27,35 @@ pub enum Node {
     Lambda(String, Box<Node>),
     /// An operator (`op` is its symbol, `neg` for unary minus) or a builtin call.
     Call {
+        /// The operator or builtin.
         op: &'static Builtin,
+        /// Its arguments, in order.
         args: Vec<Node>,
     },
 }
 
 /// The argument of a `lit` node.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Lit {
     /// An integer within ±(2^53 − 1).
     Integer(i64),
+    /// `true` or `false`.
     Bool(bool),
     /// A string in NFC.
     String(String),
     /// An enum member.
     Enum {
+        /// The enum's name.
         name: String,
+        /// The member id.
         member: String,
     },
     /// A finite SI double and its dimension; dimensionless when the dimension is empty.
     Quantity {
+        /// The value in SI units.
         value: f64,
+        /// Base unit to exponent.
         dim: Dimension,
     },
 }
@@ -264,6 +273,8 @@ fn dimension(v: &Value) -> Option<Dimension> {
                 if units::BASE_UNITS.contains(&k.as_str())
                     && e.fract() == 0.0
                     && *e != 0.0
+                    // An implementation limit: the schema allows any non-zero integer, and no
+                    // unit comes near this.
                     && e.abs() <= f64::from(i32::MAX) =>
             {
                 Some((k.clone(), *e as i32))
