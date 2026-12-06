@@ -48,15 +48,11 @@ pub use scope::{NameKind, Scope};
 pub use units::Dimension;
 
 /// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
-/// path, a `lit`'s arguments adding none. Lowering enforces it.
+/// path, a `lit`'s arguments adding none. Lowering enforces it, and it also bounds the parser's
+/// recursion: calls, lists and lambdas each add a node, while parentheses, which add none, are
+/// read without recursion and may nest to any depth. At this depth the parser needs about
+/// 1.3 MiB of stack in a debug build, for nested calls, and much less in a release build.
 pub const MAX_AST_DEPTH: usize = 256;
-
-/// The nesting limit of expression text: parentheses, brackets, calls and lambdas, counted
-/// together. Prefix operators do not recurse, and [`MAX_AST_DEPTH`] bounds them. Parentheses add
-/// no AST node, so [`MAX_AST_DEPTH`] alone does not bound them; this keeps the recursive parser's
-/// stack use bounded. It is an implementation limit, not one the spec states. At this limit the
-/// parser needs about 1.2 MiB of stack in a debug build and much less in a release build.
-pub const MAX_TEXT_NESTING: usize = 256;
 
 /// A load error from lowering, reading a wire node, declaring a scope, or printing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,7 +85,9 @@ pub enum ErrorCode {
     IntegerRange,
     /// A number that rounds past the largest finite binary64 (open item G2).
     NumberRange,
-    /// An expression past [`MAX_AST_DEPTH`] or [`MAX_TEXT_NESTING`].
+    /// An expression past [`MAX_AST_DEPTH`]. In expression text it is reported at the start of
+    /// the expression, and it takes priority over a later error once the parentheses, calls,
+    /// lists and lambdas open before that error already prove the depth.
     TooDeep,
     /// A name that is not declared and not bound by a lambda (rule 5.3).
     UndeclaredName,
