@@ -962,8 +962,9 @@ mod limits {
     //! `Kind::Limits`: a case runs where this crate enforces its limit. Expression cases of
     //! `limitAstDepth` and `limitPow` lower and type in an empty scope; the raw
     //! `limitJsonDepth` case past the limit is parsed as a document. At their limit the
-    //! `limitExponent`, `limitUnitNames` and `limitDigits` cases must lower and type; past it this
-    //! crate gives other codes or none. Any other expression case must lower and type before it
+    //! `limitExponent`, `limitUnitNames` and `limitDigits` cases must lower and type; past it, or
+    //! when they expect an evaluation error, they wait, failing only a `typing` case that does not
+    //! lower or a type left pending, since this crate gives other codes or none. Any other expression case must lower and type before it
     //! waits for the evaluator; a case with a `scope`, which this runner does not declare, and
     //! every document case wait.
 
@@ -1027,8 +1028,12 @@ mod limits {
             | ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), Want::Ok) => {
                 lower_and_type(e, typing)
             }
-            ("limitExponent" | "limitUnitNames" | "limitDigits", _, _) => {
-                return Outcome::NotYet(NotYet::Limit)
+            // This crate gives other codes or none; a broken case still fails.
+            ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), _) => {
+                return match lower_and_type(e, typing) {
+                    Verdict::Broken(e) => Outcome::Fail(e),
+                    _ => Outcome::NotYet(NotYet::Limit),
+                }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
                 let document = get(case, "document").unwrap_or(&Value::Null);
@@ -1063,7 +1068,7 @@ mod limits {
             (Want::Load(None), Verdict::Load(got)) => {
                 (got == own).then(|| format!("registry code {got:?}, expected any other"))
             }
-            (Want::Other, _) => Some("expected an evaluation error, got a load verdict".into()),
+            (Want::Other, _) => Some("an evaluation case reached a load verdict".into()),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
