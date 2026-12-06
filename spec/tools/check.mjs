@@ -120,6 +120,7 @@ const cases = [
   ['a block without z', basin, (d) => { delete op0(d).z; }],
   ['an op id outside the id grammar', basin, (d) => { op0(d).id = 'Bowl'; }],
   ['an op id that is a literal', basin, (d) => { op0(d).id = 'true'; }],
+  ['a ref segment that is a literal', basin, (d) => { d.derived.wasteY.expr = { op: 'ref', args: ['true'] }; }],
   ['an enum member that is a literal', door, (d) => { d.enums.Swing = ['true', 'outward']; }],
   ['an extrude whose profile is a block', basin, (d) => { d.representations[0].ops[1].profile = { op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }; }],
   ['clips on a mesh op', basin, (d) => { d.representations[0].ops[1] = { id: 'm', op: 'mesh', digest: 'sha256-' + '0'.repeat(64), clips: '= x' }; }],
