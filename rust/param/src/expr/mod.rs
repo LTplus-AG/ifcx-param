@@ -116,7 +116,8 @@ pub enum ErrorCode {
     /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10), or a
     /// negative `pow` exponent.
     LiteralArgument,
-    /// A `pow` exponent above the exponent limit, 16 (a placeholder in Resource limits).
+    /// A `pow` exponent above the exponent limit, 16 (a placeholder in Resource limits). Registry
+    /// code `limitPow`.
     PowLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
     LambdaPosition,
@@ -179,10 +180,10 @@ impl ErrorCode {
     }
 
     /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error: the one
-    /// table from crate codes to registry codes. Every crate code is a load error. The registry
-    /// names `limitAstDepth` and `limitPow`; every other load error carries `load`, which the
-    /// registry keeps provisional (open item E2). `None` for [`ErrorCode::NoTextForm`], a printer
-    /// error and not a condition of the spec.
+    /// table from crate codes to registry codes. Every crate code but [`ErrorCode::NoTextForm`] is
+    /// a load error. The registry names `limitAstDepth` and `limitPow`; every other load error
+    /// carries `load`, which the registry keeps provisional (open item E2). `None` for
+    /// `NoTextForm`, a printer error and not a condition of the spec.
     pub fn registry_code(self) -> Option<&'static str> {
         match self {
             Self::TooDeep | Self::PowLimit => Some(self.as_str()),
