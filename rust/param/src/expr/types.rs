@@ -11,6 +11,7 @@
 //! dimensionless quantity, where the taken branch's value is promoted.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 use std::sync::Arc;
 
 use super::ast::{dimension_json, members, Lit, Node};
@@ -51,7 +52,9 @@ pub enum Type {
     /// A member of the enum of that name.
     Enum(String),
     /// A list: a fixed number of values, each with its own type (open item T2). Shared, so a
-    /// list's type and its elements' types in a [`Typed`] tree are one allocation.
+    /// list's type and its elements' types in a [`Typed`] tree are one allocation. A list type is
+    /// therefore a DAG that may reach one list many times: a recursive walk over it must remember
+    /// the lists it has met, as `==` and [`Type::unify`] do, or it is exponential in the depth.
     List(Arc<[Type]>),
     /// A material input read by name. No operator or builtin takes one but `isSet`.
     Material,
@@ -239,10 +242,7 @@ impl Type {
             Type::Slot => out.push_str("a slot"),
             Type::Enum(e) => {
                 out.push_str("enum ");
-                out.extend(e.chars().take(32));
-                if e.chars().nth(32).is_some() {
-                    out.push_str("...");
-                }
+                out.push_str(&excerpt(e));
             }
             Type::Quantity(d) if d.is_empty() => out.push_str("dimensionless"),
             Type::Quantity(d) => {
@@ -257,7 +257,7 @@ impl Type {
                         out.push_str(", ");
                     }
                     if out.len() > MAX_NAME_LEN {
-                        out.push_str(&format!("... {} items]", items.len()));
+                        write!(out, "... {} items]", items.len()).expect("a String takes writes");
                         return false;
                     }
                     if !item.write_name(out) {
