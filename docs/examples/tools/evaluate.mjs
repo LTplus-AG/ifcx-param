@@ -41,6 +41,9 @@ function formatNumber(x, pattern) {
 }
 // Floor division of two safe integers, exact.
 const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigInt(a) % BigInt(b) !== 0n && (a < 0) !== (b < 0) ? q - 1n : q); };
+// A value read from a node, a cell or a context, with every -0 in it read as +0 (Annex C item 101).
+const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
+  : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
 const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
@@ -50,7 +53,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (inp.type === 'material') continue;
     const v = own(given, id);
     // A stored -0 reads as +0 (Annex C item 101).
-    values[id] = norm(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
+    values[id] = normDeep(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
   }
   const derived = {}; const datums = {};
   const has = Object.hasOwn;
@@ -85,7 +88,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
     if (own(context, name) == null) fail('unbound context ' + name);
     // A context field holding -0 reads as +0 (Annex C item 101).
-    return norm(path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]));
+    return normDeep(path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]));
   };
   // The declared type of an input or derived value named by a one-name ref.
   const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
@@ -115,6 +118,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const a = n.args;
     if (n.op === 'lit') return a.length === 1 && typeof a[0] === 'number';
     if (n.op === 'ref') return declared(n) === 'integer';
+    // A lookup of an inline table's integer column.
+    if (n.op === 'lookup') return own(own(own(doc.tables, a[0].args[0]), 'columns'), a[2].args[0])?.type === 'integer';
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
@@ -184,7 +189,13 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         return int(n, Number(q * bs));
       }
       // abs(a - b) <= tol at the unified type: an integer subtraction only when all three are integers.
-      case 'approx': return Math.abs(a.every(isInt) ? ev({ op: '-', args: [a[0], a[1]] }) : finite(ev(a[0]) - ev(a[1]))) <= ev(a[2]);
+      case 'approx': {
+        // Arguments left to right, then abs(a - b) <= tol at the unified type: an integer
+        // subtraction, range-checked, only when all three are integers.
+        const [x, y, tol] = a.map(ev); const d = x - y;
+        if (a.every(isInt) && !Number.isSafeInteger(d)) fail('integer overflow');
+        return Math.abs(finite(d)) <= tol;
+      }
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));

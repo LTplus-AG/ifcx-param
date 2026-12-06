@@ -20,6 +20,13 @@ const seen = new Set();
 // The expected value as the example evaluator holds it: an integer or a quantity from its decimal
 // string (read with round to nearest, ties to even), anything else as written; a list element by
 // element, with its list of element types.
+// A result value in the syntax its type requires: integer digits, a JSON number, a list of the
+// list type's length; anything else is a malformed case.
+const INTEGER = /^-?(0|[1-9][0-9]*)$/;
+const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
+const wellFormed = (v, type) => (Array.isArray(type) ? Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]))
+  : type === 'integer' ? typeof v === 'string' && INTEGER.test(v)
+    : isPlainObject(type) && !Object.hasOwn(type, 'enum') ? typeof v === 'string' && NUMBER.test(v) : true);
 const expected = (v, type) => (Array.isArray(type) ? v.map((x, i) => expected(x, type[i]))
   : type === 'integer' || isPlainObject(type) && !Object.hasOwn(type, 'enum') ? Number(v) : v);
 const show = (v) => { const t = JSON.stringify(v); return t.length > 80 ? `${t.slice(0, 77)}...` : t; };
@@ -32,7 +39,8 @@ for (const file of files) {
     if (seen.has(c.id)) fail(`${where}: duplicate id`);
     seen.add(c.id);
     if (Object.hasOwn(c, 'text') === Object.hasOwn(c, 'value') || Object.hasOwn(c, 'result') === Object.hasOwn(c, 'error')
-      || (c.error && (!['load', 'evaluation'].includes(c.error) || typeof c.why !== 'string')) || (c.typing === true && c.error !== 'load')) { fail(`${where}: malformed case`); continue; }
+      || (c.error && (!['load', 'evaluation'].includes(c.error) || typeof c.why !== 'string')) || (c.typing === true && c.error !== 'load')
+      || (c.result && !wellFormed(c.result.value, c.result.type))) { fail(`${where}: malformed case`); continue; }
     if (c.typing === true) { skipped++; continue; }
     run++;
     const scope = { ...vectors.scope, ...c.scope };
