@@ -51,8 +51,8 @@ value, so a material input that no key in its occurrence's [resolution table](#r
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI, provisionally ([V5](#open-items)): a flex case has no node, and resolution never reads a
-[generated child](#generated-children)'s keys.
+reads its `default` URI, provisionally ([V5](#open-items)): a flex case and a non-shared use site have no node, and
+resolution never reads a [generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
 wrote on the type node when it expanded the row
@@ -221,7 +221,7 @@ A generated child carries output, not overrides
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
 validation error `childValue` of the child, which only an evaluating validator finds (how it
-compares an unbound material is open: [V5](#open-items)). An evaluating
+compares a material its use site neither binds nor sets is open: [V5](#open-items)). An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
 
 ## Migrations
