@@ -167,11 +167,11 @@ carries `kind` and `code`. On a type node only `limitLookup` and `limitListBytes
 whole expansion, and the limit is a validation error that also carries `node`. A `limitLookup` or
 `limitListBytes` that reaches the failing check is reported in its place ([Canonical
 order](#canonical-order) items 2 and 3). These rules are provisional ([E1](#open-items)); no vector
-holds one. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone,
-also when an error reached it, which is not reported. A validation error of the file, such as an
-intake limit, carries `kind` and `code` alone. A validation error found by evaluating a type node,
-other than a limit metered per instance, also carries `node` and `attribute`, the attribute being
-the value key, property key or `ifcxparam::ifc` whose value failed.
+holds one. A failed check that no such limit replaces carries `kind` `evaluation` and `check` alone;
+an error that reached it is not reported. A validation error of the file, such as an intake limit,
+carries `kind` and `code` alone. A validation error found by evaluating a type node, other than a
+limit metered per instance, also carries `node` and `attribute`, the attribute being the value key,
+property key or `ifcxparam::ifc` whose value failed.
 A load error carries `kind` `load` and its [registry](error-codes.md) code.
 Which members locate it is open ([E2](#open-items)), and no vector holds a load error's diagnostic.
 Provisionally: a step 2 outcome, or a slot candidate that fails to load, whose pin or digest a node
