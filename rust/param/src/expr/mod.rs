@@ -85,7 +85,8 @@ pub enum ErrorCode {
     IntegerRange,
     /// A number that rounds past the largest finite binary64 (open item G2).
     NumberRange,
-    /// An expression past [`MAX_AST_DEPTH`].
+    /// An expression past [`MAX_AST_DEPTH`]. In expression text it is reported at the start of
+    /// the expression.
     TooDeep,
     /// A name that is not declared and not bound by a lambda (rule 5.3).
     UndeclaredName,

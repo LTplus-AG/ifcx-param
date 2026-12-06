@@ -40,7 +40,12 @@ pub(crate) fn parse(source: &str, scope: &Scope, depth_above: usize) -> Result<N
         depth_above,
     };
     let start = p.toks.first().map_or(p.end, |t| t.at);
-    let (node, _) = p.expr()?;
+    // A too-deep expression is reported at its start: which node first crosses the limit is
+    // not known in one pass, since fields after a group apply only once it closes.
+    let (node, _) = p.expr().map_err(|e| match e.code {
+        ErrorCode::TooDeep => e.located(start),
+        _ => e,
+    })?;
     if let Some(t) = p.toks.get(p.i) {
         return Err(Error::at(
             ErrorCode::UnexpectedToken,
@@ -64,13 +69,15 @@ enum Primary<'t> {
 }
 
 /// A parenthesised group being read, or the whole expression: its operands and pending
-/// operators, and the prefix operators before its `(`. Its vectors allocate only once an
-/// operator or prefix appears.
+/// operators, the prefix operators before its `(`, and how many `(` it stands for. A `(` at
+/// the start of a group with no prefix of its own joins that group, so a run of them costs one
+/// record. Its vectors allocate only once an operator or prefix appears.
 #[derive(Default)]
 struct Group {
     operands: Vec<Parsed>,
     ops: Vec<(&'static str, u8, usize)>,
     prefix: Vec<(&'static str, usize)>,
+    parens: usize,
 }
 
 struct Parser<'s, 't> {
@@ -139,12 +146,12 @@ impl<'t> Parser<'_, 't> {
 
     /// Enters a call, list or lambda. Each is a node above everything inside it, so past
     /// [`MAX_AST_DEPTH`] of them the result is too deep; failing here keeps recursion bounded.
-    /// Below that, [`Self::depth`] reports a too-deep node on the way up, counting
-    /// `depth_above`, so the offset names the node that crosses the limit counted from inside.
-    fn enter(&mut self, at: usize) -> Result<(), Error> {
+    /// [`Self::depth`] catches every other too-deep node on the way up. `parse` reports both at
+    /// the start of the expression.
+    fn enter(&mut self) -> Result<(), Error> {
         self.nesting += 1;
         if self.nesting > MAX_AST_DEPTH {
-            return Err(Error::too_deep().located(at));
+            return Err(Error::too_deep());
         }
         Ok(())
     }
@@ -154,10 +161,10 @@ impl<'t> Parser<'_, 't> {
     }
 
     /// A node whose children have the given depths: its own depth, checked against the limit.
-    fn depth(&self, children: usize, at: usize) -> Result<usize, Error> {
+    fn depth(&self, children: usize) -> Result<usize, Error> {
         let d = children + 1;
         if self.depth_above + d > MAX_AST_DEPTH {
-            return Err(Error::too_deep().located(at));
+            return Err(Error::too_deep());
         }
         Ok(d)
     }
@@ -169,14 +176,15 @@ impl<'t> Parser<'_, 't> {
 
     /// `Expr ::= Lambda | Or`; `Lambda` applies when a name is followed by `=>` (rule 1).
     fn expr(&mut self) -> Result<Parsed, Error> {
-        match self.lambda_head()? {
-            Some(at) => self.lambda(at),
-            None => self.binary(),
+        if self.lambda_head()? {
+            self.lambda()
+        } else {
+            self.binary()
         }
     }
 
-    /// The offset of a lambda's variable when the next two tokens are a name and `=>`.
-    fn lambda_head(&self) -> Result<Option<usize>, Error> {
+    /// Whether the next two tokens are a name and `=>`.
+    fn lambda_head(&self) -> Result<bool, Error> {
         let (
             Some(Token {
                 tok: Tok::Name(var),
@@ -188,31 +196,31 @@ impl<'t> Parser<'_, 't> {
             }),
         ) = (self.toks.get(self.i), self.toks.get(self.i + 1))
         else {
-            return Ok(None);
+            return Ok(false);
         };
         // A name token is an identifier unless it is a boolean literal.
         if matches!(*var, "true" | "false") {
             return Err(Error::reserved(var, "a lambda variable").located(*at));
         }
-        Ok(Some(*at))
+        Ok(true)
     }
 
-    fn lambda(&mut self, at: usize) -> Result<Parsed, Error> {
+    fn lambda(&mut self) -> Result<Parsed, Error> {
         let Some(Tok::Name(var)) = self.peek() else {
             unreachable!("lambda_head saw a name")
         };
         let var = var.to_string();
         self.i += 2;
-        self.enter(at)?;
+        self.enter()?;
         self.bound.push(var);
         let body = self.expr()?;
         let var = self.bound.pop().expect("pushed above");
         self.leave();
-        self.build_lambda(var, body, at)
+        self.build_lambda(var, body)
     }
 
-    fn build_lambda(&self, var: String, (body, d): Parsed, at: usize) -> Result<Parsed, Error> {
-        Ok((Node::Lambda(var, Box::new(body)), self.depth(d, at)?))
+    fn build_lambda(&self, var: String, (body, d): Parsed) -> Result<Parsed, Error> {
+        Ok((Node::Lambda(var, Box::new(body)), self.depth(d)?))
     }
 
     /// The operators of `Or` down to `Product`, all left-associative, by precedence climbing
@@ -221,29 +229,49 @@ impl<'t> Parser<'_, 't> {
     /// (`"(" Expr ")"`) recurses, counted as the node it adds.
     fn binary(&mut self) -> Result<Parsed, Error> {
         let mut outer = Group::default();
-        let mut groups = Vec::new();
+        let mut groups: Vec<Group> = Vec::new();
         loop {
             let prefix = self.prefix();
             if self.peek_sym("(") {
                 self.i += 1;
-                groups.push(Group {
-                    prefix,
-                    ..Group::default()
-                });
+                match groups.last_mut() {
+                    Some(g) if prefix.is_empty() && g.operands.is_empty() => g.parens += 1,
+                    _ => self.open_group(&mut groups, prefix)?,
+                }
                 continue;
             }
             let lambda = match groups.last() {
                 Some(g) if prefix.is_empty() && g.operands.is_empty() => self.lambda_head()?,
-                _ => None,
+                _ => false,
             };
-            let operand = match lambda {
-                Some(at) => self.lambda(at)?,
-                None => self.unary(prefix)?,
+            let operand = if lambda {
+                self.lambda()?
+            } else {
+                self.unary(prefix)?
             };
             if let Some(result) = self.after_operand(&mut outer, &mut groups, operand)? {
                 return Ok(result);
             }
         }
+    }
+
+    /// Pushes a group record. Each one stands for a node above everything inside it: its own
+    /// prefix operator, or the operator pending in the group around it. So past the limit the
+    /// expression is too deep, and failing here bounds the records kept.
+    fn open_group(
+        &self,
+        groups: &mut Vec<Group>,
+        prefix: Vec<(&'static str, usize)>,
+    ) -> Result<(), Error> {
+        if self.depth_above + self.nesting + groups.len() + 1 >= MAX_AST_DEPTH {
+            return Err(Error::too_deep());
+        }
+        groups.push(Group {
+            prefix,
+            parens: 1,
+            ..Group::default()
+        });
+        Ok(())
     }
 
     /// Adds an operand to the innermost group and reads what follows it. `None` after a binary
@@ -274,12 +302,17 @@ impl<'t> Parser<'_, 't> {
                 self.reduce_while(&mut g.operands, &mut g.ops, 0)?;
                 g.operands.pop().expect("one operand is left")
             };
-            let Some(g) = groups.pop() else {
+            let Some(g) = groups.last_mut() else {
                 return Ok(Some(inner));
             };
             self.expect(")")?;
-            let fielded = self.fields(Primary::Value(inner))?;
-            operand = self.apply_prefix(g.prefix, fielded)?;
+            operand = self.fields(Primary::Value(inner))?;
+            // The innermost `(` of the group closed; the group itself ends with its last one.
+            g.parens -= 1;
+            if g.parens == 0 {
+                let g = groups.pop().expect("the group just closed");
+                operand = self.apply_prefix(g.prefix, operand)?;
+            }
         }
     }
 
@@ -307,7 +340,7 @@ impl<'t> Parser<'_, 't> {
             let (rhs, rd) = operands.pop().expect("a right operand");
             let (lhs, ld) = operands.pop().expect("a left operand");
             no_lambda([&lhs, &rhs].into_iter(), at)?;
-            let d = self.depth(ld.max(rd), at)?;
+            let d = self.depth(ld.max(rd))?;
             operands.push((
                 Node::Call {
                     op: op_of(op),
@@ -348,7 +381,7 @@ impl<'t> Parser<'_, 't> {
     ) -> Result<Parsed, Error> {
         for (op, at) in prefix.into_iter().rev() {
             no_lambda(std::iter::once(&node), at)?;
-            d = self.depth(d, at)?;
+            d = self.depth(d)?;
             node = Node::Call {
                 op: op_of(op),
                 args: vec![node],
@@ -389,7 +422,7 @@ impl<'t> Parser<'_, 't> {
     /// `List` or `Call` (rule 10).
     fn group(&mut self) -> Result<Parsed, Error> {
         let at = self.here();
-        self.enter(at)?;
+        self.enter()?;
         self.i += 1;
         let parsed = match self.toks[self.i - 1].tok {
             Tok::Sym(_) => self.list(at)?,
@@ -432,7 +465,7 @@ impl<'t> Parser<'_, 't> {
 
     fn build_list(&self, (items, d): (Vec<Node>, usize), at: usize) -> Result<Parsed, Error> {
         no_lambda(items.iter(), at)?;
-        Ok((Node::List(items), self.depth(d, at)?))
+        Ok((Node::List(items), self.depth(d)?))
     }
 
     fn callable(&self, at: usize) -> Result<&'static Builtin, Error> {
@@ -458,7 +491,7 @@ impl<'t> Parser<'_, 't> {
             no_lambda(args.iter(), at)?;
         }
         check_args(b, &args).map_err(|e| e.located(at))?;
-        Ok((Node::Call { op: b, args }, self.depth(d, at)?))
+        Ok((Node::Call { op: b, args }, self.depth(d)?))
     }
 
     /// A primary that does not nest: a number (signed by a minus before it, rule 4), a string,
@@ -521,7 +554,7 @@ impl<'t> Parser<'_, 't> {
         };
         for &(field, at) in &fields[consumed..] {
             no_lambda(std::iter::once(&node), at)?;
-            d = self.depth(d, at)?;
+            d = self.depth(d)?;
             node = Node::Get(Box::new(node), field.to_string());
         }
         Ok((node, d))

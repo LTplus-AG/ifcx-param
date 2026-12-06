@@ -281,87 +281,89 @@ fn source_json_errors() {
 #[test]
 fn depth_limits() {
     let deep = |n: usize| format!("= {}a", "-".repeat(n));
-    let mut scope = Scope::new();
-    scope.declare("a", NameKind::Input).unwrap();
-    // 255 negations and a ref are 256 nodes deep: the limit.
-    assert!(lower(&Value::String(deep(255)), &scope).is_ok());
-    assert_eq!(
-        lower(&Value::String(deep(256)), &scope).unwrap_err().code,
-        ErrorCode::TooDeep
-    );
-    // A long left-associative chain is deep too, and parentheses nest without adding depth.
-    let chain = format!("= a{}", " + a".repeat(300));
-    assert_eq!(
-        lower(&Value::String(chain), &scope).unwrap_err().code,
-        ErrorCode::TooDeep
-    );
     let nest =
         |open: &str, close: &str, n: usize| format!("= {}a{}", open.repeat(n), close.repeat(n));
+    let mut scope = Scope::new();
+    scope.declare("a", NameKind::Input).unwrap();
+    let lowers = |v: Value| lower(&v, &scope).is_ok();
+    // A too-deep expression is reported at its start, after `= `, on every path: prefixes,
+    // operators, calls, lists, lambdas, and text inside JSON arrays, at the limit and past it.
+    let too_deep = |v: Value| {
+        let e = lower(&v, &scope).unwrap_err();
+        assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(2)), "{e}");
+    };
+    let text = |t: String| Value::String(t);
+    // 255 negations and a ref are 256 nodes deep: the limit.
+    assert!(lowers(text(deep(255))));
+    too_deep(text(deep(256)));
+    too_deep(text(deep(100_000)));
+    // A long left-associative chain is deep too.
+    too_deep(text(format!("= a{}", " + a".repeat(300))));
     // Parentheses add no node, so the spec allows any number; they cost no stack.
     for n in [257, 100_000] {
-        let node = lower(&Value::String(nest("(", ")", n)), &scope).unwrap();
+        let node = lower(&text(nest("(", ")", n)), &scope).unwrap();
         assert_eq!(canon(&node.to_json()), r#"{"args":["a"],"op":"ref"}"#);
     }
     // Each group closed by `) + a` adds a node: 255 of them are at the limit.
     let chain = |n: usize| format!("= {}a{}", "(".repeat(n), ") + a".repeat(n));
-    assert!(lower(&Value::String(chain(255)), &scope).is_ok());
-    let at = |text: String| {
-        let e = lower(&Value::String(text), &scope).unwrap_err();
-        (e.code, e.at)
-    };
-    // Too deep at the outermost `+`: `= `, 256 `(`, `a`, 255 `) + a`, then `) `.
-    assert_eq!(
-        at(chain(256)),
-        (ErrorCode::TooDeep, Some(2 + 256 + 1 + 5 * 255 + 2))
-    );
-    // Prefix operators before parentheses add a node each; the error is at the one that
-    // crosses the limit, the 256th above the name.
-    assert_eq!(at(nest("-(", ")", 256)), (ErrorCode::TooDeep, Some(2)));
-    assert_eq!(
-        at(nest("-(", ")", 100_000)),
-        (ErrorCode::TooDeep, Some(2 + 2 * (100_000 - 256)))
-    );
-    // An unclosed group fails at the end of the text.
-    assert_eq!(at("= ((a".into()), (ErrorCode::UnexpectedToken, Some(5)));
+    assert!(lowers(text(chain(255))));
+    too_deep(text(chain(256)));
+    too_deep(text(chain(1000)));
+    // So does each operator a group is the right operand of.
+    let right = |n: usize| format!("= {}a{}", "a + (".repeat(n), ")".repeat(n));
+    assert!(lowers(text(right(255))));
+    too_deep(text(right(256)));
+    too_deep(text(right(100_000)));
+    // Prefix operators before parentheses add a node each.
+    assert!(lowers(text(nest("-(", ")", 255))));
+    too_deep(text(nest("-(", ")", 256)));
+    too_deep(text(nest("-(", ")", 100_000)));
+    // Calls and lists nest and add a node each: 255 of them around a ref are at the limit.
+    for open in ["abs(", "["] {
+        let close = if open == "[" { "]" } else { ")" };
+        assert!(lowers(text(nest(open, close, 255))));
+        for n in [256, 257, 300, 100_000] {
+            too_deep(text(nest(open, close, n)));
+        }
+    }
     // Parentheses between calls, and around lambdas, do not count toward the limit.
-    assert!(lower(&Value::String(nest("((abs(", ")))", 255)), &scope).is_ok());
+    assert!(lowers(text(nest("((abs(", ")))", 255))));
     let lambdas = |n: usize| format!("= map([a], {}a{})", "((v => ".repeat(n), "))".repeat(n));
-    assert!(lower(&Value::String(lambdas(254)), &scope).is_ok());
-    assert_eq!(
-        lower(&Value::String(lambdas(255)), &scope)
-            .unwrap_err()
-            .code,
-        ErrorCode::TooDeep
-    );
-    // Calls and lists nest and add a node each: 255 of them around a ref are at both limits.
-    assert!(lower(&Value::String(nest("abs(", ")", 255)), &scope).is_ok());
-    assert!(lower(&Value::String(nest("[", "]", 255)), &scope).is_ok());
-    assert_eq!(
-        lower(&Value::String(nest("abs(", ")", 256)), &scope)
-            .unwrap_err()
-            .code,
-        ErrorCode::TooDeep
-    );
-    assert_eq!(
-        lower(&Value::String(nest("abs(", ")", 100_000)), &scope)
-            .unwrap_err()
-            .code,
-        ErrorCode::TooDeep
-    );
+    assert!(lowers(text(lambdas(254))));
+    too_deep(text(lambdas(255)));
+    too_deep(text(lambdas(300)));
     // JSON arrays count toward the AST depth of the text inside them.
-    let in_arrays = |text: String| (0..5).fold(Value::String(text), |v, _| Value::Array(vec![v]));
-    let v = in_arrays(deep(250));
-    assert!(lower(&v, &scope).is_ok());
-    assert_eq!(
-        lower(&Value::Array(vec![v]), &scope).unwrap_err().code,
-        ErrorCode::TooDeep
-    );
-    // So they do for calls: inside five arrays, 250 calls around a ref are at the limit, and
-    // with 252 the second call from outside (byte 6) is the 257th node.
-    let calls = |n: usize| in_arrays(nest("abs(", ")", n));
-    assert!(lower(&calls(250), &scope).is_ok());
-    let e = lower(&calls(252), &scope).unwrap_err();
-    assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(6)));
+    let in_arrays = |t: String| (0..5).fold(text(t), |v, _| Value::Array(vec![v]));
+    assert!(lowers(in_arrays(deep(250))));
+    too_deep(Value::Array(vec![in_arrays(deep(250))]));
+    assert!(lowers(in_arrays(nest("abs(", ")", 250))));
+    too_deep(in_arrays(nest("abs(", ")", 251)));
+    too_deep(in_arrays(nest("abs(", ")", 300)));
+    // The start is the first token, wherever it is.
+    let e = lower(&text(format!("=   {}", &deep(256)[2..])), &scope).unwrap_err();
+    assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(4)));
+    // An unclosed group fails at the end of the text.
+    let e = lower(&text("= ((a".into()), &scope).unwrap_err();
+    assert_eq!((e.code, e.at), (ErrorCode::UnexpectedToken, Some(5)));
+}
+
+#[test]
+fn runs_of_parentheses_close_one_at_a_time() {
+    // A run of `(` shares one group record; fields, operators and prefixes between its `)`
+    // still apply to the right group.
+    let mut scope = Scope::new();
+    scope.declare("a", NameKind::Input).unwrap();
+    let same = |text: &str, plain: &str| {
+        let low = |t: &str| canon(&lower(&Value::String(t.into()), &scope).unwrap().to_json());
+        assert_eq!(low(text), low(plain), "{text}");
+    };
+    same("= ((a).x)", "= (a).x");
+    same("= ((a)).x", "= (a).x");
+    same("= ((a).x + a)", "= (a).x + a");
+    same("= -((a) + a)", "= -(a + a)");
+    same("= -(((a).x).y)", "= -((a).x.y)");
+    same("= !((a) == (a)) && a", "= !(a == a) && a");
+    same("= map([a], ((v => v)))", "= map([a], v => v)");
 }
 
 #[test]
