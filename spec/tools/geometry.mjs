@@ -18,10 +18,13 @@ const fail = (m) => { throw new GeometryError(m); };
 
 // ---- Frames (transforms-identity.md, Frames) ----
 
+// Validity: the sum of squares is a normal finite binary64, and a · r is exactly 0.
+const squares = (a) => a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+export const normalAxis = (a) => { const q = squares(a); return q >= 2.2250738585072014e-308 && q < Infinity; };
+export const orthogonal = (a, r) => a[0] * r[0] + a[1] * r[1] + a[2] * r[2] === 0;
 const norm = (a) => {
-  const q = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-  if (!(q >= 2.2250738585072014e-308 && q < Infinity)) fail('length not normal');
-  const l = Math.sqrt(q);
+  if (!normalAxis(a)) fail('length not normal');
+  const l = Math.sqrt(squares(a));
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
@@ -33,7 +36,7 @@ export function frame(f) {
   if (f.axis === undefined) return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const a = f.axis; const r = f.refDirection;
   const z = norm(a); const x = norm(r);
-  if (a[0] * r[0] + a[1] * r[1] + a[2] * r[2] !== 0) fail('not orthogonal');
+  if (!orthogonal(a, r)) fail('not orthogonal');
   const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
   return { o, x, y, z };
 }

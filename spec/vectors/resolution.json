@@ -1,0 +1,1016 @@
+{
+  "format": "ifcx-param-resolution-vectors/1",
+  "description": "Value resolution and evaluation order vectors for spec/value-resolution.md and spec/evaluation.md; the Vectors section of evaluation.md defines this format.",
+  "definitions": {
+    "example.org/test/panel@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/panel",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "enums": {
+        "Finish": [
+          "oak",
+          "ash"
+        ]
+      },
+      "inputs": {
+        "width": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "600",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "300",
+              "u": "mm"
+            },
+            {
+              "q": "1200",
+              "u": "mm"
+            }
+          ],
+          "step": {
+            "q": "10",
+            "u": "mm"
+          }
+        },
+        "height": {
+          "type": "length",
+          "default": {
+            "q": "900",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "300",
+              "u": "mm"
+            },
+            {
+              "q": "2400",
+              "u": "mm"
+            }
+          ],
+          "step": {
+            "q": "10",
+            "u": "mm"
+          }
+        },
+        "thickness": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "18",
+            "u": "mm"
+          },
+          "allowed": [
+            {
+              "q": "18",
+              "u": "mm"
+            },
+            {
+              "q": "25",
+              "u": "mm"
+            }
+          ]
+        },
+        "shelf": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "300",
+            "u": "mm"
+          },
+          "steps": [
+            {
+              "range": [
+                {
+                  "q": "300",
+                  "u": "mm"
+                },
+                {
+                  "q": "600",
+                  "u": "mm"
+                }
+              ],
+              "step": {
+                "q": "50",
+                "u": "mm"
+              }
+            },
+            {
+              "range": [
+                {
+                  "q": "600",
+                  "u": "mm"
+                },
+                {
+                  "q": "1200",
+                  "u": "mm"
+                }
+              ],
+              "step": {
+                "q": "100",
+                "u": "mm"
+              }
+            }
+          ]
+        },
+        "finish": {
+          "type": {
+            "enum": "Finish"
+          },
+          "default": {
+            "enum": "Finish",
+            "member": "oak"
+          }
+        },
+        "count": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "range": [
+            1,
+            4
+          ]
+        },
+        "tag": {
+          "type": "string",
+          "scope": "instance",
+          "optional": true
+        },
+        "core": {
+          "type": "material",
+          "default": {
+            "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"
+          }
+        }
+      },
+      "tables": {
+        "sizes": {
+          "mustMatchRow": true,
+          "columns": {
+            "width": {
+              "role": "input"
+            },
+            "height": {
+              "role": "input"
+            },
+            "article": {
+              "role": "article"
+            }
+          },
+          "rows": {
+            "P600": {
+              "width": {
+                "q": "600",
+                "u": "mm"
+              },
+              "height": {
+                "q": "900",
+                "u": "mm"
+              },
+              "article": "P-600"
+            },
+            "P900": {
+              "width": {
+                "q": "900",
+                "u": "mm"
+              },
+              "height": null,
+              "article": "P-900"
+            }
+          }
+        }
+      },
+      "derived": {
+        "area": {
+          "type": "area",
+          "expr": "= width * height"
+        }
+      },
+      "checks": {
+        "tagged": {
+          "expr": "= !isSet(tag) || tag != \"\"",
+          "severity": "warning",
+          "message": {
+            "en": "Empty tag"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "board",
+              "op": "block",
+              "x": "= [0 m, width]",
+              "y": "= [0 m, thickness]",
+              "z": "= [0 m, height]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/panel-pair@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/panel-pair",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "600",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "300",
+              "u": "mm"
+            },
+            {
+              "q": "1200",
+              "u": "mm"
+            }
+          ],
+          "step": {
+            "q": "10",
+            "u": "mm"
+          }
+        }
+      },
+      "tables": {
+        "left": {
+          "mustMatchRow": true,
+          "columns": {
+            "width": {
+              "role": "input"
+            }
+          },
+          "rows": {
+            "A1": {
+              "width": {
+                "q": "600",
+                "u": "mm"
+              }
+            },
+            "B1": {
+              "width": {
+                "q": "900",
+                "u": "mm"
+              }
+            }
+          }
+        },
+        "right": {
+          "columns": {
+            "width": {
+              "role": "input"
+            }
+          },
+          "rows": {
+            "A1": {
+              "width": {
+                "q": "700",
+                "u": "mm"
+              }
+            },
+            "C1": {
+              "width": {
+                "q": "700",
+                "u": "mm"
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "board",
+              "op": "block",
+              "x": "= [0 m, width]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/handle@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/handle",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "enums": {
+        "Grip": [
+          "round",
+          "flat"
+        ]
+      },
+      "inputs": {
+        "projection": {
+          "type": "length",
+          "default": {
+            "q": "65",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "40",
+              "u": "mm"
+            },
+            {
+              "q": "100",
+              "u": "mm"
+            }
+          ],
+          "step": {
+            "q": "5",
+            "u": "mm"
+          }
+        },
+        "grip": {
+          "type": {
+            "enum": "Grip"
+          },
+          "default": {
+            "enum": "Grip",
+            "member": "round"
+          }
+        }
+      },
+      "checks": {
+        "reach": {
+          "expr": "= projection <= 90 mm",
+          "severity": "error",
+          "message": {
+            "en": "Projects too far"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "lever",
+              "op": "block",
+              "x": "= [0 m, 120 mm]",
+              "y": "= [0 m, projection]",
+              "z": "= [0 m, 20 mm]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/knob@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/knob",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "projection": {
+          "type": "length",
+          "default": {
+            "q": "50",
+            "u": "mm"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "knob",
+              "op": "block",
+              "x": "= [0 m, 40 mm]",
+              "y": "= [0 m, projection]",
+              "z": "= [0 m, 40 mm]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/pull@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/pull",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "inputs": {
+        "reach": {
+          "type": "length",
+          "default": {
+            "q": "50",
+            "u": "mm"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "pull",
+              "op": "block",
+              "x": "= [0 m, 150 mm]",
+              "y": "= [0 m, reach]",
+              "z": "= [0 m, 20 mm]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/door@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/door",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "900",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "600",
+              "u": "mm"
+            },
+            {
+              "q": "1200",
+              "u": "mm"
+            }
+          ],
+          "step": {
+            "q": "10",
+            "u": "mm"
+          }
+        },
+        "reach": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "70",
+            "u": "mm"
+          }
+        },
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {}
+          }
+        },
+        "handles": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "range": [
+            0,
+            4
+          ]
+        },
+        "showHandle": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "leaf",
+              "op": "block",
+              "x": "= [0 m, width]",
+              "y": "= [0 m, 40 mm]",
+              "z": "= [0 m, 2 m]"
+            },
+            {
+              "id": "fixed",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/handle@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "id": "sides",
+              "op": "repeat",
+              "index": "i",
+              "count": "= handles",
+              "max": 2,
+              "key": "= concat(\"h\", format(i + 1, \"0\"))",
+              "body": {
+                "id": "side",
+                "op": "use",
+                "slot": "handleModel",
+                "when": "= showHandle",
+                "values": {
+                  "projection": "= reach"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/gate@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/gate",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "projection": {
+                "q": "120",
+                "u": "mm"
+              }
+            }
+          }
+        },
+        "spareModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "scope": "instance",
+          "optional": true
+        },
+        "spare": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": false
+        },
+        "gz": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "range": [
+            0,
+            4
+          ]
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "latch",
+              "op": "use",
+              "slot": "handleModel"
+            },
+            {
+              "id": "extra",
+              "op": "use",
+              "slot": "spareModel",
+              "when": "= spare",
+              "values": {
+                "projection": "= 1 m / gz"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/order@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/order",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "a": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "1",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "0.5",
+              "u": "m"
+            },
+            {
+              "q": "2",
+              "u": "m"
+            }
+          ]
+        },
+        "b": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "1",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "0.5",
+              "u": "m"
+            },
+            {
+              "q": "2",
+              "u": "m"
+            }
+          ]
+        },
+        "zt": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "1",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "0",
+              "u": "m"
+            },
+            {
+              "q": "2",
+              "u": "m"
+            }
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 2,
+          "range": [
+            0,
+            10
+          ]
+        },
+        "note": {
+          "type": "string",
+          "scope": "instance",
+          "optional": true
+        },
+        "flag": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": false
+        },
+        "k": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "range": [
+            0,
+            5
+          ]
+        },
+        "keyMode": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 0,
+          "range": [
+            0,
+            2
+          ]
+        },
+        "pw": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "100",
+            "u": "mm"
+          },
+          "range": [
+            {
+              "q": "0",
+              "u": "m"
+            },
+            {
+              "q": "1",
+              "u": "m"
+            }
+          ]
+        },
+        "pr": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "1",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "0",
+              "u": "m"
+            },
+            {
+              "q": "2",
+              "u": "m"
+            }
+          ]
+        }
+      },
+      "derived": {
+        "per": {
+          "type": "length",
+          "expr": "= 1 m / n"
+        },
+        "size": {
+          "type": "length",
+          "expr": "= per * 2"
+        },
+        "safe": {
+          "type": "length",
+          "expr": "= if(n == 0, 1 m, per)"
+        },
+        "unused": {
+          "type": "length",
+          "expr": "= 1 m / 0"
+        }
+      },
+      "checks": {
+        "sizeOk": {
+          "expr": "= !flag || size < 10 m",
+          "severity": "error",
+          "message": {
+            "en": "Too large"
+          }
+        },
+        "fit": {
+          "expr": "= pw < 900 mm",
+          "severity": "error",
+          "message": {
+            "en": "Port too wide"
+          }
+        },
+        "soft": {
+          "expr": "= b < 1.5 m || per > 1 m",
+          "severity": "warning",
+          "message": {
+            "en": "Deep"
+          }
+        },
+        "wide": {
+          "expr": "= pr < 1.5 m",
+          "severity": "error",
+          "message": {
+            "en": "Reach too long"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "plate",
+              "op": "block",
+              "x": "= [a, 2 m]",
+              "y": "= [0 m, b]",
+              "z": "= [0 m, zt]"
+            },
+            {
+              "id": "post",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, size + safe]"
+            },
+            {
+              "id": "rib",
+              "op": "block",
+              "x": "= [b, 2 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "label",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]",
+              "when": "= isSet(note) && note != \"none\""
+            },
+            {
+              "id": "tagged",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, if(note == \"x\", 1 m, 2 m)]",
+              "when": "= flag"
+            },
+            {
+              "id": "row",
+              "op": "repeat",
+              "index": "i",
+              "count": "= k",
+              "max": 3,
+              "key": "= if(keyMode == 1, \"r\", if(keyMode == 2, \"r/\", concat(\"r\", format(i, \"0\"))))",
+              "body": {
+                "id": "cell",
+                "op": "block",
+                "x": "= [0 m, 1 m]",
+                "y": "= [0 m, 1 m]",
+                "z": "= [0 m, 1 m]"
+              }
+            }
+          ]
+        }
+      ],
+      "interface": {
+        "ports": {
+          "outlet": {
+            "frame": {
+              "origin": "= [0 m, 0 m, 0 m]",
+              "axis": "= [0, 0, zt / 1 m]",
+              "refDirection": [
+                1,
+                0,
+                0
+              ]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "size": "= 1 m * 1 m / pw"
+          }
+        }
+      },
+      "properties": {
+        "org.example::prop::Ratio": "= a / pr"
+      }
+    }
+  },
+  "cases": [
+    {"id":"defaults","section":"value-resolution.md#resolution-table","note":"every input but the material resolves to its default; the optional tag is unset, and isSet keeps the check from reading it","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"},"checks":{"tagged":"pass"}}},
+    {"id":"instance-own","section":"value-resolution.md#resolution-table","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.8"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"instance-inherited","section":"value-resolution.md#resolution-table","note":"the type node supplies an instance-scoped value the occurrence does not override","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.7"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"instance-own-over-inherited","section":"value-resolution.md#resolution-table","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.8"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"type-inherited","section":"value-resolution.md#resolution-table","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"1.2"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"type-override","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"type-override-equal","section":"value-resolution.md#stored-values","note":"an own key is an override whatever its value","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"inherits-conflict","section":"value-resolution.md#composition","note":"two edges supply the same key with equal values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"null-value","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":null},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"nullValue","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"undeclared-key","section":"value-resolution.md#migrations","note":"a key for an input id the pinned version does not declare, as one an earlier version had","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::depth":{"real":"0.5"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"undeclaredKey","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::depth"}]}},
+    {"id":"wrong-family","section":"value-resolution.md#stored-values","note":"a slot key naming an input that is not a slot","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::slot::org.example::test.panel::width":{"real":"0.8"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"undeclaredKey","node":"occ","attribute":"ifcxparam::slot::org.example::test.panel::width"}]}},
+    {"id":"value-type","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":"0.8"},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"integer-type","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::count":{"real":"1.5"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::count"}]}},
+    {"id":"enum-member","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::finish":"teak"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"enumMember","node":"type","attribute":"ifcxparam::value::org.example::test.panel::finish"}]}},
+    {"id":"enum-type","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::finish":2}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::value::org.example::test.panel::finish"}]}},
+    {"id":"missing-material","section":"value-resolution.md#resolution-table","note":"a type-scoped material input without a key is reported on the type node","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"missingMaterial","node":"type","attribute":"ifcxparam::value::org.example::test.panel::core"}]}},
+    {"id":"missing-material-own-key","section":"value-resolution.md#resolution-table","note":"the occurrence's own key is an override, not in the type node's row, so the type node still has no key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::core"},{"kind":"validation","code":"missingMaterial","node":"type","attribute":"ifcxparam::value::org.example::test.panel::core"}]}},
+    {"id":"several-validation","section":"value-resolution.md#stored-values","note":"value resolution reports every validation error it finds","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::finish":"teak"}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"},"ifcxparam::value::org.example::test.panel::width":null},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::height"},{"kind":"validation","code":"enumMember","node":"type","attribute":"ifcxparam::value::org.example::test.panel::finish"},{"kind":"validation","code":"nullValue","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"range-own","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"1.3"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/width","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"},"values":{"width":{"real":"1.3"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"step-own","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.803"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"#/inputs/width","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}}},
+    {"id":"range-before-step","section":"value-resolution.md#range-step-and-allowed","note":"outside the range and off the step","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"1.305"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/width","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"}}},
+    {"id":"allowed","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::thickness":{"real":"0.02"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"allowed","path":"#/inputs/thickness","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::thickness"}}},
+    {"id":"allowed-ok","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::thickness":{"real":"0.025"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.025"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"steps-no-segment","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::shelf":{"real":"1.3"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/shelf","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::shelf"}}},
+    {"id":"steps-off-step","section":"value-resolution.md#range-step-and-allowed","note":"the sketch's own example: 650 mm is in the second segment and off its step","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::shelf":{"real":"0.65"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"#/inputs/shelf","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::shelf"}}},
+    {"id":"steps-shared-bound","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::shelf":{"real":"0.6"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.6"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"steps-first-segment","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::shelf":{"real":"0.55"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.55"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"type-range","section":"value-resolution.md#range-step-and-allowed","note":"a type node's value is tested on the type node, a validation error that leaves the occurrence not evaluable","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::height":{"real":"2.5"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"range","node":"type","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"type-range-instance-scoped","section":"value-resolution.md#range-step-and-allowed","note":"the type node is invalid even though the occurrence overrides the value","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"1.5"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"range","node":"type","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"optional-set","section":"value-resolution.md#unset-and-optional-inputs","note":"a failed warning check does not fail the instance","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::tag":""},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":"","core":"mat-wood"},"checks":{"tagged":"fail"}}},
+    {"id":"row-match","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"},"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"row-mismatch","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"},"ifcxparam::value::org.example::test.panel::height":{"real":"1"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"row-missing-key","section":"value-resolution.md#rows","note":"the cell is not null, so the type node must hold the key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"row-null-cell","section":"value-resolution.md#rows","note":"a null cell matches an absent key, and the input reads its default","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P900","ifcxparam::value::org.example::test.panel::width":{"real":"0.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"row-null-cell-key","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P900","ifcxparam::value::org.example::test.panel::width":{"real":"0.9"},"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"row-unknown","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P750"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowUnknown","node":"type","attribute":"ifcxparam::row"}]}},
+    {"id":"no-row","section":"value-resolution.md#rows","note":"no row, so nothing is compared under mustMatchRow","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"0.75"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.75"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"row-occurrence-override","section":"value-resolution.md#rows","note":"occurrences are not compared with the row","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"},"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.8"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"row-ambiguous","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel-pair@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"A1","ifcxparam::value::org.example::test.panel-pair::width":{"real":"0.6"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowAmbiguous","node":"type","attribute":"ifcxparam::row"}]}},
+    {"id":"row-other-table","section":"value-resolution.md#rows","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel-pair@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"B1","ifcxparam::value::org.example::test.panel-pair::width":{"real":"0.95"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.panel-pair::width"}]}},
+    {"id":"row-without-must-match","section":"value-resolution.md#rows","note":"the table has no mustMatchRow, so the type node's values stand","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel-pair@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"C1","ifcxparam::value::org.example::test.panel-pair::width":{"real":"0.65"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.65"}}}},
+    {"id":"flex-type-scoped","section":"value-resolution.md#flex-cases","note":"no type node, so a type-scoped value is no override","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"800","u":"mm"}}},"expect":{"status":"current","values":{"width":{"real":"0.8"}}}},
+    {"id":"flex-range","section":"value-resolution.md#flex-cases","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"1500","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/width"}}},
+    {"id":"flex-no-row","section":"value-resolution.md#flex-cases","note":"a value no row holds, under mustMatchRow: flex cases run without row validation","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"750","u":"mm"}}},"expect":{"status":"current","values":{"width":{"real":"0.75"}}}},
+    {"id":"nested-defaults","section":"value-resolution.md#slots-and-nested-values","note":"the slot input reads its default; side binds projection, fixed binds nothing","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.07"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.07"},"grip":"round"}}}},
+    {"id":"nested-binding","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.08"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.08"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.08"},"grip":"round"}}}},
+    {"id":"nested-slot-values","section":"value-resolution.md#slots-and-nested-values","note":"the slot value's values reach the slot use only","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"grip":"flat"}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.07"},"handleModel":{"definition":"example.org/test/handle","values":{"grip":"flat"}},"handles":1,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.07"},"grip":"flat"}}}},
+    {"id":"nested-binding-range","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.12"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"side:h1#/inputs/projection","at":"#/representations/0/ops/2/body/values/projection"}}},
+    {"id":"slot-bound","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"slotBound","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel","pointer":"/values/projection"}]}},
+    {"id":"slot-bound-and-malformed","section":"value-resolution.md#slots-and-nested-values","note":"a values member gets one diagnostic, in table order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":"oops"}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"slotBound","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel","pointer":"/values/projection"}]}},
+    {"id":"slot-values-enum","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"grip":"oval"}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"enumMember","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel","pointer":"/values/grip"}]}},
+    {"id":"slot-values-undeclared","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"colour":"red"}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"undeclaredKey","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel","pointer":"/values/colour"}]}},
+    {"id":"slot-class","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/knob@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"slotClass","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel"}]}},
+    {"id":"slot-requires","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/pull@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"slotRequires","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel"}]}},
+    {"id":"slot-override","section":"value-resolution.md#stored-values","note":"a slot input is type-scoped unless it says otherwise","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::slot::org.example::test.door::handleModel"}]}},
+    {"id":"slot-value-shape","section":"value-resolution.md#stored-values","note":"a slot value without its digest","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.door::handleModel":{"definition":"example.org/test/handle@1.0.0"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::slot::org.example::test.door::handleModel"}]}},
+    {"id":"repeat-none","section":"evaluation.md#the-graph","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::handles":0},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.07"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":0,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"}}}},
+    {"id":"repeat-two","section":"evaluation.md#the-graph","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::handles":2},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.07"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":2,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.07"},"grip":"round"},"side:h2":{"projection":{"real":"0.07"},"grip":"round"}}}},
+    {"id":"repeat-count","section":"evaluation.md#canonical-order","note":"in the input's range, above the repeat's max","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::handles":3},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"repeatCount","path":"#/representations/0/ops/2/count"}}},
+    {"id":"unexpanded-use","section":"evaluation.md#the-graph","note":"the use's when is false, so its binding is neither evaluated nor tested","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.12"},"ifcxparam::value::org.example::test.door::showHandle":false},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.12"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":false},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"}}}},
+    {"id":"nested-check","section":"evaluation.md#canonical-order","note":"a nested definition's failed check carries no code","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.095"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"side:h1#/checks/reach"}}},
+    {"id":"slot-default-range","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"latch#/inputs/projection","at":"#/inputs/handleModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"spare":false,"gz":1}}},
+    {"id":"slot-value-step","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.072"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"latch#/inputs/projection","node":"type","attribute":"ifcxparam::slot::org.example::test.gate::handleModel","pointer":"/values/projection"}}},
+    {"id":"slot-value-ok","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.075"}}},"spareModel":null,"spare":false,"gz":1},"uses":{"latch":{"projection":{"real":"0.075"},"grip":"round"}}}},
+    {"id":"slot-read-before-binding","section":"evaluation.md#canonical-order","note":"the unset slot is read before the binding, which would divide by zero","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.gate::spare":true,"ifcxparam::value::org.example::test.gate::gz":0},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/1/slot"}}},
+    {"id":"unset-slot","section":"value-resolution.md#unset-and-optional-inputs","note":"expanding a use of an unset optional slot input","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.gate::spare":true},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/1/slot"}}},
+    {"id":"slot-overridden-checked","section":"value-resolution.md#slots-and-nested-values","note":"the type node's slot value is checked although the occurrence's own key overrides it","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::spareModel":{"definition":"example.org/test/knob@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::slot::org.example::test.gate::spareModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"slotClass","node":"type","attribute":"ifcxparam::slot::org.example::test.gate::spareModel"}]}},
+    {"id":"flex-material-default","section":"value-resolution.md#flex-cases","note":"an unset material in a flex case reads its default URI (V5)","definition":"example.org/test/panel@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},
+    {"id":"order-defaults","section":"evaluation.md#evaluation-order","note":"unused divides by zero but nothing reads it; label's when reads note only through isSet, lazily","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"a":{"real":"1"},"b":{"real":"1"},"zt":{"real":"1"},"n":2,"note":null,"flag":false,"k":1,"keyMode":0,"pw":{"real":"0.1"},"pr":{"real":"1"}},"checks":{"sizeOk":"pass","soft":"pass","fit":"pass","wide":"pass"}}},
+    {"id":"order-input-ids","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::a":{"real":"2.5"},"ifcxparam::value::org.example::test.order::b":{"real":"2.5"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/a","node":"occ","attribute":"ifcxparam::value::org.example::test.order::a"}}},
+    {"id":"order-step4-first","section":"evaluation.md#canonical-order","note":"a value test in step 4 comes before the check that would fail in step 5","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::b":{"real":"2.5"},"ifcxparam::value::org.example::test.order::n":0,"ifcxparam::value::org.example::test.order::flag":true},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/b","node":"occ","attribute":"ifcxparam::value::org.example::test.order::b"}}},
+    {"id":"order-check-first","section":"evaluation.md#canonical-order","note":"per divides by zero; the check reads it first, so the instance fails with no code","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::n":0,"ifcxparam::value::org.example::test.order::flag":true},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/sizeOk"},"checks":{"sizeOk":"fail","soft":"pass","fit":"pass","wide":"pass"}}},
+    {"id":"order-derived-sink","section":"evaluation.md#evaluation-order","note":"sizeOk does not read size when flag is false; plate reads safe, whose if does not evaluate per; post reads size, which reads per","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::n":0},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/1/z"},"checks":{"sizeOk":"pass","soft":"pass","fit":"pass","wide":"pass"}}},
+    {"id":"order-ops","section":"evaluation.md#canonical-order","note":"plate and rib both fail; plate comes first in the list","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::a":{"real":"2"},"ifcxparam::value::org.example::test.order::b":{"real":"2"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/0/x"}}},
+    {"id":"order-later-op","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::b":{"real":"2"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/2/x"}}},
+    {"id":"order-members","section":"evaluation.md#canonical-order","note":"x and z of one op both fail; x comes first by name","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::a":{"real":"2"},"ifcxparam::value::org.example::test.order::zt":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/0/x"}}},
+    {"id":"order-member-z","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::zt":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/0/z"}}},
+    {"id":"frame-axis-underflow","section":"transforms-identity.md#frames","note":"the axis is not zero, but its sum of squares underflows to 0, which is not a normal finite binary64","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::zt":{"real":"0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/interface/ports/outlet/frame/axis"}}},
+    {"id":"frame-axis-subnormal","section":"transforms-identity.md#frames","note":"the axis is not zero, but its sum of squares is subnormal, which is not a normal finite binary64","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::zt":{"real":"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/interface/ports/outlet/frame/axis"}}},
+    {"id":"order-unset","section":"value-resolution.md#unset-and-optional-inputs","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::flag":true},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/4/z"},"checks":{"sizeOk":"pass","soft":"pass","fit":"pass","wide":"pass"}}},
+    {"id":"order-repeat-duplicate","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::k":2,"ifcxparam::value::org.example::test.order::keyMode":1},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"duplicateKey","path":"#/representations/0/ops/5/key"}}},
+    {"id":"order-repeat-malformed","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::keyMode":2},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"malformedKey","path":"#/representations/0/ops/5/key"}}},
+    {"id":"order-repeat-empty","section":"evaluation.md#evaluation-order","note":"no index, so the malformed key is never evaluated","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::k":0,"ifcxparam::value::org.example::test.order::keyMode":2},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"a":{"real":"1"},"b":{"real":"1"},"zt":{"real":"1"},"n":2,"note":null,"flag":false,"k":0,"keyMode":2,"pw":{"real":"0.1"},"pr":{"real":"1"}},"checks":{"sizeOk":"pass","soft":"pass","fit":"pass","wide":"pass"}}},
+    {"id":"order-repeat-count","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::k":4},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"repeatCount","path":"#/representations/0/ops/5/count"}}},
+    {"id":"order-geometry-before-port","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::b":{"real":"2"},"ifcxparam::value::org.example::test.order::pw":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/2/x"}}},
+    {"id":"order-port","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::pw":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/interface/ports/outlet/size"}}},
+    {"id":"order-port-before-property","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::pw":{"real":"0"},"ifcxparam::value::org.example::test.order::pr":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/interface/ports/outlet/size"}}},
+    {"id":"order-property","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::pr":{"real":"0"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/properties/org.example::prop::Ratio"}}},
+    {"id":"order-two-error-checks","section":"evaluation.md#canonical-order","note":"fit is false and sizeOk raises, both severity error; fit comes first in id order though sizeOk is declared first and raises","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::pw":{"real":"0.95"},"ifcxparam::value::org.example::test.order::n":0,"ifcxparam::value::org.example::test.order::flag":true},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/fit"},"checks":{"sizeOk":"fail","soft":"pass","fit":"fail","wide":"pass"}}},
+    {"id":"order-raise-before-false","section":"evaluation.md#canonical-order","note":"sizeOk raises and wide is false; sizeOk comes first in id order, so a false check does not outrank one that raises","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::pr":{"real":"1.6"},"ifcxparam::value::org.example::test.order::n":0,"ifcxparam::value::org.example::test.order::flag":true},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/sizeOk"},"checks":{"sizeOk":"fail","soft":"pass","fit":"pass","wide":"fail"}}},
+    {"id":"order-warning-check","section":"evaluation.md#canonical-order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::b":{"real":"1.6"}},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"a":{"real":"1"},"b":{"real":"1.6"},"zt":{"real":"1"},"n":2,"note":null,"flag":false,"k":1,"keyMode":0,"pw":{"real":"0.1"},"pr":{"real":"1"}},"checks":{"sizeOk":"pass","soft":"fail","fit":"pass","wide":"pass"}}},
+    {"id":"order-warning-check-error","section":"evaluation.md#canonical-order","note":"an error in a warning check's expression fails it with severity error","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/order@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.order::b":{"real":"1.6"},"ifcxparam::value::org.example::test.order::n":0},"inherits":{"buildingElementProxyType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/soft"},"checks":{"sizeOk":"pass","soft":"fail","fit":"pass","wide":"pass"}}},
+    {"id":"non-type-edge","section":"value-resolution.md#composition","note":"a key inherited through an edge other than the type node's is not a source","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"type-ancestor-value","section":"value-resolution.md#stored-values","note":"the type node's composed keys include those it inherits","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"base"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"base":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"1.2"}}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"1.2"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"type-ancestor-holder","section":"value-resolution.md#stored-values","note":"reported on the node that holds the key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"base"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"base":{"attributes":{"ifcxparam::value::org.example::test.panel::finish":"teak"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"enumMember","node":"base","attribute":"ifcxparam::value::org.example::test.panel::finish"}]}},
+    {"id":"ref-malformed","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::ref"}]}},
+    {"id":"row-not-string","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":600}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::row"}]}},
+    {"id":"ref-other-edge","section":"value-resolution.md#composition","note":"ref is read from the composed node, through any edge","nodes":{"type":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"ref-repin","section":"value-resolution.md#resolution-table","note":"an own ref that differs from the type node's (V4)","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel-pair@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"typeOverride","node":"occ","attribute":"ifcxparam::ref"}]}},
+    {"id":"ref-own-equal","section":"value-resolution.md#resolution-table","note":"an own ref equal to the type node's is no override","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"}}},
+    {"id":"row-mismatch-and-range","section":"value-resolution.md#rows","note":"out of range too, but a key gets one diagnostic: the row comes before the range test","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"},"ifcxparam::value::org.example::test.panel::height":{"real":"0.25"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"row-mismatch-holder","section":"value-resolution.md#rows","note":"named on the node that holds the key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"}},"inherits":{"base":"base"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"base":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"0.25"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"base","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"type-ancestor-deep","section":"value-resolution.md#composition","note":"an empty node between the type node and the holder","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"mid"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"mid":{"attributes":{},"inherits":{"base":"base"}},"base":{"attributes":{"ifcxparam::value::org.example::test.panel::finish":"teak"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"enumMember","node":"base","attribute":"ifcxparam::value::org.example::test.panel::finish"}]}},
+    {"id":"ancestor-conflict","section":"value-resolution.md#composition","note":"a conflict two levels up is reported on the node with the two edges","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"mid"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"mid":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"mid","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"conflict-reads-neither","section":"value-resolution.md#composition","note":"the first edge's value is out of range but is not read, so the outcome does not depend on edge order","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"mid"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"mid":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"9.9"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"mid","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"conflict-path-space","section":"value-resolution.md#composition","note":"node paths are opaque strings","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}},"inherits":{"base":"my mid"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"my mid":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.8"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"my mid","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"conflict-with-type-edge","section":"value-resolution.md#composition","note":"the occurrence reads neither value, and the type node is still checked on its own","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::width":{"real":"9.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::value::org.example::test.panel::width":{"real":"0.7"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::width"},{"kind":"validation","code":"range","node":"type","attribute":"ifcxparam::value::org.example::test.panel::width"}]}},
+    {"id":"conflict-with-type-edge-row","section":"value-resolution.md#composition","note":"the type node still matches its row","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"},"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"conflict-at-occurrence-material","section":"value-resolution.md#composition","note":"two non-type edges conflict; the type node still supplies no key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","s1":"p1","s2":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::value::org.example::test.panel::core"},{"kind":"validation","code":"missingMaterial","node":"type","attribute":"ifcxparam::value::org.example::test.panel::core"}]}},
+    {"id":"conflict-ref","section":"value-resolution.md#composition","note":"no composed ref is left, so value resolution stops; the type node's bad enum value is not reported","nodes":{"type":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::value::org.example::test.panel::finish":"teak"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","s1":"p1","s2":"p2"}},"p1":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"p2":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::ref"}]}},
+    {"id":"conflict-off-type-edge","section":"value-resolution.md#composition","note":"a conflict on another edge does not stand in for the type node's missing key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"props","attribute":"ifcxparam::value::org.example::test.panel::core"},{"kind":"validation","code":"missingMaterial","node":"type","attribute":"ifcxparam::value::org.example::test.panel::core"}]}},
+    {"id":"conflict-malformed-own-ref","section":"value-resolution.md#composition","note":"the occurrence's own ref is malformed and its edges conflict on ref; the conflict ranks first on that node and key","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0"}},"inherits":{"furnitureType":"type","shared":"props"}},"props":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"occ","attribute":"ifcxparam::ref"}]}},
+    {"id":"conflict-row-not-compared","section":"value-resolution.md#rows","note":"a key a conflict removed is not compared with the row","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"},"ifcxparam::row":"P600","ifcxparam::value::org.example::test.panel::width":{"real":"0.6"}},"inherits":{"base":"mid"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"mid":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::height":{"real":"0.9"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"mid","attribute":"ifcxparam::value::org.example::test.panel::height"}]}},
+    {"id":"conflict-elsewhere-malformed-ref","section":"value-resolution.md#composition","note":"the ref conflict is on another node, so valueType on the holder stays","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type","shared":"q"}},"q":{"attributes":{},"inherits":{"a":"p1","b":"p2"}},"p1":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"p2":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"inheritsConflict","node":"q","attribute":"ifcxparam::ref"},{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::ref"}]}},
+    {"id":"malformed-ref-other-conflict","section":"value-resolution.md#composition","note":"a conflict on another key of the holder does not hide valueType, and resolution stops before it is reported","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0"}},"inherits":{"a":"p1","b":"p2"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::ref"}]}},
+    {"id":"occurrence-row-shape","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::row":600},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::row"}]}},
+    {"id":"order-flex-range","section":"value-resolution.md#flex-cases","definition":"example.org/test/order@1.0.0","flex":{"values":{"a":{"q":"2.5","u":"m"},"b":{"q":"2.5","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/a"}}},
+    {"id":"order-flex-derived","section":"evaluation.md#evaluation-order","note":"a flex case reports what an occurrence with the same values reports","definition":"example.org/test/order@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/1/z"}}}
+  ]
+}

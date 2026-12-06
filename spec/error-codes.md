@@ -1,0 +1,141 @@
+# Error codes
+
+Part of M0 deliverable 7 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)),
+with [Evaluation order and diagnostics](evaluation.md). Normative for v1.0 in the sense the
+[spec sketch](../docs/spec-sketch.md) gives Part 1. This registry settles Annex C item 8: the codes
+a flex case's `error` names, the codes of the resource limits and the codes of the error model.
+
+## Rules
+
+* A code names one condition. It matches `[a-z][A-Za-z0-9]*`.
+* A published code is never removed, renamed or given to another condition. A later release may
+  add codes; a new condition gets a new code.
+* Every [diagnostic](evaluation.md#diagnostics) for a failing rule carries one code, except a failed
+  check, which carries none ([Flex cases](../docs/spec-sketch.md#flex-cases)).
+* The code names the condition; the [error kind](../docs/spec-sketch.md#error-kinds) is carried
+  beside it and follows the sketch. The Kind column gives the kind on an instance. The same
+  condition on a type node, during [expansion](../docs/spec-sketch.md#expanding-a-type-node), or
+  reported by a validator that evaluates, is a validation error with the same code.
+* A load error carries the code `load` unless a row below names it, provisionally
+  ([E2](evaluation.md#open-items)).
+* A flex case's `error` names a code of kind evaluation.
+
+## Registry
+
+Steps are those of [Steps](../docs/spec-sketch.md#steps); "any" is any step that evaluates an
+expression.
+
+### Values
+
+| Code | Kind | Step | Condition | Defined at |
+|---|---|---|---|---|
+| `range` | evaluation | 4; 6 for a nested value | a value outside its inclusive range, or with `steps` in no segment | [Range, step and allowed](value-resolution.md#range-step-and-allowed) |
+| `step` | evaluation | 4; 6 for a nested value | a value off its step, or off its segment's step | same |
+| `allowed` | evaluation | 4; 6 for a nested value | a value not in `allowed` | same |
+
+### Expressions
+
+| Code | Kind | Step | Condition | Defined at |
+|---|---|---|---|---|
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#open-items) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
+| `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
+| `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
+| `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
+| `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#open-items)) | [Builtin catalogue](builtins.md#lookup) |
+| `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
+| `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
+| `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
+| `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
+| `portPhases` | evaluation | any | a port `phases` below 1 | [Ports](../docs/spec-sketch.md#ports) |
+
+### Structure and geometry
+
+| Code | Kind | Step | Condition | Defined at |
+|---|---|---|---|---|
+| `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
+| `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](transforms-identity.md#generated-identity) |
+| `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
+| `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
+| `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
+| `hollowWall` | evaluation | 6 | a hollow profile's `wall` not below its `radius` or half its smaller side | same |
+| `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
+| `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
+| `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 | same |
+| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, or one where ear clipping finds no ear | same |
+| `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
+| `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
+| `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects | [Steps](../docs/spec-sketch.md#steps) |
+
+### Resource limits
+
+One code per deterministic row of [Resource limits](../docs/spec-sketch.md#resource-limits); the
+kind is that row's On exceed column, and the values stay placeholders (Annex C item 16).
+Watchdogs and per-file limits are not errors and have no code.
+
+| Code | Kind | Limit |
+|---|---|---|
+| `limitFileBytes` | validation of the file | file bytes |
+| `limitEmbedded` | validation of the file | embedded definition string, each or in one file |
+| `limitMesh` | validation of the file | baked mesh or curve read from a file, per node or in one file |
+| `limitStructure` | validation of the file | nodes, attributes or nesting depth of the IFCX structure |
+| `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |
+| `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences |
+| `limitJsonDepth` | load | JSON nesting depth of a document |
+| `limitAstDepth` | load | AST depth |
+| `limitAstNodes` | load | AST nodes per definition |
+| `limitPow` | load | `pow` exponent |
+| `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
+| `limitTable` | load | table rows or cells |
+| `limitPoints` | load | points in one literal |
+| `limitListLength` | evaluation | list length |
+| `limitLookup` | evaluation | `lookup` units |
+| `limitString` | evaluation | string length |
+| `limitListBytes` | evaluation | aggregate list bytes |
+| `limitRecords` | evaluation | emitted records |
+| `limitOutput` | evaluation | baked output per instance |
+
+### Value resolution
+
+Validation errors of a node, found while resolving values; each leaves the instance not evaluable,
+provisionally (Annex C item 52).
+
+| Code | Condition | Defined at |
+|---|---|---|
+| `inheritsConflict` | two `inherits` edges of one node supply the same resolved key | [Composition](value-resolution.md#composition) |
+| `undeclaredKey` | a value or slot key, or a slot value's `values` member, names no declared input of its family | [Stored values](value-resolution.md#stored-values) |
+| `nullValue` | a resolved key holds `null` | same |
+| `valueType` | a stored value of the wrong JSON type for its input; an `ifcxparam::ref`, `ifcxparam::row` or `ifcxparam::catalog` of the wrong shape | same |
+| `enumMember` | a stored enum value that is not a member id | same |
+| `typeOverride` | an occurrence's own key for a type-scoped input | same |
+| `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
+| `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
+| `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
+| `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
+| `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
+| `slotRequires` | a slot candidate that lacks a required input or port | same |
+| `slotBound` | a slot value that sets an input the `use` binds | same |
+| `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
+
+### Resolution
+
+Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
+provisionally of kind `load` ([E2](evaluation.md#open-items)). A slot candidate that resolves but
+fails to load reports its own load error's code, provisionally of kind `load` too. The members that locate
+both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
+(`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
+([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load, provisionally (E2).
+
+| Code | Condition | Defined at |
+|---|---|---|
+| `unresolved` | a pinned definition, package or slot candidate found neither in the file bundle nor in the cache | [Steps](../docs/spec-sketch.md#steps) step 2 |
+| `notPinned` | a digest that is not on the locally provisioned pin list (Annex C item 23) | same |
+| `pinMismatch` | a resolved document whose id and version differ from the reference | same |
+| `meshUnresolved` | a supplied mesh the instance places that is unresolved | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
+
+### Load
+
+| Code | Kind | Condition |
+|---|---|---|
+| `load` | load | any load error no other row names, provisionally ([E2](evaluation.md#open-items)) |

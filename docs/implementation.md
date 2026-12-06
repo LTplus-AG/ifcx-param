@@ -436,8 +436,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
   the tests on `wasm32-wasip1` under wasmtime;
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
-  `check-settable.mjs`, the wire schema check, the mesh, frame and identity vectors, offline link
-  check;
+  `check-settable.mjs`, the wire schema check, the resolution vectors, the mesh, frame and identity
+  vectors, offline link check;
 - the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
   of the head commit, then a squash merge.
 

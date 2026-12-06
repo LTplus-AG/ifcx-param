@@ -87,7 +87,7 @@ give 6755399441055750), and `roundTo(9007199254740991, 2)` is an integer overflo
 
 `isSet(name)` takes the bare name of an input, as one `ref` with one segment; any other argument
 is a load error. It does not read the value, so it raises no error. It is `false` exactly when the
-input is unset and has no default ([Unset](../docs/spec-sketch.md#unset)), and `true` otherwise: an
+input is unset and has no default ([Unset and optional inputs](value-resolution.md#unset-and-optional-inputs)), and `true` otherwise: an
 input with a default, optional or not, is always set. `isSet(opt) && opt > 0 m` reads `opt` only
 when it is set.
 

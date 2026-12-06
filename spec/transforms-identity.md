@@ -154,4 +154,6 @@ points they give, frames composed innermost first, stored placements (a signed z
 [vectors/identity.json](vectors/identity.json) holds the namespace, use sites, child names, path
 preimages, paths and GlobalIds, malformed keys, and GlobalIds of edge paths. Numbers whose binary64
 value matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and
-checks both; [README.md](README.md#checks) says how.
+checks both; [README.md](README.md#checks) says how. `tools/check-resolution.mjs` checks two
+more in [vectors/resolution.json](vectors/resolution.json): `frame-axis-underflow` and
+`frame-axis-subnormal`, evaluated axes whose sum of squares underflows to 0 or is subnormal.

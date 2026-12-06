@@ -76,7 +76,7 @@ pub struct Error {
 
 /// The kind of an [`Error`]. These codes are this crate's, finer than the spec's and kept stable
 /// so callers and tests can match on them. [`ErrorCode::registry_code`] maps each to the code of
-/// the spec's error-code registry.
+/// the spec's registry, `spec/error-codes.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ErrorCode {
@@ -96,7 +96,8 @@ pub enum ErrorCode {
     NumberRange,
     /// An expression past [`MAX_AST_DEPTH`]. In expression text it is reported at the start of
     /// the expression, and it takes priority over a later error once the parentheses, calls,
-    /// lists and lambdas open before that error already prove the depth.
+    /// lists and lambdas open before that error already prove the depth. Registry code
+    /// `limitAstDepth`.
     TooDeep,
     /// A name that is not declared and not bound by a lambda (rule 5.3).
     UndeclaredName,
