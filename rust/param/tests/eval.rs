@@ -369,6 +369,7 @@ fn lookups_charge_one_meter() {
     let e = run(one, &mut meter).unwrap_err();
     assert_eq!(e.code, EvalErrorCode::LimitLookup);
     assert_eq!(e.code.registry_code(), Some("limitLookup"));
+    assert_eq!(meter.left(), 0, "spent");
     let lazy = format!("= if(false, {}, 0)", &one[2..]);
     assert_eq!(run(&lazy, &mut LookupMeter::new(0)), Ok(Val::Integer(0)));
     // A miss is charged too: the charge comes before the scan.

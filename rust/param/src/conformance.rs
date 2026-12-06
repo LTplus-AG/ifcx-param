@@ -934,7 +934,7 @@ mod expressions {
     /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
     /// type fails the table's declaration; a stored value that is not of its input's type makes
     /// the values an error.
-    fn environment(
+    pub(super) fn environment(
         file: &Value,
         own: Option<&Value>,
     ) -> (Scope, TypeEnv, Result<Values, String>, Failed) {
@@ -1249,16 +1249,15 @@ mod records {
 }
 
 mod limits {
-    //! `Kind::Limits`: a case runs where this crate enforces its limit. Expression cases of
-    //! `limitAstDepth` and `limitPow` lower and type in an empty scope; the raw
-    //! `limitJsonDepth` case past the limit is parsed as a document. At their limit the
-    //! `limitExponent`, `limitUnitNames` and `limitDigits` cases must lower and type; past it, or
-    //! when they expect an evaluation error, they wait, since this crate gives other codes or none,
-    //! but a `typing` case that does not lower or a type left pending fails. Any other expression
-    //! case, and any case with a `scope`, lowers, types and evaluates in that scope, with every
-    //! `lookup` charged to one meter of the file's `limitLookup`; one that expects a load error of
-    //! a limit this crate does not check must lower and type, then waits. Every document case
-    //! waits.
+    //! `Kind::Limits`: a case runs where this crate decides it, every expression in the case's
+    //! `scope`. An expression case expected to pass lowers, types and evaluates, with every
+    //! `lookup` charged to one meter of the file's `limitLookup`, and so does one expecting an
+    //! evaluation error. A load case of `limitAstDepth` or `limitPow` lowers and types; the raw
+    //! `limitJsonDepth` case past the limit is parsed as a document. Past their limit, or when
+    //! they expect an evaluation error, the `limitExponent`, `limitUnitNames` and `limitDigits`
+    //! cases wait, since this crate gives other codes or none, as does a load case of any other
+    //! limit; each must still lower and type, and a `typing` case that does not lower or a type
+    //! left pending fails. Every document case waits.
 
     use super::*;
 
@@ -1314,15 +1313,14 @@ mod limits {
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let expression = get(case, "text").or_else(|| get(case, "value"));
         let verdict = match (own, expression, &want) {
-            // A case that declares names is evaluated in them.
-            (_, Some(_), _) if get(case, "scope").is_some() => evaluated(file, case),
-            ("limitAstDepth" | "limitPow", Some(e), Want::Ok | Want::Load(_))
-            | ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), Want::Ok) => {
-                lower_and_type(e, typing)
+            // Every expression case expected to pass is evaluated.
+            (_, Some(_), Want::Ok) => evaluated(file, case),
+            ("limitAstDepth" | "limitPow", Some(e), Want::Load(_)) => {
+                lower_and_type(file, case, e, typing)
             }
             // This crate gives other codes or none; a broken case still fails.
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), _) => {
-                return match lower_and_type(e, typing) {
+                return match lower_and_type(file, case, e, typing) {
                     Verdict::Broken(e) => Outcome::Fail(e),
                     _ => Outcome::NotYet(NotYet::Limit),
                 }
@@ -1341,10 +1339,10 @@ mod limits {
             // A load error this crate does not check: the decidable part first, the expression
             // must lower and type.
             (_, Some(e), Want::Load(_)) => {
-                return match lower_and_type(e, typing) {
+                return match lower_and_type(file, case, e, typing) {
                     Verdict::Load(code) => Outcome::Fail(format!("a load error ({code})")),
                     Verdict::Broken(e) => Outcome::Fail(e),
-                    Verdict::Accepted | Verdict::Raised(_) => Outcome::NotYet(NotYet::Limit),
+                    _ => Outcome::NotYet(NotYet::Limit),
                 }
             }
             (_, Some(_), _) => evaluated(file, case),
@@ -1380,7 +1378,7 @@ mod limits {
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
-    /// The verdict of lowering and typing an expression.
+    /// The verdict on an expression: lowered and typed, and evaluated where the case asks.
     enum Verdict {
         /// Lowered and typed, and when evaluated, a value.
         Accepted,
@@ -1415,17 +1413,21 @@ mod limits {
         }
     }
 
-    /// Lowers and types an expression in an empty scope.
-    fn lower_and_type(expression: &Value, typing: bool) -> Verdict {
+    /// Lowers and types an expression in the case's `scope`.
+    fn lower_and_type(file: &Value, case: &Value, expression: &Value, typing: bool) -> Verdict {
         let code = |e: crate::expr::Error| Verdict::Load(e.code.registry_code().unwrap_or("load"));
-        let node = match lower(expression, &Scope::new()) {
+        let (scope, env, _, failed) = expressions::environment(file, get(case, "scope"));
+        if let Some(first) = failed.first() {
+            return Verdict::Broken(format!("its scope fails: {first}"));
+        }
+        let node = match lower(expression, &scope) {
             Ok(node) => node,
             Err(e) if typing => {
                 return Verdict::Broken(format!("a typing case that fails to lower: {e}"))
             }
             Err(e) => return code(e),
         };
-        match typecheck(&node, &TypeEnv::new()) {
+        match typecheck(&node, &env) {
             Ok(Some(_)) => Verdict::Accepted,
             Ok(None) => Verdict::Broken("typing leaves the expression pending".into()),
             Err(e) => code(e),

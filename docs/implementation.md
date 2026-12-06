@@ -394,8 +394,8 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 ## Publishing the crate
 
-`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It is
-first published as 0.1.0 after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
+`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`). It was first published as 0.1.0
+after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
 expressions and decides their load errors and literal values. The expression suite's evaluation
 cases need the Rust expression evaluator, m0f, which follows m0e as a PR inside M0. With m0f
 merged, Rust passes the expression, unit and error suites and every `Limits` expression case

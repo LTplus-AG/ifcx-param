@@ -642,6 +642,15 @@ fn limit_cases_check_what_they_pin() {
         )),
         Outcome::NotYet(NotYet::Limit)
     );
+    // In its scope too.
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(s, \"b\")", "outcome": {"kind": "load", "code": "limitString"},
+            "scope": {"inputs": {"s": {"type": "string", "default": "a"}}}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
     // The file's `limitLookup` meters each lookup by R × (K + L): here 2 × (1 + 2) = 6 units.
     let metered = |limit: u32, outcome: &str| {
         let case = format!(

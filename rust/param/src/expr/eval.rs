@@ -380,31 +380,38 @@ pub fn evaluate_metered(
     eval(expr, &mut Cx { values, meter })
 }
 
-/// The units of `limitLookup` left to charge.
+/// The units of `limitLookup` left to charge. Once it refuses a charge the meter is spent, and
+/// refuses every later one, even of zero units.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LookupMeter {
-    left: u64,
+    /// `None` once a charge was refused.
+    left: Option<u64>,
 }
 
 impl LookupMeter {
     /// A meter with `units` to charge, the spec's `limitLookup` for an instance.
     pub fn new(units: u64) -> Self {
-        Self { left: units }
+        Self { left: Some(units) }
     }
 
-    /// The units left.
+    /// The units left; 0 once the meter is spent.
     pub fn left(&self) -> u64 {
-        self.left
+        self.left.unwrap_or(0)
     }
 
     fn charge(&mut self, units: u64) -> Result<(), EvalError> {
-        self.left = self.left.checked_sub(units).ok_or_else(|| {
-            EvalError::new(
+        let left = self.left.take();
+        self.left = left.and_then(|l| l.checked_sub(units));
+        match self.left {
+            Some(_) => Ok(()),
+            None => Err(EvalError::new(
                 EvalErrorCode::LimitLookup,
-                format!("a lookup of {units} units, over the {} left", self.left),
-            )
-        })?;
-        Ok(())
+                format!(
+                    "a lookup of {units} units, over the {} left",
+                    left.unwrap_or(0)
+                ),
+            )),
+        }
     }
 }
 
@@ -965,6 +972,18 @@ mod tests {
         assert_eq!(fmt(Val::Integer(0), "0.00"), "0.00");
         assert_eq!(fmt(Val::Number(1e21), "0"), "1000000000000000000000");
         assert_eq!(fmt(Val::Number(f64::MAX), "0").len(), 309);
+    }
+
+    #[test]
+    fn a_refused_charge_spends_the_meter() {
+        let mut meter = LookupMeter::new(5);
+        assert!(meter.charge(4).is_ok());
+        assert!(meter.charge(2).is_err());
+        assert_eq!(meter.left(), 0);
+        assert!(
+            meter.charge(0).is_err(),
+            "even a charge that would have fit"
+        );
     }
 
     #[test]
