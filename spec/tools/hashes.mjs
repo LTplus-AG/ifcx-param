@@ -267,11 +267,11 @@ const outputCase = (name, layers, inherits, extra = {}) => {
   const v = vec(outputPreimage(own, inherits));
   return { name, layers, inherits: inherits ?? null, ...v, ...addressed('baked', v.digest), ...extra };
 };
-// The marker a case states: its last marked layer's.
-const lastMarker = (layers) => Object.assign({}, ...layers)['ifcxparam::baked']?.outputDigest;
+// The marker a case states: the composed node's, its topmost `ifcxparam::baked`.
+const composedMarker = (layers) => Object.assign({}, ...layers)['ifcxparam::baked']?.outputDigest;
 const fileBaked = (data, rec, child) => {
   const n = node(data, node(data, rec).children[child]);
-  return outputCase(`${child} of ${rec} (catalog-products.ifcx)`, [n.attributes], n.inherits, { marker: lastMarker([n.attributes]), filePath: n.path });
+  return outputCase(`${child} of ${rec} (catalog-products.ifcx)`, [n.attributes], n.inherits, { marker: composedMarker([n.attributes]), filePath: n.path });
 };
 const tetraMesh = { 'usd::usdgeom::mesh': tetra };
 const invisible = { 'usd::usdgeom::visibility': { visibility: 'invisible' } };
@@ -286,7 +286,7 @@ const outputs = [
   outputCase('an inherited material edge is in the preimage, the material node\'s attributes are not', [tetraMesh], { material: 'material-steel' }),
   // Layer 1's mesh has `normals`, layer 2's does not: only whole replacement drops it.
   outputCase('a later layer replaces an attribute whole', [{ ...normalsMesh, 'ifcxparam::baked': { outputDigest: digestOf(outputPreimage(normalsMesh, {})) } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
-  outputCase('an opinion through a child path changes the digest at that use', childPathLayers, undefined, { marker: lastMarker(childPathLayers) }),
+  outputCase('an opinion through a child path changes the digest at that use', childPathLayers, undefined, { marker: composedMarker(childPathLayers) }),
 ];
 
 const bodyCase = (name, doc, opts, rep) => ({ name, definition: pin(doc), representation: rep, ...vec(bodyKeyPreimage(doc, opts, rep)) });
@@ -427,19 +427,20 @@ function selfCheck(h, r) {
       if (c.childName !== undefined) ok(c.pathName !== undefined && c.childName === `${c.pathName.split('/')[0]}:${c.digest.slice(7)}`, `${s} "${c.name}": child name`);
       if (c.layers !== undefined) {
         // Composed here from the rule, not with the generator's outputCase, so the check stands apart.
+        const compose = (layers) => Object.assign({}, ...layers);
         const preimage = (layers) => ({
-          attributes: Object.fromEntries(Object.entries(Object.assign({}, ...layers)).filter(([k]) => k !== 'ifcxparam::baked')),
+          attributes: Object.fromEntries(Object.entries(compose(layers)).filter(([k]) => k !== 'ifcxparam::baked')),
           inherits: c.inherits ?? {},
         });
         ok(isDeepStrictEqual(c.preimage, preimage(c.layers)), `${s} "${c.name}": composed preimage`);
         // A layer's marker is the digest of the node as composed up to that layer, with the node's
-        // inherits; no vector changes inherits across layers. A case's `marker` is the last one.
+        // inherits; no vector changes inherits across layers.
         c.layers.forEach((l, i) => {
           const m = l['ifcxparam::baked']?.outputDigest;
           if (m !== undefined) ok(m === digestOf(preimage(c.layers.slice(0, i + 1))), `${s} "${c.name}": layer ${i} marker`);
         });
         // The marker of the composed node: the topmost layer's `ifcxparam::baked`, replaced whole.
-        if (c.marker !== undefined) ok(c.marker === Object.assign({}, ...c.layers)['ifcxparam::baked']?.outputDigest, `${s} "${c.name}": marker is the composed node's`);
+        if (c.marker !== undefined) ok(c.marker === compose(c.layers)['ifcxparam::baked']?.outputDigest, `${s} "${c.name}": marker is the composed node's`);
       }
       found.push(c);
     }

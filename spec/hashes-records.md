@@ -346,10 +346,10 @@ and runs mutation cases that must be caught; `--write` regenerates the files.
 `node tools/check.mjs ../docs/examples` validates every derived record in the example carriers and
 every record set in `records.json` against the record schema, with mutation cases.
 `cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
-trig values with the reference library. The Node check re-derives layer composition and the
-markers itself but reuses the generator's projection code, so the projections and the `A` filter
-have no second implementation yet; the carriers, built by the same tools, are no independent check
-of them. A second implementation (ADR 0013) is that check.
+trig values with the reference library. The Node check re-derives layer composition and each
+layer's marker itself but reuses the generator's projection code, so the projections and the `A`
+filter have no second implementation yet; the carriers, built by the same tools, are no independent
+check of them. A second implementation (ADR 0013) is that check.
 
 ## Open items
 
