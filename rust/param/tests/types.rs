@@ -420,6 +420,10 @@ fn deeply_shared_list_types_stay_cheap() {
     for bad in [
         format!(r#"{{"op":"==","args":[{refs}]}}"#),
         r#"{"op":"+","args":[{"op":"ref","args":["p"]},{"op":"lit","args":[1]}]}"#.to_string(),
+        format!(
+            r#"{{"op":"max","args":[{}]}}"#,
+            vec![r#"{"op":"ref","args":["p"]}"#; 2000].join(",")
+        ),
     ] {
         let err = typecheck(&node(&bad), &env).unwrap_err().to_string();
         assert!(err.len() < 400, "{err}");

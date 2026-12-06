@@ -87,7 +87,15 @@ impl Type {
             | (Type::Slot, Type::Slot) => true,
             (Type::Quantity(a), Type::Quantity(b)) => a == b,
             (Type::Enum(a), Type::Enum(b)) => a == b,
-            _ => false,
+            // One arm per variant, so a new variant fails to compile until it is handled here.
+            (Type::Integer, _)
+            | (Type::Boolean, _)
+            | (Type::String, _)
+            | (Type::Material, _)
+            | (Type::Slot, _)
+            | (Type::Quantity(_), _)
+            | (Type::Enum(_), _)
+            | (Type::List(_), _) => false,
         }
     }
 
@@ -231,7 +239,7 @@ impl Type {
     }
 
     /// Writes the name into `out`. Once `out` passes [`MAX_NAME_LEN`] the list being written ends
-    /// in `... N items]`, nothing more is written and `false` comes back, so a large or deeply
+    /// in `... N more]`, nothing more is written and `false` comes back, so a large or deeply
     /// shared list type still gives a short message.
     fn write_name(&self, out: &mut String) -> bool {
         match self {
@@ -257,7 +265,8 @@ impl Type {
                         out.push_str(", ");
                     }
                     if out.len() > MAX_NAME_LEN {
-                        write!(out, "... {} items]", items.len()).expect("a String takes writes");
+                        write!(out, "... {} more]", items.len() - i)
+                            .expect("a String takes writes");
                         return false;
                     }
                     if !item.write_name(out) {
@@ -522,8 +531,19 @@ fn value(t: Typed<'_>) -> Result<Typed<'_>, Error> {
 
 /// `what` takes `want`, and got these types.
 fn wrong(what: &str, want: &str, got: &[&Type]) -> Error {
-    let got = got.iter().map(|t| t.name()).collect::<Vec<_>>().join(", ");
-    type_error(format!("{what} takes {want}, got {got}"))
+    // Names up to twice a name's budget, since `min`, `max` and `concat` take any number.
+    let mut text = String::new();
+    for (i, t) in got.iter().enumerate() {
+        if i > 0 {
+            text.push_str(", ");
+        }
+        if text.len() > 2 * MAX_NAME_LEN {
+            write!(text, "... {} more", got.len() - i).expect("a String takes writes");
+            break;
+        }
+        text.push_str(&t.name());
+    }
+    type_error(format!("{what} takes {want}, got {text}"))
 }
 
 /// The unified type of number arguments, left to right.
