@@ -456,7 +456,7 @@ for (const c of bundle.cases) {
   const shape = c.nodes !== undefined ? 'nodes' : 'flex';
   if (!ok(only(c, CASE[shape]) && (shape === 'nodes' ? c.instance !== undefined : c.definition !== undefined && only(c.flex, ['values'])), `${name}: members ${Object.keys(c)} do not form one subject`)) continue;
   const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
-  const wellFormed = only(c.expect, Object.hasOwn(EXPECT, c.expect?.status ?? '') ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
+  const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code), `${name}: code ${d.code} is not in error-codes.md`);
   let got;

@@ -1,11 +1,9 @@
 # ifcx-param spec sketch
 
 This is a design sketch, not yet a specification, but it governs where documents differ, except
-where a file under [spec/](../spec/README.md) replaces one of its sections; each such section links
-to the file. It fixes
-the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
-examples. The op catalogue with every field, hash byte vectors, record
-schemas and conformance vectors are open: they are deliverables of the M0
+where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes the names,
+keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked examples.
+The op catalogue with every field, hash byte vectors, record schemas and conformance vectors are open: they are deliverables of the M0
 [milestone](implementation.md#milestones), which has no date. Written deliverables live under
 [spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
 it. An ADR records a decision and its reasons. Full example files are in
@@ -1492,7 +1490,7 @@ Each item names the section it belongs to.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
-20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier), [Evaluation order and diagnostics](../spec/evaluation.md)).
+20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier)).
 21. Record `evaluator` string format ([IFCX carrier](#ifcx-carrier)).
 22. Per-op cost weights for the static cost bound ([Resource limits](#resource-limits)).
 23. Format and location of the locally provisioned pin list, whether a definition embedded in the file counts as provisioned, and the index that will carry yanks ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
@@ -1564,4 +1562,4 @@ Each item names the section it belongs to.
 89. The order in which an upgrade applies migrations; provisional choice in [Value resolution](../spec/value-resolution.md#open-items) V2; the format is item 18 ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 90. Edge cases of the value resolution table: an occurrence that holds `ifcxparam::ref`, inherits no type node and is not a type node (provisional choice V3); an occurrence whose own `ifcxparam::ref` differs from its type node's (provisionally `typeOverride`, V4); and the value of a material input with no key in a flex case or at a use site that neither binds nor sets it (provisionally its default URI, V5) ([Value resolution](../spec/value-resolution.md#open-items)) ([IFCX carrier](#ifcx-carrier), [Inputs](#inputs), [Flex cases](#flex-cases)).
 91. Where ports, properties and `ifc` attributes fall in the canonical evaluation order, and when a shared child's outputs evaluate; provisional choice in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E1 ([Steps](#steps)).
-92. Codes not otherwise defined: codes and field paths of load errors other than the limits (provisionally the one code `load`, E2), and a `nearest` lookup whose key cells are all `null` (provisionally `lookupMiss`, E3) ([Evaluation order and diagnostics](../spec/evaluation.md#open-items)) ([Error kinds](#error-kinds), [Tables](#tables-and-data-packages)).
+92. Codes not otherwise defined: codes and field paths of load errors no registry row names (provisionally the one code `load`, E2), and a `nearest` lookup whose key cells are all `null` (provisionally `lookupMiss`, E3) ([Evaluation order and diagnostics](../spec/evaluation.md#open-items)) ([Error kinds](#error-kinds), [Tables](#tables-and-data-packages)).
