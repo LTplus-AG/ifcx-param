@@ -51,8 +51,8 @@ value, so a material input that no key in its occurrence's [resolution table](#r
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI, provisionally ([V5](#open-items)): the case and the use site have no node to hold
-a key.
+reads its `default` URI, provisionally ([V5](#open-items)): a flex case has no node, and resolution never reads a
+[generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
 wrote on the type node when it expanded the row
@@ -220,7 +220,8 @@ A generated child carries output, not overrides
 ([`use` and slots](../docs/spec-sketch.md#use-and-slots)). Value resolution never reads the value or
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
-validation error `childValue` of the child, which only an evaluating validator finds. An evaluating
+validation error `childValue` of the child, which only an evaluating validator finds (how it
+compares an unbound material is open: [V5](#open-items)). An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
 
 ## Migrations
@@ -251,7 +252,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input with no key where there is no node: a flex case, or a use site that neither binds nor sets it; and, at a shared use, how that value relates to the material node path its generated child stores ([Materials](../docs/spec-sketch.md#inputs)) and hashes ([Hashes](../docs/spec-sketch.md#hashes)) | its `default` URI; a vector's `values` and `uses` write it as the URI string, the one place a URI stands for a material; the shared child's stored key, its `sourceHash` and `childValue` for it are open |
+| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares it with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it as the URI string, the one place a URI stands for a material; the `childValue` comparison is open |
 
 ## Vectors
 
