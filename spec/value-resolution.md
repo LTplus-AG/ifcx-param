@@ -86,7 +86,9 @@ node is still checked on its own composed node. No
 type node. When the occurrence holds no `ref` as its own attribute and conflicts leave it no
 composed `ref`, value resolution stops with its `ref` conflicts alone. With a malformed composed
 `ref` it stops with the `ref` conflicts and `valueType` on the node that holds the `ref`, unless a
-conflict already names that node. Otherwise conflicts are reported with the other diagnostics. An own
+`ref` conflict already names that node. Otherwise conflicts are reported with the other diagnostics.
+An occurrence with no composed `ref` and no conflict on it is not a pinned node, and value
+resolution does not apply to it. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
 its members.
 
