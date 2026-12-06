@@ -297,9 +297,9 @@ function runNodes(c) {
   // the occurrence's composed node.
   const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`;
   const conflicts = occ.conflicts.filter(([, k]) => k === REF || k.startsWith(`${PARAM}value::`) || k.startsWith(`${PARAM}slot::`) || k === ROW || k === CAT);
-  // A key the type edge and another edge of the occurrence both supply is read from neither.
-  const atOcc = conflicts.filter(([n]) => n === c.instance);
-  if (tc) for (const [, k] of atOcc) delete tc.attrs[k];
+  // A key the type edge and another edge of the occurrence both supply: the occurrence reads it from
+  // neither, while the type node is still checked on its own composed node.
+  const unread = new Set(conflicts.filter(([n, k]) => n === c.instance && tc && Object.hasOwn(tc.attrs, k)).map(([, k]) => k));
   const ref = occ.attrs[REF];
   if (ref === undefined && conflicts.some(([, k]) => k === REF)) return { status: 'notEvaluable', diagnostics: conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute })) };
   if (!refOk(ref)) return { status: 'notEvaluable', diagnostics: [{ kind: 'validation', code: 'valueType', node: occ.holder[REF] ?? c.instance, attribute: REF }] };
@@ -316,8 +316,8 @@ function runNodes(c) {
     if (!bad.has(at)) { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(at); }
   };
   for (const [n, k] of conflicts) if (resolvedKey(k)) diag(n, k, 'inheritsConflict');
-  // Keys a conflict removed from what the type node supplies: no missingMaterial for them.
-  const conflicted = new Set([...atOcc, ...(tc ? tc.conflicts : [])].map(([, k]) => k));
+  // Keys a conflict removed from what the occurrence reads from the type node: no missingMaterial.
+  const conflicted = new Set([...unread, ...(tc ? tc.conflicts.map(([, k]) => k) : [])]);
   // Slot candidates (value-resolution.md, Slots and nested values) of a stored slot value.
   const slotUses = [];
   const findUses = (x) => { if (Array.isArray(x)) x.forEach(findUses); else if (isPlainObject(x)) { if (x.op === 'use' && x.slot) slotUses.push(x); Object.values(x).forEach(findUses); } };
@@ -391,7 +391,8 @@ function runNodes(c) {
     const inp = doc.inputs[id]; const key = keyOf(id);
     if (Object.hasOwn(occ.own, key) && (scopeOf(inp) === 'instance' || !tc)) {
       vals[id] = occ.own[key]; holders[id] = { node: c.instance, attribute: key }; ownTests.push(id);
-    } else if (tc && Object.hasOwn(tc.attrs, key)) { vals[id] = tc.attrs[key]; holders[id] = { node: tHolder(key), attribute: key }; }
+    } else if (unread.has(key)) continue;
+    else if (tc && Object.hasOwn(tc.attrs, key)) { vals[id] = tc.attrs[key]; holders[id] = { node: tHolder(key), attribute: key }; }
     else if (conflicted.has(key)) continue;
     else if (inp.type === 'material') diag(scopeOf(inp) === 'type' && typeName ? typeName : c.instance, key, 'missingMaterial');
     else vals[id] = literal(inp, inp.default);

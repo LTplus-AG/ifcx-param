@@ -78,10 +78,13 @@ A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node in the occurrence's
 composition, the occurrence or any node it inherits from, supply the same resolved key, equal
 values or not, that node has `inheritsConflict` for that key, and value resolution reads neither
-value: it checks neither, and the key is absent from that node's composed attributes. A key the
-occurrence's type edge and another of its edges both supply is likewise not read from the type node.
-No `missingMaterial` follows from a key a conflict removed. A conflict that leaves the occurrence
-with no composed `ref` stops value resolution with that diagnostic alone; otherwise conflicts are
+value: it checks neither, and the key is absent from that node's composed attributes. The conflict
+is reported even where the node holds the key as its own attribute, which it then reads. A key the
+occurrence's type edge and another of its edges both supply is not read by the occurrence; the type
+node is still checked on its own composed node, so its validity never depends on an occurrence. No
+`missingMaterial` follows from a key a conflict removed from what the occurrence reads through the
+type node. When the occurrence holds no `ref` as its own attribute and conflicts leave it no
+composed `ref`, value resolution stops with its `ref` conflicts alone; otherwise conflicts are
 reported with the other diagnostics. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
 its members.
