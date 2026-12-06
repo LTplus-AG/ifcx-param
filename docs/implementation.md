@@ -435,7 +435,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `cargo clippy --workspace --all-targets --locked -- -D warnings` with the determinism bans in
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
   the tests on `wasm32-wasip1` under wasmtime;
-- the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, offline link check;
+- the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
+  `check-settable.mjs`, the wire schema check, offline link check;
 - the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
   of the head commit, then a squash merge.
 

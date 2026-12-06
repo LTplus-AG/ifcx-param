@@ -13,7 +13,7 @@ const memberIds = (members) => members.map((m) => (typeof m === 'string' ? m : m
 // Name -> release for a list of names: one block of rows of a Release column.
 const rows = (release, names) => Object.fromEntries(names.map((n) => [n, release]));
 // Every AST op name the sketch defines (operators, leaves, builtins), with the release that first
-// allows it (the Builtins table; `lit`, `ref`, `list` and `neg` are 1.0 by the sketch's default release);
+// allows it (the Builtins table; `lit`, `ref`, `list` and `neg` are 1.0, since "anything else Part 1 lists is 1.0");
 // any other name is a load error.
 const BUILTIN_SINCE = {
   ...rows('1.0', ['lit', 'ref', 'list', 'neg', '!', ...Object.keys(PRIO).filter((o) => o !== '=>'),
