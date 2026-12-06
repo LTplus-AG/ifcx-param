@@ -281,8 +281,10 @@ fn source_json_errors() {
 #[test]
 fn depth_limits() {
     let deep = |n: usize| format!("= {}a", "-".repeat(n));
-    let nest =
-        |open: &str, close: &str, n: usize| format!("= {}a{}", open.repeat(n), close.repeat(n));
+    let around = |open: &str, close: &str, n: usize, inner: &str| {
+        format!("= {}{inner}{}", open.repeat(n), close.repeat(n))
+    };
+    let nest = |open: &str, close: &str, n: usize| around(open, close, n, "a");
     let mut scope = Scope::new();
     scope.declare("a", NameKind::Input).unwrap();
     let lowers = |v: Value| lower(&v, &scope).is_ok();
@@ -340,12 +342,9 @@ fn depth_limits() {
     too_deep(in_arrays(nest("abs(", ")", 300)));
     // A first group with no prefix and no pending operator adds no node, at the top or directly
     // inside a call, list, lambda or array-nested string.
-    let core = |open: &str, close: &str, n: usize, core: &str| {
-        format!("= {}{core}{}", open.repeat(n), close.repeat(n))
-    };
-    assert!(lowers(Value::String(core("abs(", ")", 255, "(a)"))));
-    assert!(lowers(Value::String(core("[", "]", 255, "(a)"))));
-    assert!(lowers(Value::String(core("abs(", ")", 254, "(a + (a))"))));
+    assert!(lowers(Value::String(around("abs(", ")", 255, "(a)"))));
+    assert!(lowers(Value::String(around("[", "]", 255, "(a)"))));
+    assert!(lowers(Value::String(around("abs(", ")", 254, "(a + (a))"))));
     assert!(lowers(Value::String(format!("= ({})", &right(255)[2..]))));
     assert!(lowers(Value::String(format!(
         "= ({})",
@@ -356,8 +355,8 @@ fn depth_limits() {
         "((v => ".repeat(254),
         "))".repeat(254)
     ))));
-    assert!(lowers(in_arrays(core("abs(", ")", 250, "(a)"))));
-    too_deep(Value::String(core("abs(", ")", 256, "(a)")));
+    assert!(lowers(in_arrays(around("abs(", ")", 250, "(a)"))));
+    too_deep(Value::String(around("abs(", ")", 256, "(a)")));
     // Once the nesting proves the depth, too-deep wins over a later syntax error.
     too_deep(Value::String(format!(
         "= {}a{} a",

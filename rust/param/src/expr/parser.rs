@@ -264,13 +264,10 @@ impl<'t> Parser<'_, 't> {
         groups: &mut Vec<Group>,
         prefix: Vec<(&'static str, usize)>,
     ) -> Result<(), Error> {
-        let adds = |prefix: &[_], around: &Group| !prefix.is_empty() || !around.operands.is_empty();
-        let first_adds = match groups.first() {
-            Some(g) => adds(&g.prefix, outer),
-            None => adds(&prefix, outer),
-        };
+        let first_prefix = groups.first().map_or(&prefix, |g| &g.prefix);
+        let first_adds = !first_prefix.is_empty() || !outer.operands.is_empty();
         // The nodes the records stand for, this one included, all above a leaf.
-        let nodes = groups.len() + 1 - usize::from(!first_adds);
+        let nodes = groups.len() + usize::from(first_adds);
         if self.depth_above + self.nesting + nodes + 1 > MAX_AST_DEPTH {
             return Err(Error::too_deep());
         }
