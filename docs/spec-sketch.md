@@ -844,7 +844,8 @@ which says how errors propagate and which one an instance reports.
 5. **Checks** of the root definition, reading derived values. A failed `error` check is an
    evaluation error, so step 9 applies; a failed `warning` check is a lint warning. An error in a
    check's expression fails that check with severity `error`; the other checks are still evaluated.
-   A `limitLookup` or `limitListBytes` that reaches the failing check is reported in its place,
+   A `limitLookup` or `limitListBytes` that reaches the check that is the failure
+   ([canonical order](../spec/evaluation.md#canonical-order) item 2) is reported in its place,
    provisionally ([Diagnostics](../spec/evaluation.md#diagnostics)).
 6. **Geometry** per representation in the effective profile. Expanding a `use` tests the nested
    definition's resolved values as step 4 says and evaluates its checks as step 5 says. Only
@@ -897,9 +898,11 @@ evaluation ends in an evaluation error, a failed `error` check included; an abse
 expects that evaluation does not end in an evaluation error. `error` names the code the case must
 raise: `range`, `step` or `allowed` for a rejected value, or another evaluation code of the
 [registry](../spec/error-codes.md); an absent `error` expects that no value is rejected and no error code is raised. A failed
-`error` check, or an evaluation error that reaches a check and so fails it, raises no code, so a
-case that expects one writes `checks: {<id>: "fail"}` and `geometry: "none"` without `error`,
-unless a `limitLookup` or `limitListBytes` takes the failing check's place (step 5).
+`error` check, or an evaluation error other than a `limitLookup` or `limitListBytes` that reaches a
+check and so fails it, raises no code, so a case that expects one writes `checks: {<id>: "fail"}`
+and `geometry: "none"` without `error`. When such a limit takes the failing check's place (step 5),
+`error` names its code and `geometry: "none"` still applies; what `expect.checks` records is open
+([E1](../spec/evaluation.md#open-items)).
 `expect.checks` names the root definition's checks only; a failed check of a nested definition is
 expected with `geometry: "none"` alone, with the same exception. `derived`, `checks`, `ports` and `properties` are compared only
 when present, and a check or derived value not listed is not compared. After a value rejected in
