@@ -120,11 +120,11 @@ impl Type {
         }
     }
 
-    /// Whether an expression of this type may stand where `declared` is declared: it unifies
-    /// with `declared`, to `declared` (open item T4). A dimensionless expression does not fit
+    /// Whether an expression of this type may stand where `declared` is declared: it is
+    /// `declared`, or unifies with `declared` to `declared` (open item T4). A dimensionless expression does not fit
     /// an `integer`.
     pub fn fits(&self, declared: &Type) -> bool {
-        self.unify(declared).as_ref() == Some(declared)
+        self == declared || self.unify(declared).as_ref() == Some(declared)
     }
 
     fn is_number(&self) -> bool {
@@ -158,23 +158,54 @@ impl Type {
     }
 }
 
-/// A table as typing sees it: its key columns in order and its columns.
+/// A table as typing sees it: its key columns in order, its columns, and whether it is a catalog
+/// table. Build one with [`Table::new`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Table {
     /// The key column ids, in the order of the table's `keys`.
     pub keys: Vec<String>,
     /// Every column by id.
     pub columns: BTreeMap<String, Column>,
+    /// Whether the table is declared with `catalog`, which `lookup` may not read.
+    pub catalog: bool,
 }
 
-/// A table column as typing sees it.
+impl Table {
+    /// A table that is not a catalog table.
+    pub fn new(keys: Vec<String>, columns: BTreeMap<String, Column>) -> Self {
+        Self {
+            keys,
+            columns,
+            catalog: false,
+        }
+    }
+
+    /// This table as a catalog table.
+    pub fn catalog(self) -> Self {
+        Self {
+            catalog: true,
+            ..self
+        }
+    }
+}
+
+/// A table column as typing sees it. Build one with [`Column::new`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Column {
     /// Whether the column's `role` is `lookup`, the one role `lookup` may read.
     pub lookup: bool,
     /// The column's type: its declared `type`, or for an `input` column the input's type.
     /// `None` for a role that has no type.
     pub ty: Option<Type>,
+}
+
+impl Column {
+    /// A column: whether its role is `lookup`, and its type.
+    pub fn new(lookup: bool, ty: Option<Type>) -> Self {
+        Self { lookup, ty }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -272,8 +303,13 @@ pub struct Typed<'n> {
 /// Lowering rule 10 says such an expression is not typechecked further. Every failure is a load
 /// error with [`ErrorCode::Type`] or [`ErrorCode::Lookup`], in untaken branches too, except
 /// [`ErrorCode::UndeclaredName`] for a name `env` lacks, which means `env` does not match the
-/// scope the node was lowered in. A material
-/// or slot input is typed only as the whole node or as the argument of `isSet`.
+/// scope the node was lowered in. A material or slot input is typed only as the whole node or as
+/// the argument of `isSet`.
+///
+/// Dimension exponents are `i32`: a result exponent outside ±(2^31 − 1) is a load error with
+/// [`ErrorCode::Type`]. That is an implementation limit; the spec bounds no exponent. Nested
+/// `pow` reaches it, since each multiplies exponents by up to 16: `pow` nested 8 deep on a
+/// length gives 16^8 = 2^32. [`Node::from_json`] applies the same bound to a literal's dimension.
 pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>, Error> {
     if pending(node, env)? {
         return Ok(None);
@@ -391,13 +427,14 @@ fn unify_numbers(what: &str, tys: &[&Type]) -> Result<Type, Error> {
 /// `a` plus `sign` times `b`, exponents that become zero dropped.
 fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Error> {
     for (base, &e) in b {
-        add_exponent(&mut a, base, sign * e).ok_or_else(exponent_limit)?;
+        let e = e.checked_mul(sign).ok_or_else(exponent_limit)?;
+        add_exponent(&mut a, base, e).ok_or_else(exponent_limit)?;
     }
     Ok(a)
 }
 
 fn exponent_limit() -> Error {
-    type_error("a dimension exponent past the implementation limit")
+    type_error("a dimension exponent outside ±(2^31 − 1), this crate's implementation limit")
 }
 
 fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
@@ -540,6 +577,12 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
     let Binding::Table(table) = env.get(&path[0])? else {
         return Err(lookup_error(format!("{} is not a table", path[0])));
     };
+    if table.catalog {
+        return Err(lookup_error(format!(
+            "{} is a catalog table, which lookup may not read",
+            path[0]
+        )));
+    }
     if keys.len() != table.keys.len() {
         return Err(lookup_error(format!(
             "{} has {} key columns, and the lookup gives {} keys",

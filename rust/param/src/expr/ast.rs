@@ -266,8 +266,8 @@ fn dimension(v: &Value) -> Option<Dimension> {
                 if units::BASE_UNITS.contains(&k.as_str())
                     && e.fract() == 0.0
                     && *e != 0.0
-                    // An implementation limit: the schema allows any non-zero integer, and no
-                    // unit comes near this.
+                    // An implementation limit, as for typing's results (`typecheck`): the
+                    // schema allows any non-zero integer.
                     && e.abs() <= f64::from(i32::MAX) =>
             {
                 Some((k.clone(), *e as i32))

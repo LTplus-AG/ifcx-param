@@ -66,14 +66,14 @@ fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), String> {
         let columns = entries(get(t, "columns"))
             .into_iter()
             .map(|(id, c)| {
-                let column = Column {
-                    lookup: get(c, "role").map(text) == Some("lookup"),
-                    ty: get(c, "type").and_then(Type::declared),
-                };
+                let column = Column::new(
+                    get(c, "role").map(text) == Some("lookup"),
+                    get(c, "type").and_then(Type::declared),
+                );
                 (id.clone(), column)
             })
             .collect();
-        env.table(name, Table { keys, columns });
+        env.table(name, Table::new(keys, columns));
     }
     Ok((scope, env))
 }
@@ -325,6 +325,10 @@ fn env() -> (Scope, TypeEnv) {
     env.context("host");
     scope.declare("rows", NameKind::Table).unwrap();
     env.table("rows", Table::default());
+    scope.declare("cat", NameKind::Table).unwrap();
+    let length = Type::declared(&Value::String("length".into()));
+    let columns = [("w".to_string(), Column::new(true, length))].into();
+    env.table("cat", Table::new(vec!["w".into()], columns).catalog());
     (scope, env)
 }
 
@@ -383,6 +387,12 @@ fn typing_beyond_the_vectors() {
         ("= concat(\"a\", flag)", ErrorCode::Type),
         ("= lookup(rows, [], \"x\", \"exact\")", ErrorCode::Lookup),
         ("= lookup(len, [1], \"x\", \"exact\")", ErrorCode::Lookup),
+        ("= lookup(cat, [1 m], \"w\", \"exact\")", ErrorCode::Lookup),
+        // Dimension exponents stop at ±(2^31 − 1), an implementation limit: 16^8 = 2^32.
+        (
+            "= pow(pow(pow(pow(pow(pow(pow(pow(len, 16), 16), 16), 16), 16), 16), 16), 16)",
+            ErrorCode::Type,
+        ),
         ("= pow(len, 17)", ErrorCode::PowLimit),
         ("= pow(len, -1)", ErrorCode::LiteralArgument),
     ];
@@ -399,6 +409,9 @@ fn declared_types_and_fit() {
     assert!(!Type::dimensionless().fits(&Type::Integer));
     assert!(!Type::Integer.fits(&length));
     assert!(length.fits(&length));
+    assert!(Type::Material.fits(&Type::Material));
+    assert!(Type::Slot.fits(&Type::Slot));
+    assert!(!Type::Material.fits(&Type::Slot));
     for t in ["path", "layerSet", "profileSet", "point", "list", "Length"] {
         assert_eq!(Type::declared(&Value::String(t.into())), None, "{t}");
     }
@@ -484,4 +497,36 @@ fn input_ids_follow_the_id_grammar() {
         scope.declare(bad, NameKind::Derived).unwrap();
     }
     scope.declare("w1", NameKind::Input).unwrap();
+}
+
+#[test]
+fn exponent_overflow_is_a_load_error() {
+    // A dimension exponent of i32::MIN cannot come from lowering or from_json, which bound it to
+    // ±(2^31 − 1), but a node built by hand can hold one: dividing by it must not overflow.
+    let template = parse(
+        r#"{"op": "/", "args": [{"op": "lit", "args": [1, {"m": 1}]},
+                               {"op": "lit", "args": [1, {"m": 1}]}]}"#,
+    )
+    .unwrap();
+    let Node::Call { op, .. } = Node::from_json(&template).unwrap() else {
+        panic!("a call")
+    };
+    let lit = |e: i32| {
+        Node::Lit(Lit::Quantity {
+            value: 1.0,
+            dim: [("m".to_string(), e)].into(),
+        })
+    };
+    let env = TypeEnv::new();
+    for (a, b) in [(1, i32::MIN), (i32::MIN, 1), (-2, i32::MAX)] {
+        let node = Node::Call {
+            op,
+            args: vec![lit(a), lit(b)],
+        };
+        assert_eq!(
+            typecheck(&node, &env).unwrap_err().code,
+            ErrorCode::Type,
+            "{a} / {b}"
+        );
+    }
 }

@@ -132,7 +132,8 @@ pub enum ErrorCode {
     /// A declared name or enum member id outside its grammar.
     InvalidId,
     /// An operand or argument of a type its operator or builtin does not take, types that do not
-    /// unify where they must, or an expression or literal whose type is not the declared type.
+    /// unify where they must, an expression or literal whose type is not the declared type, or a
+    /// dimension exponent past this crate's limit of ±(2^31 − 1).
     Type,
     /// A `lookup` whose table, keys, column or mode its table does not allow.
     Lookup,
