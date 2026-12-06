@@ -65,7 +65,7 @@ function check(where, cls, kind, attrs, literalOf) {
     if (!row) { out.push(`${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
     if (!Object.hasOwn(FITS, row.value)) { out.push(`${where}: ${cls} ${kind} ${k} has value kind ${row.value}, which this check does not know`); continue; }
     const lit = literalOf(v, row);
-    if (lit !== undefined && !FITS[row.value](lit, row, classes[cls].schemas)) out.push(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
+    if (lit !== undefined && !FITS[row.value](lit, row, classes[cls].schemas)) out.push(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(v)} does not fit value kind ${row.value} (${row.ifc})`);
   }
   return out;
 }
@@ -112,8 +112,8 @@ for (const m of maps) {
 }
 console.log(`settable attributes: ${checks} checks, ${fails} failures`);
 
-// Fixed cases: [name, maps, whether the maps must give a failure]. Every case must check at least
-// one attribute, so a case whose maps the checker never reaches counts as a disagreement.
+// Fixed cases: [name, maps, false for valid, or a fragment a failure message must hold]. Every case
+// must check at least one attribute, so a case whose maps the checker never reaches disagrees.
 const src = (cls, ifc) => definition({ form: 'source', class: cls, ifc }, 'case');
 const can = (cls, ifc) => definition({ form: 'canonical', class: cls, ifc }, 'case');
 const elem = (cls, ifc) => definition({ form: 'source', class: 'IfcStair', representations: [{ identifier: 'Body', ops: [{ op: 'element', id: 'e', class: cls, ifc }] }] }, 'case');
@@ -126,35 +126,36 @@ const CASES = [
   ['valid stored values', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12, RiserHeight: 0.17, PredefinedType: 'STRAIGHT' } }), false],
   ['valid element op values', elem('IfcStairFlight', { NumberOfTreads: 11, PredefinedType: 'CURVED' }), false],
   ['an enumeration member of IFC4.3 only', src('IfcDoor', { type: { OperationType: 'LIFTING_HORIZONTAL' } }), false],
-  ['an owned attribute on a type', src('IfcDoor', { type: { Name: 'x' } }), true],
-  ['a type Tag', src('IfcDoor', { type: { Tag: 'x' } }), true],
-  ['an owned attribute on an element op', elem('IfcMember', { Name: 'x' }), true],
-  ['an inherited Object key', src('IfcDoor', { type: { constructor: 'x' } }), true],
-  ['an inherited Object key as class', src('__proto__', { type: { PredefinedType: 'X' } }), true],
-  ['an owned attribute on an element in an envelope', definition({ form: 'source', class: 'IfcStair', interface: { envelopes: { e: { op: 'element', id: 'f', class: 'IfcMember', ifc: { Representation: 'x' } } } } }, 'case'), true],
-  ['a lower-case enumeration value', src('IfcDoor', { type: { PredefinedType: 'door' } }), true],
-  ['BANANA as a door PredefinedType, source', src('IfcDoor', { type: { PredefinedType: 'BANANA' } }), true],
-  ['BANANA as a door OperationType, canonical', can('IfcDoor', { type: { OperationType: lit('BANANA') } }), true],
-  ['BANANA stored as a type PredefinedType', node('IfcPipeFitting', { type: { PredefinedType: 'BANANA' } }), true],
-  ['a member of another enumeration', src('IfcDoor', { type: { PredefinedType: 'WASHHANDBASIN' } }), true],
-  ['WIGGLY on an element op', elem('IfcStairFlight', { PredefinedType: 'WIGGLY' }), true],
-  ['a string for a boolean', src('IfcDoor', { type: { ParameterTakesPrecedence: 'no' } }), true],
-  ['an area for a length, source', src('IfcDoor', { occurrence: { OverallWidth: { q: '2', u: 'm2' } } }), true],
-  ['an area for a length, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, { m: 2 }) } }), true],
-  ['a null dimension, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, null) } }), true],
-  ['a bare value in canonical form', can('IfcDoor', { type: { PredefinedType: 'DOOR' } }), true],
-  ['zero for a positive length', src('IfcDoor', { occurrence: { OverallWidth: { q: '0', u: 'm' } } }), true],
-  ['a negative stored length', node('IfcDoor', { occurrence: { OverallWidth: -1 } }), true],
-  ['a length for a string, canonical', can('IfcDoor', { occurrence: { Description: lit(0.9, { m: 1 }) } }), true],
-  ['a document enum member for an enumeration, canonical', can('IfcDoor', { type: { OperationType: lit({ enum: 'E', member: 'm' }) } }), true],
-  ['a source lit node of the wrong kind', src('IfcDoor', { type: { ParameterTakesPrecedence: lit('X') } }), true],
-  ['a fraction for an integer', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12.5 } }), true],
+  ['an owned attribute on a type', src('IfcDoor', { type: { Name: 'x' } }), 'is not settable'],
+  ['a type Tag', src('IfcDoor', { type: { Tag: 'x' } }), 'is not settable'],
+  ['an owned attribute on an element op', elem('IfcMember', { Name: 'x' }), 'is not settable'],
+  ['an inherited Object key', src('IfcDoor', { type: { constructor: 'x' } }), 'is not settable'],
+  ['an inherited Object key as class', src('__proto__', { type: { PredefinedType: 'X' } }), 'is not settable'],
+  ['an owned attribute on an element in an envelope', definition({ form: 'source', class: 'IfcStair', interface: { envelopes: { e: { op: 'element', id: 'f', class: 'IfcMember', ifc: { Representation: 'x' } } } } }, 'case'), 'is not settable'],
+  ['a lower-case enumeration value', src('IfcDoor', { type: { PredefinedType: 'door' } }), 'does not fit value kind'],
+  ['BANANA as a door PredefinedType, source', src('IfcDoor', { type: { PredefinedType: 'BANANA' } }), 'does not fit value kind'],
+  ['BANANA as a door OperationType, canonical', can('IfcDoor', { type: { OperationType: lit('BANANA') } }), 'does not fit value kind'],
+  ['BANANA stored as a type PredefinedType', node('IfcPipeFitting', { type: { PredefinedType: 'BANANA' } }), 'does not fit value kind'],
+  ['a member of another enumeration', src('IfcDoor', { type: { PredefinedType: 'WASHHANDBASIN' } }), 'does not fit value kind'],
+  ['WIGGLY on an element op', elem('IfcStairFlight', { PredefinedType: 'WIGGLY' }), 'does not fit value kind'],
+  ['a string for a boolean', src('IfcDoor', { type: { ParameterTakesPrecedence: 'no' } }), 'does not fit value kind'],
+  ['an area for a length, source', src('IfcDoor', { occurrence: { OverallWidth: { q: '2', u: 'm2' } } }), 'does not fit value kind'],
+  ['an area for a length, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, { m: 2 }) } }), 'does not fit value kind'],
+  ['a null dimension, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, null) } }), 'does not fit value kind'],
+  ['a bare value in canonical form', can('IfcDoor', { type: { PredefinedType: 'DOOR' } }), 'does not fit value kind'],
+  ['zero for a positive length', src('IfcDoor', { occurrence: { OverallWidth: { q: '0', u: 'm' } } }), 'does not fit value kind'],
+  ['a negative stored length', node('IfcDoor', { occurrence: { OverallWidth: -1 } }), 'does not fit value kind'],
+  ['a length for a string, canonical', can('IfcDoor', { occurrence: { Description: lit(0.9, { m: 1 }) } }), 'does not fit value kind'],
+  ['a document enum member for an enumeration, canonical', can('IfcDoor', { type: { OperationType: lit({ enum: 'E', member: 'm' }) } }), 'does not fit value kind'],
+  ['a source lit node of the wrong kind', src('IfcDoor', { type: { ParameterTakesPrecedence: lit('X') } }), 'does not fit value kind'],
+  ['a fraction for an integer', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12.5 } }), 'does not fit value kind'],
 ];
 let caseFails = 0;
-for (const [name, cms, mustFail] of CASES) {
+for (const [name, cms, expect] of CASES) {
   if (!cms.some((m) => count(m[3]) > 0)) { caseFails++; console.log(`FAIL case "${name}": checks no attribute`); continue; }
-  const failed = cms.some((m) => check(...m).length > 0);
-  if (failed !== mustFail) { caseFails++; console.log(`FAIL case "${name}": ${mustFail ? 'not caught' : 'rejected'}`); }
+  const msgs = cms.flatMap((m) => check(...m));
+  const ok = expect === false ? msgs.length === 0 : msgs.some((x) => x.includes(expect));
+  if (!ok) { caseFails++; console.log(`FAIL case "${name}": ${expect === false ? `rejected: ${msgs[0]}` : `no failure holding "${expect}"`}`); }
 }
 console.log(`settable attribute cases: ${CASES.length} cases, ${caseFails} disagreements`);
 process.exitCode = fails || caseFails ? 1 : 0;

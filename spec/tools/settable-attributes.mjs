@@ -71,6 +71,20 @@ function generate(parsed) {
       }
     }
   }
+  // A class covered in both schemas must have the same settable and excluded attributes in each.
+  for (const [name, c] of Object.entries(classes)) {
+    if (c.schemas.length < 2) continue;
+    const names = (s) => {
+      const { ents } = parsed[s]; const out = [];
+      for (const [kind, ent] of [['type', c.typeEntity], ['occurrence', name]]) {
+        const chain = []; for (let x = ent; x; x = ents[x].sup) chain.push(x);
+        const der = new Set(chain.flatMap((x) => [...ents[x].derived]));
+        for (const x of chain) for (const [a] of ents[x].attrs) if (!Object.hasOwn(OWNED[kind], a) && !der.has(a)) out.push(`${kind}.${a}`);
+      }
+      return out.sort().join();
+    };
+    if (names(c.schemas[0]) !== names(c.schemas[1])) throw new Error(`${name} has different attributes in ${c.schemas.join(' and ')}`);
+  }
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   return {
     description: 'Closed per-class allowlist of the IFC attributes ifc.type and ifc.occurrence may set. Normative text: settable-attributes.md.',
@@ -108,8 +122,8 @@ function format(out) {
   ].join('\n') + '\n';
 }
 
-const [ifc4, ifc4x3, flag] = process.argv.slice(2);
-if (!ifc4 || !ifc4x3) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
+const [ifc4, ifc4x3, flag, ...rest] = process.argv.slice(2);
+if (!ifc4 || !ifc4x3 || ifc4.startsWith('-') || (flag !== undefined && flag !== '--check') || rest.length) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
 const parsed = {};
 for (const [s, path] of [['IFC4', ifc4], ['IFC4X3_ADD2', ifc4x3]]) {
   const bytes = readFileSync(path);

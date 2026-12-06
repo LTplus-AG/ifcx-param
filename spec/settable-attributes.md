@@ -32,7 +32,7 @@ this file and the JSON make.
 | Schema | `FILE_SCHEMA` | Source read |
 |---|---|---|
 | IFC4 ADD2 TC1 (ISO 16739-1:2018) | `IFC4` | buildingSMART's `IFC4_ADD2_TC1.exp`, as published in the `reference_schemas` folder of buildingSMART/IFC4.3.x-development |
-| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | a copy of the `IFC4X3_ADD2` EXPRESS in ThatOpen/engine_web-ifc, header stripped; it gives the same rows and enumerations as the schema compiled into IfcOpenShell 0.8.2; unconfirmed against the published file ([open item 1](#open-items)) |
+| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | a copy of the `IFC4X3_ADD2` EXPRESS in ThatOpen/engine_web-ifc, used as downloaded (it has no buildingSMART header comment); it gives the same rows and enumerations as the schema compiled into IfcOpenShell 0.8.2; unconfirmed against the published file ([open item 1](#open-items)) |
 
 [Regenerating](#regenerating) pins both files by URL and SHA-256. Attribute names, the entity that
 declares them, their types and the enumeration members are as written in those schemas.
