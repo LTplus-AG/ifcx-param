@@ -190,5 +190,6 @@ The vectors follow each provisional choice.
   key cell; a `nearest` or `range` lookup on a table with no row whose key cell is set is an
   evaluation error.
 * **B2.** Whether `concat` normalises its result to NFC. Provisional: it does, so a `concat`
-  result is NFC like every string literal, and `==` to a literal written the same way. The alternative keeps
+  result is NFC like every string literal, so it is `==` to a literal of the same text however
+  that literal is composed. The alternative keeps
   the joined code points as they are, so `concat("e", "́") == "é"` is `false`.
