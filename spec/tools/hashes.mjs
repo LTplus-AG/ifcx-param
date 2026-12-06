@@ -191,13 +191,15 @@ const packages = [
 ];
 
 const tetra = { points: [[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5]], faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] };
+// The path name and node path of a node addressed by a digest: <kind>/<digest>, UUIDv5.
+const addressed = (kind, digest) => ({ pathName: `${kind}/${digest}`, path: uuidv5(ID_NS, `${kind}/${digest}`) });
 const meshCase = (name, mesh) => {
   const v = vec(mesh);
-  return { name, ...v, childName: `mesh:${v.digest.slice(7)}`, pathName: `mesh/${v.digest}`, path: uuidv5(ID_NS, `mesh/${v.digest}`) };
+  return { name, ...v, childName: `mesh:${v.digest.slice(7)}`, ...addressed('mesh', v.digest) };
 };
 const definitionNode = (name, t) => {
   const digest = sha(t);
-  return { name, text: t, canonical: true, digest, childName: `definition:${digest.slice(7)}`, pathName: `definition/${digest}`, path: uuidv5(ID_NS, `definition/${digest}`) };
+  return { name, text: t, canonical: true, digest, childName: `definition:${digest.slice(7)}`, ...addressed('definition', digest) };
 };
 const meshes = [
   meshCase('a supplied tetrahedron', tetra),
@@ -263,7 +265,7 @@ const outputCase = (name, layers, inherits, extra = {}) => {
   const composed = Object.assign({}, ...layers);
   const own = Object.fromEntries(Object.entries(composed).filter(([k]) => k !== 'ifcxparam::baked'));
   const v = vec(outputPreimage(own, inherits));
-  return { name, layers, inherits: inherits ?? null, ...v, pathName: `baked/${v.digest}`, path: uuidv5(ID_NS, `baked/${v.digest}`), ...extra };
+  return { name, layers, inherits: inherits ?? null, ...v, ...addressed('baked', v.digest), ...extra };
 };
 const fileBaked = (data, rec, child) => {
   const n = node(data, node(data, rec).children[child]);
@@ -475,7 +477,7 @@ const MUTATIONS = [
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
-  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); c.pathName = `baked/${c.digest}`; c.path = uuidv5(ID_NS, c.pathName); }],
+  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); Object.assign(c, addressed('baked', c.digest)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],

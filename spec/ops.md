@@ -24,7 +24,7 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `id` | an op id, `[a-z][A-Za-z0-9]*` | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). Whether an error in `when` fails the instance is Annex C item 53. |
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. Whether an op named in an `of` is also drawn on its own, and whether an `emit: false` operand takes part, is Annex C item 4. |
-| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); provisionally not a `difference` or `union`, whose result its operands' frames place ([Hashes and records](hashes-records.md#open-items) H2) |
+| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it provisionally places nothing, since the operands' frames place the result ([Hashes and records](hashes-records.md#open-items) H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | an expression of type `material` | none | solids and `mesh` only; a solid without one is Annex C item 47 |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
