@@ -3,8 +3,8 @@
 M0 deliverable 1. The decision it led to is recorded in
 [ADR 0004](../adr/0004-numeric-determinism.md).
 
-Research date: 2026-12-05. The harness and corpus land with PR m0d, which draws the conformance
-vectors from the corpus.
+Research date: 2026-12-05. PR m0d adds the corpus generator (`rust/param/tests/math/corpus.rs`)
+and draws the conformance vectors from it; the comparison harness is not published.
 
 ## Question
 

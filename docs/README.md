@@ -84,5 +84,7 @@ construct's release.
 
 The specification text is licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example tools and reference code are
-MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. Redistribution of the example
+MPL-2.0 ([LICENSE](../LICENSE)), subject to dependency review. The reference math library ports
+MIT and Sun fdlibm code; its notices are in
+[rust/param/src/math/NOTICE.md](../rust/param/src/math/NOTICE.md). Redistribution of the example
 data and its inlined stock schemas is still open ([ADR 0018](adr/0018-licence-and-output-grant.md)).

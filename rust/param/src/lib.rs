@@ -4,8 +4,10 @@
 
 //! Reference evaluator for ifcx-param parametric object definitions.
 //!
-//! Skeleton only: the language (lexer, parser, type rules, math library,
-//! evaluation) lands in later changes.
+//! So far only the reference [`math`] library is here; the language (lexer,
+//! parser, type rules, evaluation) lands in later changes.
+
+pub mod math;
 
 /// Version of this crate, equal to the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
