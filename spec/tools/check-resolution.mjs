@@ -301,8 +301,14 @@ function runNodes(c) {
   // neither, while the type node is still checked on its own composed node.
   const unread = new Set(conflicts.filter(([n, k]) => n === c.instance && tc && Object.hasOwn(tc.attrs, k)).map(([, k]) => k));
   const ref = occ.attrs[REF];
-  if (ref === undefined && conflicts.some(([, k]) => k === REF)) return { status: 'notEvaluable', diagnostics: conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute })) };
-  if (!refOk(ref)) return { status: 'notEvaluable', diagnostics: [{ kind: 'validation', code: 'valueType', node: occ.holder[REF] ?? c.instance, attribute: REF }] };
+  // Without a well-formed pin nothing else resolves: the `ref` conflicts, then valueType on the
+  // holder unless a conflict already names that node and key or left no ref at all.
+  if (!refOk(ref)) {
+    const refConflicts = conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute }));
+    const holder = occ.holder[REF] ?? c.instance;
+    const covered = refConflicts.some((d) => d.node === holder) || (ref === undefined && refConflicts.length > 0);
+    return { status: 'notEvaluable', diagnostics: [...refConflicts, ...(covered ? [] : [{ kind: 'validation', code: 'valueType', node: holder, attribute: REF }])] };
+  }
   const pin = ref.definition;
   const doc = defOf(pin);
   const dk = definitionKey(doc.id);
@@ -368,8 +374,9 @@ function runNodes(c) {
         const t = holdersOfRow[0];
         for (const [col, spec] of Object.entries(t.columns)) {
           const inp = own(doc.inputs, col); const key = PV + col;
-          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp)) continue;
-          const cell = own(t.rows[row], col) ?? null; const has = Object.hasOwn(tc.attrs, key);
+          const has = Object.hasOwn(tc.attrs, key);
+          if (spec.role !== 'input' || !inp || inp.type === 'material' || isSlot(inp) || (!has && tc.conflicts.some(([, k]) => k === key))) continue;
+          const cell = own(t.rows[row], col) ?? null;
           if (cell === null ? has : !(has && si(cell) === tc.attrs[key])) diag(tHolder(key) ?? typeName, key, 'rowMismatch');
         }
       }

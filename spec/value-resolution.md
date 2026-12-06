@@ -81,11 +81,12 @@ values or not, that node has `inheritsConflict` for that key, and value resoluti
 value: it checks neither, and the key is absent from that node's composed attributes. The conflict
 is reported even where the node holds the key as its own attribute, which it then reads. A key the
 occurrence's type edge and another of its edges both supply is not read by the occurrence; the type
-node is still checked on its own composed node, so its validity never depends on an occurrence. No
+node is still checked on its own composed node. No
 `missingMaterial` follows from a key a conflict removed from what the occurrence reads through the
 type node. When the occurrence holds no `ref` as its own attribute and conflicts leave it no
-composed `ref`, value resolution stops with its `ref` conflicts alone; otherwise conflicts are
-reported with the other diagnostics. An own
+composed `ref`, value resolution stops with its `ref` conflicts alone. With a malformed composed
+`ref` it stops with the `ref` conflicts and `valueType` on the node that holds the `ref`, unless a
+conflict already names that node. Otherwise conflicts are reported with the other diagnostics. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
 its members.
 
@@ -114,8 +115,8 @@ object, and no other member. An `ifcxparam::ref` that is not `{definition, diges
 document digest, an `ifcxparam::row` that is not a string, and an `ifcxparam::catalog` that is not an
 object breaks the [core schema](wire-schemas.md#core-schema); value resolution reports it as
 `valueType` on that key, on the occurrence's own keys as on the type node's, and with a malformed
-composed `ref` resolves nothing else. A key left by an input id that a later version removed is
-`undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
+composed `ref` resolves nothing else ([Composition](#composition)). A key left by an input id that a
+later version removed is `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
 
 Each of these, and every other diagnostic this file names that is neither an evaluation error nor
 a step 2 outcome of the [registry](error-codes.md#resolution), is a validation error of the node
@@ -172,7 +173,7 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`.
    names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
    whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
-   the key is absent. Cells of material and slot inputs are not compared.
+   the key is absent. A key a conflict removed is not compared. Cells of material and slot inputs are not compared.
 3. **No row.** A type node without `ifcxparam::row` is compared with nothing, and its values
    stand, also under `mustMatchRow`.
 
