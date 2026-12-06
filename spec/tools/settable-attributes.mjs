@@ -123,7 +123,7 @@ function format(out) {
 }
 
 const [ifc4, ifc4x3, flag, ...rest] = process.argv.slice(2);
-if (!ifc4 || !ifc4x3 || ifc4.startsWith('-') || (flag !== undefined && flag !== '--check') || rest.length) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
+if (!ifc4 || !ifc4x3 || ifc4.startsWith('-') || ifc4x3.startsWith('-') || (flag !== undefined && flag !== '--check') || rest.length) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
 const parsed = {};
 for (const [s, path] of [['IFC4', ifc4], ['IFC4X3_ADD2', ifc4x3]]) {
   const bytes = readFileSync(path);
