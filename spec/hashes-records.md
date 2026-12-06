@@ -348,7 +348,7 @@ every record set in `records.json` against the record schema, with mutation case
 `cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
 trig values with the reference library. The Node check re-derives layer composition and each
 layer's marker itself but reuses the generator's projections, `A` filter, preimage builders and
-UUIDv5 paths, so these have no second implementation yet, and cargo checks no paths; the carriers,
+UUIDv5 paths, so these have no second implementation yet. Cargo checks no paths. The carriers,
 built by the same tools, are no independent check of them. A second implementation (ADR 0013) is
 that check.
 

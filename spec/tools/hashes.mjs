@@ -145,8 +145,6 @@ const bend = lower(bendSource).doc;
 
 // ---- hashes.json ----
 
-const SECTIONS = ['encoding', 'documents', 'evaluation', 'packages', 'meshes', 'inputsHash', 'sourceHash', 'outputDigest', 'bodyKey'];
-
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
 const encoding = [
   encodingCase('an integral number has no fraction or exponent', '{"q":1.0,"r":2.50,"s":1E2}'),
@@ -392,7 +390,7 @@ const records = {
 
 const problems = [];
 const ok = (cond, what) => { if (!cond) problems.push(what); };
-// The members every case of a section states, so no check is skipped by dropping its input.
+// Each section, with the members every case of it states, so no check is skipped by dropping its input.
 const REQUIRED = {
   encoding: ['name', 'json', 'bytes', 'digest'], documents: ['name', 'text', 'canonical'],
   evaluation: ['name', 'document', 'preimage', 'bytes', 'digest'], packages: ['name', 'document', 'preimage', 'bytes', 'digest'],
@@ -402,11 +400,10 @@ const REQUIRED = {
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
   bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
 };
-for (const s of SECTIONS) if (!REQUIRED[s]) throw new Error(`REQUIRED has no entry for ${s}`);
 function selfCheck(h, r) {
   const found = [];
   const byName = {};
-  for (const s of SECTIONS) {
+  for (const s of Object.keys(REQUIRED)) {
     byName[s] = {};
     for (const c of h[s] ?? []) {
       ok(!Object.hasOwn(byName[s], c.name), `${s}: duplicate case ${c.name}`);
