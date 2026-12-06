@@ -178,11 +178,11 @@ impl ErrorCode {
         }
     }
 
-    /// The code of the spec's error-code registry (`spec/error-codes.md`, proposed in PR #12 and
-    /// not merged yet, so these codes are provisional) for this error: the one table from crate
-    /// codes to registry codes. The registry names `limitAstDepth` and
-    /// `limitPow`; every other load error carries the provisional code `load` (registry open
-    /// item E2). `None` for [`ErrorCode::NoTextForm`], which is not a condition of the spec.
+    /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error: the one
+    /// table from crate codes to registry codes. Every crate code is a load error. The registry
+    /// names `limitAstDepth` and `limitPow`; every other load error carries `load`, which the
+    /// registry keeps provisional (open item E2). `None` for [`ErrorCode::NoTextForm`], a printer
+    /// error and not a condition of the spec.
     pub fn registry_code(self) -> Option<&'static str> {
         match self {
             Self::TooDeep | Self::PowLimit => Some(self.as_str()),

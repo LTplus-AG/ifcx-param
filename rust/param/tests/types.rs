@@ -609,6 +609,12 @@ fn registry_codes() {
     assert_eq!(code(&deep), Some("limitAstDepth"));
     assert_eq!(ErrorCode::NoTextForm.registry_code(), None);
     assert_eq!(ErrorCode::Type.registry_code(), Some("load"));
+    // Every code the crate reports is a row of the registry.
+    let registry = include_str!("../../../spec/error-codes.md");
+    let jcs = JcsError::TooDeep { limit: 600 }.registry_code();
+    for code in ["load", "limitPow", "limitAstDepth", jcs] {
+        assert!(registry.contains(&format!("| `{code}` |")), "{code}");
+    }
 }
 
 #[test]
