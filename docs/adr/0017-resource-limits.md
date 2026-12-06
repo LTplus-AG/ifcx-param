@@ -6,8 +6,9 @@ decision-makers: Louis Trümpler
 
 # Resource profile
 
-**Release:** v1.0. Expression and structure limits are an M0 deliverable; kernel weights
-and watchdog values follow in M1a.
+**Release:** v1.0. Expression and structure limits are written in
+[spec/limits.md](../../spec/limits.md) (M0 deliverable 12); kernel weights and watchdog values follow
+in M1a.
 
 ## Context and Problem Statement
 
@@ -28,13 +29,15 @@ input.
 
 ## Decision Outcome
 
-Chosen option: "normative profile", in two kinds. The table is in the
-[spec sketch](../spec-sketch.md#resource-limits). Each deterministic limit has an error code in the
-[registry](../../spec/error-codes.md#resource-limits); the limit values and test vectors remain open.
+Chosen option: "normative profile", in two kinds. The table, with each limit's counting rule, is
+in [Expression and structure limits](../../spec/limits.md#the-table). Each deterministic limit has an
+error code in the [registry](../../spec/error-codes.md#resource-limits). The numbers are provisional
+and boundary vectors cover the limits whose cases fit in a vector file
+([Vectors](../../spec/limits.md#vectors)).
 
-* **Semantic counters** cover intake, resolution, load, evaluation and expansion. They are
+* **Semantic counters** cover intake, load (with the `use` walks), evaluation and expansion. They are
   meant to be deterministic: every conforming evaluator would count them the same way.
-  The table's On exceed column gives each limit's kind of error; an evaluation error leaves
+  The table's Checked column gives each limit's kind of error; an evaluation error leaves
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
   ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is an open
@@ -46,8 +49,11 @@ Chosen option: "normative profile", in two kinds. The table is in the
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
 
-All numbers are placeholders. Expression and structure limits will be calibrated on real
-content and frozen in M0; kernel weights and watchdog values in M1a.
+All numbers are provisional. Expression and structure limits have counting rules and provisional
+numbers from M0 and are calibrated on real content before they freeze; kernel weights and watchdog
+values follow in M1a. M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
+names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
+([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114).
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
@@ -55,18 +61,20 @@ body with a diagnostic. Two mechanisms are distinct: **preflight ceilings** reje
 its declared sizes before work starts (a semantic counter, with the outcome given above);
 **watchdog cancellation** stops work already running (pending). Implementations would need
 cancellable meshing and tested memory and time controls; none exists yet.
-Nested definition walks use a path-scoped visited set, the depth cap and an expansion
-charge for every `use` occurrence. When a per-file limit is
+Nested definition walks use a chain check with a memo of finished nodes, the depth cap and
+an expansion charge for every `use` occurrence
+([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the walks' work is
+open ([L4](../../spec/limits.md#open-items)). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
 
-The other limits are in the sketch's [resource limits table](../spec-sketch.md#resource-limits);
+The other limits are in the [limit table](../../spec/limits.md#the-table);
 mesh validity is not a limit and is stated under [Hashes](../../spec/hashes-records.md).
 
 A catalog larger than the table limits is split into several data
 packages for the same definition, each under the limits. The splitting rule is in the
-[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are placeholders
+[spec sketch](../spec-sketch.md#tables-and-data-packages); its thresholds are provisional
 like the rest of the profile.
 
 ### Consequences
@@ -82,4 +90,5 @@ like the rest of the profile.
 Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
-[spec sketch](../spec-sketch.md#evaluation-and-errors).
+[spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
+limits](../../spec/limits.md) (open items L1 to L5, Annex C items 111 to 115).

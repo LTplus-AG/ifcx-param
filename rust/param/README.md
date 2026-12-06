@@ -48,6 +48,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, and the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases |
 
 The runner relies on these members:
 
@@ -96,7 +97,8 @@ Not yet decidable, by reason:
 
 - **needs evaluator**: an `Expressions` result whose value lowering does not decide (its type is
   still checked, and a wrong type fails), and every evaluation error (the case must still lower
-  and type).
+  and type). `Limits` expression cases outside the limits this runner checks (they must still
+  lower and type), and any `Limits` case with a `scope`, which it does not declare.
 - **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
   The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
@@ -105,6 +107,11 @@ Not yet decidable, by reason:
 - **needs stamps**: a `Hashes` case with a digest, once its bytes check, and every scenario; the
   crate has no SHA-256 yet.
 - **needs procedural records**: every `Records` worked example.
+- **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
+  limit, whose outcome is any other load error.
+- **needs the limit or its code**: `Limits` cases past `limitExponent`, `limitUnitNames` and
+  `limitDigits`, which this crate reports under other codes or does not bound (a `typing` case
+  must still lower, and none may leave a type pending).
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate

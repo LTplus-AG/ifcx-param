@@ -43,6 +43,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 24),
     ("hashes.json", Hashes, 78, 1),
     ("identity.json", Identity, 22, 0),
+    ("limits.json", Limits, 39, 12),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 75),
@@ -469,4 +470,93 @@ fn every_hash_vector_bytes_member_is_checked() {
     });
     assert!(flags > 0);
     assert_eq!(failed(&flipped), flags);
+}
+
+#[test]
+fn limit_cases_check_what_they_pin() {
+    use ifcx_param::conformance::{NotYet, Outcome};
+    let outcome = |case: &str| {
+        let file =
+            format!(r#"{{"format": "", "description": "", "limits": {{}}, "cases": [{case}]}}"#);
+        run(Kind::Limits, &file).unwrap().cases.remove(0).outcome
+    };
+    let case =
+        |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
+    let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // A type left pending is not accepted.
+    assert!(failed(&case(
+        "limitAstDepth",
+        r#""text": "= map([1 m], z => z + true)", "outcome": "ok""#
+    )));
+    // A misspelled or mistyped outcome member fails.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load", "cod": "limitPow"}"#
+    )));
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load", "code": 1}"#
+    )));
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "laod"}"#
+    )));
+    // A kind-only load outcome rules out the case's own code.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load"}"#
+    )));
+    // A typing case must lower.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "typing": true, "outcome": {"kind": "load", "code": "limitPow"}"#
+    )));
+    // An evaluation case must still lower; with a scope it waits.
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= concat(", "outcome": {"kind": "evaluation", "code": "limitString"}"#
+    )));
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
+    assert_eq!(
+        outcome(&case(
+            "limitPow",
+            r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
+    // A limit this crate checks at load still waits when the case expects an evaluation error.
+    assert_eq!(
+        outcome(&case(
+            "limitPow",
+            r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
+    // Exponent, unit-name and digit cases not expected to pass wait, unless the case is broken.
+    assert_eq!(
+        outcome(&case(
+            "limitExponent",
+            r#""text": "= 1 m", "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    assert!(failed(&case(
+        "limitExponent",
+        r#""text": "= pow(", "typing": true, "outcome": {"kind": "load", "code": "limitExponent"}"#
+    )));
+    // This crate leaves a `map` lambda's type pending.
+    assert!(failed(&case(
+        "limitDigits",
+        r#""text": "= map([1 m], z => z)", "outcome": {"kind": "evaluation"}"#
+    )));
+    assert_eq!(
+        outcome(&case("limitDigits", r#""document": {}, "outcome": "ok""#)),
+        Outcome::NotYet(NotYet::Loader)
+    );
 }
