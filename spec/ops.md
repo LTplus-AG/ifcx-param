@@ -54,7 +54,7 @@ anywhere else is [O5](#open-items).
 | `rectangleHollow` | `x`, `y`, `wall` lengths; `origin` the lower-left corner | `x` or `y` is not positive; `wall` is not below half the smaller of `x` and `y` | outer and inner rectangle |
 | `circle` | `radius` length; `origin` the centre | `radius` is not positive | ring of 16 points |
 | `circleHollow` | `radius`, `wall` lengths; `origin` the centre | `radius` is not positive; `wall` is not below `radius` | outer and inner ring |
-| `polygon` | `points`, a `list` of 2D points | fewer than 3 points; two points equal; zero signed area; [ear clipping](#cap-triangulation) finds no ear | the points, counter-clockwise |
+| `polygon` | `points`, a `list` of 2D points | after a last point equal to the first is dropped: fewer than 3 points; two points equal; zero signed area; [ear clipping](#cap-triangulation) finds no ear | the points, counter-clockwise |
 
 A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecting polygon is
 [O3](#open-items).
@@ -63,15 +63,17 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 
 | Op | Members | Fails when | Emits |
 |---|---|---|---|
-| `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record of a rectangle from x0 to x1 and y0 to y1, at local z from z0 to z1 |
+| `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record in block form: the rectangle and the depth given by the bounds x0, x1, y0, y1, z0 and z1 themselves |
 | `extrude` | `profile` (one profile op), `depth` a length | `depth` is not positive; the profile fails | an `extrude` record: the profile at local z = 0, swept along local +z by `depth` |
 | `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); an outline point has local x < 0; the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
 | `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)). A supplied mesh in an operand is a load error at step 3, or an evaluation error at step 7 when a `use` brings it ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). | a boolean record: the first operand minus the others, in `of` order |
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
 
-The record schema, and so the bytes of each record, is M0 deliverable 10. A `block` record MUST
-carry x0, x1, y0, y1, z0 and z1 exactly, since its mesh is built from them, not from differences.
+The record schema, and so the bytes of each record, is M0 deliverable 10. A block-form `extrude`
+record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable from an `extrude` of a
+`rectangle`, since its mesh is built from the bounds, not from differences: re-meshing x [−0.303, 0.5]
+as an origin and a size gives x1 = 0.49999999999999994.
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
 [O2](#open-items).
 
@@ -132,7 +134,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
-empty. Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
+empty. These empty-operand rules are new in M0 ([O6](#open-items)). Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.
 
 ### Geometry errors
@@ -176,7 +178,7 @@ Each profile gives one or two outlines in the profile plane, as lists of points 
 | `rectangleHollow` | outer: as `rectangle`; inner: (ou + w, ov + w), (ou + x − w, ov + w), (ou + x − w, ov + y − w), (ou + w, ov + y − w), w the `wall` |
 | `circle` | point k: (ou + r × cos φk, ov + r × sin φk), r the `radius`; centre (ou, ov) |
 | `circleHollow` | outer ring: as `circle`; inner ring: the same with r − w, computed once |
-| `polygon` | the points, counter-clockwise (below) |
+| `polygon` | the points, without a last point equal to the first, counter-clockwise (below) |
 
 **Polygon orientation.** With n points, the doubled signed area is
 A = Σ (ui × vi+1 − ui+1 × vi) for i = 0 to n − 1, indices mod n, accumulated from 0 left to right.
@@ -265,13 +267,15 @@ the earlier placeholder, which read the ring direction and the first level in th
 its ring runs towards object +y from the lower end, where these rules start at the profile plane and
 run towards local +y (object −y). The window and wall meshes in
 [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
-follow them. The examples also use V8's `sin` and `cos`.
+follow them, but the handle `Body` there, three blocks, does. The examples also use V8's `sin` and `cos`.
 
 ## Vectors
 
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason. Numbers whose binary64 value matters are strings in shortest round-trip form.
+their reason. Meshes that need `sin` or `cos` cannot be vectors yet; `tools/vectors.mjs` instead
+checks, with V8's trig, that every solid and profile kind gives a closed mesh with positive volume,
+and that its point and triangle counts are those the rules give. Numbers whose binary64 value matters are strings in shortest round-trip form.
 `spec/tools/vectors.mjs` regenerates and checks them; [README.md](README.md#checks) says how.
 
 ## Open items
@@ -282,9 +286,12 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
 * **O2.** Which ops an `of` may name: one in another representation entry, inside a `repeat`
   body (one id, many iterations), in a `switch` case not taken, or a profile; and an empty `of`.
 * **O3.** A self-intersecting polygon: today ear clipping fixes its mesh whenever it completes;
-  whether it should be an evaluation error, with a test whose cost stays bounded. And whether a
-  closing point equal to the first, today an evaluation error (two points equal), should be dropped.
+  whether it should be an evaluation error, with a test whose cost stays bounded. A last point equal
+  to the first is dropped, so a closed point list is accepted; that choice is M0's.
 * **O4.** Whether meshes made under these rules, for representations without a boolean, become
   conformance values, as the record vectors are.
 * **O5.** A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a
   `switch` case or a `repeat` body.
+* **O6.** Rules M0 adds with no earlier decision behind them, for confirmation: the polygon errors
+  (fewer than 3 points, two points equal, zero signed area, no ear), dropping a last point equal to
+  the first, and the empty-operand rules of `difference` and `union`.

@@ -21,8 +21,9 @@ parent frame's axes. Which other members a frame may omit is Annex C item 72.
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
 evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or
 v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r ≠ 0, computed on the evaluated
-vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test is exact, so integer axes
-are tested exactly; whether a tolerance should replace it is Annex C item 35.
+vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test has no tolerance. It is
+exact for integer axes whose products and partial sums stay within ±2^53; whether a tolerance should
+replace it is Annex C item 35.
 
 **Axes.** |v| = sqrt((v0 × v0 + v1 × v1) + v2 × v2), and v̂ is (v0 / |v|, v1 / |v|, v2 / |v|).
 Local z is ẑ = â, local x is x̂ = r̂, and local y is
@@ -45,8 +46,27 @@ zeros, so p′i is that coordinate plus oi in one rounding.
 `at` of each enclosing `group`, `switch` and `repeat`, then, for the ops of a nested definition that
 is not shared, the `use` op's `at` and the frames around it, out to the object frame. A profile
 point (u, v) is the point (u, v, 0) of the frame of the `extrude` or `revolve` that holds it. A
-profile op's own `at` is Annex C item 54. A shared `use`'s `at` places the generated child; the
-child's geometry is in its own object frame.
+profile op's own `at` is Annex C item 54. This order is new in M0 and settles the rest of item 54.
+
+**Composed frames.** Where a whole frame is carried outwards, as for a generated child's placement,
+the frame (o, x̂, ŷ, ẑ) taken through an enclosing frame F becomes (F(o), R(x̂), R(ŷ), R(ẑ)): the
+origin as a point by the rule above, each axis as a direction,
+
+R(v)i = (v0 × F.x̂i + v1 × F.ŷi) + v2 × F.ẑi,
+
+innermost first, with no renormalisation and ŷ carried, not recomputed.
+
+**Stored placement.** A shared `use`'s generated child is placed by its composed frame, from the
+`use` op's `at` out to the frame of its parent node ([Generated identity](#generated-identity)); its
+geometry is in its own object frame. A writer stores that frame as `usd::xformop`
+`{"transform": T}` on the child node, relative to the parent node. T is row-vector, the transpose of
+the column matrix above: four rows of four numbers, [x̂0, x̂1, x̂2, 0], [ŷ0, ŷ1, ŷ2, 0],
+[ẑ0, ẑ1, ẑ2, 0] and [o0, o1, o2, 1], unrounded, `-0` written as `0`. This is the layout the
+[export mapping](../docs/export-ifc4.md#placement-and-geometry) reads. `handle:sash1` in
+[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) has the group origin
+(0.06, 0.115, 0.06) around the `use` frame with origin (0.6099999999999999, 0.06, 0.54), axis
+(0, 1, 0) and refDirection (1, 0, 0), and so
+`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`.
 
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.
@@ -61,7 +81,7 @@ kind changes as below.
 | Record kind | Winding and handedness in v1.0 | Under a reflection (1.1) |
 |---|---|---|
 | Baked mesh of procedural records | counter-clockwise seen from outside ([Assembly](ops.md#assembly)) | each point reflected before rounding; each triangle (a, b, c) written (a, c, b) |
-| Generated child of a mirrored `use` | placed by its `at`, a rigid frame | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). |
+| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). A supplied mesh in it follows Annex C item 51. |
 | Supplied mesh | as published, kept | Annex C item 51 |
 | Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | Annex C item 4 |
 | Port frame in the derived record | as evaluated, in the object frame | Annex C item 4 |

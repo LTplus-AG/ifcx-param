@@ -44,6 +44,17 @@ export const apply = (F, p) =>
 // Frames listed innermost first.
 export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
 
+// A direction through a frame: rotation only.
+const rotate = (F, v) => [0, 1, 2].map((i) => v[0] * F.x[i] + v[1] * F.y[i] + v[2] * F.z[i]);
+
+// A frame carried outwards through the enclosing frames, innermost first.
+export const compose = ([inner, ...outer]) => outer.reduce((C, F) =>
+  ({ o: apply(F, C.o), x: rotate(F, C.x), y: rotate(F, C.y), z: rotate(F, C.z) }), inner);
+
+// usd::xformop transform: row-vector, rows x, y, z, origin; -0 written as 0.
+const z0 = (v) => (v === 0 ? 0 : v);
+export const xformop = (C) => [[...C.x, 0], [...C.y, 0], [...C.z, 0], [...C.o, 1]].map((r) => r.map(z0));
+
 // ---- Segment-count rule (ops.md, Tessellation) ----
 
 export const RING = 16;
@@ -105,7 +116,8 @@ export function profileLoops(p, trig) {
       if (!(p.wall < p.radius)) fail('wall not below radius');
       return { outer: ring(p.radius), inner: ring(p.radius - p.wall) };
     case 'polygon': {
-      const P = p.points;
+      const last = p.points.at(-1); const first = p.points[0];
+      const P = p.points.length > 1 && last[0] === first[0] && last[1] === first[1] ? p.points.slice(0, -1) : p.points;
       if (P.length < 3) fail('fewer than 3 points');
       if (P.some((q, i) => P.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) fail('two points equal');
       const a = signedArea2(P);

@@ -67,6 +67,7 @@ const tCase = (name, frames, point) => {
   return { name, frames: frames.map(strFrame), point: S(point),
     axes: F.map((f) => ({ x: S(f.x), y: S(f.y), z: S(f.z) })), result: S(G.applyAll(F, point)) };
 };
+const pCase = (name, frames) => ({ name, frames: frames.map(strFrame), transform: S(G.xformop(G.compose(frames.map(G.frame)))) });
 const transforms = {
   spec: 'spec/transforms-identity.md#frames',
   cases: [
@@ -79,6 +80,15 @@ const transforms = {
     tCase('op frame inside a group frame, innermost first', [
       { origin: [0.01, 0.02, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] },
       { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }], [0.5, 0.25, 0.125]),
+  ],
+  placements: [
+    pCase('handle:sash1 (casement-in-wall.ifcx): use frame in the sash group', [
+      { origin: [0.6499999999999999 - 0.04, 0.01 + 0.05, (1.2 - 2 * 0.06) / 2], axis: [0, 1, 0], refDirection: [1, 0, 0] },
+      { origin: [0.06, 0.11499999999999999, 0.06] }]),
+    pCase('rotated use frame inside a rotated group', [
+      { origin: [0.1, 0.2, 0.3], axis: [0, 1, 0], refDirection: [1, 0, 0] },
+      { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] },
+      { origin: [-0.5, 0, 0], axis: [1, 1, 0], refDirection: [1, -1, 0] }]),
   ],
   errors: [
     ['zero axis', { axis: [0, 0, 0], refDirection: [1, 0, 0] }],
@@ -119,6 +129,8 @@ const meshes = {
       [{ origin: [-0.5, 0.05, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a clockwise polygon, reversed', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', points: [[0, 0], [0, 2], [1, 2], [1, 0]] } }),
+    mCase('extrude of a polygon closed by repeating its first point, which is dropped', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] } }),
     mCase('extrude of a polygon with a collinear point', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]] } }),
   ],
@@ -128,7 +140,7 @@ const meshes = {
     ['rectangle size negative', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: -1, y: 1 } }],
     ['hollow wall at half the smaller side', { op: 'extrude', depth: 1, profile: { op: 'rectangleHollow', x: 2, y: 1, wall: 0.5 } }],
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
-    ['polygon closed by repeating its first point', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] } }],
+    ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => solid(op)) })),
 };
@@ -136,6 +148,10 @@ const meshes = {
 // ---- Frame inputs survive the string form: each case recomputes from its own strings. ----
 
 function recompute() {
+  for (const c of transforms.placements) if (!isDeepStrictEqual(S(G.xformop(G.compose(c.frames.map((f) => G.frame(numFrame(f)))))), c.transform)) throw new Error(c.name);
+  const occ = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data
+    .find((n) => n.path === identity.cases[0].path);
+  if (!isDeepStrictEqual(S(occ.attributes['usd::xformop'].transform), transforms.placements[0].transform)) throw new Error('handle:sash1 transform differs from the example');
   for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
 }
 
@@ -155,6 +171,41 @@ function examplesFollowRules() {
   if (!isDeepStrictEqual(usdMesh(box(-0.3, 0.3, -0.45, 0, -0.15, 0)), bowl)) throw new Error('the example basin bowl does not follow the mesh rules');
 }
 
+// Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a
+// closed mesh (each directed edge once, its reverse once) with positive volume, and the counts the
+// rules give.
+function closedAndOutward() {
+  const trig = { sin: Math.sin, cos: Math.cos };
+  const profiles = [
+    [{ op: 'rectangle', x: 2, y: 1, origin: [1, 0.5] }, 4, false],
+    [{ op: 'rectangle', x: 2, y: 1 }, 4, false],
+    [{ op: 'rectangleHollow', x: 2, y: 1, wall: 0.2, origin: [1, 0.5] }, 8, false],
+    [{ op: 'circle', radius: 0.5, origin: [1, 0.5] }, 16, true],
+    [{ op: 'circleHollow', radius: 0.5, wall: 0.1, origin: [1, 0.5] }, 32, false],
+    [{ op: 'polygon', points: [[0, 0], [0.1, 0], [0.1, 1.9], [0.9, 1.9], [0.9, 0], [1, 0], [1, 2], [0, 2]] }, 8, false],
+  ];
+  const check = (name, m, points, tris) => {
+    const F = m.faces; const P = m.points; const E = new Map();
+    for (let i = 0; i < F.length; i += 3) for (let e = 0; e < 3; e++) { const k = `${F[i + e]},${F[i + (e + 1) % 3]}`; E.set(k, (E.get(k) ?? 0) + 1); }
+    for (const [k, c] of E) { const [a, b] = k.split(','); if (c !== 1 || E.get(`${b},${a}`) !== 1) throw new Error(`${name}: not closed`); }
+    let v = 0;
+    for (let i = 0; i < F.length; i += 3) { const [a, b, c] = [P[F[i]], P[F[i + 1]], P[F[i + 2]]];
+      v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }
+    if (!(v > 0)) throw new Error(`${name}: not outward`);
+    if (P.length !== points || F.length / 3 !== tris) throw new Error(`${name}: ${P.length} points, ${F.length / 3} triangles`);
+  };
+  for (const [p, n, centre] of profiles) {
+    const hollow = p.op.endsWith('Hollow'); const ring = hollow ? n / 2 : n;
+    const capTris = ring - 2;
+    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, trig), 2 * n + (centre ? 2 : 0), hollow ? 8 * ring : centre ? 4 * n : 2 * n + 2 * capTris);
+    for (const deg of [30, 90, 200, 360]) {
+      const a = deg * 0.017453292519943295; const m = G.sweepSegments(a); const full = deg === 360; const r = full ? m : m + 1;
+      const caps = full ? 0 : hollow ? 4 * ring : centre ? 2 * n : 2 * capTris;
+      check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: a }, trig), r * n + (centre && !full ? 2 : 0), 2 * m * n + caps);
+    }
+  }
+}
+
 // Arrays of scalars on one line, everything else indented.
 function fmt(v, ind = '') {
   if (!Array.isArray(v) && (v === null || typeof v !== 'object')) return JSON.stringify(v);
@@ -168,6 +219,7 @@ function fmt(v, ind = '') {
 
 recompute();
 examplesFollowRules();
+closedAndOutward();
 const files = { 'identity.json': identity, 'transforms.json': transforms, 'meshes.json': meshes };
 const read = (url) => { try { return readFileSync(url, 'utf8'); } catch { return null; } };
 let failed = 0;
