@@ -5,8 +5,8 @@ This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sket
 It fixes how frames place geometry, what a reflection does to each record kind, and the bytes
 behind a generated child's name, path and GlobalId. The ops are in the
 [Op catalogue](ops.md). Undecided points are in
-[Annex C](../docs/spec-sketch.md#annex-c-open-items). Arithmetic is binary64 as the sketch's
-[Numbers](../docs/spec-sketch.md#numbers) says, each operation in the order written.
+[Annex C](../docs/spec-sketch.md#annex-c-open-items). Arithmetic is binary64 as
+[Types and numerics](types-numerics.md#binary64-arithmetic) says, each operation in the order written.
 
 ## Frames
 

@@ -47,8 +47,8 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
 - **Definition.** One JSON document with typed inputs, enums, tables, derived values, checks,
   geometry operations and an interface, checked at load against fixed limits
   ([ADR 0017](adr/0017-resource-limits.md), [lowering](../spec/grammar-and-lowering.md#lowering)).
-- **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; the maths
-  library is fdlibm, with normative text and vectors pending
+- **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; a pinned
+  fdlibm port defines the maths functions, with a prose transcription pending
   ([ADR 0004](adr/0004-numeric-determinism.md)).
 - **Geometry.** Operations such as `extrude`, `revolve`, `difference` and nested `use` emit
   procedural records in ifcx-param's own schema, which a kernel meshes; the `mesh` op places a
@@ -122,13 +122,14 @@ A revision of part 1, ISO/AWI 16757-1, started on 2026-04-23 in ISO/TC 59/SC 13/
 ([DIN project page](https://www.din.de/en/getting-involved/standards-committees/nabau/projects/wdc-proj:din21:402225415)).
 The table uses public previews, tables of contents and papers only, so "No" and
 "Not evidenced" mean not found there. "Sketched" means described in the spec sketch with details
-open; "in the examples" means the example files show it and no rule fixes it yet:
+open; "specified" means normative text under `spec/`, provisional items in Annex C;
+"in the examples" means the example files show it and no rule fixes it yet:
 
 | Feature | ifcx-param today | ISO 16757 / VDI 3805 |
 |---|---|---|
-| Typed, unit-aware inputs | Sketched; unit table open | Yes, dictionary properties with IFC units |
+| Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, provisional (Annex C item 100) | Yes, dictionary properties with IFC units |
 | Catalog tables with article rows | Sketched, in the examples | Yes |
-| Evaluation without executable code | Sketched; no conforming evaluator | No: JavaScript functions (Part 5), script functions (VDI 3805) |
+| Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified, provisional; no conforming evaluator | No: JavaScript functions (Part 5), script functions (VDI 3805) |
 | Geometry operations | v1.0 ops sketched; record schema open | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
 | Stored mesh beside the parameters | In the examples | Not evidenced |
 | Typed ports | Sketched, in the examples | Yes: media, fastening, control |

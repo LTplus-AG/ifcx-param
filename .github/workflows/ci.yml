@@ -75,6 +75,7 @@ jobs:
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
           node tools/selftest.mjs .
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
+          node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json
           node tools/check-settable.mjs ../../spec/settable-attributes.json .
       - name: Wire schemas
         working-directory: spec

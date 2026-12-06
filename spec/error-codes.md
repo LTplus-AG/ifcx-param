@@ -37,13 +37,13 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#open-items) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | this registry, [Op catalogue](ops.md#geometry-calls) |
-| `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | this registry |
-| `sqrtNegative` | evaluation | any | `sqrt` of a negative | same |
-| `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
-| `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtins](../docs/spec-sketch.md#builtins) |
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#open-items) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
+| `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
+| `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
+| `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
-| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` lookup whose key cells are all `null`, provisionally ([E3](evaluation.md#open-items)) | [Tables](../docs/spec-sketch.md#tables-and-data-packages) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#open-items)) | [Builtin catalogue](builtins.md#lookup) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |

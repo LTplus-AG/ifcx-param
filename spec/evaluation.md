@@ -19,7 +19,7 @@ op to the ops its `profile`, `body`, `cases` and `ops` hold and its `of` names, 
 nested input it binds.
 
 **Typed.** Every vertex has a type fixed at load, since every v1.0 type is known at load
-([Typing](../docs/spec-sketch.md#typing)). Evaluation never checks a type.
+([Types and numerics](types-numerics.md)). Evaluation never checks a type.
 
 **Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived`, in op references
 and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
@@ -45,7 +45,7 @@ in parallel. Three rules fix what it observes:
    entry whose `when` is false are not evaluated. An error in a part that is not evaluated has no
    effect.
 2. **Operand order.** Operands evaluate in AST order, so of two failing operands the left one
-   raises its error ([Numbers](../docs/spec-sketch.md#numbers)).
+   raises its error ([Binary64 arithmetic](types-numerics.md#binary64-arithmetic)).
 3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
@@ -198,7 +198,6 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
 | E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); the kind of the step 2 outcomes and of a candidate that fails to load; whether a mesh whose placement or digest depends on values is a load error at all ([Annex C 51](../docs/spec-sketch.md#annex-c-open-items)); whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, since the failure belongs to the document and a node only decides which instance it reaches; the mesh case `meshUnresolved` of kind `load` too, an exception to the Error kinds rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
-| E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors
 

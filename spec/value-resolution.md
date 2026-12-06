@@ -152,7 +152,7 @@ is an evaluation error of the instance.
 ## Unset and optional inputs
 
 Reading an unset input is the evaluation error `unsetInput`, except as the argument of `isSet`
-([Builtins](../docs/spec-sketch.md#builtins)), which is false exactly when the input is unset. Expanding a `use` whose `slot` names an unset slot input
+([`isSet`](builtins.md#isset)), which is false exactly when the input is unset. Expanding a `use` whose `slot` names an unset slot input
 reads it, and so is `unsetInput`. An optional input with a default is never unset, so `isSet` of it
 is true. An unset input enters `sourceHash` `values` as `null`
 ([Hashes](../docs/spec-sketch.md#hashes)).

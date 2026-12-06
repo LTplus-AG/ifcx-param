@@ -8,6 +8,8 @@ the text that moved here.
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
 | 3. Text grammar and lowering | [grammar-and-lowering.md](grammar-and-lowering.md), [vectors/lowering.json](vectors/lowering.json) |
+| 4. Type and numeric annex | [types-numerics.md](types-numerics.md), [vectors/numerics.json](vectors/numerics.json) |
+| 5. Builtin catalogue | [builtins.md](builtins.md), [vectors/builtins.json](vectors/builtins.json) |
 | 6. Value resolution table | [value-resolution.md](value-resolution.md), [vectors/resolution.json](vectors/resolution.json) |
 | 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 | 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
@@ -19,6 +21,10 @@ the text that moved here.
 `docs/examples/tools/check-lowering.mjs` checks the lowering vectors
 ([Test vectors](grammar-and-lowering.md#test-vectors)); from `docs/examples`, run
 `node tools/check-lowering.mjs ../../spec/vectors/lowering.json .`.
+
+`docs/examples/tools/check-numerics.mjs` checks the numeric and builtin vectors
+([Vectors](types-numerics.md#vectors)); from `docs/examples`, run
+`node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json`.
 
 `tools/check.mjs` validates every example document, the canonical form the example lowering gives
 each source example, and every document embedded in an example IFCX file; compares each inline

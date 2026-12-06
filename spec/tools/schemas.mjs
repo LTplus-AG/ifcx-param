@@ -38,6 +38,7 @@ export function load() {
     canonicalCurrent: format(canonical) === format(canonicalSchema(source)),
     core: read('core-1.ifcx').schemas,
     generated: read('generated-1.json'),
+    common: read('common-1.schema.json').$defs,
   };
 }
 
