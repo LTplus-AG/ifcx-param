@@ -48,8 +48,8 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
   geometry operations and an interface, checked at load against fixed limits
   ([ADR 0017](adr/0017-resource-limits.md), [lowering](../spec/grammar-and-lowering.md#lowering)).
 - **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; the maths
-  library is an fdlibm port at a pinned commit, which is the definition, with its vectors as a
-  necessary test set and a prose transcription pending
+  library is an fdlibm port, pinned to one commit, whose functions are the definition, with its
+  vectors as a necessary, not sufficient, test set and a prose transcription pending
   ([ADR 0004](adr/0004-numeric-determinism.md)).
 - **Geometry.** Operations such as `extrude`, `revolve`, `difference` and nested `use` emit
   procedural records in ifcx-param's own schema, which a kernel meshes; the `mesh` op places a
