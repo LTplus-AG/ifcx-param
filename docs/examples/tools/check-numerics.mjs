@@ -65,18 +65,19 @@ for (const file of files) {
       checks: { vector: { severity: 'warning', expr: value } },
     };
     if (typing) typingOnly++; else run++;
-    let ast;
-    try { ast = lower(doc).doc.checks.vector.expr; } catch (e) {
+    let lowered;
+    try { lowered = lower(doc).doc; } catch (e) {
       // A typing case is one only a type checker rejects, so the example lowering must accept it.
       if (typing) fail(`${where}: marked typing, but lowering rejects it: ${e.message}`);
       else if (c.error !== 'load') fail(`${where}: load error ${e.message}`);
       continue;
     }
     if (typing) continue;
+    const ast = lowered.checks.vector.expr;
     if (c.error === 'load') { fail(`${where}: lowers to ${jcs(ast)}, expected a load error`); continue; }
-    const given = scope.values || {};
     let got;
-    try { got = evaluator({ ...doc, checks: {} }, given).ev(ast); } catch (e) {
+    // The evaluator reads the lowered document, as a conforming one does.
+    try { got = evaluator({ ...lowered, checks: {} }, scope.values || {}).ev(ast); } catch (e) {
       if (!(e instanceof EvaluationError)) fail(`${where}: tool error ${e.message}`);
       else if (c.error !== 'evaluation') fail(`${where}: evaluation error ${e.message}`);
       continue;
@@ -86,5 +87,5 @@ for (const file of files) {
   }
 }
 for (const f of failures) console.log('FAIL ' + f);
-console.log(`${run} cases run, ${typingOnly} typing cases lowered only, ${failures.length} failures`);
+console.log(`${run} cases run, ${typingOnly} typing cases lowered and not run, ${failures.length} failures`);
 process.exit(failures.length ? 1 : 0);
