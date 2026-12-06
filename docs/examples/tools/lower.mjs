@@ -512,7 +512,7 @@ function loadChecks(d, checkNames) {
   for (const [id, a] of Object.entries(d.accessories || {})) {
     if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);
     closed(a, ['input', 'article', 'gtin', 'text'], `accessories.${id}`);
-    if (typeof a.input !== 'string' || typeof a.article !== 'string') throw new Error(`accessories.${id} needs input and article`);
+    if (!isId(a.input) || typeof a.article !== 'string') throw new Error(`accessories.${id} needs an input id and an article`);
     if (Object.hasOwn(a, 'gtin') && typeof a.gtin !== 'string') throw new Error(`accessories.${id}.gtin is a string`);
   }
   if (Object.hasOwn(d, 'enums') && !isPlainObject(d.enums)) throw new Error('enums is a map of enum name to a member list');
