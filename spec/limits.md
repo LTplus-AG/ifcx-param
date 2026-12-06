@@ -138,14 +138,14 @@ resolves by [value resolution](value-resolution.md#slots-and-nested-values): the
 slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
 resolves them again. An unset slot counts as at load.
 
-The walks run in the canonical order. First a cycle check over the definitions the expansion
-reaches, each visited once, with an edge for every `ref` use and, in step 4, for every slot use to
-each candidate a use site of it resolves. A cycle through `ref` alone is a load error; in step 4 a
-cycle that closes through a slot value is `slotCycle`, as the [registry](error-codes.md) defines it,
-whatever candidates are in effect when the walk returns to a definition. Then Depth, Uses and Cost,
-each over the nodes the expansion reaches, a node being a document at load and in step 4 a document
-with the slot candidates in effect, since one document can count differently at two use sites. Each
-is stored per node and stops once it passes its limit. An implementation may fuse these passes into
+The walks run in the canonical order. First a cycle check over the graph of definitions the
+expansion reaches: an edge for every `ref` use and, in step 4, one for every slot use and candidate
+any of its use sites resolves, each edge built once and each definition visited once. A cycle of
+`ref` edges alone is a load error; in step 4 a cycle with a slot edge is `slotCycle`
+([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)), even when no single expansion path
+follows all of it. Then Depth, Uses and Cost over nodes, a node being a document at load and in step
+4 a document with the slot candidates in effect, since one document can count differently at two use
+sites. Each is stored per node and stops once it passes its limit. An implementation may fuse these passes into
 one if it reports in this order. So the cycle check is linear in the definitions reached and the
 other walks in the nodes reached, not in paths, and every walk ends on hostile input.
 
