@@ -1,0 +1,2 @@
+# The vector file is compared byte for byte; keep LF on every checkout.
+rust/param/tests/vectors/*.txt text eol=lf

@@ -48,8 +48,9 @@ pub(crate) fn rem_pio2(x: f64) -> (i32, f64, f64) {
     fn medium(x: f64, ix: u32) -> (i32, f64, f64) {
         /* rint(x/(pi/2)), Assume round-to-nearest. */
         let tmp = x * INV_PIO2 + TO_INT;
-        // Rust rounds every f64 operation to binary64, so no x87 excess
-        // precision can reach `tmp` (libm forces it on x87 without SSE2).
+        // On the supported targets Rust rounds every f64 operation to binary64,
+        // so no excess precision reaches `tmp` (libm forces it on x87 without
+        // SSE2, which this port does not support; see mod.rs).
         let f_n = tmp - TO_INT;
         let n = f_n as i32;
         let mut r = x - f_n * PIO2_1;

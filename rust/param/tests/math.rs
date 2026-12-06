@@ -184,7 +184,7 @@ fn stress_matches_oracle() {
                 0 => rng.range(-10.0, 10.0),
                 1 => rng.finite_bits(),
                 2 => {
-                    let k = (rng.next() % (1 << 20)) as f64;
+                    let k = (rng.next() % ((1 << 20) - 1) + 1) as f64;
                     let d = (rng.next() % 17) as i64 - 8;
                     step(k * core::f64::consts::FRAC_PI_2, d)
                 }

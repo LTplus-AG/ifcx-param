@@ -8,17 +8,20 @@
 //! Sun's fdlibm. Each file keeps the Sun notice of the fdlibm file it comes from;
 //! `NOTICE.md` in this directory has the full notices.
 //!
-//! Every result is bit-identical on every target. The code uses binary64 `+ - * /`,
+//! Results are bit-identical on every target whose `f64` arithmetic is IEEE binary64,
+//! which includes x86_64, aarch64 and wasm32 (not x87-only 32-bit x86, where Rust
+//! does not round each operation). The code uses binary64 `+ - * /`,
 //! comparisons, `as` conversions, and integer and bit operations, in source order:
-//! no `mul_add`, no platform `libm` call, no CPU-dependent branch. Rust rounds each
-//! `f64` operation to binary64 and never contracts `a * b + c` into a fused
+//! no `mul_add`, no platform `libm` call, no CPU-dependent branch. On those targets
+//! Rust rounds each `f64` operation to binary64 and never contracts `a * b + c` into a fused
 //! multiply-add.
 //!
 //! Changes from `libm` 0.2.16: target dispatch, `no_panic` attributes and the code
 //! that raises floating-point flags removed (flags are not observable here); the
 //! large argument reduction keeps only the double-precision path and the 66-entry
 //! 2/pi table `libm` uses on 32-bit targets; `floor` and `scalbn` written out
-//! below, and `fabs` replaced by `f64::abs`, which only clears the sign bit. The results equal `libm` 0.2.16 bit for bit, which the tests check.
+//! below, and `fabs` replaced by `f64::abs`, which only clears the sign bit.
+//! The results equal `libm` 0.2.16 bit for bit, which the tests check.
 //!
 //! Special values follow C Annex F: `sin`, `tan` and `atan2` keep the sign of a zero
 //! argument, infinite arguments of `sin`, `cos` and `tan` give NaN, and NaN gives NaN.

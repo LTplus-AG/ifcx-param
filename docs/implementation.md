@@ -438,8 +438,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   of the head commit, then a squash merge.
 
 m0d, the first PR with numeric tests, added the wasm32 test run to `ci.yml`. This repository's CI
-compares determinism pins on x86_64, aarch64 and wasm32: the maths vectors from m0d, the slice's
-evaluation records from b0. Geometry pins come from b0-i and are compared under ifc-lite's
+compares determinism pins on x86_64, aarch64 and wasm32: the maths vectors from m0d and, from b0
+on, the slice's evaluation records. Geometry pins come from b0-i and are compared under ifc-lite's
 determinism rules.
 
 PRs into ifc-lite pass ifc-lite's checks (its `package.json` and guidelines) and merge through its

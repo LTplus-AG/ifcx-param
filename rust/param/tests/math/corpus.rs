@@ -107,6 +107,7 @@ impl SplitMix64 {
 }
 
 /// Steps the bit pattern of `x` by `k`: ulps away from zero for positive `k`.
+/// Only for nonzero `x`: below zero the pattern wraps to NaN.
 pub fn step(x: f64, k: i64) -> f64 {
     f64::from_bits((x.to_bits() as i64 + k) as u64)
 }
