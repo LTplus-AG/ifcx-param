@@ -121,9 +121,9 @@ composed `ref` resolves nothing else ([Composition](#composition)). A key left b
 later version removed is `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
 
 Each of these, and every other diagnostic this file names that is neither an evaluation error nor
-a load error, is a validation error of the node that holds the key
-([Error kinds](../docs/spec-sketch.md#error-kinds)). The step 2 outcomes and the load errors of a
-slot candidate are load errors ([registry](error-codes.md#resolution)), not validation errors.
+a load error (the step 2 outcomes and a slot candidate's load errors are load errors, provisionally:
+[registry](error-codes.md#resolution)), is a validation error of the node that holds the key
+([Error kinds](../docs/spec-sketch.md#error-kinds)).
 The sketch says an invalid type node and a type-scoped override leave the instance
 [not evaluable](../docs/spec-sketch.md#instance-status); provisionally every other one does too
 (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
