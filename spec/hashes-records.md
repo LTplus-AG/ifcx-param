@@ -304,7 +304,8 @@ origin `[0.042, 0]`), angle 1.5707963267948966, in the frame with origin
 **What these vectors fix, and where trig and meshes stop them.** The basin's records hold no value
 computed with trig. The elbow's frame origin holds the setback `radius * tan(angle / 2)`: the
 records were built with V8's `Math.tan`, and `records.json` lists each trig argument the records
-read with its result, which `rust/param/tests/hashes.rs` checks against the reference library
+read with its result (an entry is `fn`, its arguments `x`, and `y` for `atan2`, and `result`, each
+a decimal string, `"-0"` for negative zero), which `rust/param/tests/hashes.rs` checks against the reference library
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
 in the derived record, not in a record set. No mesh is a vector: a circle's ring and a revolve's
