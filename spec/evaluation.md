@@ -152,11 +152,11 @@ A failed check carries `kind` `evaluation` and `check` alone, also when its expr
 error, which is not reported. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
 A validation error found by evaluating a type node also carries `node` and `attribute`, the
 attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error
-carries `kind` `load` and its code, a per-document limit its own code. Which members locate it is
-open ([E2](#open-items)), and no vector holds a load error's diagnostic. Provisionally: where a node
-key pins the document directly, selects the slot candidate or supplies the mesh digest, `node` and `attribute`
-of that key; otherwise `path` to the member that breaks the rule or holds the pin, where there is
-one.
+carries `kind` `load` and the code its registry row names, else `load`. Which members locate it is
+open ([E2](#open-items)), and no vector holds a load error's diagnostic. Provisionally: a step 2
+outcome, or a slot candidate that fails to load, whose pin or digest a node key holds carries `node`
+and `attribute` of that key; any other load error carries `path` to the member that breaks the rule
+or holds the pin, where there is one.
 
 ## No partial writes
 
@@ -181,7 +181,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
-| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies, which [item 51](../docs/spec-sketch.md#annex-c-open-items) places); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch` | the code `load`, a per-document limit its own code; members as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate whose own bound, computed when it loads, exceeds a limit fails to load; the charges summed over the expanded tree stay step 4, of kind evaluation |
+| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies, which [item 51](../docs/spec-sketch.md#annex-c-open-items) places); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch` | the code `load`; members as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate's `limitUseDepth`, `limitUseCount` and `limitCost` are the step 4 charges, of kind evaluation, as [Resource limits](../docs/spec-sketch.md#resource-limits) says |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors
