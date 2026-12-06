@@ -97,7 +97,8 @@ impl JcsError {
         }
     }
 
-    /// The code of the spec's error-code registry (`spec/error-codes.md`) when the error is met
+    /// The code of the spec's error-code registry (`spec/error-codes.md`, proposed and not merged
+    /// yet, so provisional) when the error is met
     /// while loading a document: nesting is `limitJsonDepth`, since both limits exceed
     /// [`MAX_DOCUMENT_DEPTH`], and every other error the provisional `load` (registry open item E2).
     pub fn registry_code(&self) -> &'static str {

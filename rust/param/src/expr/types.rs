@@ -13,12 +13,11 @@
 use std::collections::BTreeMap;
 
 use super::ast::{dimension_json, members, Lit, Node};
-use super::lower::is_text;
 use super::units::{
     add_exponent, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS, POWER,
     TEMPERATURE, VOLUME,
 };
-use super::{Error, ErrorCode, Scope};
+use super::{nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
 
 /// The type of an expression (`spec/types-numerics.md`, Types).
@@ -271,7 +270,9 @@ pub struct Typed<'n> {
 /// `Ok(None)` when the node reads something typing does not type yet: a call to a builtin whose
 /// signature is pending, a field path or context, `get`, a lambda, or an input of a 1.2 type.
 /// Lowering rule 10 says such an expression is not typechecked further. Every failure is a load
-/// error with [`ErrorCode::Type`] or [`ErrorCode::Lookup`], in untaken branches too. A material
+/// error with [`ErrorCode::Type`] or [`ErrorCode::Lookup`], in untaken branches too, except
+/// [`ErrorCode::UndeclaredName`] for a name `env` lacks, which means `env` does not match the
+/// scope the node was lowered in. A material
 /// or slot input is typed only as the whole node or as the argument of `isSet`.
 pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>, Error> {
     if pending(node, env)? {
@@ -604,11 +605,16 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
 /// beyond the literal's type are not checked here.
 pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Error> {
     let not_literal = || type_error(format!("not a literal of type {}", ty.name()));
-    if is_text(value) {
-        return Err(not_literal());
-    }
-    let Node::Lit(lit) = super::lower(value, scope)? else {
-        return Err(not_literal());
+    // A literal-only member: a string beginning with `=` is a string, and an AST node or a list
+    // is no literal (`spec/wire-schemas.md`, Member kinds).
+    let lit = match value {
+        Value::String(s) => Lit::String(nfc(s)),
+        Value::Array(_) => return Err(not_literal()),
+        _ if members(value, ["op", "args"]).is_some() => return Err(not_literal()),
+        _ => match super::lower(value, scope)? {
+            Node::Lit(lit) => lit,
+            _ => return Err(not_literal()),
+        },
     };
     let ok = match (&lit, ty) {
         (Lit::Integer(_), Type::Integer)

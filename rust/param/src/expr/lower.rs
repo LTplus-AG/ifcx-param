@@ -26,7 +26,7 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
         return Err(Error::too_deep());
     }
     Ok(match value {
-        Value::String(s) if is_text(value) => parser::parse(s, scope, depth - 1)?,
+        Value::String(s) if s.starts_with('=') => parser::parse(s, scope, depth - 1)?,
         Value::String(s) => Node::Lit(Lit::String(nfc(s))),
         Value::Number(v) => Node::Lit(Lit::number(*v)?),
         Value::Bool(b) => Node::Lit(Lit::Bool(*b)),
@@ -63,11 +63,6 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
             }
         }
     })
-}
-
-/// Whether a value is expression text: a string whose first code point is `=`.
-pub(crate) fn is_text(v: &Value) -> bool {
-    matches!(v, Value::String(s) if s.starts_with('='))
 }
 
 /// A `{q, u}` literal: `q` an exact decimal, `u` a unit (rules 1 and 2).

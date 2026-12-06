@@ -82,6 +82,8 @@ fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), String> {
 enum Outcome {
     Typed(Type, Node),
     LoadError(String),
+    /// A declaration in the case's own `scope` fails to load.
+    DeclarationError(String),
     /// A typing failure, always [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
     TypeError(String),
 }
@@ -89,7 +91,8 @@ enum Outcome {
 fn run(file: &Value, case: &Value) -> Outcome {
     let (scope, env) = match environment(file, case) {
         Ok(x) => x,
-        Err(e) => return Outcome::LoadError(format!("declaration: {e}")),
+        Err(e) if get(case, "scope").is_some() => return Outcome::DeclarationError(e),
+        Err(e) => panic!("the file's scope fails to load: {e}"),
     };
     let value = get(case, "text")
         .or_else(|| get(case, "value"))
@@ -134,6 +137,11 @@ fn literal_mismatch(node: &Node, want: &Value) -> Option<String> {
     })
 }
 
+/// The cases whose load error is a declaration in their own `scope`.
+fn declared_error(id: &str) -> bool {
+    id == "compound-input-default"
+}
+
 fn vectors(source: &str, min_cases: usize) -> (usize, usize) {
     let file = parse(source).unwrap();
     let Some(Value::Array(cases)) = get(&file, "cases") else {
@@ -161,12 +169,20 @@ fn vectors(source: &str, min_cases: usize) -> (usize, usize) {
                     mismatch
                 }
             }
-            (Some(_), _, Outcome::LoadError(e) | Outcome::TypeError(e)) => Some(e),
+            (
+                Some(_),
+                _,
+                Outcome::LoadError(e) | Outcome::TypeError(e) | Outcome::DeclarationError(e),
+            ) => Some(e),
             (None, Some("evaluation"), Outcome::Typed(..)) => None,
-            (None, Some("evaluation"), Outcome::LoadError(e) | Outcome::TypeError(e)) => {
-                Some(format!("an evaluation error case fails at load: {e}"))
-            }
+            (
+                None,
+                Some("evaluation"),
+                Outcome::LoadError(e) | Outcome::TypeError(e) | Outcome::DeclarationError(e),
+            ) => Some(format!("an evaluation error case fails at load: {e}")),
             (None, Some("load"), Outcome::TypeError(_)) => None,
+            (None, Some("load"), Outcome::DeclarationError(e)) => (!declared_error(id))
+                .then(|| format!("fails in its scope, not its expression: {e}")),
             (None, Some("load"), Outcome::LoadError(e)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails earlier: {e}"
             )),
@@ -407,6 +423,17 @@ fn input_literals_take_named_units_of_their_type() {
     assert_eq!(lit("2", &length).unwrap_err().code, ErrorCode::Type);
     assert_eq!(lit("\"= 1 m\"", &length).unwrap_err().code, ErrorCode::Type);
     assert!(lit("7", &Type::Integer).is_ok());
+    // Literal-only: a string beginning with `=` is a string, and an AST node is no literal.
+    assert_eq!(
+        lit("\"=x\"", &Type::String).unwrap(),
+        Lit::String("=x".into())
+    );
+    assert_eq!(
+        lit(r#"{"op": "lit", "args": [5]}"#, &Type::Integer)
+            .unwrap_err()
+            .code,
+        ErrorCode::Type
+    );
     assert_eq!(
         lit("7.5", &Type::Integer).unwrap_err().code,
         ErrorCode::Type
