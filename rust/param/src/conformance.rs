@@ -977,8 +977,9 @@ mod expressions {
 }
 
 mod hashes {
-    //! `Kind::Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, and a
-    //! `text` must be canonical exactly when its `canonical` flag says so. A digest waits for
+    //! `Kind::Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text`
+    //! with neither must equal its `bytes`, and a `text` must be canonical exactly when its
+    //! `canonical` flag says so; a text that is not canonical has no digest. A digest waits for
     //! SHA-256, a scenario compares digests, and a `dependencies` case waits for value resolution.
 
     use super::*;
@@ -1069,6 +1070,9 @@ mod hashes {
                 let is = canonical == text;
                 if is != *flag {
                     return Err(format!("the text is canonical: {is}, the flag says {flag}"));
+                }
+                if !is && get(case, "digest").is_some() {
+                    return Err("a text that is not canonical has no digest".into());
                 }
             }
             (None, None) => {}

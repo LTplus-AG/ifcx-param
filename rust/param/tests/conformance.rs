@@ -349,6 +349,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "o", "canonical": false}"#,
         r#"{"id": "r", "text": "[1]", "canonical": true, "bytes": "[1]"}"#,
         r#"{"name": "s", "text": "[1.0]", "canonical": false, "bytes": "[1]"}"#,
+        r#"{"name": "t", "text": "[1.0]", "canonical": false, "digest": "sha256-0"}"#,
     ]
     .join(", ");
     let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
@@ -375,6 +376,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 o,
                 Pass,
                 s,
+                t,
             ] if fails("gives [1], not [1.0]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
@@ -386,6 +388,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 && fails("canonical flag", h)
                 && fails("canonical flag", o)
                 && fails("gives [1.0], not [1]", s)
+                && fails("has no digest", t)
         ),
         "{got:?}"
     );

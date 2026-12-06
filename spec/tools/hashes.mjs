@@ -420,7 +420,9 @@ function selfCheck(h, r) {
         ok((jcs(JSON.parse(c.text)) === c.text) === c.canonical, `${s} "${c.name}": canonical`);
         // A stored document's bytes are its text as it stands.
         if (c.bytes !== undefined && c.preimage === undefined && c.json === undefined) ok(c.bytes === c.text, `${s} "${c.name}": bytes are the text`);
+        // A text that is not canonical has no document digest.
         if (c.canonical !== false) ok(sha(c.text) === c.digest, `${s} "${c.name}": digest`);
+        else ok(c.digest === undefined, `${s} "${c.name}": no digest for a text that is not canonical`);
       }
       if (c.document !== undefined) ok(isDeepStrictEqual(c.preimage, s === 'packages' ? packageEvaluationProjection(c.document) : evaluationProjection(c.document)), `${s} "${c.name}": projection`);
       // The kind from the case's content: an outputDigest case is a baked node; a meshes case holds
@@ -526,6 +528,8 @@ const MUTATIONS = [
   ['an outputDigest case with its layers dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').layers; }],
   ['a meshes case with its address dropped', (h) => { const c = h.meshes[0]; delete c.pathName; delete c.path; delete c.childName; }],
   ['a carrier case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.filePath !== undefined).marker; }],
+  ['a documents text whose bytes are not the text', (h) => { const c = h.documents[0]; c.bytes = jcs(JSON.parse(c.text)) + ' '; }],
+  ['a text that is not canonical with a digest', (h) => { h.documents.find((x) => x.canonical === false).digest = h.documents[0].digest; }],
   ['a child-path case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker; }],
   ['a child-path marker that is not the composed node\'s', (h) => { h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker = 'sha256-' + '0'.repeat(64); }],
   ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
