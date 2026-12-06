@@ -1,7 +1,8 @@
 # ifcx-param
 
-Reference evaluator for ifcx-param parametric object definitions. Skeleton:
-it exposes only `VERSION` and carries no language features yet.
+Reference evaluator for ifcx-param parametric object definitions. It has no language features
+yet. It exposes `VERSION` and `jcs`, the RFC 8785 canonicaliser that every ifcx-param hash is
+taken over.
 
 Licensed under MPL-2.0; see the repository's LICENSE.
 

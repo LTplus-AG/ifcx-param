@@ -1,0 +1,28 @@
+# ifcx-param specification
+
+Normative text written for the M0 [specification deliverables](../docs/implementation.md#m0-specification-deliverables),
+one file per deliverable. The [spec sketch](../docs/spec-sketch.md) links to each file and drops
+the text that moved here.
+
+| Deliverable | File |
+|---|---|
+| 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 3. Text grammar and lowering | [grammar-and-lowering.md](grammar-and-lowering.md), [vectors/lowering.json](vectors/lowering.json) |
+
+## Checks
+
+The lowering vectors are checked from `docs/examples` by `tools/check-lowering.mjs`
+([Test vectors](grammar-and-lowering.md#test-vectors)).
+
+`tools/check.mjs` validates every example document, the canonical form the example lowering gives
+each source example, and every document embedded in an example IFCX file; compares each inline
+`ifcxparam::` descriptor in those files, and the example tools' tables, with the core schema and
+the generated-schema projection; checks that the canonical schema is current; and runs mutation
+cases that must be rejected. Its one dependency is Ajv, pinned with its lockfile. Node 22 or
+later, from this directory:
+
+```sh
+npm ci --ignore-scripts
+node tools/check.mjs ../docs/examples   # validates the examples against the schemas
+node tools/schemas.mjs                  # regenerates the canonical definition schema
+```

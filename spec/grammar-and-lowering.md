@@ -290,7 +290,7 @@ same AST. The printer is a test aid. This file does not fix one text form for a 
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 72 to 75. The
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 78 to 81. The
 vectors follow each provisional choice.
 
 * **G1.** Whether `get` has a call form in text. Provisional: no; a field after a value that is

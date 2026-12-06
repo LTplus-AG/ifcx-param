@@ -59,8 +59,14 @@ jobs:
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
           node tools/selftest.mjs .
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
+      - name: Wire schemas
+        working-directory: spec
+        run: |
+          npm ci --ignore-scripts
+          node tools/check.mjs ../docs/examples
       # Offline: relative links and anchors only, so an outside site going down never fails a PR.
+      # spec/node_modules, installed above, is not ours to check.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
-          args: --offline --include-fragments --no-progress '**/*.md'
+          args: --offline --include-fragments --no-progress --exclude-path node_modules '**/*.md'
           fail: true

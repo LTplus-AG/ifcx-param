@@ -1,0 +1,243 @@
+# Wire schemas
+
+M0 deliverable 2 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
+This file and the schemas in [schemas/](schemas/) are normative for v1.0 in the sense the
+[spec sketch](../docs/spec-sketch.md) gives Part 1. Rows for later releases follow the status of
+the sketch's Parts 2 and 3: they fix member names and kinds, not meaning. Undecided points are
+in [Annex C](../docs/spec-sketch.md#annex-c-open-items); this file names their numbers. MUST and
+MUST NOT are used as in the sketch's conventions.
+
+## Files
+
+| File | What |
+|---|---|
+| [document-1.schema.json](schemas/document-1.schema.json) | Entry point: any definition or data package, dispatched on `kind` and `form` |
+| [definition-source-1.schema.json](schemas/definition-source-1.schema.json) | A definition in source form |
+| [definition-canonical-1.schema.json](schemas/definition-canonical-1.schema.json) | A definition in canonical form, generated from the source schema |
+| [package-1.schema.json](schemas/package-1.schema.json) | A data package, always canonical |
+| [common-1.schema.json](schemas/common-1.schema.json) | Identifiers, typed literals, columns, rows and the two expression forms |
+| [core-1.ifcx](schemas/core-1.ifcx) | The core schema: the IFCX schema descriptor of every fixed carrier key |
+| [generated-1.json](schemas/generated-1.json) | The generated-schema projection: the descriptor of a value or slot key by input type |
+
+The document schemas use JSON Schema draft 2020-12 and are identified by URNs of the form
+`urn:ifcx-param:schema:<name>:1`. The core schema and the projection are written in the IFCX
+alpha schema language, as the files that carry them are.
+
+## Use
+
+A loader MUST reject a definition or data package that fails `document-1.schema.json`; the
+failure is a load error. Passing the schema is necessary, not sufficient: the rules in
+[What the schemas do not check](#what-the-schemas-do-not-check) apply as well.
+
+**Versions.** These schemas are version 1. Version 1 covers the documents of every release,
+`ifcx-param/1.0` to `ifcx-param/1.3`; a construct's release is checked by the release rule
+([Release](../docs/spec-sketch.md#definition-documents)), not by the schema, so a document that
+declares `ifcx-param/1.0` and uses `datums` passes the schema and is a load error. Whether a
+later release takes a new schema version is open (Annex C item 77).
+
+**Source and canonical.** The two definition schemas differ only in what an expression position
+and an enum member hold ([Expression positions](#expression-positions)). The canonical one is
+generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`, `title`, `form`,
+`$defs/expr` and `$defs/enumMember`, and the check fails when the copy is stale.
+
+## Documents
+
+### Required members
+
+A definition requires `form`, `kind`, `id`, `version` and `language`. A data package requires
+`form`, `kind`, `id`, `version`, `for`, `language`, `licence`, `outputGrant`, `columns` and
+`rows`. Every other document member is optional, `class` included (Annex C item 72).
+
+Within a part, the schemas follow the sketch's notation: in a shape written with `?` marks, such
+as `{system, code, version?, uri?}`, the unmarked members are required. Where the sketch says a
+member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `shared` of a
+`use`), it is. The parts with required members:
+
+| Part | Required |
+|---|---|
+| Input | `type`; `default` unless `optional` is `true`; `uri` when `schedulable` is `true` |
+| Derived value, interface output | `type`, `expr` |
+| Check | `expr`, `severity`, `message` |
+| Enum member | `id` |
+| Classification entry | `system`, `code` |
+| Slot input type | `class`, `requires` |
+| Slot value, `use` op `ref` | `definition`, `digest` |
+| Representation entry | `identifier`, `ops` |
+| Profile ops | `x` and `y`, or `radius`; `wall` on the hollow ones; `points` on `polygon` |
+| `block`, `extrude`, `revolve` | `x`, `y`, `z`; `profile`, `depth`; `profile`, `angle` |
+| `difference`, `union`, `mesh`, `group`, `switch` | `of`; `of`; `digest`; `ops`; `on` and `cases` |
+| `repeat` | `count`, `max`, `index`, `body` |
+| `use` | `id` and exactly one of `ref` and `slot` |
+| `element` (1.1) | `id` |
+| Port | `frame`, `domain`, `flow`; `size` unless `domain` is `CABLE` |
+| Anchor | `point` |
+| Envelope | `kind`, `op`; `x`, `y`, `z` for a block; `profile`, `depth` for a `cutOut` |
+| Table | one form: `columns` and `rows`, or `package` and `digest`, or `catalog` |
+| Column | `role`; `type` for `lookup`; `type`, `property`, `uri` for `property` |
+| Accessory | `input`, `article` |
+| Flex case | `values`, `expect` |
+| Context declaration (1.1) | exactly one of `from` and `kind` |
+
+The ops of later releases (`place`, `mirror`, the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
+require nothing beyond `op`, since their members' meaning is pending (Annex C items 4, 37, 39).
+
+### Unknown members
+
+Every member list is closed ([Release](../docs/spec-sketch.md#definition-documents)): an unknown
+member is a load error in every part, and so is one listed for another part. The exceptions,
+each tied to an open item, accept in their place any JSON value but an AST node: `ui` members
+other than `enabled` and `visible` (item 24), the entries of `migrations` (item 18), a `use` op's
+`context` (item 37), a flex case's `context` values and `expect.properties` (item 55), and the
+`default` of a `path`, `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
+since it takes the form of the derived record's `ports`, which the record schema fixes (item 2).
+
+Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
+a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*`. The patterns of the other
+names are Annex C item 46.
+
+### Identifiers and literals
+
+| Item | Rule |
+|---|---|
+| `id`, `for`, `catalog` | `<dns-name>/<path>`: DNS labels `[a-z0-9-]` joined by `.`, then one or more `/` path segments `[a-z0-9][a-z0-9-]*` |
+| `version` | Semantic Versioning 2.0.0 |
+| Pin (`definition`, `package`) | `<id>@<version>` |
+| Digest | `sha256-` and 64 lowercase hex digits |
+| URI members | absolute `https`, no user information |
+| `language` | `ifcx-param/1.0` to `ifcx-param/1.3` |
+| Quantity | `{q, u}`; `q` an exact decimal, `u` a unit of the [unit table](../docs/spec-sketch.md#units); in an input's `default`, `range`, `step`, `allowed` and `steps`, a unit of the input's dimension; a `step` positive |
+| Integer | within ±(2^53 − 1); an integer `step` positive |
+| Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts (item 74) |
+| `displayUnit` | a unit of the unit table |
+
+The unit list and the base units of a dimension are the current tables; Annex C item 5 extends
+them.
+
+## Member kinds
+
+Moved from the sketch. Each member of a document part is an expression position, structural (a
+JSON literal; expression text or an AST node there, at any depth, is a load error) or literal-only
+(typed literals; an AST node there is a load error, and a string beginning with `=` is a string). A
+member that holds ops or representation entries holds each as its own row says, so the
+expressions inside a structural `ops`, `body`, `profile` or `cases` follow the Op row. A group
+(`inputs`, `derived`, `checks`, `tables`, `enums`, `context`, `datums`, each map in `interface`, a
+table's `rows`) maps ids to parts, each as its row says. Map keys (input, derived, check, port,
+case, row and property ids) are names, never expressions. In canonical form an object is allowed
+in an expression position only where a row below gives its members (a frame, its `rotate`, a
+mirror plane); any other object there is a load error. Member lists are closed
+([Release](../docs/spec-sketch.md#definition-documents)). Every part a row below gives members
+for, other than a `use` op's `values`, `properties` and its values, a frame and a mirror plane,
+may also carry `label` and `description`, both literal-only; the rows do not repeat them. A
+definition's members, `interface`'s included, are those of the layer table in
+[Definition documents](../docs/spec-sketch.md#definition-documents).
+
+| Part | Release | Expressions | Structural | Literal-only |
+|---|---|---|---|---|
+| Input | 1.0 | `ui.enabled`, `ui.visible` | `type`, `optional`, `scope`, `schedulable`, `uri`, `portCode`, `displayUnit` | `default`, `range`, `step`, `allowed`, `steps`, other `ui` members |
+| Derived value | 1.0 | `expr` | `type` | |
+| Check | 1.0 | `expr` | `severity` | `message` |
+| Table, package | 1.0 | | `catalog`, `package`, `digest`, `mustMatchRow`, `keys`, `columns` | row cells, in `rows`, a map of row id to cells |
+| Representation entry | 1.0 | `when` | `identifier` ([Representations](../docs/spec-sketch.md#representations)), `targetView`, `ops` (a list of ops) | |
+| Op ([Ops](../docs/spec-sketch.md#ops)) | 1.0 | every other member, including `when`, `at`, `material` | `id`, `op`, `of`, `ref`, `slot`, `shared`, `emit`, `index`, `keyKind`, `part`, `kind`, `class`, `style`, `closed`; op-valued `body` (one op or a list), `profile` (one op), `cases`, `ops`, each op as this row | `max` |
+| `use` op `values` (an id map) | 1.0 | each value | the keys | |
+| `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
+| Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle` | | |
+| `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
+| Port | 1.0 | `frame`, `size`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
+| Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
+| Anchor | 1.0 | `point` | | |
+| `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |
+| Document | 1.0 | | identity members other than the literal-only ones; a package's `for` | `flex`, `migrations`, `disclaimer`, `manufacturer`, `classification`, a package's `accessories` |
+| Enum member | 1.0 | | | `id`, `code` |
+| Flex case ([Flex cases](../docs/spec-sketch.md#flex-cases)) | 1.0 | | | `values`, `expect`, `context`, which binds `handedness`, or a declared context (1.1) |
+| Context declaration ([Context](../docs/spec-sketch.md#context)) | 1.1 | | every member: `from` (`parent`), `kind` (`viewCut`; `level` (1.2), `joins` (1.2)), `class`, `required`, `provides` (the members inside it, `type`, `from`, `output` and `attribute`, have this row's release), `max` (1.2) | |
+| Datum ([Datums](../docs/spec-sketch.md#datums)) | 1.1 | `at`, `by`; `frame` (1.3) | `plane`, `offset`, `midpoint`, `mirror`, `about`; `in` (1.3) | |
+| Interface output | 1.1 | `expr` | `type` | |
+| Void, an op in `interface.voids` | 1.1 | as its op | | |
+| 2D op (`line`, `arc`, `polyline`) | 1.1 | as the Op row | as the Op row | |
+
+The schemas carry this table: an expression position is `$defs/expr`, a structural string is
+`structuralString` (a string that does not begin with `=`), and a literal-only member takes the
+typed literals of its position.
+
+## Expression positions
+
+**Source form** (`sourceExpr`): a string (expression text when it begins with `=`, otherwise a
+string literal), a JSON number, a boolean, a quantity, an enum member literal, a list of these,
+or an AST node. Whether a source document may hold an AST node is open; the schema accepts one,
+as the example lowering does (item 73).
+
+**Canonical form** (`astNode`): an object whose only members are `op` and `args`.
+
+* `op` is an operator symbol, `lit`, `ref`, `list`, `neg` or a name in the
+  [Builtins](../docs/spec-sketch.md#builtins) table, of any release.
+* `lit` holds one integer, boolean, string or enum member literal, or a number and a dimension:
+  an object of base-unit exponents, none zero. A non-integer number without a dimension is not a
+  `lit`.
+* `ref` holds one or more names `[A-Za-z_][A-Za-z0-9_]*`: a name, then the fields of a field path.
+* `lambda` (1.2) holds a name and a node; `get` (1.2) a node and a field name string.
+* `neg` and `!` take one argument; the binary operators take two. Every other node's arguments
+  are nodes.
+
+A frame, its `rotate` and a mirror plane are objects of the members their row lists, in both
+forms; an expression in their place is a node (canonical) or a source expression. Enum members
+are strings or objects in source form and objects in canonical form.
+
+## Core schema
+
+[core-1.ifcx](schemas/core-1.ifcx) is the core schema, version 1: an IFCX alpha file whose
+`schemas` hold one descriptor for each fixed key of the
+[key table](../docs/spec-sketch.md#ifcx-carrier) (`ref`, `row`, `catalog`, `classification`,
+`ifc`, `derived`, `baked`, `bakeProfile`, `definition`, `mesh`, `stale`), with no imports and no
+data. A file that uses a fixed key MUST inline that key's descriptor from the core schema; one
+that differs is a validation error.
+
+Two descriptors are equal when they are the same JSON value: the same members with equal values
+and arrays in the same order, so member order and whitespace do not matter. Equal RFC 8785
+serialisations are a test of it. The same equality decides whether an inline generated schema
+differs from the regenerated one. This settles Annex C item 36.
+
+The descriptors check types only. `derived` is one Object descriptor for every role that requires
+only `sourceHash`, `outputDigest` and `evaluator`; which members a role requires is the
+[role table](../docs/spec-sketch.md#ifcx-carrier), checked by ifcx-param validation, not by the
+descriptor. Integers, array bounds, enum membership and references are extension checks
+([ADR 0001](../docs/adr/0001-ifcx-extension-namespace.md)).
+
+## Generated schema
+
+For each input of a pinned definition the generated schema holds one descriptor: under
+`ifcxparam::slot::<definitionKey>::<inputId>` for a slot input, under
+`ifcxparam::value::<definitionKey>::<inputId>` for every other input. The descriptor depends only
+on the input's type, as [generated-1.json](schemas/generated-1.json) lists:
+
+| Input type | Descriptor `value` |
+|---|---|
+| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference` | `{"dataType": "Real", "quantityKind": <kind>}`, kinds `Length`, `Plane angle`, `Area`, `Volume`, `Mass`, `Power`, `Thermodynamic temperature` |
+| `integer`, `boolean`, `string` | `{"dataType": "Integer"}`, `{"dataType": "Boolean"}`, `{"dataType": "String"}` |
+| `{"enum": <name>}` | `{"dataType": "String"}` |
+| `material` | `{"dataType": "Object", "objectRestrictions": {"values": {"ref": {"dataType": "String"}}}}` |
+| slot | `{"dataType": "Object", "objectRestrictions": {"values": {"definition": {"dataType": "String"}, "digest": {"dataType": "String"}, "values": {"dataType": "Object", "optional": true}}}}` |
+
+Since an input's type is fixed for its id and enum membership is checked against the pinned
+definition, every version of a definition gives the same descriptor for a key. Changing an
+input's type needs a new id and a `rename` migration. `path`, `layerSet` and `profileSet` (1.2)
+have no stored form yet, so no descriptor ([Values, types and
+units](../docs/spec-sketch.md#values-types-and-units)); nor has a `bind` key (1.1, item 76).
+
+## What the schemas do not check
+
+These rules stay with the loader or validator, and their consequences are those the sketch
+states: duplicate member names and NFC; the release rule; name resolution (an enum literal
+naming a declared enum and member, a `ref` naming a declared name, a `slot` naming a slot input,
+`of` naming op ids, `keys` naming columns, an `input` column or accessory naming an input); the
+shared namespace and unique op ids; typechecking and builtin arity; range order, the step test and
+`default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
+rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7); cell values
+against their column types (the localised-text key pattern also admits objects such as
+`{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
+within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit.
+
+## Checking
+
+`spec/tools/check.mjs` validates the examples against these files; [spec/README.md](README.md#checks)
+says what it checks and how to run it. CI runs it in the "Docs and examples" job.

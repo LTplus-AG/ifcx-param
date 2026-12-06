@@ -92,7 +92,7 @@ length. `derived` expressions form a DAG; cycles are a load error.
 
 The text grammar and lowering rules, with test vectors, are in
 [Text grammar and lowering](../../spec/grammar-and-lowering.md). It writes out the decisions above;
-its provisional choices are Annex C items 72 to 75. The v1.0 builtin signatures, golden vectors
+its provisional choices are Annex C items 78 to 81. The v1.0 builtin signatures, golden vectors
 and the full unit table are M0 deliverables; the signatures of the five 1.1 builtins (`switch`,
 `len`, `at`, `sum`, `flatten`) are M2.
 
