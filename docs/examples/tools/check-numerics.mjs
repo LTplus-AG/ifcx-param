@@ -4,7 +4,7 @@
 
 // Checks lower.mjs and evaluate.mjs against the evaluation vectors of spec/types-numerics.md and
 // spec/builtins.md (format in types-numerics.md, Vectors). The example tools do not typecheck, so
-// the cases marked `typing` are not run here. Exits 1 on any failure.
+// the cases marked `typing` are only checked to lower, not run. Exits 1 on any failure.
 // Usage: node check-numerics.mjs <vectors.json>...
 import { readFileSync } from 'node:fs';
 import { EvaluationError, evaluator, isPlainObject, jcs, lower } from './lib.mjs';
@@ -15,7 +15,7 @@ if (!files.length) { console.error('usage: node check-numerics.mjs <vectors.json
 const failures = [];
 const fail = (what) => failures.push(what);
 let run = 0; let skipped = 0;
-const seen = new Set();
+const seen = new Set(); const typingSeen = new Set();
 
 // A result value in the syntax its type requires: safe integer digits, or a JSON number that reads
 // (round to nearest) as a finite double other than -0; a boolean; a string or member id; a list of
@@ -36,6 +36,15 @@ const wellFormed = (v, type) => {
 // element, with its list of element types.
 const expected = (v, type) => (Array.isArray(type) ? v.map((x, i) => expected(x, type[i]))
   : type === 'integer' || isQuantity(type) ? Number(v) : v);
+// The cases marked `typing`, pinned: the example tools cannot tell a typing-only load error from a
+// case they should run, so a flag added or removed must change this list too, where review sees it.
+const TYPING = new Set([
+  'add-int-length', 'add-length-angle', 'mul-bool', 'cmp-length-int', 'eq-string-int',
+  'eq-enum-enum-other', 'eq-list', 'and-int', 'not-int', 'neg-string', 'if-int-length',
+  'if-cond-int', 'if-list-length', 'min-int-length', 'div-decimal', 'mod-length', 'sqrt-odd',
+  'floor-string', 'sin-int', 'sin-length', 'atan2-length-angle', 'abs-bool', 'roundto-length-int',
+  'approx-mixed', 'isset-table', 'lookup-key-type', 'concat-int', 'format-length', 'format-string'
+]);
 const show = (v) => { const t = JSON.stringify(v); return t.length > 80 ? `${t.slice(0, 77)}...` : t; };
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : Object.is(a, b));
 
@@ -45,11 +54,10 @@ for (const file of files) {
     const where = `${file}: ${c.id}`;
     if (seen.has(c.id)) fail(`${where}: duplicate id`);
     seen.add(c.id);
+    if (c.typing === true) typingSeen.add(c.id);
     if (Object.hasOwn(c, 'text') === Object.hasOwn(c, 'value') || Object.hasOwn(c, 'result') === Object.hasOwn(c, 'error')
       || (c.error && (!['load', 'evaluation'].includes(c.error) || typeof c.why !== 'string')) || (c.typing === true && c.error !== 'load')
       || (c.result && !wellFormed(c.result.value, c.result.type))) { fail(`${where}: malformed case`); continue; }
-    if (c.typing === true) { skipped++; continue; }
-    run++;
     const scope = { ...vectors.scope, ...c.scope };
     const value = Object.hasOwn(c, 'text') ? c.text : c.value;
     const doc = {
@@ -58,9 +66,14 @@ for (const file of files) {
     };
     let ast;
     try { ast = lower(doc).doc.checks.vector.expr; } catch (e) {
-      if (c.error !== 'load') fail(`${where}: load error ${e.message}`);
+      // A typing case is one only a type checker rejects, so the example lowering must accept it.
+      if (c.typing === true) fail(`${where}: marked typing, but lowering rejects it: ${e.message}`);
+      else if (c.error !== 'load') fail(`${where}: load error ${e.message}`);
+      if (c.typing !== true) run++; else skipped++;
       continue;
     }
+    if (c.typing === true) { skipped++; continue; }
+    run++;
     if (c.error === 'load') { fail(`${where}: lowers to ${jcs(ast)}, expected a load error`); continue; }
     const given = scope.values || {};
     let got;
@@ -72,6 +85,10 @@ for (const file of files) {
     if (c.error) { fail(`${where}: gives ${show(got)}, expected an ${c.error} error`); continue; }
     if (!same(got, expected(c.result.value, c.result.type))) fail(`${where}: gives ${show(got)}, expected ${show(c.result.value)}`);
   }
+}
+for (const id of seen) {
+  if (TYPING.has(id) && !typingSeen.has(id)) fail(`${id}: pinned in TYPING, not marked typing`);
+  if (typingSeen.has(id) && !TYPING.has(id)) fail(`${id}: marked typing, not pinned in TYPING`);
 }
 for (const f of failures) console.log('FAIL ' + f);
 console.log(`${run} cases run, ${skipped} skipped, ${failures.length} failures`);

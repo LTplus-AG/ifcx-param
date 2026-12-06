@@ -205,7 +205,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case 'concat': {
         const parts = a.map(ev);
         if (!parts.every((x) => typeof x === 'string')) throw new Error('concat takes strings');
-        return capped(parts.join(''));
+        return capped(parts.join('').normalize('NFC'));
       }
       case 'format': {
         const x = ev(a[0]); if (typeof x !== 'number') throw new Error('format takes a number');

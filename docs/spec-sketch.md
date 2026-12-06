@@ -162,7 +162,7 @@ source form: a quantity stays `{q, u}` ([Stored values](#stored-values)).
 
 | Typed literal | Meaning |
 |---|---|
-| `{"q": "900", "u": "mm"}` | quantity; `q` is an exact decimal string (`-?[0-9]+(\.[0-9]+)?`: no exponent, no `+`), `u` a unit ([Units](#units)) |
+| `{"q": "900", "u": "mm"}` | quantity; `q` is an exact decimal string (`-?[0-9]+(\.[0-9]+)?`: no exponent, no `+`), `u` a unit ([Units](../spec/types-numerics.md#units)) |
 | `2`, `true`, `"text"` | integer, boolean, string (NFC, code-point semantics) |
 | `{"enum": "DN", "member": "dn25"}` | enum member |
 | `{"uri": "…"}` | material reference by dictionary URI; only in a material input's `default` |
@@ -171,7 +171,7 @@ source form: a quantity stays `{q, u}` ([Stored values](#stored-values)).
 
 Every AST node has one shape, `{"op": <name>, "args": [...]}`. Leaves are `lit` and `ref`. Operators
 use their symbol as `op` (`+ - * / < <= > >= == != && || !`, `neg` for unary minus); functions use
-their name ([Builtins](#builtins)); a list is `list`. A string in expression text uses JSON string
+their name ([Builtin catalogue](../spec/builtins.md#catalogue)); a list is `list`. A string in expression text uses JSON string
 syntax and escapes ([lexical grammar](../spec/grammar-and-lowering.md#lexical-grammar)).
 
 ### Operators
@@ -387,7 +387,7 @@ as a product series. A type node pins the one package that holds its row. How th
 ### Derived values and checks
 
 A derived value is `{type, expr}`; one whose expression's type does not unify with `type`
-([Typing](#typing)) is a load error. A check is `{expr, severity, message}` with severity `error`
+([Types and numerics](../spec/types-numerics.md#promotion-and-unification)) is a load error. A check is `{expr, severity, message}` with severity `error`
 or `warning`; any other severity is a load error. A check, `when`, `ui.enabled` or `ui.visible`
 expression that is not boolean is a load error.
 
@@ -817,7 +817,7 @@ This section lists the [evaluation errors](#error-kinds). An error propagates st
 | Error | Step | Defined at |
 |---|---|---|
 | A non-finite result, division or `mod` by zero, `sqrt` of a negative, integer overflow past ±(2^53 − 1) | any | here |
-| `roundTo` with a `step` that is not positive | any | [Builtins](#builtins) |
+| `roundTo` with a `step` that is not positive | any | [Builtin catalogue](../spec/builtins.md#rounding) |
 | Reading an unset input that has no default, outside `isSet` | any | [Unset](#unset) |
 | An exact `lookup` miss; a `range` lookup with no key at or below the value | any | [Tables](#tables-and-data-packages) |
 | A missing context field or a read of an unbound optional context (1.1) | any | [Context](#context) |
@@ -1112,7 +1112,7 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
   output are each `{type, expr}`; interface outputs take the [value types](#values-types-and-units).
 - [Representations](#representations): `interface.voids` is an id map; each value is one op or
   a list of ops.
-- [Ops](#ops) and [Builtins](#builtins): the ops `place`, `mirror` and `element` and the builtins
+- [Ops](#ops) and [Builtins](../spec/builtins.md#catalogue): the ops `place`, `mirror` and `element` and the builtins
   `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables and the [Op catalogue](../spec/ops.md#later-releases); their rules are
   open ([Annex C](#annex-c-open-items) items 4 and 6).
 
@@ -1344,15 +1344,15 @@ Each item names the section it belongs to.
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
-5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100 ([Units](#units)).
-6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
+5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100.
+6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtin catalogue](../spec/builtins.md#catalogue)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
-13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as the conformance set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md), [Numbers](#numbers)).
+13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as the conformance set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
 15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).
@@ -1404,7 +1404,7 @@ Each item names the section it belongs to.
 62. Void overshoot: [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) propose that from v1.1 a void overshoots its host by at least 1 mm per face that would otherwise be coplanar with a host face; the rule and its consequence are not in this sketch ([Hosts and cutting](#hosts-and-cutting)).
 63. Whether `ifc.type` may read an instance-scoped input through a datum; the rule names only direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
 64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Resource limits](#resource-limits), [Flex cases](#flex-cases)).
-65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](#units)).
+65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. Whether a hollow profile's `wall` of zero or below is an evaluation error; only its upper bound is stated ([Ops](#ops)).
 68. Whether a v1.1 definition declares a void beside a `cutOut` envelope or instead of it ([Envelopes](#envelopes)).
@@ -1418,7 +1418,7 @@ Each item names the section it belongs to.
 76. The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor` ([IFCX carrier](#ifcx-carrier), [Context](#context)).
 77. Whether a later release takes a new wire schema version, and what the version of a schema changes on; version 1 covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
 78. A port's `size` is one length, so a rectangular duct port (VDI 3805 record 970.01 stores width and height) has no height outside the `nominalSize` text ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)).
-79. Operating-point properties: pressure drop, flow noise and octave-band levels depend on an airflow that is neither an input nor context, and need a logarithm, per-band values and interpolation; VDI 3805 computes them in script functions and ISO 16757-4 calls them dynamic properties ([Values, types and units](#values-types-and-units), [Builtins](#builtins), item 65, [research note 10](research/10-iso-16757-comparison.md)).
+79. Operating-point properties: pressure drop, flow noise and octave-band levels depend on an airflow that is neither an input nor context, and need a logarithm, per-band values and interpolation; VDI 3805 computes them in script functions and ISO 16757-4 calls them dynamic properties ([Values, types and units](#values-types-and-units), [Builtin catalogue](../spec/builtins.md#lookup), item 65, [research note 10](research/10-iso-16757-comparison.md)).
 80. Article numbers computed from input values (VDI 3805 `TGA_810`, ISO 16757-5 clause 6.10): a derived string can hold one, but only an `article` column reaches `ifcxparam::catalog` `articleNumber`; an enum member's `code` cannot be read in an expression, so a computed article number repeats the codes in `if` branches ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
 81. The envelope kinds have no definitions. Whether each takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; under those definitions the basin's `installation` envelope reads as the product's own extent and its `functional` envelope as access space ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
 82. The ISO 16757-2 overall space is one primitive enclosing the product shape and every other space, not the union of the others as [Envelopes](#envelopes) says; placement and transportation has no kind; ISO spaces may combine several primitives, an envelope is one box. Whether to add kinds or derive the overall space on export ([research note 10](research/10-iso-16757-comparison.md)).
@@ -1437,8 +1437,8 @@ Each item names the section it belongs to.
 97. A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a `switch` case or a `repeat` body ([Op catalogue](../spec/ops.md#open-items) O5).
 98. Rules M0 adds with no earlier decision behind them, for confirmation ([Op catalogue](../spec/ops.md#open-items) O6), among them how a generated child's composed frame is carried and stored; the order in which frames apply to points is in item 54.
 99. Which error an op reports when it trips more than one condition, and whether an orientation or signed area that overflows while every point is finite is an error ([Op catalogue](../spec/ops.md#open-items) O7).
-100. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#open-items) T1).
+100. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), `min` included although it is also a builtin name (so `l/min` is a unit), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#open-items) T1).
 101. List types; provisionally a list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#open-items) T2).
 102. A `-0` anywhere in a stored value, a table cell or a context binding; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).
 103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
-104. Whether `concat` normalises its result to NFC; provisionally it does not ([Builtin catalogue](../spec/builtins.md#open-items) B2).
+104. Whether `concat` normalises its result to NFC; provisionally it does, so every string value is NFC; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#open-items) B2).

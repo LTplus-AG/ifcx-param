@@ -78,7 +78,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   each, the boolean type-scoped input that selects it, and a writer copies the selected ones into
   `ifcxparam::catalog` ([Accessories](../spec-sketch.md#tables-and-data-packages)). Input, column and property types come from one
   value-type table (length to enum) that gives each a dimension and IFCX quantity kind, with
-  units from the [unit table](../spec-sketch.md#units). A `successor` in another package is
+  units from the [unit table](../../spec/types-numerics.md#named-units). A `successor` in another package is
   written `<package id>#<row id>`.
 * **Data packages** have `kind: "package"`, `id`, `version` and `for`. A catalog table is
   `{catalog: "<package id>", mustMatchRow?}`; the type node pins the exact version in

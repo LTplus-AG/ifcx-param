@@ -132,9 +132,10 @@ item 60). Lookup work is metered ([Resource limits](../docs/spec-sketch.md#resou
 
 ## Strings
 
-Strings compare and count by code point. `concat` joins its arguments in order. Its result is not
-normalised ([open item B2](#open-items)): `concat("e", "́")` is the two code points U+0065
-U+0301, and it is not `==` to `"é"` (U+00E9). A result longer than the string cap
+Strings compare and count by code point. `concat` joins its arguments in order and normalises the
+result to NFC ([open item B2](#open-items)), as lowering does every string literal, so every string
+value is NFC: `concat("e", "́")` is `"é"` (U+00E9), one code point, and `==` to the literal
+`"é"`. A result longer than the string cap
 ([Resource limits](../docs/spec-sketch.md#resource-limits)) is an evaluation error.
 
 ## `format`
@@ -188,5 +189,6 @@ The vectors follow each provisional choice.
   range-checked; `nearest` compares rounded binary64 distances, so a rounded tie picks the smaller
   key cell; a `nearest` or `range` lookup on a table with no row whose key cell is set is an
   evaluation error.
-* **B2.** Whether `concat` normalises its result to NFC. Provisional: it does not, and `==`
-  compares the code points as they are.
+* **B2.** Whether `concat` normalises its result to NFC. Provisional: it does, so every string
+  value is NFC and `==` on code points agrees with how strings are written. The alternative keeps
+  the joined code points as they are, so `concat("e", "́") == "é"` is `false`.

@@ -65,7 +65,7 @@
     "unit": {
       "description": "A named unit, or a compound unit of named units other than deg (spec/types-numerics.md, Units).",
       "type": "string",
-      "pattern": "^(?:deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|l|kg|g|t|s|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|l|kg|g|t|s|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|l|kg|g|t|s|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|l|kg|g|t|s|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|l|kg|g|t|s|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$"
+      "pattern": "^(?:deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$"
     },
     "decimal": {
       "description": "An exact decimal string: no exponent, no plus sign.",
@@ -85,7 +85,7 @@
     "quantity-length": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m", "cm", "mm", "in", "ft"] } } },
     "quantity-angle": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["rad", "deg"] } } },
     "quantity-area": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m2", "cm2", "mm2"] } } },
-    "quantity-volume": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m3", "cm3", "l"] } } },
+    "quantity-volume": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m3", "cm3", "mm3", "l"] } } },
     "quantity-mass": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["kg", "g", "t"] } } },
     "quantity-power": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["W", "kW"] } } },
     "quantity-temperatureDifference": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["K"] } } },

@@ -7,8 +7,8 @@ decision-makers: Louis Trümpler
 # Typed expression language with units, load-time cost checks and geometric types
 
 **Release:** v1.0. The release of each type and builtin is in the Release columns of the spec
-sketch's [value-type](../spec-sketch.md#values-types-and-units) and
-[Builtins](../spec-sketch.md#builtins) tables; `path` and the path functions are v1.2.
+sketch's [value-type](../spec-sketch.md#values-types-and-units) table and the
+[builtin catalogue](../../spec/builtins.md#catalogue); `path` and the path functions are v1.2.
 
 
 ## Context and Problem Statement
@@ -45,7 +45,7 @@ the others in the [value-type table](../spec-sketch.md#values-types-and-units)).
 `frame`, `list` and `record` are types of expressions only: no input, derived value or column
 declares one, and whether a later release allows that is
 [pending](../spec-sketch.md#annex-c-open-items). No user-defined functions (lambdas, v1.2, appear
-only as [`map` arguments](../spec-sketch.md#builtins); `=>` is the one right-associative operator),
+only as [`map` arguments](../../spec/builtins.md#catalogue); `=>` is the one right-associative operator),
 no recursion, no unbounded loops; list operations take a declared maximum
 length. `derived` expressions form a DAG; cycles are a load error.
 
@@ -77,9 +77,9 @@ length. `derived` expressions form a DAG; cycles are a load error.
   a length, `angle / 2` an angle), and a quotient whose exponents cancel is dimensionless.
   `div` floors. Every result normalises `-0` to `+0`. `==` is exact;
   `approx(a, b, tol)` is the tolerant form. Enum members are unordered
-  ([typing](../spec-sketch.md#typing)).
+  ([operators](../../spec/types-numerics.md#operators)).
 * **Functions.** A fixed builtin set, listed with arity and types in the
-  [spec sketch](../spec-sketch.md#builtins), each with its release; a call to any other name is
+  [builtin catalogue](../../spec/builtins.md#catalogue), each with its release; a call to any other name is
   a load error.
   `pow` takes an integer literal exponent within a load limit, with a fixed multiplication order;
   `format` has a pinned pattern grammar and rounds half to even.

@@ -282,8 +282,7 @@ scripted downloads (HTTP 403) when this was written.
    the published ADD2 file.
    Provisional: the rows stand until a check against the published file.
 2. **Wrong value kind.** Provisional: an expression whose type is not the attribute's value kind is
-   a load error, like other type errors ([Typing](../docs/spec-sketch.md#typing), M0 deliverable
-   4).
+   a load error, like other type errors ([Types and numerics](types-numerics.md#promotion-and-unification)).
 3. **Positive measures.** Provisional: an `IfcPositiveLengthMeasure` value of zero or below is an
    evaluation error when computed and a load error when a literal, as for an enumeration value.
 4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`

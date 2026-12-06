@@ -8,7 +8,7 @@ the [wire schemas](wire-schemas.md). Points this file leaves open are under
 [Open items](#open-items) and in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
 error kinds are used as in the sketch's conventions.
 
-Arithmetic is binary64 as the sketch's [Numbers](../docs/spec-sketch.md#numbers) says, each
+Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
 [ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until their prose text and test vectors are
 written (Annex C item 13), a result that uses them, and any digest that depends on it, is not a

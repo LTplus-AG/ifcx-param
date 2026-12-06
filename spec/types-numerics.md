@@ -73,9 +73,9 @@ units.
 | `m`, `cm`, `mm` | 1, 1/100, 1/1000 | `{m: 1}` |
 | `in`, `ft` | 254/10000, 3048/10000 | `{m: 1}` |
 | `m2`, `cm2`, `mm2` | 1, 1/10000, 1/1000000 | `{m: 2}` |
-| `m3`, `cm3`, `l` | 1, 1/1000000, 1/1000 | `{m: 3}` |
+| `m3`, `cm3`, `mm3`, `l` | 1, 1/1000000, 1/1000000000, 1/1000 | `{m: 3}` |
 | `kg`, `g`, `t` | 1, 1/1000, 1000 | `{kg: 1}` |
-| `s`, `h` | 1, 3600 | `{s: 1}` |
+| `s`, `min`, `h` | 1, 60, 3600 | `{s: 1}` |
 | `Hz` | 1 | `{s: -1}` |
 | `A` | 1 | `{A: 1}` |
 | `K` | 1 | `{K: 1}` |
@@ -91,8 +91,9 @@ units.
 
 Every factor but `deg`'s is an exact rational. Every named unit is a `Name` of the
 [lexical grammar](grammar-and-lowering.md#lexical-grammar), so expression text can write it after
-a numeral (`2.5 kPa`). There is no `min`: `min` is a builtin name, and `5 min` would read as two
-operands. The set is provisional ([open item T1](#open-items)).
+a numeral (`2.5 kPa`). `min` is also a builtin name: after a numeral it is the unit
+([grammar rule 3](grammar-and-lowering.md#syntactic-grammar)), and followed by `(` it is the call, so
+`min(5 min, 1 h)` is 300 s. The set is provisional ([open item T1](#open-items)).
 
 ### Compound units
 
@@ -130,6 +131,7 @@ which is the binary64 nearest π/180 ([lowering rule 2](grammar-and-lowering.md#
 `180 deg` is 3.141592653589793, the double nearest π, and `0.1 deg` is
 0.0017453292519943296. The [step test](../docs/spec-sketch.md#inputs) converts a sum in degrees
 the same way. A `deg` value is a radian value: nothing remembers that it was written in degrees.
+There is no `pi`; write `180 deg`.
 
 ## Promotion and unification
 
@@ -147,7 +149,8 @@ in range is a binary64.
   particular `integer` and `Q(D)` with D not empty do not unify, nor do two different enums, two lists of
   different lengths, or a list and a value that is not one.
 
-More than two types unify left to right. Signatures here and in the
+More than two types unify left to right. The branches of `if` and of the `switch` builtin (1.1)
+unify this way. Signatures here and in the
 [catalogue](builtins.md#catalogue) say where types unify. When a value
 of type `integer` is used at a unified type `Q({})`, it is promoted.
 
@@ -300,7 +303,7 @@ the scope's values and gives the result's type and the exact bits of its value, 
 error kind. The CI job "Docs and examples" runs `docs/examples/tools/check-numerics.mjs`, which
 places each case in a check's `expr`, since the example tools do not typecheck, and checks the
 example lowering and evaluator against both files. It does not check `type`, and it
-skips the cases marked `typing`, since the example tools have no type checker.
+only checks that the cases marked `typing` lower, since the example tools have no type checker.
 
 ## Open items
 
@@ -308,7 +311,7 @@ These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as item
 vectors follow each provisional choice.
 
 * **T1.** The named unit set and the compound-unit grammar. Provisional: the table under
-  [Named units](#named-units); compounds with at most one `/`, a parenthesised denominator of
+  [Named units](#named-units), `min` included although it is also a builtin name; compounds with at most one `/`, a parenthesised denominator of
   several units, no exponents, and no `deg`; named units only in an input's `default`, `range`,
   `step`, `allowed` and `steps`, where the [wire schemas](wire-schemas.md#identifiers-and-literals)
   list the units of each declared type.
