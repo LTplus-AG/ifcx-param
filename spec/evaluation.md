@@ -85,7 +85,7 @@ in parallel. Three rules fix what it observes:
    trip more than one of the failures [O7](ops.md#open-items) orders (their conditions, a point or
    mesh coordinate that is not finite, the area overflow), O7's reference order overrides this
    order; how O7's order meets an expression error raised in an `extrude` or `revolve` or its
-   profile, or in a profile op on its own is open ([E1](#open-items)). Where a mesh coordinate that
+   profile, or in a profile op on its own, is open ([E1](#open-items)). Where a mesh coordinate that
    is not finite, a placed supplied-mesh point included, falls against those of its op's own
    conditions O7 does not order, against other ops and against the outputs, in step 6 or 7, and
    which member it names, is open too. Then the envelopes in id order, when the effective profile
