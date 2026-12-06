@@ -87,6 +87,7 @@ const projectionSource = {
     width: { type: 'length', default: { q: '600', u: 'mm' }, displayUnit: 'mm', label: { en: 'Width' }, description: { en: 'Overall width' }, ui: { enabled: '= true' } },
     mountHeight: { type: 'length', default: { q: '900', u: 'mm' }, scope: 'instance' },
     finish: { type: { enum: 'Finish' }, default: { enum: 'Finish', member: 'matt' } },
+    bracket: { type: 'boolean', default: false },
     spare: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, default: { ...ref(handle), values: {} } },
   },
   tables: {
@@ -114,7 +115,7 @@ const pkgSource = {
   columns: { w: { role: 'lookup', type: 'length' }, h: { role: 'lookup', type: 'length' }, art: { role: 'article' }, gtin: { role: 'gtin' } },
   keys: ['w'],
   rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017' }, r2: { art: 'A-2' } },
-  accessories: { bracket: { input: 'finish', article: 'BR-1' } },
+  accessories: { bracket: { input: 'bracket', article: 'BR-1' } },
 };
 const pkg = lower(pkgSource).doc;
 const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024';
@@ -245,6 +246,9 @@ const source = [
   sourceCase('basin B600, project bake profile Body only', basin, { values: B6, profile: { representations: ['Body'] } }),
   sourceCase('elbow, project bake profile Body only', elbow, { values: E, profile: { representations: ['Body'] }, packages: { dims: dimsEval } }),
   sourceCase('basin B600 with tapHoleOffset 100 mm', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }),
+  // A cut host adds `base`; the digests stand in for a BodyBase and an opening's Void.
+  sourceCase('basin B600 as a cut host with one opening', basin, { values: B6, profile, base: sha('BodyBase'),
+    cuts: [{ child: 'opening', void: 'Void', digest: sha('Void'), transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.1, 0, 0.2, 1]] }] }),
   sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
   sourceCase('lever handle 1.0.1 type node, metadata only', handle101, handleOpts({ material: { ref: 'material-steel' } })),
   sourceCase('every metadata location, defaults', projection, { values: {}, profile }),
@@ -342,6 +346,7 @@ const scenarios = [
   ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
+    ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 as a cut host with one opening', 'differ'],
     ['bodyKey', 'basin B600 Body', 'basin B600 with tapHoleOffset 100 mm, Body', 'same'],
   ] },
 ];

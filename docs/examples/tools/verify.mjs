@@ -159,6 +159,7 @@ export function verify(file) {
   const typeEdge = (n) => Object.entries(n.inherits || {}).find(([k]) => k.endsWith('Type'));
   const composed = (n) => { const e = typeEdge(n); return { ...(e ? nodes.get(e[1])?.attributes : {}), ...n.attributes }; };
   const pinned = (attrs) => docs.get(attrs?.['ifcxparam::ref']?.digest);
+  const accessoryPairs = new Set();
   // Type nodes: targets of a `*Type` edge, and nodes marked as one by a `*Type` class, a row or
   // catalog fields and having no type edge of its own, so a type no occurrence inherits from is
   // still checked as a type and an occurrence carrying a row is not exempt from the record rule.
@@ -201,7 +202,7 @@ export function verify(file) {
   // has cuts or baseKnown, and then needs both; a plain host is an unpinned node with a record.
   const ROLES = {
     instance: { label: 'instance', members: [INSTANCE_REQUIRED, INSTANCE_OPTIONAL], check: checkInstance },
-    parametricHost: { label: 'parametric host', members: [[...INSTANCE_REQUIRED, 'cuts', 'baseKnown'], INSTANCE_OPTIONAL], check: checkInstance },
+    parametricHost: { label: 'parametric host', members: [[...INSTANCE_REQUIRED, 'cuts', 'baseKnown'], INSTANCE_OPTIONAL], check: (n, rec, A) => checkInstance(n, rec, A, true) },
     plainHost: { label: 'plain host', members: [['sourceHash', 'outputDigest', 'cuts', 'baseKnown', 'evaluator'], []], check: checkPlainHost },
   };
 
@@ -262,7 +263,7 @@ export function verify(file) {
     checkCuts(n, rec);
     ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', base: rec.outputDigest?.BodyBase, cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
   }
-  function checkInstance(n, rec, A) {
+  function checkInstance(n, rec, A, cutHost = false) {
     const pin = A['ifcxparam::ref'];
     const doc = docs.get(pin.digest);
     if (!ok(doc?.kind === 'definition', `pinned definition embedded for ${n.path}`)) return;
@@ -270,7 +271,7 @@ export function verify(file) {
     ok(rec.inputsHash === inputs, `inputsHash ${n.path}`);
     ok(`${doc.id}@${doc.version}` === pin.definition, `pinned id and version match the document ${n.path}`);
     ok(rec.dependencies?.definition === pin.digest, `dependencies.definition ${n.path}`);
-    if (Object.hasOwn(rec, 'cuts') || Object.hasOwn(rec, 'baseKnown')) checkCuts(n, rec);
+    if (cutHost) checkCuts(n, rec);
     ok(rec.language === doc.language, `record language is the definition's ${n.path}`);
     ok(Object.hasOwn(rec, 'ports') === Object.hasOwn(doc.interface || {}, 'ports'), `record ports present exactly when the definition declares ports ${n.path}`);
     const key = definitionKey(doc.id);
@@ -296,7 +297,7 @@ export function verify(file) {
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
-    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [] });
+    const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
     expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
@@ -379,6 +380,16 @@ export function verify(file) {
     if (table?.catalog) {
       const pkg = docs.get(cat.digest);
       if (!ok(pkg?.kind === 'package' && `${pkg.id}@${pkg.version}` === cat.package && pkg.id === table.catalog && pkg.for === doc.id, `catalog package identity ${p}`)) return;
+      // An accessory is selected by a boolean, type-scoped input of the `for` definition; checked
+      // once per package and definition pair.
+      const pair = `${cat.digest} ${A['ifcxparam::ref'].digest}`;
+      if (!accessoryPairs.has(pair)) {
+        accessoryPairs.add(pair);
+        for (const [id, a] of Object.entries(pkg.accessories || {})) {
+          const input = own(doc.inputs, a.input);
+          ok(input?.type === 'boolean' && (input.scope ?? 'type') === 'type', `accessory ${id} of ${cat.package} names a boolean, type-scoped input of ${doc.id}@${doc.version}`);
+        }
+      }
       columns = pkg.columns; row = own(pkg.rows, A['ifcxparam::row']);
     } else {
       ok(cat.package === undefined && cat.digest === undefined, `no catalog package pin without a catalog table ${p}`);

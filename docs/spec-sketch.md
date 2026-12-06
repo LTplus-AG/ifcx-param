@@ -960,7 +960,7 @@ Three stages, in this order, so no cycle arises:
    `usd::xformop`), in sorted child-path order.
 
 A cut host's `sourceHash` adds `base` (the `BodyBase` digest) and lists `cuts`, sorted by
-`child` then `void`: `{child, void, digest, transform}`. A plain (non-parametric) host's
+`child` then `void`: `{child, void, digest, transform}` ([sourceHash](../spec/hashes-records.md#sourcehash)). A plain (non-parametric) host's
 `sourceHash` is over `{"v": "ifcx-param-source/1", "base", "cuts"}`; its record has the
 plain-host members of the [role table](../spec/hashes-records.md#derived-record).
 

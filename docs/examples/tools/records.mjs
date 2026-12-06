@@ -159,9 +159,11 @@ export function normValues(doc, given) {
   return out;
 }
 // sourceHash preimage; values are the given input values before normalisation.
-export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [] }) => ({
+// A cut host adds `base`, its BodyBase digest.
+export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [], base }) => ({
   v: 'ifcx-param-source/1', language: doc.language, definition: evaluationDigest(doc), uses, packages,
   bakeProfile: effectiveProfile(doc, profile), values: normValues(doc, values), context, cuts,
+  ...(base !== undefined && { base }),
 });
 // Effective bake profile: Body plus each listed identifier the definition declares, sorted.
 // Envelopes declare Clearance.

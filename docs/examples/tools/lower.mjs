@@ -508,8 +508,9 @@ function loadChecks(d, checkNames) {
     if (typeof c.system !== 'string' || typeof c.code !== 'string') throw new Error(`classification[${i}] needs system and code`);
     if (Object.hasOwn(c, 'uri')) https(c.uri, `classification[${i}].uri`);
   }
-  // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names an input
-  // of the `for` definition needs that definition, which the loader does not have.
+  // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names a boolean,
+  // type-scoped input of the `for` definition needs that definition, which the loader does not
+  // have; verify.mjs checks it where it resolves the catalog package.
   if (Object.hasOwn(d, 'accessories') && !isPlainObject(d.accessories)) throw new Error('accessories is a map of accessory id to an accessory');
   for (const [id, a] of Object.entries(d.accessories || {})) {
     if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);

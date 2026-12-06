@@ -78,6 +78,10 @@ const editDoc = (f, id, fn) => { const n = docNode(f, id); const d = getDoc(n); 
 // Edit the wall-basin definition, repin it and restamp both hashes.
 const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { length: 1 }] }] };
 const editBasin = (f, fn) => { editDoc(f, 'example.org/sanitary/wall-basin', fn); restamp(f, { source: true }); };
+// Release the basin catalog with one accessory selected by `input`.
+const accessory = (input) => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
+  d.accessories = { waste: { input, article: 'WS-1' } }; d.version = '2026.1.1';
+});
 // Write the recomputed inputsHash (and, when asked, sourceHash) into every record.
 function restamp(f, { source = false } = {}) {
   const { expected } = verify(f);
@@ -111,6 +115,8 @@ const cases = [
   ['article change released as a new package version, repinned, field copied', 'ignored', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; });
     typeRow(f, 'B600').attributes[P + 'catalog'].articleNumber = 'WB-600-451'; }],
+  ['catalog accessory selected by a length input', 'caught', accessory('width')],
+  ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
   ['article change repinned but the copied field left stale', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; }); }],
   ['label edited in the embedded definition, no repin', 'caught', (f) => {

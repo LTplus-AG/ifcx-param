@@ -97,7 +97,7 @@ an evaluator detects a profile change that arrives in another layer, is open (An
 ### sourceHash
 
 The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", "packages",
-"bakeProfile", "values", "context", "cuts"}`, every member present:
+"bakeProfile", "values", "context", "cuts"}`, every member present, plus `base` on a cut host:
 
 | Member | Content |
 |---|---|
@@ -108,7 +108,8 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
 | `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](../docs/spec-sketch.md#context) evaluation reads (which reads count is Annex C item 61) |
-| `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting) |
+| `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
+| `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest |
 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
@@ -326,7 +327,7 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `bodyKey` | restricted preimages |
 | `dependencies` | the record member for each kind of read |

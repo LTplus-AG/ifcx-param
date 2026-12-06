@@ -2393,6 +2393,10 @@
               "member": "matt"
             }
           },
+          "bracket": {
+            "type": "boolean",
+            "default": false
+          },
           "spare": {
             "type": {
               "slot": {
@@ -2658,6 +2662,10 @@
               "member": "matt"
             }
           },
+          "bracket": {
+            "type": "boolean",
+            "default": false
+          },
           "spare": {
             "type": {
               "slot": {
@@ -2858,8 +2866,8 @@
           }
         }
       },
-      "bytes": "{\"checks\":{\"fits\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},\"severity\":\"error\"}},\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"area\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"*\"},\"label\":{\"en\":\"Area, stays\"},\"type\":\"area\"}},\"enums\":{\"Finish\":[{\"id\":\"matt\"},{\"id\":\"gloss\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/projection\",\"inputs\":{\"finish\":{\"default\":{\"enum\":\"Finish\",\"member\":\"matt\"},\"type\":{\"enum\":\"Finish\"}},\"mountHeight\":{\"default\":{\"q\":\"900\",\"u\":\"mm\"},\"scope\":\"instance\",\"type\":\"length\"},\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"box\",\"label\":{\"en\":\"Box, stays\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"values\":{\"projection\":{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"}}}]}],\"tables\":{\"dims\":{\"package\":\"example.org/pipe/copper-elbow-dims\"},\"sizes\":{\"columns\":{\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"keys\":[\"w\"],\"rows\":{\"r1\":{\"w\":{\"q\":\"1\",\"u\":\"m\"}}}}}}",
-      "digest": "sha256-f087901a45febfff67ab6858828df28f72c7a0fa07f2e312ae1a49555b1d706b"
+      "bytes": "{\"checks\":{\"fits\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},\"severity\":\"error\"}},\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"area\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"*\"},\"label\":{\"en\":\"Area, stays\"},\"type\":\"area\"}},\"enums\":{\"Finish\":[{\"id\":\"matt\"},{\"id\":\"gloss\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/projection\",\"inputs\":{\"bracket\":{\"default\":false,\"type\":\"boolean\"},\"finish\":{\"default\":{\"enum\":\"Finish\",\"member\":\"matt\"},\"type\":{\"enum\":\"Finish\"}},\"mountHeight\":{\"default\":{\"q\":\"900\",\"u\":\"mm\"},\"scope\":\"instance\",\"type\":\"length\"},\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"box\",\"label\":{\"en\":\"Box, stays\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"values\":{\"projection\":{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"}}}]}],\"tables\":{\"dims\":{\"package\":\"example.org/pipe/copper-elbow-dims\"},\"sizes\":{\"columns\":{\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"keys\":[\"w\"],\"rows\":{\"r1\":{\"w\":{\"q\":\"1\",\"u\":\"m\"}}}}}}",
+      "digest": "sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6"
     },
     {
       "name": "handle pair, 1.0.0 at both sites",
@@ -4111,7 +4119,7 @@
         },
         "accessories": {
           "bracket": {
-            "input": "finish",
+            "input": "bracket",
             "article": "BR-1"
           }
         }
@@ -4200,7 +4208,7 @@
         },
         "accessories": {
           "bracket": {
-            "input": "finish",
+            "input": "bracket",
             "article": "BR-1"
           }
         }
@@ -4628,7 +4636,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+          "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4644,14 +4652,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+            "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-906c24ae32229c893c658482b44d419c8b772dbc8f57eedcbcbfe18476b727a9"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-c668109eb3bdb4af3875e485856df043faa9b3b4d63862678bf44e94a7df86fc"
     },
     {
       "name": "an own instance value at its default",
@@ -4659,7 +4667,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+          "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4675,14 +4683,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+            "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.9
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.9,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-0679ddd0c0ac958823f5aa447cc4a82f0b6b0dd5a65cd3ba903e9af9ea216a06"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.9,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-af10bb48e18647bac37fd3bde48ef91aeb0dbc644864484ef0513e7f03f9db45"
     },
     {
       "name": "an instance value left at its default has no key",
@@ -4690,7 +4698,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+          "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4705,13 +4713,13 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+            "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb\"},\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-e6fb353067b65ac436d78a517e09f6921e67871817786ee020a176a75256d23f"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3\"},\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-a0828d170073616abce01d83854524daacf54f24b51ef55a5c3ce4c30f44bc66"
     },
     {
       "name": "the same value moved from the type node to the occurrence",
@@ -4719,7 +4727,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+          "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
         }
       },
       "occurrence": {
@@ -4735,14 +4743,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb"
+            "digest": "sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3"
           },
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85,
           "ifcxparam::value::org.example::test.projection::width": 0.6
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-d12217eb48983bb7b02acd5eacd4c538cc17dbe7dec7f1b253464bc6d21e02eb\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-906c24ae32229c893c658482b44d419c8b772dbc8f57eedcbcbfe18476b727a9"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-b7baa5e7ee5102cbc9ae67a8ee6bcf6795594e3a3cc3c8135ed24771e8992bd3\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-c668109eb3bdb4af3875e485856df043faa9b3b4d63862678bf44e94a7df86fc"
     },
     {
       "name": "the type node repinned to a metadata-only release",
@@ -4750,7 +4758,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.1",
-          "digest": "sha256-17996d016a13cf76bc993a2f1025fdbe91a0b601ea0a36d97fcb28eae8974e93"
+          "digest": "sha256-bb33acea9c1fcd9506785063d8c692e7dcee1375d89c26c2310f3cc50d0e9ec8"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4766,14 +4774,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.1",
-            "digest": "sha256-17996d016a13cf76bc993a2f1025fdbe91a0b601ea0a36d97fcb28eae8974e93"
+            "digest": "sha256-bb33acea9c1fcd9506785063d8c692e7dcee1375d89c26c2310f3cc50d0e9ec8"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.1\",\"digest\":\"sha256-17996d016a13cf76bc993a2f1025fdbe91a0b601ea0a36d97fcb28eae8974e93\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-19a45fbffb03a684b2995a7bee5d6e28142bada4fd1ab4c32eb41a00afb8835e"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.1\",\"digest\":\"sha256-bb33acea9c1fcd9506785063d8c692e7dcee1375d89c26c2310f3cc50d0e9ec8\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-490fc1d27b08d03a35ae2a30c533fe89b64ede7eed9fcf1840386cdc04d97b9d"
     }
   ],
   "sourceHash": [
@@ -5013,6 +5021,49 @@
       "digest": "sha256-f422a2599c9cddef42f42b6aa542d41bcaa17ccdd5e6920e2f85b6a269d179ee"
     },
     {
+      "name": "basin B600 as a cut host with one opening",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "given": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.09,
+        "width": 0.6
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-e08688b8bb2fff3980af2d77196ddd1ec546345eca533ab52c58eba097872f07",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        },
+        "values": {
+          "bowlHeight": 0.16,
+          "depth": 0.45,
+          "material": "a243b7a1-718b-572d-82be-88907b548174",
+          "tailLength": 0.3,
+          "tapHoleOffset": 0.09,
+          "wasteDiameter": 0.032,
+          "width": 0.6
+        },
+        "context": {},
+        "cuts": [
+          {
+            "child": "opening",
+            "void": "Void",
+            "digest": "sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
+          }
+        ],
+        "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849"
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"base\":\"sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849\",\"context\":{},\"cuts\":[{\"child\":\"opening\",\"digest\":\"sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026\",\"transform\":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0.1,0,0.2,1]],\"void\":\"Void\"}],\"definition\":\"sha256-e08688b8bb2fff3980af2d77196ddd1ec546345eca533ab52c58eba097872f07\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bowlHeight\":0.16,\"depth\":0.45,\"material\":\"a243b7a1-718b-572d-82be-88907b548174\",\"tailLength\":0.3,\"tapHoleOffset\":0.09,\"wasteDiameter\":0.032,\"width\":0.6}}",
+      "digest": "sha256-1d8fb8c3e72633f354db275dc7439f5e68e767c0d38be5936abcbbf17ed1877d"
+    },
+    {
       "name": "lever handle 1.0.0 type node",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "given": {
@@ -5077,7 +5128,7 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-f087901a45febfff67ab6858828df28f72c7a0fa07f2e312ae1a49555b1d706b",
+        "definition": "sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6",
         "uses": {},
         "packages": {},
         "bakeProfile": {
@@ -5087,6 +5138,7 @@
           "width": 0.6,
           "mountHeight": 0.9,
           "finish": "matt",
+          "bracket": false,
           "spare": {
             "definition": "example.org/hardware/lever-handle",
             "values": {}
@@ -5095,8 +5147,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-f087901a45febfff67ab6858828df28f72c7a0fa07f2e312ae1a49555b1d706b\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-f6f6ad2281836bc9720bfd6551753106e2a244eb23ee3add5189c43dc9b9d6df"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-a70eb469f1ac176b4c88aa4ec8907617d736cd689ef89f416bd2a8a3c49d106b"
     },
     {
       "name": "every metadata location, an own instance value at its default",
@@ -5107,7 +5159,7 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-f087901a45febfff67ab6858828df28f72c7a0fa07f2e312ae1a49555b1d706b",
+        "definition": "sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6",
         "uses": {},
         "packages": {},
         "bakeProfile": {
@@ -5117,6 +5169,7 @@
           "width": 0.6,
           "mountHeight": 0.9,
           "finish": "matt",
+          "bracket": false,
           "spare": {
             "definition": "example.org/hardware/lever-handle",
             "values": {}
@@ -5125,8 +5178,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-f087901a45febfff67ab6858828df28f72c7a0fa07f2e312ae1a49555b1d706b\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-f6f6ad2281836bc9720bfd6551753106e2a244eb23ee3add5189c43dc9b9d6df"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-2cd439ff2ac9ab2ad6a280956b23bd084610b06cea3f901e0a8964c112f31db6\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-a70eb469f1ac176b4c88aa4ec8907617d736cd689ef89f416bd2a8a3c49d106b"
     },
     {
       "name": "handle pair, 1.0.0 and 1.1.0 at two sites",
@@ -5730,7 +5783,7 @@
     },
     {
       "name": "body key against sourceHash",
-      "compare": [["sourceHash","basin B600 (catalog-products.ifcx)","basin B600 with tapHoleOffset 100 mm","differ"], ["bodyKey","basin B600 Body","basin B600 with tapHoleOffset 100 mm, Body","same"]]
+      "compare": [["sourceHash","basin B600 (catalog-products.ifcx)","basin B600 with tapHoleOffset 100 mm","differ"], ["sourceHash","basin B600 (catalog-products.ifcx)","basin B600 as a cut host with one opening","differ"], ["bodyKey","basin B600 Body","basin B600 with tapHoleOffset 100 mm, Body","same"]]
     }
   ]
 }
