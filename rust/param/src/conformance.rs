@@ -31,8 +31,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::expr::{
-    evaluate, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode, NameKind,
-    Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
+    evaluate, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode, EvalError,
+    Lit, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
 };
 use crate::jcs::{canonical_string, parse, Value};
 
@@ -743,8 +743,8 @@ mod expressions {
 
     /// What lowering and typing a case came to.
     enum Loaded {
-        /// Lowering and typing passed: the node, the types and the values of its scope.
-        Typed(Node, TypeEnv, Values),
+        /// Lowering and typing passed: the type, and the value or evaluation error.
+        Typed(Type, Result<Val, EvalError>),
         /// Lowering failed.
         LoadError(String, Option<&'static str>),
         /// Declarations in the case's own `scope` failed: the first failure's message, every
@@ -773,32 +773,28 @@ mod expressions {
         let problem = match (result, string(get(case, "error")), load(file, case)) {
             (_, _, Loaded::Broken(e)) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both result and error".into()),
-            (Some((want, value)), None, Loaded::Typed(node, env, values)) => {
-                match evaluated(&node, &env, &values) {
-                    (ty, _) if ty.to_json() != *want => Some(format!(
-                        "types as {}, expected {}",
-                        canon(&ty.to_json()),
-                        canon(want)
-                    )),
-                    (ty, Ok(v)) if matches(&ty, &v, value) => None,
-                    (_, Ok(v)) => Some(format!("evaluates to {v:?}, expected {}", canon(value))),
-                    (_, Err(e)) => Some(format!("evaluation fails: {e}")),
-                }
-            }
+            (Some((want, value)), None, Loaded::Typed(ty, result)) => match result {
+                _ if ty.to_json() != *want => Some(format!(
+                    "types as {}, expected {}",
+                    canon(&ty.to_json()),
+                    canon(want)
+                )),
+                Ok(v) if matches(&ty, &v, value) => None,
+                Ok(v) => Some(format!("evaluates to {v:?}, expected {}", canon(value))),
+                Err(e) => Some(format!("evaluation fails: {e}")),
+            },
             (
                 Some(_),
                 None,
                 Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
             ) => Some(e),
-            (None, Some("evaluation"), Loaded::Typed(node, env, values)) => {
-                match evaluated(&node, &env, &values).1 {
-                    Ok(v) => Some(format!("evaluates to {v:?}, expected an evaluation error")),
-                    Err(e) => match e.code.registry_code() {
-                        Some(code) => check_code(case, Some(code)),
-                        None => Some(format!("evaluation stops short of a registry code: {e}")),
-                    },
-                }
-            }
+            (None, Some("evaluation"), Loaded::Typed(_, result)) => match result {
+                Ok(v) => Some(format!("evaluates to {v:?}, expected an evaluation error")),
+                Err(e) => match e.code.registry_code() {
+                    Some(code) => check_code(case, Some(code)),
+                    None => Some(format!("evaluation stops short of a registry code: {e}")),
+                },
+            },
             (
                 None,
                 Some("evaluation"),
@@ -817,9 +813,9 @@ mod expressions {
             (None, Some("load"), Loaded::DeclarationError(_, f, node)) => {
                 f.as_load_error(case, &node)
             }
-            (None, Some("load"), Loaded::Typed(node, env, values)) => Some(format!(
+            (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
-                canon(&evaluated(&node, &env, &values).0.to_json())
+                canon(&ty.to_json())
             )),
             (None, other, _) => Some(format!(
                 "expected result or error \"load\" or \"evaluation\", got {other:?}"
@@ -835,14 +831,14 @@ mod expressions {
             .unwrap_or(&Value::Null)
     }
 
-    /// Lowers and types a case in the file's scope, with the case's own scope members replacing
-    /// the file's.
+    /// Lowers, types and evaluates a case in the file's scope, with the case's own scope members
+    /// replacing the file's.
     fn load(file: &Value, case: &Value) -> Loaded {
-        if let Some(e) = file_scope_fails(&environment(file, None).2) {
+        if let Some(e) = file_scope_fails(&environment(file, None).3) {
             return Loaded::Broken(e);
         }
-        let (scope, env, failed) = environment(file, get(case, "scope"));
-        let values = match values(file, get(case, "scope"), &scope) {
+        let (scope, env, values, failed) = environment(file, get(case, "scope"));
+        let values = match values {
             Ok(v) => v,
             Err(e) => return Loaded::Broken(e),
         };
@@ -865,7 +861,7 @@ mod expressions {
             }
         };
         match typecheck(&node, &env) {
-            Ok(Some(_)) => Loaded::Typed(node, env, values),
+            Ok(Some(t)) => Loaded::Typed(t.ty.clone(), evaluate(&t, &values)),
             Ok(None) => Loaded::Broken("typing leaves the expression pending".into()),
             Err(e) if matches!(e.code, ErrorCode::Type | ErrorCode::Lookup) => {
                 Loaded::TypeError(e.to_string(), e.code.registry_code())
@@ -874,10 +870,17 @@ mod expressions {
         }
     }
 
-    /// The scope and type environment of a case, with `own`, its own scope members, replacing
-    /// the file's, and the declarations that failed. A material or slot default has no literal
-    /// form; the loader checks it, so it goes unchecked here.
-    fn environment(file: &Value, own: Option<&Value>) -> (Scope, TypeEnv, Failed) {
+    /// The scope, type environment and values of a case, with `own`, its own scope members,
+    /// replacing the file's, and the declarations that failed. An input's value is its stored
+    /// value in `values`, else its default, else unset; a table's rows leave out `null` cells.
+    /// A material or slot input has no literal form and gets no value (the loader checks its
+    /// default), nor does an input of a type typing does not know; reading one is
+    /// [`crate::expr::EvalErrorCode::Unsupported`]. A stored value or table cell that is not of
+    /// its type makes the values an error.
+    fn environment(
+        file: &Value,
+        own: Option<&Value>,
+    ) -> (Scope, TypeEnv, Result<Values, String>, Failed) {
         let member = |k: &str| scope_member(file, own, k);
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
@@ -891,25 +894,43 @@ mod expressions {
                 env.input(name, Type::declared(ty_json));
             }
         }
+        let mut values = Values::new();
+        let mut bad = None;
+        let stored = member("values");
         // Defaults once every name is declared, since an enum default names an enum.
         for (name, decl) in inputs {
-            let ty = get(decl, "type").and_then(Type::declared);
-            if let (Some(default), Some(ty)) = (
-                get(decl, "default"),
-                ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
-            ) {
-                failed.note(name, input_literal(default, &ty, &scope).map(|_| ()));
-            }
+            let Some(ty) = get(decl, "type")
+                .and_then(Type::declared)
+                .filter(|t| !matches!(t, Type::Material | Type::Slot))
+            else {
+                continue;
+            };
+            let default = match get(decl, "default").map(|d| input_literal(d, &ty, &scope)) {
+                Some(Ok(lit)) => Some(Val::from_lit(&lit)),
+                Some(Err(e)) => {
+                    failed.note(name, Err(e));
+                    continue;
+                }
+                None => None,
+            };
+            let value = match stored.and_then(|s| get(s, name)) {
+                Some(v) if *v != Value::Null => stored_value(v, &ty).or_else(|| {
+                    bad.get_or_insert(format!("stored value of {name}: {}", canon(v)));
+                    None
+                }),
+                _ => default,
+            };
+            values.input(name, value);
         }
         for (name, t) in entries(member("tables")) {
             if !failed.declare(&mut scope, name, NameKind::Table) {
                 continue;
             }
-            let keys = items(get(t, "keys"))
+            let keys: Vec<String> = items(get(t, "keys"))
                 .iter()
                 .filter_map(|k| string(Some(k)).map(str::to_string))
                 .collect();
-            let columns = entries(get(t, "columns"))
+            let columns: BTreeMap<String, Column> = entries(get(t, "columns"))
                 .into_iter()
                 .map(|(id, c)| {
                     let lookup = string(get(c, "role")) == Some("lookup");
@@ -919,21 +940,32 @@ mod expressions {
                     )
                 })
                 .collect();
+            let mut rows = Vec::new();
+            for (row_id, row) in entries(get(t, "rows")) {
+                let mut cells = Row::new();
+                for (col, ty) in columns
+                    .iter()
+                    .filter_map(|(id, c)| Some((id, c.ty.as_ref()?)))
+                {
+                    match get(row, col).filter(|c| **c != Value::Null) {
+                        None => {}
+                        Some(cell) => match input_literal(cell, ty, &scope) {
+                            Ok(lit) => {
+                                cells.insert(col.clone(), Val::from_lit(&lit));
+                            }
+                            Err(e) => {
+                                bad.get_or_insert(format!("{name}.{row_id}.{col}: {e}"));
+                            }
+                        },
+                    }
+                }
+                rows.push(cells);
+            }
+            values.table(name, keys.clone(), rows);
             env.table(name, Table::new(keys, columns));
         }
-        (scope, env, failed)
-    }
-
-    /// The type and the value of a node that typed once already.
-    fn evaluated(
-        node: &Node,
-        env: &TypeEnv,
-        values: &Values,
-    ) -> (Type, Result<Val, crate::expr::EvalError>) {
-        match typecheck(node, env) {
-            Ok(Some(t)) => (t.ty.clone(), evaluate(&t, values)),
-            _ => unreachable!("load typed this node"),
-        }
+        let values = bad.map_or(Ok(values), Err);
+        (scope, env, values, failed)
     }
 
     /// Whether `v`, of type `ty`, is the expected value as the vectors write it: an integer's
@@ -957,76 +989,12 @@ mod expressions {
         }
     }
 
-    /// The values of a case's scope: each input's stored value from `values`, else its default,
-    /// else unset; and each table's rows, a `null` cell left out. Inputs of a type with no
-    /// value form here (a material, a slot, a 1.2 type) get none, so reading one is
-    /// [`crate::expr::EvalErrorCode::Unsupported`].
-    fn values(file: &Value, own: Option<&Value>, scope: &Scope) -> Result<Values, String> {
-        let member = |k: &str| scope_member(file, own, k);
-        let stored = member("values");
-        let mut values = Values::new();
-        for (name, decl) in entries(member("inputs")) {
-            let Some(ty) = get(decl, "type").and_then(Type::declared) else {
-                continue;
-            };
-            if matches!(ty, Type::Material | Type::Slot) {
-                continue;
-            }
-            let value = match (stored.and_then(|s| get(s, name)), get(decl, "default")) {
-                (Some(v), _) if *v != Value::Null => Some(
-                    stored_value(v, &ty)
-                        .ok_or_else(|| format!("stored value of {name}: {}", canon(v)))?,
-                ),
-                // A default that fails is a failed declaration, which `environment` records.
-                (_, Some(default)) => match literal(default, &ty, scope, name) {
-                    Ok(v) => Some(v),
-                    Err(_) => continue,
-                },
-                _ => None,
-            };
-            values.input(name, value);
-        }
-        for (name, t) in entries(member("tables")) {
-            let keys: Vec<String> = items(get(t, "keys"))
-                .iter()
-                .filter_map(|k| string(Some(k)).map(str::to_string))
-                .collect();
-            let columns: Vec<(&String, Type)> = entries(get(t, "columns"))
-                .into_iter()
-                .filter_map(|(id, c)| Some((id, get(c, "type").and_then(Type::declared)?)))
-                .collect();
-            let mut rows = Vec::new();
-            for (row_id, row) in entries(get(t, "rows")) {
-                let mut cells = Row::new();
-                for (col, ty) in &columns {
-                    match get(row, col) {
-                        None | Some(Value::Null) => {}
-                        Some(cell) => {
-                            let what = format!("{name}.{row_id}.{col}");
-                            cells.insert((*col).clone(), literal(cell, ty, scope, &what)?);
-                        }
-                    }
-                }
-                rows.push(cells);
-            }
-            values.table(name, keys, rows);
-        }
-        Ok(values)
-    }
-
-    /// A literal of `ty`, as an input's default or a table cell holds one.
-    fn literal(v: &Value, ty: &Type, scope: &Scope, what: &str) -> Result<Val, String> {
-        input_literal(v, ty, scope)
-            .map(|lit| Val::from_lit(&lit))
-            .map_err(|e| format!("{what}: {e}"))
-    }
-
     /// A stored value as a node holds it, in SI: a JSON number for a number (an integer when the
     /// input is one), a boolean, a string, a member id for an enum.
     fn stored_value(v: &Value, ty: &Type) -> Option<Val> {
         Some(match (ty, v) {
-            (Type::Integer, Value::Number(n)) => match crate::expr::Lit::number(*n).ok()? {
-                crate::expr::Lit::Integer(i) => Val::Integer(i),
+            (Type::Integer, Value::Number(n)) => match Lit::number(*n).ok()? {
+                Lit::Integer(i) => Val::Integer(i),
                 _ => return None,
             },
             (Type::Quantity(_), Value::Number(n)) if n.is_finite() => Val::Number(*n),

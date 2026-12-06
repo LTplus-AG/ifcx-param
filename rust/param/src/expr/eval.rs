@@ -154,8 +154,7 @@ impl Values {
 
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
     pub fn value(&mut self, name: &str, value: Val) {
-        self.names
-            .insert(name.to_string(), Some(value.normalised()));
+        self.input(name, Some(value));
     }
 
     /// A table `lookup` reads: its key column ids in the order of its `keys`, and its rows.
@@ -283,9 +282,9 @@ fn mismatch(v: &Val, want: &str) -> EvalError {
 }
 
 /// A quantity result: not finite is an error, `-0` reads as `+0`.
-fn finite(x: f64) -> Result<Val, EvalError> {
+fn checked_f64(x: f64) -> Result<f64, EvalError> {
     if x.is_finite() {
-        Ok(Val::Number(norm(x)))
+        Ok(norm(x))
     } else {
         Err(EvalError::new(
             EvalErrorCode::NonFinite,
@@ -294,20 +293,24 @@ fn finite(x: f64) -> Result<Val, EvalError> {
     }
 }
 
+fn finite(x: f64) -> Result<Val, EvalError> {
+    checked_f64(x).map(Val::Number)
+}
+
 /// An integer result, computed exactly, then range-checked.
-fn integer(n: i128) -> Result<Val, EvalError> {
+fn checked_int(n: i128) -> Result<i64, EvalError> {
     if n.unsigned_abs() <= MAX_INTEGER as u128 {
-        Ok(Val::Integer(n as i64))
+        Ok(n as i64)
     } else {
-        Err(overflow(&n.to_string()))
+        Err(EvalError::new(
+            EvalErrorCode::IntegerOverflow,
+            format!("{n} is past the integer range"),
+        ))
     }
 }
 
-fn overflow(n: &str) -> EvalError {
-    EvalError::new(
-        EvalErrorCode::IntegerOverflow,
-        format!("{n} is past the integer range"),
-    )
+fn integer(n: i128) -> Result<Val, EvalError> {
+    checked_int(n).map(Val::Integer)
 }
 
 /// Evaluates a typed expression against the values in scope.
@@ -318,23 +321,26 @@ fn overflow(n: &str) -> EvalError {
 /// so results are bit-identical on every target. A mismatch between `values` and the types gives
 /// [`EvalErrorCode::Unsupported`], never a panic.
 pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
-    match expr.node {
-        Node::Lit(lit) => Ok(Val::from_lit(lit)),
+    let v = match expr.node {
+        Node::Lit(lit) => Val::from_lit(lit),
         Node::Ref(path) => match path.as_slice() {
-            [name] => values.read(name),
-            _ => Err(unsupported("a field path, which typing leaves pending")),
+            [name] => values.read(name)?,
+            _ => return Err(unsupported("a field path, which typing leaves pending")),
         },
-        Node::List(_) => expr
-            .args
-            .iter()
-            .map(|a| evaluate(a, values))
-            .collect::<Result<_, _>>()
-            .map(Val::List),
-        Node::Call { op, args } => call(expr, op.name, args, values),
+        Node::List(_) => Val::List(evaluate_all(expr, values)?),
+        Node::Call { op, args } => call(expr, op.name, args, values)?,
         Node::Get(..) | Node::Lambda(..) => {
-            Err(unsupported("get or a lambda, which typing leaves pending"))
+            return Err(unsupported("get or a lambda, which typing leaves pending"))
         }
-    }
+    };
+    // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
+    // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
+    Ok(v.at_type(&expr.ty))
+}
+
+/// The typed arguments' values, left to right; the first error is the result.
+fn evaluate_all(expr: &Typed<'_>, values: &Values) -> Result<Vec<Val>, EvalError> {
+    expr.args.iter().map(|a| evaluate(a, values)).collect()
 }
 
 fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError> {
@@ -351,7 +357,7 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Va
         "||" => return Ok(Val::Boolean(eval(0)?.boolean()? || eval(1)?.boolean()?)),
         "if" => {
             let branch = if eval(0)?.boolean()? { 1 } else { 2 };
-            return Ok(eval(branch)?.at_type(&expr.ty));
+            return eval(branch);
         }
         "isSet" => {
             return match args {
@@ -363,13 +369,14 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Va
             }
         }
         "lookup" => return lookup(expr, args, values),
+        "isBound" => {
+            return Err(unsupported(
+                "isBound (1.1), whose contexts are not evaluated yet",
+            ))
+        }
         _ => {}
     }
-    let vals = expr
-        .args
-        .iter()
-        .map(|a| evaluate(a, values))
-        .collect::<Result<Vec<_>, _>>()?;
+    let vals = evaluate_all(expr, values)?;
     let int_result = expr.ty == Type::Integer;
     match (op, vals.as_slice()) {
         ("!", [a]) => Ok(Val::Boolean(!a.boolean()?)),
@@ -385,9 +392,14 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Va
                 _ => a * b,
             })
         }
-        ("+", [a, b]) => finite(a.num()? + b.num()?),
-        ("-", [a, b]) => finite(a.num()? - b.num()?),
-        ("*", [a, b]) => finite(a.num()? * b.num()?),
+        ("+" | "-" | "*", [a, b]) => {
+            let (a, b) = (a.num()?, b.num()?);
+            finite(match op {
+                "+" => a + b,
+                "-" => a - b,
+                _ => a * b,
+            })
+        }
         ("/", [a, b]) => {
             let (a, b) = (a.num()?, b.num()?);
             if b == 0.0 {
@@ -419,12 +431,11 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Va
             Ok(Val::Integer(acc))
         }
         ("min" | "max", [first, rest @ ..]) => {
+            // Finite and never `-0`, so `f64::min` and `max` pick the least or greatest.
             let mut acc = first.num()?;
             for v in rest {
                 let v = v.num()?;
-                if (op == "min" && v < acc) || (op == "max" && v > acc) {
-                    acc = v;
-                }
+                acc = if op == "min" { acc.min(v) } else { acc.max(v) };
             }
             Ok(Val::Number(acc))
         }
@@ -437,12 +448,8 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Va
                 _ => x.round_ties_even(),
             });
             if int_result {
-                // `r` is integral; a magnitude past the range fails the check before the cast.
-                if r.abs() <= MAX_INTEGER as f64 {
-                    Ok(Val::Integer(r as i64))
-                } else {
-                    Err(overflow(&r.to_string()))
-                }
+                // `r` is integral and finite, and the cast saturates past the range.
+                integer(r as i128)
             } else {
                 finite(r)
             }
@@ -545,14 +552,10 @@ fn round_to(x: &Val, step: &Val, int_result: bool) -> Result<Val, EvalError> {
 /// `approx(a, b, tol)`: `abs(a - b) <= tol` at the unified type, with the errors of `-`.
 fn approx(expr: &Typed<'_>, a: &Val, b: &Val, tol: &Val) -> Result<Val, EvalError> {
     if expr.args.iter().all(|t| t.ty == Type::Integer) {
-        let Val::Integer(d) = integer(i128::from(a.int()?) - i128::from(b.int()?))? else {
-            unreachable!("integer gives an integer")
-        };
+        let d = checked_int(i128::from(a.int()?) - i128::from(b.int()?))?;
         return Ok(Val::Boolean(d.abs() <= tol.int()?));
     }
-    let Val::Number(d) = finite(a.num()? - b.num()?)? else {
-        unreachable!("finite gives a number")
-    };
+    let d = checked_f64(a.num()? - b.num()?)?;
     Ok(Val::Boolean(d.abs() <= tol.num()?))
 }
 
@@ -563,11 +566,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
         return Err(unsupported("lookup with arguments of the wrong forms"));
     };
     // The keys first, left to right.
-    let keys = expr
-        .args
-        .iter()
-        .map(|a| evaluate(a, values))
-        .collect::<Result<Vec<_>, _>>()?;
+    let keys = evaluate_all(expr, values)?;
     let t = values
         .tables
         .get(&table[0])
@@ -580,23 +579,19 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
         )));
     }
     // Only the rows whose key cells are all set take part.
-    let rows = t.rows.iter().filter_map(|row| {
-        let cells = t
-            .keys
-            .iter()
-            .map(|k| row.get(k))
-            .collect::<Option<Vec<_>>>()?;
-        Some((row, cells))
-    });
+    let rows = (t.rows.iter()).filter(|row| t.keys.iter().all(|k| row.contains_key(k)));
     let miss = |why: &str| EvalError::new(EvalErrorCode::LookupMiss, why.to_string());
     let selected = match mode.as_str() {
         "exact" => {
             let mut found = None;
-            for (row, cells) in rows {
-                if all_equal(&cells, &keys)? {
-                    found = Some(row);
-                    break;
+            'rows: for row in rows {
+                for (k, key) in t.keys.iter().zip(&keys) {
+                    if !equal(&row[k], key)? {
+                        continue 'rows;
+                    }
                 }
+                found = Some(row);
+                break;
             }
             found.ok_or_else(|| miss("no row has these keys"))?
         }
@@ -607,8 +602,8 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
                 .num()?;
             // The selected row and its key cell.
             let mut best: Option<(&Row, f64)> = None;
-            for (row, cells) in rows {
-                let c = cells[0].num()?;
+            for row in rows {
+                let c = row[&t.keys[0]].num()?;
                 let better = match (mode.as_str(), best) {
                     (_, None) => mode == "nearest" || c <= k,
                     // Distances rounded once in binary64; an infinite one ties with another
@@ -632,20 +627,11 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
         _ => return Err(unsupported(format!("lookup mode {mode:?}"))),
     };
     match selected.get(column) {
-        Some(v) => Ok(v.clone().at_type(&expr.ty)),
+        Some(v) => Ok(v.clone()),
         None => Err(unsupported(format!(
             "a null cell in column {column:?}, which Annex C item 60 leaves open"
         ))),
     }
-}
-
-fn all_equal(cells: &[&Val], keys: &[Val]) -> Result<bool, EvalError> {
-    for (c, k) in cells.iter().zip(keys) {
-        if !equal(c, k)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 fn over_cap(len: usize) -> EvalError {
@@ -656,9 +642,12 @@ fn over_cap(len: usize) -> EvalError {
 }
 
 fn capped(s: String) -> Result<Val, EvalError> {
-    let len = s.chars().count();
-    if len > MAX_STRING {
-        return Err(over_cap(len));
+    // A string has no more code points than bytes.
+    if s.len() > MAX_STRING {
+        let len = s.chars().count();
+        if len > MAX_STRING {
+            return Err(over_cap(len));
+        }
     }
     Ok(Val::String(s))
 }
@@ -690,16 +679,35 @@ fn format(x: &Val, pattern: &str) -> Result<Val, EvalError> {
         }
         _ => return Err(mismatch(x, "a number")),
     };
-    while exp < 0 && mantissa != 0 && mantissa % 2 == 0 {
-        mantissa /= 2;
-        exp += 1;
+    if exp < 0 && mantissa != 0 {
+        let shift = mantissa.trailing_zeros().min(exp.unsigned_abs());
+        mantissa >>= shift;
+        exp += shift as i32;
     }
-    // |x| is digits × 10^-scale: m × 2^-k is m × 5^k / 10^k.
+    // Still before the digits are built: |x| >= 2^k has at least floor(k log10 2) + 1 integer
+    // digits, and 30102/100000 is below log10 2.
+    let k = i64::from(64 - mantissa.leading_zeros() as i32 - 1 + exp);
+    if k >= 0 {
+        let digits = (k * 30102 / 100000 + 1) as usize;
+        let least = digits.max(int_zeros) + frac + usize::from(frac > 0) + usize::from(negative);
+        if least > MAX_STRING {
+            return Err(over_cap(least));
+        }
+    }
+    // |x| is digits × 10^-scale: m × 2^-k is m × 5^k / 10^k. Multiplied in steps of 5^12 or
+    // 2^29, the largest powers below the limb base.
     let mut big = Big::from(mantissa);
-    let factor = if exp < 0 { 5 } else { 2 };
-    for _ in 0..exp.unsigned_abs() {
-        big.mul_add(factor, 0);
+    let (factor, step, chunk) = if exp < 0 {
+        (5u32, 244_140_625u32, 12)
+    } else {
+        (2, 536_870_912, 29)
+    };
+    let mut left = exp.unsigned_abs();
+    while left >= chunk {
+        big.mul_add(step, 0);
+        left -= chunk;
     }
+    big.mul_add(factor.pow(left), 0);
     let scale = if exp < 0 {
         exp.unsigned_abs() as usize
     } else {
@@ -737,11 +745,7 @@ fn format(x: &Val, pattern: &str) -> Result<Val, EvalError> {
     if negative && !zero {
         digits.insert(0, '-');
     }
-    // ASCII, so bytes are code points.
-    if digits.len() > MAX_STRING {
-        return Err(over_cap(digits.len()));
-    }
-    Ok(Val::String(digits))
+    capped(digits)
 }
 
 /// Decimal digits plus one; empty is zero.
@@ -791,5 +795,9 @@ mod tests {
         let pattern = format!("0.{}", "0".repeat(MAX_STRING));
         let err = format(&Val::Number(f64::MAX), &pattern).unwrap_err();
         assert_eq!(err.code, EvalErrorCode::LimitString);
+        // A value whose integer digits alone pass the cap fails before its digits are built.
+        let err = format(&Val::Number(1e300), &format!("0.{}", "0".repeat(4000))).unwrap_err();
+        assert_eq!(err.code, EvalErrorCode::LimitString);
+        assert_eq!(fmt(Val::Number(1e300), &format!("0.{}", "0".repeat(3794))).len(), 4096);
     }
 }
