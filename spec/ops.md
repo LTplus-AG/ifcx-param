@@ -10,9 +10,9 @@ error kinds are used as in the sketch's conventions.
 
 Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
-[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until their prose text and test vectors are
-written (Annex C item 13), a result that uses them, and any digest that depends on it, is not a
-conformance value. π is the binary64 nearest to π.
+[Types and numerics](types-numerics.md#elementary-functions) defines by bit identity with the port
+[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins, so a result that uses them, and any digest
+that depends on it, is a conformance value. π is the binary64 nearest to π.
 
 ## Common members
 
@@ -264,7 +264,7 @@ triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it w
 ### Status of the meshes
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
-or `cos` wait on Annex C item 13 ([top of this file](#op-catalogue)). Whether meshes become conformance
+or `cos` take the pinned functions ([top of this file](#op-catalogue)). Whether meshes become conformance
 values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 
