@@ -194,6 +194,19 @@ fn well_formed_cases_pass() {
         "scope": {"enums": {"DN": ["Bad id"]},
                   "inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
     assert_eq!(one_file(Kind::Expressions, second).unwrap(), ["Pass"]);
+    // A table cell of the wrong type is a load error of the table, and so is reading it.
+    let cell = r#"{"id": "cell", "text": "= lookup(t, [1], \"k\", \"exact\")", "error": "load",
+        "scope": {"tables": {"t": {"keys": ["k"], "columns": {"k": {"role": "lookup",
+                  "type": "integer"}}, "rows": {"r": {"k": "abc"}}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, cell).unwrap(), ["Pass"]);
+    // isSet of a material input with a default; a stored enum value that is no member fails.
+    let material = r#"{"id": "material", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": true}, "scope": {"inputs": {"m": {"type": "material", "default": {"uri": "x"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, material).unwrap(), ["Pass"]);
+    let member = r#"{"id": "member", "text": "= e", "result": {"type": {"enum": "E"}, "value": "zz"},
+        "scope": {"enums": {"E": ["a"]}, "inputs": {"e": {"type": {"enum": "E"},
+                  "default": {"enum": "E", "member": "a"}}}, "values": {"e": "zz"}}}"#;
+    assert!(one_file(Kind::Expressions, member).unwrap()[0].starts_with("Fail"));
     // A read failure in a structured value, and an enum with a bad member id, still count.
     let structured = r#"{"id": "ref", "value": {"op": "ref", "args": ["a"]}, "error": "load",
         "scope": {"derived": ["a"]}}"#;

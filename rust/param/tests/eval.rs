@@ -38,14 +38,15 @@ fn setup() -> (Scope, TypeEnv, Values) {
         ("w".to_string(), Column::new(true, Some(length()))),
         ("k".to_string(), Column::new(true, Some(Type::Integer))),
     ]);
-    env.table("t", Table::new(vec!["w".into()], columns));
+    let table = Table::new(vec!["w".into()], columns);
     let row = |w: f64, k: i64| {
         Row::from([
             ("w".to_string(), Val::Number(w)),
             ("k".to_string(), Val::Integer(k)),
         ])
     };
-    values.table("t", vec!["w".into()], vec![row(1.0, 1), row(2.0, 2)]);
+    values.table("t", &table, vec![row(1.0, 1), row(2.0, 2)]);
+    env.table("t", table);
     (scope, env, values)
 }
 
@@ -192,7 +193,11 @@ fn values_that_do_not_match_the_types_are_unsupported() {
 fn a_null_result_cell_is_left_open() {
     let (scope, env, mut values) = setup();
     let row = Row::from([("w".to_string(), Val::Number(1.0))]);
-    values.table("t", vec!["w".into()], vec![row]);
+    values.table(
+        "t",
+        &Table::new(vec!["w".into()], BTreeMap::new()),
+        vec![row],
+    );
     let e = eval_in(r#"= lookup(t, [1 m], "k", "exact")"#, &scope, &env, &values).unwrap_err();
     assert_eq!(e.code, EvalErrorCode::Unsupported);
 }
@@ -218,4 +223,47 @@ fn handedness_is_normal_unless_set() {
         eval_in(text, &scope, &env, &values),
         Ok(Val::Boolean(false))
     );
+}
+
+#[test]
+fn values_past_their_kind_are_unsupported_not_a_panic() {
+    let (scope, env, mut values) = setup();
+    values.input("n", Some(Val::Integer(i64::MIN)));
+    for text in ["= -n", "= abs(n)", "= div(n, -1)", "= min(n, 1)"] {
+        let e = eval_in(text, &scope, &env, &values).unwrap_err();
+        assert_eq!(e.code, EvalErrorCode::Unsupported, "{text}");
+    }
+    values.input("len", Some(Val::Number(f64::INFINITY)));
+    let e = eval_in("= format(len / 1 m, \"0\")", &scope, &env, &values).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::Unsupported);
+}
+
+#[test]
+fn is_set_reads_a_material_input() {
+    let mut scope = Scope::new();
+    let mut env = TypeEnv::new();
+    let mut values = Values::new();
+    for (name, set) in [("finish", true), ("lining", false)] {
+        scope.declare(name, NameKind::Input).unwrap();
+        env.input(name, Some(Type::Material));
+        values.input(name, set.then_some(Val::Boolean(true)));
+    }
+    assert_eq!(
+        eval_in("= isSet(finish)", &scope, &env, &values),
+        Ok(Val::Boolean(true))
+    );
+    assert_eq!(
+        eval_in("= isSet(lining)", &scope, &env, &values),
+        Ok(Val::Boolean(false))
+    );
+}
+
+#[test]
+fn a_list_of_another_length_is_not_cut_to_its_type() {
+    let (mut scope, mut env, mut values) = setup();
+    scope.declare("pair", NameKind::Derived).unwrap();
+    env.value("pair", Type::List(vec![Type::Integer, length()].into()));
+    let three = Val::List(vec![Val::Integer(1), Val::Integer(2), Val::Integer(3)]);
+    values.value("pair", three.clone());
+    assert_eq!(eval_in("= pair", &scope, &env, &values), Ok(three));
 }

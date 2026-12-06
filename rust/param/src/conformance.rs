@@ -875,8 +875,9 @@ mod expressions {
     /// value in `values`, else its default, else unset; a table's rows leave out `null` cells.
     /// A material or slot input has no literal form and gets no value (the loader checks its
     /// default), nor does an input of a type typing does not know; reading one is
-    /// [`crate::expr::EvalErrorCode::Unsupported`]. A stored value or table cell that is not of
-    /// its type makes the values an error.
+    /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
+    /// type fails the table's declaration; a stored value that is not of its input's type makes
+    /// the values an error.
     fn environment(
         file: &Value,
         own: Option<&Value>,
@@ -899,12 +900,18 @@ mod expressions {
         let stored = member("values");
         // Defaults once every name is declared, since an enum default names an enum.
         for (name, decl) in inputs {
-            let Some(ty) = get(decl, "type")
-                .and_then(Type::declared)
-                .filter(|t| !matches!(t, Type::Material | Type::Slot))
-            else {
+            let Some(ty) = get(decl, "type").and_then(Type::declared) else {
                 continue;
             };
+            if matches!(ty, Type::Material | Type::Slot) {
+                // No literal form, so no value but the mark that `isSet` reads.
+                let set = (stored
+                    .and_then(|s| get(s, name))
+                    .filter(|v| **v != Value::Null))
+                .or_else(|| get(decl, "default"));
+                values.input(name, set.map(|_| Val::Boolean(true)));
+                continue;
+            }
             let default = match get(decl, "default").map(|d| input_literal(d, &ty, &scope)) {
                 Some(Ok(lit)) => Some(Val::from_lit(&lit)),
                 Some(Err(e)) => {
@@ -914,7 +921,7 @@ mod expressions {
                 None => None,
             };
             let value = match stored.and_then(|s| get(s, name)) {
-                Some(v) if *v != Value::Null => stored_value(v, &ty).or_else(|| {
+                Some(v) if *v != Value::Null => stored_value(v, &ty, &scope).or_else(|| {
                     bad.get_or_insert(format!("stored value of {name}: {}", canon(v)));
                     None
                 }),
@@ -941,7 +948,7 @@ mod expressions {
                 })
                 .collect();
             let mut rows = Vec::new();
-            for (row_id, row) in entries(get(t, "rows")) {
+            for (_, row) in entries(get(t, "rows")) {
                 let mut cells = Row::new();
                 for (col, ty) in columns
                     .iter()
@@ -953,16 +960,16 @@ mod expressions {
                             Ok(lit) => {
                                 cells.insert(col.clone(), Val::from_lit(&lit));
                             }
-                            Err(e) => {
-                                bad.get_or_insert(format!("{name}.{row_id}.{col}: {e}"));
-                            }
+                            // A cell of the wrong type is a load error of the table.
+                            Err(e) => failed.note(name, Err(e)),
                         },
                     }
                 }
                 rows.push(cells);
             }
-            values.table(name, keys.clone(), rows);
-            env.table(name, Table::new(keys, columns));
+            let table = Table::new(keys, columns);
+            values.table(name, &table, rows);
+            env.table(name, table);
         }
         let values = bad.map_or(Ok(values), Err);
         (scope, env, values, failed)
@@ -991,7 +998,7 @@ mod expressions {
 
     /// A stored value as a node holds it, in SI: a JSON number for a number (an integer when the
     /// input is one), a boolean, a string, a member id for an enum.
-    fn stored_value(v: &Value, ty: &Type) -> Option<Val> {
+    fn stored_value(v: &Value, ty: &Type, scope: &Scope) -> Option<Val> {
         Some(match (ty, v) {
             (Type::Integer, Value::Number(n)) => match Lit::number(*n).ok()? {
                 Lit::Integer(i) => Val::Integer(i),
@@ -1000,7 +1007,11 @@ mod expressions {
             (Type::Quantity(_), Value::Number(n)) if n.is_finite() => Val::Number(*n),
             (Type::Boolean, Value::Bool(b)) => Val::Boolean(*b),
             (Type::String, Value::String(s)) => Val::String(nfc(s)),
-            (Type::Enum(_), Value::String(s)) => Val::Enum(s.clone()),
+            (Type::Enum(e), Value::String(s))
+                if scope.enum_members(e).is_some_and(|m| m.contains(s)) =>
+            {
+                Val::Enum(s.clone())
+            }
             _ => return None,
         })
     }

@@ -16,7 +16,7 @@ use std::fmt;
 
 use super::ast::{Lit, Node};
 use super::nfc;
-use super::types::{Type, Typed};
+use super::types::{Table, Type, Typed};
 use super::units::{norm, Big, MAX_INTEGER};
 use crate::math;
 
@@ -62,6 +62,27 @@ impl Val {
         }
     }
 
+    /// This value, when it keeps the invariants of its variant: an integer within the range, a
+    /// finite number. A value given through [`Values`] may break them.
+    fn checked(&self) -> Result<&Val, EvalError> {
+        let ok = match self {
+            Val::Integer(n) => n.unsigned_abs() <= MAX_INTEGER as u64,
+            Val::Number(x) => x.is_finite(),
+            Val::List(items) => {
+                return items
+                    .iter()
+                    .try_for_each(|v| v.checked().map(drop))
+                    .map(|()| self)
+            }
+            _ => true,
+        };
+        if ok {
+            Ok(self)
+        } else {
+            Err(unsupported(format!("{self:?} is no value of its kind")))
+        }
+    }
+
     /// A number as a double, an integer promoted; promotion is exact within the integer range.
     fn num(&self) -> Result<f64, EvalError> {
         match self {
@@ -97,7 +118,7 @@ impl Val {
     fn at_type(self, ty: &Type) -> Val {
         match (self, ty) {
             (Val::Integer(n), Type::Quantity(_)) => Val::Number(n as f64),
-            (Val::List(items), Type::List(tys)) => Val::List(
+            (Val::List(items), Type::List(tys)) if items.len() == tys.len() => Val::List(
                 items
                     .into_iter()
                     .zip(tys.iter())
@@ -146,7 +167,8 @@ impl Values {
     }
 
     /// An input's resolved value: its stored value or else its default, in SI, or `None` when it
-    /// is unset and has no default (`spec/value-resolution.md`, Unset and optional inputs).
+    /// is unset and has no default (`spec/value-resolution.md`, Unset and optional inputs). A
+    /// material or slot input, which no expression reads but `isSet`, takes any value when set.
     pub fn input(&mut self, name: &str, value: Option<Val>) {
         self.names
             .insert(name.to_string(), value.map(Val::normalised));
@@ -157,8 +179,10 @@ impl Values {
         self.input(name, Some(value));
     }
 
-    /// A table `lookup` reads: its key column ids in the order of its `keys`, and its rows.
-    pub fn table(&mut self, name: &str, keys: Vec<String>, rows: Vec<Row>) {
+    /// A table `lookup` reads: the table as typing sees it, whose `keys` give the key columns,
+    /// and its rows.
+    pub fn table(&mut self, name: &str, table: &Table, rows: Vec<Row>) {
+        let keys = table.keys.clone();
         let rows = rows
             .into_iter()
             .map(|r| r.into_iter().map(|(k, v)| (k, v.normalised())).collect())
@@ -169,7 +193,7 @@ impl Values {
 
     fn read(&self, name: &str) -> Result<Val, EvalError> {
         match self.names.get(name) {
-            Some(Some(v)) => Ok(v.clone()),
+            Some(Some(v)) => v.checked().cloned(),
             Some(None) => Err(EvalError::new(
                 EvalErrorCode::UnsetInput,
                 format!("{name} is unset and has no default"),
@@ -586,7 +610,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
             let mut found = None;
             'rows: for row in rows {
                 for (k, key) in t.keys.iter().zip(&keys) {
-                    if !equal(&row[k], key)? {
+                    if !equal(row[k].checked()?, key)? {
                         continue 'rows;
                     }
                 }
@@ -603,7 +627,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
             // The selected row and its key cell.
             let mut best: Option<(&Row, f64)> = None;
             for row in rows {
-                let c = row[&t.keys[0]].num()?;
+                let c = row[&t.keys[0]].checked()?.num()?;
                 let better = match (mode.as_str(), best) {
                     (_, None) => mode == "nearest" || c <= k,
                     // Distances rounded once in binary64; an infinite one ties with another
@@ -627,7 +651,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
         _ => return Err(unsupported(format!("lookup mode {mode:?}"))),
     };
     match selected.get(column) {
-        Some(v) => Ok(v.clone()),
+        Some(v) => v.checked().cloned(),
         None => Err(unsupported(format!(
             "a null cell in column {column:?}, which Annex C item 60 leaves open"
         ))),
@@ -685,7 +709,9 @@ fn format(x: &Val, pattern: &str) -> Result<Val, EvalError> {
         exp += shift as i32;
     }
     // Still before the digits are built: |x| >= 2^k has at least floor(k log10 2) + 1 integer
-    // digits, and 30102/100000 is below log10 2.
+    // digits, and 30102/100000 is below log10 2. The bound is short of the exact length by at
+    // most one digit, and rounding may add one, so the exact check at the end can find a result
+    // up to two code points over the cap after building it.
     let k = i64::from(64 - mantissa.leading_zeros() as i32 - 1 + exp);
     if k >= 0 {
         let digits = (k * 30102 / 100000 + 1) as usize;
@@ -798,6 +824,9 @@ mod tests {
         // A value whose integer digits alone pass the cap fails before its digits are built.
         let err = format(&Val::Number(1e300), &format!("0.{}", "0".repeat(4000))).unwrap_err();
         assert_eq!(err.code, EvalErrorCode::LimitString);
-        assert_eq!(fmt(Val::Number(1e300), &format!("0.{}", "0".repeat(3794))).len(), 4096);
+        assert_eq!(
+            fmt(Val::Number(1e300), &format!("0.{}", "0".repeat(3794))).len(),
+            4096
+        );
     }
 }
