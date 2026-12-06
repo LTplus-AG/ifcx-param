@@ -530,14 +530,16 @@ mod lowering {
         }
         let problem = match (get(case, "ast"), string(get(case, "error"))) {
             (Some(_), Some(_)) => Some("a case with both ast and error".into()),
-            (want, error @ (None | Some("load"))) => check(file, case, want, error.is_some()),
+            (Some(ast), None) => check(file, case, Some(ast)),
+            (None, Some("load")) => check(file, case, None),
             (None, other) => Some(format!("expected ast or error \"load\", got {other:?}")),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
-    /// Lowers a case and compares it with `ast`, or with a load error when `load_error`.
-    fn check(file: &Value, case: &Value, ast: Option<&Value>, load_error: bool) -> Option<String> {
+    /// Lowers a case and compares it with `ast`, or with a load error when it is `None`.
+    fn check(file: &Value, case: &Value, ast: Option<&Value>) -> Option<String> {
+        let load_error = ast.is_none();
         if let Some(e) = file_scope_fails(&declare(file, None).1) {
             return Some(e);
         }
@@ -732,8 +734,8 @@ mod expressions {
         Typed(Type, Node),
         /// Lowering failed.
         LoadError(String, Option<&'static str>),
-        /// Declarations in the case's own `scope` failed.
-        DeclarationError(Failed),
+        /// Declarations in the case's own `scope` failed: the first failure's message, and all.
+        DeclarationError(String, Failed),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
         /// Not a load outcome: the file's scope failed to load, or typing left the node pending
@@ -765,29 +767,30 @@ mod expressions {
                     canon(want)
                 ))
             }
-            (Some(_), None, Loaded::LoadError(e, _) | Loaded::TypeError(e, _)) => Some(e),
-            (Some(_), None, Loaded::DeclarationError(f)) => f.first().map(str::to_string),
+            (
+                Some(_),
+                None,
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+            ) => Some(e),
             (None, Some("evaluation"), Loaded::Typed(..)) => {
                 return Outcome::NotYet(NotYet::Evaluator)
             }
-            (None, Some("evaluation"), Loaded::LoadError(e, _) | Loaded::TypeError(e, _)) => {
-                Some(format!("an evaluation error case fails at load: {e}"))
+            (
+                None,
+                Some("evaluation"),
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+            ) => Some(format!("an evaluation error case fails at load: {e}")),
+            (None, Some("load"), Loaded::LoadError(e, _) | Loaded::DeclarationError(e, _))
+                if typing =>
+            {
+                Some(format!(
+                    "a typing case must lower and fail to type, but fails earlier: {e}"
+                ))
             }
-            (None, Some("evaluation"), Loaded::DeclarationError(f)) => Some(format!(
-                "an evaluation error case fails at load: {}",
-                f.first().unwrap_or_default()
-            )),
-            (None, Some("load"), Loaded::LoadError(e, _)) if typing => Some(format!(
-                "a typing case must lower and fail to type, but fails earlier: {e}"
-            )),
-            (None, Some("load"), Loaded::DeclarationError(f)) if typing => Some(format!(
-                "a typing case must lower and fail to type, but fails in its scope: {}",
-                f.first().unwrap_or_default()
-            )),
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
-            (None, Some("load"), Loaded::DeclarationError(f)) => f.as_load_error(case, value),
+            (None, Some("load"), Loaded::DeclarationError(_, f)) => f.as_load_error(case, value),
             (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
                 canon(&ty.to_json())
@@ -813,8 +816,8 @@ mod expressions {
             return Loaded::Broken(e);
         }
         let (scope, env, failed) = environment(file, get(case, "scope"));
-        if failed.first().is_some() {
-            return Loaded::DeclarationError(failed);
+        if let Some(e) = failed.first() {
+            return Loaded::DeclarationError(e.to_string(), failed);
         }
         let node = match lower(expression(case), &scope) {
             Ok(n) => n,

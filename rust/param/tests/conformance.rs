@@ -127,6 +127,7 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
         r#"{"id": "two-values", "text": "= a", "value": 1, "ast": {"op": "ref", "args": ["a"]}}"#,
         r#"{"id": "error-null", "text": "= a", "error": null, "ast": {"op": "ref", "args": ["a"]}}"#,
+        r#"{"id": "no-expectation", "text": "= a +"}"#,
         // A bad declaration the expression does not mention (a duplicate of the file's `a`).
         r#"{"id": "unmentioned", "text": "= 1", "scope": {"derived": ["a"]}, "error": "load"}"#,
     ];
