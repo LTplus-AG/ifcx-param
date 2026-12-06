@@ -21,7 +21,7 @@ parent frame's axes. Which other members a frame may omit is Annex C item 72.
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
 evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or
 v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r ≠ 0, computed on the evaluated
-vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test has no tolerance. It is
+vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test has no tolerance, and is
 exact for integer axes whose products and partial sums stay within ±2^53; whether a tolerance should
 replace it is Annex C item 35.
 
@@ -46,15 +46,14 @@ zeros, so p′i is that coordinate plus oi in one rounding.
 `at` of each enclosing `group`, `switch` and `repeat`, then, for the ops of a nested definition that
 is not shared, the `use` op's `at` and the frames around it, out to the object frame. A profile
 point (u, v) is the point (u, v, 0) of the frame of the `extrude` or `revolve` that holds it. A
-profile op's own `at` is Annex C item 54. This order is new in M0 and settles the rest of item 54.
+profile op's own `at` is Annex C item 54.
 
 **Composed frames.** Where a whole frame is carried outwards, as for a generated child's placement,
-the frame (o, x̂, ŷ, ẑ) taken through an enclosing frame F becomes (F(o), R(x̂), R(ŷ), R(ẑ)): the
-origin as a point by the rule above, each axis as a direction,
+the frame (o, x̂, ŷ, ẑ) is taken through each enclosing frame F in turn, innermost first, with no
+renormalisation and ŷ carried, not recomputed. It becomes (F(o), R(x̂), R(ŷ), R(ẑ)): the origin as a
+point by the rule above, each axis as a direction,
 
-R(v)i = (v0 × F.x̂i + v1 × F.ŷi) + v2 × F.ẑi,
-
-innermost first, with no renormalisation and ŷ carried, not recomputed.
+R(v)i = (v0 × F.x̂i + v1 × F.ŷi) + v2 × F.ẑi.
 
 **Stored placement.** A shared `use`'s generated child is placed by its composed frame, from the
 `use` op's `at` out to the frame of its parent node ([Generated identity](#generated-identity)); its
@@ -62,11 +61,13 @@ geometry is in its own object frame. A writer stores that frame as `usd::xformop
 `{"transform": T}` on the child node, relative to the parent node. T is row-vector, the transpose of
 the column matrix above: four rows of four numbers, [x̂0, x̂1, x̂2, 0], [ŷ0, ŷ1, ŷ2, 0],
 [ẑ0, ẑ1, ẑ2, 0] and [o0, o1, o2, 1], unrounded, `-0` written as `0`. This is the layout the
-[export mapping](../docs/export-ifc4.md#placement-and-geometry) reads. `handle:sash1` in
-[casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) has the group origin
-(0.06, 0.115, 0.06) around the `use` frame with origin (0.6099999999999999, 0.06, 0.54), axis
-(0, 1, 0) and refDirection (1, 0, 0), and so
-`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`.
+[export mapping](../docs/export-ifc4.md#placement-and-geometry) reads.
+
+Example: `handle:sash1` in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) has the
+group origin (0.06, 0.11499999999999999, 0.06) around the `use` frame with origin
+(0.6099999999999999, 0.060000000000000005, 0.54), axis (0, 1, 0) and refDirection (1, 0, 0), and so
+`[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`; the first case of
+`placements` in [vectors/transforms.json](vectors/transforms.json) holds it.
 
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.

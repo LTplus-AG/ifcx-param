@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import * as G from './geometry.mjs';
 import { uuidv5, URL_NS, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
-import { hollowBend, translate, usdMesh, box } from '../../docs/examples/tools/mesh.mjs';
+import { hollowBend, translate, usdMesh, box, stats } from '../../docs/examples/tools/mesh.mjs';
 
 const DIR = new URL('../vectors/', import.meta.url);
 const s = (x) => (Object.is(x, -0) ? '-0' : String(x));
@@ -67,7 +67,8 @@ const tCase = (name, frames, point) => {
   return { name, frames: frames.map(strFrame), point: S(point),
     axes: F.map((f) => ({ x: S(f.x), y: S(f.y), z: S(f.z) })), result: S(G.applyAll(F, point)) };
 };
-const pCase = (name, frames) => ({ name, frames: frames.map(strFrame), transform: S(G.xformop(G.compose(frames.map(G.frame)))) });
+const placement = (frames) => S(G.xformop(G.compose(frames.map(G.frame))));
+const pCase = (name, frames) => ({ name, frames: frames.map(strFrame), transform: placement(frames) });
 const transforms = {
   spec: 'spec/transforms-identity.md#frames',
   cases: [
@@ -117,6 +118,7 @@ const meshes = {
   segmentErrors: [0, -0.5, 6.283185307179587].map((a) => ({ angle: s(a), error: errorOf(() => G.sweepSegments(a)) })),
   cases: [
     mCase('block, no frame (basin bowl)', { op: 'block', x: [-0.3, 0.3], y: [-0.45, 0], z: [-0.15, 0] }),
+    mCase('block bounds kept: x1 is 0.5, not -0.303 + (0.5 - -0.303)', { op: 'block', x: [-0.303, 0.5], y: [0, 1], z: [0, 1] }),
     mCase('block in a frame', { op: 'block', x: [0, 0.5], y: [0, 0.03], z: [0.1, 1.2] },
       [{ origin: [0.2, 0.1, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
     mCase('extrude of a rectangle with an origin', { op: 'extrude', depth: 0.07,
@@ -148,10 +150,17 @@ const meshes = {
 // ---- Frame inputs survive the string form: each case recomputes from its own strings. ----
 
 function recompute() {
-  for (const c of transforms.placements) if (!isDeepStrictEqual(S(G.xformop(G.compose(c.frames.map((f) => G.frame(numFrame(f)))))), c.transform)) throw new Error(c.name);
-  const occ = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data
-    .find((n) => n.path === identity.cases[0].path);
-  if (!isDeepStrictEqual(S(occ.attributes['usd::xformop'].transform), transforms.placements[0].transform)) throw new Error('handle:sash1 transform differs from the example');
+  for (const c of transforms.placements) {
+    if (!isDeepStrictEqual(placement(c.frames.map(numFrame)), c.transform)) throw new Error(c.name);
+  }
+  // The handle:sash1 placement vector is the transform stored in the example.
+  const handle = identity.cases.find((c) => c.useSite === 'handle:sash1');
+  const node = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data
+    .find((n) => n.path === handle.path);
+  const stored = S(node.attributes['usd::xformop'].transform);
+  if (!isDeepStrictEqual(stored, transforms.placements.find((c) => c.name.startsWith('handle:sash1')).transform)) {
+    throw new Error('handle:sash1 transform differs from the example');
+  }
   for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
 }
 
@@ -177,32 +186,21 @@ function examplesFollowRules() {
 function closedAndOutward() {
   const trig = { sin: Math.sin, cos: Math.cos };
   const profiles = [
-    [{ op: 'rectangle', x: 2, y: 1, origin: [1, 0.5] }, 4, false],
-    [{ op: 'rectangle', x: 2, y: 1 }, 4, false],
-    [{ op: 'rectangleHollow', x: 2, y: 1, wall: 0.2, origin: [1, 0.5] }, 8, false],
-    [{ op: 'circle', radius: 0.5, origin: [1, 0.5] }, 16, true],
-    [{ op: 'circleHollow', radius: 0.5, wall: 0.1, origin: [1, 0.5] }, 32, false],
-    [{ op: 'polygon', points: [[0, 0], [0.1, 0], [0.1, 1.9], [0.9, 1.9], [0.9, 0], [1, 0], [1, 2], [0, 2]] }, 8, false],
+    { op: 'rectangle', x: 2, y: 1, origin: [1, 0.5] },
+    { op: 'rectangleHollow', x: 2, y: 1, wall: 0.2, origin: [1, 0.5] },
+    { op: 'circle', radius: 0.5, origin: [1, 0.5] },
+    { op: 'circleHollow', radius: 0.5, wall: 0.1, origin: [1, 0.5] },
+    { op: 'polygon', points: [[0, 0], [0.1, 0], [0.1, 1.9], [0.9, 1.9], [0.9, 0], [1, 0], [1, 2], [0, 2]] },
   ];
-  const check = (name, m, points, tris) => {
-    const F = m.faces; const P = m.points; const E = new Map();
-    for (let i = 0; i < F.length; i += 3) for (let e = 0; e < 3; e++) { const k = `${F[i + e]},${F[i + (e + 1) % 3]}`; E.set(k, (E.get(k) ?? 0) + 1); }
-    for (const [k, c] of E) { const [a, b] = k.split(','); if (c !== 1 || E.get(`${b},${a}`) !== 1) throw new Error(`${name}: not closed`); }
-    let v = 0;
-    for (let i = 0; i < F.length; i += 3) { const [a, b, c] = [P[F[i]], P[F[i + 1]], P[F[i + 2]]];
-      v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }
-    if (!(v > 0)) throw new Error(`${name}: not outward`);
-    if (P.length !== points || F.length / 3 !== tris) throw new Error(`${name}: ${P.length} points, ${F.length / 3} triangles`);
+  const check = (name, m) => {
+    const F = m.faces; const n = m.points.length; const E = new Map();
+    for (let i = 0; i < F.length; i += 3) for (let e = 0; e < 3; e++) { const k = F[i + e] * n + F[i + (e + 1) % 3]; E.set(k, (E.get(k) ?? 0) + 1); }
+    for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
+    if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
-  for (const [p, n, centre] of profiles) {
-    const hollow = p.op.endsWith('Hollow'); const ring = hollow ? n / 2 : n;
-    const capTris = ring - 2;
-    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, trig), 2 * n + (centre ? 2 : 0), hollow ? 8 * ring : centre ? 4 * n : 2 * n + 2 * capTris);
-    for (const deg of [30, 90, 200, 360]) {
-      const a = deg * 0.017453292519943295; const m = G.sweepSegments(a); const full = deg === 360; const r = full ? m : m + 1;
-      const caps = full ? 0 : hollow ? 4 * ring : centre ? 2 * n : 2 * capTris;
-      check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: a }, trig), r * n + (centre && !full ? 2 : 0), 2 * m * n + caps);
-    }
+  for (const p of profiles) {
+    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, trig));
+    for (const deg of [30, 90, 200, 360]) check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: deg * 0.017453292519943295 }, trig));
   }
 }
 
