@@ -287,6 +287,19 @@ pub fn parse(json: &str) -> Result<Value, JcsError> {
     Ok(value)
 }
 
+/// Decodes the RFC 8259 string starting at the `"` at byte `start` of `text`: its value and the
+/// byte offset after its closing quote. Error offsets are into `text`. Expression text uses the
+/// JSON string syntax, so its lexer decodes string tokens here.
+pub(crate) fn decode_string(text: &str, start: usize) -> Result<(String, usize), JcsError> {
+    let mut p = Parser {
+        text,
+        bytes: text.as_bytes(),
+        pos: start,
+    };
+    let s = p.string()?;
+    Ok((s, p.pos))
+}
+
 struct Parser<'a> {
     text: &'a str,
     bytes: &'a [u8],

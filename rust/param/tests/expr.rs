@@ -12,64 +12,29 @@ use ifcx_param::jcs::{canonical_string, parse, Value};
 
 const VECTORS: &str = include_str!("../../../spec/vectors/lowering.json");
 
+/// The repository's example documents, by file name.
+macro_rules! examples {
+    ($($file:literal),* $(,)?) => {
+        &[$(($file, include_str!(concat!("../../../docs/examples/", $file)))),*]
+    };
+}
+
 /// Every example document; `examples_are_all_listed` keeps this list complete.
-const EXAMPLES: &[(&str, &str)] = &[
-    (
-        "casement-in-wall.ifcx",
-        include_str!("../../../docs/examples/casement-in-wall.ifcx"),
-    ),
-    (
-        "casement-window.json",
-        include_str!("../../../docs/examples/casement-window.json"),
-    ),
-    (
-        "catalog-products.ifcx",
-        include_str!("../../../docs/examples/catalog-products.ifcx"),
-    ),
-    (
-        "interior-door-catalog.json",
-        include_str!("../../../docs/examples/interior-door-catalog.json"),
-    ),
-    (
-        "interior-door.json",
-        include_str!("../../../docs/examples/interior-door.json"),
-    ),
-    (
-        "lever-handle.json",
-        include_str!("../../../docs/examples/lever-handle.json"),
-    ),
-    (
-        "pipe-elbow-dims.json",
-        include_str!("../../../docs/examples/pipe-elbow-dims.json"),
-    ),
-    (
-        "pipe-elbow.json",
-        include_str!("../../../docs/examples/pipe-elbow.json"),
-    ),
-    (
-        "railing.json",
-        include_str!("../../../docs/examples/railing.json"),
-    ),
-    (
-        "splitter-silencer.json",
-        include_str!("../../../docs/examples/splitter-silencer.json"),
-    ),
-    (
-        "stair.json",
-        include_str!("../../../docs/examples/stair.json"),
-    ),
-    (
-        "wall-basin-catalog.json",
-        include_str!("../../../docs/examples/wall-basin-catalog.json"),
-    ),
-    (
-        "wall-basin.json",
-        include_str!("../../../docs/examples/wall-basin.json"),
-    ),
-    (
-        "wall.json",
-        include_str!("../../../docs/examples/wall.json"),
-    ),
+const EXAMPLES: &[(&str, &str)] = examples![
+    "casement-in-wall.ifcx",
+    "casement-window.json",
+    "catalog-products.ifcx",
+    "interior-door-catalog.json",
+    "interior-door.json",
+    "lever-handle.json",
+    "pipe-elbow-dims.json",
+    "pipe-elbow.json",
+    "railing.json",
+    "splitter-silencer.json",
+    "stair.json",
+    "wall-basin-catalog.json",
+    "wall-basin.json",
+    "wall.json",
 ];
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -129,30 +94,39 @@ fn round_trip(node: &Node, scope: &Scope) -> Result<(), String> {
 // The vector file. A case lowers in a definition that declares the file's scope, with the case's
 // own scope members replacing the file's, either in a check or at "$value" in a named host.
 
+/// A scope declaring `names` and the enums of an `enums` member.
+fn scope_of<'a>(
+    names: impl IntoIterator<Item = (&'a str, NameKind)>,
+    enums: Option<&Value>,
+) -> Result<Scope, ifcx_param::expr::Error> {
+    let mut scope = Scope::new();
+    for (name, kind) in names {
+        scope.declare(name, kind)?;
+    }
+    for (name, members) in entries(enums) {
+        scope.declare_enum(name, member_ids(members))?;
+    }
+    Ok(scope)
+}
+
 fn vector_scope(file: &Value, case: &Value) -> Result<Scope, ifcx_param::expr::Error> {
     let member = |k: &str| {
         get(case, "scope")
             .and_then(|s| get(s, k))
             .or_else(|| get(get(file, "scope").unwrap(), k))
     };
-    let mut scope = Scope::new();
-    for (name, ty) in entries(member("inputs")) {
-        scope.declare(name, NameKind::input(text(ty)))?;
-    }
-    for (key, kind) in [
+    let inputs = entries(member("inputs"))
+        .into_iter()
+        .map(|(n, ty)| (n.as_str(), NameKind::input(text(ty))));
+    let others = [
         ("derived", NameKind::Derived),
         ("tables", NameKind::Table),
         ("datums", NameKind::Datum),
         ("contexts", NameKind::Context),
-    ] {
-        for name in items(member(key)) {
-            scope.declare(text(name), kind)?;
-        }
-    }
-    for (name, members) in entries(member("enums")) {
-        scope.declare_enum(name, member_ids(members))?;
-    }
-    Ok(scope)
+    ]
+    .into_iter()
+    .flat_map(|(key, kind)| items(member(key)).iter().map(move |n| (text(n), kind)));
+    scope_of(inputs.chain(others), member("enums"))
 }
 
 /// The scope at "$value" in a host's ops: a repeat's index is in scope in its `key` and `body`.
@@ -259,7 +233,7 @@ fn error_codes_and_offsets() {
     let cases: &[(&str, ErrorCode, usize)] = &[
         ("= a & a", ErrorCode::UnexpectedCharacter, 4),
         ("= 012", ErrorCode::LeadingZero, 2),
-        ("= \"abc", ErrorCode::InvalidString, 2),
+        ("= \"abc", ErrorCode::InvalidString, 6),
         ("= \"\\ud800\"", ErrorCode::InvalidString, 3),
         ("= a a", ErrorCode::UnexpectedToken, 4),
         ("=", ErrorCode::UnexpectedToken, 1),
@@ -355,6 +329,14 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
         (r#"{"op":"foo","args":[]}"#, ErrorCode::UnknownFunction),
         (r#"{"op":"neg","args":[]}"#, ErrorCode::Arity),
         (r#"{"op":"lit","args":[1],"x":1}"#, ErrorCode::MalformedNode),
+        (
+            r#"{"op":"lambda","args":["v",{"op":"ref","args":["v"]}]}"#,
+            ErrorCode::LambdaPosition,
+        ),
+        (
+            r#"{"op":"list","args":[{"op":"lambda","args":["v",{"op":"lit","args":[1]}]}]}"#,
+            ErrorCode::LambdaPosition,
+        ),
     ] {
         assert_eq!(
             Node::from_json(&parse(bad).unwrap()).unwrap_err().code,
@@ -455,28 +437,26 @@ const WALKED: &[&str] = &[
 ];
 
 fn document_scope(doc: &Value) -> Scope {
-    let mut scope = Scope::new();
-    for (name, input) in entries(get(doc, "inputs")) {
+    let inputs = entries(get(doc, "inputs")).into_iter().map(|(n, input)| {
         let ty = match get(input, "type") {
             Some(Value::String(t)) => t.as_str(),
             _ => "",
         };
-        scope.declare(name, NameKind::input(ty)).unwrap();
-    }
-    for (key, kind) in [
+        (n.as_str(), NameKind::input(ty))
+    });
+    let others = [
         ("derived", NameKind::Derived),
         ("tables", NameKind::Table),
         ("datums", NameKind::Datum),
         ("context", NameKind::Context),
-    ] {
-        for (name, _) in entries(get(doc, key)) {
-            scope.declare(name, kind).unwrap();
-        }
-    }
-    for (name, members) in entries(get(doc, "enums")) {
-        scope.declare_enum(name, member_ids(members)).unwrap();
-    }
-    scope
+    ]
+    .into_iter()
+    .flat_map(|(key, kind)| {
+        entries(get(doc, key))
+            .into_iter()
+            .map(move |(n, _)| (n.as_str(), kind))
+    });
+    scope_of(inputs.chain(others), get(doc, "enums")).unwrap()
 }
 
 /// Calls `f` with every expression value under `x` and its scope: expression text in a source

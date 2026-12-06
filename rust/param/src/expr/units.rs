@@ -10,6 +10,7 @@
 //! point arithmetic is involved except the one multiplication `deg` prescribes.
 
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 /// A dimension: base-unit symbol to its non-zero exponent. `{}` is dimensionless.
 pub type Dimension = BTreeMap<String, i32>;
@@ -37,6 +38,16 @@ pub struct Unit {
 }
 
 impl Unit {
+    /// Whether the unit has this dimension; compares without allocating.
+    pub fn has_dimension(&self, dim: &Dimension) -> bool {
+        self.dim.len() == dim.len()
+            && self
+                .dim
+                .iter()
+                .zip(dim)
+                .all(|(&(b, e), (k, f))| b == k && e == *f)
+    }
+
     /// The unit's dimension.
     pub fn dimension(&self) -> Dimension {
         self.dim
@@ -173,22 +184,28 @@ impl<'a> Decimal<'a> {
     /// The binary64 nearest to `self × numerator / 10^exponent`, ties to even, `-0` written as
     /// `0`; `None` when it rounds past the largest finite binary64.
     pub fn scaled(&self, numerator: u32, exponent: u32) -> Option<f64> {
-        let mut digits: Vec<u8> = self
-            .int
-            .bytes()
-            .chain(self.frac.bytes())
-            .map(|b| b - b'0')
-            .collect();
-        let mut carry = 0u64;
-        for d in digits.iter_mut().rev() {
-            let x = u64::from(*d) * u64::from(numerator) + carry;
-            *d = (x % 10) as u8;
-            carry = x / 10;
-        }
-        let mut text = carry.to_string();
-        text.extend(digits.iter().map(|&d| char::from(b'0' + d)));
         let power = self.frac.len() as u64 + u64::from(exponent);
-        text.push_str(&format!("e-{power}"));
+        let mut text = String::with_capacity(self.int.len() + self.frac.len() + 32);
+        if numerator == 1 {
+            text.push_str(self.int);
+            text.push_str(self.frac);
+        } else {
+            let mut digits: Vec<u8> = self
+                .int
+                .bytes()
+                .chain(self.frac.bytes())
+                .map(|b| b - b'0')
+                .collect();
+            let mut carry = 0u64;
+            for d in digits.iter_mut().rev() {
+                let x = u64::from(*d) * u64::from(numerator) + carry;
+                *d = (x % 10) as u8;
+                carry = x / 10;
+            }
+            text.push_str(&carry.to_string());
+            text.extend(digits.iter().map(|&d| char::from(b'0' + d)));
+        }
+        write!(text, "e-{power}").expect("writing to a String cannot fail");
         let v: f64 = text
             .parse()
             .expect("digits and an exponent parse as a float");

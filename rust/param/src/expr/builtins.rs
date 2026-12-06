@@ -22,6 +22,8 @@ pub struct Builtin {
     /// The fewest and most arguments; `None` while the signature is pending (Annex C items 6 and
     /// 37), when arity is not checked.
     pub arity: Option<(usize, usize)>,
+    /// Whether its arguments may be lambdas (rule 11: only `map`'s).
+    pub lambda_args: bool,
 }
 
 const ANY: usize = usize::MAX;
@@ -32,15 +34,14 @@ const fn op(name: &'static str, since: &'static str, arity: Option<(usize, usize
         since,
         callable: false,
         arity,
+        lambda_args: false,
     }
 }
 
 const fn call(name: &'static str, since: &'static str, arity: Option<(usize, usize)>) -> Builtin {
     Builtin {
-        name,
-        since,
         callable: true,
-        arity,
+        ..op(name, since, arity)
     }
 }
 
@@ -98,7 +99,10 @@ pub(crate) const BUILTINS: &[Builtin] = &[
     op("get", "1.2", TWO),
     op("lambda", "1.2", TWO),
     call("range", "1.2", PENDING),
-    call("map", "1.2", PENDING),
+    Builtin {
+        lambda_args: true,
+        ..call("map", "1.2", PENDING)
+    },
     call("length", "1.2", PENDING),
     call("pointAt", "1.2", PENDING),
     call("tangentAt", "1.2", PENDING),
@@ -112,7 +116,7 @@ pub fn builtin(name: &str) -> Option<&'static Builtin> {
 }
 
 /// The `pow` exponent limit of the spec sketch's Resource limits (rule 7).
-pub const POW_MAX: i64 = 16;
+pub(crate) const POW_MAX: i64 = 16;
 
 /// The load-time rules of a call or operator node over its arguments: arity, and the arguments
 /// that must be literals or names. They hold in untaken branches too (rule 10).
@@ -131,30 +135,25 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
         }
     }
     let name = |n: &Node| matches!(n, Node::Ref(path) if path.len() == 1);
-    let ok = match b.name {
-        "pow" => matches!(args[1], Node::Lit(Lit::Integer(n)) if (0..=POW_MAX).contains(&n)),
-        "format" => string(&args[1]).is_some_and(is_format_pattern),
-        "isSet" | "isBound" => name(&args[0]),
-        "lookup" => {
-            name(&args[0])
-                && matches!(args[1], Node::List(_))
-                && string(&args[2]).is_some()
-                && string(&args[3]).is_some_and(|m| matches!(m, "exact" | "nearest" | "range"))
-        }
-        _ => true,
-    };
-    if ok {
-        return Ok(());
-    }
-    let why = match b.name {
-        "pow" => format!("pow takes an integer literal exponent from 0 to {POW_MAX}"),
-        "format" => "format takes a pattern literal matching 0+(\\.0+)?".to_string(),
-        "lookup" => {
+    let wrong = match b.name {
+        "pow" => (!matches!(args[1], Node::Lit(Lit::Integer(n)) if (0..=POW_MAX).contains(&n)))
+            .then(|| format!("pow takes an integer literal exponent from 0 to {POW_MAX}")),
+        "format" => (!string(&args[1]).is_some_and(is_format_pattern))
+            .then(|| "format takes a pattern literal matching 0+(\\.0+)?".to_string()),
+        "isSet" | "isBound" => (!name(&args[0])).then(|| format!("{} takes a name", b.name)),
+        "lookup" => (!(name(&args[0])
+            && matches!(args[1], Node::List(_))
+            && string(&args[2]).is_some()
+            && string(&args[3]).is_some_and(|m| matches!(m, "exact" | "nearest" | "range"))))
+        .then(|| {
             "lookup takes a table name, a list, a column literal and a mode literal".to_string()
-        }
-        other => format!("{other} takes a name"),
+        }),
+        _ => None,
     };
-    Err(Error::new(ErrorCode::LiteralArgument, why))
+    match wrong {
+        Some(why) => Err(Error::new(ErrorCode::LiteralArgument, why)),
+        None => Ok(()),
+    }
 }
 
 fn string(n: &Node) -> Option<&str> {

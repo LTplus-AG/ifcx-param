@@ -4,11 +4,9 @@
 
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
-use unicode_normalization::UnicodeNormalization;
-
 use super::ast::{self, members, Lit, Node};
 use super::units::{self, Decimal};
-use super::{parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
+use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
 /// Lowers one expression value of a source document to its canonical AST node, with the names
@@ -19,19 +17,17 @@ use crate::jcs::Value;
 /// like those of text. The object shapes Member kinds allows in some positions (a frame, its
 /// `rotate`, a mirror plane) belong to the document walk: here they are an error.
 pub fn lower(value: &Value, scope: &Scope) -> Result<Node, Error> {
-    lower_at(value, scope, 0)
+    lower_at(value, scope, 1)
 }
 
-fn lower_at(value: &Value, scope: &Scope, depth_above: usize) -> Result<Node, Error> {
-    if depth_above >= MAX_AST_DEPTH {
-        return Err(Error::new(
-            ErrorCode::TooDeep,
-            format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
-        ));
+/// Lowers a value whose node sits at `depth` in its tree, the root being at depth 1.
+fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
+    if depth > MAX_AST_DEPTH {
+        return Err(Error::too_deep());
     }
     Ok(match value {
-        Value::String(s) if s.starts_with('=') => parser::parse(s, scope, depth_above)?,
-        Value::String(s) => Node::Lit(Lit::String(s.nfc().collect())),
+        Value::String(s) if s.starts_with('=') => parser::parse(s, scope, depth - 1)?,
+        Value::String(s) => Node::Lit(Lit::String(nfc(s))),
         Value::Number(v) => Node::Lit(Lit::number(*v)?),
         Value::Bool(b) => Node::Lit(Lit::Bool(*b)),
         Value::Null => {
@@ -43,23 +39,19 @@ fn lower_at(value: &Value, scope: &Scope, depth_above: usize) -> Result<Node, Er
         Value::Array(items) => Node::List(
             items
                 .iter()
-                .map(|v| lower_at(v, scope, depth_above + 1))
+                .map(|v| lower_at(v, scope, depth + 1))
                 .collect::<Result<_, _>>()?,
         ),
         Value::Object(_) => {
             if let Some([q, u]) = members(value, ["q", "u"]) {
                 Node::Lit(quantity(q, u)?)
-            } else if let Some([Value::String(name), Value::String(member)]) =
-                members(value, ["enum", "member"])
+            } else if let Some(lit @ Lit::Enum { name, member }) = Lit::enum_member(value).as_ref()
             {
                 check_enum(scope, name, member)?;
-                Node::Lit(Lit::Enum {
-                    name: name.clone(),
-                    member: member.clone(),
-                })
+                Node::Lit(lit.clone())
             } else if members(value, ["op", "args"]).is_some() {
-                let mut node = ast::from_json_at(value, depth_above + 1)?;
-                check_scoped(&mut node, scope, &mut Vec::new(), false)?;
+                let node = ast::from_json_at(value, depth, false)?;
+                check_names(&node, scope, &mut Vec::new())?;
                 node
             } else {
                 return Err(Error::new(
@@ -87,15 +79,11 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
     })?;
     let unit = units::unit(u)
         .ok_or_else(|| Error::new(ErrorCode::InvalidValue, format!("{u:?} is not a unit")))?;
-    let value = unit.to_si(&decimal).ok_or_else(|| {
+    Lit::quantity(&decimal, unit).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,
             format!("{q} {u} rounds past the largest finite binary64"),
         )
-    })?;
-    Ok(Lit::Quantity {
-        value,
-        dim: unit.dimension(),
     })
 }
 
@@ -129,10 +117,7 @@ pub(crate) fn check_ref(path: &[String], scope: &Scope, bound: &[String]) -> Res
             ),
         )),
         Some(_) => Ok(()),
-        None if scope.enum_members(name).is_some() => Err(Error::new(
-            ErrorCode::BareEnum,
-            format!("the enum name {name} is not a value"),
-        )),
+        None if scope.enum_members(name).is_some() => Err(Error::bare_enum(name)),
         None => Err(Error::new(
             ErrorCode::UndeclaredName,
             format!("{name} is not declared or bound here"),
@@ -140,42 +125,23 @@ pub(crate) fn check_ref(path: &[String], scope: &Scope, bound: &[String]) -> Res
     }
 }
 
-/// The checks text gets while it parses, on an AST node read from JSON: names resolve, enum
-/// members exist, a lambda sits only directly under `map` or a lambda. Strings are put in NFC.
-fn check_scoped(
-    node: &mut Node,
-    scope: &Scope,
-    bound: &mut Vec<String>,
-    lambda_ok: bool,
-) -> Result<(), Error> {
+/// Resolves the names of an AST node read from JSON, as text resolves them while it parses:
+/// refs against the scope and the lambda variables around them, enum members against their
+/// enums.
+fn check_names(node: &Node, scope: &Scope, bound: &mut Vec<String>) -> Result<(), Error> {
     match node {
         Node::Lit(Lit::Enum { name, member }) => check_enum(scope, name, member),
-        Node::Lit(Lit::String(s)) => {
-            *s = s.nfc().collect();
-            Ok(())
-        }
         Node::Lit(_) => Ok(()),
         Node::Ref(path) => check_ref(path, scope, bound),
         Node::Lambda(var, body) => {
-            if !lambda_ok {
-                return Err(Error::new(
-                    ErrorCode::LambdaPosition,
-                    "a lambda is allowed only as a direct argument of map",
-                ));
-            }
             bound.push(var.clone());
-            let r = check_scoped(body, scope, bound, true);
+            let r = check_names(body, scope, bound);
             bound.pop();
             r
         }
-        Node::Get(value, _) => check_scoped(value, scope, bound, false),
-        Node::List(args) => args
-            .iter_mut()
-            .try_for_each(|a| check_scoped(a, scope, bound, false)),
-        Node::Call { op, args } => {
-            let map = op == "map";
-            args.iter_mut()
-                .try_for_each(|a| check_scoped(a, scope, bound, map))
+        Node::Get(value, _) => check_names(value, scope, bound),
+        Node::List(args) | Node::Call { args, .. } => {
+            args.iter().try_for_each(|a| check_names(a, scope, bound))
         }
     }
 }

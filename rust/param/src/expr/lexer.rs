@@ -4,9 +4,8 @@
 
 //! The lexical grammar of `spec/grammar-and-lowering.md`.
 
-use unicode_normalization::UnicodeNormalization;
-
-use super::{Error, ErrorCode};
+use super::{nfc, Error, ErrorCode};
+use crate::jcs::{decode_string, JcsError};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Tok<'a> {
@@ -30,7 +29,7 @@ pub(crate) struct Token<'a> {
 }
 
 /// Longest match first: every two-character symbol before the one-character ones.
-const SYMBOLS: [&str; 20] = [
+const SYMBOLS: &[&str] = &[
     "=>", "||", "&&", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "!", "(", ")", "[",
     "]", ",", ".",
 ];
@@ -50,13 +49,13 @@ pub(crate) fn tokenize(text: &str, base: usize) -> Result<Vec<Token<'_>>, Error>
         let at = base + i;
         let start = i;
         let tok = if b.is_ascii_digit() {
-            i = digits_end(bytes, i);
+            i = scan(bytes, i, u8::is_ascii_digit);
             let int = &text[start..i];
             let frac = if bytes.get(i) == Some(&b'.')
                 && bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
             {
                 let from = i + 1;
-                i = digits_end(bytes, from);
+                i = scan(bytes, from, u8::is_ascii_digit);
                 &text[from..i]
             } else {
                 ""
@@ -70,9 +69,7 @@ pub(crate) fn tokenize(text: &str, base: usize) -> Result<Vec<Token<'_>>, Error>
             }
             Tok::Numeral { int, frac }
         } else if b.is_ascii_alphabetic() || b == b'_' {
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                i += 1;
-            }
+            i = scan(bytes, i, |b| b.is_ascii_alphanumeric() || *b == b'_');
             Tok::Name(&text[start..i])
         } else if b == b'"' {
             let (s, end) = string(text, i, base)?;
@@ -97,69 +94,28 @@ pub(crate) fn tokenize(text: &str, base: usize) -> Result<Vec<Token<'_>>, Error>
     Ok(out)
 }
 
-fn digits_end(bytes: &[u8], mut i: usize) -> usize {
-    while i < bytes.len() && bytes[i].is_ascii_digit() {
-        i += 1;
-    }
-    i
+/// The end of the run of bytes from `i` that match `pred`.
+fn scan(bytes: &[u8], i: usize, pred: impl Fn(&u8) -> bool) -> usize {
+    i + bytes[i..].iter().take_while(|b| pred(b)).count()
 }
 
 /// The string token starting at the `"` at byte `start`: its decoded value in NFC and the byte
-/// offset after its closing quote. The syntax is RFC 8259's.
+/// offset after its closing quote.
 fn string(text: &str, start: usize, base: usize) -> Result<(String, usize), Error> {
-    let bad = |i: usize, why: &str| Error::at(ErrorCode::InvalidString, base + i, why);
-    let mut out = String::new();
-    let mut chars = text[start + 1..]
-        .char_indices()
-        .map(|(j, c)| (start + 1 + j, c));
-    loop {
-        let Some((i, c)) = chars.next() else {
-            return Err(bad(start, "unterminated string"));
-        };
-        match c {
-            '"' => return Ok((out.nfc().collect(), i + 1)),
-            '\\' => {
-                let escape = chars.next().map(|(_, e)| e);
-                let decoded = match escape {
-                    Some('"') => '"',
-                    Some('\\') => '\\',
-                    Some('/') => '/',
-                    Some('b') => '\u{8}',
-                    Some('f') => '\u{c}',
-                    Some('n') => '\n',
-                    Some('r') => '\r',
-                    Some('t') => '\t',
-                    Some('u') => {
-                        let high =
-                            hex4(&mut chars).ok_or_else(|| bad(i, "\\u needs four hex digits"))?;
-                        let code = match high {
-                            0xD800..=0xDBFF => {
-                                let low = match (chars.next(), chars.next()) {
-                                    (Some((_, '\\')), Some((_, 'u'))) => hex4(&mut chars),
-                                    _ => None,
-                                };
-                                match low {
-                                    Some(low @ 0xDC00..=0xDFFF) => {
-                                        0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00)
-                                    }
-                                    _ => return Err(bad(i, "lone surrogate")),
-                                }
-                            }
-                            0xDC00..=0xDFFF => return Err(bad(i, "lone surrogate")),
-                            _ => high,
-                        };
-                        char::from_u32(code).expect("a scalar value outside the surrogate range")
-                    }
-                    _ => return Err(bad(i, "not a JSON escape")),
-                };
-                out.push(decoded);
-            }
-            c if c < '\u{20}' => return Err(bad(i, "raw control character in a string")),
-            c => out.push(c),
+    match decode_string(text, start) {
+        Ok((s, end)) => Ok((nfc(&s), end)),
+        Err(JcsError::LoneSurrogate { offset }) => Err(Error::at(
+            ErrorCode::InvalidString,
+            base + offset,
+            "lone surrogate",
+        )),
+        Err(JcsError::Syntax { offset, message }) => {
+            Err(Error::at(ErrorCode::InvalidString, base + offset, message))
         }
+        Err(e) => Err(Error::at(
+            ErrorCode::InvalidString,
+            base + start,
+            e.to_string(),
+        )),
     }
-}
-
-fn hex4(chars: &mut impl Iterator<Item = (usize, char)>) -> Option<u32> {
-    (0..4).try_fold(0, |acc, _| Some(acc * 16 + chars.next()?.1.to_digit(16)?))
 }

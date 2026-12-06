@@ -38,6 +38,8 @@ pub mod units;
 
 use std::fmt;
 
+use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
+
 pub use ast::{Lit, Node};
 pub use builtins::{builtin, Builtin};
 pub use lower::lower;
@@ -161,11 +163,52 @@ impl Error {
     }
 
     pub(crate) fn at(code: ErrorCode, at: usize, message: impl Into<String>) -> Self {
+        Self::new(code, message).located(at)
+    }
+
+    /// This error at a byte offset of the expression string.
+    pub(crate) fn located(self, at: usize) -> Self {
         Self {
-            code,
             at: Some(at),
-            message: message.into(),
+            ..self
         }
+    }
+
+    pub(crate) fn too_deep() -> Self {
+        Self::new(
+            ErrorCode::TooDeep,
+            format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
+        )
+    }
+
+    pub(crate) fn lambda_position() -> Self {
+        Self::new(
+            ErrorCode::LambdaPosition,
+            "a lambda is allowed only as a direct argument of map",
+        )
+    }
+
+    /// `true` or `false` where `what` (a name, a field, a lambda variable) is needed.
+    pub(crate) fn reserved(literal: &str, what: &str) -> Self {
+        Self::new(
+            ErrorCode::ReservedName,
+            format!("{literal} is a literal, not {what}"),
+        )
+    }
+
+    pub(crate) fn bare_enum(name: &str) -> Self {
+        Self::new(
+            ErrorCode::BareEnum,
+            format!("the enum name {name} is not a value"),
+        )
+    }
+}
+
+/// A string in NFC; most strings already are, and those are copied without normalising.
+pub(crate) fn nfc(s: &str) -> String {
+    match is_nfc_quick(s.chars()) {
+        IsNormalized::Yes => s.to_string(),
+        _ => s.nfc().collect(),
     }
 }
 

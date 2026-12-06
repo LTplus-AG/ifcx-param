@@ -11,7 +11,7 @@ use super::builtins::{builtin, check_args, Builtin};
 use super::lexer::{tokenize, Tok, Token};
 use super::lower::{check_enum, check_ref};
 use super::units::{self, Decimal, Dimension};
-use super::{is_identifier, Error, ErrorCode, Scope, MAX_AST_DEPTH, MAX_TEXT_NESTING};
+use super::{Error, ErrorCode, Scope, MAX_AST_DEPTH, MAX_TEXT_NESTING};
 
 /// Binding power of a binary operator, lowest first; `=>` is handled by [`Parser::expr`].
 pub(crate) fn binary_precedence(sym: &str) -> Option<u8> {
@@ -49,7 +49,7 @@ pub(crate) fn parse(source: &str, scope: &Scope, depth_above: usize) -> Result<N
         ));
     }
     if matches!(node, Node::Lambda(..)) {
-        return Err(lambda_position(start));
+        return Err(Error::lambda_position().located(start));
     }
     Ok(node)
 }
@@ -74,12 +74,18 @@ struct Parser<'s, 't> {
     depth_above: usize,
 }
 
-fn lambda_position(at: usize) -> Error {
-    Error::at(
-        ErrorCode::LambdaPosition,
-        at,
-        "a lambda is allowed only as a direct argument of map",
-    )
+/// A lambda is a direct argument of `map` or a lambda's body; anywhere else it is an error
+/// (rule 11). Parsed lambdas are checked where their parent is built.
+fn no_lambda<'n>(mut children: impl Iterator<Item = &'n Node>, at: usize) -> Result<(), Error> {
+    if children.any(|c| matches!(c, Node::Lambda(..))) {
+        return Err(Error::lambda_position().located(at));
+    }
+    Ok(())
+}
+
+/// The operator of that symbol, which the builtin table always has.
+fn op_of(name: &str) -> &'static Builtin {
+    builtin(name).expect("every operator is in the builtin table")
 }
 
 impl<'t> Parser<'_, 't> {
@@ -140,26 +146,9 @@ impl<'t> Parser<'_, 't> {
     fn depth(&self, children: usize, at: usize) -> Result<usize, Error> {
         let d = children + 1;
         if self.depth_above + d > MAX_AST_DEPTH {
-            return Err(Error::at(
-                ErrorCode::TooDeep,
-                at,
-                format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
-            ));
+            return Err(Error::too_deep().located(at));
         }
         Ok(d)
-    }
-
-    /// A lambda is a direct argument of `map` or a lambda's body; anywhere else it is an error
-    /// (rule 11). Parsed lambdas are checked where their parent is built.
-    fn no_lambda<'n>(
-        &self,
-        mut children: impl Iterator<Item = &'n Node>,
-        at: usize,
-    ) -> Result<(), Error> {
-        if children.any(|c| matches!(c, Node::Lambda(..))) {
-            return Err(lambda_position(at));
-        }
-        Ok(())
     }
 
     // The recursive descent. Each nesting level of the text (a group, list, call or lambda) puts
@@ -177,33 +166,24 @@ impl<'t> Parser<'_, 't> {
 
     /// The offset of a lambda's variable when the next two tokens are a name and `=>`.
     fn lambda_head(&self) -> Result<Option<usize>, Error> {
-        match (self.toks.get(self.i), self.toks.get(self.i + 1)) {
-            (
-                Some(Token {
-                    tok: Tok::Name(var),
-                    at,
-                }),
-                Some(Token {
-                    tok: Tok::Sym("=>"),
-                    ..
-                }),
-            ) if is_identifier(var) => Ok(Some(*at)),
-            (
-                Some(Token {
-                    tok: Tok::Name(var),
-                    at,
-                }),
-                Some(Token {
-                    tok: Tok::Sym("=>"),
-                    ..
-                }),
-            ) => Err(Error::at(
-                ErrorCode::ReservedName,
-                *at,
-                format!("{var} is a literal, not a lambda variable"),
-            )),
-            _ => Ok(None),
+        let (
+            Some(Token {
+                tok: Tok::Name(var),
+                at,
+            }),
+            Some(Token {
+                tok: Tok::Sym("=>"),
+                ..
+            }),
+        ) = (self.toks.get(self.i), self.toks.get(self.i + 1))
+        else {
+            return Ok(None);
+        };
+        // A name token is an identifier unless it is a boolean literal.
+        if matches!(*var, "true" | "false") {
+            return Err(Error::reserved(var, "a lambda variable").located(*at));
         }
+        Ok(Some(*at))
     }
 
     fn lambda(&mut self, at: usize) -> Result<Parsed, Error> {
@@ -227,7 +207,11 @@ impl<'t> Parser<'_, 't> {
     /// The operators of `Or` down to `Product`, all left-associative, by precedence climbing
     /// over an explicit stack, so a long chain costs no recursion.
     fn binary(&mut self) -> Result<Parsed, Error> {
-        let mut operands = vec![self.unary()?];
+        let first = self.unary()?;
+        if self.binary_op().is_none() {
+            return Ok(first);
+        }
+        let mut operands = vec![first];
         let mut ops = Vec::new();
         while let Some((op, p, at)) = self.binary_op() {
             self.i += 1;
@@ -262,11 +246,11 @@ impl<'t> Parser<'_, 't> {
             ops.pop();
             let (rhs, rd) = operands.pop().expect("a right operand");
             let (lhs, ld) = operands.pop().expect("a left operand");
-            self.no_lambda([&lhs, &rhs].into_iter(), at)?;
+            no_lambda([&lhs, &rhs].into_iter(), at)?;
             let d = self.depth(ld.max(rd), at)?;
             operands.push((
                 Node::Call {
-                    op: op.to_string(),
+                    op: op_of(op),
                     args: vec![lhs, rhs],
                 },
                 d,
@@ -304,10 +288,10 @@ impl<'t> Parser<'_, 't> {
         (mut node, mut d): Parsed,
     ) -> Result<Parsed, Error> {
         for (op, at) in prefix.into_iter().rev() {
-            self.no_lambda(std::iter::once(&node), at)?;
+            no_lambda(std::iter::once(&node), at)?;
             d = self.depth(d, at)?;
             node = Node::Call {
-                op: op.to_string(),
+                op: op_of(op),
                 args: vec![node],
             };
         }
@@ -378,11 +362,11 @@ impl<'t> Parser<'_, 't> {
 
     /// `Args? close`, after the opening token. No trailing comma (rule 6).
     fn args(&mut self, close: &str) -> Result<(Vec<Node>, usize), Error> {
-        let mut items = Vec::new();
         if self.peek_sym(close) {
             self.i += 1;
             return Ok((Vec::new(), 0));
         }
+        let mut items = Vec::new();
         loop {
             items.push(self.expr()?);
             if !self.peek_sym(",") {
@@ -395,7 +379,7 @@ impl<'t> Parser<'_, 't> {
     }
 
     fn build_list(&self, (items, d): (Vec<Node>, usize), at: usize) -> Result<Parsed, Error> {
-        self.no_lambda(items.iter(), at)?;
+        no_lambda(items.iter(), at)?;
         Ok((Node::List(items), self.depth(d, at)?))
     }
 
@@ -414,47 +398,33 @@ impl<'t> Parser<'_, 't> {
 
     fn build_call(
         &self,
-        b: &Builtin,
+        b: &'static Builtin,
         (args, d): (Vec<Node>, usize),
         at: usize,
     ) -> Result<Parsed, Error> {
-        if b.name != "map" {
-            self.no_lambda(args.iter(), at)?;
+        if !b.lambda_args {
+            no_lambda(args.iter(), at)?;
         }
-        check_args(b, &args).map_err(|e| Error { at: Some(at), ..e })?;
-        Ok((
-            Node::Call {
-                op: b.name.to_string(),
-                args,
-            },
-            self.depth(d, at)?,
-        ))
+        check_args(b, &args).map_err(|e| e.located(at))?;
+        Ok((Node::Call { op: b, args }, self.depth(d, at)?))
     }
 
     /// A primary that does not nest: a number (signed by a minus before it, rule 4), a string,
     /// a boolean, or a bare name.
     fn leaf(&mut self) -> Result<Primary<'t>, Error> {
         let Token { tok, at } = self.next()?;
+        let negative = tok == Tok::Sym("-");
+        let tok = if negative { self.next()?.tok } else { tok };
         let value = match tok {
             Tok::Numeral { int, frac } => self.number(
                 Decimal {
-                    negative: false,
+                    negative,
                     int,
                     frac,
                 },
                 at,
             )?,
-            Tok::Sym("-") => match self.next()?.tok {
-                Tok::Numeral { int, frac } => self.number(
-                    Decimal {
-                        negative: true,
-                        int,
-                        frac,
-                    },
-                    at,
-                )?,
-                _ => unreachable!("prefix stops only before a minus and a numeral"),
-            },
+            _ if negative => unreachable!("prefix stops only before a minus and a numeral"),
             Tok::Str(s) => (Node::Lit(Lit::String(s)), 1),
             Tok::Name("true") => (Node::Lit(Lit::Bool(true)), 1),
             Tok::Name("false") => (Node::Lit(Lit::Bool(false)), 1),
@@ -477,14 +447,10 @@ impl<'t> Parser<'_, 't> {
             self.i += 1;
             let at = self.here();
             match self.next()?.tok {
-                Tok::Name(f) if is_identifier(f) => fields.push((f, at)),
-                Tok::Name(f) => {
-                    return Err(Error::at(
-                        ErrorCode::ReservedName,
-                        at,
-                        format!("{f} is a literal, not a field name"),
-                    ))
+                Tok::Name(f @ ("true" | "false")) => {
+                    return Err(Error::reserved(f, "a field name").located(at))
                 }
+                Tok::Name(f) => fields.push((f, at)),
                 _ => {
                     return Err(Error::at(
                         ErrorCode::UnexpectedToken,
@@ -502,7 +468,7 @@ impl<'t> Parser<'_, 't> {
             }
         };
         for &(field, at) in &fields[consumed..] {
-            self.no_lambda(std::iter::once(&node), at)?;
+            no_lambda(std::iter::once(&node), at)?;
             d = self.depth(d, at)?;
             node = Node::Get(Box::new(node), field.to_string());
         }
@@ -518,18 +484,11 @@ impl<'t> Parser<'_, 't> {
         fields: &[(&str, usize)],
     ) -> Result<(Node, usize), Error> {
         let lambda_bound = self.bound.iter().any(|b| b == name);
-        if let (false, Some(_)) = (lambda_bound, self.scope.enum_members(name)) {
+        if !lambda_bound && self.scope.enum_members(name).is_some() {
             let Some(&(member, member_at)) = fields.first() else {
-                return Err(Error::at(
-                    ErrorCode::BareEnum,
-                    at,
-                    format!("the enum name {name} is not a value"),
-                ));
+                return Err(Error::bare_enum(name).located(at));
             };
-            check_enum(self.scope, name, member).map_err(|e| Error {
-                at: Some(member_at),
-                ..e
-            })?;
+            check_enum(self.scope, name, member).map_err(|e| e.located(member_at))?;
             return Ok((
                 Node::Lit(Lit::Enum {
                     name: name.to_string(),
@@ -542,7 +501,7 @@ impl<'t> Parser<'_, 't> {
             .chain(fields.iter().map(|f| f.0))
             .map(str::to_string)
             .collect();
-        check_ref(&path, self.scope, &self.bound).map_err(|e| Error { at: Some(at), ..e })?;
+        check_ref(&path, self.scope, &self.bound).map_err(|e| e.located(at))?;
         Ok((Node::Ref(path), fields.len()))
     }
 
@@ -562,10 +521,7 @@ impl<'t> Parser<'_, 't> {
         };
         let lit = if let Some(unit) = unit {
             self.i += 1;
-            Lit::Quantity {
-                value: unit.to_si(&decimal).ok_or_else(range)?,
-                dim: unit.dimension(),
-            }
+            Lit::quantity(&decimal, unit).ok_or_else(range)?
         } else if decimal.frac.is_empty() {
             Lit::Integer(decimal.integer().ok_or_else(|| {
                 Error::at(

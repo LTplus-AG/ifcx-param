@@ -5,7 +5,6 @@
 //! Canonical AST to expression text.
 
 use super::ast::{Lit, Node};
-use super::builtins::builtin;
 use super::parser::binary_precedence;
 use super::units::UNITS;
 use super::{Error, ErrorCode};
@@ -64,7 +63,7 @@ fn print(n: &Node) -> Result<(String, u8), Error> {
                 ATOM,
             )
         }
-        Node::Call { op, args } => match (op.as_str(), args.as_slice()) {
+        Node::Call { op, args } => match (op.name, args.as_slice()) {
             // A minus before a numeral would fold into it (rule 4), so neg of a number keeps
             // parentheses.
             ("neg", [Node::Lit(Lit::Integer(_) | Lit::Quantity { .. })]) => {
@@ -72,17 +71,15 @@ fn print(n: &Node) -> Result<(String, u8), Error> {
             }
             ("neg", [x]) => (format!("-{}", wrap(x, UNARY)?), UNARY),
             ("!", [x]) => (format!("!{}", wrap(x, UNARY)?), UNARY),
-            (op, [l, r]) if binary_precedence(op).is_some() => {
-                let p = binary_precedence(op).expect("checked by the guard");
-                (format!("{} {op} {}", wrap(l, p)?, wrap(r, p + 1)?), p)
+            (name, [l, r]) if binary_precedence(name).is_some() => {
+                let p = binary_precedence(name).unwrap_or(ATOM);
+                (format!("{} {name} {}", wrap(l, p)?, wrap(r, p + 1)?), p)
             }
-            (op, _) if builtin(op).is_some_and(|b| b.callable) => {
-                (format!("{op}({})", list(args)?), ATOM)
-            }
-            (op, _) => {
+            (name, _) if op.callable => (format!("{name}({})", list(args)?), ATOM),
+            (name, _) => {
                 return Err(Error::new(
                     ErrorCode::NoTextForm,
-                    format!("{op} with {} arguments has no text form", args.len()),
+                    format!("{name} with {} arguments has no text form", args.len()),
                 ))
             }
         },
@@ -109,7 +106,7 @@ fn literal(lit: &Lit) -> Result<String, Error> {
         Lit::Quantity { value, dim } => {
             let unit = UNITS
                 .iter()
-                .find(|u| u.is_si() && u.dimension() == *dim)
+                .find(|u| u.is_si() && u.has_dimension(dim))
                 .ok_or_else(|| {
                     let dim = dim
                         .iter()

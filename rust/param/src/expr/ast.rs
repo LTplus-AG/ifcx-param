@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use super::builtins::{builtin, check_args};
-use super::units::{norm, Dimension, MAX_INTEGER};
-use super::{is_identifier, Error, ErrorCode, MAX_AST_DEPTH};
+use super::builtins::{builtin, check_args, Builtin};
+use super::units::{norm, Decimal, Dimension, Unit, MAX_INTEGER};
+use super::{is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
 /// A node of the canonical AST (spec, Canonical AST).
@@ -25,7 +25,10 @@ pub enum Node {
     /// `lambda` (1.2): the variable and the body.
     Lambda(String, Box<Node>),
     /// An operator (`op` is its symbol, `neg` for unary minus) or a builtin call.
-    Call { op: String, args: Vec<Node> },
+    Call {
+        op: &'static Builtin,
+        args: Vec<Node>,
+    },
 }
 
 /// The argument of a `lit` node.
@@ -55,16 +58,15 @@ fn node(op: &str, args: Vec<Value>) -> Value {
     ]))
 }
 
-fn strings(items: &[String]) -> impl Iterator<Item = Value> + '_ {
-    items.iter().map(|s| Value::String(s.clone()))
-}
-
 impl Node {
     /// The wire form. Its RFC 8785 bytes are the node's canonical bytes.
     pub fn to_json(&self) -> Value {
         match self {
             Node::Lit(lit) => node("lit", lit.to_json()),
-            Node::Ref(path) => node("ref", strings(path).collect()),
+            Node::Ref(path) => node(
+                "ref",
+                path.iter().map(|s| Value::String(s.clone())).collect(),
+            ),
             Node::List(items) => node("list", items.iter().map(Node::to_json).collect()),
             Node::Get(value, field) => {
                 node("get", vec![value.to_json(), Value::String(field.clone())])
@@ -72,27 +74,16 @@ impl Node {
             Node::Lambda(var, body) => {
                 node("lambda", vec![Value::String(var.clone()), body.to_json()])
             }
-            Node::Call { op, args } => node(op, args.iter().map(Node::to_json).collect()),
+            Node::Call { op, args } => node(op.name, args.iter().map(Node::to_json).collect()),
         }
     }
 
     /// Reads a wire node and checks its shape: a known op, the argument shapes of `lit`, `ref`,
-    /// `get` and `lambda`, identifiers where text writes names, arity and literal-only
-    /// arguments, and the AST depth limit. Names are not resolved; [`super::lower`] does that.
+    /// `get` and `lambda`, identifiers where text writes names, arity, literal-only arguments, a
+    /// lambda only directly under `map` or a lambda, and the AST depth limit. Strings are put in
+    /// NFC. Names are not resolved; [`super::lower`] does that.
     pub fn from_json(value: &Value) -> Result<Node, Error> {
-        from_json_at(value, 1)
-    }
-
-    /// The nodes on the longest root-to-leaf path, a `lit`'s arguments adding none.
-    pub fn depth(&self) -> usize {
-        1 + match self {
-            Node::Lit(_) | Node::Ref(_) => 0,
-            Node::Get(value, _) => value.depth(),
-            Node::Lambda(_, body) => body.depth(),
-            Node::List(args) | Node::Call { args, .. } => {
-                args.iter().map(Node::depth).max().unwrap_or(0)
-            }
-        }
+        from_json_at(value, 1, false)
     }
 }
 
@@ -135,6 +126,26 @@ impl Lit {
             }
         })
     }
+
+    /// A decimal in a unit (rules 1 and 2); `None` when it rounds past the largest finite
+    /// binary64.
+    pub(crate) fn quantity(decimal: &Decimal<'_>, unit: &Unit) -> Option<Lit> {
+        Some(Lit::Quantity {
+            value: unit.to_si(decimal)?,
+            dim: unit.dimension(),
+        })
+    }
+
+    /// `{"enum": <name>, "member": <id>}`, unchecked.
+    pub(crate) fn enum_member(v: &Value) -> Option<Lit> {
+        match members(v, ["enum", "member"])? {
+            [Value::String(name), Value::String(member)] => Some(Lit::Enum {
+                name: name.clone(),
+                member: member.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// The members of a JSON object when they are exactly `keys`, in sorted order.
@@ -167,21 +178,16 @@ fn malformed(what: &str, value: &Value) -> Error {
 fn identifier(s: &Value, what: &str) -> Result<String, Error> {
     match s {
         Value::String(s) if is_identifier(s) => Ok(s.clone()),
-        Value::String(s) if s == "true" || s == "false" => Err(Error::new(
-            ErrorCode::ReservedName,
-            format!("{s} is a literal, not {what}"),
-        )),
+        Value::String(s) if s == "true" || s == "false" => Err(Error::reserved(s, what)),
         other => Err(malformed(what, other)),
     }
 }
 
-/// [`Node::from_json`] for a node at `depth` in its tree, the root being at depth 1.
-pub(crate) fn from_json_at(value: &Value, depth: usize) -> Result<Node, Error> {
+/// [`Node::from_json`] for a node at `depth` in its tree (the root is 1), where a lambda is
+/// allowed when `lambda_ok`.
+pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Result<Node, Error> {
     if depth > MAX_AST_DEPTH {
-        return Err(Error::new(
-            ErrorCode::TooDeep,
-            format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
-        ));
+        return Err(Error::too_deep());
     }
     let Some([Value::String(op), Value::Array(args)]) = members(value, ["op", "args"]) else {
         return Err(malformed("node", value));
@@ -192,7 +198,12 @@ pub(crate) fn from_json_at(value: &Value, depth: usize) -> Result<Node, Error> {
             format!("unknown op {op}"),
         ));
     };
-    let child = |v: &Value| from_json_at(v, depth + 1);
+    let child = |v: &Value, lambda_ok| from_json_at(v, depth + 1, lambda_ok);
+    let children = |lambda_ok| {
+        args.iter()
+            .map(|a| child(a, lambda_ok))
+            .collect::<Result<Vec<_>, _>>()
+    };
     let n = match (b.name, args.as_slice()) {
         ("lit", [v]) => Node::Lit(lit1(v).ok_or_else(|| malformed("lit", value))?),
         ("lit", [Value::Number(v), dim]) if v.is_finite() => Node::Lit(Lit::Quantity {
@@ -206,20 +217,21 @@ pub(crate) fn from_json_at(value: &Value, depth: usize) -> Result<Node, Error> {
                 .collect::<Result<_, _>>()?,
         ),
         ("ref", []) => return Err(malformed("ref", value)),
-        ("get", [v, field]) => Node::Get(Box::new(child(v)?), identifier(field, "a field name")?),
-        ("lambda", [var, body]) => Node::Lambda(
-            identifier(var, "a lambda variable")?,
-            Box::new(child(body)?),
+        ("get", [v, field]) => Node::Get(
+            Box::new(child(v, false)?),
+            identifier(field, "a field name")?,
         ),
+        ("lambda", [var, body]) if lambda_ok => Node::Lambda(
+            identifier(var, "a lambda variable")?,
+            Box::new(child(body, true)?),
+        ),
+        ("lambda", [_, _]) => return Err(Error::lambda_position()),
         ("get" | "lambda", _) => return Err(malformed(b.name, value)),
-        ("list", _) => Node::List(args.iter().map(child).collect::<Result<_, _>>()?),
-        (name, _) => {
-            let args: Vec<Node> = args.iter().map(child).collect::<Result<_, _>>()?;
+        ("list", _) => Node::List(children(false)?),
+        _ => {
+            let args = children(b.lambda_args)?;
             check_args(b, &args)?;
-            Node::Call {
-                op: name.to_string(),
-                args,
-            }
+            Node::Call { op: b, args }
         }
     };
     Ok(n)
@@ -233,14 +245,8 @@ fn lit1(v: &Value) -> Option<Lit> {
             _ => None,
         },
         Value::Bool(b) => Some(Lit::Bool(*b)),
-        Value::String(s) => Some(Lit::String(s.clone())),
-        _ => match members(v, ["enum", "member"])? {
-            [Value::String(name), Value::String(member)] => Some(Lit::Enum {
-                name: name.clone(),
-                member: member.clone(),
-            }),
-            _ => None,
-        },
+        Value::String(s) => Some(Lit::String(nfc(s))),
+        _ => Lit::enum_member(v),
     }
 }
 
