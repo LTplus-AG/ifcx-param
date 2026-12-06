@@ -58,6 +58,7 @@ jobs:
         run: |
           for f in *.ifcx; do node tools/verify.mjs "$f"; done
           node tools/selftest.mjs .
+          node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
       # Offline: relative links and anchors only, so an outside site going down never fails a PR.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:

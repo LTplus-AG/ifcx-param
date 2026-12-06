@@ -8,9 +8,10 @@
 export const UNITS = new Map(Object.entries({
   m: [1n, 1n, { m: 1 }], mm: [1n, 1000n, { m: 1 }], cm: [1n, 100n, { m: 1 }],
   in: [254n, 10000n, { m: 1 }], ft: [3048n, 10000n, { m: 1 }],
-  m2: [1n, 1n, { m: 2 }], m3: [1n, 1n, { m: 3 }], l: [1n, 1000n, { m: 3 }],
+  m2: [1n, 1n, { m: 2 }], mm2: [1n, 1000000n, { m: 2 }], m3: [1n, 1n, { m: 3 }], l: [1n, 1000n, { m: 3 }],
   kg: [1n, 1n, { kg: 1 }], s: [1n, 1n, { s: 1 }], Pa: [1n, 1n, { kg: 1, m: -1, s: -2 }],
   W: [1n, 1n, { kg: 1, m: 2, s: -3 }], kW: [1000n, 1n, { kg: 1, m: 2, s: -3 }], bar: [100000n, 1n, { kg: 1, m: -1, s: -2 }],
+  V: [1n, 1n, { kg: 1, m: 2, s: -3, A: -1 }],
   K: [1n, 1n, { K: 1 }], 'l/s': [1n, 1000n, { m: 3, s: -1 }], rad: [1n, 1n, { rad: 1 }], deg: [null, null, { rad: 1 }],
 }));
 // The value types of the sketch's value-type table: dimension (null for a type that is not a
@@ -40,20 +41,24 @@ export function decimalToDouble(q, num = 1n, den = 1n) {
   const [n, d] = decimalRational(q);
   return signedToDouble(n * num, d * den);
 }
-// The binary64 nearest to n / d (n >= 0, d > 0), ties to even. Normal range only.
+// The binary64 nearest to n / d (n >= 0, d > 0), ties to even, subnormals included; Infinity
+// when it rounds past the largest double.
 function ratToDouble(n, d) {
   if (n === 0n) return 0;
   // Both exact in binary64: one IEEE division gives the nearest double.
   if (n <= 2n ** 53n && d <= 2n ** 53n) return Number(n) / Number(d);
   const bits = (x) => BigInt(x.toString(2).length);
-  let shift = 53n - (bits(n) - bits(d));
-  const quot = () => (shift >= 0n ? [n << shift, d] : [n, d << -shift]);
-  let [num, den] = quot(); let q = num / den;
-  while (q >= 2n ** 53n) { shift -= 1n; [num, den] = quot(); q = num / den; }
-  while (q < 2n ** 52n) { shift += 1n; [num, den] = quot(); q = num / den; }
-  const r = num - q * den;
+  // e with 2^e <= n / d < 2^(e + 1).
+  let e = bits(n) - bits(d);
+  if ((e >= 0n ? n : n << -e) < (e >= 0n ? d << e : d)) e -= 1n;
+  // The weight of the last kept bit: 53 significant bits, or fewer below the normal range.
+  const lsb = e - 52n > -1074n ? e - 52n : -1074n;
+  const [num, den] = lsb >= 0n ? [n, d << lsb] : [n << -lsb, d];
+  let q = num / den; const r = num - q * den;
   if (2n * r > den || (2n * r === den && (q & 1n))) q += 1n;
-  return Number(q) * 2 ** Number(-shift);
+  // q <= 2^53, so q * 2^lsb is a double or overflows; two exact scalings avoid an underflowing 2 ** lsb.
+  const k = Number(lsb); const h = Math.trunc(k / 2);
+  return Number(q) * 2 ** h * 2 ** (k - h);
 }
 // A quantity literal {q, u} to its SI double and dimension.
 export function quantity(lit) {

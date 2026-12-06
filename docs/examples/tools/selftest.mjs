@@ -10,10 +10,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES } from './lib.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
+// The fixtures name undeclared inputs freely, so the cases here lower without the declared-name
+// check; the lowering vectors (check-lowering.mjs) cover that check.
+const lower = (d) => lowerChecked(d, { checkNames: false });
 // The source examples by declared release: v1.0, and later.
 const V10_SOURCES = ['wall-basin.json', 'pipe-elbow.json', 'lever-handle.json'];
 const LATER_SOURCES = ['casement-window.json', 'interior-door.json', 'wall.json', 'railing.json', 'stair.json'];

@@ -152,6 +152,9 @@ class Parser {
   }
   parse() { const n = this.expr(); if (this.i !== this.t.length) throw new Error('trailing ' + this.t.slice(this.i)); checkTree(n); return n; }
 }
+// One expression text, with its leading `=`, to its AST, given the document's enums. Names are
+// not resolved here; the load checks reject a name that is not declared or bound.
+export const parseExpression = (text, enums = {}) => new Parser(text, enums).parse();
 
 // Lowering by position, after the Member kinds table in the sketch. Each member of a known shape
 // is an expression (E), structural (S: kept as written; expression text or an AST node at any
@@ -469,7 +472,7 @@ export function releaseAllows(language, release) {
   return declared < 0 || releaseIndex(release) <= declared;
 }
 // Load rules on a lowered document that the lowering itself does not enforce.
-function loadChecks(d) {
+function loadChecks(d, checkNames) {
   // A context declaration is an object with exactly one of `from` and `kind`, a string;
   // `handedness` is reserved. `flex` is a list.
   if (Object.hasOwn(d, 'context') && !isPlainObject(d.context)) throw new Error('context is a map of context name to a declaration');
@@ -599,9 +602,13 @@ function loadChecks(d) {
     ...Object.keys(d.derived || {}), ...Object.keys(d.tables || {}), ...Object.keys(enums), ...Object.keys(d.datums || {}), 'handedness']);
   // `fieldless` holds the names in scope that cannot take a field: a repeat index joins it in its
   // repeat's key and body, and a lambda variable, which shadows any name, leaves it in its body.
+  // `scope` holds every name a ref may read (lowering rule 5): the shared namespace but enums,
+  // `handedness`, a repeat index in its repeat's key and body, and a lambda variable in its body.
   // A lambda is allowed only as a direct argument of `map`; one as a lambda's body is pending and loads.
-  const visitAst = (n, fieldless, parent, depth = 1) => {
+  const declared = new Set([...['inputs', 'derived', 'tables', 'datums', 'context'].flatMap((m) => (isPlainObject(d[m]) ? Object.keys(d[m]) : [])), 'handedness']);
+  const visitAst = (n, fieldless, scope, parent, depth = 1) => {
     if (depth > AST_DEPTH) throw new Error(`an expression deeper than ${AST_DEPTH} nodes`);
+    if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
     if (n.op === 'lookup') {
@@ -615,13 +622,14 @@ function loadChecks(d) {
       if (t.columns && n.args[3].args[0] !== 'exact' && !(t.keys?.length === 1 && ordered(col(t.keys[0])?.type))) throw new Error('nearest and range need one numeric key column');
     }
     const inner = n.op === 'lambda' ? new Set([...fieldless].filter((x) => x !== n.args[0])) : fieldless;
-    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, n.op, depth + 1);
+    const innerScope = n.op === 'lambda' ? new Set([...scope, n.args[0]]) : scope;
+    if (n.op !== 'lit') for (const a of n.args) if (typeof a !== 'string') visitAst(a, inner, innerScope, n.op, depth + 1);
   };
   const opIds = new Set(); const opOf = {};
   // `keyless`: inside the body of a repeat with no key, where a use or element is a load error.
-  const walk = (x, fieldless, keyless = false) => {
-    if (isAstNode(x)) return visitAst(x, fieldless);
-    if (Array.isArray(x)) return x.forEach((v) => walk(v, fieldless, keyless));
+  const walk = (x, fieldless, scope, keyless = false) => {
+    if (isAstNode(x)) return visitAst(x, fieldless, scope);
+    if (Array.isArray(x)) return x.forEach((v) => walk(v, fieldless, scope, keyless));
     if (!isPlainObject(x)) return;
     if (typeof x.op === 'string' && Object.hasOwn(OPS, x.op)) {
       if ((x.op === 'use' || x.op === 'element') && typeof x.id !== 'string') throw new Error(`a ${x.op} op needs an id`);
@@ -638,11 +646,16 @@ function loadChecks(d) {
       }
     }
     if (x.op === 'element' && x.ifc) checkIfc(x.ifc, 'occurrence', x.class, `element ${x.id} ifc`);
-    const inner = x.op === 'repeat' && typeof x.index === 'string' ? new Set([...fieldless, x.index]) : fieldless;
+    const indexed = x.op === 'repeat' && typeof x.index === 'string';
+    const inner = indexed ? new Set([...fieldless, x.index]) : fieldless;
+    const innerScope = indexed ? new Set([...scope, x.index]) : scope;
     const innerKeyless = keyless || (x.op === 'repeat' && !Object.hasOwn(x, 'key'));
-    for (const [k, v] of Object.entries(x)) walk(v, k === 'key' || k === 'body' ? inner : fieldless, k === 'body' ? innerKeyless : keyless);
+    for (const [k, v] of Object.entries(x)) {
+      const own = k === 'key' || k === 'body';
+      walk(v, own ? inner : fieldless, own ? innerScope : scope, k === 'body' ? innerKeyless : keyless);
+    }
   };
-  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, names);
+  for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, names, declared);
   // No cycle among derived values or among op references.
   const derivedReads = Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
   acyclic(derivedReads, 'derived');
@@ -664,7 +677,9 @@ function loadChecks(d) {
   }
   return releaseCheck(d);
 }
-export function lower(doc) {
+// `checkNames: false` skips the rule 5 check that every name is declared or bound; only the
+// self-test, whose fixtures name undeclared inputs freely, turns it off.
+export function lower(doc, { checkNames = true } = {}) {
   if (jsonDepth(doc) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
   const enums = doc.enums || {};
   let count = 0;
@@ -684,7 +699,7 @@ export function lower(doc) {
   // An expression position. Canonical input keeps its AST nodes, except a quantity literal still
   // in {q, u} form, which is lowered. A bare string argument of an AST node is a name, never a literal.
   const expr = (x, where) => {
-    if (x === null) return x;
+    if (x === null) throw new Error(`null in an expression position: ${where}`);
     if (isAstNode(x)) {
       checkAst(x);
       const quantityLit = x.op === 'lit' && x.args.length === 1 && isTypedLiteral(x.args[0]) && 'q' in x.args[0];
@@ -785,7 +800,7 @@ export function lower(doc) {
     else out[k] = checkStructural(v, k);
   }
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
-  const warnings = loadChecks(out);
+  const warnings = loadChecks(out, checkNames);
   out.form = 'canonical';
   return { doc: out, count, warnings };
 }
