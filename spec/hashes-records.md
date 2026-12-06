@@ -367,6 +367,7 @@ H2 sets aside two alternatives. Operand chains measured from the boolean, with t
 the boolean's chain to the result, fail when `of` names an operand that the frames enclosing the
 boolean do not also enclose, since no chain then runs from the boolean to it. Applying the
 boolean's chain on top of full operand chains applies the shared enclosing frames twice. A third
-variant stays open: full operand chains with only the boolean's own `at` applied to the result. It
+variant stays open: full operand chains with only the boolean's own `at` applied to the result,
+conjugated by the boolean's enclosing chain, since that `at` is in the boolean's parent frame. It
 applies no frame twice; H2 leaves it out only because no example needs a boolean's `at` to move
 anything.
