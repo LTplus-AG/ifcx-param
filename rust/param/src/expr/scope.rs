@@ -62,10 +62,17 @@ impl Scope {
         Self::default()
     }
 
-    /// Declares a name of the shared namespace. A name declared twice, `handedness`, and a name
-    /// text cannot write are errors.
+    /// Declares a name of the shared namespace. A name declared twice, `handedness`, a name text
+    /// cannot write, and an input id outside the id grammar `[a-z][A-Za-z0-9]*` are errors. The
+    /// patterns of the other names are open (Annex C item 46); any name text can write is taken.
     pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
         self.check_new(name)?;
+        if matches!(kind, NameKind::Input | NameKind::SetInput) && !is_id(name) {
+            return Err(Error::new(
+                ErrorCode::InvalidId,
+                format!("input id {name:?} is outside the id grammar"),
+            ));
+        }
         self.names.insert(name.to_string(), kind);
         Ok(())
     }

@@ -6,7 +6,7 @@
 
 use super::ast::{Lit, Node};
 use super::parser::binary_precedence;
-use super::units::UNITS;
+use super::units::NAMED;
 use super::{Error, ErrorCode};
 use crate::jcs::{canonical_string, Value};
 
@@ -121,7 +121,7 @@ fn literal(lit: &Lit) -> Result<String, Error> {
             }
         }
         Lit::Quantity { value, dim } => {
-            let unit = UNITS
+            let unit = NAMED
                 .iter()
                 .find(|u| u.is_si() && u.has_dimension(dim))
                 .ok_or_else(|| {

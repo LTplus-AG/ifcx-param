@@ -117,8 +117,8 @@ pub(crate) fn builtin(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.name == name)
 }
 
-/// The `pow` exponent limit of the spec sketch's Resource limits (rule 7).
-pub(crate) const POW_MAX: i64 = 16;
+/// The `pow` exponent limit of the spec sketch's Resource limits (rule 7), a placeholder there.
+pub const POW_MAX: i64 = 16;
 
 /// The load-time rules of a call or operator node over its arguments: arity, and the arguments
 /// that must be literals or names. They hold in untaken branches too (rule 10).
@@ -138,8 +138,18 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
     }
     let name = |n: &Node| matches!(n, Node::Ref(path) if path.len() == 1);
     let wrong = match b.name {
-        "pow" => (!matches!(args[1], Node::Lit(Lit::Integer(n)) if (0..=POW_MAX).contains(&n)))
-            .then(|| format!("pow takes an integer literal exponent from 0 to {POW_MAX}")),
+        "pow" => match args[1] {
+            Node::Lit(Lit::Integer(n)) if n > POW_MAX => {
+                return Err(Error::new(
+                    ErrorCode::PowLimit,
+                    format!("a pow exponent of {n} is above the limit {POW_MAX}"),
+                ))
+            }
+            Node::Lit(Lit::Integer(n)) if n >= 0 => None,
+            _ => Some(format!(
+                "pow takes an integer literal exponent from 0 to {POW_MAX}"
+            )),
+        },
         "format" => (!string(&args[1]).is_some_and(is_format_pattern))
             .then(|| "format takes a pattern literal matching 0+(\\.0+)?".to_string()),
         "isSet" | "isBound" => (!name(&args[0])).then(|| format!("{} takes a name", b.name)),

@@ -143,7 +143,7 @@ impl Lit {
     pub(crate) fn quantity(decimal: &Decimal<'_>, unit: &Unit) -> Option<Lit> {
         Some(Lit::Quantity {
             value: unit.to_si(decimal)?,
-            dim: unit.dimension(),
+            dim: unit.dim.clone(),
         })
     }
 
