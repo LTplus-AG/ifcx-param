@@ -840,10 +840,13 @@ fn over_cap(len: usize) -> EvalError {
 
 fn capped_ref(s: &str) -> Result<(), EvalError> {
     // A string has no more code points than bytes.
-    match s.len() > MAX_STRING && s.chars().count() > MAX_STRING {
-        true => Err(over_cap(s.chars().count())),
-        false => Ok(()),
+    if s.len() > MAX_STRING {
+        let len = s.chars().count();
+        if len > MAX_STRING {
+            return Err(over_cap(len));
+        }
     }
+    Ok(())
 }
 
 fn capped(s: String) -> Result<Val, EvalError> {

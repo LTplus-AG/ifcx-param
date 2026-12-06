@@ -1410,19 +1410,22 @@ mod limits {
         Broken(String),
     }
 
+    /// The file's `limitLookup`; a file that does not test it meters nothing.
+    fn lookup_units(file: &Value) -> Result<u64, String> {
+        match get(file, "limits").and_then(|l| get(l, "limitLookup")) {
+            None => Ok(u64::MAX),
+            Some(Value::Number(n)) if *n >= 0.0 && n.fract() == 0.0 => Ok(*n as u64),
+            Some(v) => Err(format!("limitLookup of {}", canon(v))),
+        }
+    }
+
     /// Lowers and types a case's expression as the `Expressions` runner does, in the case's
     /// `scope`, and with `evaluate` evaluates it too, its lookups charged to one meter of the
     /// file's `limitLookup`. A `typing` case that fails to lower is broken.
     fn verdict(file: &Value, case: &Value, typing: bool, evaluate: bool) -> Verdict {
-        let units = match (
-            evaluate,
-            get(file, "limits").and_then(|l| get(l, "limitLookup")),
-        ) {
-            (false, _) => None,
-            // A file that does not test `limitLookup` meters nothing.
-            (true, None) => Some(u64::MAX),
-            (true, Some(Value::Number(n))) if *n >= 0.0 && n.fract() == 0.0 => Some(*n as u64),
-            (true, Some(v)) => return Verdict::Broken(format!("limitLookup of {}", canon(v))),
+        let units = match evaluate.then(|| lookup_units(file)).transpose() {
+            Ok(units) => units,
+            Err(e) => return Verdict::Broken(e),
         };
         match expressions::load(file, case, units) {
             expressions::Loaded::Typed(_, Some(Err(e))) => Verdict::Raised(e),
