@@ -15,23 +15,24 @@ pub ifcx_param::conformance::NotYet::Identity
 pub ifcx_param::conformance::NotYet::Resolution
 impl core::fmt::Display for ifcx_param::conformance::NotYet
 pub fn ifcx_param::conformance::NotYet::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum ifcx_param::conformance::Outcome
+#[non_exhaustive] pub enum ifcx_param::conformance::Outcome
 pub ifcx_param::conformance::Outcome::Fail(alloc::string::String)
 pub ifcx_param::conformance::Outcome::NotYet(ifcx_param::conformance::NotYet)
 pub ifcx_param::conformance::Outcome::Pass
-pub struct ifcx_param::conformance::CaseResult
+#[non_exhaustive] pub struct ifcx_param::conformance::CaseResult
 pub ifcx_param::conformance::CaseResult::id: alloc::string::String
 pub ifcx_param::conformance::CaseResult::outcome: ifcx_param::conformance::Outcome
-pub struct ifcx_param::conformance::Report
+#[non_exhaustive] pub struct ifcx_param::conformance::Report
 pub ifcx_param::conformance::Report::cases: alloc::vec::Vec<ifcx_param::conformance::CaseResult>
 impl ifcx_param::conformance::Report
 pub fn ifcx_param::conformance::Report::failures(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn ifcx_param::conformance::Report::tally(&self) -> ifcx_param::conformance::Tally
-pub struct ifcx_param::conformance::Tally
+#[non_exhaustive] pub struct ifcx_param::conformance::Tally
 pub ifcx_param::conformance::Tally::fail: usize
 pub ifcx_param::conformance::Tally::not_yet: alloc::collections::btree::map::BTreeMap<ifcx_param::conformance::NotYet, usize>
 pub ifcx_param::conformance::Tally::pass: usize
-pub ifcx_param::conformance::Tally::run: usize
+impl ifcx_param::conformance::Tally
+pub fn ifcx_param::conformance::Tally::run(&self) -> usize
 impl core::fmt::Display for ifcx_param::conformance::Tally
 pub fn ifcx_param::conformance::Tally::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn ifcx_param::conformance::run(kind: ifcx_param::conformance::Kind, source: &str) -> core::result::Result<ifcx_param::conformance::Report, alloc::string::String>

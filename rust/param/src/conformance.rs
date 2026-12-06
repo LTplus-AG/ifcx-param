@@ -85,6 +85,7 @@ impl fmt::Display for NotYet {
 
 /// The outcome of one case.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Outcome {
     /// The case ran and this crate gave what it pins.
     Pass,
@@ -96,6 +97,7 @@ pub enum Outcome {
 
 /// One case and its outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CaseResult {
     /// The case's `id`, or its `name`, or its member and index (`round6[3]`) when it has neither.
     pub id: String,
@@ -105,6 +107,7 @@ pub struct CaseResult {
 
 /// The outcomes of every case of one file, in file order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Report {
     /// Every case.
     pub cases: Vec<CaseResult>,
@@ -112,9 +115,8 @@ pub struct Report {
 
 /// Counts of a [`Report`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Tally {
-    /// Cases that ran: `pass + fail`.
-    pub run: usize,
     /// Cases that passed.
     pub pass: usize,
     /// Cases that failed.
@@ -134,7 +136,6 @@ impl Report {
                 Outcome::NotYet(why) => *t.not_yet.entry(why).or_default() += 1,
             }
         }
-        t.run = t.pass + t.fail;
         t
     }
 
@@ -150,6 +151,13 @@ impl Report {
     }
 }
 
+impl Tally {
+    /// Cases that ran: `pass + fail`.
+    pub fn run(&self) -> usize {
+        self.pass + self.fail
+    }
+}
+
 impl fmt::Display for Tally {
     /// `run 220, pass 220, fail 0, not yet 0`, then the not-yet cases by reason.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -157,7 +165,9 @@ impl fmt::Display for Tally {
         write!(
             f,
             "run {}, pass {}, fail {}, not yet {not_yet}",
-            self.run, self.pass, self.fail
+            self.run(),
+            self.pass,
+            self.fail
         )?;
         let reasons: Vec<String> = self
             .not_yet
@@ -180,15 +190,14 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
     let Value::Object(top) = &file else {
         return Err("not a JSON object".into());
     };
-    for member in top.keys() {
-        let known = layout.other.contains(&member.as_str())
-            || layout.lists.iter().any(|(list, _)| list == member);
-        if !known {
-            return Err(format!("unknown top-level member {member:?}"));
-        }
+    if let Some(member) = top
+        .keys()
+        .find(|m| !layout.lists.contains(&m.as_str()) && !layout.other.contains(&m.as_str()))
+    {
+        return Err(format!("unknown top-level member {member:?}"));
     }
     let mut report = Report::default();
-    for &(list, not_yet) in layout.lists {
+    for &list in layout.lists {
         let Some(Value::Array(cases)) = top.get(list) else {
             return Err(format!("{list:?} is missing or not an array"));
         };
@@ -196,17 +205,12 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
             if !matches!(case, Value::Object(_)) {
                 return Err(format!("{list}[{i}] is not an object"));
             }
-            let id = ["id", "name"]
-                .iter()
-                .find_map(|k| match get(case, k) {
-                    Some(Value::String(s)) => Some(s.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| format!("{list}[{i}]"));
-            let outcome = match (kind, not_yet) {
-                (_, Some(why)) => Outcome::NotYet(why),
-                (Kind::Lowering, None) => lowering::run(&file, case),
-                (_, None) => expressions::run(&file, case),
+            let id = string(get(case, "id"))
+                .or_else(|| string(get(case, "name")))
+                .map_or_else(|| format!("{list}[{i}]"), str::to_string);
+            let outcome = match layout.cases {
+                Cases::Run(check) => check(&file, case),
+                Cases::NotYet(why) => Outcome::NotYet(why),
             };
             report.cases.push(CaseResult { id, outcome });
         }
@@ -214,50 +218,58 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
     Ok(report)
 }
 
-/// A kind's top-level members: its case lists, each with what its cases wait for (`None` for a
-/// list the crate runs), and its other members.
+/// A kind's top-level members, its case lists and its other members, and what becomes of its
+/// cases.
 struct Layout {
-    lists: &'static [(&'static str, Option<NotYet>)],
+    lists: &'static [&'static str],
     other: &'static [&'static str],
+    cases: Cases,
+}
+
+/// How a kind's cases run: by a checker taking the file and the case, or not yet.
+enum Cases {
+    Run(fn(&Value, &Value) -> Outcome),
+    NotYet(NotYet),
 }
 
 fn layout(kind: Kind) -> Layout {
-    use NotYet::*;
-    let (lists, other): (&[_], &[_]) = match kind {
-        Kind::Lowering => (&[("cases", None)], &["description", "scope", "hosts"]),
-        Kind::Expressions => (&[("cases", None)], &["description", "scope"]),
+    let (lists, other, cases): (&[_], &[_], _) = match kind {
+        Kind::Lowering => (
+            &["cases"],
+            &["description", "scope", "hosts"],
+            Cases::Run(lowering::run),
+        ),
+        Kind::Expressions => (
+            &["cases"],
+            &["description", "scope"],
+            Cases::Run(expressions::run),
+        ),
         Kind::Resolution => (
-            &[("cases", Some(Resolution))],
+            &["cases"],
             &["format", "description", "definitions"],
+            Cases::NotYet(NotYet::Resolution),
         ),
         Kind::Identity => (
-            &[
-                ("cases", Some(Identity)),
-                ("errors", Some(Identity)),
-                ("globalIds", Some(Identity)),
-            ],
+            &["cases", "errors", "globalIds"],
             &["spec", "namespace"],
+            Cases::NotYet(NotYet::Identity),
         ),
         Kind::Transforms => (
-            &[
-                ("cases", Some(Frames)),
-                ("placements", Some(Frames)),
-                ("errors", Some(Frames)),
-            ],
+            &["cases", "placements", "errors"],
             &["spec"],
+            Cases::NotYet(NotYet::Frames),
         ),
         Kind::Meshes => (
-            &[
-                ("round6", Some(Geometry)),
-                ("segments", Some(Geometry)),
-                ("segmentErrors", Some(Geometry)),
-                ("cases", Some(Geometry)),
-                ("errors", Some(Geometry)),
-            ],
+            &["round6", "segments", "segmentErrors", "cases", "errors"],
             &["spec"],
+            Cases::NotYet(NotYet::Geometry),
         ),
     };
-    Layout { lists, other }
+    Layout {
+        lists,
+        other,
+        cases,
+    }
 }
 
 // JSON helpers.
@@ -294,10 +306,9 @@ fn canon(v: &Value) -> String {
     canonical_string(v).unwrap_or_else(|e| format!("<{e}>"))
 }
 
-/// A member of the case's own `scope`, or else of the file's.
-fn scope_member<'a>(file: &'a Value, case: &'a Value, key: &str) -> Option<&'a Value> {
-    get(case, "scope")
-        .and_then(|s| get(s, key))
+/// A member of a case's own `scope`, or else of the file's.
+fn scope_member<'a>(file: &'a Value, own: Option<&'a Value>, key: &str) -> Option<&'a Value> {
+    own.and_then(|s| get(s, key))
         .or_else(|| get(file, "scope").and_then(|s| get(s, key)))
 }
 
@@ -313,6 +324,9 @@ fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), String>
     }
     Ok(())
 }
+
+/// A load error's message and registry code.
+type Failed = (String, Option<&'static str>);
 
 /// A mismatch with the case's `code`, when it pins one, for an error of registry code `got`.
 fn check_code(case: &Value, got: Option<&'static str>) -> Option<String> {
@@ -387,8 +401,6 @@ mod lowering {
         Ok(())
     }
 
-    type Failed = (String, Option<&'static str>);
-
     /// A case's value and the scope it lowers in; an error where building them is the load
     /// error.
     fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Failed> {
@@ -401,9 +413,10 @@ mod lowering {
                 .cloned()
                 .ok_or(("a case has text, value or valueJson".to_string(), None))?
         };
+        let own = get(case, "scope");
         let declared = |e: crate::expr::Error| (format!("scope: {e}"), e.code.registry_code());
         let mut scope = Scope::new();
-        for (name, ty) in entries(scope_member(file, case, "inputs")) {
+        for (name, ty) in entries(scope_member(file, own, "inputs")) {
             let kind = NameKind::input(string(Some(ty)).unwrap_or(""));
             scope.declare(name, kind).map_err(declared)?;
         }
@@ -413,12 +426,12 @@ mod lowering {
             ("datums", NameKind::Datum),
             ("contexts", NameKind::Context),
         ] {
-            for name in items(scope_member(file, case, key)) {
+            for name in items(scope_member(file, own, key)) {
                 let name = string(Some(name)).unwrap_or("");
                 scope.declare(name, kind).map_err(declared)?;
             }
         }
-        declare_enums(&mut scope, scope_member(file, case, "enums"))
+        declare_enums(&mut scope, scope_member(file, own, "enums"))
             .map_err(|e| (format!("scope: {e}"), Some("load")))?;
         if let Some(host) = string(get(case, "host")) {
             let ops = get(file, "hosts")
@@ -492,78 +505,66 @@ mod expressions {
             return Outcome::Fail(bad);
         }
         let typing = get(case, "typing") == Some(&Value::Bool(true));
-        let evaluator = Outcome::NotYet(NotYet::Evaluator);
-        let fail = |s: String| Outcome::Fail(s);
-        match (
-            get(case, "result"),
-            string(get(case, "error")),
-            load(file, case, true),
-        ) {
-            (_, _, Loaded::Broken(e)) => fail(e),
-            (Some(_), Some(_), _) => fail("a case with both result and error".into()),
+        let own = get(case, "scope");
+        let loaded = load(file, case, own);
+        let problem = match (get(case, "result"), string(get(case, "error")), loaded) {
+            (_, _, Loaded::Broken(e)) => Some(e),
+            (Some(_), Some(_), _) => Some("a case with both result and error".into()),
             (Some(result), None, Loaded::Typed(ty, node)) => {
                 let want = get(result, "type");
-                if Some(&ty.to_json()) != want {
-                    return fail(format!(
-                        "types as {}, expected {}",
-                        canon(&ty.to_json()),
-                        want.map_or("nothing".into(), canon)
-                    ));
+                if Some(&ty.to_json()) == want {
+                    return literal(&node, get(result, "value").unwrap_or(&Value::Null));
                 }
-                let value = get(result, "value").unwrap_or(&Value::Null);
-                match literal_mismatch(&node, value) {
-                    Some(Some(m)) => fail(m),
-                    Some(None) => Outcome::Pass,
-                    None => evaluator,
-                }
+                Some(format!(
+                    "types as {}, expected {}",
+                    canon(&ty.to_json()),
+                    want.map_or("nothing".into(), canon)
+                ))
             }
             (
                 Some(_),
                 None,
                 Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
-            ) => fail(e),
-            (None, Some("evaluation"), Loaded::Typed(..)) => evaluator,
+            ) => Some(e),
+            (None, Some("evaluation"), Loaded::Typed(..)) => {
+                return Outcome::NotYet(NotYet::Evaluator)
+            }
             (
                 None,
                 Some("evaluation"),
                 Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
-            ) => fail(format!("an evaluation error case fails at load: {e}")),
-            (None, Some("load"), Loaded::TypeError(_, code)) => {
-                check_code(case, code).map_or(Outcome::Pass, fail)
-            }
-            (None, Some("load"), Loaded::LoadError(e, _)) if typing => fail(format!(
+            ) => Some(format!("an evaluation error case fails at load: {e}")),
+            (None, Some("load"), Loaded::LoadError(e, _)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails earlier: {e}"
             )),
-            (None, Some("load"), Loaded::LoadError(_, code)) => {
-                check_code(case, code).map_or(Outcome::Pass, fail)
+            (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
+                check_code(case, code)
             }
             (None, Some("load"), Loaded::DeclarationError(e, code)) => {
-                match load(file, case, false) {
-                    Loaded::Typed(..) => check_code(case, code).map_or(Outcome::Pass, fail),
-                    _ => fail(format!(
+                match load(file, case, None) {
+                    Loaded::Typed(..) => check_code(case, code),
+                    _ => Some(format!(
                         "fails in its scope and also in its expression: {e}"
                     )),
                 }
             }
-            (None, Some("load"), Loaded::Typed(ty, _)) => fail(format!(
+            (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
                 canon(&ty.to_json())
             )),
-            (None, other, _) => fail(format!(
+            (None, other, _) => Some(format!(
                 "expected result or error \"load\" or \"evaluation\", got {other:?}"
             )),
-        }
+        };
+        problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
-    /// Lowers and types a case, in its own scope when `own_scope`, else in the file's alone.
-    fn load(file: &Value, case: &Value, own_scope: bool) -> Loaded {
-        let no_scope = Value::Null;
-        let scoped = if own_scope { case } else { &no_scope };
-        let (scope, env) = match environment(file, scoped) {
+    /// Lowers and types a case in the file's scope, with `own`, the case's own scope members,
+    /// replacing the file's.
+    fn load(file: &Value, case: &Value, own: Option<&Value>) -> Loaded {
+        let (scope, env) = match environment(file, own) {
             Ok(x) => x,
-            Err((e, code)) if own_scope && get(case, "scope").is_some() => {
-                return Loaded::DeclarationError(e, code)
-            }
+            Err((e, code)) if own.is_some() => return Loaded::DeclarationError(e, code),
             Err((e, _)) => return Loaded::Broken(format!("the file's scope fails to load: {e}")),
         };
         let Some(value) = get(case, "text").or_else(|| get(case, "value")) else {
@@ -583,12 +584,10 @@ mod expressions {
         }
     }
 
-    type Failed = (String, Option<&'static str>);
-
     /// The scope and type environment of a case. A material or slot default has no literal
     /// form; the loader checks it, so it goes unchecked here.
-    fn environment(file: &Value, case: &Value) -> Result<(Scope, TypeEnv), Failed> {
-        let member = |k: &str| scope_member(file, case, k);
+    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), Failed> {
+        let member = |k: &str| scope_member(file, own, k);
         let failed = |e: crate::expr::Error| (e.to_string(), e.code.registry_code());
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
@@ -632,10 +631,12 @@ mod expressions {
         Ok((scope, env))
     }
 
-    /// For a literal node, `Some(None)` when it is the expected value and `Some(Some(why))`
-    /// when it is not; `None` when the node needs evaluating.
-    fn literal_mismatch(node: &Node, want: &Value) -> Option<Option<String>> {
-        let Node::Lit(lit) = node else { return None };
+    /// A literal node passes or fails against the expected value; any other node needs
+    /// evaluating.
+    fn literal(node: &Node, want: &Value) -> Outcome {
+        let Node::Lit(lit) = node else {
+            return Outcome::NotYet(NotYet::Evaluator);
+        };
         let ok = match (lit, want) {
             (Lit::Integer(n), Value::String(s)) => n.to_string() == *s,
             (Lit::Quantity { value, .. }, Value::String(s)) => s
@@ -646,13 +647,14 @@ mod expressions {
             (Lit::Enum { member, .. }, Value::String(w)) => member == w,
             _ => false,
         };
-        Some((!ok).then(|| {
-            format!(
-                "lowers to {}, expected {}",
-                canon(&node.to_json()),
-                canon(want)
-            )
-        }))
+        if ok {
+            return Outcome::Pass;
+        }
+        Outcome::Fail(format!(
+            "lowers to {}, expected {}",
+            canon(&node.to_json()),
+            canon(want)
+        ))
     }
 }
 
