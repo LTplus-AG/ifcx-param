@@ -736,15 +736,14 @@ fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError
         )));
     }
     // Charged before the scan: R × (K + L).
-    let l: usize = keys
+    let l: u64 = keys
         .iter()
         .map(|k| match k {
-            Val::String(s) => s.chars().count(),
+            Val::String(s) => s.chars().count() as u64,
             _ => 0,
         })
         .sum();
-    let units =
-        (t.rows.len() as u64).saturating_mul((t.keys.len() as u64).saturating_add(l as u64));
+    let units = (t.rows.len() as u64).saturating_mul(t.keys.len() as u64 + l);
     cx.meter.charge(units)?;
     // Every key cell is checked first, so a bad one fails the lookup whatever the row order.
     for cell in t
