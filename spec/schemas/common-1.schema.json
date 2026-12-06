@@ -259,7 +259,7 @@
         },
         {
           "if": { "properties": { "op": { "const": "get" } } },
-          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/astNode" }, { "type": "string" }], "minItems": 2, "maxItems": 2 } } }
+          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/astNode" }, { "$ref": "#/$defs/name" }], "minItems": 2, "maxItems": 2 } } }
         },
         {
           "if": { "properties": { "op": { "not": { "enum": ["lit", "ref", "lambda", "get"] } } } },
