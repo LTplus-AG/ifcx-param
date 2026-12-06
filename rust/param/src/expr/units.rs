@@ -245,21 +245,26 @@ impl Unit {
     }
 
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
+    ///
+    /// Every name must be a unit name before the count is checked, so a string of 65 non-names
+    /// is no unit rather than too long a one.
     fn product(&mut self, text: &str, sign: i32) -> Result<(), UnitError> {
-        if text.split('.').nth(MAX_COMPOUND_NAMES).is_some() {
+        let units = text
+            .split('.')
+            .map(|name| named(name).filter(|u| u.factor.is_some()))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(UnitError::NotAUnit)?;
+        if units.len() > MAX_COMPOUND_NAMES {
             return Err(UnitError::TooManyNames);
         }
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        for name in text.split('.') {
-            let u = named(name).ok_or(UnitError::NotAUnit)?;
-            let (n, exp) = u.factor.ok_or(UnitError::NotAUnit)?;
+        for u in units {
+            let (n, exp) = u.factor.expect("filtered above");
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
-            f.exp = f
-                .exp
-                .checked_add(i64::from(sign) * exp)
-                .ok_or(UnitError::NotAUnit)?;
+            // Named exponents are single digits, so 64 names on each side overflow neither sum.
+            f.exp += i64::from(sign) * exp;
             for &(base, e) in u.dim {
-                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::NotAUnit)?;
+                add_exponent(&mut self.dim, base, sign * e).expect("64 names stay in bounds");
             }
         }
         Ok(())
@@ -555,6 +560,17 @@ mod tests {
         let tripled = "3.00000000000000033306690738754696212709950160980224609375";
         assert_eq!(si(tripled, "s/(min)"), Some(0.05));
         assert_eq!(si(tripled, "min/min"), Some(3.0000000000000004));
+    }
+
+    #[test]
+    fn parse_says_why() {
+        let names = |u: &str, k: usize| vec![u; k].join(".");
+        assert!(Unit::parse(&names("ft", MAX_COMPOUND_NAMES)).is_ok());
+        let over = format!("m/({})", names("ft", MAX_COMPOUND_NAMES + 1));
+        assert_eq!(Unit::parse(&over), Err(UnitError::TooManyNames));
+        let junk = names("x", MAX_COMPOUND_NAMES + 1);
+        assert_eq!(Unit::parse(&junk), Err(UnitError::NotAUnit));
+        assert_eq!(Unit::parse("m.deg"), Err(UnitError::NotAUnit));
     }
 
     #[test]

@@ -83,7 +83,8 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         let message = match err {
             UnitError::NotAUnit => format!("{u:?} is not a unit"),
             UnitError::TooManyNames => {
-                format!("a compound unit names more than {MAX_COMPOUND_NAMES} units on one side")
+                let head: String = u.chars().take(32).collect();
+                format!("unit {head:?}... names more than {MAX_COMPOUND_NAMES} units on one side")
             }
         };
         Error::new(ErrorCode::InvalidValue, message)

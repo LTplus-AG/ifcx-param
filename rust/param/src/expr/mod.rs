@@ -122,8 +122,9 @@ pub enum ErrorCode {
     /// `null` in an expression position (open item G3).
     Null,
     /// A JSON value of no shape allowed in an expression position, or a malformed typed literal:
-    /// a `q` that is not an exact decimal, a `u` that is not a unit, or, in an input's literal, a
-    /// unit that is not a named unit.
+    /// a `q` that is not an exact decimal, a `u` that is not a unit or names more than 64 units on
+    /// one side of its `/` (an implementation limit), or, in an input's literal, a unit that is
+    /// not a named unit.
     InvalidValue,
     /// A wire AST node of the wrong shape.
     MalformedNode,
