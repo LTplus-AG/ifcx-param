@@ -59,7 +59,7 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `format(x, pattern)` | 1.0 | an integer or `Q({})`; a pattern string literal | `string` | [`format`](#format) |
 | field path `a.b` ([rule 5](grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](../docs/spec-sketch.md#context)); on other names a load error or pending, as rule 5 says | the field's type | |
 | `isBound(name)` | 1.1 | a context name | `boolean` | |
-| `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 6) | | |
+| `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 6); `switch` branches [unify](types-numerics.md#promotion-and-unification) | | |
 | `get`: a field after a value that is not a name, `(v).field` ([rule 5](grammar-and-lowering.md#lowering); no call form, [rule 10](grammar-and-lowering.md#lowering), provisionally: [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 84) | 1.2 | a value that is not a name, a field name | the field's type | |
 | `x => body` (`lambda`; no call form, [rule 10](grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 37) | |
 | `range`, `map` | 1.2 | signature pending ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 37) | a list | |
@@ -133,8 +133,8 @@ item 60). Lookup work is metered ([Resource limits](../docs/spec-sketch.md#resou
 ## Strings
 
 Strings compare and count by code point. `concat` joins its arguments in order and normalises the
-result to NFC ([open item B2](#open-items)), as lowering does every string literal, so every string
-value is NFC: `concat("e", "́")` is `"é"` (U+00E9), one code point, and `==` to the literal
+result to NFC ([open item B2](#open-items)). Lowering writes every string of a document in NFC
+([Lowering](../docs/spec-sketch.md#lowering)), so every string value is NFC: `concat("e", "́")` is `"é"` (U+00E9), one code point, and `==` to the literal
 `"é"`. A result longer than the string cap
 ([Resource limits](../docs/spec-sketch.md#resource-limits)) is an evaluation error.
 

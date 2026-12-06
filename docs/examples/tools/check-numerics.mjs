@@ -14,7 +14,7 @@ const files = process.argv.slice(2);
 if (!files.length) { console.error('usage: node check-numerics.mjs <vectors.json>...'); process.exit(2); }
 const failures = [];
 const fail = (what) => failures.push(what);
-let run = 0; let skipped = 0;
+let run = 0; let typingOnly = 0;
 const seen = new Set();
 
 // A result value in the syntax its type requires: safe integer digits, or a JSON number that reads
@@ -64,7 +64,7 @@ for (const file of files) {
       inputs: scope.inputs || {}, enums: scope.enums || {}, tables: scope.tables || {},
       checks: { vector: { severity: 'warning', expr: value } },
     };
-    if (typing) skipped++; else run++;
+    if (typing) typingOnly++; else run++;
     let ast;
     try { ast = lower(doc).doc.checks.vector.expr; } catch (e) {
       // A typing case is one only a type checker rejects, so the example lowering must accept it.
@@ -86,5 +86,5 @@ for (const file of files) {
   }
 }
 for (const f of failures) console.log('FAIL ' + f);
-console.log(`${run} cases run, ${skipped} skipped, ${failures.length} failures`);
+console.log(`${run} cases run, ${typingOnly} typing cases lowered only, ${failures.length} failures`);
 process.exit(failures.length ? 1 : 0);
