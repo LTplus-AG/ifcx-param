@@ -69,8 +69,7 @@ What callers learn:
   seam](#kernel-seam-proposed)).
 
 `ifcx-param` is first published to crates.io as 0.1.0 after m0e, an intermediate M0 release with
-the load side of the expression language; the Rust expression evaluator follows inside M0
-([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
+the load side of the expression language ([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
 M1d from this repository. With the kernel-free core, only the ifc-lite adapter carries the
 dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 
@@ -420,7 +419,7 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 
 | `ifcx-param` | Contents | First consumed in ifc-lite by |
 |---|---|---|
-| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite. An intermediate M0 release: the expression evaluator, the remaining M0 Rust work, follows in a later M0 PR and release | nothing; ifc-lite takes no M0 dependency |
+| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite. (intermediate M0 release, [above](#publishing-the-crate)) | nothing; ifc-lite takes no M0 dependency |
 | 0.2.0 | M0.5: the slice evaluator, hashes, the `Kernel` trait (b0) | PR b0-i |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
@@ -464,7 +463,7 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | m0b | Lexer, parser, lowering, printer; starts from `docs/examples/tools/lower.mjs` as the reference and is gated on M0 deliverable 3 | this repository | m0b to m0e: 4,000 to 6,000 lines together | CI; round trip of every v1.0 example; each dependency declared in the PR that first uses it |
 | m0c | Units, type rules, error model | this repository | | as m0b |
 | m0d | Math library: the fdlibm port from ADR 0004, `libm` `=0.2.16` as test oracle, the licence notices, conformance vectors drawn from the experiment corpus | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
-| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0, an intermediate M0 release ([publishing](#publishing-the-crate)). The Rust expression evaluator, which the M0 exit needs, is the remaining M0 Rust work and follows as its own PR |
+| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0, an intermediate M0 release; the Rust expression evaluator follows as its own M0 PR ([publishing](#publishing-the-crate)) |
 | f | IFCX load probe: an IFCX readiness rule in new sibling modules `scripts/perf/viewer-load-probe-ifcx.mjs` and `load-scoreboard-ifcx.mjs` (both named files are near the 400-line limit, not allowlisted); a plan JSON naming fixtures (the largest `ifc5/*.ifcx` in `tests/models/manifest.json` (`Tekla_House_TeklaHouse.ifcx`) and `IFC_Hero_Model_IFC_Hero_Model.ifcx`) and restricting lanes to `browser-cold` and its settled variant; ledger entry | ifc-lite | 300 to 450 lines | **Merged** as ifc-lite #12758. `pnpm check:module-size`; an A/A run on main proving the IFCX lane's noise floor; verdict in `scripts/perf/README.md` (ifc-lite guidelines, Performance) |
 | a | One async finalize in a new `packages/ifcx/src/finalize.ts`, shared by `parseIfcx`, `parseFederatedIfcx` and `addIfcxOverlay`; `return await` in the overlay path. The only behavioural change is the `return await` contract, pinned by the overlay rollback test in `georeference.test.ts` | ifc-lite | 250 to 350 lines | **Merged** as ifc-lite #12773. `pnpm check:module-size` and `pnpm lint:module-size-baseline` to lower `index.ts`'s row; oracle manifest keyed on `packages/ifcx/src/finalize.ts`, mutation removing the `await`, test `packages/ifcx/src/georeference.test.ts`; probe numbers before and after the change; changeset decision recorded (no `models.size` gate: this is a `packages/ifcx` refactor) |
 | b0 | Slice evaluator: definition subset, `extrude` lowering, `inputsHash`, `sourceHash`, the `outputDigest` function over a supplied mesh, derived record; the `Kernel` trait (proposed seam); record determinism pins on x86_64, aarch64 and wasm32 | this repository | ~900 lines | CI; bound tests for the `use` and `inherits` walks ([ADR 0017](adr/0017-resource-limits.md)); then release 0.2.0 |
