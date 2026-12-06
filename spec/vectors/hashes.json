@@ -4888,7 +4888,7 @@
     },
     {
       "name": "elbow, package repinned to a metadata-only release",
-      "definition": "example.org/pipe/copper-elbow@1.0.0",
+      "definition": "example.org/pipe/copper-elbow@1.0.1",
       "given": {
         "dn": "dn25",
         "angle": 1.5707963267948966,

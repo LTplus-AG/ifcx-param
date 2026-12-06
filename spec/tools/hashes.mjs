@@ -238,8 +238,11 @@ const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
 const sash1 = attrs(casement, P.sash1);
-// The elbow with its `dims` table repinned to the metadata-only package release.
-const elbowDims101 = clone(elbow); Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
+// A metadata-only patch release of the elbow, its `dims` table repinned to the package release. As
+// in the handle 1.0.0 and 1.0.1 cases, the root version is dropped and the package pin is reduced
+// to its id.
+const elbowDims101 = clone(elbow); elbowDims101.version = '1.0.1';
+Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
@@ -488,8 +491,10 @@ function selfCheck(h, r) {
       const parts = [...new Set(list.map((rec) => rec.part))];
       for (const part of parts) {
         const records = list.flatMap((rec, i) => (rec.part === part ? [i] : []));
-        const materials = new Set(records.map((i) => list[i].material?.ref));
-        want[parts.length === 1 ? key : `${key}.${part}`] = { representation: key, part, records, inherits: { material: materials.size === 1 ? [...materials][0] : null } };
+        // Mixed materials and a part without a material node are open (Annex C 47, 56, H7).
+        const material = list[records[0]].material;
+        ok(part !== undefined && material?.ref !== undefined && records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${e.name}": part ${part} of ${key} is named and has one material node`);
+        want[parts.length === 1 ? key : `${key}.${part}`] = { representation: key, part, records, inherits: { material: material?.ref } };
       }
     }
     for (const id of Object.keys(e.records.envelopes ?? {})) want[`Clearance.${id}`] = { envelope: id, inherits: {} };
@@ -531,7 +536,7 @@ function carrierCheck() {
     }
   }
   const { validate } = load();
-  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101]) {
+  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }
 }
@@ -566,6 +571,7 @@ const MUTATIONS = [
   ['a partition child that names another part\'s record', (h, r) => { r.examples[0].partition.Body.part = 'other'; }],
   ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
   ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],
+  ['a part whose records name two material nodes', (h, r) => { r.examples[0].records.representations.Body[1].material = { ref: 'material-other' }; }],
   ['a partition with an envelope child dropped', (h, r) => { delete r.examples[0].partition['Clearance.functional']; }],
 ];
 function mutationCheck(h, r) {

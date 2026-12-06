@@ -84,11 +84,12 @@ bind prefix is a validation error. The composed node is the type node's attribut
 occurrence's own over them ([Composition](value-resolution.md#composition)).
 
 So `A` sees where nothing came from: the same value inherited from the type node or held by the
-occurrence gives one `inputsHash`, and an input left at its default (no key) gives another than the
-same value written as a key. `sourceHash` is equal for both, unless a slot input's nested `values`
-are written differently: `sourceHash` keeps them as stored. A mismatch is a recheck
-trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if it is unchanged, the
-writer refreshes `inputsHash` without re-meshing; otherwise the object is stale.
+occurrence gives one `inputsHash`, and an input left at its default (no key) gives a different
+`inputsHash` from the same value written as a key, while `sourceHash` is equal for both unless a
+slot input's nested `values` are written differently, since `sourceHash` keeps them as stored. A
+mismatch is a recheck trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if
+it is unchanged, the writer refreshes `inputsHash` without re-meshing; otherwise the object is
+stale.
 
 `A` does not cover the project's bake profile, and `sourceHash` does, so a writer that changes the
 composed bake profile MUST rebake, or mark stale, every object in a layer it has write authority
@@ -180,8 +181,8 @@ host's `base`, which the other members determine. A representation reads every n
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
 geometry to cache. The restriction is [H4](#open-items); a slot that a non-shared `use` reads
-through `slot` is open ([H6](#open-items)). The basin's `Body` key leaves out `tapHoleOffset`, so two basins that differ only there share a `Body` key and
-have different `sourceHash` values.
+through `slot` is open ([H6](#open-items)). The basin's `Body` key leaves out `tapHoleOffset`, so
+two basins that differ only there share a `Body` key and have different `sourceHash` values.
 
 ## Derived record
 
