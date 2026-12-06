@@ -10,10 +10,8 @@ error kinds are used as in the sketch's conventions.
 
 Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
-[Types and numerics](types-numerics.md#elementary-functions) defines, bit for bit, by a pinned port,
-so values computed with them, record values included, are fixed like any other. Whether meshes are
-conformance values is [O4](#open-items); digests are not
-([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). π is the binary64 nearest to π.
+[Types and numerics](types-numerics.md#elementary-functions) defines, bit for bit, by a pinned port.
+Whether meshes are conformance values is [O4](#open-items). π is the binary64 nearest to π.
 
 ## Common members
 
@@ -277,7 +275,7 @@ run towards local +y (object −y). The window and wall meshes in
 [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
 follow them, but the handle `Body` there (three blocks) does in point and triangle order, which
 `tools/vectors.mjs` checks. The examples use V8's `sin` and `cos`, not the pinned functions, so
-their coordinates may differ from these rules, for instance by one step of the coordinate rounding.
+their meshes may differ from these rules, in coordinates and in which triangles rounding keeps.
 
 ## Vectors
 

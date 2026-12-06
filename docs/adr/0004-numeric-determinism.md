@@ -40,8 +40,9 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Reference math library.** The standard specifies one algorithm for `sin`, `cos`, `tan`
   and `atan2`, with test vectors. `sqrt` is the IEEE operation. Every evaluator runs that
   algorithm; none may call platform trig. Until a prose transcription exists, the port in
-  `rust/param/src/math` at a pinned commit is the definition: conformance is bit identity with it, and
-  its vectors are a necessary, not sufficient, test set ([Types and numerics](../../spec/types-numerics.md#elementary-functions), Annex C item 13).
+  `rust/param/src/math` at a pinned commit is the definition: conformance is bit identity with
+  it, and its vectors are a necessary, not sufficient, test set
+  ([Types and numerics](../../spec/types-numerics.md#elementary-functions), Annex C item 13).
   Once the prose exists, the Rust source and a small wasm module are a reference implementation
   of that text, not the norm.
 * **The algorithm is fdlibm** (Sun's freely distributable libm), as ported to Rust in `libm`
