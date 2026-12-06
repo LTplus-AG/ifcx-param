@@ -1,0 +1,221 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The evaluator beyond the vectors: which error wins when several could, what a mismatch
+//! between the values and the types gives, and the field path a caller sets.
+
+use std::collections::BTreeMap;
+
+use ifcx_param::expr::{
+    evaluate, lower, typecheck, Column, EvalError, EvalErrorCode, NameKind, Row, Scope, Table,
+    Type, TypeEnv, Val, Values,
+};
+use ifcx_param::jcs::Value;
+use ifcx_param::math;
+
+fn length() -> Type {
+    Type::declared(&Value::String("length".into())).unwrap()
+}
+
+/// Inputs `n` (integer, 7), `len` (length, 2 m) and `opt` (length, unset), and the table `t`
+/// keyed by the length `w` with rows 1 m and 2 m.
+fn setup() -> (Scope, TypeEnv, Values) {
+    let mut scope = Scope::new();
+    let mut env = TypeEnv::new();
+    let mut values = Values::new();
+    for (name, ty, v) in [
+        ("n", Type::Integer, Some(Val::Integer(7))),
+        ("len", length(), Some(Val::Number(2.0))),
+        ("opt", length(), None),
+    ] {
+        scope.declare(name, NameKind::Input).unwrap();
+        env.input(name, Some(ty));
+        values.input(name, v);
+    }
+    scope.declare("t", NameKind::Table).unwrap();
+    let columns = BTreeMap::from([
+        ("w".to_string(), Column::new(true, Some(length()))),
+        ("k".to_string(), Column::new(true, Some(Type::Integer))),
+    ]);
+    env.table("t", Table::new(vec!["w".into()], columns));
+    let row = |w: f64, k: i64| {
+        Row::from([
+            ("w".to_string(), Val::Number(w)),
+            ("k".to_string(), Val::Integer(k)),
+        ])
+    };
+    values.table("t", vec!["w".into()], vec![row(1.0, 1), row(2.0, 2)]);
+    (scope, env, values)
+}
+
+fn eval_in(text: &str, scope: &Scope, env: &TypeEnv, values: &Values) -> Result<Val, EvalError> {
+    let node = lower(&Value::String(text.into()), scope).unwrap();
+    let typed = typecheck(&node, env).unwrap().unwrap();
+    evaluate(&typed, values)
+}
+
+fn eval(text: &str) -> Result<Val, EvalError> {
+    let (scope, env, values) = setup();
+    eval_in(text, &scope, &env, &values)
+}
+
+fn code(text: &str) -> EvalErrorCode {
+    eval(text).unwrap_err().code
+}
+
+#[test]
+fn the_left_operand_raises_first() {
+    assert_eq!(
+        code("= div(1, 0) + sqrt(-1)"),
+        EvalErrorCode::DivisionByZero
+    );
+    assert_eq!(code("= sqrt(-1) + div(1, 0)"), EvalErrorCode::SqrtNegative);
+    assert_eq!(code("= opt / (0 m * 1)"), EvalErrorCode::UnsetInput);
+    // roundTo evaluates both arguments before it tests the step.
+    assert_eq!(code("= roundTo(1 / 0, 0)"), EvalErrorCode::DivisionByZero);
+    assert_eq!(code("= roundTo(1, sqrt(-1))"), EvalErrorCode::SqrtNegative);
+    // A lookup's keys are evaluated before the table is searched.
+    assert_eq!(
+        code(r#"= lookup(t, [opt], "k", "exact")"#),
+        EvalErrorCode::UnsetInput
+    );
+    assert_eq!(
+        code("= concat(\"a\", format(1 / 0, \"0\"))"),
+        EvalErrorCode::DivisionByZero
+    );
+}
+
+#[test]
+fn lazy_constructs_skip_what_they_do_not_select() {
+    assert_eq!(eval("= if(n > 0, n, div(1, 0))"), Ok(Val::Integer(7)));
+    assert_eq!(
+        code("= if(n < 0, n, div(1, 0))"),
+        EvalErrorCode::DivisionByZero
+    );
+    assert_eq!(eval("= isSet(opt) && opt > 1 m"), Ok(Val::Boolean(false)));
+    assert_eq!(eval("= !isSet(opt) || opt > 1 m"), Ok(Val::Boolean(true)));
+}
+
+#[test]
+fn lookups_on_values() {
+    assert_eq!(
+        eval(r#"= lookup(t, [1.4 m], "k", "nearest")"#),
+        Ok(Val::Integer(1))
+    );
+    assert_eq!(
+        eval(r#"= lookup(t, [1.5 m], "k", "nearest")"#),
+        Ok(Val::Integer(1))
+    );
+    assert_eq!(
+        eval(r#"= lookup(t, [1.9 m], "k", "range")"#),
+        Ok(Val::Integer(1))
+    );
+    assert_eq!(
+        code(r#"= lookup(t, [0.5 m], "k", "range")"#),
+        EvalErrorCode::LookupMiss
+    );
+}
+
+#[test]
+fn integer_bounds_are_exact() {
+    assert_eq!(
+        eval("= -9007199254740991 - 0"),
+        Ok(Val::Integer(-9007199254740991))
+    );
+    assert_eq!(
+        code("= -9007199254740991 - 1"),
+        EvalErrorCode::IntegerOverflow
+    );
+    assert_eq!(
+        code("= round(-9007199254740992.0)"),
+        EvalErrorCode::IntegerOverflow
+    );
+    assert_eq!(
+        eval("= div(-9007199254740991, 9007199254740991)"),
+        Ok(Val::Integer(-1))
+    );
+    assert_eq!(
+        eval("= mod(-1, 9007199254740991)"),
+        Ok(Val::Integer(9007199254740990))
+    );
+}
+
+#[test]
+fn elementary_functions_are_the_pinned_ones() {
+    // 6381956970095103 × 2^797, the hard reduction case of the maths vectors.
+    let hard = f64::from_bits(((849 + 1023) << 52) | (6381956970095103 - (1 << 52)));
+    let (scope, env, values) = setup();
+    for x in [0.5, 1.0, 3.0, 1e6, 1e300, -2.5, hard] {
+        // Rust prints the shortest decimal that reads back as `x`, with no exponent.
+        let at = |f: &str| eval_in(&format!("= {f}({x} rad)"), &scope, &env, &values);
+        assert_eq!(at("sin"), Ok(Val::Number(math::sin(x))), "sin {x}");
+        assert_eq!(at("cos"), Ok(Val::Number(math::cos(x))), "cos {x}");
+        assert_eq!(at("tan"), Ok(Val::Number(math::tan(x))), "tan {x}");
+    }
+    assert_eq!(
+        eval("= atan2(1 m, 1 m)"),
+        Ok(Val::Number(math::atan2(1.0, 1.0)))
+    );
+}
+
+#[test]
+fn negative_zero_reads_as_positive_zero() {
+    let (scope, env, mut values) = setup();
+    values.input("len", Some(Val::Number(-0.0)));
+    let got = eval_in("= len", &scope, &env, &values).unwrap();
+    assert_eq!(got, Val::Number(0.0));
+    let Val::Number(z) = got else { unreachable!() };
+    assert!(z.is_sign_positive());
+}
+
+#[test]
+fn values_that_do_not_match_the_types_are_unsupported() {
+    let (scope, env, mut values) = setup();
+    values.input("n", Some(Val::String("seven".into())));
+    let e = eval_in("= n + 1", &scope, &env, &values).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::Unsupported);
+    assert_eq!(e.code.registry_code(), None);
+    // A name the values lack, for a read and for isSet.
+    let missing = Values::new();
+    for text in [
+        "= len",
+        "= isSet(opt)",
+        r#"= lookup(t, [1 m], "k", "exact")"#,
+    ] {
+        let e = eval_in(text, &scope, &env, &missing).unwrap_err();
+        assert_eq!(e.code, EvalErrorCode::Unsupported, "{text}");
+    }
+}
+
+#[test]
+fn a_null_result_cell_is_left_open() {
+    let (scope, env, mut values) = setup();
+    let row = Row::from([("w".to_string(), Val::Number(1.0))]);
+    values.table("t", vec!["w".into()], vec![row]);
+    let e = eval_in(r#"= lookup(t, [1 m], "k", "exact")"#, &scope, &env, &values).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::Unsupported);
+}
+
+#[test]
+fn the_caller_sets_the_field_path() {
+    let e = eval("= opt + 1 m").unwrap_err();
+    assert_eq!(e.path, None);
+    let e = e.with_path("/derived/area/expr");
+    assert_eq!(e.path.as_deref(), Some("/derived/area/expr"));
+    assert!(e
+        .to_string()
+        .starts_with("unsetInput at /derived/area/expr: "));
+}
+
+#[test]
+fn handedness_is_normal_unless_set() {
+    let (scope, env, mut values) = setup();
+    let text = "= handedness == \"normal\"";
+    assert_eq!(eval_in(text, &scope, &env, &values), Ok(Val::Boolean(true)));
+    values.value("handedness", Val::String("mirrored".into()));
+    assert_eq!(
+        eval_in(text, &scope, &env, &values),
+        Ok(Val::Boolean(false))
+    );
+}

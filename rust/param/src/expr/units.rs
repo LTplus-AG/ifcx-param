@@ -452,7 +452,7 @@ impl Big {
     }
 
     /// Decimal digits with no leading zeros; `0` for zero.
-    fn to_decimal(&self) -> String {
+    pub(crate) fn to_decimal(&self) -> String {
         let mut s = String::with_capacity(self.0.len() * 9 + 1);
         let mut limbs = self.0.iter().rev();
         write!(s, "{}", limbs.next().unwrap_or(&0)).expect("writing to a String cannot fail");
@@ -498,7 +498,7 @@ impl Big {
     }
 
     /// `self = self × m + a`, for `m` and `a` below 10^9.
-    fn mul_add(&mut self, m: u32, a: u32) {
+    pub(crate) fn mul_add(&mut self, m: u32, a: u32) {
         let mut carry = u64::from(a);
         for limb in &mut self.0 {
             let t = u64::from(*limb) * u64::from(m) + carry;

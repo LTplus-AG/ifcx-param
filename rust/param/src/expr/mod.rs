@@ -14,6 +14,9 @@
 //! unification and builtin signatures (`spec/types-numerics.md`, `spec/builtins.md`). Every error
 //! but the printer's [`ErrorCode::NoTextForm`] is a load error.
 //!
+//! [`evaluate`] gives a typed node's value against [`Values`], the values of the names in scope,
+//! or an [`EvalError`] whose [`EvalErrorCode`] is a registry code of kind evaluation.
+//!
 //! ```
 //! use ifcx_param::expr::{lower, to_text, NameKind, Scope};
 //! use ifcx_param::jcs::{canonical_string, Value};
@@ -30,6 +33,7 @@
 
 mod ast;
 mod builtins;
+mod eval;
 mod lexer;
 mod lower;
 mod parser;
@@ -44,6 +48,7 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 pub use ast::{Lit, Node};
 pub use builtins::Builtin;
+pub use eval::{evaluate, EvalError, EvalErrorCode, Row, Val, Values};
 pub use lower::lower;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};

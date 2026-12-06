@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- `expr`: `evaluate`, the expression evaluator. It takes a `Typed` tree and `Values`, the values
+  of the names in scope (inputs, unset ones included, other names and tables), and gives a `Val`
+  or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,
+  `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
+  `lookupMiss`, `limitString`), with a field path the caller sets. Integer results are exact and
+  range-checked; quantity results are binary64 with no `-0`; `sin`, `cos`, `tan` and `atan2` come
+  from `math`; `format` rounds the exact decimal of its argument.
+- `conformance`: the runner evaluates every case of `numerics.json` and `builtins.json`; all 271
+  pass, up from 99, and none is left not yet decidable. `NotYet::Evaluator` is removed.
+
 ## 0.1.0
 
 First release. It covers the load side of the expression language: lowering, typing, printing,

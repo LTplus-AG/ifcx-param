@@ -6,8 +6,8 @@ IFC5, with a reference evaluator and a conformance suite. Start with the
 
 ## Reference evaluator
 
-`rust/param` holds `ifcx-param`, the reference evaluator. It is a skeleton today; the plan lists
-what lands in each milestone. [ifc-lite](https://github.com/LTplus-AG/ifc-lite) integrates it in
+`rust/param` holds `ifcx-param`, the reference evaluator. Today it lowers, types and evaluates
+expressions; the plan lists what lands in each milestone. [ifc-lite](https://github.com/LTplus-AG/ifc-lite) integrates it in
 its IFCX loader, viewer and IFC export.
 
 ## Licence

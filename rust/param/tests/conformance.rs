@@ -36,11 +36,11 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 101, 24),
+    ("builtins.json", Expressions, 101, 101),
     ("identity.json", Identity, 22, 0),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
-    ("numerics.json", Expressions, 170, 75),
+    ("numerics.json", Expressions, 170, 170),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
 ];
@@ -272,4 +272,76 @@ fn malformed_files_are_errors() {
         r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#
     )
     .is_err());
+}
+
+/// The registry code of every evaluation error case of the expression files, which the vectors
+/// do not pin: each case gets its `code` and must still pass.
+#[test]
+fn evaluation_errors_carry_their_codes() {
+    use ifcx_param::jcs::{canonical_string, parse, Value};
+    const CODES: &[(&str, &str)] = &[
+        ("and-strict", "divisionByZero"),
+        ("int-overflow-add", "integerOverflow"),
+        ("int-overflow-sub", "integerOverflow"),
+        ("int-overflow-mul", "integerOverflow"),
+        ("int-mul-over", "integerOverflow"),
+        ("div-zero", "divisionByZero"),
+        ("mod-zero", "divisionByZero"),
+        ("overflow-mul", "nonFinite"),
+        ("overflow-add", "nonFinite"),
+        ("div-zero-real", "divisionByZero"),
+        ("div-zero-length", "divisionByZero"),
+        ("sqrt-negative", "sqrtNegative"),
+        ("zero-underflow-divide", "divisionByZero"),
+        ("floor-overflow", "integerOverflow"),
+        ("pow-overflow", "nonFinite"),
+        ("roundto-int-overflow", "integerOverflow"),
+        ("roundto-overflow", "nonFinite"),
+        ("roundto-zero", "roundToStep"),
+        ("roundto-negative", "roundToStep"),
+        ("approx-overflow", "nonFinite"),
+        ("approx-int-overflow", "integerOverflow"),
+        ("approx-int-overflow-negative-tol", "integerOverflow"),
+        ("isset-read", "unsetInput"),
+        ("lookup-exact-miss", "lookupMiss"),
+        ("lookup-exact-two-miss", "lookupMiss"),
+        ("lookup-exact-near", "lookupMiss"),
+        ("lookup-range-below", "lookupMiss"),
+        ("lookup-empty-nearest", "lookupMiss"),
+        ("concat-over-cap", "limitString"),
+        ("format-over-cap", "limitString"),
+    ];
+    let mut coded = 0;
+    for v in VECTORS.iter().filter(|v| v.kind == Kind::Expressions) {
+        let Value::Object(mut file) = parse(v.source).unwrap() else {
+            panic!("{} is not an object", v.file)
+        };
+        let Some(Value::Array(cases)) = file.get_mut("cases") else {
+            panic!("{} has no cases", v.file)
+        };
+        for case in cases.iter_mut() {
+            let Value::Object(case) = case else { continue };
+            if case.get("error") != Some(&Value::String("evaluation".into())) {
+                continue;
+            }
+            let Some(Value::String(id)) = case.get("id") else {
+                panic!("a case with no id")
+            };
+            let code = CODES
+                .iter()
+                .find(|(c, _)| c == id)
+                .unwrap_or_else(|| panic!("{} {id}: no code listed", v.file))
+                .1;
+            case.insert("code".into(), Value::String(code.into()));
+            coded += 1;
+        }
+        let source = canonical_string(&Value::Object(file)).unwrap();
+        let report = run(v.kind, &source).unwrap();
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+    assert_eq!(
+        coded,
+        CODES.len(),
+        "a listed case is not an evaluation error case"
+    );
 }
