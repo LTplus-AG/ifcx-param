@@ -11,3 +11,4 @@ repository = "https://github.com/LTplus-AG/ifcx-param"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+missing_docs = "warn"

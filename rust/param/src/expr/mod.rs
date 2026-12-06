@@ -27,8 +27,6 @@
 //! assert_eq!(to_text(&node).unwrap(), "= depth - 0.002 m");
 //! ```
 
-#![warn(missing_docs)]
-
 mod ast;
 mod builtins;
 mod lexer;

@@ -25,12 +25,7 @@ pub const DEG: f64 = 0.017453292519943295;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Factor {
     /// Exactly `numerator / 10^exponent`.
-    Exact {
-        /// The integer numerator.
-        numerator: u32,
-        /// The power of ten it is divided by.
-        exponent: u32,
-    },
+    Exact { numerator: u32, exponent: u32 },
     /// `deg`: round the decimal, then multiply by [`DEG`] (lowering rule 2).
     Degree,
 }

@@ -32,13 +32,18 @@ pub const MAX_DEPTH: usize = 1024;
 /// A JSON value. Object members are keyed by name, so a name cannot repeat.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
+    /// `null`.
     Null,
+    /// `true` or `false`.
     Bool(bool),
     /// A binary64 number. NaN and infinities are accepted here and rejected when serialised.
     /// NaN is not equal to itself, so a `Value` holding one is not equal to its own clone.
     Number(f64),
+    /// A string.
     String(String),
+    /// An array.
     Array(Vec<Value>),
+    /// An object, its members sorted by name.
     Object(BTreeMap<String, Value>),
 }
 
@@ -50,15 +55,23 @@ pub enum JcsError {
     /// A `\u` escape that is half of a surrogate pair. RFC 8785 requires well-formed UTF-16, and
     /// a Rust `String` cannot hold one, so only the parser can meet it. `offset` is a byte
     /// offset into the input text.
-    LoneSurrogate { offset: usize },
+    LoneSurrogate {
+        /// Byte offset of the escape.
+        offset: usize,
+    },
     /// Nesting beyond [`MAX_DEPTH`].
     TooDeep,
     /// An object member name that occurs twice. RFC 8785 section 3.1 forbids it, and a duplicate
     /// member name is a load error in the spec, so it is rejected, not resolved.
-    DuplicateKey { key: String },
+    DuplicateKey {
+        /// The repeated name.
+        key: String,
+    },
     /// The text is not JSON (RFC 8259). `offset` is a byte offset into the input.
     Syntax {
+        /// Byte offset where parsing failed.
         offset: usize,
+        /// What was expected or found.
         message: &'static str,
     },
 }
