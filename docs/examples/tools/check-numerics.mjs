@@ -23,11 +23,14 @@ const seen = new Set();
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
 const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum');
-const numeric = (v, re) => typeof v === 'string' && re.test(v) && Number.isFinite(Number(v)) && !Object.is(Number(v), -0);
-const wellFormed = (v, type) => (Array.isArray(type) ? Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]))
-  : type === 'integer' ? numeric(v, INTEGER) && Number.isSafeInteger(Number(v)) : isQuantity(type) ? numeric(v, NUMBER)
-    : type === 'boolean' ? typeof v === 'boolean'
-      : type === 'string' || (isPlainObject(type) && typeof type.enum === 'string') ? typeof v === 'string' : false);
+const numeric = (v, re, ok) => typeof v === 'string' && re.test(v) && ok(Number(v)) && !Object.is(Number(v), -0);
+const wellFormed = (v, type) => {
+  if (Array.isArray(type)) return Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]));
+  if (type === 'integer') return numeric(v, INTEGER, Number.isSafeInteger);
+  if (isQuantity(type)) return numeric(v, NUMBER, Number.isFinite);
+  if (type === 'boolean') return typeof v === 'boolean';
+  return (type === 'string' || typeof type?.enum === 'string') && typeof v === 'string';
+};
 // The expected value as the example evaluator holds it: an integer or a quantity from its decimal
 // string (read with round to nearest, ties to even), anything else as written; a list element by
 // element, with its list of element types.

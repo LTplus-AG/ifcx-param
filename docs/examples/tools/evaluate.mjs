@@ -48,6 +48,8 @@ const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
 export function evaluator(doc, given, packages = {}, context = {}) {
+  // A context field holding -0 reads as +0, normalised once here (open item types-numerics.md T3).
+  context = normDeep(context);
   const values = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
@@ -87,8 +89,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const field = ([name, ...path]) => {
     if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
     if (own(context, name) == null) fail('unbound context ' + name);
-    // A context field holding -0 reads as +0 (open item types-numerics.md T3).
-    return normDeep(path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]));
+    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]);
   };
   // The declared type of an input or derived value named by a one-name ref.
   const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
@@ -180,13 +181,11 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // The quotient rounds to an integral double and is not range-checked; the result is when both
       // arguments are integers (open item builtins.md B1).
       case 'roundTo': {
-        // A null (a null cell, open as Annex C item 60) reads as 0, as in + and -. An integer
-        // operand out of range or not integral is an illegal document, so a tool error, as in div
-        // and mod, whatever its sign.
-        const [x, st] = a.map((e) => ev(e) ?? 0);
-        if (isInt(n) && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
+        // A null cell (Annex C item 60, open) reads as 0. An illegal integer operand is a tool error.
+        const [x, st] = a.map((e) => ev(e) ?? 0); const intOp = isInt(n);
+        if (intOp && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
         if (!(st > 0)) fail('roundTo step must be positive');
-        if (!isInt(n)) return finite(roundHalfEven(x / st) * st);
+        if (!intOp) return finite(roundHalfEven(x / st) * st);
         // Two integers: the exact quotient rounded half to even, times the step.
         const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
         if (r < 0n) { q -= 1n; r += bs; }
