@@ -113,7 +113,7 @@ const defOf = (pin) => own(defs, pin) || unsupported(`unresolved ${pin}`);
 // A default or typed literal as an evaluation value.
 const literal = (inp, lit) => {
   if (lit === undefined) return null;
-  if (inp.type === 'material') return lit; // {uri}: an unbound material in a flex case or at a use site (V5)
+  if (inp.type === 'material') return lit; // {uri}: a material a flex case does not set, or a use site neither binds nor sets (V5)
   if (isSlot(inp)) return { ...lit, values: Object.fromEntries(Object.entries(lit.values || {}).map(([k, v]) => [k, si(v)])) };
   return si(lit);
 };

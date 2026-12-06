@@ -221,7 +221,7 @@ A generated child carries output, not overrides
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
 validation error `childValue` of the child, which only an evaluating validator finds (how it
-compares a material its use site neither binds nor sets is open: [V5](#open-items)). An evaluating
+compares a material whose resolved value is a default URI is open: [V5](#open-items)). An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
 
 ## Migrations
@@ -252,7 +252,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares it with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it as the URI string, the one place a URI stands for a material; the `childValue` comparison is open |
+| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it as the URI string, the one place a URI stands for a material; the `childValue` comparison is open |
 
 ## Vectors
 
