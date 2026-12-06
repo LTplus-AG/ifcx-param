@@ -272,6 +272,7 @@ const fileBaked = (data, rec, child) => {
 const tetraMesh = { 'usd::usdgeom::mesh': tetra };
 const invisible = { 'usd::usdgeom::visibility': { visibility: 'invisible' } };
 const tetraDigest = digestOf(outputPreimage(tetraMesh, {}));
+const normalsMesh = { 'usd::usdgeom::mesh': { ...tetra, normals: tetra.points.map(() => [0, 0, 1]) } };
 const outputs = [
   fileBaked(catalog, P.basin1, 'Body'),
   fileBaked(catalog, P.basin1, 'Clearance.installation'),
@@ -279,7 +280,7 @@ const outputs = [
   outputCase('the baked marker is left out', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }], undefined),
   outputCase('an inherited material edge is in the preimage, the material node\'s attributes are not', [tetraMesh], { material: 'material-steel' }),
   // Layer 1's mesh has `normals`, layer 2's does not: only whole replacement drops it.
-  outputCase('a later layer replaces an attribute whole', [{ 'usd::usdgeom::mesh': { ...tetra, normals: tetra.points.map(() => [0, 0, 1]) }, 'ifcxparam::baked': { outputDigest: tetraDigest } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
+  outputCase('a later layer replaces an attribute whole', [{ ...normalsMesh, 'ifcxparam::baked': { outputDigest: digestOf(outputPreimage(normalsMesh, {})) } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
   outputCase('an opinion through a child path changes the digest at that use', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, invisible], undefined, { marker: tetraDigest }),
 ];
 
@@ -474,7 +475,7 @@ const MUTATIONS = [
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
-  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); }],
+  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); c.pathName = `baked/${c.digest}`; c.path = uuidv5(ID_NS, c.pathName); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],

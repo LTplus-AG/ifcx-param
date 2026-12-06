@@ -5476,7 +5476,7 @@
             "normals": [[0,0,1], [0,0,1], [0,0,1], [0,0,1]]
           },
           "ifcxparam::baked": {
-            "outputDigest": "sha256-81f6994392cc31a358fa95a942764b6416ddd5e708536106de8124c1f93cb891"
+            "outputDigest": "sha256-980d76334ecf5c565145eb025f5f3dda9169a7ec031dade690657996beffae9b"
           }
         },
         {
