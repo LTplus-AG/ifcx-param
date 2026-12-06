@@ -29,7 +29,7 @@ const numFrame = (f) => mapVals(f, N);
 const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : S(v)));
 const SOLIDS = { block: G.block, extrude: G.extrude, revolve: G.revolve };
 const solid = (op) => {
-  if (!SOLIDS[op.op]) throw new Error(`no solid op ${op.op}`);
+  if (!Object.hasOwn(SOLIDS, op.op)) throw new Error(`no solid op ${op.op}`);
   return SOLIDS[op.op](op, noTrig);
 };
 
