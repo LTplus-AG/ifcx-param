@@ -1,7 +1,7 @@
 # ifcx-param spec sketch
 
 This is a design sketch, not yet a specification, but it governs where documents differ, except
-where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes
+where [Text grammar and lowering](../spec/grammar-and-lowering.md) replaces one of its sections. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
 examples. The op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
@@ -218,7 +218,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators, `lit`, `ref`, `list`, `neg` | 1.0 | as in [Lowering](#lowering) | |
+| operators, `lit`, `ref`, `list`, `neg` | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |
@@ -966,7 +966,7 @@ arguments, and an error that reaches only an envelope the effective profile leav
    the reference (whether an embedded document counts as provisioned is open,
    [Annex C](#annex-c-open-items) item 23); the instance is [not evaluable](#instance-status).
 3. **Load.** Check the digest on the raw bytes, parse with the document depth cap, reject bytes that
-   are not in canonical form, typecheck ([Lowering](#lowering) rule 10), reject cycles in `derived`, op references and `use` value
+   are not in canonical form, typecheck ([Lowering](../spec/grammar-and-lowering.md#lowering) rule 10), reject cycles in `derived`, op references and `use` value
    bindings within the document (a load error; what a binding cycle is, given that `values` binds in
    the parent scope, is open, [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the

@@ -321,9 +321,9 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
    keys, unknown fields, and which fields take expressions. A standalone core schema for
    the fixed carrier keys and the exact generated-schema projection.
 3. **Text grammar and lowering.** Lexing, escapes, precedence, member paths, lists,
-   records, lambdas, and the [lowering rules](spec-sketch.md#lowering) already decided:
+   records, lambdas, and the [lowering rules](../spec/grammar-and-lowering.md#lowering) already decided:
    literals to `lit` with SI double and dimension, minus folded into literals, enum members
-   to typed `lit`, names to `ref`, and unit names per [lowering rule 6](spec-sketch.md#lowering).
+   to typed `lit`, names to `ref`, and unit names per [lowering rule 6](../spec/grammar-and-lowering.md#lowering).
 4. **Type and numeric annex.** Operator signatures, branch unification, integer overflow,
    floor division, signed zero, the `deg` constant, `pow` multiplication order, and the
    full unit table with catalog units and a compound-unit grammar (`kg/m3`, `W/(m2.K)`);

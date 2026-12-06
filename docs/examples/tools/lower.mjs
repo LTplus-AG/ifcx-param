@@ -506,6 +506,8 @@ function loadChecks(d, checkNames) {
       if (!isPlainObject(m) || typeof m.id !== 'string') throw new Error(`a member of enums.${name} has no id`);
       closed(m, ['id', 'code', ...TEXT_MEMBERS], `enums.${name}`);
       if (!ID_GRAMMAR.test(m.id)) throw new Error(`enum member id ${JSON.stringify(m.id)} of ${name} does not match the id grammar`);
+      // `Enum.true` would read as a field named by a literal, so no text could name the member.
+      if (m.id === 'true' || m.id === 'false') throw new Error(`enum member id ${m.id} of ${name} is a literal`);
     }
   }
   // The shared namespace: one name, one declaration; `handedness` is reserved, `true` and `false` are literals.
