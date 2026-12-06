@@ -238,12 +238,9 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | `isBound(name)` | 1.1 | a context name | boolean |
 | `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](#annex-c-open-items) item 6) | |
 | `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, Annex C item 78) | 1.2 | a value that is not a name, a field name | the field's type |
-| `x => body` (`lambda`) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
+| `x => body` (`lambda`; no call form, [rule 10](../spec/grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
-
-The AST nodes `lit`, `ref`, `list`, `neg`, `lambda` and `get` have no call form in text
-([rule 10](../spec/grammar-and-lowering.md#lowering)); the rows above give the text forms.
 
 ### Numbers
 
