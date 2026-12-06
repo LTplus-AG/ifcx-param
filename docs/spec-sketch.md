@@ -3,8 +3,8 @@
 This is a design sketch, not yet a specification, but it governs where documents differ, except
 where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes the names,
 keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked examples.
-The op catalogue with every field, hash byte vectors, record schemas and conformance vectors are open: they are deliverables of the M0
-[milestone](implementation.md#milestones), which has no date. Written deliverables live under
+The op catalogue with every field, hash byte vectors, record schemas and conformance vectors are
+open: they are deliverables of the M0 [milestone](implementation.md#milestones), which has no date. Written deliverables live under
 [spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
 it. An ADR records a decision and its reasons. Full example files are in
 [examples/](examples/README.md).
@@ -1478,7 +1478,7 @@ Each item names the section it belongs to.
 5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
-8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error codes other than the limits are item 92 ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
+8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; the codes and kinds of load errors the registry leaves provisional are item 92 ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
@@ -1562,4 +1562,4 @@ Each item names the section it belongs to.
 89. The order in which an upgrade applies migrations; provisional choice in [Value resolution](../spec/value-resolution.md#open-items) V2; the format is item 18 ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 90. Edge cases of the value resolution table: an occurrence that holds `ifcxparam::ref`, inherits no type node and is not a type node (provisional choice V3); an occurrence whose own `ifcxparam::ref` differs from its type node's (provisionally `typeOverride`, V4); and the value of a material input with no key in a flex case or at a use site that neither binds nor sets it (provisionally its default URI, V5) ([Value resolution](../spec/value-resolution.md#open-items)) ([IFCX carrier](#ifcx-carrier), [Inputs](#inputs), [Flex cases](#flex-cases)).
 91. Where ports, properties and `ifc` attributes fall in the canonical evaluation order, and when a shared child's outputs evaluate; provisional choice in [Evaluation order and diagnostics](../spec/evaluation.md#open-items) E1 ([Steps](#steps)).
-92. Codes not otherwise defined: codes and field paths of load errors no registry row names (provisionally the one code `load`, E2), and a `nearest` lookup whose key cells are all `null` (provisionally `lookupMiss`, E3) ([Evaluation order and diagnostics](../spec/evaluation.md#open-items)) ([Error kinds](#error-kinds), [Tables](#tables-and-data-packages)).
+92. Codes not otherwise defined: the codes and field paths of load errors no other registry row names, and the kind of the step 2 outcomes the registry lists (provisionally the code `load` and the kind `load`, E2), and a `nearest` lookup whose key cells are all `null` (provisionally `lookupMiss`, E3) ([Evaluation order and diagnostics](../spec/evaluation.md#open-items)) ([Error kinds](#error-kinds), [Tables](#tables-and-data-packages)).

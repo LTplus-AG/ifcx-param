@@ -178,7 +178,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
-| E2 | 92 | Codes and field paths of the load errors no registry row names | one code, `load`, with `path` naming the member that breaks the rule where there is one |
+| E2 | 92 | Codes and field paths of the load errors no other registry row names; the kind of the step 2 outcomes in the [registry](error-codes.md#resolution) | one code, `load`, with `path` naming the member that breaks the rule where there is one; kind `load` |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors

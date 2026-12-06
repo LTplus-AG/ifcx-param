@@ -286,9 +286,9 @@ value in a check's `expr`. A case with `host` names an entry of the file's `host
 one `Body` representation, with the value in place of the string `"$value"`. The vectors do not
 test typing. A conforming lowering produces each `ast`
 byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
-rejects it or which code it has: its `error` member holds only the error kind, `load`, and the code
-comes from the [registry](error-codes.md), such as `limitPow` for `pow-over-limit`; its `why` names
-the rule it targets.
+rejects it or which code it has: its `error` member holds only the error kind, `load`. The code
+follows from the rule that rejects it, by the [registry](error-codes.md): `limitPow` when the `pow`
+limit of rule 7 does; its `why` names the rule it targets.
 
 The CI job "Docs and examples" runs `docs/examples/tools/check-lowering.mjs`, which checks the
 example lowering against every vector and round-trips every expression in `docs/examples`: each
