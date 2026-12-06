@@ -33,8 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::expr::{
-    input_literal, lower, to_text, typecheck, Column, ErrorCode, Lit, NameKind, Node, Scope, Table,
-    Type, TypeEnv,
+    input_literal, is_id, lower, to_text, typecheck, Column, ErrorCode, Lit, NameKind, Node, Scope,
+    Table, Type, TypeEnv,
 };
 use crate::jcs::{canonical_string, parse, Value};
 
@@ -427,47 +427,34 @@ impl Failed {
         self.0.first().map(|(_, e)| e.message.as_str())
     }
 
-    /// The outcome of a load error case whose own scope failed to declare: it passes when its
-    /// expression `value` mentions a name whose declaration failed, with that failure's code.
-    fn as_load_error(&self, case: &Value, value: &Value) -> Option<String> {
-        match self.0.iter().find(|(name, _)| mentions(value, name)) {
-            Some((_, e)) => check_code(case, e.code),
+    /// The outcome of a load error case whose own scope failed to declare: it passes when
+    /// `node`, its expression lowered in the names that did declare, reads a name whose
+    /// declaration failed, with that failure's code when the case pins one.
+    fn as_load_error(&self, case: &Value, node: &Node) -> Option<String> {
+        let read: Vec<_> = self.0.iter().filter(|(n, _)| node.reads(n)).collect();
+        match read.first() {
             None => Some(format!(
-                "fails in a declaration its expression does not mention: {}",
+                "fails in a declaration its expression does not read: {}",
                 self.first().unwrap_or_default()
             )),
+            Some(_) if read.iter().any(|(_, e)| check_code(case, e.code).is_none()) => None,
+            Some((_, e)) => check_code(case, e.code),
         }
     }
 }
 
-/// Whether an expression value mentions `name`: as a name token of expression text, a `ref`
-/// node's first segment, or the enum of an enum literal, anywhere in the value. This is lexical:
-/// a lambda variable of that name counts too.
-fn mentions(value: &Value, name: &str) -> bool {
-    match value {
-        Value::String(s) => s
-            .strip_prefix('=')
-            .and_then(crate::expr::names_in_text)
-            .is_some_and(|names| names.contains(&name)),
-        Value::Array(a) => a.iter().any(|v| mentions(v, name)),
-        Value::Object(m) => {
-            let reference = string(m.get("op")) == Some("ref")
-                && string(items(m.get("args")).first()) == Some(name);
-            reference
-                || string(m.get("enum")) == Some(name)
-                || m.values().any(|v| mentions(v, name))
-        }
-        _ => false,
-    }
-}
-
-/// Declares the enums of an `enums` member.
+/// Declares the enums of an `enums` member. An enum with a member id outside the grammar fails
+/// and is declared with its other members, so an expression naming it still lowers.
 fn declare_enums(scope: &mut Scope, enums: Option<&Value>, failed: &mut Failed) {
     for (name, members) in entries(enums) {
-        let ids = items(Some(members))
+        let ids: Vec<String> = items(Some(members))
             .iter()
-            .filter_map(|m| string(get(m, "id").or(Some(m))).map(str::to_string));
-        failed.note(name, scope.declare_enum(name, ids));
+            .filter_map(|m| string(get(m, "id").or(Some(m))).map(str::to_string))
+            .collect();
+        if let Err(e) = scope.declare_enum(name, ids.iter().cloned()) {
+            failed.note(name, Err(e));
+            let _ = scope.declare_enum(name, ids.into_iter().filter(|m| is_id(m)));
+        }
     }
 }
 
@@ -489,7 +476,7 @@ mod lowering {
     //! case's own scope members replacing the file's, either in a check or at `"$value"` in a
     //! named host. An `ast` case must lower to that AST and print as text that lowers to it
     //! again; an `error` case must fail in its expression, in its host, or in the declaration,
-    //! in its own scope, of a name its expression mentions.
+    //! in its own scope, of a name its expression reads.
 
     use super::*;
 
@@ -539,35 +526,28 @@ mod lowering {
 
     /// Lowers a case and compares it with `ast`, or with a load error when it is `None`.
     fn check(file: &Value, case: &Value, ast: Option<&Value>) -> Option<String> {
-        let load_error = ast.is_none();
         if let Some(e) = file_scope_fails(&declare(file, None).1) {
             return Some(e);
         }
+        let (scope, failed) = declare(file, get(case, "scope"));
+        let scope = match host(file, case, scope) {
+            Ok(scope) => scope,
+            Err(Bad::NoHost(e)) => return Some(e),
+            Err(Bad::Load(e)) if ast.is_none() => return check_code(case, e.code),
+            Err(Bad::Load(e)) => return Some(e.message),
+        };
         let value = match (get(case, "text"), string(get(case, "valueJson"))) {
             (Some(text), _) => text.clone(),
             (None, Some(json)) => match parse(json) {
                 Ok(v) => v,
-                Err(e) if load_error => return check_code(case, Some(e.registry_code())),
+                Err(e) if ast.is_none() => return check_code(case, Some(e.registry_code())),
                 Err(e) => return Some(format!("valueJson: {e}")),
             },
             (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
         };
-        let (scope, failed) = declare(file, get(case, "scope"));
-        if let Some(e) = failed.first() {
-            return if load_error {
-                failed.as_load_error(case, &value)
-            } else {
-                Some(e.to_string())
-            };
-        }
-        let scope = match host(file, case, scope) {
-            Ok(scope) => scope,
-            Err(Bad::NoHost(e)) => return Some(e),
-            Err(Bad::Load(e)) if load_error => return check_code(case, e.code),
-            Err(Bad::Load(e)) => return Some(e.message),
-        };
-        match (lower(&value, &scope), ast) {
-            (Ok(node), Some(want)) => {
+        match (lower(&value, &scope), ast, failed.first()) {
+            (_, Some(_), Some(e)) => Some(e.to_string()),
+            (Ok(node), Some(want), None) => {
                 let got = canon(&node.to_json());
                 if got != canon(want) {
                     Some(format!("lowers to {got}, expected {}", canon(want)))
@@ -575,12 +555,16 @@ mod lowering {
                     round_trip(&node, &scope).err()
                 }
             }
-            (Ok(node), None) => Some(format!(
+            (Ok(node), None, Some(_)) => failed.as_load_error(case, &node),
+            (Ok(node), None, None) => Some(format!(
                 "lowers to {}, expected a load error",
                 canon(&node.to_json())
             )),
-            (Err(e), Some(_)) => Some(e.to_string()),
-            (Err(e), None) => check_code(case, e.code.registry_code()),
+            (Err(e), Some(_), None) => Some(e.to_string()),
+            (Err(e), None, Some(_)) => {
+                Some(format!("fails in its own scope and in its expression: {e}"))
+            }
+            (Err(e), None, None) => check_code(case, e.code.registry_code()),
         }
     }
 
@@ -676,7 +660,7 @@ mod expressions {
     //! its `type`, and when it lowers to a literal its value must be the expected binary64, bit
     //! for bit; otherwise the value waits for the evaluator. A load error case must fail to lower
     //! or to type (a `typing: true` case must lower and then fail to type), or fail in the
-    //! declaration, in its own `scope`, of a name its expression mentions. An evaluation error
+    //! declaration, in its own `scope`, of a name its expression reads. An evaluation error
     //! case must lower and type, and then waits for the evaluator.
 
     use super::*;
@@ -734,8 +718,9 @@ mod expressions {
         Typed(Type, Node),
         /// Lowering failed.
         LoadError(String, Option<&'static str>),
-        /// Declarations in the case's own `scope` failed: the first failure's message, and all.
-        DeclarationError(String, Failed),
+        /// Declarations in the case's own `scope` failed: the first failure's message, every
+        /// failure, and the expression, which lowers and types in the names that did declare.
+        DeclarationError(String, Failed, Node),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
         /// Not a load outcome: the file's scope failed to load, or typing left the node pending
@@ -753,7 +738,6 @@ mod expressions {
             (member("type"), member("value"))
         });
         let typing = get(case, "typing") == Some(&Value::Bool(true));
-        let value = expression(case);
         let problem = match (result, string(get(case, "error")), load(file, case)) {
             (_, _, Loaded::Broken(e)) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both result and error".into()),
@@ -770,7 +754,7 @@ mod expressions {
             (
                 Some(_),
                 None,
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
             ) => Some(e),
             (None, Some("evaluation"), Loaded::Typed(..)) => {
                 return Outcome::NotYet(NotYet::Evaluator)
@@ -778,9 +762,9 @@ mod expressions {
             (
                 None,
                 Some("evaluation"),
-                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, _),
+                Loaded::LoadError(e, _) | Loaded::TypeError(e, _) | Loaded::DeclarationError(e, ..),
             ) => Some(format!("an evaluation error case fails at load: {e}")),
-            (None, Some("load"), Loaded::LoadError(e, _) | Loaded::DeclarationError(e, _))
+            (None, Some("load"), Loaded::LoadError(e, _) | Loaded::DeclarationError(e, ..))
                 if typing =>
             {
                 Some(format!(
@@ -790,7 +774,9 @@ mod expressions {
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
-            (None, Some("load"), Loaded::DeclarationError(_, f)) => f.as_load_error(case, value),
+            (None, Some("load"), Loaded::DeclarationError(_, f, node)) => {
+                f.as_load_error(case, &node)
+            }
             (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
                 canon(&ty.to_json())
@@ -816,12 +802,22 @@ mod expressions {
             return Loaded::Broken(e);
         }
         let (scope, env, failed) = environment(file, get(case, "scope"));
-        if let Some(e) = failed.first() {
-            return Loaded::DeclarationError(e.to_string(), failed);
-        }
-        let node = match lower(expression(case), &scope) {
-            Ok(n) => n,
-            Err(e) => return Loaded::LoadError(format!("lowering: {e}"), e.code.registry_code()),
+        let node = match (lower(expression(case), &scope), failed.first()) {
+            (Ok(n), None) => n,
+            (Err(e), None) => {
+                return Loaded::LoadError(format!("lowering: {e}"), e.code.registry_code())
+            }
+            (Ok(n), Some(first)) => {
+                return match typecheck(&n, &env) {
+                    Ok(_) => Loaded::DeclarationError(first.to_string(), failed, n),
+                    Err(e) => Loaded::Broken(format!(
+                        "fails in its own scope and in typing its expression: {e}"
+                    )),
+                }
+            }
+            (Err(e), Some(_)) => {
+                return Loaded::Broken(format!("fails in its own scope and in its expression: {e}"))
+            }
         };
         match typecheck(&node, &env) {
             Ok(Some(t)) => Loaded::Typed(t.ty, node),

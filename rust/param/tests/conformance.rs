@@ -128,8 +128,23 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "two-values", "text": "= a", "value": 1, "ast": {"op": "ref", "args": ["a"]}}"#,
         r#"{"id": "error-null", "text": "= a", "error": null, "ast": {"op": "ref", "args": ["a"]}}"#,
         r#"{"id": "no-expectation", "text": "= a +"}"#,
-        // A bad declaration the expression does not mention (a duplicate of the file's `a`).
-        r#"{"id": "unmentioned", "text": "= 1", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        // A bad declaration the expression does not read (a duplicate of the file's `a`).
+        r#"{"id": "unread", "text": "= 1", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        r#"{"id": "member-not-enum", "text": "= DN.dn15", "error": "load",
+            "scope": {"enums": {"DN": ["dn15"]}, "derived": ["dn15", "dn15"]}}"#,
+        r#"{"id": "callee", "text": "= max(a, a)", "scope": {"derived": ["max", "max"]}, "error": "load"}"#,
+        r#"{"id": "shadowed", "text": "= map([1 m], z => z)", "scope": {"derived": ["z", "z"]},
+            "error": "load"}"#,
+        r#"{"id": "string-arg", "value": {"op": "==", "args": ["= z", "q"]},
+            "scope": {"derived": ["z", "z"]}, "error": "load"}"#,
+        // Two load errors: the case cannot tell which one an implementation reports.
+        r#"{"id": "broken-too", "text": "= a +", "scope": {"derived": ["a"]}, "error": "load"}"#,
+        // A missing host fails whatever else fails.
+        r#"{"id": "no-host-bad-scope", "text": "= a", "host": "nope", "scope": {"derived": ["a"]},
+            "error": "load"}"#,
+        r#"{"id": "no-host-bad-json", "valueJson": "[", "host": "nope", "error": "load"}"#,
+        r#"{"id": "wrong-code", "text": "= a", "scope": {"derived": ["a"]}, "error": "load",
+            "code": "tooDeep"}"#,
     ];
     let expressions = [
         r#"{"id": "typing-in-scope", "text": "= a", "typing": true, "error": "load",
@@ -148,6 +163,10 @@ fn malformed_cases_fail_whatever_they_expect() {
                                  "z": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
         r#"{"id": "table-no-keys", "text": "= a", "error": "load",
             "scope": {"tables": {"t": {"rows": []}}}}"#,
+        r#"{"id": "unit-not-input", "text": "= 1 mm", "error": "load",
+            "scope": {"inputs": {"mm": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "broken-too", "text": "= a +", "error": "load",
+            "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
     ];
     for (kind, cases) in [
         (Kind::Lowering, &lowering[..]),
@@ -170,6 +189,15 @@ fn malformed_cases_fail_whatever_they_expect() {
         "scope": {"enums": {"DN": ["Bad id"]},
                   "inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
     assert_eq!(one_file(Kind::Expressions, second).unwrap(), ["Pass"]);
+    // A read failure in a structured value, and an enum with a bad member id, still count.
+    let structured = r#"{"id": "ref", "value": {"op": "ref", "args": ["a"]}, "error": "load",
+        "scope": {"derived": ["a"]}}"#;
+    assert_eq!(one_file(Kind::Lowering, structured).unwrap(), ["Pass"]);
+    let bad_enum = r#"{"id": "enum", "text": "= Flag.no", "error": "load", "code": "load",
+        "scope": {"enums": {"Flag": ["true", "no"]}}}"#;
+    for kind in [Kind::Lowering, Kind::Expressions] {
+        assert_eq!(one_file(kind, bad_enum).unwrap(), ["Pass"]);
+    }
     // `rule` and `section` are labels in both kinds.
     let labelled = r#"{"id": "l", "rule": "r", "section": "s", "text": "= a +", "error": "load"}"#;
     for kind in [Kind::Lowering, Kind::Expressions] {
@@ -179,10 +207,14 @@ fn malformed_cases_fail_whatever_they_expect() {
 
 #[test]
 fn a_file_scope_that_fails_to_load_fails_every_case() {
-    let source = r#"{"description": "", "scope": {"inputs": {"a": "length"}, "derived": ["a"]},
+    let lowering = r#"{"description": "", "scope": {"inputs": {"a": "length"}, "derived": ["a"]},
         "hosts": {}, "cases": [{"id": "x", "text": "= 1", "error": "load"}]}"#;
-    let report = run(Kind::Lowering, source).unwrap();
-    assert_eq!(report.tally().fail, 1, "{:?}", report.failures());
+    let expressions = r#"{"description": "", "scope": {"enums": {"DN": ["Bad"]}},
+        "cases": [{"id": "x", "text": "= 1", "error": "load"}]}"#;
+    for (kind, source) in [(Kind::Lowering, lowering), (Kind::Expressions, expressions)] {
+        let report = run(kind, source).unwrap();
+        assert_eq!(report.tally().fail, 1, "{:?}", report.failures());
+    }
 }
 
 #[test]

@@ -248,21 +248,6 @@ impl Error {
     }
 }
 
-/// The name tokens of expression text after its `=`, or `None` when the text does not tokenize.
-#[cfg(feature = "conformance")]
-pub(crate) fn names_in_text(text: &str) -> Option<Vec<&str>> {
-    let tokens = lexer::tokenize(text, 1).ok()?;
-    Some(
-        tokens
-            .into_iter()
-            .filter_map(|t| match t.tok {
-                lexer::Tok::Name(n) => Some(n),
-                _ => None,
-            })
-            .collect(),
-    )
-}
-
 /// A string for an error message: quoted, and cut to 32 characters, since a document string has
 /// no length limit of its own.
 pub(crate) fn excerpt(s: &str) -> String {
