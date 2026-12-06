@@ -97,8 +97,8 @@ charge exceeds both an instance limit and a per-file limit, the per-file limit a
 
 Three functions of a definition document d bound its expansion before anything is evaluated:
 Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its expansion can reach;
-and Cost(d), the weighted work. Each walks every representation entry of d, whatever the bake
-profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
+and Cost(d), the weighted work. Each walks every representation entry of d, and Cost every
+envelope too, whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
 adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
 its ops.
 
@@ -118,7 +118,7 @@ its ops.
   depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches. A slot use
   adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
 * Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
-  (derived values, checks, inputs' `ui`, ports, properties, `ifc` attributes), plus Cost(o) of each
+  (derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
   envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
   its ops.
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
@@ -220,4 +220,4 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
 | L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; so does `limitJsonDepth` against canonical form: each AST level there is two JSON levels, so an expression at `limitAstDepth` nests 2 × 256 + 1 = 513 deep and a definition that loads as text can lower past `limitJsonDepth`; `limitEmbedded` covering embedded supplied meshes |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; so does `limitJsonDepth` against canonical form: each AST level there is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep and a definition that loads as text can lower past `limitJsonDepth`; until settled, `limitJsonDepth` counts the document as given, source or canonical; `limitEmbedded` covering embedded supplied meshes |
