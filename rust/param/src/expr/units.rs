@@ -12,6 +12,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+/// The base units a dimension may name (the `dimension` schema in `spec/schemas`).
+pub const BASE_UNITS: [&str; 6] = ["m", "kg", "s", "K", "A", "rad"];
+
 /// A dimension: base-unit symbol to its non-zero exponent. `{}` is dimensionless.
 pub type Dimension = BTreeMap<String, i32>;
 

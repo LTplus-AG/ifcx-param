@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::builtins::{builtin, check_args, Builtin};
-use super::units::{norm, Decimal, Dimension, Unit, MAX_INTEGER};
+use super::units::{self, norm, Decimal, Dimension, Unit, MAX_INTEGER};
 use super::{is_id, is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -138,18 +138,14 @@ impl Lit {
         })
     }
 
-    /// `{"enum": <name>, "member": <id>}` with a name text can write and a member in the id
-    /// grammar; whether the enum declares the member is the scope's to say.
+    /// `{"enum": <name>, "member": <id>}`, unchecked: lowering checks it against the scope, a
+    /// wire node against the name and id grammars.
     pub(crate) fn enum_member(v: &Value) -> Option<Lit> {
         match members(v, ["enum", "member"])? {
-            [Value::String(name), Value::String(member)]
-                if is_identifier(name) && is_id(member) =>
-            {
-                Some(Lit::Enum {
-                    name: name.clone(),
-                    member: member.clone(),
-                })
-            }
+            [Value::String(name), Value::String(member)] => Some(Lit::Enum {
+                name: name.clone(),
+                member: member.clone(),
+            }),
             _ => None,
         }
     }
@@ -253,12 +249,11 @@ fn lit1(v: &Value) -> Option<Lit> {
         },
         Value::Bool(b) => Some(Lit::Bool(*b)),
         Value::String(s) => Some(Lit::String(nfc(s))),
-        _ => Lit::enum_member(v),
+        _ => Lit::enum_member(v).filter(
+            |lit| matches!(lit, Lit::Enum { name, member } if is_identifier(name) && is_id(member)),
+        ),
     }
 }
-
-/// The base units a dimension may name (the `dimension` schema in `spec/schemas`).
-const BASE_UNITS: [&str; 6] = ["m", "kg", "s", "K", "A", "rad"];
 
 /// A dimension: an object of non-zero integer exponents of base units.
 fn dimension(v: &Value) -> Option<Dimension> {
@@ -266,7 +261,7 @@ fn dimension(v: &Value) -> Option<Dimension> {
     map.iter()
         .map(|(k, e)| match e {
             Value::Number(e)
-                if BASE_UNITS.contains(&k.as_str())
+                if units::BASE_UNITS.contains(&k.as_str())
                     && e.fract() == 0.0
                     && *e != 0.0
                     && e.abs() <= f64::from(i32::MAX) =>

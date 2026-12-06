@@ -45,17 +45,12 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
         Value::Object(_) => {
             if let Some([q, u]) = members(value, ["q", "u"]) {
                 Node::Lit(quantity(q, u)?)
-            } else if let Some([Value::String(name), Value::String(member)]) =
-                members(value, ["enum", "member"])
+            } else if let Some(lit @ Lit::Enum { name, member }) = Lit::enum_member(value).as_ref()
             {
                 // `Scope::declare_enum` admits only names and members in their grammars, so
-                // this also rejects malformed ones as unknown members. Inside a wire `lit` node
-                // the same value fails the node's shape check first (malformed-node).
+                // this also rejects malformed ones as unknown members.
                 check_enum(scope, name, member)?;
-                Node::Lit(Lit::Enum {
-                    name: name.clone(),
-                    member: member.clone(),
-                })
+                Node::Lit(lit.clone())
             } else if members(value, ["op", "args"]).is_some() {
                 let node = ast::from_json_at(value, depth, false)?;
                 check_names(&node, scope, &mut Vec::new())?;

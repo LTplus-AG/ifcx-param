@@ -257,8 +257,9 @@ fn error_codes_and_offsets() {
 
 #[test]
 fn source_json_errors() {
-    // Typed literals that name no declared member or no base unit. Inside a wire node an
-    // enum literal outside its grammar fails the node's shape check.
+    // A typed enum literal is checked against the scope, which declares only names and
+    // members in their grammars. Inside a wire node the same value fails the node's shape check
+    // first (wire_nodes_round_trip_and_reject_bad_shapes).
     let mut scope = Scope::new();
     scope.declare_enum("DN", ["dn15"]).unwrap();
     for (json, code) in [
@@ -266,14 +267,6 @@ fn source_json_errors() {
         (
             r#"{"enum":"D N","member":"dn15"}"#,
             ErrorCode::UnknownMember,
-        ),
-        (
-            r#"{"op":"lit","args":[1,{"mm":1}]}"#,
-            ErrorCode::MalformedNode,
-        ),
-        (
-            r#"{"op":"lit","args":[{"enum":"DN","member":"Dn15"}]}"#,
-            ErrorCode::MalformedNode,
         ),
     ] {
         let e = lower(&parse(json).unwrap(), &scope).unwrap_err();
@@ -387,19 +380,11 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
     let lps =
         Node::from_json(&parse(r#"{"op":"lit","args":[0.005,{"m":3,"s":-1}]}"#).unwrap()).unwrap();
     assert_eq!(to_text(&lps).unwrap_err().code, ErrorCode::NoTextForm);
-    // Inside a lambda whose variable is DN, `DN.dn25` would read a field of the variable.
-    let shadowed = Node::from_json(
-        &parse(
-            r#"{"op":"map","args":[{"op":"ref","args":["xs"]},{"op":"lambda","args":["DN",{"op":"lit","args":[{"enum":"DN","member":"dn25"}]}]}]}"#,
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(to_text(&shadowed).unwrap_err().code, ErrorCode::NoTextForm);
-    // The variable shadows the enum anywhere in the body: under a get, an operator, a nested
-    // lambda.
+    // Inside a lambda whose variable is DN, `DN.dn25` would read a field of the variable,
+    // anywhere in the body: directly, under a get, an operator, a nested lambda.
     let dn = r#"{"op":"lit","args":[{"enum":"DN","member":"dn25"}]}"#;
     for body in [
+        dn.to_string(),
         format!(r#"{{"op":"get","args":[{dn},"code"]}}"#),
         format!(r#"{{"op":"==","args":[{{"op":"ref","args":["DN"]}},{dn}]}}"#),
         format!(r#"{{"op":"lambda","args":["w",{dn}]}}"#),

@@ -29,12 +29,12 @@ pub fn to_text(node: &Node) -> Result<String, Error> {
 }
 
 /// The text of `x`, parenthesised when it binds looser than `min`.
-fn wrap(x: &Node, min: u8, bound: &mut Vec<String>) -> Result<String, Error> {
+fn wrap<'a>(x: &'a Node, min: u8, bound: &mut Vec<&'a str>) -> Result<String, Error> {
     let (t, p) = print(x, bound)?;
     Ok(if p < min { format!("({t})") } else { t })
 }
 
-fn list(args: &[Node], bound: &mut Vec<String>) -> Result<String, Error> {
+fn list<'a>(args: &'a [Node], bound: &mut Vec<&'a str>) -> Result<String, Error> {
     Ok(args
         .iter()
         .map(|a| print(a, bound).map(|p| p.0))
@@ -44,9 +44,9 @@ fn list(args: &[Node], bound: &mut Vec<String>) -> Result<String, Error> {
 
 /// A node's text and precedence. `bound` holds the lambda variables around it: text cannot
 /// name an enum member whose enum name one of them shadows (rule 5.1).
-fn print(n: &Node, bound: &mut Vec<String>) -> Result<(String, u8), Error> {
+fn print<'a>(n: &'a Node, bound: &mut Vec<&'a str>) -> Result<(String, u8), Error> {
     Ok(match n {
-        Node::Lit(Lit::Enum { name, .. }) if bound.contains(name) => {
+        Node::Lit(Lit::Enum { name, .. }) if bound.contains(&name.as_str()) => {
             return Err(Error::new(
                 ErrorCode::NoTextForm,
                 format!("a member of the enum {name} inside a lambda whose variable is {name} has no text form"),
@@ -56,7 +56,7 @@ fn print(n: &Node, bound: &mut Vec<String>) -> Result<(String, u8), Error> {
         Node::Ref(path) => (path.join("."), ATOM),
         Node::List(args) => (format!("[{}]", list(args, bound)?), ATOM),
         Node::Lambda(var, body) => {
-            bound.push(var.clone());
+            bound.push(var);
             let body = print(body, bound);
             bound.pop();
             (format!("{var} => {}", body?.0), LAMBDA)
