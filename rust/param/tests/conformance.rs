@@ -38,6 +38,7 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 24),
     ("identity.json", Identity, 22, 0),
+    ("limits.json", Limits, 39, 12),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 75),

@@ -46,6 +46,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, and the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases |
 
 The runner relies on these members:
 
@@ -89,6 +90,10 @@ Not yet decidable, by reason:
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
+- **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
+  limit, whose outcome is any other load error.
+- **needs the limit or its code**: `Limits` cases past `limitExponent`, `limitUnitNames` and
+  `limitDigits`, which this crate reports under other codes or does not bound.
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate
