@@ -76,14 +76,14 @@ in parallel. Three rules fix what it observes:
    * any other op: its expression members and op-valued members in name order, an op-valued member
      (`profile`, `ops` in list order) evaluated where its name falls.
 
-   A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for its sum of squares,
-   `meshDigest`, every `polygon` condition and its signed-area overflow, at `points`) is tested
-   when that member is evaluated. A frame's `frameAxis` for orthogonality is tested after the
+   A condition on one member (`interval`; `nonPositiveSize`; `frameAxis` for its sum of squares;
+   `meshDigest`; every `polygon` condition, its signed-area overflow and a point that is not finite,
+   at `points`) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is tested after the
    frame's last member, at `refDirection`. Any other condition between members (`hollowWall`,
    `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
    `profile`. A coordinate that is not finite is tested after the op's last member, at the `op`
-   member of the [geometry call](ops.md#geometry-calls) that fails (for an outline point, the
-   `extrude` or `revolve`), provisionally ([E1](#open-items)). Where an op trips more than one of
+   member of the [geometry call](ops.md#geometry-calls) that fails (for an outline point a profile
+   computes, the `extrude` or `revolve` that holds the profile), provisionally ([E1](#open-items)). Where an op trips more than one of
    its conditions, which it reports is [O7](ops.md#open-items), which overrides this order within
    the op. Then the envelopes in id order, when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
@@ -148,7 +148,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a coordinate that is not finite, the failing geometry call's `op` member, provisionally ([E1](#open-items)); for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a coordinate that is not finite, the failing geometry call's `op` member (for an outline point a profile computes, the `extrude` or `revolve` that holds the profile), provisionally ([E1](#open-items)); for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, where its provisional rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate, provisionally ([E2](#open-items)) | the node's path and the key |
