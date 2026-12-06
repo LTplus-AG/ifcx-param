@@ -288,7 +288,8 @@ fn nested(wrap: &str, leaf: &str, close: &str, n: usize) -> String {
 
 /// Every shape at the deepest depth that lowers evaluates on the default stack of a test thread
 /// in a debug build (2 MiB natively, 1 MiB on wasm32-wasip1), so evaluation reaches as deep as
-/// lowering and typing do.
+/// lowering and typing do. This is the tripwire for the evaluator's frame sizes: CI runs it on
+/// wasm32-wasip1 too.
 #[test]
 fn the_deepest_expressions_evaluate_on_the_default_stack() {
     let n = ifcx_param::expr::MAX_AST_DEPTH - 1;

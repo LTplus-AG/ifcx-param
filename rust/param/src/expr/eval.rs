@@ -356,8 +356,8 @@ fn integer(n: i128) -> Result<Val, EvalError> {
 /// - Strings are capped at 4,096 code points. `format` checks a lower bound of its
 ///   result's length before building the digits and the exact length after, so it may build a
 ///   result of up to two code points over the cap before it rejects it.
-/// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] it needs about 300 KiB of
-///   stack in a debug build, less than lowering the same expression.
+/// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] it needs less stack than
+///   lowering the same expression, a few hundred KiB in a debug build.
 pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
     let v = match expr.node {
         Node::Call { op, args } => call(expr, op.name, args, values),
@@ -376,7 +376,10 @@ fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
         Node::Lit(lit) => Ok(Val::from_lit(lit)),
         Node::Ref(path) if path.len() == 1 => values.read(&path[0]),
         Node::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
-        _ => Err(unsupported("get or a lambda, which typing leaves pending")),
+        Node::Get(..) | Node::Lambda(..) => {
+            Err(unsupported("get or a lambda, which typing leaves pending"))
+        }
+        Node::Call { .. } | Node::List(_) => Err(unsupported("a node with arguments")),
     }
 }
 
@@ -402,7 +405,8 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
 
 /// The recursion's own step for a call: it evaluates the arguments an op selects and hands their
 /// values on. Everything else is out of line in [`lazy`], [`special`] and [`apply`], so that each
-/// level of the recursion costs little stack (see [`evaluate`]).
+/// level of the recursion costs little stack in a debug build; the depth-limit test in
+/// `tests/eval.rs` guards that.
 fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
     match op {
         "&&" | "||" | "if" => lazy_call(expr, op, values),
@@ -419,35 +423,35 @@ fn lazy_call(expr: &Typed<'_>, op: &str, values: &Values) -> Result<Val, EvalErr
         Ok(a) => evaluate(a, values),
         Err(e) => Err(e),
     };
-    match first.and_then(|first| lazy(expr, op, first)) {
-        Ok(Ok(next)) => second(op, evaluate(next, values)),
-        Ok(Err(first)) => Ok(first),
+    match first.and_then(|first| lazy(expr, op, &first)) {
+        Ok(Some(next)) => evaluate(next, values).and_then(|v| second(op, v)),
+        // `false &&` and `true ||`.
+        Ok(None) => Ok(Val::Boolean(op == "||")),
         Err(e) => Err(e),
     }
 }
 
 /// For `&&`, `||` and `if` with the first argument's value, the argument to evaluate next, or
-/// the first value when it is the result.
+/// `None` when the first value decides.
 #[inline(never)]
 fn lazy<'t, 'n>(
     expr: &'t Typed<'n>,
     op: &str,
-    first: Val,
-) -> Result<Result<&'t Typed<'n>, Val>, EvalError> {
+    first: &Val,
+) -> Result<Option<&'t Typed<'n>>, EvalError> {
     let c = first.boolean()?;
     let i = match op {
-        "&&" if !c => return Ok(Err(first)),
-        "||" if c => return Ok(Err(first)),
+        "&&" if !c => return Ok(None),
+        "||" if c => return Ok(None),
         "if" if !c => 2,
         _ => 1,
     };
-    arg(expr, i).map(Ok)
+    arg(expr, i).map(Some)
 }
 
 /// The selected argument's value as the result: of `&&` and `||` it must be a boolean.
 #[inline(never)]
-fn second(op: &str, v: Result<Val, EvalError>) -> Result<Val, EvalError> {
-    let v = v?;
+fn second(op: &str, v: Val) -> Result<Val, EvalError> {
     if op != "if" {
         v.boolean()?;
     }
@@ -463,13 +467,14 @@ fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
             None => Err(unbound(&path[0])),
         },
         ("isSet", _) => Err(unsupported("isSet of something other than a name")),
-        _ => Err(unsupported(
+        ("isBound", _) => Err(unsupported(
             "isBound (1.1), whose contexts are not evaluated yet",
         )),
+        _ => Err(unsupported(format!("{op}, which typing leaves pending"))),
     }
 }
 
-/// A strict op on its arguments' values, out of line from [`call`] like the other cold paths.
+/// A strict op on its arguments' values.
 #[inline(never)]
 fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val, EvalError> {
     let int_result = expr.ty == Type::Integer;
