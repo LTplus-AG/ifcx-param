@@ -41,11 +41,9 @@ function formatNumber(x, pattern) {
 }
 // Floor division of two safe integers, exact.
 const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigInt(a) % BigInt(b) !== 0n && (a < 0) !== (b < 0) ? q - 1n : q); };
-// A value read from a node or a context, with every -0 in it read as +0 (open item
-// types-numerics.md T3) and every string in NFC, as lowering writes a document's strings.
+// A value read from a node or a context, with every -0 in it read as +0 (open item types-numerics.md T3).
 const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
-  : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)]))
-    : typeof v === 'string' ? v.normalize('NFC') : norm(v));
+  : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
 const STRING_CAP = 4096;
 // A string result within the cap, counted in code points.
 const capped = (s) => { if ([...s].length > STRING_CAP) fail('string over its cap'); return s; };
