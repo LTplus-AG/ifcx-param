@@ -93,7 +93,7 @@ pub enum NotYet {
 impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Evaluator => "needs evaluator",
+            Self::Evaluator => "needs evaluation in the Limits runner",
             Self::Resolution => "needs value resolution",
             Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",

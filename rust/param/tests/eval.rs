@@ -329,9 +329,9 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
             Val::String("x".into()),
         ),
         (deepest("[", "n", "]"), list),
-        // The key list adds a level, so half as many lookups.
+        // The key list adds a level, so half as many lookups, and `abs` fills the last level.
         (
-            nested("lookup(t, [", "len", r#"], "w", "exact")"#, n / 2),
+            nested("lookup(t, [", "abs(len)", r#"], "w", "exact")"#, n / 2),
             Val::Number(2.0),
         ),
     ];

@@ -320,7 +320,6 @@ fn malformed_files_are_errors() {
 /// do not pin: each case gets its `code` and must still pass.
 #[test]
 fn evaluation_errors_carry_their_codes() {
-    use ifcx_param::jcs::{canonical_string, parse, Value};
     const CODES: &[(&str, &str)] = &[
         ("and-strict", "divisionByZero"),
         ("int-overflow-add", "integerOverflow"),
