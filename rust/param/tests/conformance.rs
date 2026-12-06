@@ -127,6 +127,8 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "code-number", "text": "= a +", "error": "load", "code": 123}"#,
         r#"{"id": "two-values", "text": "= a", "value": 1, "ast": {"op": "ref", "args": ["a"]}}"#,
         r#"{"id": "error-null", "text": "= a", "error": null, "ast": {"op": "ref", "args": ["a"]}}"#,
+        // A bad declaration the expression does not mention (a duplicate of the file's `a`).
+        r#"{"id": "unmentioned", "text": "= 1", "scope": {"derived": ["a"]}, "error": "load"}"#,
     ];
     let expressions = [
         r#"{"id": "typing-in-scope", "text": "= a", "typing": true, "error": "load",
@@ -143,6 +145,8 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "unread-declaration", "text": "= a", "error": "load",
             "scope": {"inputs": {"a": {"type": "length"},
                                  "z": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "table-no-keys", "text": "= a", "error": "load",
+            "scope": {"tables": {"t": {"rows": []}}}}"#,
     ];
     for (kind, cases) in [
         (Kind::Lowering, &lowering[..]),
@@ -160,6 +164,24 @@ fn malformed_cases_fail_whatever_they_expect() {
     let declared = r#"{"id": "in-scope", "text": "= a", "error": "load",
         "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
     assert_eq!(one_file(Kind::Expressions, declared).unwrap(), ["Pass"]);
+    // Every failed declaration counts, not only the first: here the enum fails first.
+    let second = r#"{"id": "second", "text": "= a", "error": "load",
+        "scope": {"enums": {"DN": ["Bad id"]},
+                  "inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, second).unwrap(), ["Pass"]);
+    // `rule` and `section` are labels in both kinds.
+    let labelled = r#"{"id": "l", "rule": "r", "section": "s", "text": "= a +", "error": "load"}"#;
+    for kind in [Kind::Lowering, Kind::Expressions] {
+        assert_eq!(one_file(kind, labelled).unwrap(), ["Pass"]);
+    }
+}
+
+#[test]
+fn a_file_scope_that_fails_to_load_fails_every_case() {
+    let source = r#"{"description": "", "scope": {"inputs": {"a": "length"}, "derived": ["a"]},
+        "hosts": {}, "cases": [{"id": "x", "text": "= 1", "error": "load"}]}"#;
+    let report = run(Kind::Lowering, source).unwrap();
+    assert_eq!(report.tally().fail, 1, "{:?}", report.failures());
 }
 
 #[test]

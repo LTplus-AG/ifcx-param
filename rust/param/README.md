@@ -55,15 +55,21 @@ The runner relies on these members:
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
-  members replace the file's, an optional `host`, and either `ast` or `"error": "load"`.
+  members replace the file's, an optional `host`, and either `ast` or `"error": "load"`. A load
+  error may be in the expression, in the host's repeat index, or in the declaration, in the case's
+  own `scope`, of a name the expression mentions.
 - `Expressions`: a file `scope` (`inputs` as name to `{type, default?}`, `tables` as name to
-  `{keys, columns, rows}`, `enums`, `values`). A case has exactly one of `text` and `value`, an
+  `{keys, columns, rows?}`, `enums`, `values`). A case has exactly one of `text` and `value`, an
   optional `scope`, and either `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`);
   `typing: true` marks a load error that typing, not lowering, must find. A load error other than
   a typing one may also be the declaration, in the case's own `scope`, of a name its expression
-  reads, when the expression alone loads in the file's scope.
-- Both: an optional `code`, the registry code (`spec/error-codes.md`) a load error must carry,
-  compared with `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,
+  mentions.
+- Both: a name is mentioned when it is a name token of expression text, the first segment of a
+  `ref` node or the enum of an enum literal, anywhere in the expression value (lexically, so a
+  lambda variable of that name counts). Every failed declaration counts, not only the first. A
+  declaration that fails in the file's own `scope` fails every case. An optional `code`, the
+  registry code (`spec/error-codes.md`) a load error must carry, compared with
+  `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,
   `why` and `note` are labels. Each kind's member names and JSON types are listed as `Shape`s in
   `src/conformance.rs`. A case with any other member, a member of the wrong JSON type, or a host
   that is missing fails, whatever it expects.

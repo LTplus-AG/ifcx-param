@@ -393,12 +393,10 @@ fn scope_member<'a>(file: &'a Value, own: Option<&'a Value>, key: &str) -> Optio
         .or_else(|| get(file, "scope").and_then(|s| get(s, key)))
 }
 
-/// A load error: its message, its registry code, and the declared name whose declaration failed,
-/// for a declaration error (empty otherwise).
+/// A load error: its message and its registry code.
 struct LoadError {
     message: String,
     code: Option<&'static str>,
-    name: String,
 }
 
 impl LoadError {
@@ -406,43 +404,71 @@ impl LoadError {
         Self {
             message: format!("{context}{e}"),
             code: e.code.registry_code(),
-            name: String::new(),
-        }
-    }
-
-    /// The declaration of `name` failed.
-    fn declaring(name: &str, e: &crate::expr::Error) -> Self {
-        Self {
-            name: name.to_string(),
-            ..Self::new(&format!("{name}: "), e)
         }
     }
 }
 
-/// Why a lowering case's input could not be built: a load error, the case's subject, or a
-/// missing host, which fails the case whatever it expects.
-enum Bad {
-    Load(LoadError),
-    NoHost(String),
+/// The declarations of a scope that failed, each with the name it declared. Declaring goes on
+/// past a failure, so a case can name any failed declaration, not only the first.
+#[derive(Default)]
+struct Failed(Vec<(String, LoadError)>);
+
+impl Failed {
+    /// Records the failure of `result`, the declaration of `name`.
+    fn note(&mut self, name: &str, result: Result<(), crate::expr::Error>) {
+        if let Err(e) = result {
+            self.0
+                .push((name.to_string(), LoadError::new(&format!("{name}: "), &e)));
+        }
+    }
+
+    /// The first failure's message, when any declaration failed.
+    fn first(&self) -> Option<&str> {
+        self.0.first().map(|(_, e)| e.message.as_str())
+    }
+
+    /// The outcome of a load error case whose own scope failed to declare: it passes when its
+    /// expression `value` mentions a name whose declaration failed, with that failure's code.
+    fn as_load_error(&self, case: &Value, value: &Value) -> Option<String> {
+        match self.0.iter().find(|(name, _)| mentions(value, name)) {
+            Some((_, e)) => check_code(case, e.code),
+            None => Some(format!(
+                "fails in a declaration its expression does not mention: {}",
+                self.first().unwrap_or_default()
+            )),
+        }
+    }
 }
 
-impl From<LoadError> for Bad {
-    fn from(e: LoadError) -> Self {
-        Self::Load(e)
+/// Whether an expression value mentions `name`: as a name token of expression text, a `ref`
+/// node's first segment, or the enum of an enum literal, anywhere in the value. This is lexical:
+/// a lambda variable of that name counts too.
+fn mentions(value: &Value, name: &str) -> bool {
+    match value {
+        Value::String(s) => s
+            .strip_prefix('=')
+            .and_then(crate::expr::names_in_text)
+            .is_some_and(|names| names.contains(&name)),
+        Value::Array(a) => a.iter().any(|v| mentions(v, name)),
+        Value::Object(m) => {
+            let reference = string(m.get("op")) == Some("ref")
+                && string(items(m.get("args")).first()) == Some(name);
+            reference
+                || string(m.get("enum")) == Some(name)
+                || m.values().any(|v| mentions(v, name))
+        }
+        _ => false,
     }
 }
 
 /// Declares the enums of an `enums` member.
-fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), LoadError> {
+fn declare_enums(scope: &mut Scope, enums: Option<&Value>, failed: &mut Failed) {
     for (name, members) in entries(enums) {
         let ids = items(Some(members))
             .iter()
             .filter_map(|m| string(get(m, "id").or(Some(m))).map(str::to_string));
-        scope
-            .declare_enum(name, ids)
-            .map_err(|e| LoadError::declaring(name, &e))?;
+        failed.note(name, scope.declare_enum(name, ids));
     }
-    Ok(())
 }
 
 /// A mismatch with the case's `code`, when it pins one, for an error of registry code `got`.
@@ -451,11 +477,19 @@ fn check_code(case: &Value, got: Option<&'static str>) -> Option<String> {
     (got != Some(want)).then(|| format!("registry code {got:?}, expected {want:?}"))
 }
 
+/// The message for a file whose own scope fails to load, which fails every case.
+fn file_scope_fails(failed: &Failed) -> Option<String> {
+    failed
+        .first()
+        .map(|e| format!("the file's scope fails to load: {e}"))
+}
+
 mod lowering {
     //! `Kind::Lowering`: a case lowers in a definition that declares the file's scope, with the
     //! case's own scope members replacing the file's, either in a check or at `"$value"` in a
     //! named host. An `ast` case must lower to that AST and print as text that lowers to it
-    //! again; an `error` case must fail, in its expression or its declarations.
+    //! again; an `error` case must fail in its expression, in its host, or in the declaration,
+    //! in its own scope, of a name its expression mentions.
 
     use super::*;
 
@@ -475,6 +509,7 @@ mod lowering {
         &[
             ("id", Shape::Str),
             ("rule", Shape::Str),
+            ("section", Shape::Str),
             ("text", Shape::Str),
             ("value", Shape::Any),
             ("valueJson", Shape::Str),
@@ -493,15 +528,44 @@ mod lowering {
         if let Err(e) = check_case(file, case, CASE, SCOPE, &["text", "value", "valueJson"]) {
             return Outcome::Fail(e);
         }
-        let lowered = input(file, case).and_then(|(value, scope)| {
-            lower(&value, &scope)
-                .map(|n| (n, scope))
-                .map_err(|e| LoadError::new("", &e).into())
-        });
-        let problem = match (get(case, "ast"), string(get(case, "error")), lowered) {
-            (_, _, Err(Bad::NoHost(e))) => Some(e),
-            (Some(_), Some(_), _) => Some("a case with both ast and error".into()),
-            (Some(want), None, Ok((node, scope))) => {
+        let problem = match (get(case, "ast"), string(get(case, "error"))) {
+            (Some(_), Some(_)) => Some("a case with both ast and error".into()),
+            (want, error @ (None | Some("load"))) => check(file, case, want, error.is_some()),
+            (None, other) => Some(format!("expected ast or error \"load\", got {other:?}")),
+        };
+        problem.map_or(Outcome::Pass, Outcome::Fail)
+    }
+
+    /// Lowers a case and compares it with `ast`, or with a load error when `load_error`.
+    fn check(file: &Value, case: &Value, ast: Option<&Value>, load_error: bool) -> Option<String> {
+        if let Some(e) = file_scope_fails(&declare(file, None).1) {
+            return Some(e);
+        }
+        let value = match (get(case, "text"), string(get(case, "valueJson"))) {
+            (Some(text), _) => text.clone(),
+            (None, Some(json)) => match parse(json) {
+                Ok(v) => v,
+                Err(e) if load_error => return check_code(case, Some(e.registry_code())),
+                Err(e) => return Some(format!("valueJson: {e}")),
+            },
+            (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
+        };
+        let (scope, failed) = declare(file, get(case, "scope"));
+        if let Some(e) = failed.first() {
+            return if load_error {
+                failed.as_load_error(case, &value)
+            } else {
+                Some(e.to_string())
+            };
+        }
+        let scope = match host(file, case, scope) {
+            Ok(scope) => scope,
+            Err(Bad::NoHost(e)) => return Some(e),
+            Err(Bad::Load(e)) if load_error => return check_code(case, e.code),
+            Err(Bad::Load(e)) => return Some(e.message),
+        };
+        match (lower(&value, &scope), ast) {
+            (Ok(node), Some(want)) => {
                 let got = canon(&node.to_json());
                 if got != canon(want) {
                     Some(format!("lowers to {got}, expected {}", canon(want)))
@@ -509,15 +573,13 @@ mod lowering {
                     round_trip(&node, &scope).err()
                 }
             }
-            (Some(_), None, Err(Bad::Load(e))) => Some(e.message),
-            (None, Some("load"), Ok((node, _))) => Some(format!(
+            (Ok(node), None) => Some(format!(
                 "lowers to {}, expected a load error",
                 canon(&node.to_json())
             )),
-            (None, Some("load"), Err(Bad::Load(e))) => check_code(case, e.code),
-            (None, other, _) => Some(format!("expected ast or error \"load\", got {other:?}")),
-        };
-        problem.map_or(Outcome::Pass, Outcome::Fail)
+            (Err(e), Some(_)) => Some(e.to_string()),
+            (Err(e), None) => check_code(case, e.code.registry_code()),
+        }
     }
 
     /// Prints `node`, lowers the text again, and checks the two nodes are equal.
@@ -534,25 +596,14 @@ mod lowering {
         Ok(())
     }
 
-    /// A case's value and the scope it lowers in; an error where building them is the load
-    /// error, or where a named host is missing.
-    fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Bad> {
-        let value = match (get(case, "text"), string(get(case, "valueJson"))) {
-            (Some(text), _) => text.clone(),
-            (None, Some(json)) => parse(json).map_err(|e| LoadError {
-                message: format!("valueJson: {e}"),
-                code: Some(e.registry_code()),
-                name: String::new(),
-            })?,
-            (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
-        };
-        let own = get(case, "scope");
+    /// The scope the file declares, with `own`, a case's own scope members, replacing the
+    /// file's, and the declarations that failed.
+    fn declare(file: &Value, own: Option<&Value>) -> (Scope, Failed) {
         let mut scope = Scope::new();
+        let mut failed = Failed::default();
         for (name, ty) in entries(scope_member(file, own, "inputs")) {
             let kind = NameKind::input(string(Some(ty)).unwrap_or_default());
-            scope
-                .declare(name, kind)
-                .map_err(|e| LoadError::declaring(name, &e))?;
+            failed.note(name, scope.declare(name, kind));
         }
         for (key, kind) in [
             ("derived", NameKind::Derived),
@@ -564,21 +615,31 @@ mod lowering {
                 .iter()
                 .filter_map(|n| string(Some(n)))
             {
-                scope
-                    .declare(name, kind)
-                    .map_err(|e| LoadError::declaring(name, &e))?;
+                failed.note(name, scope.declare(name, kind));
             }
         }
-        declare_enums(&mut scope, scope_member(file, own, "enums"))?;
-        if let Some(host) = string(get(case, "host")) {
-            let ops = get(file, "hosts")
-                .and_then(|h| get(h, host))
-                .ok_or_else(|| Bad::NoHost(format!("no host {host:?}")))?;
-            scope = host_scope(ops, &scope)
-                .ok_or_else(|| Bad::NoHost(format!("host {host:?} holds no \"$value\"")))?
-                .map_err(|e| LoadError::new("host: ", &e))?;
-        }
-        Ok((value, scope))
+        declare_enums(&mut scope, scope_member(file, own, "enums"), &mut failed);
+        (scope, failed)
+    }
+
+    /// Why a case's host gives no scope: it is missing, which fails the case whatever it
+    /// expects, or its repeat index fails to declare, a load error.
+    enum Bad {
+        NoHost(String),
+        Load(LoadError),
+    }
+
+    /// The scope at `"$value"` in the case's named host, or `scope` when it names none.
+    fn host(file: &Value, case: &Value, scope: Scope) -> Result<Scope, Bad> {
+        let Some(host) = string(get(case, "host")) else {
+            return Ok(scope);
+        };
+        let ops = get(file, "hosts")
+            .and_then(|h| get(h, host))
+            .ok_or_else(|| Bad::NoHost(format!("no host {host:?}")))?;
+        host_scope(ops, &scope)
+            .ok_or_else(|| Bad::NoHost(format!("host {host:?} holds no \"$value\"")))?
+            .map_err(|e| Bad::Load(LoadError::new("host: ", &e)))
     }
 
     /// The scope at `"$value"` in a host's ops: a repeat's index is in scope in its `key` and
@@ -613,9 +674,8 @@ mod expressions {
     //! its `type`, and when it lowers to a literal its value must be the expected binary64, bit
     //! for bit; otherwise the value waits for the evaluator. A load error case must fail to lower
     //! or to type (a `typing: true` case must lower and then fail to type), or fail in the
-    //! declaration of a name in its own `scope` that its expression reads, while its expression
-    //! alone loads. An evaluation error case must lower and type, and then waits for the
-    //! evaluator.
+    //! declaration, in its own `scope`, of a name its expression mentions. An evaluation error
+    //! case must lower and type, and then waits for the evaluator.
 
     use super::*;
 
@@ -634,7 +694,7 @@ mod expressions {
             ("columns", Shape::Map(&COLUMN)),
             ("rows", Shape::Any),
         ],
-        &[],
+        &["keys", "columns"],
     );
     const SCOPE: Shape = Shape::Object(
         &[
@@ -652,6 +712,7 @@ mod expressions {
     const CASE: Shape = Shape::Object(
         &[
             ("id", Shape::Str),
+            ("rule", Shape::Str),
             ("section", Shape::Str),
             ("text", Shape::Str),
             ("value", Shape::Any),
@@ -669,13 +730,14 @@ mod expressions {
     /// What lowering and typing a case came to.
     enum Loaded {
         Typed(Type, Node),
-        /// Lowering, or a declaration of the file's scope, failed.
+        /// Lowering failed.
         LoadError(String, Option<&'static str>),
-        /// A declaration in the case's own `scope` failed.
-        DeclarationError(LoadError),
+        /// Declarations in the case's own `scope` failed.
+        DeclarationError(Failed),
         /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
         TypeError(String, Option<&'static str>),
-        /// Not a load outcome: typing left the node pending, or failed with another code.
+        /// Not a load outcome: the file's scope failed to load, or typing left the node pending
+        /// or failed with another code.
         Broken(String),
     }
 
@@ -689,8 +751,8 @@ mod expressions {
             (member("type"), member("value"))
         });
         let typing = get(case, "typing") == Some(&Value::Bool(true));
-        let own = get(case, "scope");
-        let problem = match (result, string(get(case, "error")), load(file, case, own)) {
+        let value = expression(case);
+        let problem = match (result, string(get(case, "error")), load(file, case)) {
             (_, _, Loaded::Broken(e)) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both result and error".into()),
             (Some((want, value)), None, Loaded::Typed(ty, node)) => {
@@ -703,50 +765,29 @@ mod expressions {
                     canon(want)
                 ))
             }
-            (
-                Some(_),
-                None,
-                Loaded::LoadError(e, _)
-                | Loaded::TypeError(e, _)
-                | Loaded::DeclarationError(LoadError { message: e, .. }),
-            ) => Some(e),
+            (Some(_), None, Loaded::LoadError(e, _) | Loaded::TypeError(e, _)) => Some(e),
+            (Some(_), None, Loaded::DeclarationError(f)) => f.first().map(str::to_string),
             (None, Some("evaluation"), Loaded::Typed(..)) => {
                 return Outcome::NotYet(NotYet::Evaluator)
             }
-            (
-                None,
-                Some("evaluation"),
-                Loaded::LoadError(e, _)
-                | Loaded::TypeError(e, _)
-                | Loaded::DeclarationError(LoadError { message: e, .. }),
-            ) => Some(format!("an evaluation error case fails at load: {e}")),
+            (None, Some("evaluation"), Loaded::LoadError(e, _) | Loaded::TypeError(e, _)) => {
+                Some(format!("an evaluation error case fails at load: {e}"))
+            }
+            (None, Some("evaluation"), Loaded::DeclarationError(f)) => Some(format!(
+                "an evaluation error case fails at load: {}",
+                f.first().unwrap_or_default()
+            )),
             (None, Some("load"), Loaded::LoadError(e, _)) if typing => Some(format!(
                 "a typing case must lower and fail to type, but fails earlier: {e}"
+            )),
+            (None, Some("load"), Loaded::DeclarationError(f)) if typing => Some(format!(
+                "a typing case must lower and fail to type, but fails in its scope: {}",
+                f.first().unwrap_or_default()
             )),
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
-            (None, Some("load"), Loaded::DeclarationError(e)) if typing => Some(format!(
-                "a typing case must lower and fail to type, but fails in its scope: {}",
-                e.message
-            )),
-            (
-                None,
-                Some("load"),
-                Loaded::DeclarationError(LoadError {
-                    message: e,
-                    code,
-                    name,
-                }),
-            ) => match load(file, case, None) {
-                Loaded::Typed(_, node) if node.reads(&name) => check_code(case, code),
-                Loaded::Typed(..) => Some(format!(
-                    "fails in a declaration its expression does not read: {e}"
-                )),
-                _ => Some(format!(
-                    "fails in its scope and also in its expression: {e}"
-                )),
-            },
+            (None, Some("load"), Loaded::DeclarationError(f)) => f.as_load_error(case, value),
             (None, Some("load"), Loaded::Typed(ty, _)) => Some(format!(
                 "types as {}, expected a load error",
                 canon(&ty.to_json())
@@ -758,20 +799,24 @@ mod expressions {
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
-    /// Lowers and types a case in the file's scope, with `own`, the case's own scope members,
-    /// replacing the file's.
-    fn load(file: &Value, case: &Value, own: Option<&Value>) -> Loaded {
-        let (scope, env) = match environment(file, own) {
-            Ok(x) => x,
-            Err(e) if own.is_some() => return Loaded::DeclarationError(e),
-            Err(e) => {
-                return Loaded::Broken(format!("the file's scope fails to load: {}", e.message))
-            }
-        };
-        let value = get(case, "text")
+    /// The case's expression; the shape check makes exactly one of `text` and `value` present.
+    fn expression(case: &Value) -> &Value {
+        get(case, "text")
             .or_else(|| get(case, "value"))
-            .unwrap_or(&Value::Null);
-        let node = match lower(value, &scope) {
+            .unwrap_or(&Value::Null)
+    }
+
+    /// Lowers and types a case in the file's scope, with the case's own scope members replacing
+    /// the file's.
+    fn load(file: &Value, case: &Value) -> Loaded {
+        if let Some(e) = file_scope_fails(&environment(file, None).2) {
+            return Loaded::Broken(e);
+        }
+        let (scope, env, failed) = environment(file, get(case, "scope"));
+        if failed.first().is_some() {
+            return Loaded::DeclarationError(failed);
+        }
+        let node = match lower(expression(case), &scope) {
             Ok(n) => n,
             Err(e) => return Loaded::LoadError(format!("lowering: {e}"), e.code.registry_code()),
         };
@@ -785,20 +830,20 @@ mod expressions {
         }
     }
 
-    /// The scope and type environment of a case. A material or slot default has no literal
+    /// The scope and type environment of a case, with `own`, its own scope members, replacing
+    /// the file's, and the declarations that failed. A material or slot default has no literal
     /// form; the loader checks it, so it goes unchecked here.
-    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), LoadError> {
+    fn environment(file: &Value, own: Option<&Value>) -> (Scope, TypeEnv, Failed) {
         let member = |k: &str| scope_member(file, own, k);
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
-        declare_enums(&mut scope, member("enums"))?;
+        let mut failed = Failed::default();
+        declare_enums(&mut scope, member("enums"), &mut failed);
         let inputs = entries(member("inputs"));
         for &(name, decl) in &inputs {
             let ty_json = get(decl, "type").unwrap_or(&Value::Null);
             let kind = string(Some(ty_json)).map_or(NameKind::Input, NameKind::input);
-            scope
-                .declare(name, kind)
-                .map_err(|e| LoadError::declaring(name, &e))?;
+            failed.note(name, scope.declare(name, kind));
             env.input(name, Type::declared(ty_json));
         }
         // Defaults once every name is declared, since an enum default names an enum.
@@ -808,13 +853,11 @@ mod expressions {
                 get(decl, "default"),
                 ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
             ) {
-                input_literal(default, &ty, &scope).map_err(|e| LoadError::declaring(name, &e))?;
+                failed.note(name, input_literal(default, &ty, &scope).map(|_| ()));
             }
         }
         for (name, t) in entries(member("tables")) {
-            scope
-                .declare(name, NameKind::Table)
-                .map_err(|e| LoadError::declaring(name, &e))?;
+            failed.note(name, scope.declare(name, NameKind::Table));
             let keys = items(get(t, "keys"))
                 .iter()
                 .filter_map(|k| string(Some(k)).map(str::to_string))
@@ -831,7 +874,7 @@ mod expressions {
                 .collect();
             env.table(name, Table::new(keys, columns));
         }
-        Ok((scope, env))
+        (scope, env, failed)
     }
 
     /// A literal node passes or fails against the expected value; any other node needs

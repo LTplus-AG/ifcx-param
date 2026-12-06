@@ -68,20 +68,6 @@ fn node(op: &str, args: Vec<Value>) -> Value {
 }
 
 impl Node {
-    /// Whether the node reads the declared name `name`: a ref to it outside a lambda whose
-    /// variable shadows it, or a literal of the enum it names.
-    #[cfg(feature = "conformance")]
-    pub(crate) fn reads(&self, name: &str) -> bool {
-        match self {
-            Node::Lit(Lit::Enum { name: e, .. }) => e == name,
-            Node::Lit(_) => false,
-            Node::Ref(path) => path.first().is_some_and(|n| n == name),
-            Node::Lambda(var, body) => var != name && body.reads(name),
-            Node::Get(value, _) => value.reads(name),
-            Node::List(args) | Node::Call { args, .. } => args.iter().any(|a| a.reads(name)),
-        }
-    }
-
     /// The wire form. Its RFC 8785 bytes are the node's canonical bytes. It recurses once per
     /// level, so a node built by hand far past [`MAX_AST_DEPTH`] can exhaust the stack; nodes
     /// from [`super::lower`] and [`Node::from_json`] are within the limit.
@@ -289,24 +275,4 @@ fn dimension(v: &Value) -> Option<Dimension> {
             _ => None,
         })
         .collect()
-}
-
-#[cfg(all(test, feature = "conformance"))]
-mod tests {
-    use super::*;
-    use crate::expr::{lower, NameKind, Scope};
-
-    #[test]
-    fn reads_names_outside_lambdas_that_shadow_them() {
-        let mut scope = Scope::new();
-        scope.declare("a", NameKind::Input).unwrap();
-        scope.declare("v", NameKind::Input).unwrap();
-        scope.declare_enum("DN", ["dn15"]).unwrap();
-        let node = |t: &str| lower(&Value::String(t.into()), &scope).unwrap();
-        let shadowed = node("= map([a], v => v)");
-        assert!(shadowed.reads("a") && !shadowed.reads("v"));
-        assert!(node("= map([a], w => v)").reads("v"));
-        assert!(node("= DN.dn15 == DN.dn15").reads("DN"));
-        assert!(!node("= 1 + 2").reads("a"));
-    }
 }
