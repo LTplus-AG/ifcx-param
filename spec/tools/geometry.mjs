@@ -130,6 +130,7 @@ function outlines(p, trig) {
       const P = p.points.length > 1 && last[0] === first[0] && last[1] === first[1] ? p.points.slice(0, -1) : p.points;
       if (P.length < 3) fail('fewer than 3 points');
       if (P.some((q, i) => P.some((r, j) => j > i && q[0] === r[0] && q[1] === r[1]))) fail('two points equal');
+      for (const v of P.flat()) finite(v);
       const a = signedArea2(P);
       // Provisional (O7): an overflowing area would otherwise pick the winding.
       if (!Number.isFinite(a)) fail('signed area not finite');
