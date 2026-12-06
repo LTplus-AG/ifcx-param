@@ -202,7 +202,7 @@ ifc-lite kernel adapter and comes later.
 | Parse and lower expressions, byte offsets | text form, all | m0b, done (#13) | M0 |
 | Error registry, field paths, diagnostic shape | text form, MCP | W1.6, PR #12 | M0 |
 | Typechecker | hover, check | m0c | M0 |
-| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) that grows with evaluator scope | M0.5 to M1b |
+| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | not planned | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | not planned; m0c or with PR #12 | none |
@@ -226,13 +226,13 @@ Sizes as in the implementation plan (S, M, L, XL).
 Recommended: **(b) + (c)**, ordered as
 
 1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
-   built on the existing wasm32-unknown-unknown CI step, so the published crate carries no
-   wasm-bindgen pin. They expose per-expression lowering and typing, crate codes mapped to
+   built on the existing wasm32-unknown-unknown CI step. They expose per-expression lowering and typing, crate codes mapped to
    registry codes, and `explain`.
    Enough for `param_explain`, `param_examples` and an editor lint of expression strings.
 2. M0.5: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
    `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
-   covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b).
+   covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
+   that scope gets an explicit "unsupported" diagnostic, never a silent pass.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; the skill; the first eval run (lever handle). Full v1.0 evals at M1b.
 4. M1d: flex panel, as planned.
@@ -264,5 +264,5 @@ Each has a provisional choice this plan assumes.
 | D13 | Accept expression text (`"= 900 mm"`) for defaults, ranges and steps in the source form, lowered to the typed literal | Raise with the spec owner; no change before evals show the two notations cost errors |
 | D14 | Tools take the document inline or by handle | Inline, as the IDS tools do; add an in-memory handle only if evals show the token cost matters |
 | D15 | Who owns error codes | The crate keeps its finer codes, each mapped to exactly one registry code in the crate; tools show the registry code |
-| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions; ifc-lite pins one crate version for both, so its MCP tools and its viewer agree. Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
+| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions; ifc-lite pins one crate version for both ([engineering risks](implementation.md#engineering-risks)). Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
 | D17 | ADR 0020's text form for whole definitions | The JSON source form is that text form; no separate syntax unless evals show JSON is the barrier. Recorded in the D10 amendment |
