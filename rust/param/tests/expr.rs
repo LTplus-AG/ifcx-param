@@ -338,7 +338,8 @@ fn depth_limits() {
     assert!(lowers(in_arrays(nest("abs(", ")", 250))));
     too_deep(in_arrays(nest("abs(", ")", 251)));
     too_deep(in_arrays(nest("abs(", ")", 300)));
-    // A group directly inside a call, list, lambda or array-nested string adds no node.
+    // A first group with no prefix and no pending operator adds no node, at the top or directly
+    // inside a call, list, lambda or array-nested string.
     let core = |open: &str, close: &str, n: usize, core: &str| {
         format!("= {}{core}{}", open.repeat(n), close.repeat(n))
     };
