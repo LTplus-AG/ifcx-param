@@ -17,15 +17,15 @@ const fail = (what) => failures.push(what);
 let run = 0; let skipped = 0;
 const seen = new Set();
 
-// A result value in the syntax its type requires: integer digits or a JSON number, never -0, a
-// boolean, a string or member id, a list of the list type's length; anything else, an unknown
+// A result value in the syntax its type requires: safe integer digits or a JSON number that reads as
+// a finite double other than -0, a boolean, a string or member id, a list of the list type's length; anything else, an unknown
 // type tag included, is a malformed case.
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
 const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum');
-const numeric = (v, re) => typeof v === 'string' && re.test(v) && !(v.startsWith('-') && Number(v) === 0);
+const numeric = (v, re) => typeof v === 'string' && re.test(v) && Number.isFinite(Number(v)) && !Object.is(Number(v), -0);
 const wellFormed = (v, type) => (Array.isArray(type) ? Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]))
-  : type === 'integer' ? numeric(v, INTEGER) : isQuantity(type) ? numeric(v, NUMBER)
+  : type === 'integer' ? numeric(v, INTEGER) && Number.isSafeInteger(Number(v)) : isQuantity(type) ? numeric(v, NUMBER)
     : type === 'boolean' ? typeof v === 'boolean'
       : type === 'string' || (isPlainObject(type) && typeof type.enum === 'string') ? typeof v === 'string' : false);
 // The expected value as the example evaluator holds it: an integer or a quantity from its decimal

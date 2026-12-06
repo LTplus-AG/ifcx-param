@@ -181,8 +181,10 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // arguments are integers (Annex C item 102).
       case 'roundTo': {
         const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive');
-        // A null cell is open (Annex C item 60); it takes the binary64 path, as before.
-        if (!isInt(n) || !Number.isSafeInteger(x)) return finite(roundHalfEven(x / st) * st);
+        // The exact path needs two safe integer values. Anything else (an out-of-range cell, which
+        // int() then rejects, or a null cell, open as Annex C item 60, read as 0 here as in + and -)
+        // takes the binary64 path.
+        if (!isInt(n) || !Number.isSafeInteger(x) || !Number.isSafeInteger(st)) return int(n, roundHalfEven(x / st) * st);
         // Two integers: the exact quotient rounded half to even, times the step.
         const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
         if (r < 0n) { q -= 1n; r += bs; }
