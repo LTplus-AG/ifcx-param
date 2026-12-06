@@ -160,10 +160,10 @@ free text and is not compared.
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
-carries `kind` and `code` alone, with no `path` or `at`, also when a check's expression exceeds it:
-the limit is reported, not the check. Exceeded while expanding a type node, it is a validation error
-of the type node like any other. A failed check carries `kind` `evaluation` and `check` alone, also
-when its expression raised another error, which is not reported. A validation error of the file, such as an intake
+carries `kind` and `code` alone; exceeded while expanding a type node, it is a validation error of
+the type node ([Error kinds](../docs/spec-sketch.md#error-kinds)). A failed check carries `kind`
+`evaluation` and `check` alone, also when its expression raised an error, which is not reported,
+unless that error is such a limit, which is reported instead. A validation error of the file, such as an intake
 limit, carries `kind` and `code` alone. A validation error found by evaluating a type node also
 carries `node` and `attribute`, the attribute being the value key, property key or `ifcxparam::ifc`
 whose value failed. A load error carries `kind` `load` and its [registry](error-codes.md) code.
