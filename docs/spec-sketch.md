@@ -218,7 +218,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators other than `=>` and `.` (rows below) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
+| operators other than `=>` (row below) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |
