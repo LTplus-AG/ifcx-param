@@ -168,9 +168,8 @@ frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `r
 10^6`, each operation in binary64, `round` giving the nearest integer with halves towards +∞, and
 `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the evaluation
 error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite result,
-and so is any other value these rules compute: an outline point, a signed area, an orientation.
-Record values, ports included, are not rounded: the basin's waste port sits at z
-`-0.45999999999999996`, its tail mesh ends at `-0.46`.
+and so is an outline point that is not finite. Record values, ports included, are not rounded: the
+basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
 ### Outlines
 
@@ -281,12 +280,12 @@ follow them, but the handle `Body` there (three blocks) does in point and triang
 
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason, `revolve` profiles reaching x < 0 among them. Each failing case trips one condition;
-which error an op reports when several apply is Annex C item 8. Meshes that need `sin` or `cos` are
-not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile, extruded and
-revolved, must give a closed mesh with positive volume. Numbers whose binary64 value matters are
-strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks them;
-[README.md](README.md#checks) says how.
+their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
+condition, its reason follows the reference tool's order ([O7](#open-items)). Meshes that need `sin`
+or `cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
+extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
+matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
+them; [README.md](README.md#checks) says how.
 
 ## Open items
 
@@ -307,3 +306,6 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
   carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
   collapses or turns over.
+* **O7.** Which error an op reports when it trips more than one condition (the reference tool checks
+  the Fails column left to right, outline points, then ear clipping), and whether an orientation or
+  signed area that overflows while every point is finite is an error.

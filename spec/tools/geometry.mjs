@@ -66,15 +66,15 @@ export function sweepSegments(a) {
 
 // ---- Profiles (ops.md, Profiles) ----
 
-// Any value the mesh rules compute that is not finite is the sketch's non-finite evaluation error.
-const finite = (v) => (Number.isFinite(v) ? v : fail('not finite'));
+// A point coordinate that is not finite is the sketch's non-finite evaluation error.
+const finite = (v) => (Number.isFinite(v) ? v : fail('point not finite'));
 
-const orient = (a, b, c) => finite((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 
 export function signedArea2(L) {
   let s = 0;
   for (let i = 0; i < L.length; i++) { const j = (i + 1) % L.length; s = s + (L[i][0] * L[j][1] - L[j][0] * L[i][1]); }
-  return finite(s);
+  return s;
 }
 
 // Ear clipping: triangles as index triples into L, which is counter-clockwise.
@@ -97,14 +97,21 @@ export function earClip(L) {
 
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
-// Outline loops of a profile op with evaluated members, in the profile plane.
+// Outline loops of a profile op with evaluated members, in the profile plane. Outline points are
+// checked before a cap is clipped; polygonal outlines get their cap here.
 export function profileLoops(p, trig) {
+  const lp = outlines(p, trig);
+  [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2).forEach(finite);
+  return lp.capped ? { outer: lp.outer, cap: earClip(lp.outer) } : lp;
+}
+
+function outlines(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
   const ring = (r) => Array.from({ length: RING }, (_, k) => {
     const t = (TWO_PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
   });
   const rect = (x, y) => [[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]];
-  const solid = (L) => ({ outer: L, cap: earClip(L) });
+  const solid = (L) => ({ outer: L, capped: true });
   switch (p.op) {
     case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return solid(rect(p.x, p.y));
     case 'rectangleHollow': {

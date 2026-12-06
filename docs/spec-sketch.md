@@ -1486,7 +1486,7 @@ Each item names the section it belongs to.
 86. `null` in an expression position; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G3).
 87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G4).
 
-<!-- Items 88 to 92 are reserved for another open pull request; 93 to 98 come from the op catalogue. -->
+<!-- Items 88 to 92 are reserved for another open pull request; 93 to 99 come from the op catalogue. -->
 
 93. An `extrude` or `revolve` whose profile's `when` is false: an empty result or an error ([Op catalogue](../spec/ops.md#open-items) O1).
 94. Which ops a `difference` or `union` `of` may name (one in another representation entry, inside a `repeat` body, in a `switch` case not taken, a profile), and an empty `of` ([Op catalogue](../spec/ops.md#open-items) O2).
@@ -1494,3 +1494,4 @@ Each item names the section it belongs to.
 96. Whether meshes made under the mesh rules, for representations without a boolean, become conformance values; [ADR 0013](adr/0013-conformance-and-second-implementation.md) says mesh comparison decides no pass ([Op catalogue](../spec/ops.md#open-items) O4).
 97. A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a `switch` case or a `repeat` body ([Op catalogue](../spec/ops.md#open-items) O5).
 98. Rules M0 adds with no earlier decision behind them, for confirmation ([Op catalogue](../spec/ops.md#open-items) O6), among them how a generated child's composed frame is carried and stored; the order in which frames apply to points is in item 54.
+99. Which error an op reports when it trips more than one condition, and whether an orientation or signed area that overflows while every point is finite is an error ([Op catalogue](../spec/ops.md#open-items) O7).

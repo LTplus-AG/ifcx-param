@@ -387,7 +387,7 @@
           "origin": ["1e+308", "0"]
         }
       },
-      "error": "not finite"
+      "error": "point not finite"
     },
     {
       "name": "block bounds that overflow when scaled by 10^6",
@@ -397,7 +397,7 @@
         "y": ["0", "1"],
         "z": ["0", "1"]
       },
-      "error": "not finite"
+      "error": "point not finite"
     },
     {
       "name": "revolve polygon with one point at x < 0",
