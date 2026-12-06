@@ -140,14 +140,15 @@ resolves them again. An unset slot counts as at load.
 
 The walks run in the canonical order over the nodes the expansion reaches, a node being a document
 at load and in step 4 a document with the slot candidates in effect, since one document can count
-differently at two use sites. First a cycle check, depth first over uses in document order: a chain
-of uses that reaches a definition already on it is a cycle, whatever candidates are in effect at
-each. A cycle of `ref` uses alone is a load error; in step 4 one with a slot use is `slotCycle`
-([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)). Then Depth, Uses and Cost. Every
-walk expands each node once, a finished node keeping what it found, and stops once a chain passes
-`limitUseDepth` uses or it has reached more than `limitUseCount` distinct nodes besides the root,
-which is then reported as that limit, never as `slotCycle`; an implementation may fuse the walks if
-it reports in this order. So every walk is bounded by the limits, not by paths.
+differently at two use sites. First a cycle check: a chain of uses that reaches a definition already
+on it is a cycle, whatever candidates are in effect at each. A cycle of `ref` uses alone is a load
+error; in step 4 one with a slot use is `slotCycle` ([Acyclic](evaluation.md#the-graph),
+[registry](error-codes.md)). The check expands each node once, a finished node keeping the
+definitions it reaches, which are tested against any chain that reaches the node again. Then Depth,
+Uses and Cost, each stored per node and stopping once it passes its limit; an implementation may
+fuse the walks if it reports in this order. So the work is bounded by the nodes and definitions
+reached, not by paths. At load the nodes are the definitions. In step 4 no limit bounds the nodes
+before Depth runs, which stays open (L4).
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
@@ -235,5 +236,5 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat` |
+| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`. Open: a bound on the nodes the step 4 cycle check expands before Depth runs, such as stopping a chain past `limitUseDepth`, which would report that limit before a deeper `slotCycle` |
 | L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep (the crate counts the form it parses and adopts this later); this gives one verdict whatever form a loader receives, and the alternative, counting the form received, would let a definition load as text and fail once embedded; `limitEmbedded` covering embedded supplied meshes |
