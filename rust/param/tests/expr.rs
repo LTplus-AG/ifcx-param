@@ -268,6 +268,10 @@ fn source_json_errors() {
             r#"{"enum":"D N","member":"dn15"}"#,
             ErrorCode::UnknownMember,
         ),
+        (
+            r#"{"op":"lit","args":[1,{"mm":1}]}"#,
+            ErrorCode::MalformedNode,
+        ),
     ] {
         let e = lower(&parse(json).unwrap(), &scope).unwrap_err();
         assert_eq!(e.code, code, "{json}: {e}");

@@ -9,7 +9,8 @@
 use super::ast::{Lit, Node};
 use super::{Error, ErrorCode};
 
-/// One AST op name.
+/// One AST op name. Only this crate builds or looks one up; a caller gets a call node from
+/// [`super::lower`] or [`super::Node::from_json`] and reads its op from there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Builtin {
