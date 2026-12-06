@@ -963,10 +963,10 @@ mod limits {
     //! `limitAstDepth` and `limitPow` lower and type in an empty scope; the raw
     //! `limitJsonDepth` case past the limit is parsed as a document. At their limit the
     //! `limitExponent`, `limitUnitNames` and `limitDigits` cases must lower and type; past it, or
-    //! when they expect an evaluation error, they wait, failing only a `typing` case that does not
-    //! lower or a type left pending, since this crate gives other codes or none. Any other expression case must lower and type before it
-    //! waits for the evaluator; a case with a `scope`, which this runner does not declare, and
-    //! every document case wait.
+    //! when they expect an evaluation error, they wait, since this crate gives other codes or none,
+    //! but a `typing` case that does not lower or a type left pending fails. Any other expression
+    //! case must lower and type before it waits for the evaluator; a case with a `scope`, which
+    //! this runner does not declare, and every document case wait.
 
     use super::*;
 
@@ -1068,7 +1068,7 @@ mod limits {
             (Want::Load(None), Verdict::Load(got)) => {
                 (got == own).then(|| format!("registry code {got:?}, expected any other"))
             }
-            (Want::Other, _) => Some("an evaluation case reached a load verdict".into()),
+            (Want::Other, _) => unreachable!("an evaluation case waits above"),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
