@@ -811,5 +811,7 @@ export function lower(doc, { checkNames = true } = {}) {
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
   const warnings = loadChecks(out, checkNames);
   out.form = 'canonical';
+  // limitJsonDepth counts a source document in canonical form (spec/limits.md).
+  if (jsonDepth(out) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
   return { doc: out, count, warnings };
 }

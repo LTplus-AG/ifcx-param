@@ -167,8 +167,16 @@ const nodes = (n) => (n.op === 'lit' ? [] : n.args.filter((a) => a !== null && t
 const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
 const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
-  // A canonical case is counted on the lowered form, as its rule says.
-  limitJsonDepth: (c) => jsonDepth(c.canonical ? lower(c.document).doc : c.document),
+  // A canonical case by its shape: 10 levels around the block's x list, 2 per abs, 2 per group,
+  // 1 per repeat (canonicalDepth above), counted without the lowering it checks.
+  limitJsonDepth: (c) => {
+    if (!c.canonical) return jsonDepth(c.document);
+    let d = 10, op = c.document.representations[0].ops[0];
+    for (;;) {
+      if (op.op === 'group') { d += 2; op = op.ops[0]; } else if (op.op === 'repeat') { d += 1; op = op.body; } else break;
+    }
+    return d + 2 * (op.x.split('abs(').length - 1);
+  },
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
@@ -206,8 +214,7 @@ for (const c of cases) {
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;
   try {
-    // A canonical case lowers again what lowering gives, as a loader reads the embedded form.
-    if (c.document) docs.forEach((d) => { const l = lower(d); if (c.canonical) lower(l.doc); });
+    if (c.document) docs.forEach((d) => lower(d));
     else {
       const l = lower({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
       evaluator({ ...l, checks: {} }, {}).ev(l.checks.vector.expr);
