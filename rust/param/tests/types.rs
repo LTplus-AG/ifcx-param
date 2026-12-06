@@ -609,7 +609,8 @@ fn registry_codes() {
     assert_eq!(code(&deep), Some("limitAstDepth"));
     assert_eq!(ErrorCode::NoTextForm.registry_code(), None);
     assert_eq!(ErrorCode::Type.registry_code(), Some("load"));
-    // Each distinct code `registry_code` can return is a row of the registry.
+    // The codes `ErrorCode::registry_code` and `JcsError::registry_code` return, kept in this list
+    // by hand, are rows of the registry.
     let registry = include_str!("../../../spec/error-codes.md");
     let jcs = JcsError::TooDeep { limit: 600 }.registry_code();
     for code in ["load", "limitPow", "limitAstDepth", jcs] {

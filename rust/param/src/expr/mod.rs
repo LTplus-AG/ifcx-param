@@ -75,8 +75,8 @@ pub struct Error {
 }
 
 /// The kind of an [`Error`]. These codes are this crate's, finer than the spec's and kept stable
-/// so callers and tests can match on them. [`ErrorCode::registry_code`] maps each to the code of
-/// the spec's registry, `spec/error-codes.md`.
+/// so callers and tests can match on them. [`ErrorCode::registry_code`] maps each but
+/// [`ErrorCode::NoTextForm`] to the code of the spec's registry, `spec/error-codes.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ErrorCode {
@@ -179,11 +179,14 @@ impl ErrorCode {
         }
     }
 
-    /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error: the one
-    /// table from crate codes to registry codes. Every crate code but [`ErrorCode::NoTextForm`] is
-    /// a load error. The registry names `limitAstDepth` and `limitPow`; every other load error
-    /// carries `load`, which the registry keeps provisional (open item E2). `None` for
-    /// `NoTextForm`, a printer error and not a condition of the spec.
+    /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error, met in
+    /// a definition's expressions or declarations: [`ErrorCode::TooDeep`] is `limitAstDepth`,
+    /// [`ErrorCode::PowLimit`] is `limitPow`, and every other code but [`ErrorCode::NoTextForm`]
+    /// is `load`, which the registry keeps provisional (open item E2). That includes this
+    /// crate's own implementation limits, which the spec does not set. `None` for `NoTextForm`,
+    /// a printer error.
+    /// Document JSON errors map through
+    /// [`JcsError::registry_code`](crate::jcs::JcsError::registry_code).
     pub fn registry_code(self) -> Option<&'static str> {
         match self {
             Self::TooDeep | Self::PowLimit => Some(self.as_str()),
