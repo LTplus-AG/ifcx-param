@@ -79,6 +79,7 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
 const basin = docs['wall-basin.json'];
 const handle = docs['lever-handle.json'];
 const pkg = docs['wall-basin-catalog.json'];
+const door = docs['interior-door.json'];
 const op0 = (d) => d.representations[0].ops[0];
 const cases = [
   ['a form outside source and canonical', basin, (d) => { d.form = 'draft'; }],
@@ -118,6 +119,8 @@ const cases = [
   ['an unknown op member', basin, (d) => { op0(d).colour = 'white'; }],
   ['a block without z', basin, (d) => { delete op0(d).z; }],
   ['an op id outside the id grammar', basin, (d) => { op0(d).id = 'Bowl'; }],
+  ['an op id that is a literal', basin, (d) => { op0(d).id = 'true'; }],
+  ['an enum member that is a literal', door, (d) => { d.enums.Swing = ['true', 'outward']; }],
   ['an extrude whose profile is a block', basin, (d) => { d.representations[0].ops[1].profile = { op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }; }],
   ['clips on a mesh op', basin, (d) => { d.representations[0].ops[1] = { id: 'm', op: 'mesh', digest: 'sha256-' + '0'.repeat(64), clips: '= x' }; }],
   ['a use with both ref and slot', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', slot: 'handle', ref: { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) } }); }],

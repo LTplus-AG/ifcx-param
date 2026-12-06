@@ -18,7 +18,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes, as the sketch's [Meshes](../../spec-sketch.md#meshes) section describes them. |
 | `lib.mjs` | Re-exports the six files above; the scripts import from it. |
-| `build.mjs` | Lowers every source definition with the [lowering rules](../../spec-sketch.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
+| `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
 | `check-lowering.mjs` | Checks `lower.mjs` against the [lowering vectors](../../../spec/vectors/lowering.json) and round-trips every expression in the examples through a printer and back. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |

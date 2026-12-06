@@ -121,9 +121,7 @@ These rules settle where the grammar alone would allow two parses:
 3. **Units.** `Unit` matches only a unit name of the [unit table](../docs/spec-sketch.md#units)
    (lowering rule 6); any other name after a numeral fails (`2 x`, `2 mmx`).
 4. **Calls.** A `Name` followed by `(` is a `Call`, whitespace or not, so `foo (a)` is a call.
-5. **Literals.** The names `true` and `false` are always the boolean literals, so neither is a
-   field name: `host.true` and `(a).false` are errors, and an enum member id `true` or `false` is a
-   load error.
+5. **Literals.** The names `true` and `false` are always the boolean literals.
 6. **Trailing commas** are errors: `min(a, b,)`, `[a,]`.
 
 ## Operators
@@ -218,7 +216,11 @@ the result.
       `get(at(l, 0), "t")`. A parenthesised name is not a name here: `(a).x` is `get`.
 
    A builtin name followed by `(` is a call (rule 10) and otherwise a name, so `floor` and `len`
-   are valid ids; `true` and `false` are not.
+   are valid ids; `true` and `false` are not. Neither is a field name, a lambda variable or a ref
+   segment, in text or in an AST node: `host.true`, `(a).false` and
+   `{"op": "ref", "args": ["host", "true"]}` are errors. The id grammar excludes both as well
+   ([Definition documents](../docs/spec-sketch.md#definition-documents)), so no enum member is
+   named `true` or `false`.
 6. **Unit names.** A unit name directly after a numeral is that numeral's unit; anywhere else it is
    a name under rule 5. Unit names are not reserved: with an input `m`, `2 m` is two metres and
    `2 * m` reads the input. A literal takes one unit and no compound: `1 l/s` is `1 l` divided by

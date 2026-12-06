@@ -29,7 +29,7 @@
     "id": {
       "description": "Input, enum member and op ids.",
       "type": "string",
-      "pattern": "^[a-z][A-Za-z0-9]*$"
+      "pattern": "^(?!(?:true|false)$)[a-z][A-Za-z0-9]*$"
     },
     "name": {
       "description": "A name in expression text: a ref argument, a repeat index.",

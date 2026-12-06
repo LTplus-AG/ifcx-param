@@ -65,8 +65,9 @@ function checkCall(n) {
   return n;
 }
 // A name, field or lambda variable is an identifier. Unit names are not reserved; true and false are.
+const BOOL_LITERALS = new Set(['true', 'false']);
 const identifier = (t, what) => {
-  if (!/^[A-Za-z_]\w*$/.test(t || '') || t === 'true' || t === 'false') throw new Error(`expected ${what}, got ${t}`);
+  if (!/^[A-Za-z_]\w*$/.test(t || '') || BOOL_LITERALS.has(t)) throw new Error(`expected ${what}, got ${t}`);
   return t;
 };
 // Writers normalise strings to NFC; a lone surrogate is an error.
@@ -121,7 +122,7 @@ class Parser {
     else if (t === '(') { n = this.expr(); this.expect(')'); paren = true; }
     else if (t === '[') n = ast('list', ...this.items(']'));
     else if (t.startsWith('"')) n = ast('lit', nfc(JSON.parse(t)));
-    else if (t === 'true' || t === 'false') n = ast('lit', t === 'true');
+    else if (BOOL_LITERALS.has(t)) n = ast('lit', t === 'true');
     else if (/^[0-9]/.test(t)) n = this.number(t, 1);
     else if (this.peek() === '(') { this.pop(); n = ast(builtin(t), ...this.items(')')); }
     else n = ast('ref', identifier(t, 'a name'));
@@ -225,6 +226,10 @@ export function checkAst(n) {
   const body = n.args[1];
   if (n.op === 'lambda' && !(n.args.length === 2 && typeof n.args[0] === 'string'
     && (isAstNode(body) || isTypedLiteral(body) || Array.isArray(body) || typeof body === 'number' || typeof body === 'boolean'))) throw new Error('malformed lambda ' + JSON.stringify(n));
+  // An AST names what text could name: ref segments, a get field and a lambda variable are identifiers.
+  if (n.op === 'ref') n.args.forEach((a) => identifier(a, 'a name'));
+  if (n.op === 'get' && typeof n.args[1] === 'string') identifier(n.args[1], 'a field');
+  if (n.op === 'lambda') identifier(n.args[0], 'a lambda variable');
   checkCall(n);
 }
 // The same checks on every node of a parsed tree; lit arguments and name strings are not nodes.
@@ -297,7 +302,8 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 };
 // A value type that is ordered and stepped: a quantity or an integer.
 const ordered = (t) => !!VALUE_TYPES[t]?.dim || t === 'integer';
-const ID_GRAMMAR = /^[a-z][A-Za-z0-9]*$/;
+// The id grammar: `[a-z][A-Za-z0-9]*` other than the literals.
+const isId = (s) => /^[a-z][A-Za-z0-9]*$/.test(s) && !BOOL_LITERALS.has(s);
 const DOC_ID = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9][a-z0-9-]*)+$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-((0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 // An absolute https URI without userinfo or backslashes (a URL parser reads `\` as `/`), and one a
@@ -505,19 +511,17 @@ function loadChecks(d, checkNames) {
     for (const m of members) {
       if (!isPlainObject(m) || typeof m.id !== 'string') throw new Error(`a member of enums.${name} has no id`);
       closed(m, ['id', 'code', ...TEXT_MEMBERS], `enums.${name}`);
-      if (!ID_GRAMMAR.test(m.id)) throw new Error(`enum member id ${JSON.stringify(m.id)} of ${name} does not match the id grammar`);
-      // `Enum.true` would read as a field named by a literal, so no text could name the member.
-      if (m.id === 'true' || m.id === 'false') throw new Error(`enum member id ${m.id} of ${name} is a literal`);
+      if (!isId(m.id)) throw new Error(`enum member id ${JSON.stringify(m.id)} of ${name} does not match the id grammar`);
     }
   }
   // The shared namespace: one name, one declaration; `handedness` is reserved, `true` and `false` are literals.
   const shared = new Set();
   for (const n of ['inputs', 'derived', 'tables', 'enums', 'datums', 'context'].flatMap((m) => (isPlainObject(d[m]) ? Object.keys(d[m]) : []))) {
-    if (shared.has(n) || ['handedness', 'true', 'false'].includes(n)) throw new Error(`${n} is declared twice or reserved in the shared namespace`);
+    if (shared.has(n) || n === 'handedness' || BOOL_LITERALS.has(n)) throw new Error(`${n} is declared twice or reserved in the shared namespace`);
     shared.add(n);
   }
   for (const [id, inp] of Object.entries(d.inputs || {})) {
-    if (!ID_GRAMMAR.test(id)) throw new Error(`input id ${JSON.stringify(id)} does not match the id grammar`);
+    if (!isId(id)) throw new Error(`input id ${JSON.stringify(id)} does not match the id grammar`);
     if (!Object.hasOwn(inp, 'default') && inp.optional !== true) throw new Error(`inputs.${id} has no default and is not optional`);
     closed(inp, INPUT_MEMBERS, `inputs.${id}`);
     const t = inp.type;
@@ -643,7 +647,7 @@ function loadChecks(d, checkNames) {
         identifier(x.index, 'a repeat index name');
       }
       if (Object.hasOwn(x, 'id')) {
-        if (!ID_GRAMMAR.test(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
+        if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;
       }
     }

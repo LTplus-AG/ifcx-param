@@ -46,7 +46,7 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
 
 - **Definition.** One JSON document with typed inputs, enums, tables, derived values, checks,
   geometry operations and an interface, checked at load against fixed limits
-  ([ADR 0017](adr/0017-resource-limits.md), [lowering](spec-sketch.md#lowering)).
+  ([ADR 0017](adr/0017-resource-limits.md), [lowering](../spec/grammar-and-lowering.md#lowering)).
 - **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; the maths
   library is fdlibm, with normative text and vectors pending
   ([ADR 0004](adr/0004-numeric-determinism.md)).
@@ -195,7 +195,7 @@ Five trade-offs listed in earlier drafts are decided for v1.0:
 
 1. A round `cutOut` envelope, before the v1.1 void ([Envelopes](spec-sketch.md#envelopes)).
 2. Evaluation reads no catalog `property` column, and `pow` takes only an integer exponent
-   ([Tables](spec-sketch.md#tables-and-data-packages), [lowering rule 7](spec-sketch.md#lowering)).
+   ([Tables](spec-sketch.md#tables-and-data-packages), [lowering rule 7](../spec/grammar-and-lowering.md#lowering)).
 3. An optional accessory carries its own article number and GTIN
    ([Accessories](spec-sketch.md#tables-and-data-packages)).
 4. Length inputs take allowed-value lists and segmented steps ([Inputs](spec-sketch.md#inputs)).

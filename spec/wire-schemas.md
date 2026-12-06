@@ -92,7 +92,7 @@ other than `enabled` and `visible` (item 24), the entries of `migrations` (item 
 since it takes the form of the derived record's `ports`, which the record schema fixes (item 2).
 
 Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
-a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*`. The patterns of the other
+a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The patterns of the other
 names are Annex C item 46.
 
 ### Identifiers and literals

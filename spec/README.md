@@ -11,8 +11,9 @@ the text that moved here.
 
 ## Checks
 
-The lowering vectors are checked from `docs/examples` by `tools/check-lowering.mjs`
-([Test vectors](grammar-and-lowering.md#test-vectors)).
+`docs/examples/tools/check-lowering.mjs` checks the lowering vectors
+([Test vectors](grammar-and-lowering.md#test-vectors)); from `docs/examples`, run
+`node tools/check-lowering.mjs ../../spec/vectors/lowering.json .`.
 
 `tools/check.mjs` validates every example document, the canonical form the example lowering gives
 each source example, and every document embedded in an example IFCX file; compares each inline

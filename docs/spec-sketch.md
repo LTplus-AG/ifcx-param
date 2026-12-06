@@ -133,7 +133,7 @@ definition that lacks either is a validation error. `classification` is a list o
 `IfcRelAssociatesClassification`; ETIM product classes (EC) and modelling classes (MC) are different
 systems (`ETIM`, `ETIM MC`). `disclaimer` is a localised text shown with the product; a localised
 text is an object keyed by BCP 47 language tags. Input, enum member and op ids match
-`[a-z][A-Za-z0-9]*`; any other id is a load error. Inputs, derived values, tables, enums, datum
+`[a-z][A-Za-z0-9]*` and are not `true` or `false`; any other id is a load error. Inputs, derived values, tables, enums, datum
 names (1.1) and context names (1.1) share one namespace, the shared namespace; a duplicate is a load
 error. Op ids live in their own namespace; a duplicate op id is a load error.
 
@@ -1553,7 +1553,7 @@ Each item names the section it belongs to.
 43. The shape of a table's `columns` and how an `input` column names its input; the [wire schemas](../spec/wire-schemas.md) take the examples' shape provisionally: a column id to `{role, type?, property?, uri?, displayUnit?}`, an `input` column named by its input's id ([Tables and data packages](#tables-and-data-packages)).
 44. Values of `frameConvention` other than `etim-mc`, and their consequence ([Frame convention](#frame-convention)).
 45. Whether `label` and `description` outside the locations [Hashes](#hashes) lists (on ops, representation entries, envelopes, anchors, ports, derived values, checks, datums, context declarations, tables, `interface`, interface outputs, `ifc`, and an enum member's `description`) are metadata; today they enter the evaluation digest ([Member kinds](#member-kinds), [Hashes](#hashes)).
-46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](#lowering)).
+46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
 47. A solid whose `material` is not a bare input reference and whose op has no `part`, a solid without `material`, and a representation that mixes split and unsplit solids ([IFCX carrier](#ifcx-carrier)).
 48. The key of a nested lookup package in `dependencies.packages` and in `sourceHash` `packages`: how the use site prefixes the table name ([Hashes](#hashes)).
 49. What a file without `ifcxparam::bakeProfile` means; the example verifier rejects it ([IFCX carrier](#ifcx-carrier)).

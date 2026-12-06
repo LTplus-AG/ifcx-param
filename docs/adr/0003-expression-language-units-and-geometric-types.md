@@ -55,12 +55,12 @@ length. `derived` expressions form a DAG; cycles are a load error.
   holds an AST node (`{op, args}`) or an object of a shape the sketch's
   [member kinds](../spec-sketch.md#member-kinds) allow there (a frame, a mirror plane), never
   text or a typed literal; typed literals appear only in literal-only members. Tools lower source to canonical by fixed rules
-  ([lowering](../spec-sketch.md#lowering)): a literal becomes `lit` with its SI double and
+  ([lowering](../../spec/grammar-and-lowering.md#lowering)): a literal becomes `lit` with its SI double and
   dimension, unary minus on a literal folds into it, enum members (`DN.dn25`) become typed `lit`,
   input, derived and table names, a `repeat` index and `handedness` become `ref` (context and
   datum names too from v1.1), a field path is allowed only on a context name, a JSON
   array or `[a, b]` becomes one `list` node, and unit
-  names follow [lowering rule 6](../spec-sketch.md#lowering).
+  names follow [lowering rule 6](../../spec/grammar-and-lowering.md#lowering).
 * **Units** ([unit table](../spec-sketch.md#units)). A quantity has integer exponents over
   the SI base units plus a separate angle base, the radian. `sqrt` needs even exponents.
   Affine units are banned; temperature differences only. A literal's value is the binary64
