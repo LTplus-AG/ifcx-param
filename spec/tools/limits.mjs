@@ -11,9 +11,11 @@ import { load } from './schemas.mjs';
 import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The table of limits.md: code to its Checked cell and the first number of its Number cell ----
+// (Only the first: no vector tests a second number, such as table cells or a per-file sum.)
 
+const SPEC = readFileSync(new URL('../limits.md', import.meta.url), 'utf8');
 const TABLE = new Map();
-for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8').split('\n')) {
+for (const line of SPEC.split('\n')) {
   const cells = line.split('|').slice(1, -1).map((c) => c.trim());
   const code = /^`(limit[A-Za-z]+)`$/.exec(cells[1] ?? '')?.[1];
   if (!code || cells.length !== 5) continue;
@@ -57,6 +59,17 @@ const pair = (code, make, atLimit = 'ok') => [limitOf(code), limitOf(code) + 1].
 // but its own.
 pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]],
   { kind: 'load' });
+// JSON nesting of the canonical form: a block whose x is a list holding 254 nested abs around a
+// quantity, which canonical form nests 518 deep with the document around it; each group adds 2
+// and a repeat 1. The source nests under 100.
+const canonicalDepth = (name, groups, repeats) => {
+  let op = { ...block, x: `= [${'abs('.repeat(254)}0 m${')'.repeat(254)}, 1 m]` };
+  for (let i = 0; i < repeats; i++) op = { op: 'repeat', id: `r${i}`, index: `i${i}`, count: 1, max: 1, body: op };
+  for (let i = 0; i < groups; i++) op = { op: 'group', id: `g${i}`, ops: [op] };
+  return { document: doc(name, body(op)), canonical: true };
+};
+pair('limitJsonDepth', (n) => [['json-depth-canonical', canonicalDepth(`json-depth-canonical-${n}`, (n - 518) >> 1, (n - 518) & 1)]]);
+add('limitJsonDepth', 'json-depth-canonical-42-groups', 518 + 2 * 42, canonicalDepth('json-depth-canonical-42-groups', 42, 0), err('limitJsonDepth'));
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
 pair('limitAstDepth', (n) => [
   ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
@@ -110,18 +123,19 @@ pair('limitString', (n) => [
   ['string-concat', { text: `= concat("${'a'.repeat(n >> 1)}", "${'a'.repeat(n - (n >> 1))}")` }],
   ['string-format', { text: `= format(1, "${'0'.repeat(n)}")` }],
 ]);
-// lookup units: four exact lookups of a 2,499 code point key in a 1,000-row table charge
-// 4 × 1,000 × (1 + 2,499) = 10,000,000; one more on a 1-row integer table adds 1.
+// lookup units: one exact lookup in a 1,000-row table with a key of N / 1,000 − 1 code points
+// charges 1,000 × (1 + N / 1,000 − 1) = N; one more on a 1-row integer table adds 1.
 {
-  const probe = 'k'.repeat(2499);
+  const N = limitOf('limitLookup');
+  if (N % 1000) throw new Error('limitLookup must be a multiple of 1,000 for this case');
+  const probe = 'k'.repeat(N / 1000 - 1);
   const scope = { tables: {
     t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'string' }, v: { role: 'lookup', type: 'integer' } },
       rows: Object.fromEntries(list(1000, (i) => [`r${i}`, { k: i === 999 ? probe : `k${i}`, v: 1 }])) },
     u: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'integer' } },
       rows: { r0: { k: 0, v: 1 } } },
   } };
-  const four = list(4, () => `lookup(t, ["${probe}"], "v", "exact")`).join(' + ');
-  pair('limitLookup', (n) => [['lookup', { scope, text: `= ${four}${n > limitOf('limitLookup') ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
+  pair('limitLookup', (n) => [['lookup', { scope, text: `= lookup(t, ["${probe}"], "v", "exact")${n > N ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
 }
 
 const LIMITS = Object.fromEntries([...new Set(cases.map((c) => c.code))].map((code) => [code, limitOf(code)]));
@@ -145,6 +159,12 @@ check(current === text, 'spec/vectors/limits.json is not what tools/limits.mjs g
 
 // Every code of the table has a registry row whose Kind matches its Checked cell.
 const registry = readFileSync(new URL('../error-codes.md', import.meta.url), 'utf8');
+// Numbers limits.md repeats outside the table match it.
+for (const [code, re] of [['limitRepeat', /`limitRepeat` at ([\d,]+)/], ['limitPoints', /`limitPoints` \(([\d,]+)/],
+  ['limitUnitNames', /at (\d+) in all/], ['limitDigits', /so (\d+) leaves room/], ['limitUseCount', /`use-count-(\d+)`/]]) {
+  const m = re.exec(SPEC);
+  check(m && Number(m[1].replaceAll(',', '')) === limitOf(code), `limits.md repeats ${code} as ${m?.[1]}, not the table's number`);
+}
 for (const [code, { checked }] of TABLE) check(registry.includes(`| \`${code}\` | ${KIND[checked]} |`), `error-codes.md has no row for ${code} of kind ${KIND[checked]}`);
 
 // Recounts by the counting rules, independent of how a case was built (so they do not reuse the
@@ -155,7 +175,8 @@ const nodes = (n) => (n.op === 'lit' ? [] : n.args.filter((a) => a !== null && t
 const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
 const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
-  limitJsonDepth: (c) => jsonDepth(c.document),
+  // A canonical case is counted on the lowered form, as its rule says.
+  limitJsonDepth: (c) => jsonDepth(c.canonical ? lower(c.document).doc : c.document),
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
@@ -193,7 +214,8 @@ for (const c of cases) {
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;
   try {
-    if (c.document) docs.forEach((d) => lower(d));
+    // A canonical case lowers again what lowering gives, as a loader reads the embedded form.
+    if (c.document) docs.forEach((d) => { const l = lower(d); if (c.canonical) lower(l.doc); });
     else {
       const l = lower({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
       evaluator({ ...l, checks: {} }, {}).ev(l.checks.vector.expr);

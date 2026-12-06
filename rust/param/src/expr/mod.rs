@@ -50,7 +50,7 @@ pub use scope::{NameKind, Scope};
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 
-/// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
+/// The AST depth limit, `limitAstDepth` in spec/limits.md: the nodes on the longest root-to-leaf
 /// path, a `lit`'s arguments adding none. Lowering enforces it, and it also bounds the parser's
 /// recursion: calls, lists and lambdas each add a node, while parentheses, which add none, are
 /// read without recursion and may nest to any depth. At this depth the parser needs about
@@ -116,7 +116,7 @@ pub enum ErrorCode {
     /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10), or a
     /// negative `pow` exponent.
     LiteralArgument,
-    /// A `pow` exponent above the exponent limit, 16 (a placeholder in Resource limits). Registry
+    /// A `pow` exponent above the exponent limit, 16 (provisional in spec/limits.md). Registry
     /// code `limitPow`.
     PowLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
