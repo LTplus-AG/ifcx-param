@@ -120,8 +120,8 @@ has a date.
    `Math.tan`, not the reference math library ([ADR 0004](../adr/0004-numeric-determinism.md)), and with a lowering
    that M0 will fix.
    Digests, the elbow's 45° setback and the meshes will change. Meshes are rounded to 1 µm
-   with 16 and 8 × 16 segment counts, not the normative segment-count rules; the sketch's
-   [Meshes](../spec-sketch.md#meshes) section describes what the tools write.
+   with the [segment-count rule](../../spec/ops.md#tessellation)'s 16 and 8 × 16 counts; the
+   [mesh rules](../../spec/ops.md#status-of-the-meshes) say which example meshes follow them.
 4. **2D bake carrier.** How one child carries several styled curve sets is open, so the
    v1.1 preview bakes `Body` only; `FootPrint@PLAN_VIEW` is not in the file.
 5. **Properties `prop@v5a` lacks.** The elbow's nominal diameter uses the publisher key
