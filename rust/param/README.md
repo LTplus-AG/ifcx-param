@@ -67,8 +67,9 @@ The runner relies on these members:
 - Both: when a declaration in the case's own `scope` fails, the expression must still lower (and,
   for `Expressions`, type) in the names that did declare, and the lowered node must read a name
   whose declaration failed: a ref to it outside a lambda that shadows it, or a literal of that
-  enum. An enum with a bad member id is declared with its other members for this. Every failed
-  declaration counts, not only the first. A declaration that fails in the file's own `scope`
+  enum. For this, an enum with a bad member id is declared with its other members, and a name a
+  failed declaration leaves undeclared is declared as a derived name. Both kinds declare enums
+  first. Every failed declaration counts, not only the first. A declaration that fails in the file's own `scope`
   fails every case. An optional `code`, the
   registry code (`spec/error-codes.md`) a load error must carry, compared with
   `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,

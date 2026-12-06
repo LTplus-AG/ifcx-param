@@ -143,6 +143,7 @@ fn malformed_cases_fail_whatever_they_expect() {
         r#"{"id": "no-host-bad-scope", "text": "= a", "host": "nope", "scope": {"derived": ["a"]},
             "error": "load"}"#,
         r#"{"id": "no-host-bad-json", "valueJson": "[", "host": "nope", "error": "load"}"#,
+        r#"{"id": "bad-json-bad-scope", "valueJson": "[", "scope": {"derived": ["a"]}, "error": "load"}"#,
         r#"{"id": "wrong-code", "text": "= a", "scope": {"derived": ["a"]}, "error": "load",
             "code": "tooDeep"}"#,
     ];
@@ -197,6 +198,35 @@ fn malformed_cases_fail_whatever_they_expect() {
         "scope": {"enums": {"Flag": ["true", "no"]}}}"#;
     for kind in [Kind::Lowering, Kind::Expressions] {
         assert_eq!(one_file(kind, bad_enum).unwrap(), ["Pass"]);
+    }
+    // A name its failed declaration leaves undeclared still counts as read.
+    let lowering_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": "length"}},
+        "error": "load"}"#;
+    let expressions_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": {"type": "length"}}},
+        "error": "load"}"#;
+    assert_eq!(one_file(Kind::Lowering, lowering_id).unwrap(), ["Pass"]);
+    assert_eq!(
+        one_file(Kind::Expressions, expressions_id).unwrap(),
+        ["Pass"]
+    );
+    // An input and a table of one name: the table fails, and the input still types.
+    let clash = r#"{"id": "clash", "text": "= a", "error": "load",
+        "scope": {"inputs": {"a": {"type": "length"}}, "tables": {"a": {"keys": [], "columns": {}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, clash).unwrap(), ["Pass"]);
+    // An enum and an input of one name resolve the same way in both kinds: the enum declares.
+    for (text, want) in [("= dn.x", "Pass"), ("= dn", "Fail")] {
+        let lowering = format!(
+            r#"{{"id": "e", "text": "{text}", "error": "load",
+                "scope": {{"inputs": {{"dn": "length"}}, "enums": {{"dn": ["x"]}}}}}}"#
+        );
+        let expressions = format!(
+            r#"{{"id": "e", "text": "{text}", "error": "load",
+                "scope": {{"inputs": {{"dn": {{"type": "length"}}}}, "enums": {{"dn": ["x"]}}}}}}"#
+        );
+        for (kind, case) in [(Kind::Lowering, lowering), (Kind::Expressions, expressions)] {
+            let outcome = &one_file(kind, &case).unwrap()[0];
+            assert!(outcome.starts_with(want), "{kind:?} {text}: {outcome}");
+        }
     }
     // `rule` and `section` are labels in both kinds.
     let labelled = r#"{"id": "l", "rule": "r", "section": "s", "text": "= a +", "error": "load"}"#;

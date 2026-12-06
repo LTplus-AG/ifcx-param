@@ -422,6 +422,18 @@ impl Failed {
         }
     }
 
+    /// Declares `name` in `scope`, recording a failure. A name the failure leaves undeclared is
+    /// declared as a derived name in its place, so an expression naming it still lowers for the
+    /// read check. True when the name is now this declaration's, false for a duplicate.
+    fn declare(&mut self, scope: &mut Scope, name: &str, kind: NameKind) -> bool {
+        let Err(e) = scope.declare(name, kind) else {
+            return true;
+        };
+        self.note(name, Err(e));
+        let free = scope.get(name).is_none() && scope.enum_members(name).is_none();
+        free && scope.declare(name, NameKind::Derived).is_ok()
+    }
+
     /// The first failure's message, when any declaration failed.
     fn first(&self) -> Option<&str> {
         self.0.first().map(|(_, e)| e.message.as_str())
@@ -436,8 +448,10 @@ impl Failed {
             .filter(|(name, _)| node.reads(name))
             .map(|(_, e)| check_code(case, e.code));
         let Some(first) = checks.next() else {
+            let names: Vec<&str> = self.0.iter().map(|(name, _)| name.as_str()).collect();
             return Some(format!(
-                "fails in a declaration its expression does not read: {}",
+                "reads none of the names whose declaration fails ({}): {}",
+                names.join(", "),
                 self.first().unwrap_or_default()
             ));
         };
@@ -547,7 +561,9 @@ mod lowering {
             (Some(text), _) => text.clone(),
             (None, Some(json)) => match parse(json) {
                 Ok(v) => v,
-                Err(e) if load_error => return check_code(case, Some(e.registry_code())),
+                Err(e) if load_error && failed.first().is_none() => {
+                    return check_code(case, Some(e.registry_code()))
+                }
                 Err(e) => return Some(format!("valueJson: {e}")),
             },
             (None, None) => get(case, "value").cloned().unwrap_or(Value::Null),
@@ -594,9 +610,11 @@ mod lowering {
     fn declare(file: &Value, own: Option<&Value>) -> (Scope, Failed) {
         let mut scope = Scope::new();
         let mut failed = Failed::default();
+        // Enums first, as `Expressions` declares them, so a clash resolves the same way.
+        declare_enums(&mut scope, scope_member(file, own, "enums"), &mut failed);
         for (name, ty) in entries(scope_member(file, own, "inputs")) {
             let kind = NameKind::input(string(Some(ty)).unwrap_or_default());
-            failed.note(name, scope.declare(name, kind));
+            failed.declare(&mut scope, name, kind);
         }
         for (key, kind) in [
             ("derived", NameKind::Derived),
@@ -608,10 +626,9 @@ mod lowering {
                 .iter()
                 .filter_map(|n| string(Some(n)))
             {
-                failed.note(name, scope.declare(name, kind));
+                failed.declare(&mut scope, name, kind);
             }
         }
-        declare_enums(&mut scope, scope_member(file, own, "enums"), &mut failed);
         (scope, failed)
     }
 
@@ -816,7 +833,8 @@ mod expressions {
             }
             (Ok(n), Some(first)) => {
                 return match typecheck(&n, &env) {
-                    Ok(_) => Loaded::DeclarationError(first.to_string(), failed, n),
+                    Ok(Some(_)) => Loaded::DeclarationError(first.to_string(), failed, n),
+                    Ok(None) => Loaded::Broken("typing leaves the expression pending".into()),
                     Err(e) => Loaded::Broken(format!(
                         "fails in its own scope and in typing its expression: {e}"
                     )),
@@ -849,8 +867,9 @@ mod expressions {
         for &(name, decl) in &inputs {
             let ty_json = get(decl, "type").unwrap_or(&Value::Null);
             let kind = string(Some(ty_json)).map_or(NameKind::Input, NameKind::input);
-            failed.note(name, scope.declare(name, kind));
-            env.input(name, Type::declared(ty_json));
+            if failed.declare(&mut scope, name, kind) {
+                env.input(name, Type::declared(ty_json));
+            }
         }
         // Defaults once every name is declared, since an enum default names an enum.
         for (name, decl) in inputs {
@@ -863,7 +882,9 @@ mod expressions {
             }
         }
         for (name, t) in entries(member("tables")) {
-            failed.note(name, scope.declare(name, NameKind::Table));
+            if !failed.declare(&mut scope, name, NameKind::Table) {
+                continue;
+            }
             let keys = items(get(t, "keys"))
                 .iter()
                 .filter_map(|k| string(Some(k)).map(str::to_string))
