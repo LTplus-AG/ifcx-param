@@ -384,33 +384,41 @@ pub fn evaluate_metered(
 /// refuses every later one, even of zero units.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LookupMeter {
-    /// `None` once a charge was refused.
-    left: Option<u64>,
+    left: u64,
+    spent: bool,
 }
 
 impl LookupMeter {
     /// A meter with `units` to charge, the spec's `limitLookup` for an instance.
     pub fn new(units: u64) -> Self {
-        Self { left: Some(units) }
+        Self {
+            left: units,
+            spent: false,
+        }
     }
 
     /// The units left; 0 once the meter is spent.
     pub fn left(&self) -> u64 {
-        self.left.unwrap_or(0)
+        if self.spent {
+            0
+        } else {
+            self.left
+        }
     }
 
     fn charge(&mut self, units: u64) -> Result<(), EvalError> {
-        let left = self.left.take();
-        self.left = left.and_then(|l| l.checked_sub(units));
-        match self.left {
-            Some(_) => Ok(()),
-            None => Err(EvalError::new(
-                EvalErrorCode::LimitLookup,
-                format!(
-                    "a lookup of {units} units, over the {} left",
-                    left.unwrap_or(0)
-                ),
-            )),
+        match self.left.checked_sub(units).filter(|_| !self.spent) {
+            Some(left) => {
+                self.left = left;
+                Ok(())
+            }
+            None => {
+                self.spent = true;
+                Err(EvalError::new(
+                    EvalErrorCode::LimitLookup,
+                    format!("a lookup of {units} units, over the {} left", self.left),
+                ))
+            }
         }
     }
 }

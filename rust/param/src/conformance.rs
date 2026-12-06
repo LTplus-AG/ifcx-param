@@ -934,7 +934,7 @@ mod expressions {
     /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
     /// type fails the table's declaration; a stored value that is not of its input's type makes
     /// the values an error.
-    pub(super) fn environment(
+    fn environment(
         file: &Value,
         own: Option<&Value>,
     ) -> (Scope, TypeEnv, Result<Values, String>, Failed) {
@@ -1314,15 +1314,17 @@ mod limits {
         let expression = get(case, "text").or_else(|| get(case, "value"));
         let verdict = match (own, expression, &want) {
             // Every expression case expected to pass is evaluated.
-            (_, Some(_), Want::Ok) => evaluated(file, case),
-            ("limitAstDepth" | "limitPow", Some(e), Want::Load(_)) => {
-                lower_and_type(file, case, e, typing)
+            (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
+            ("limitAstDepth" | "limitPow", Some(_), Want::Load(_)) => {
+                verdict(file, case, typing, false)
             }
             // This crate gives other codes or none; a broken case still fails.
-            ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e), _) => {
-                return match lower_and_type(file, case, e, typing) {
+            ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
+                return match verdict(file, case, typing, false) {
                     Verdict::Broken(e) => Outcome::Fail(e),
-                    _ => Outcome::NotYet(NotYet::Limit),
+                    Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_) => {
+                        Outcome::NotYet(NotYet::Limit)
+                    }
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
@@ -1338,14 +1340,14 @@ mod limits {
             (_, None, _) => return Outcome::NotYet(NotYet::Loader),
             // A load error this crate does not check: the decidable part first, the expression
             // must lower and type.
-            (_, Some(e), Want::Load(_)) => {
-                return match lower_and_type(file, case, e, typing) {
+            (_, Some(_), Want::Load(_)) => {
+                return match verdict(file, case, typing, false) {
                     Verdict::Load(code) => Outcome::Fail(format!("a load error ({code})")),
                     Verdict::Broken(e) => Outcome::Fail(e),
-                    _ => Outcome::NotYet(NotYet::Limit),
+                    Verdict::Accepted | Verdict::Raised(_) => Outcome::NotYet(NotYet::Limit),
                 }
             }
-            (_, Some(_), _) => evaluated(file, case),
+            (_, Some(_), _) => verdict(file, case, typing, true),
         };
         let problem = match (want, verdict) {
             (_, Verdict::Broken(e)) => Some(e),
@@ -1391,9 +1393,10 @@ mod limits {
         Broken(String),
     }
 
-    /// Lowers, types and evaluates a case's expression as the `Expressions` runner does, in the
-    /// case's `scope`, with its lookups charged to one meter of the file's `limitLookup`.
-    fn evaluated(file: &Value, case: &Value) -> Verdict {
+    /// Lowers and types a case's expression as the `Expressions` runner does, in the case's
+    /// `scope`, and with `evaluate` evaluates it too, its lookups charged to one meter of the
+    /// file's `limitLookup`. A `typing` case that fails to lower is broken.
+    fn verdict(file: &Value, case: &Value, typing: bool, evaluate: bool) -> Verdict {
         let units = match get(file, "limits").and_then(|l| get(l, "limitLookup")) {
             // A file that does not test `limitLookup` meters nothing.
             None => u64::MAX,
@@ -1401,8 +1404,11 @@ mod limits {
             Some(v) => return Verdict::Broken(format!("limitLookup of {}", canon(v))),
         };
         match expressions::load(file, case, units) {
-            expressions::Loaded::Typed(_, Ok(_)) => Verdict::Accepted,
-            expressions::Loaded::Typed(_, Err(e)) => Verdict::Raised(e),
+            expressions::Loaded::Typed(_, Err(e)) if evaluate => Verdict::Raised(e),
+            expressions::Loaded::Typed(..) => Verdict::Accepted,
+            expressions::Loaded::LoadError(e, _) if typing => {
+                Verdict::Broken(format!("a typing case that fails to lower: {e}"))
+            }
             expressions::Loaded::LoadError(_, code) | expressions::Loaded::TypeError(_, code) => {
                 Verdict::Load(code.unwrap_or("load"))
             }
@@ -1410,27 +1416,6 @@ mod limits {
                 Verdict::Broken(format!("its scope fails: {first}"))
             }
             expressions::Loaded::Broken(e) => Verdict::Broken(e),
-        }
-    }
-
-    /// Lowers and types an expression in the case's `scope`.
-    fn lower_and_type(file: &Value, case: &Value, expression: &Value, typing: bool) -> Verdict {
-        let code = |e: crate::expr::Error| Verdict::Load(e.code.registry_code().unwrap_or("load"));
-        let (scope, env, _, failed) = expressions::environment(file, get(case, "scope"));
-        if let Some(first) = failed.first() {
-            return Verdict::Broken(format!("its scope fails: {first}"));
-        }
-        let node = match lower(expression, &scope) {
-            Ok(node) => node,
-            Err(e) if typing => {
-                return Verdict::Broken(format!("a typing case that fails to lower: {e}"))
-            }
-            Err(e) => return code(e),
-        };
-        match typecheck(&node, &env) {
-            Ok(Some(_)) => Verdict::Accepted,
-            Ok(None) => Verdict::Broken("typing leaves the expression pending".into()),
-            Err(e) => code(e),
         }
     }
 }
