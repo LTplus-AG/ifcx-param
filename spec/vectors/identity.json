@@ -1,0 +1,273 @@
+{
+  "spec": "spec/transforms-identity.md#generated-identity",
+  "namespace": {
+    "url": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+    "name": "urn:ifcx-param:identity:1",
+    "uuid": "6694cf7f-4e93-5e1a-b699-8a6a365d411b"
+  },
+  "cases": [
+    {
+      "name": "casement handle, first sash (casement-in-wall.ifcx)",
+      "parentPath": "aad3cf1a-bd58-4c55-825a-21ebfacaa264",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["sash1"]
+        }
+      ],
+      "useSite": "handle:sash1",
+      "childName": "handle:sash1",
+      "preimage": "aad3cf1a-bd58-4c55-825a-21ebfacaa264/handle/sash1",
+      "path": "c79d1f0d-8531-5a03-ac5b-b70f4e291478",
+      "globalId": "37dHyDXJ5Q0wnRjmzEAHHu"
+    },
+    {
+      "name": "casement handle, second sash (casement-in-wall.ifcx)",
+      "parentPath": "aad3cf1a-bd58-4c55-825a-21ebfacaa264",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["sash2"]
+        }
+      ],
+      "useSite": "handle:sash2",
+      "childName": "handle:sash2",
+      "preimage": "aad3cf1a-bd58-4c55-825a-21ebfacaa264/handle/sash2",
+      "path": "2a29978f-6164-515a-b6b3-3e7645ac839f",
+      "globalId": "0gAPUFOMHHMhQpFdP5h8EV"
+    },
+    {
+      "name": "shared use outside a repeat",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": []
+        }
+      ],
+      "useSite": "handle",
+      "childName": "handle",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/handle",
+      "path": "689e3cfc-25c2-54fe-9c29-fd1fe410af8d",
+      "globalId": "1edZpy9S9K$fmf$H$a4A_D"
+    },
+    {
+      "name": "two nested repeats, outermost key first",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "post",
+          "keys": ["r1", "c2"]
+        }
+      ],
+      "useSite": "post:r1:c2",
+      "childName": "post:r1:c2",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/post/r1/c2",
+      "path": "74e49e7f-bb58-51a5-a356-6985ec77cfd8",
+      "globalId": "1qv9v$krXHfQDMQONiTy$O"
+    },
+    {
+      "name": "through a non-shared use, keys at both levels",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "leaf",
+          "keys": ["left"]
+        },
+        {
+          "op": "handle",
+          "keys": ["h1"]
+        }
+      ],
+      "useSite": "leaf:left/handle:h1",
+      "childName": "leaf:left~handle:h1",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/leaf/left/handle/h1",
+      "path": "911c15e4-026b-58ee-81b5-7065693cb40f",
+      "globalId": "2H71Na0cjOxe6rS6LfFBGF"
+    },
+    {
+      "name": "the same use through a second non-shared use",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "leaf",
+          "keys": ["right"]
+        },
+        {
+          "op": "handle",
+          "keys": ["h1"]
+        }
+      ],
+      "useSite": "leaf:right/handle:h1",
+      "childName": "leaf:right~handle:h1",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/leaf/right/handle/h1",
+      "path": "634d8e79-f7b0-5e00-9d1a-d01c041979a6",
+      "globalId": "1ZJOvvzx1U09qQq1m46Ncc"
+    },
+    {
+      "name": "through a non-shared use, no repeats",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "leaf",
+          "keys": []
+        },
+        {
+          "op": "handle",
+          "keys": []
+        }
+      ],
+      "useSite": "leaf/handle",
+      "childName": "leaf~handle",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/leaf/handle",
+      "path": "4ffe62bb-d6bc-5fa1-9a90-a02d9d2e8af5",
+      "globalId": "1F$cAxrhnVePgGe2sTBehr"
+    },
+    {
+      "name": "parent is a generated child",
+      "parentPath": "33507961-064b-5022-bdb8-ea29f818c6d5",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": []
+        }
+      ],
+      "useSite": "handle",
+      "childName": "handle",
+      "preimage": "33507961-064b-5022-bdb8-ea29f818c6d5/handle",
+      "path": "59d3c8a3-6cd6-5ca5-8b5f-d5a00ff10cc0",
+      "globalId": "1PqyYZRDPSfOjVrQ0FyGp0"
+    },
+    {
+      "name": "key with every allowed character class",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["Az09_.-"]
+        }
+      ],
+      "useSite": "handle:Az09_.-",
+      "childName": "handle:Az09_.-",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/handle/Az09_.-",
+      "path": "520041fb-dc5d-513a-8a37-0daabf22bd3d",
+      "globalId": "1I047xt5rHEeet3Qg$8hqz"
+    },
+    {
+      "name": "key of 64 characters",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"]
+        }
+      ],
+      "useSite": "handle:kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "childName": "handle:kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "preimage": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70/handle/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "path": "b6d19137-f48b-517f-b7b9-c43a7ccd80cb",
+      "globalId": "2sqP4tz8jHVxUvn3fypO3B"
+    }
+  ],
+  "errors": [
+    {
+      "name": "empty key",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": [""]
+        }
+      ],
+      "error": "key \"\""
+    },
+    {
+      "name": "key of 65 characters",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"]
+        }
+      ],
+      "error": "key \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\""
+    },
+    {
+      "name": "key with a slash",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["a/b"]
+        }
+      ],
+      "error": "key \"a/b\""
+    },
+    {
+      "name": "key with a colon",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["a:b"]
+        }
+      ],
+      "error": "key \"a:b\""
+    },
+    {
+      "name": "key with a tilde",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["a~b"]
+        }
+      ],
+      "error": "key \"a~b\""
+    },
+    {
+      "name": "key with a space",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["a b"]
+        }
+      ],
+      "error": "key \"a b\""
+    },
+    {
+      "name": "key outside ASCII",
+      "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": ["é"]
+        }
+      ],
+      "error": "key \"é\""
+    }
+  ],
+  "globalIds": [
+    {
+      "path": "00000000-0000-0000-0000-000000000000",
+      "globalId": "0000000000000000000000"
+    },
+    {
+      "path": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      "globalId": "3$$$$$$$$$$$$$$$$$$$$$"
+    },
+    {
+      "path": "00000000-0000-0000-0000-00000000003f",
+      "globalId": "000000000000000000000$"
+    },
+    {
+      "path": "40000000-0000-0000-0000-000000000000",
+      "globalId": "1000000000000000000000"
+    },
+    {
+      "path": "6694cf7f-4e93-5e1a-b699-8a6a365d411b",
+      "globalId": "1cbCz$JfDU6hQPYcesNK4R"
+    }
+  ]
+}

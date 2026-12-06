@@ -1,13 +1,12 @@
 # ifcx-param spec sketch
 
 This is a design sketch, not yet a specification, but it governs where documents differ, except
-where [Text grammar and lowering](../spec/grammar-and-lowering.md) replaces one of its sections. It fixes
-the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
-examples. The op catalogue with every field, hash byte vectors, record
-schemas and conformance vectors are open: they are deliverables of the M0
-[milestone](implementation.md#milestones), which has no date. Written deliverables live under
-[spec/](../spec/README.md); a section whose text moved there keeps its heading here and links to
-it. An ADR records a decision and its reasons. Full example files are in
+where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes the names,
+keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked examples. The
+M0 deliverables not yet under spec/, among them hash byte vectors, record schemas and the remaining
+conformance vectors, are open; the M0 [milestone](implementation.md#milestones) has no date. Written
+deliverables live under [spec/](../spec/README.md); a section whose text moved there keeps its
+heading here and links to it. An ADR records a decision and its reasons. Full example files are in
 [examples/](examples/README.md).
 
 **Conventions.** Part 1 is the proposed normative text for v1.0, except its examples and its rows
@@ -413,62 +412,14 @@ release:
 | `FootPrint`, `Annotation` | 1.1 |
 | `Axis` | 1.2 |
 
-A profile lies in the local xy plane of the `at` of the `extrude` or `revolve` that holds it,
-lower-left corner (rectangles) or centre (circles) at the profile `origin`, default 0. In an op's
-`at`, local x is `refDirection`, local z is `axis`, local y is `axis × refDirection`. An `at` with
-only `origin` keeps the axes of its parent frame: the frame of the enclosing `group`, or else the
-object frame. An op in a `group` is placed in the group's frame. Other compositions of frames are open
-([Annex C](#annex-c-open-items) item 54). A frame's
-`origin` is a `list` of three lengths (two in the `at` of a 2D op or of a group of them,
-[View cut and authored 2D](#view-cut-and-authored-2d)), its `axis` and `refDirection` each a
-`list` of three dimensionless numbers (integers or dimensionless quantities), and a profile
-`origin` a `list` of two lengths; any other dimension is a load error. A frame's `axis` and
-`refDirection` are normalised to unit length before use. The geometry errors are listed after the
-[Ops](#ops) table.
+Frames, how an op's `at` places it and how frames compose, are in
+[Transforms and generated identity](../spec/transforms-identity.md#frames).
 
 ### Ops
 
-Every op takes `id` (required on `element` (1.1) and `use`; unique in the definition), `when` (false gives
-an empty result and its arguments are not evaluated), `emit` (default `true`), `at` (a rigid
-frame, [Representations](#representations)), `label` and `description`. Solids (`block`, `extrude`,
-`revolve`, `difference`, `union`, `sweep`, `sweepLayers`) also take the op member `material`
-([ADR 0015](adr/0015-materials-and-layer-sets.md)), `part` ([Baked children](#ifcx-carrier)) and
-`clips` (1.2); `mesh` takes `material` and `part` but not `clips`. A length interval is a `list` of two lengths; sizes are lengths. The rows for 1.1
-and 1.2 name their members only; what they mean is pending ([Annex C](#annex-c-open-items) items 4,
-37 and 39).
-
-| Op | Release | Members |
-|---|---|---|
-| `rectangle`, `rectangleHollow` | 1.0 | `x`, `y` (sizes), `wall` (hollow only), `origin`? |
-| `circle`, `circleHollow` | 1.0 | `radius`, `wall` (hollow only), `origin`? |
-| `polygon` | 1.0 | `points`, a `list` of 2D points |
-| `block` | 1.0 | `x`, `y`, `z`, each an interval |
-| `extrude` | 1.0 | `profile` (one profile op), `depth` along local z |
-| `revolve` | 1.0 | `profile`, `angle`, about local y; a positive `angle` follows the right-hand rule about local y; the profile lies at x ≥ 0 and may touch the axis, 360 deg closes the solid, and profile winding is ignored |
-| `difference`, `union` | 1.0 | `of`, op ids; `difference` subtracts the rest from the first |
-| `mesh` | 1.0 | `digest`, a string ([Supplied meshes](#supplied-meshes)) |
-| `group` | 1.0 | `ops` |
-| `switch` | 1.0 | `on`, `cases` (a member id to one op or a list) |
-| `repeat` | 1.0 | `count`, `max` (literal), `index` (an integer name, 0 to `count` − 1, bound in `key` and `body` only, [rule 5](../spec/grammar-and-lowering.md#lowering)), `key`, `keyKind`, `body`; a shared `use` in `body`, at any depth, is 1.1, and an `element` there, at any depth, 1.3 |
-| `use` | 1.0 | `ref` or `slot`, `values`, `shared` ([`use` and slots](#use-and-slots)), `context` (1.1) |
-| `place`, `mirror` | 1.1 | `of`, a list of op ids; `mirror` also `plane` |
-| `element` | 1.1 | `class`, `material`, `ifc`, `representations`, `properties` |
-| `line` | 1.1 | `from`, `to`, `class`, `style` |
-| `arc` | 1.1 | `center`, `radius`, `start`, `end`, `class`, `style` |
-| `polyline` | 1.1 | `points`, `closed`, `class`, `style` |
-| `sweep` | 1.2 | `profile`, `path` |
-| `sweepLayers` | 1.2 | `layers`, `path`, `height`, `offset` |
-| `polyline3` | 1.2 | `path`, `style` |
-
-A canonical document keeps the `block` op; evaluation turns it into an `extrude` procedural record.
-
-Each of these is an evaluation error: an interval whose first bound is not below its second; a
-size, `radius` or `depth` that is not positive; a hollow profile's `wall` that is not below its
-`radius` or half its smaller side; an `axis` or `refDirection` of zero length, or the two not
-orthogonal (dot product not 0); a revolve `angle` outside (0, 360 deg]; and a revolve profile
-reaching x < 0. `emit: false` ops are drawn only where a `place` or `mirror` (1.1) names them. A
-`switch` op's case key that is not a member of the enum its `on` reads is a load error; a member
-with no case yields nothing. A `switch` case and `body` hold one op or a list of ops.
+Moved to the [Op catalogue](../spec/ops.md): every op with its release, members, defaults and id
+rules, `when`, `switch`, the records each emits, the outcome of each geometry call and the geometry
+errors.
 
 ### Supplied meshes
 
@@ -538,10 +489,9 @@ of the node that holds it.
 store the resolved value of every input of its definition on the child, so a reader sees them
 without evaluating. A writer MUST NOT edit them directly; it edits the parent or its slot value.
 
-**Mirroring** a `use` with a `mirror` op (1.1) passes `handedness: mirrored`; the child is placed at the reflected frame with
-local x negated, so its placement stays rigid, and its mesh is baked mirrored with each triangle's
-winding reversed ([Meshes](#meshes),
-[ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)). `handedness` is a reserved
+**Mirroring** a `use` with a `mirror` op (1.1) passes `handedness: mirrored`; the child's placement
+and mesh are in [Reflection and winding](../spec/transforms-identity.md#reflection-and-winding)
+([ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)). `handedness` is a reserved
 context, a string `normal` or `mirrored`, in the [shared namespace](#definition-documents); any
 other name `handedness` there is a load error. It reads as a bare name in any definition and is
 `normal` unless a mirroring `use` produced the element.
@@ -617,18 +567,8 @@ attributes only from this key.
 
 ## Generated identity
 
-Every `element` (1.1) and `use` op has a required `id`. A generated child's path is UUIDv5(identity
-namespace, `<parent path>` then, for each enclosing non-shared `use` and the op itself,
-`"/" <op id>` plus `"/" <key>` for each enclosing `repeat`, outermost first), over UTF-8, so a
-shared `use` nested in two non-shared uses gets two GlobalIds. The identity namespace is
-`6694cf7f-4e93-5e1a-b699-8a6a365d411b`, which is UUIDv5(URL namespace, `urn:ifcx-param:identity:1`).
-A use site is `<op id>` plus `:<key>` per enclosing repeat; nested use sites join with `/`. The
-child's name in its parent's `children` is its use site with `/` replaced by `~`, since a child name
-never contains `/`. A key outside `[A-Za-z0-9_.-]{1,64}` is an evaluation error. `group`, `place`
-(1.1), `mirror` (1.1) and `switch` ops add nothing to identity; placing one `use` twice (1.1) is an
-evaluation error (a duplicate key). The IFC GlobalId is the path's 128 bits in IFC base-64: `handle:sash1` in
-[casement-in-wall.ifcx](examples/casement-in-wall.ifcx) has path
-`c79d1f0d-8531-5a03-ac5b-b70f4e291478` and GlobalId `37dHyDXJ5Q0wnRjmzEAHHu`.
+Moved to [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): a
+generated child's address, use site, child name, path and GlobalId, with their exact bytes.
 
 ## IFCX carrier
 
@@ -888,7 +828,7 @@ This section lists the [evaluation errors](#error-kinds). An error propagates st
 | A slot candidate over a limit that sums over the expanded tree; a cycle that closes through a slot value | 4 | [step 4](#steps) |
 | A failed `error` check | 5; 6 for a nested definition's check | [steps](#steps) 5 and 6 |
 | A [`repeat`](#repeat) `count` outside `0..max`, a duplicate `repeat` key, a malformed key, placing one `use` twice (1.1) | 6 | [`repeat`](#repeat), [Generated identity](#generated-identity) |
-| The geometry errors | 6 | after the [Ops](#ops) table |
+| The geometry errors | 6 | [Op catalogue](../spec/ops.md#geometry-errors) |
 | A boolean the kernel rejects; a supplied mesh in a `difference` operand of a procedural record from step 6 | 7 | [step 7](#steps), [Supplied meshes](#supplied-meshes) |
 
 Derived values are evaluated on demand: an error stops evaluation only when it reaches a geometry
@@ -1005,61 +945,12 @@ failing case is a validation error of the node that embeds the definition
 
 ### Tessellation
 
-A kernel meshes each curved op, circles and arcs included, with a fixed number of segments. The
-segment counts are normative because they determine the meshes and so the output digests. The rule
-itself is pending ([M0 deliverable 8](implementation.md#m0-specification-deliverables)). Until M0
-fixes it, a `Body` `outputDigest` verifies the stored mesh and is not a cross-implementation
-conformance value.
+Moved to the [Op catalogue](../spec/ops.md#tessellation): the segment-count rule.
 
 ### Meshes
 
-This section is a placeholder until M0 ([Annex C](#annex-c-open-items) item 30). It states what the
-[example tools](examples/tools/README.md) do, so another implementation can reproduce the example
-bytes; it covers only the ops the examples bake.
-
-A baked mesh is `usd::usdgeom::mesh` with `points`, a list of `[x, y, z]` in metres in the object
-frame, and `faceVertexIndices`, three point indices per triangle. Each coordinate is computed in
-binary64, transformed to object coordinates, and rounded once, after that transform, as
-`round(v × 10^6) / 10^6`, each operation in binary64, with `round` taking
-halves towards +∞ and `-0` written as `0`. The examples bake only frames whose axes are object
-axes, possibly negated: each object coordinate is the matching local coordinate, its sign applied,
-plus the origin's coordinate, in one binary64 addition. Record values are not rounded: the basin's waste port
-sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`. A ring angle is `(2 × π × k) / n`
-and a sweep angle `(a × j) / 8`, left to right, with π the binary64 nearest it; the examples used
-V8's `sin` and `cos`, not the algorithm [ADR 0004](adr/0004-numeric-determinism.md) pins, so these
-values change when PR m0d lands.
-
-* **`block`** (the basin bowl, the envelopes, none with an `at`): eight points, with x0 < x1,
-  y0 < y1 and z0 < z1 the interval bounds in the object frame: the corners at z0 in the order
-  (x0, y0), (x1, y0), (x1, y1), (x0, y1), then the same four at z1. Twelve triangles,
-  counter-clockwise seen from outside: `0 2 1`, `0 3 2`, `4 5 6`, `4 6 7`, `0 1 5`, `0 5 4`,
-  `1 2 6`, `1 6 5`, `2 3 7`, `2 7 6`, `3 0 4`, `3 4 7`.
-* **`extrude` of a `circle`** (the basin tail, n = 16, extruded along object −z): "lower", "upper"
-  and the ring direction are read in the object frame, whatever the op's `at`. A ring of n points
-  at the end of the extrusion with the lower object z, starting on object +x from the centre and
-  running towards object +y, then the same ring at the upper end, then the centre of the lower cap
-  (c0) and of the upper cap (c1). For each k, with k1 = (k + 1) mod n, the triangles `k k1 n+k1`,
-  `k n+k1 n+k`, `c0 k1 k` and `c1 n+k n+k1`.
-* **`revolve` of a `circleHollow`** (the elbow, 16 segments round the tube and 8 along its sweep of
-  angle a): an outer surface, tube radius r = `radius`, then an inner one, r = `radius − wall`. Each
-  has 9 rings, j = 0 to 8 at sweep angle t = (a × j) / 8, of 16 points, k = 0 to 15 at tube angle
-  p = (2 × π × k) / 16. With R the profile origin's x and ρ = R + r cos p, a point in the op's local
-  frame is (ρ cos t, r sin p, −ρ sin t): the profile point (ρ, r sin p) turned by t about local y
-  by the right-hand rule; the op's `at` then takes it to object coordinates. With X(j, k) the
-  point 16 j + (k mod 16) of a surface, the triangles interleave per sweep cell: for j = 0 to 7
-  and, within it, k = 0 to 15, come four triangles, the outer `O(j,k) O(j+1,k) O(j+1,k+1)` and
-  `O(j,k) O(j+1,k+1) O(j,k+1)`, then the inner `I(j,k) I(j+1,k+1) I(j+1,k)` and
-  `I(j,k) I(j,k+1) I(j+1,k+1)`. After all cells come the caps, interleaved by k: for k = 0 to 15,
-  the start cap triangles `O(0,k) O(0,k+1) I(0,k+1)` and `O(0,k) I(0,k+1) I(0,k)`, then the end
-  cap triangles `O(8,k) I(8,k+1) O(8,k+1)` and `O(8,k) I(8,k) I(8,k+1)`, before the next k.
-
-A supplied mesh is baked as [Supplied meshes](#supplied-meshes) says. The solids of one
-representation, or of one part, are concatenated in op order: each op's points
-are appended and its indices offset by the points before them, with no union and no shared points.
-The basin `Body` is the block's 8 points then the tail's 34, 42 points and 76 triangles. No example
-has a mirrored bake ([`use` and slots](#use-and-slots)). The handle mesh follows these rules; the
-window and wall meshes in [casement-in-wall.ifcx](examples/casement-in-wall.ifcx) are assembled
-from boxes, a hollow rectangle as four, and do not.
+Moved to the [Op catalogue](../spec/ops.md#meshes): point rounding, the point and triangle order
+of each solid, assembly of a representation, and which example meshes follow the rules.
 
 ## Resource limits
 
@@ -1222,7 +1113,7 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
 - [Representations](#representations): `interface.voids` is an id map; each value is one op or
   a list of ops.
 - [Ops](#ops) and [Builtins](#builtins): the ops `place`, `mirror` and `element` and the builtins
-  `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables; their rules are
+  `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables and the [Op catalogue](../spec/ops.md#later-releases); their rules are
   open ([Annex C](#annex-c-open-items) items 4 and 6).
 
 # Part 3. v1.2 and v1.3 (design direction)
@@ -1449,10 +1340,10 @@ IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
 
 Each item names the section it belongs to.
 
-1. Status: the op catalogue with every field, hash byte vectors, record schemas and conformance vectors are M0 deliverables, not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
+1. Status: the M0 deliverables not yet under [spec/](../spec/README.md) are open and not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
-4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
+4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100 ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
@@ -1462,7 +1353,7 @@ Each item names the section it belongs to.
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as the conformance set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md), [Numbers](#numbers)).
-14. The segment-count rule ([Tessellation](#tessellation)).
+14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
 15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
@@ -1478,12 +1369,12 @@ Each item names the section it belongs to.
 27. `licence` and `outputGrant` values, defined only in [ADR 0018](adr/0018-licence-and-output-grant.md) ([Definition documents](#definition-documents)).
 28. The 2D carrier for several styled curves per child ([View cut and authored 2D](#view-cut-and-authored-2d)).
 29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list); which schema a load checks against is that file's open item 7 ([Properties and IFC attributes](#properties-and-ifc-attributes)).
-30. The mesh rules are placeholders taken from the example tools: point rounding, point and triangle order per op, concatenation without union, the revolve direction and mirrored winding, pending M0. Cases the text does not cover: a circle in a plane that does not contain object +x (a tilted extrusion), the seam of a full-turn revolve, the order of arithmetic in a transform whose axes are not object axes, and which two indices a mirrored triangle swaps ([Meshes](#meshes)).
+30. Settled by the [Op catalogue](../spec/ops.md#meshes) and [Transforms and generated identity](../spec/transforms-identity.md#reflection-and-winding): point rounding, the point and triangle order of each solid in its local frame (a tilted extrusion included), the full-turn revolve seam, assembly without union, the revolve direction, the order of arithmetic in a transform, and the two indices a mirrored triangle swaps. A boolean's mesh stays kernel-specific (item 57) ([Meshes](#meshes), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 31. The join seam, the material partition of a layered body and branch-to-interior joins ([Part 3](#part-3-v12-and-v13-design-direction)).
 32. The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares ([Generated identity](#generated-identity)).
 33. Where a shared `use` child, which has no type node, stores its definition's `ifc.type` ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 34. The choices in steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) are provisional.
-35. Whether frame normalisation and the orthogonality test are exact or within a tolerance ([Representations](#representations)).
+35. Whether a tolerance should replace the exact orthogonality test that [Transforms and generated identity](../spec/transforms-identity.md#frames) computes on the evaluated axes ([Representations](#representations)).
 36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 37. Named, not yet specified. These constructs of releases after 1.0 are named in this sketch or the ADRs but have no row, so no release allows them, or a row whose members are only named, so a document using them loads but their meaning is not fixed: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
 38. Whether the [step test](#inputs) keeps its tie rule, taken from the example tools, for (v − base) / step exactly midway between two integers ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
@@ -1502,7 +1393,7 @@ Each item names the section it belongs to.
 51. Supplied meshes: whether a mesh digest must be on the locally provisioned pin list; whether a data package can carry mesh bytes; the status of an instance whose mesh digest is computed in step 6 and found unresolved, since `not evaluable` means never evaluated; whether a supplied mesh must be closed, and whether it carries normals or more than one material; what `mirror` (1.1) does to one; how the export mapping writes one; the exact schema of the mesh object; which cases of a supplied mesh reaching a `difference` operand through a `use` (with `ref` or `slot`, shared or not, in a branch taken or not, inside the effective profile or not, which today decides whether step 7 sees it) should be load errors rather than the step 7 evaluation error, and for those, which representations count and what an unresolved or unloadable child means; whether a host cut (1.1) may subtract from a body that holds a supplied mesh; and what a shared `use` means as a `difference` operand at all ([Supplied meshes](#supplied-meshes)).
 52. What failing a node means to a reader or evaluator (the node skipped, shown baked only, or the file rejected), and what an evaluator does with an instance whose node breaks a carrier rule found during evaluation: a slot value of another class or lacking a required input or port, a slot value that sets an input the `use` binds ([Error kinds](#error-kinds), [Steps](#steps), [`use` and slots](#use-and-slots)).
 53. Which operands are geometry arguments, so that an error reaching them stops evaluation (`when`, the op member `material`, an op's `at`, `part`), whether an error that reaches only `ui.enabled` or `ui.visible` fails the instance, and whether an error that reaches only an envelope fails the instance when the effective profile leaves out `Clearance` ([Error model](#error-model)).
-54. How frames compose beyond the window's case: a `group` whose `at` has axes, a profile op's own `at` inside an `extrude` or `revolve`, a `use` op's `at` over the ops of a child that is not shared, and a `repeat` body ([Representations](#representations)).
+54. How frames compose is settled by [Transforms and generated identity](../spec/transforms-identity.md#frames) (in turn, innermost first, through `group`, `switch`, `repeat` and a non-shared `use`). Open: a profile op's own `at` inside an `extrude` or `revolve` ([Representations](#representations)).
 55. Flex cases: the form of `expect.properties`, and which bake profile a case evaluates under ([Flex cases](#flex-cases); see item 53).
 56. Baked child names that collide: a `Clearance` representation entry beside envelopes, and a part named like an envelope (`Clearance.material` against an envelope `material`) ([IFCX carrier](#ifcx-carrier)).
 57. With no boolean mesh rule, two kernels can disagree on whether a boolean fails, and so on whether an instance fails and on a flex `geometry: "none"` ([Steps](#steps), item 30).
@@ -1514,7 +1405,7 @@ Each item names the section it belongs to.
 63. Whether `ifc.type` may read an instance-scoped input through a datum; the rule names only direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
 64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Resource limits](#resource-limits), [Flex cases](#flex-cases)).
 65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](#units)).
-66. The `<parent path>` text form and the order of op ids and keys in the identity preimage when repeats and non-shared uses nest more than one level; the example tools handle one level only ([Generated identity](#generated-identity)).
+66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. Whether a hollow profile's `wall` of zero or below is an evaluation error; only its upper bound is stated ([Ops](#ops)).
 68. Whether a v1.1 definition declares a void beside a `cutOut` envelope or instead of it ([Envelopes](#envelopes)).
 69. Accessories: an accessory selected by an instance-scoped input or an enum member, an article number or GTIN that differs per row, and how the [export mapping](export-ifc4.md#catalog-fields) writes `accessories` ([Tables and data packages](#tables-and-data-packages)).
@@ -1536,6 +1427,16 @@ Each item names the section it belongs to.
 85. A literal whose exact value rounds past the largest finite binary64; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G2).
 86. `null` in an expression position; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G3).
 87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G4).
+
+<!-- Items 88 to 92 are reserved for another open pull request; 93 to 99 come from the op catalogue. -->
+
+93. An `extrude` or `revolve` whose profile's `when` is false: an empty result or an error ([Op catalogue](../spec/ops.md#open-items) O1).
+94. Which ops a `difference` or `union` `of` may name (one in another representation entry, inside a `repeat` body, in a `switch` case not taken, a profile), and an empty `of` ([Op catalogue](../spec/ops.md#open-items) O2).
+95. Whether a self-intersecting polygon is an evaluation error, and by which bounded test, since today ear clipping fixes its mesh whenever it completes ([Op catalogue](../spec/ops.md#open-items) O3).
+96. Whether meshes made under the mesh rules, for representations without a boolean, become conformance values; [ADR 0013](adr/0013-conformance-and-second-implementation.md) says mesh comparison decides no pass ([Op catalogue](../spec/ops.md#open-items) O4).
+97. A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a `switch` case or a `repeat` body ([Op catalogue](../spec/ops.md#open-items) O5).
+98. Rules M0 adds with no earlier decision behind them, for confirmation ([Op catalogue](../spec/ops.md#open-items) O6), among them how a generated child's composed frame is carried and stored; the order in which frames apply to points is in item 54.
+99. Which error an op reports when it trips more than one condition, and whether an orientation or signed area that overflows while every point is finite is an error ([Op catalogue](../spec/ops.md#open-items) O7).
 100. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#open-items) T1).
 101. List types; provisionally a list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#open-items) T2).
 102. A `-0` anywhere in a stored value, a table cell or a context binding; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).

@@ -340,8 +340,7 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
    bindings; stable error codes and field paths; no partial writes.
 8. **Op catalogue.** Every v1.0 op, the `mesh` op included, with fields, defaults, id rules, `when`, `switch`, the
    success and failure variants of each geometry call, and revolve orientation. It fixes the
-   [segment-count rule](spec-sketch.md#tessellation) and the [mesh rules](spec-sketch.md#meshes)
-   Part 1 of the sketch marks as a placeholder.
+   [segment-count rule](../spec/ops.md#tessellation) and the [mesh rules](../spec/ops.md#meshes).
 9. **Transform equations, identity fixtures and use-site addresses.** Matrix convention,
    reflection and winding per record kind; canonical name bytes for child paths and
    GlobalIds, repeat keys included.
@@ -437,7 +436,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
   the tests on `wasm32-wasip1` under wasmtime;
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
-  `check-settable.mjs`, the wire schema check, offline link check;
+  `check-settable.mjs`, the wire schema check, the mesh, frame and identity vectors, offline link
+  check;
 - the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
   of the head commit, then a squash merge.
 
