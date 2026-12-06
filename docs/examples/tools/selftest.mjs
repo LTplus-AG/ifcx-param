@@ -470,13 +470,14 @@ const direct = [
     const d = lowered({ derived: { a: { type: 'integer', expr: 1.0 }, b: { type: 'integer', expr: 2 ** 60 }, c: { type: 'integer', expr: 0.5 }, t: { type: 'integer', expr: '= 1.0' }, u: { type: 'integer', expr: '= 1' } } }).derived;
     return isLit(d.a.expr) && isLit(d.b.expr, true) && isLit(d.c.expr, true) && isLit(d.t.expr, true) && isLit(d.u.expr)
       && throws(() => lowered({ derived: { x: { type: 'integer', expr: '= 9007199254740993' } } })); }],
-  ['a field path reads bound context; an unbound or undeclared path is an error', () => {
+  ['a field path reads bound context, with any -0 in it as +0; an unbound or undeclared path is an error', () => {
     const doc = { inputs: {}, context: { host: {} } };
     const host = (ctx, path) => evaluator(doc, {}, {}, ctx).ev({ op: 'ref', args: path });
     return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && throws(() => host({}, ['host', 'thickness']))
       && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness']))
       // A -0 in a context, at any depth, reads as +0 (types-numerics.md T3).
-      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0); }],
+      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0)
+      && Object.is(host({ host: { a: { b: -0 } } }, ['host', 'a', 'b']), 0) && Object.is(host({ host: { a: { b: -0 } } }, ['host']).a.b, 0); }],
   ['a flex case expecting geometry while an error check fails disagrees', () => {
     const b = structuredClone(basin); delete b.flex[1].expect.geometry; return runFlex(b)[1].problems.length === 1; }],
   ['numerals have no leading zero, exponent, bare fraction or trailing point; unary minus folds with or without whitespace', () => {
