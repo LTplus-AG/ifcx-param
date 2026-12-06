@@ -37,7 +37,8 @@ const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: Z
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const nest = (n, inner, wrap) => { let v = inner; for (let i = 0; i < n; i++) v = wrap(v); return v; };
 const limitOf = (code) => TABLE.get(code).limit;
-const err = (code) => ({ kind: TABLE.get(code).checked === 'evaluation' ? 'evaluation' : 'load', code });
+// The kind a case's outcome carries: the first word of the registry kind of its Checked cell.
+const err = (code) => ({ kind: KIND[TABLE.get(code).checked].split(' ')[0].replace(';', ''), code });
 
 // ---- Cases ----
 
@@ -72,9 +73,13 @@ pair('limitDigits', (n) => [
 ]);
 pair('limitUnitNames', (n) => [['unit-names', { value: { q: '1', u: list(n, () => 'm').join('.') } }]]);
 pair('limitExponent', (n) => [['exponent-literal', { value: { op: 'lit', args: [1, { m: n }] } }]]);
-// Nested pow reaches exponents 16^7, within the limit, and 16^8, past it, found by typing.
-add('limitExponent', `exponent-pow-${16 ** 7}`, 16 ** 7, { text: `= ${'pow('.repeat(7)}1 m${', 16)'.repeat(7)}` }, 'ok');
-add('limitExponent', `exponent-pow-${16 ** 8}`, 16 ** 8, { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(8)}`, typing: true }, err('limitExponent'));
+// Typing results: pow nested seven deep with exponent 16, closed by 7 or 8, gives 7 × 16^7 within
+// the limit and 8 × 16^7 = 2^31, the limit plus one.
+for (const last of [7, 8]) {
+  add('limitExponent', `exponent-pow-${last * 16 ** 7}`, last * 16 ** 7,
+    { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(7)}, ${last})`, ...(last === 8 ? { typing: true } : {}) },
+    last === 7 ? 'ok' : err('limitExponent'));
+}
 // Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
 pair('limitPoints', (n) => {
   const pts = [[0, 0], [n - 3, 0], ...list(n - 2, (i) => [n - 3 - i, 1 + ((n - 3 - i) % 2)])];
@@ -154,7 +159,7 @@ const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
   limitJsonDepth: (c) => jsonDepth(c.document),
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : undefined),
-  limitAstNodes: (c, lowered) => Object.values(lowered[0].derived).reduce((s, d) => s + astNodes(d.expr), 0),
+  limitAstNodes: (c, lowered) => lowered && Object.values(lowered[0].derived).reduce((s, d) => s + astNodes(d.expr), 0),
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
@@ -191,6 +196,7 @@ for (const c of cases) {
   } catch (e) { got = e; }
   const n = recount[c.code]?.(c, lowered);
   check(n === undefined || n === c.count, `${where}: recounts to ${n}`);
+  check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code).kind, `${where}: outcome kind is not its code's`);
   const expected = c.outcome === 'ok' ? null : ENFORCED[c.outcome.code];
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);

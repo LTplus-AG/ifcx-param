@@ -62,7 +62,7 @@ node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
 ```
 
 `tools/limits.mjs` generates and checks [vectors/limits.json](vectors/limits.json)
-([Vectors](limits.md#vectors)). From this directory, after `npm ci`:
+([Vectors](limits.md#vectors)). From this directory, after `npm ci --ignore-scripts`:
 
 ```sh
 node tools/limits.mjs           # checks

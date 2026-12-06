@@ -82,7 +82,7 @@ implementation can skip them.
 ## Error kinds
 
 A failing rule in Part 1 has one of these consequences. A watchdog or a per-file limit is not an
-error; it leaves instances pending ([Resource limits](#resource-limits)).
+error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)).
 
 * A *load error* means the document cannot be used at all: a loader rejects it, and nothing that
   pins it is evaluated.
@@ -382,7 +382,7 @@ A writer that expands a type node whose value for that input, its default includ
 Evaluation never reads `accessories`; the accessory's geometry, if it has any, comes from ops whose
 `when` reads the same input.
 
-**Splitting.** A catalog larger than the table limits ([Resource limits](#resource-limits)) is
+**Splitting.** A catalog larger than the table limits ([Limits](../spec/limits.md#the-table)) is
 published as several packages with the same `for`, split along a column the publisher chooses, such
 as a product series. A type node pins the one package that holds its row. How the definition's
 `catalog` member, which names one package id, names the packages of a split catalog is open
@@ -457,7 +457,7 @@ choose the mesh through an `input` column.
   when a lookup reads it. The record's `dependencies` lists it under `meshes` ([Hashes](#hashes)).
 * **Bake.** Each point is transformed by the op's frame and rounded as [Meshes](#meshes) says;
   triangles keep their order and their index order. The intake limits for a baked mesh apply to an
-  embedded mesh node, and the bake limits to the placed mesh ([Resource limits](#resource-limits)).
+  embedded mesh node, and the bake limits to the placed mesh ([Limits](../spec/limits.md#the-table)).
 
 ### `repeat`
 
@@ -820,7 +820,7 @@ which says how errors propagate and which one an instance reports.
 ### Steps
 
 1. **Intake.** The intake limits apply before parsing materialises anything; an over-limit payload
-   is a validation error of the file and is not rendered ([Resource limits](#resource-limits)).
+   is a validation error of the file and is not rendered ([Limits](../spec/limits.md#the-table)).
 2. **Resolve** each pinned definition and package from the file bundle, then the content-addressed
    cache; a network fetch only as an explicit policy-gated step. A reader MUST NOT evaluate a digest
    that is not on its locally provisioned pin list, or whose document's id and version differ from
@@ -870,7 +870,7 @@ which says how errors propagate and which one an instance reports.
 |---|---|---|
 | stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
-| pending | none | An instance that a watchdog or a per-file limit stopped ([Resource limits](#resource-limits)), or that waits for evaluation; not an error. |
+| pending | none | An instance that a watchdog or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
 | not evaluable | none | Never evaluated: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input, or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
@@ -1290,7 +1290,7 @@ Each item names the section it belongs to.
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100.
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2); the branches of `switch` unify as those of `if` do ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
-8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
+8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
@@ -1346,7 +1346,7 @@ Each item names the section it belongs to.
 61. Whether `sourceHash` `context` holds the contexts and fields evaluation reads, or every one an expression names, untaken branches included ([Hashes](#hashes)).
 62. Void overshoot: [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) propose that from v1.1 a void overshoots its host by at least 1 mm per face that would otherwise be coplanar with a host face; the rule and its consequence are not in this sketch ([Hosts and cutting](#hosts-and-cutting)).
 63. Whether `ifc.type` may read an instance-scoped input through a datum; the rule names only direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
-64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Resource limits](#resource-limits), [Flex cases](#flex-cases)).
+64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
 65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. Whether a hollow profile's `wall` of zero or below is an evaluation error; only its upper bound is stated ([Ops](#ops)).
@@ -1394,5 +1394,5 @@ Items 106 to 110 are reserved for M0 deliverables 10 and 11.
 111. A bound on dimension exponents; provisionally `limitExponent` at 2,147,483,647, on every dimension load reads or typing computes ([Limits](../spec/limits.md#open-items) L1).
 112. A bound on the names in one compound unit; provisionally `limitUnitNames`, 64 names in all ([Limits](../spec/limits.md#open-items) L2).
 113. A bound on the digits of a numeral or a `q`; provisionally `limitDigits`, 400 digits ([Limits](../spec/limits.md#open-items) L3).
-114. The shape of the static recurrence (every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use charged zero at load) and a bound on `repeat` `max`, provisionally `limitRepeat` at 10,000 ([Limits](../spec/limits.md#open-items) L4).
+114. The shape of the static recurrence (every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load) and a bound on `repeat` `max`, provisionally `limitRepeat` at 10,000 ([Limits](../spec/limits.md#open-items) L4).
 115. Rows of the limit table whose scope or number M0 sets: polygon points at 10,000, list length only for lists built at evaluation, the string cap only on `concat` and `format` results, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements per file and baked bytes ([Limits](../spec/limits.md#open-items) L5).

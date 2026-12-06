@@ -105,8 +105,8 @@ its ops.
 | `use` with `ref` naming d′ | 1 + Uses(d′) | w(o) + N(o) + Cost(d′) |
 | `use` with `slot`, at load | 0 | w(o) + N(o) |
 | `use` with `slot`, in step 4, candidate c | 1 + Uses(c) | w(o) + N(o) + Cost(c) |
-| `repeat` | `max` × Uses(`body`) | w(o) + N(`count`) + `max` × (N(`key`) + Cost(`body`)) |
-| `switch` | the greatest Uses(case) | w(o) + N(`on`) + the greatest Cost(case) |
+| `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)) |
+| `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
 | `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
 | `extrude`, `revolve` | 0 | w(o) + N(o) + Cost(`profile`) |
 | any other op | 0 | w(o) + N(o) |
@@ -118,8 +118,9 @@ its ops.
 * Cost(d) is the AST nodes of d's expressions outside its representations (derived values,
   checks, ports, properties, `ifc` attributes, envelopes) plus, for each representation entry, the
   nodes of its `when` and Cost of its ops.
-* N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `use`'s `values` and
-  every other member that is not `body`, `ops`, `cases` or `profile`. An operand an `of` names is
+* N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
+  `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
+  `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. An operand an `of` names is
   counted where it is defined, not again.
 * w(o) is the weight of the op's kind. The weights are published with the kernel weights in M1a
   ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then `limitCost` has no
@@ -159,9 +160,11 @@ Three limits close gaps the reference evaluator `rust/param` meets
 per line. `tools/limits.mjs` generates it from the table above and, in CI, checks that the file is
 what it generates, that every code has a [registry](error-codes.md) row of the right kind, and that
 each case recounts to its `count`. It validates each document against the
-[wire schemas](wire-schemas.md) and runs each case through the example lowering and evaluator: a
-case of a limit those tools enforce must give its outcome, and any other case must load and
-evaluate there, which shows it breaks no rule but its own.
+[wire schemas](wire-schemas.md) and runs each case through the example tools, lowering every
+document and evaluating every expression case: a case of a limit those tools enforce must give its
+outcome, and any other case must pass there, which shows it breaks no load rule (and, for an
+expression, no evaluation rule) but its own. Document cases are load vectors; the example tools do
+not evaluate them.
 
 The file holds `format`, `limits` (each tested code to its number) and `cases`. A case has an
 `id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
@@ -175,8 +178,8 @@ The file holds `format`, `limits` (each tested code to its number) and `cases`. 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
 `"ok"`, except `json-depth-600`, whose arrays also break the AST depth limit; a case past the
 limit raises its own code. `typing: true` marks a load error that only typechecking finds. The two
-`exponent-pow` cases reach 16^7 and 16^8, the nearest counts nested `pow` reaches on either side of
-the limit.
+`exponent-pow` cases nest `pow` seven deep with exponent 16 and close with 7 or 8, reaching
+7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
 
 No vectors exist yet for the limits below; their cases follow in M1a:
 
@@ -204,5 +207,5 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use charged zero at load; `limitRepeat` at 10,000 |
+| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load; `limitRepeat` at 10,000 |
 | L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file (read as points) and `limitOutput` bytes |
