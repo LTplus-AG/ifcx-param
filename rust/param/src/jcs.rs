@@ -67,6 +67,8 @@ impl JcsError {
     /// The code the TypeScript implementation reports for the same input, where it has one.
     /// `duplicate-key` and `invalid-json` have no TypeScript counterpart: it takes parsed
     /// JavaScript values, so `JSON.parse` has already merged or refused such input.
+    /// When a document has several errors, this reports the first in document order. TypeScript
+    /// reports the first in sorted key order, so the codes can differ; both reject the input.
     pub fn code(&self) -> &'static str {
         match self {
             Self::NonFiniteNumber => "non-finite-number",
