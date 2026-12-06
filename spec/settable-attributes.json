@@ -1,0 +1,1957 @@
+{
+  "description": "Closed per-class allowlist of the IFC attributes ifc.type and ifc.occurrence may set. Normative text: settable-attributes.md.",
+  "schemas": {"IFC4": "IFC4 ADD2 TC1", "IFC4X3_ADD2": "IFC4.3 ADD2 (IFC4X3_ADD2)"},
+  "owned": {"type": {"GlobalId": "identity", "OwnerHistory": "exporter", "Name": "exporter", "Tag": "exporter", "ApplicableOccurrence": "exporter", "HasPropertySets": "relationship", "RepresentationMaps": "representation"}, "occurrence": {"GlobalId": "identity", "OwnerHistory": "exporter", "Name": "exporter", "ObjectPlacement": "placement", "Representation": "representation"}},
+  "excluded": {
+    "IfcReinforcingBar.type.BendingParameters": {"ifc": "LIST [1:?] OF IfcBendingParameterSelect", "reason": "no-value-type"},
+    "IfcReinforcingMesh.type.BendingParameters": {"ifc": "LIST [1:?] OF IfcBendingParameterSelect", "reason": "no-value-type"},
+    "IfcTendon.occurrence.FrictionCoefficient": {"ifc": "IfcNormalisedRatioMeasure", "reason": "no-value-type"},
+    "IfcTendon.occurrence.PreStress": {"ifc": "IfcPressureMeasure", "reason": "no-value-type"},
+    "IfcTendon.occurrence.TensionForce": {"ifc": "IfcForceMeasure", "reason": "no-value-type"}
+  },
+  "classes": {
+    "IfcActuator": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcActuatorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcActuatorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcActuatorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcAirTerminal": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcAirTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcAirTerminalBox": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcAirTerminalBoxType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirTerminalBoxTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirTerminalBoxTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcAirToAirHeatRecovery": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcAirToAirHeatRecoveryType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirToAirHeatRecoveryTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAirToAirHeatRecoveryTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcAlarm": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcAlarmType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAlarmTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAlarmTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcAudioVisualAppliance": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcAudioVisualApplianceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAudioVisualApplianceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcAudioVisualApplianceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBeam": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcBeamType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBeamTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBeamTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBeamStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcBeamType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBeamTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBeamTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBearing": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcBearingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBearingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBearingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBoiler": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcBoilerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBoilerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBoilerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBuildingElementPart": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcBuildingElementPartType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBuildingElementPartTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBuildingElementPartTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBuildingElementProxy": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcBuildingElementProxyType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBuildingElementProxyTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBuildingElementProxyTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcBuiltElement": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcBuiltElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"}
+      }
+    },
+    "IfcBurner": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcBurnerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBurnerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcBurnerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCableCarrierFitting": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCableCarrierFittingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableCarrierFittingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableCarrierFittingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCableCarrierSegment": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCableCarrierSegmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableCarrierSegmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableCarrierSegmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCableFitting": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCableFittingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableFittingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableFittingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCableSegment": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCableSegmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableSegmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCableSegmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCaissonFoundation": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcCaissonFoundationType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCaissonFoundationTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCaissonFoundationTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcChiller": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcChillerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcChillerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcChillerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcChimney": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcChimneyType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcChimneyTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcChimneyTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCivilElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCivilElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"}
+      }
+    },
+    "IfcCoil": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCoilType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoilTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoilTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcColumn": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcColumnType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcColumnTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcColumnTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcColumnStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcColumnType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcColumnTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcColumnTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCommunicationsAppliance": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCommunicationsApplianceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCommunicationsApplianceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCommunicationsApplianceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCompressor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCompressorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCompressorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCompressorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCondenser": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCondenserType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCondenserTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCondenserTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcController": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcControllerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcControllerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcControllerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcConveyorSegment": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcConveyorSegmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcConveyorSegmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcConveyorSegmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCooledBeam": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCooledBeamType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCooledBeamTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCooledBeamTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCoolingTower": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCoolingTowerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoolingTowerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoolingTowerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCourse": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcCourseType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCourseTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCourseTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCovering": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCoveringType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoveringTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCoveringTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcCurtainWall": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcCurtainWallType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCurtainWallTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcCurtainWallTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDamper": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDamperType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDamperTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDamperTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDeepFoundation": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcDeepFoundationType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"}
+      }
+    },
+    "IfcDiscreteAccessory": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDiscreteAccessoryType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDiscreteAccessoryTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDiscreteAccessoryTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDistributionBoard": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcDistributionBoardType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDistributionBoardTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDistributionBoardTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDistributionChamberElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDistributionChamberElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDistributionChamberElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDistributionChamberElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDistributionElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDistributionElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"}
+      }
+    },
+    "IfcDoor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDoorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDoorTypeEnum", "value": "enum"},
+        "OperationType": {"ifc": "IfcDoorTypeOperationEnum", "value": "enum"},
+        "ParameterTakesPrecedence": {"ifc": "IfcBoolean", "value": "boolean"},
+        "UserDefinedOperationType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "OverallHeight": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "OverallWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcDoorTypeEnum", "value": "enum"},
+        "OperationType": {"ifc": "IfcDoorTypeOperationEnum", "value": "enum"},
+        "UserDefinedOperationType": {"ifc": "IfcLabel", "value": "string"}
+      }
+    },
+    "IfcDoorStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcDoorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDoorTypeEnum", "value": "enum"},
+        "OperationType": {"ifc": "IfcDoorTypeOperationEnum", "value": "enum"},
+        "ParameterTakesPrecedence": {"ifc": "IfcBoolean", "value": "boolean"},
+        "UserDefinedOperationType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "OverallHeight": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "OverallWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcDoorTypeEnum", "value": "enum"},
+        "OperationType": {"ifc": "IfcDoorTypeOperationEnum", "value": "enum"},
+        "UserDefinedOperationType": {"ifc": "IfcLabel", "value": "string"}
+      }
+    },
+    "IfcDuctFitting": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDuctFittingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctFittingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctFittingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDuctSegment": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDuctSegmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctSegmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctSegmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcDuctSilencer": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcDuctSilencerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctSilencerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcDuctSilencerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricAppliance": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricApplianceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricApplianceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricApplianceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricDistributionBoard": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricDistributionBoardType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricDistributionBoardTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricDistributionBoardTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricFlowStorageDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricFlowStorageDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricFlowStorageDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricFlowStorageDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricFlowTreatmentDevice": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcElectricFlowTreatmentDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricFlowTreatmentDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricFlowTreatmentDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricGenerator": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricGeneratorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricGeneratorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricGeneratorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricMotor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricMotorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricMotorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricMotorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElectricTimeControl": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElectricTimeControlType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricTimeControlTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElectricTimeControlTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcElementAssembly": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcElementAssemblyType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcElementAssemblyTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "AssemblyPlace": {"ifc": "IfcAssemblyPlaceEnum", "value": "enum"},
+        "PredefinedType": {"ifc": "IfcElementAssemblyTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcEngine": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcEngineType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEngineTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEngineTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcEvaporativeCooler": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcEvaporativeCoolerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEvaporativeCoolerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEvaporativeCoolerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcEvaporator": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcEvaporatorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEvaporatorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcEvaporatorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFan": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFanType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFanTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFanTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFastener": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFastenerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFastenerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFastenerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFilter": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFilterType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFilterTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFilterTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFireSuppressionTerminal": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFireSuppressionTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFireSuppressionTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFireSuppressionTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFlowInstrument": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFlowInstrumentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFlowInstrumentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFlowInstrumentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFlowMeter": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFlowMeterType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFlowMeterTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFlowMeterTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFooting": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFootingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFootingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFootingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcFurnishingElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFurnishingElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"}
+      }
+    },
+    "IfcFurniture": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcFurnitureType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "AssemblyPlace": {"ifc": "IfcAssemblyPlaceEnum", "value": "enum"},
+        "PredefinedType": {"ifc": "IfcFurnitureTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcFurnitureTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcGeographicElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcGeographicElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcGeographicElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcGeographicElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcHeatExchanger": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcHeatExchangerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcHeatExchangerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcHeatExchangerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcHumidifier": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcHumidifierType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcHumidifierTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcHumidifierTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcImpactProtectionDevice": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcImpactProtectionDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcImpactProtectionDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcImpactProtectionDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcInterceptor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcInterceptorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcInterceptorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcInterceptorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcJunctionBox": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcJunctionBoxType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcJunctionBoxTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcJunctionBoxTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcKerb": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcKerbType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcKerbTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcKerbTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcLamp": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcLampType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLampTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLampTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcLightFixture": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcLightFixtureType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLightFixtureTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLightFixtureTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcLiquidTerminal": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcLiquidTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLiquidTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcLiquidTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMechanicalFastener": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcMechanicalFastenerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMechanicalFastenerTypeEnum", "value": "enum"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "NominalLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "NominalLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcMechanicalFastenerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMedicalDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcMedicalDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMedicalDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMedicalDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMember": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcMemberType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMemberTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMemberTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMemberStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcMemberType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMemberTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMemberTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMobileTelecommunicationsAppliance": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcMobileTelecommunicationsApplianceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMobileTelecommunicationsApplianceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMobileTelecommunicationsApplianceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMooringDevice": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcMooringDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMooringDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMooringDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcMotorConnection": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcMotorConnectionType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMotorConnectionTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcMotorConnectionTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcNavigationElement": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcNavigationElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcNavigationElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcNavigationElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcOutlet": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcOutletType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcOutletTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcOutletTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPavement": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcPavementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPavementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPavementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPile": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcPileType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPileTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPileTypeEnum", "value": "enum"},
+        "ConstructionType": {"ifc": "IfcPileConstructionEnum", "value": "enum"}
+      }
+    },
+    "IfcPipeFitting": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcPipeFittingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPipeFittingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPipeFittingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPipeSegment": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcPipeSegmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPipeSegmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPipeSegmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPlate": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcPlateType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPlateTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPlateTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPlateStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcPlateType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPlateTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPlateTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcProtectiveDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcProtectiveDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcProtectiveDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcProtectiveDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcProtectiveDeviceTrippingUnit": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcProtectiveDeviceTrippingUnitType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcProtectiveDeviceTrippingUnitTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcProtectiveDeviceTrippingUnitTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcPump": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcPumpType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPumpTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcPumpTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcRail": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcRailType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRailTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRailTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcRailing": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcRailingType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRailingTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRailingTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcRamp": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcRampType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRampTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRampTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcRampFlight": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcRampFlightType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRampFlightTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRampFlightTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcReinforcingBar": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcReinforcingBarType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcReinforcingBarTypeEnum", "value": "enum"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "CrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "BarLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "BarSurface": {"ifc": "IfcReinforcingBarSurfaceEnum", "value": "enum"},
+        "BendingShapeCode": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "SteelGrade": {"ifc": "IfcLabel", "value": "string"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "CrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "BarLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcReinforcingBarTypeEnum", "value": "enum"},
+        "BarSurface": {"ifc": "IfcReinforcingBarSurfaceEnum", "value": "enum"}
+      }
+    },
+    "IfcReinforcingMesh": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcReinforcingMeshType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcReinforcingMeshTypeEnum", "value": "enum"},
+        "MeshLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "MeshWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "LongitudinalBarNominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "TransverseBarNominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "LongitudinalBarCrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "TransverseBarCrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "LongitudinalBarSpacing": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "TransverseBarSpacing": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "BendingShapeCode": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "SteelGrade": {"ifc": "IfcLabel", "value": "string"},
+        "MeshLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "MeshWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "LongitudinalBarNominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "TransverseBarNominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "LongitudinalBarCrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "TransverseBarCrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "LongitudinalBarSpacing": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "TransverseBarSpacing": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcReinforcingMeshTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcRoof": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcRoofType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRoofTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcRoofTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSanitaryTerminal": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSanitaryTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSanitaryTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSanitaryTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSensor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSensorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSensorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSensorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcShadingDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcShadingDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcShadingDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcShadingDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSign": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcSignType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSignTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSignTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSignal": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcSignalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSignalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSignalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSlab": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSlabType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSlabTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSlabTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSlabStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcSlabType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSlabTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSlabTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSolarDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSolarDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSolarDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSolarDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSpaceHeater": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSpaceHeaterType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSpaceHeaterTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSpaceHeaterTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcStackTerminal": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcStackTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcStackTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcStackTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcStair": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcStairType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcStairTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcStairTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcStairFlight": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcStairFlightType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcStairFlightTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "NumberOfRisers": {"ifc": "IfcInteger", "value": "integer"},
+        "NumberOfTreads": {"ifc": "IfcInteger", "value": "integer"},
+        "RiserHeight": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "TreadLength": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcStairFlightTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSwitchingDevice": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSwitchingDeviceType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSwitchingDeviceTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSwitchingDeviceTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcSystemFurnitureElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcSystemFurnitureElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSystemFurnitureElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcSystemFurnitureElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTank": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTankType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTankTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTankTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTendon": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTendonType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonTypeEnum", "value": "enum"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "CrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "SheathDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "SteelGrade": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonTypeEnum", "value": "enum"},
+        "NominalDiameter": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "CrossSectionArea": {"ifc": "IfcAreaMeasure", "value": "area"},
+        "AnchorageSlip": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "MinCurvatureRadius": {"ifc": "IfcPositiveLengthMeasure", "value": "length"}
+      }
+    },
+    "IfcTendonAnchor": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTendonAnchorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonAnchorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "SteelGrade": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonAnchorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTendonConduit": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcTendonConduitType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonConduitTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "SteelGrade": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTendonConduitTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTrackElement": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcTrackElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTrackElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTrackElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTransformer": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTransformerType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTransformerTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTransformerTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTransportElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTransportElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTransportElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTransportElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcTubeBundle": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcTubeBundleType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTubeBundleTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcTubeBundleTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcUnitaryControlElement": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcUnitaryControlElementType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcUnitaryControlElementTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcUnitaryControlElementTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcUnitaryEquipment": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcUnitaryEquipmentType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcUnitaryEquipmentTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcUnitaryEquipmentTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcValve": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcValveType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcValveTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcValveTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcVehicle": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcVehicleType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVehicleTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVehicleTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcVibrationDamper": {
+      "schemas": ["IFC4X3_ADD2"], "typeEntity": "IfcVibrationDamperType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVibrationDamperTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVibrationDamperTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcVibrationIsolator": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcVibrationIsolatorType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVibrationIsolatorTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcVibrationIsolatorTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcWall": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcWallType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWallTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWallTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcWallStandardCase": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcWallType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWallTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWallTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcWasteTerminal": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcWasteTerminalType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWasteTerminalTypeEnum", "value": "enum"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWasteTerminalTypeEnum", "value": "enum"}
+      }
+    },
+    "IfcWindow": {
+      "schemas": ["IFC4", "IFC4X3_ADD2"], "typeEntity": "IfcWindowType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWindowTypeEnum", "value": "enum"},
+        "PartitioningType": {"ifc": "IfcWindowTypePartitioningEnum", "value": "enum"},
+        "ParameterTakesPrecedence": {"ifc": "IfcBoolean", "value": "boolean"},
+        "UserDefinedPartitioningType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "OverallHeight": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "OverallWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcWindowTypeEnum", "value": "enum"},
+        "PartitioningType": {"ifc": "IfcWindowTypePartitioningEnum", "value": "enum"},
+        "UserDefinedPartitioningType": {"ifc": "IfcLabel", "value": "string"}
+      }
+    },
+    "IfcWindowStandardCase": {
+      "schemas": ["IFC4"], "typeEntity": "IfcWindowType",
+      "type": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ElementType": {"ifc": "IfcLabel", "value": "string"},
+        "PredefinedType": {"ifc": "IfcWindowTypeEnum", "value": "enum"},
+        "PartitioningType": {"ifc": "IfcWindowTypePartitioningEnum", "value": "enum"},
+        "ParameterTakesPrecedence": {"ifc": "IfcBoolean", "value": "boolean"},
+        "UserDefinedPartitioningType": {"ifc": "IfcLabel", "value": "string"}
+      },
+      "occurrence": {
+        "Description": {"ifc": "IfcText", "value": "string"},
+        "ObjectType": {"ifc": "IfcLabel", "value": "string"},
+        "Tag": {"ifc": "IfcIdentifier", "value": "string"},
+        "OverallHeight": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "OverallWidth": {"ifc": "IfcPositiveLengthMeasure", "value": "length"},
+        "PredefinedType": {"ifc": "IfcWindowTypeEnum", "value": "enum"},
+        "PartitioningType": {"ifc": "IfcWindowTypePartitioningEnum", "value": "enum"},
+        "UserDefinedPartitioningType": {"ifc": "IfcLabel", "value": "string"}
+      }
+    }
+  }
+}

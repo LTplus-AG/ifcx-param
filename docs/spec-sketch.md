@@ -757,10 +757,9 @@ context, `handedness` included; otherwise on each instance. `TypeName` is set as
 [Expanding a type node](#expanding-a-type-node) says.
 
 `ifc.type` sets attributes of the exported IFC type entity and `ifc.occurrence` those of the
-occurrence, each value an expression. Only attributes on a closed per-class allowlist ([Annex
-C](#annex-c-open-items) item 7) are settable: identity, placement, representation and relationship
-attributes never are. Any other attribute is a load error. Until M0 publishes the allowlist this
-rule is not testable. An enumeration value that is not a member
+occurrence, each value an expression. Only attributes on the closed per-class
+[allowlist](../spec/settable-attributes.md) are settable: identity, placement, representation and
+relationship attributes never are. Any other attribute is a load error. An enumeration value that is not a member
 of the schema enumeration is a load error when it is a literal and an evaluation error when it is
 computed. An exporter skips an allowlisted attribute the target schema lacks, with a diagnostic.
 
@@ -1601,8 +1600,8 @@ array's items. The viewer fetches every import URL without an integrity check, a
 baked nodes that no record lists. The rules in Part 1 do not depend on any of this.
 
 **Example tool.** The examples were produced by a non-conforming [example tool](examples/README.md).
-It accepts a small illustrative `ifc` attribute allowlist
-([Properties and IFC attributes](#properties-and-ifc-attributes)).
+It accepts a small illustrative `ifc` attribute list; `check-settable.mjs` checks the examples
+against the [allowlist](../spec/settable-attributes.md).
 
 **Window handing.** The casement window's hinge convention is its own, to be checked against
 IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
@@ -1617,7 +1616,7 @@ Each item names the section it belongs to.
 4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
-7. The closed per-class `ifc` attribute allowlist (M0) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
 9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).

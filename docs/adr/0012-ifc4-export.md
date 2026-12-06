@@ -43,6 +43,12 @@ per row, is in [export-ifc4.md](../export-ifc4.md). In summary:
 | Identity | node paths and keyed role GlobalIds ([identity](../export-ifc4.md#identity), [0010](0010-composition-iteration-and-generated-identity.md)) | same |
 | Representations | Subcontexts per `targetView` ([0016](0016-2d-symbols-and-representations.md)); `Clearance` envelopes kept | the proposed profile drops `Clearance` and reports the loss |
 
+The attributes `ifcxparam::ifc` may set on each type entity and occurrence are a closed per-class
+list read from the IFC4 ADD2 TC1 and IFC4.3 ADD2 schemas
+([settable attributes](../../spec/settable-attributes.md)). Identity, owner history, names, type
+`Tag`, placement, representation and relationship attributes stay with the evaluator and the
+exporter, so a definition cannot contradict the mapping.
+
 Library reference attribute names are those of `IfcLibraryReference` and its supertype
 `IfcExternalReference` in the published EXPRESS schemas IFC2X3 TC1, IFC4 ADD2 TC1 and
 IFC4X3 ADD2; that does not establish exchange semantics or import behaviour.
