@@ -181,12 +181,13 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // arguments are integers (Annex C item 102).
       case 'roundTo': {
         const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive');
-        // The exact path needs two safe integer values. Anything else (an out-of-range cell, which
-        // int() then rejects, or a null cell, open as Annex C item 60, read as 0 here as in + and -)
-        // takes the binary64 path.
-        if (!isInt(n) || !Number.isSafeInteger(x) || !Number.isSafeInteger(st)) return int(n, roundHalfEven(x / st) * st);
-        // Two integers: the exact quotient rounded half to even, times the step.
-        const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
+        if (!isInt(n)) return finite(roundHalfEven(x / st) * st);
+        // Two integers: the exact quotient rounded half to even, times the step. A null cell (open,
+        // Annex C item 60) reads as 0, as in + and -. A cell outside the integer range, or not
+        // integral, in an integer column is refused here rather than rounded.
+        const xi = x ?? 0;
+        if (!Number.isSafeInteger(xi) || !Number.isSafeInteger(st)) fail('roundTo needs two integers in range');
+        const [bx, bs] = [BigInt(xi), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
         if (r < 0n) { q -= 1n; r += bs; }
         if (2n * r > bs || (2n * r === bs && q % 2n !== 0n)) q += 1n;
         return int(n, Number(q * bs));
