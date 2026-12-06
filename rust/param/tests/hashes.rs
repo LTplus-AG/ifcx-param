@@ -4,8 +4,9 @@
 
 //! The hash and record vectors (`spec/hashes-records.md`) against this crate: every stated
 //! preimage canonicalises to its stated bytes under `ifcx_param::jcs`, a second RFC 8785
-//! canonicaliser beside the Node one that built them, and every `sin`, `cos` and `tan` value the
-//! worked records read is the reference math library's, bit for bit. Node checks the SHA-256 digests.
+//! canonicaliser beside the Node one that built them, and every `sin`, `cos`, `tan` and `atan2`
+//! value the worked records read (today only the elbow's `tan`) is the reference math library's,
+//! bit for bit. Node checks the SHA-256 digests.
 
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use ifcx_param::math;
@@ -88,6 +89,7 @@ fn record_trig_is_the_reference_library() {
             Some("sin") => math::sin(x),
             Some("cos") => math::cos(x),
             Some("tan") => math::tan(x),
+            Some("atan2") => math::atan2(num("y"), x),
             f => panic!("no function {f:?}"),
         };
         assert_eq!(

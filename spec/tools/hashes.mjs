@@ -350,11 +350,19 @@ const recordExample = (name, doc, values, prof, pkgs, carrier) => {
   return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
-// The evaluator calls Math.sin, cos and tan directly, so the generator records through them while
-// it emits.
-const TRIG = ['sin', 'cos', 'tan'];
+// The evaluator calls Math.sin, cos, tan and atan2 directly, so the generator records through them
+// while it emits. Numbers are written so that -0 stays -0.
+const TRIG = ['sin', 'cos', 'tan', 'atan2'];
 const realTrig = Object.fromEntries(TRIG.map((f) => [f, Math[f]]));
-for (const f of TRIG) Math[f] = (x) => { const r = realTrig[f](x); trigUsed.set(`${f} ${x}`, { fn: f, x: String(x), result: String(r) }); return r; };
+const num = (v) => (Object.is(v, -0) ? '-0' : String(v));
+for (const f of TRIG) {
+  Math[f] = (...args) => {
+    const r = realTrig[f](...args);
+    const e = { fn: f, ...(f === 'atan2' ? { y: num(args[0]), x: num(args[1]) } : { x: num(args[0]) }), result: num(r) };
+    trigUsed.set(JSON.stringify(e), e);
+    return r;
+  };
+}
 let examples;
 try {
   examples = [

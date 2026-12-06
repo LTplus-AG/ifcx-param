@@ -506,6 +506,15 @@ function loadChecks(d, checkNames) {
     if (typeof c.system !== 'string' || typeof c.code !== 'string') throw new Error(`classification[${i}] needs system and code`);
     if (Object.hasOwn(c, 'uri')) https(c.uri, `classification[${i}].uri`);
   }
+  // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names an input
+  // of the `for` definition needs that definition, which the loader does not have.
+  if (Object.hasOwn(d, 'accessories') && !isPlainObject(d.accessories)) throw new Error('accessories is a map of accessory id to an accessory');
+  for (const [id, a] of Object.entries(d.accessories || {})) {
+    if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);
+    closed(a, ['input', 'article', 'gtin', 'text'], `accessories.${id}`);
+    if (typeof a.input !== 'string' || typeof a.article !== 'string') throw new Error(`accessories.${id} needs input and article`);
+    if (Object.hasOwn(a, 'gtin') && typeof a.gtin !== 'string') throw new Error(`accessories.${id}.gtin is a string`);
+  }
   if (Object.hasOwn(d, 'enums') && !isPlainObject(d.enums)) throw new Error('enums is a map of enum name to a member list');
   const enums = d.enums || {};
   for (const [name, members] of Object.entries(enums)) {
