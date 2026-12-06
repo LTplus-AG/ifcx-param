@@ -56,9 +56,9 @@ locations only:
 * in an inline table, each column whose role is not `input` or `lookup`, with its cells (a
   property column's `displayUnit` with them).
 
-Pins reduce to ids: a `use` op's `ref` becomes `{definition: "<id>"}`, a slot default keeps
-`definition` as the id and drops `digest`, and a lookup table keeps `package` as the id and drops
-`digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
+Pins reduce to ids, the pin's `<id>` with its `@<version>` dropped: a `use` op's `ref` becomes
+`{definition: "<id>"}`, a slot default keeps `definition` as the id and drops `digest`, and a
+lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
 metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description`
 anywhere else stay in the projection (Annex C item 45): the vector "every metadata location" keeps
 an op's `label` and a derived value's `label`.
@@ -113,7 +113,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#open-items) writes the default URI string; a slot's
-`{"definition": "<id>", "values": {...}}`, the slot value's own `values` as stored (`{}` when it
+`{"definition": "<id>", "values": {...}}`, the pin's `<id>` with its `@<version>` dropped, the slot value's own `values` as stored (`{}` when it
 has none); and `null` for an unset input without a default. A generated child's own stamp has its
 use site's resolved values: the `use` op's bindings and the child's defaults.
 
@@ -346,7 +346,10 @@ and runs mutation cases that must be caught; `--write` regenerates the files.
 `node tools/check.mjs ../docs/examples` validates every derived record in the example carriers and
 every record set in `records.json` against the record schema, with mutation cases.
 `cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
-trig values with the reference library.
+trig values with the reference library. The Node check reuses the generator's projection and
+composition code, so the projections, the `A` filter and layer composition have no second
+implementation yet; the carriers, built by the same tools, are no independent check of them. A
+second implementation (ADR 0013) is that check.
 
 ## Open items
 
@@ -355,7 +358,7 @@ Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it. | as [Procedural records](#procedural-records) says |
-| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#open-items)) | each record's `frames` is its own op's chain as for any record, operand records included, and the kernel applies the boolean's `frames` to its result; no vector holds a boolean |
+| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#open-items)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so each frame applies once. The boolean record's `frames` is written as for any record but places nothing: a boolean's own `at` moves nothing (whether it should is the open part). Set aside: operand chains measured from the boolean, with the kernel applying the boolean's chain to the result, since `of` may name an operand outside the boolean's subtree, where no such chain exists; and applying the boolean's chain on top of full operand chains, which applies the shared enclosing frames twice. No vector holds a boolean |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |

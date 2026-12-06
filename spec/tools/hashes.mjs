@@ -154,6 +154,8 @@ const encoding = [
   encodingCase('numbers in shortest round-trip form', '[0.1,0.30000000000000004,1e21,1e-7,123456789012345680000,4.35,5e-324]'),
   encodingCase('members sorted by UTF-16 code units, not code points', '{"b":1,"a":2,"\\u00e9":3,"Z":4,"\\u20ac":5,"\\ud83d\\ude00":6,"\\uff61":7}'),
   encodingCase('string escapes as ECMAScript writes them', '["\\u0000\\u001f","\\"\\\\","\\/","\\u00e9","\\u2028","\\t"]'),
+  encodingCase('short escapes for backspace, form feed, newline and return; DEL stays literal', '["\\b\\f\\n\\r","\\u007f"]'),
+  encodingCase('the last fixed-notation value below 1 and the first exponent one', '[0.000001,0.0000001]'),
   encodingCase('whitespace dropped, array order kept', '{ "a" : [ 3, 1, 2 ], "b" : { } }'),
 ];
 
@@ -276,7 +278,8 @@ const outputs = [
   outputCase('no inherits gives {}', [tetraMesh], undefined),
   outputCase('the baked marker is left out', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }], undefined),
   outputCase('an inherited material edge is in the preimage, the material node\'s attributes are not', [tetraMesh], { material: 'material-steel' }),
-  outputCase('a later layer replaces an attribute whole', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
+  // Layer 1's mesh has `normals`, layer 2's does not: only whole replacement drops it.
+  outputCase('a later layer replaces an attribute whole', [{ 'usd::usdgeom::mesh': { ...tetra, normals: tetra.points.map(() => [0, 0, 1]) }, 'ifcxparam::baked': { outputDigest: tetraDigest } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
   outputCase('an opinion through a child path changes the digest at that use', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, invisible], undefined, { marker: tetraDigest }),
 ];
 
@@ -471,6 +474,7 @@ const MUTATIONS = [
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
+  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; c.bytes = jcs(c.preimage); c.digest = sha(c.bytes); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],

@@ -32,6 +32,18 @@
       "digest": "sha256-fd9f422f0e2d21fa5505befef03bff73a7de3761015cd9fcb252612ddda8ecb7"
     },
     {
+      "name": "short escapes for backspace, form feed, newline and return; DEL stays literal",
+      "json": "[\"\\b\\f\\n\\r\",\"\\u007f\"]",
+      "bytes": "[\"\\b\\f\\n\\r\",\"\"]",
+      "digest": "sha256-f65b6130f935dd42219545e9e09ccc4bfcb051071420524fb570dd1657bb398a"
+    },
+    {
+      "name": "the last fixed-notation value below 1 and the first exponent one",
+      "json": "[0.000001,0.0000001]",
+      "bytes": "[0.000001,1e-7]",
+      "digest": "sha256-19ca01c5d07894d9ce68294ad32b64d9c2a851c244ae8010e0a2b8a26f3734a0"
+    },
+    {
       "name": "whitespace dropped, array order kept",
       "json": "{ \"a\" : [ 3, 1, 2 ], \"b\" : { } }",
       "bytes": "{\"a\":[3,1,2],\"b\":{}}",
@@ -5460,7 +5472,8 @@
         {
           "usd::usdgeom::mesh": {
             "points": [[0,0,0], [0.5,0,0], [0,0.5,0], [0,0,0.5]],
-            "faceVertexIndices": [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
+            "faceVertexIndices": [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3],
+            "normals": [[0,0,1], [0,0,1], [0,0,1], [0,0,1]]
           },
           "ifcxparam::baked": {
             "outputDigest": "sha256-81f6994392cc31a358fa95a942764b6416ddd5e708536106de8124c1f93cb891"
