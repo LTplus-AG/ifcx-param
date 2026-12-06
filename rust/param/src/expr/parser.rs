@@ -139,9 +139,11 @@ impl<'t> Parser<'_, 't> {
 
     /// Enters a call, list or lambda. Each is a node above everything inside it, so past
     /// [`MAX_AST_DEPTH`] of them the result is too deep; failing here keeps recursion bounded.
+    /// Below that, [`Self::depth`] reports a too-deep node on the way up, counting
+    /// `depth_above`, so the offset names the node that crosses the limit counted from inside.
     fn enter(&mut self, at: usize) -> Result<(), Error> {
         self.nesting += 1;
-        if self.depth_above + self.nesting > MAX_AST_DEPTH {
+        if self.nesting > MAX_AST_DEPTH {
             return Err(Error::too_deep().located(at));
         }
         Ok(())

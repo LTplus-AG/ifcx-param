@@ -358,6 +358,18 @@ fn depth_limits() {
         lower(&Value::Array(vec![v]), &scope).unwrap_err().code,
         ErrorCode::TooDeep
     );
+    // So they do for calls: inside five arrays, 250 calls around a ref are at the limit, and
+    // with 252 the second call from outside (byte 6) is the 257th node.
+    let in_arrays = |n: usize| {
+        let mut v = Value::String(nest("abs(", ")", n));
+        for _ in 0..5 {
+            v = Value::Array(vec![v]);
+        }
+        v
+    };
+    assert!(lower(&in_arrays(250), &scope).is_ok());
+    let e = lower(&in_arrays(252), &scope).unwrap_err();
+    assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(6)));
 }
 
 #[test]
