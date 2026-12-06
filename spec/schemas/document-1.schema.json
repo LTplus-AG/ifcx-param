@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:document:1",
+  "title": "ifcx-param wire schema 1: any document",
+  "description": "Selects the definition or package schema by kind and form. See spec/wire-schemas.md.",
+  "type": "object",
+  "required": ["form", "kind"],
+  "properties": {
+    "form": { "enum": ["source", "canonical"] },
+    "kind": { "enum": ["definition", "package"] }
+  },
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "package" } } }, "then": { "$ref": "urn:ifcx-param:schema:package:1" } },
+    { "if": { "properties": { "kind": { "const": "definition" }, "form": { "const": "source" } } }, "then": { "$ref": "urn:ifcx-param:schema:definition-source:1" } },
+    { "if": { "properties": { "kind": { "const": "definition" }, "form": { "const": "canonical" } } }, "then": { "$ref": "urn:ifcx-param:schema:definition-canonical:1" } }
+  ]
+}
