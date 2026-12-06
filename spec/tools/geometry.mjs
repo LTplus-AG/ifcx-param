@@ -25,7 +25,8 @@ const norm = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-const IDENTITY = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+const IDENTITY = Object.freeze({ o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
+for (const v of Object.values(IDENTITY)) Object.freeze(v);
 
 // An evaluated frame {origin?, axis?, refDirection?}, numbers in SI, to {o, x, y, z}.
 export function frame(f) {

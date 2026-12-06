@@ -34,8 +34,9 @@ const solid = (op) => (op.op === 'block' ? G.block(op) : G.extrude(op, noTrig));
 const OCC = 'aad3cf1a-bd58-4c55-825a-21ebfacaa264'; // the window occurrence in casement-in-wall.ifcx
 const EXAMPLE = JSON.parse(readFileSync(new URL('../../docs/examples/casement-in-wall.ifcx', import.meta.url))).data;
 const exampleNode = (path) => EXAMPLE.find((n) => n.path === path);
-// Block bounds whose x1 rounds differently from x0 + (x1 - x0), as a rectangle of that size gives.
-const KEPT = { name: 'block bounds kept, not origin plus size', op: { op: 'block', x: [-0.3, 0.0000015], y: [0, 1], z: [0, 1] } };
+// Block bounds whose x1 rounds differently from x0 + (x1 - x0), as a rectangle of that size gives;
+// x1 × 1e6 is 1.5000000000000002, not a tie, so the tie rule plays no part.
+const KEPT = { name: 'block bounds kept, not origin plus size', op: { op: 'block', x: [-0.3, 0.0000015000000000000002], y: [0, 1], z: [0, 1] } };
 const P = '0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70';
 const idCase = (name, parentPath, steps) => ({ name, parentPath, steps, ...G.identity(parentPath, steps) });
 const nested = G.identity(P, [{ op: 'sash', keys: [] }]).path;
@@ -196,7 +197,8 @@ function examplesFollowRules() {
 // A block keeps its bounds: its mesh differs from that of a rectangle of size x1 - x0 at x0.
 function blockKeepsBounds() {
   const { x: [x0, x1], y: [y0, y1], z: [z0, z1] } = KEPT.op;
-  const viaRect = G.bake(G.extrude({ depth: z1 - z0, profile: { op: 'rectangle', x: x1 - x0, y: y1 - y0, origin: [x0, y0] } }), []);
+  const viaRect = G.bake(G.extrude({ depth: z1 - z0, profile: { op: 'rectangle', x: x1 - x0, y: y1 - y0, origin: [x0, y0] } }),
+    [G.frame({ origin: [0, 0, z0] })]);
   if (isDeepStrictEqual(S(viaRect.points), meshes.cases.find((m) => m.name === KEPT.name).points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
