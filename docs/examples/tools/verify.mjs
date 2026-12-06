@@ -261,10 +261,10 @@ export function verify(file) {
     ok(rec.sourceHash === digestOf({ v: 'ifcx-param-source/1', base: rec.outputDigest?.BodyBase, cuts: rec.cuts }), `plain host sourceHash ${n.path}`);
   }
   function checkInstance(n, rec, A) {
-    ok(rec.inputsHash === inputsHash(A), `inputsHash ${n.path}`);
     const pin = A['ifcxparam::ref'];
     const doc = docs.get(pin.digest);
     if (!ok(doc?.kind === 'definition', `pinned definition embedded for ${n.path}`)) return;
+    ok(rec.inputsHash === inputsHash(A, doc), `inputsHash ${n.path}`);
     ok(`${doc.id}@${doc.version}` === pin.definition, `pinned id and version match the document ${n.path}`);
     ok(rec.dependencies?.definition === pin.digest, `dependencies.definition ${n.path}`);
     if (Object.hasOwn(rec, 'cuts') || Object.hasOwn(rec, 'baseKnown')) checkCuts(n, rec);
@@ -294,7 +294,7 @@ export function verify(file) {
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
     const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [] });
-    expected.set(n.path, { inputsHash: inputsHash(A), sourceHash: digestOf(pre) });
+    expected.set(n.path, { inputsHash: inputsHash(A, doc), sourceHash: digestOf(pre) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
     ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);

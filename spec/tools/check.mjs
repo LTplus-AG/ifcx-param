@@ -28,6 +28,7 @@ const { validate, validateDerived, validateRecordSet, canonicalCurrent, core, ge
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
+const errs = (v) => (v.errors || []).slice(0, 2).map((e) => `${e.instancePath} ${e.message}`).join('; ');
 const errors = () => (validate.errors || []).slice(0, 4).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');
 const valid = (doc, what) => { const v = validate(doc); ok(v, `${what}: ${errors()}`); return v; };
 const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
@@ -78,7 +79,7 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     const rec = node.attributes?.['ifcxparam::derived'];
     if (rec !== undefined) {
       derivedRecords.push(rec);
-      ok(validateDerived(rec), `${f}: the derived record of ${node.path} validates: ${(validateDerived.errors || []).slice(0, 2).map((e) => `${e.instancePath} ${e.message}`).join('; ')}`);
+      ok(validateDerived(rec), `${f}: the derived record of ${node.path} validates: ${errs(validateDerived)}`);
     }
     const text = node.attributes?.['ifcxparam::definition'];
     if (text === undefined) continue;
@@ -100,7 +101,7 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
 }
 
 const recordSets = JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).examples;
-for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${(validateRecordSet.errors || []).slice(0, 2).map((x) => `${x.instancePath} ${x.message}`).join('; ')}`);
+for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${errs(validateRecordSet)}`);
 
 // Mutation cases. Each takes a deep copy of a valid document, edits it and states the expected outcome.
 const basin = docs['wall-basin.json'];
@@ -206,7 +207,7 @@ const cases = [
 // Record mutation cases: [what, base, edit, validator, accept].
 const occurrence = derivedRecords.find((r) => r.ports !== undefined);
 const plainHost = derivedRecords.find((r) => r.inputsHash === undefined);
-const basinSet = recordSets[0].records;
+const basinSet = recordSets.find((e) => e.name === 'basin B600 (catalog-products.ifcx)').records;
 const bowl = (s) => s.representations.Body[0];
 const tail = (s) => s.representations.Body[1];
 const recordCases = [

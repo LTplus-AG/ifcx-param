@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
-import { digestOf, uuidv5, ID_NS, own } from './canon.mjs';
+import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
 import { propExpr } from './lower.mjs';
 
@@ -113,13 +113,18 @@ export function packageEvaluationProjection(pkg) {
   return d;
 }
 
-export function inputsHash(attrs) {
-  const A = {};
+// inputsHash's A (spec/hashes-records.md): from the composed node, ref, row, and the value and
+// slot keys of the pinned definition that name a declared input, bind keys a declared context.
+export function inputsAttributes(attrs, doc) {
+  const key = definitionKey(doc.id); const A = {};
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === PARAM + 'ref' || k === PARAM + 'row' || INPUT_KEY_PREFIXES.some((p) => k.startsWith(p))) A[k] = v;
+    const m = /^ifcxparam::(value|slot|bind)::(.+)::([^:]+)$/.exec(k);
+    const declared = m && m[2] === key && Object.hasOwn(m[1] === 'bind' ? doc.context || {} : doc.inputs, m[3]);
+    if (k === PARAM + 'ref' || k === PARAM + 'row' || declared) A[k] = v;
   }
-  return digestOf({ v: 'ifcx-param-inputs/1', attributes: A });
+  return A;
 }
+export const inputsHash = (attrs, doc) => digestOf({ v: 'ifcx-param-inputs/1', attributes: inputsAttributes(attrs, doc) });
 // outputDigest: the node's own attributes (layer-composed, nothing inherited) without the
 // marker, plus its own inherits map, {} when absent.
 export const outputPreimage = (ownAttributes, inherits) => ({ attributes: ownAttributes, inherits: inherits || {} });

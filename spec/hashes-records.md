@@ -10,9 +10,6 @@ Points this file leaves open are under [Open items](#open-items) and in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the error kinds are used as in the
 sketch's conventions.
 
-One file holds both deliverables because deliverable 11 is vectors of the record schema deliverable
-10 defines; its text is the [Worked examples](#worked-examples) section.
-
 ## Preimages
 
 Every ifcx-param hash is SHA-256 over the RFC 8785 bytes of a stated preimage, written

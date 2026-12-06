@@ -101,7 +101,7 @@
       "required": ["frame", "domain", "flow"],
       "additionalProperties": false,
       "properties": {
-        "frame": { "type": "object", "required": ["origin", "axis", "refDirection"], "$ref": "#/$defs/frame" },
+        "frame": { "required": ["origin", "axis", "refDirection"], "$ref": "#/$defs/frame" },
         "domain": { "type": "string" },
         "flow": { "type": "string" },
         "system": { "type": "string" },

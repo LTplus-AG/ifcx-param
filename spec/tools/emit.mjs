@@ -7,14 +7,15 @@
 // worked examples use (block, extrude, revolve, group, the profiles, block envelopes) and throws
 // on any other, so a vector can never rest on a rule this file does not implement.
 
-import { evaluator, effectiveProfile, sourcePreimage } from '../../docs/examples/tools/lib.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { evaluator, effectiveProfile, sourcePreimage, isName } from '../../docs/examples/tools/lib.mjs';
+import { signedArea2 } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
 const PROFILES = {
   rectangle: ['x', 'y'], rectangleHollow: ['x', 'y', 'wall'], circle: ['radius'], circleHollow: ['radius', 'wall'],
 };
 const pointer = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
-const isRef = (n) => n && n.op === 'ref' && n.args.length === 1;
 
 // A frame's record form: origin always (Annex C item 72, provisionally [0, 0, 0]); axis and
 // refDirection together or not at all.
@@ -24,6 +25,7 @@ function frameRecord(at, ev) {
   if (at.axis !== undefined) { f.axis = ev(at.axis); f.refDirection = ev(at.refDirection); }
   return f;
 }
+const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(op.at, ev), ...frames]);
 
 // The outline order of ops.md Outlines for a polygon: a last point equal to the first dropped,
 // then counter-clockwise by the sign of the doubled area.
@@ -31,9 +33,7 @@ function polygonOutline(points) {
   let p = points;
   const [a, z] = [p[0], p[p.length - 1]];
   if (p.length > 1 && a[0] === z[0] && a[1] === z[1]) p = p.slice(0, -1);
-  let s = 0;
-  for (let i = 0; i < p.length; i++) { const j = (i + 1) % p.length; s = s + (p[i][0] * p[j][1] - p[j][0] * p[i][1]); }
-  return s < 0 ? [p[0], ...p.slice(1).reverse()] : p;
+  return signedArea2(p) < 0 ? [p[0], ...p.slice(1).reverse()] : p;
 }
 
 function profileRecord(p, ev) {
@@ -48,7 +48,7 @@ function profileRecord(p, ev) {
 function materialAndPart(op, values, doc) {
   const out = {};
   if (op.material !== undefined) {
-    if (!isRef(op.material) || doc.inputs?.[op.material.args[0]]?.type !== 'material') {
+    if (!isName(op.material) || doc.inputs?.[op.material.args[0]]?.type !== 'material') {
       throw new Error('the reference emitter reads only a bare material input reference');
     }
     const id = op.material.args[0];
@@ -64,8 +64,7 @@ function materialAndPart(op, values, doc) {
 function solidRecord(op, path, frames, ev, values, doc) {
   const kind = SOLID_RECORDS[op.op];
   if (!kind) throw new Error(`no record for op ${op.op}`);
-  const fr = op.at === undefined ? frames : [frameRecord(op.at, ev), ...frames];
-  const r = { record: kind, path, frames: fr };
+  const r = { record: kind, path, frames: withAt(op, frames, ev) };
   if (op.op === 'block') r.block = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
   else if (op.op === 'extrude') { r.profile = profileRecord(op.profile, ev); r.depth = ev(op.depth); }
   else { r.profile = profileRecord(op.profile, ev); r.angle = ev(op.angle); }
@@ -78,8 +77,7 @@ function walk(ops, base, frames, ev, values, doc, out) {
     if (op.when !== undefined && ev(op.when) !== true) return;
     if (op.emit === false) return;
     if (op.op === 'group') {
-      const fr = op.at === undefined ? frames : [frameRecord(op.at, ev), ...frames];
-      walk(op.ops, `${path}/ops`, fr, ev, values, doc, out);
+      walk(op.ops, `${path}/ops`, withAt(op, frames, ev), ev, values, doc, out);
       return;
     }
     out.push(solidRecord(op, `#${path}`, frames, ev, values, doc));
@@ -124,7 +122,7 @@ export function partition(set) {
       if (r.part === undefined) throw new Error('a record without a part (Annex C item 47)');
       if (!parts.has(r.part)) parts.set(r.part, { records: [], material: r.material });
       const p = parts.get(r.part);
-      if (JSON.stringify(p.material) !== JSON.stringify(r.material)) throw new Error(`part ${r.part} holds two materials`);
+      if (!isDeepStrictEqual(p.material, r.material)) throw new Error(`part ${r.part} holds two materials`);
       p.records.push(i);
     });
     for (const [part, p] of parts) {
@@ -141,7 +139,6 @@ function names(x, out) {
   if (Array.isArray(x)) { x.forEach((v) => names(v, out)); return out; }
   if (!x || typeof x !== 'object') return out;
   if (x.op === 'ref' && typeof x.args?.[0] === 'string') out.add(x.args[0]);
-  if (x.op === 'lookup' && isRef(x.args?.[0])) out.add(x.args[0].args[0]);
   for (const v of Object.values(x)) names(v, out);
   return out;
 }
@@ -150,6 +147,8 @@ function names(x, out) {
 // representation's entries (and, for Clearance, the envelopes) read, statically and through
 // derived values, with `representation` in place of `bakeProfile`.
 export function bodyKeyPreimage(doc, opts, representation) {
+  const hasUse = (ops) => ops.some((op) => op.op === 'use' || (op.op === 'group' && hasUse(op.ops)));
+  if ((doc.representations || []).some((e) => hasUse(e.ops))) throw new Error('the reference emitter does not restrict use sites');
   const pre = sourcePreimage(doc, opts);
   const seen = new Set(); const todo = [];
   const parts = (doc.representations || []).filter((e) => e.identifier === representation);
@@ -162,7 +161,6 @@ export function bodyKeyPreimage(doc, opts, representation) {
     seen.add(n);
     if (Object.hasOwn(doc.derived || {}, n)) todo.push(...names(doc.derived[n].expr, new Set()));
   }
-  if ((doc.representations || []).some((e) => JSON.stringify(e).includes('"op":"use"'))) throw new Error('the reference emitter does not restrict use sites');
   const keep = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => seen.has(k)));
   return {
     v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: {},

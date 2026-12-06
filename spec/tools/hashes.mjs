@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsHash, outputPreimage, sourcePreimage, si,
+  inputsAttributes, outputPreimage, sourcePreimage, si,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -202,14 +202,6 @@ const meshes = [
 
 // inputsHash: A from the composed node; the composed node is the type node's attributes with the
 // occurrence's own over them.
-function inputsAttributes(composed, doc) {
-  const key = definitionKey(doc.id); const A = {};
-  for (const [k, v] of Object.entries(composed)) {
-    const m = /^ifcxparam::(?:value|slot)::(.+)::([^:]+)$/.exec(k);
-    if (k === 'ifcxparam::ref' || k === 'ifcxparam::row' || (m && m[1] === key && Object.hasOwn(doc.inputs, m[2]))) A[k] = v;
-  }
-  return A;
-}
 const inputsCase = (name, doc, type, occurrence) => {
   const composed = { ...type, ...occurrence };
   return { name, definition: pin(doc), type, occurrence, ...vec({ v: 'ifcx-param-inputs/1', attributes: inputsAttributes(composed, doc) }) };
@@ -420,22 +412,20 @@ function selfCheck(h, r) {
 
 function carrierCheck() {
   const pick = (s, n) => hashes[s].find((c) => c.name === n).digest;
-  ok(pick('inputsHash', 'basin B600 occurrence (catalog-products.ifcx)') === record(catalog, P.basin1).inputsHash, 'basin B600 inputsHash equals the carrier');
-  ok(pick('inputsHash', 'basin B500 occurrence (catalog-products.ifcx)') === record(catalog, P.basin3).inputsHash, 'basin B500 inputsHash equals the carrier');
-  ok(pick('inputsHash', 'elbow occurrence (catalog-products.ifcx)') === record(catalog, P.elbow1).inputsHash, 'elbow inputsHash equals the carrier');
-  ok(pick('sourceHash', 'basin B600 (catalog-products.ifcx)') === record(catalog, P.basin1).sourceHash, 'basin B600 sourceHash equals the carrier');
-  ok(pick('sourceHash', 'basin B500, tapHoleOffset unset (catalog-products.ifcx)') === record(catalog, P.basin3).sourceHash, 'basin B500 sourceHash equals the carrier');
-  ok(pick('sourceHash', 'elbow, a lookup package (catalog-products.ifcx)') === record(catalog, P.elbow1).sourceHash, 'elbow sourceHash equals the carrier');
-  ok(pick('sourceHash', 'generated child handle:sash1, handedness in context (casement-in-wall.ifcx)') === record(casement, P.sash1).sourceHash, 'handle:sash1 sourceHash equals the carrier');
+  const stamps = [
+    ['inputsHash', 'basin B600 occurrence (catalog-products.ifcx)', catalog, P.basin1],
+    ['inputsHash', 'basin B500 occurrence (catalog-products.ifcx)', catalog, P.basin3],
+    ['inputsHash', 'elbow occurrence (catalog-products.ifcx)', catalog, P.elbow1],
+    ['sourceHash', 'basin B600 (catalog-products.ifcx)', catalog, P.basin1],
+    ['sourceHash', 'basin B500, tapHoleOffset unset (catalog-products.ifcx)', catalog, P.basin3],
+    ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', catalog, P.elbow1],
+    ['sourceHash', 'generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', casement, P.sash1],
+  ];
+  for (const [s, name, data, path] of stamps) ok(pick(s, name) === record(data, path)[s], `${s} "${name}" equals the carrier`);
   ok(record(casement, P.window).dependencies.uses['handle:sash1'] === pick('documents', 'lever handle 1.0.0 (docs/examples/lever-handle.json)'), 'the window pins the handle digest of the documents vector');
   for (const c of hashes.outputDigest.filter((x) => x.filePath)) ok(c.digest === c.marker && c.path === c.filePath, `${c.name}: marker and path equal the carrier`);
   const embeddedNode = casement.find((n) => n.attributes?.['ifcxparam::definition'] === handleText);
   ok(embeddedNode?.path === hashes.meshes[1].path, 'the embedded handle node path equals the vector');
-  for (const c of hashes.inputsHash) {
-    const composed = { ...c.type, ...c.occurrence };
-    const strays = Object.keys(composed).some((k) => k.startsWith('ifcxparam::value::') && !Object.hasOwn(c.preimage.attributes, k));
-    if (!strays) ok(inputsHash(composed) === c.digest, `inputsHash "${c.name}" equals the example tools'`);
-  }
   for (const e of records.examples.filter((x) => x.carrier)) {
     const n = node(catalog, e.carrier.node);
     ok(isDeepStrictEqual(Object.keys(e.partition).sort(), Object.keys(n.children).sort()), `records "${e.name}": child names equal the carrier's`);

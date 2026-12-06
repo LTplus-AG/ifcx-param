@@ -20,10 +20,6 @@ fn member<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
-fn text(v: &Value) -> &str {
-    string(Some(v)).expect("a string")
-}
-
 /// A member that is a string; vector members such as a catalog's `text` may be objects.
 fn string(v: Option<&Value>) -> Option<&str> {
     match v {
@@ -86,14 +82,14 @@ fn elbow_trig_is_the_reference_library() {
     };
     assert!(!trig.is_empty());
     for t in trig {
-        let x: f64 = text(member(t, "x").unwrap()).parse().unwrap();
-        let want: f64 = text(member(t, "result").unwrap()).parse().unwrap();
-        let got = match text(member(t, "fn").unwrap()) {
-            "tan" => math::tan(x),
-            "sin" => math::sin(x),
-            "cos" => math::cos(x),
-            f => panic!("no function {f}"),
-        };
+        let num = |k| -> f64 { string(member(t, k)).unwrap().parse().unwrap() };
+        assert_eq!(
+            string(member(t, "fn")),
+            Some("tan"),
+            "the elbow reads tan only"
+        );
+        let (x, want) = (num("x"), num("result"));
+        let got = math::tan(x);
         assert_eq!(
             got.to_bits(),
             want.to_bits(),
