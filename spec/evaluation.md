@@ -160,14 +160,14 @@ free text and is not compared.
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
-carries `kind` and `code`, plus `node` on a type node, where it is a validation error and
-`limitLookup` and `limitListBytes` count over the whole expansion. When an error that reaches a check is such a limit, the limit is
-reported, not the check. The members, the meter scope and this precedence are provisional
-([E1](#open-items)); no vector holds one. A failed check carries `kind` `evaluation` and `check`
-alone, also when its expression raised another error, which is not reported. A validation error of
-the file, such as an intake limit, carries `kind` and `code` alone. A validation error found by
-evaluating a type node, other than such a limit, also carries `node` and `attribute`, the attribute
-being the value key, property key or `ifcxparam::ifc` whose value failed.
+carries `kind` and `code`, plus `node` on a type node, where it is a validation error. On a type
+node `limitLookup` and `limitListBytes` count over the whole expansion. A limit that reaches a check
+is reported instead of the check. These rules are provisional ([E1](#open-items)); no vector holds
+one. A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised
+another error, which is not reported. A validation error of the file, such as an intake limit,
+carries `kind` and `code` alone. A validation error found by evaluating a type node, other than such
+a limit, also carries `node` and `attribute`, the attribute being the value key, property key or
+`ifcxparam::ifc` whose value failed.
 A load error carries `kind` `load` and its [registry](error-codes.md) code.
 Which members locate it is open ([E2](#open-items)), and no vector holds a load error's diagnostic.
 Provisionally: a step 2 outcome, or a slot candidate that fails to load, whose pin or digest a node
