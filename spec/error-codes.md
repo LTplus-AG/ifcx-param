@@ -37,7 +37,7 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any | a result that is not finite; a point coordinate of a geometry call, outline points included, that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | this registry, [Op catalogue](ops.md#geometry-calls) |
+| `nonFinite` | evaluation | any | a result that is not finite; a point coordinate of a geometry call, outline points included, that is not finite before or after the scaling for rounding, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | this registry, [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | this registry |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | same |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
