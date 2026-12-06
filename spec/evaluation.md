@@ -242,9 +242,9 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 `values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
-a material as its node path (a material with no key in a flex case, or at a use site that neither
-binds nor sets it, as its default URI, the value it resolves there, provisionally: [V5](value-resolution.md#open-items);
-a shared child's own `sourceHash` holds its material node's path), a slot as `{definition: "<id>", values}` and an unset input as `null`.
+a material as its node path (a material that a flex case does not set, or that a use site neither
+binds nor sets, as its default URI, the value it resolves there, provisionally: [V5](value-resolution.md#open-items);
+this form is for vectors only, as a file's generated child stores a material node path for it, [Materials](../docs/spec-sketch.md#inputs)), a slot as `{definition: "<id>", values}` and an unset input as `null`.
 `checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
 
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`

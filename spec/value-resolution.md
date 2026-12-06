@@ -50,8 +50,8 @@ resolves the same way, through its slot key. A material input always has a value
 value, so a material input that no key in its occurrence's [resolution table](#resolution-table)
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
-otherwise. In a flex case, or at a use site that neither binds nor sets it, a material input reads
-its `default` URI, provisionally ([V5](#open-items)): the case and the use site have no node to hold
+otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
+reads its `default` URI, provisionally ([V5](#open-items)): the case and the use site have no node to hold
 a key.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
@@ -251,7 +251,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input with no key where there is no node: a flex case, or a use site that neither binds nor sets it | its `default` URI; `values` and `uses` write it as the URI string, the one place a URI stands for a material; a shared use's generated child still stores a material node with that `uri`, as [Materials](../docs/spec-sketch.md#inputs) says, which matches it for `childValue`, and the child's own `sourceHash` holds that node's path |
+| V5 | 90 | The value of a material input with no key where there is no node: a flex case, or a use site that neither binds nor sets it | its `default` URI; `values` and `uses` write it as the URI string, the one place a URI stands for a material |
 
 ## Vectors
 
