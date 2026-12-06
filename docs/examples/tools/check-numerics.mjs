@@ -4,7 +4,8 @@
 
 // Checks lower.mjs and evaluate.mjs against the evaluation vectors of spec/types-numerics.md and
 // spec/builtins.md (format in types-numerics.md, Vectors). The example tools do not typecheck, so
-// the cases marked `typing` are only checked to lower, not run. Exits 1 on any failure.
+// the cases marked `typing` are only checked to lower, not run, and a result's type is checked for
+// form only, never against the value's type. Exits 1 on any failure.
 // Usage: node check-numerics.mjs <vectors.json>...
 import { readFileSync } from 'node:fs';
 import { EvaluationError, evaluator, isPlainObject, jcs, lower } from './lib.mjs';

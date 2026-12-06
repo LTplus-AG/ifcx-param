@@ -320,5 +320,5 @@ vectors follow each provisional choice.
 * **T2.** List types. Provisional: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node.
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Provisional: it reads as `+0`.
-* **T4.** A derived value whose expression type unifies with its declared type but differs from it,
-  which is only a dimensionless expression for a derived `integer`. Provisional: a load error.
+* **T4.** A derived value whose expression type unifies to a type other than its declared type,
+  as a dimensionless expression for a derived `integer` does. Provisional: a load error.

@@ -47,7 +47,7 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `abs(x)` | 1.0 | a number | the same type | the magnitude |
 | `floor(x)`, `ceil(x)`, `round(x)` | 1.0 | a number | `integer` for an integer or dimensionless `x`, otherwise `Q(D)` | [Rounding to an integral value](types-numerics.md#rounding-to-an-integral-value); `round` ties to even |
 | `roundTo(x, step)` | 1.0 | two numbers that unify | the unified type | [Rounding](#rounding) |
-| `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol` at the unified type, with the errors of `-` (an integer range check only when all three are integers), so `a - b` is checked before `tol`; a negative `tol` gives `false` |
+| `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol` at the unified type, with the errors of `-` (an integer range check only when all three are integers), so a range error in `a - b` wins over a negative `tol`; a negative `tol` gives `false` |
 | `sqrt(x)` | 1.0 | a number whose exponents are all even | exponents halved; an integer `x` gives `Q({})` | the IEEE 754 square root; a negative `x` is an evaluation error |
 | `pow(x, n)` | 1.0 | a number; `n` an integer literal from 0 to the `pow` exponent limit ([Resource limits](../docs/spec-sketch.md#resource-limits)) | exponents times `n`; an integer `x` gives `Q({})` | [`pow`](types-numerics.md#pow) |
 | `div(a, b)`, `mod(a, b)` | 1.0 | two integers | `integer` | [Floor division](types-numerics.md#floor-division) |
