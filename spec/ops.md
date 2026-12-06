@@ -308,9 +308,10 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
   carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
   collapses or turns over.
-* **O7.** Which error an `extrude` or `revolve` with its profile reports when it trips more than
-  one condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh
-  coordinate that is not finite aside, and a profile op on its own is O5), and whether an orientation or signed area that overflows while every point is finite is an error. The reference
+* **O7.** Which error an `extrude` or `revolve` with its profile reports when it trips more than one
+  condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh
+  coordinate that is not finite aside, and a profile op on its own is O5), and whether an
+  orientation or signed area that overflows while every point is finite is an error. The reference
   tool checks an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's
   points checked as finite and its area for overflow after the count and equality tests and before
   the zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then
