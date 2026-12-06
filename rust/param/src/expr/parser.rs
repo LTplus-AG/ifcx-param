@@ -232,19 +232,18 @@ impl<'t> Parser<'_, 't> {
         let mut groups: Vec<Group> = Vec::new();
         loop {
             let prefix = self.prefix();
+            // At the start of a parenthesised group, with no prefix of its own.
+            let group_start =
+                prefix.is_empty() && groups.last().is_some_and(|g| g.operands.is_empty());
             if self.peek_sym("(") {
                 self.i += 1;
                 match groups.last_mut() {
-                    Some(g) if prefix.is_empty() && g.operands.is_empty() => g.parens += 1,
+                    Some(g) if group_start => g.parens += 1,
                     _ => self.open_group(&mut groups, prefix)?,
                 }
                 continue;
             }
-            let lambda = match groups.last() {
-                Some(g) if prefix.is_empty() && g.operands.is_empty() => self.lambda_head()?,
-                _ => false,
-            };
-            let operand = if lambda {
+            let operand = if group_start && self.lambda_head()? {
                 self.lambda()?
             } else {
                 self.unary(prefix)?
