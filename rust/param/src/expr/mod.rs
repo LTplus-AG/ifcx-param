@@ -1,0 +1,244 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Expression text and JSON values to the canonical AST, and back to text.
+//!
+//! [`lower`] implements `spec/grammar-and-lowering.md`: it turns one expression value of a source
+//! document (expression text, a typed literal, a JSON scalar or array, or an AST node) into a
+//! [`Node`], given the names in scope at that position ([`Scope`]). [`Node::to_json`] writes the
+//! wire form, whose RFC 8785 bytes are what [`crate::jcs`] hashes; [`Node::from_json`] reads it
+//! back; [`to_text`] prints a node as expression text that lowers to the same node.
+//!
+//! Every error here is a load error. Typing (operand types, unification, builtin signatures
+//! beyond arity) is a separate load step that takes the [`Node`] this module produces.
+//!
+//! ```
+//! use ifcx_param::expr::{lower, to_text, NameKind, Scope};
+//! use ifcx_param::jcs::{canonical_string, Value};
+//!
+//! let mut scope = Scope::new();
+//! scope.declare("depth", NameKind::Input).unwrap();
+//! let node = lower(&Value::String("= depth - 2mm".into()), &scope).unwrap();
+//! assert_eq!(
+//!     canonical_string(&node.to_json()).unwrap(),
+//!     r#"{"args":[{"args":["depth"],"op":"ref"},{"args":[0.002,{"m":1}],"op":"lit"}],"op":"-"}"#
+//! );
+//! assert_eq!(to_text(&node).unwrap(), "= depth - 0.002 m");
+//! ```
+
+mod ast;
+mod builtins;
+mod lexer;
+mod lower;
+mod parser;
+mod print;
+mod scope;
+mod units;
+
+use std::fmt;
+
+use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
+
+pub use ast::{Lit, Node};
+pub use builtins::Builtin;
+pub use lower::lower;
+pub use print::to_text;
+pub use scope::{NameKind, Scope};
+pub use units::Dimension;
+
+/// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
+/// path, a `lit`'s arguments adding none. Lowering enforces it.
+pub const MAX_AST_DEPTH: usize = 256;
+
+/// The nesting limit of expression text: parentheses, brackets, calls and lambdas, counted
+/// together. Prefix operators do not recurse, and [`MAX_AST_DEPTH`] bounds them. Parentheses add
+/// no AST node, so [`MAX_AST_DEPTH`] alone does not bound them; this keeps the recursive parser's
+/// stack use bounded. It is an implementation limit, not one the spec states. At this limit the
+/// parser needs about 1.2 MiB of stack in a debug build and much less in a release build.
+pub const MAX_TEXT_NESTING: usize = 256;
+
+/// A load error from lowering, reading a wire node, declaring a scope, or printing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    /// What went wrong, as a stable code.
+    pub code: ErrorCode,
+    /// The byte offset into the expression string (its leading `=` is offset 0) where the error
+    /// was found, for errors in expression text.
+    pub at: Option<usize>,
+    /// A human-readable description.
+    pub message: String,
+}
+
+/// The kind of an [`Error`]. The spec leaves error codes open (Annex C item 8); these codes are
+/// this crate's, kept stable so callers and tests can match on them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum ErrorCode {
+    /// A character that starts no token: a lone `=`, `&` or `|`, or whitespace other than space,
+    /// tab, LF and CR.
+    UnexpectedCharacter,
+    /// A numeral whose integer digits start with `0` and have more than one digit.
+    LeadingZero,
+    /// A string token that is unterminated, holds a raw control character or an unknown escape,
+    /// or decodes to a lone surrogate.
+    InvalidString,
+    /// A token, or the end of the text, where the grammar allows none.
+    UnexpectedToken,
+    /// An integer literal outside ±(2^53 − 1) (lowering rule 3).
+    IntegerRange,
+    /// A number that rounds past the largest finite binary64 (open item G2).
+    NumberRange,
+    /// An expression past [`MAX_AST_DEPTH`] or [`MAX_TEXT_NESTING`].
+    TooDeep,
+    /// A name that is not declared and not bound by a lambda (rule 5.3).
+    UndeclaredName,
+    /// `true` or `false` where an identifier is needed, or `handedness` declared.
+    ReservedName,
+    /// An enum name without `.member` (rule 5.2).
+    BareEnum,
+    /// A member the enum does not declare.
+    UnknownMember,
+    /// A field path on a name that takes none (rule 5.4).
+    FieldPath,
+    /// A call to a name that is not a builtin (rule 10).
+    UnknownFunction,
+    /// A builtin called with the wrong number of arguments.
+    Arity,
+    /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10).
+    LiteralArgument,
+    /// A lambda anywhere but as a direct argument of `map` (rule 11).
+    LambdaPosition,
+    /// `null` in an expression position (open item G3).
+    Null,
+    /// A JSON value of no shape allowed in an expression position, or a malformed typed literal.
+    InvalidValue,
+    /// A wire AST node of the wrong shape.
+    MalformedNode,
+    /// A name declared twice in the shared namespace, or a repeat index equal to one.
+    DuplicateName,
+    /// A declared name or enum member id outside its grammar.
+    InvalidId,
+    /// A node the printer cannot write as text: a quantity whose dimension no unit of factor 1
+    /// names.
+    NoTextForm,
+}
+
+impl ErrorCode {
+    /// The code as a kebab-case string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UnexpectedCharacter => "unexpected-character",
+            Self::LeadingZero => "leading-zero",
+            Self::InvalidString => "invalid-string",
+            Self::UnexpectedToken => "unexpected-token",
+            Self::IntegerRange => "integer-range",
+            Self::NumberRange => "number-range",
+            Self::TooDeep => "too-deep",
+            Self::UndeclaredName => "undeclared-name",
+            Self::ReservedName => "reserved-name",
+            Self::BareEnum => "bare-enum",
+            Self::UnknownMember => "unknown-member",
+            Self::FieldPath => "field-path",
+            Self::UnknownFunction => "unknown-function",
+            Self::Arity => "arity",
+            Self::LiteralArgument => "literal-argument",
+            Self::LambdaPosition => "lambda-position",
+            Self::Null => "null",
+            Self::InvalidValue => "invalid-value",
+            Self::MalformedNode => "malformed-node",
+            Self::DuplicateName => "duplicate-name",
+            Self::InvalidId => "invalid-id",
+            Self::NoTextForm => "no-text-form",
+        }
+    }
+}
+
+impl Error {
+    pub(crate) fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            at: None,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn at(code: ErrorCode, at: usize, message: impl Into<String>) -> Self {
+        Self::new(code, message).located(at)
+    }
+
+    /// This error at a byte offset of the expression string.
+    pub(crate) fn located(self, at: usize) -> Self {
+        Self {
+            at: Some(at),
+            ..self
+        }
+    }
+
+    pub(crate) fn too_deep() -> Self {
+        Self::new(
+            ErrorCode::TooDeep,
+            format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
+        )
+    }
+
+    pub(crate) fn lambda_position() -> Self {
+        Self::new(
+            ErrorCode::LambdaPosition,
+            "a lambda is allowed only as a direct argument of map",
+        )
+    }
+
+    /// `true` or `false` where `what` (a name, a field, a lambda variable) is needed.
+    pub(crate) fn reserved(literal: &str, what: &str) -> Self {
+        Self::new(
+            ErrorCode::ReservedName,
+            format!("{literal} is a literal, not {what}"),
+        )
+    }
+
+    pub(crate) fn bare_enum(name: &str) -> Self {
+        Self::new(
+            ErrorCode::BareEnum,
+            format!("the enum name {name} is not a value"),
+        )
+    }
+}
+
+/// A string in NFC; most strings already are, and those are copied without normalising.
+pub(crate) fn nfc(s: &str) -> String {
+    match is_nfc_quick(s.chars()) {
+        IsNormalized::Yes => s.to_string(),
+        _ => s.nfc().collect(),
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.at {
+            Some(at) => write!(f, "{} at byte {at}: {}", self.code.as_str(), self.message),
+            None => write!(f, "{}: {}", self.code.as_str(), self.message),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// `[A-Za-z_][A-Za-z0-9_]*` other than `true` and `false`: what text can write as a name, a
+/// field, a lambda variable or a ref segment (rule 5).
+pub(crate) fn is_identifier(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && s != "true"
+        && s != "false"
+}
+
+/// The id grammar: `[a-z][A-Za-z0-9]*` other than `true` and `false`.
+pub(crate) fn is_id(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    matches!(bytes.next(), Some(b'a'..=b'z'))
+        && bytes.all(|b| b.is_ascii_alphanumeric())
+        && s != "true"
+        && s != "false"
+}

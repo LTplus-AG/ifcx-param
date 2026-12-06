@@ -1,0 +1,547 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The syntactic grammar and the lowering rules for expression text, in one pass: names resolve
+//! against the [`Scope`] as they are read, so `DN.dn25` becomes an enum literal and `host.x` a
+//! field path without an intermediate syntax tree.
+
+use super::ast::{Lit, Node};
+use super::builtins::{builtin, check_args, Builtin};
+use super::lexer::{tokenize, Tok, Token};
+use super::lower::{check_enum, check_ref};
+use super::units::{self, Decimal, Dimension};
+use super::{Error, ErrorCode, Scope, MAX_AST_DEPTH, MAX_TEXT_NESTING};
+
+/// Binding power of a binary operator, lowest first; `=>` is handled by [`Parser::expr`].
+pub(crate) fn binary_precedence(sym: &str) -> Option<u8> {
+    Some(match sym {
+        "||" => 2,
+        "&&" => 3,
+        "==" | "!=" => 4,
+        "<" | ">" | "<=" | ">=" => 5,
+        "+" | "-" => 6,
+        "*" | "/" => 7,
+        _ => return None,
+    })
+}
+
+/// Lowers expression text. `source` is the whole string, leading `=` included; `depth_above` is
+/// the AST depth of the nodes around it (a JSON array holding the text adds one).
+pub(crate) fn parse(source: &str, scope: &Scope, depth_above: usize) -> Result<Node, Error> {
+    debug_assert!(source.starts_with('='));
+    let mut p = Parser {
+        toks: tokenize(&source[1..], 1)?,
+        i: 0,
+        end: source.len(),
+        scope,
+        bound: Vec::new(),
+        nesting: 0,
+        depth_above,
+    };
+    let start = p.toks.first().map_or(p.end, |t| t.at);
+    let (node, _) = p.expr()?;
+    if let Some(t) = p.toks.get(p.i) {
+        return Err(Error::at(
+            ErrorCode::UnexpectedToken,
+            t.at,
+            "tokens left over after the expression",
+        ));
+    }
+    if matches!(node, Node::Lambda(..)) {
+        return Err(Error::lambda_position().located(start));
+    }
+    Ok(node)
+}
+
+/// A node and its AST depth.
+type Parsed = (Node, usize);
+
+/// A primary before its fields: a bare name, which resolves with its fields, or a value.
+enum Primary<'t> {
+    Name(&'t str, usize),
+    Value(Parsed),
+}
+
+struct Parser<'s, 't> {
+    toks: Vec<Token<'t>>,
+    i: usize,
+    end: usize,
+    scope: &'s Scope,
+    /// Lambda variables bound around the current position, innermost last.
+    bound: Vec<String>,
+    nesting: usize,
+    depth_above: usize,
+}
+
+/// A lambda is a direct argument of `map` or a lambda's body; anywhere else it is an error
+/// (rule 11). Parsed lambdas are checked where their parent is built.
+fn no_lambda<'n>(mut children: impl Iterator<Item = &'n Node>, at: usize) -> Result<(), Error> {
+    if children.any(|c| matches!(c, Node::Lambda(..))) {
+        return Err(Error::lambda_position().located(at));
+    }
+    Ok(())
+}
+
+/// The operator of that symbol, which the builtin table always has.
+fn op_of(name: &str) -> &'static Builtin {
+    builtin(name).expect("every operator is in the builtin table")
+}
+
+impl<'t> Parser<'_, 't> {
+    fn peek(&self) -> Option<&Tok<'t>> {
+        self.toks.get(self.i).map(|t| &t.tok)
+    }
+
+    fn peek_sym(&self, sym: &str) -> bool {
+        matches!(self.peek(), Some(Tok::Sym(s)) if *s == sym)
+    }
+
+    /// Offset of the next token, or of the end of the text.
+    fn here(&self) -> usize {
+        self.toks.get(self.i).map_or(self.end, |t| t.at)
+    }
+
+    fn next(&mut self) -> Result<Token<'t>, Error> {
+        let t = self.toks.get(self.i).cloned().ok_or_else(|| {
+            Error::at(
+                ErrorCode::UnexpectedToken,
+                self.end,
+                "unexpected end of text",
+            )
+        })?;
+        self.i += 1;
+        Ok(t)
+    }
+
+    fn expect(&mut self, sym: &str) -> Result<(), Error> {
+        let at = self.here();
+        match self.next()?.tok {
+            Tok::Sym(s) if s == sym => Ok(()),
+            _ => Err(Error::at(
+                ErrorCode::UnexpectedToken,
+                at,
+                format!("expected {sym}"),
+            )),
+        }
+    }
+
+    fn enter(&mut self, at: usize) -> Result<(), Error> {
+        self.nesting += 1;
+        if self.nesting > MAX_TEXT_NESTING {
+            return Err(Error::at(
+                ErrorCode::TooDeep,
+                at,
+                format!("text nested deeper than {MAX_TEXT_NESTING} levels"),
+            ));
+        }
+        Ok(())
+    }
+
+    fn leave(&mut self) {
+        self.nesting -= 1;
+    }
+
+    /// A node whose children have the given depths: its own depth, checked against the limit.
+    fn depth(&self, children: usize, at: usize) -> Result<usize, Error> {
+        let d = children + 1;
+        if self.depth_above + d > MAX_AST_DEPTH {
+            return Err(Error::too_deep().located(at));
+        }
+        Ok(d)
+    }
+
+    // The recursive descent. Each nesting level of the text (a group, list, call or lambda) puts
+    // `expr`, `binary`, `unary`, `operand` and `group` (and `args`) on the stack, so those keep
+    // few locals and hand everything else to non-recursive helpers: debug builds give every
+    // local its own stack slot.
+
+    /// `Expr ::= Lambda | Or`; `Lambda` applies when a name is followed by `=>` (rule 1).
+    fn expr(&mut self) -> Result<Parsed, Error> {
+        match self.lambda_head()? {
+            Some(at) => self.lambda(at),
+            None => self.binary(),
+        }
+    }
+
+    /// The offset of a lambda's variable when the next two tokens are a name and `=>`.
+    fn lambda_head(&self) -> Result<Option<usize>, Error> {
+        let (
+            Some(Token {
+                tok: Tok::Name(var),
+                at,
+            }),
+            Some(Token {
+                tok: Tok::Sym("=>"),
+                ..
+            }),
+        ) = (self.toks.get(self.i), self.toks.get(self.i + 1))
+        else {
+            return Ok(None);
+        };
+        // A name token is an identifier unless it is a boolean literal.
+        if matches!(*var, "true" | "false") {
+            return Err(Error::reserved(var, "a lambda variable").located(*at));
+        }
+        Ok(Some(*at))
+    }
+
+    fn lambda(&mut self, at: usize) -> Result<Parsed, Error> {
+        let Some(Tok::Name(var)) = self.peek() else {
+            unreachable!("lambda_head saw a name")
+        };
+        let var = var.to_string();
+        self.i += 2;
+        self.enter(at)?;
+        self.bound.push(var);
+        let body = self.expr()?;
+        let var = self.bound.pop().expect("pushed above");
+        self.leave();
+        self.build_lambda(var, body, at)
+    }
+
+    fn build_lambda(&self, var: String, (body, d): Parsed, at: usize) -> Result<Parsed, Error> {
+        Ok((Node::Lambda(var, Box::new(body)), self.depth(d, at)?))
+    }
+
+    /// The operators of `Or` down to `Product`, all left-associative, by precedence climbing
+    /// over an explicit stack, so a long chain costs no recursion.
+    fn binary(&mut self) -> Result<Parsed, Error> {
+        let first = self.unary()?;
+        if self.binary_op().is_none() {
+            return Ok(first);
+        }
+        let mut operands = vec![first];
+        let mut ops = Vec::new();
+        while let Some((op, p, at)) = self.binary_op() {
+            self.i += 1;
+            self.reduce_while(&mut operands, &mut ops, p)?;
+            ops.push((op, p, at));
+            operands.push(self.unary()?);
+        }
+        self.reduce_while(&mut operands, &mut ops, 0)?;
+        Ok(operands.pop().expect("one operand is left"))
+    }
+
+    /// The next token as a binary operator, its precedence and offset.
+    fn binary_op(&self) -> Option<(&'static str, u8, usize)> {
+        let t = self.toks.get(self.i)?;
+        match t.tok {
+            Tok::Sym(op) => binary_precedence(op).map(|p| (op, p, t.at)),
+            _ => None,
+        }
+    }
+
+    /// Applies stacked operators of at least precedence `min` to the operands.
+    fn reduce_while(
+        &self,
+        operands: &mut Vec<Parsed>,
+        ops: &mut Vec<(&'static str, u8, usize)>,
+        min: u8,
+    ) -> Result<(), Error> {
+        while let Some(&(op, p, at)) = ops.last() {
+            if p < min {
+                break;
+            }
+            ops.pop();
+            let (rhs, rd) = operands.pop().expect("a right operand");
+            let (lhs, ld) = operands.pop().expect("a left operand");
+            no_lambda([&lhs, &rhs].into_iter(), at)?;
+            let d = self.depth(ld.max(rd), at)?;
+            operands.push((
+                Node::Call {
+                    op: op_of(op),
+                    args: vec![lhs, rhs],
+                },
+                d,
+            ));
+        }
+        Ok(())
+    }
+
+    /// `Unary ::= ("-" | "!") Unary | Postfix`. The prefix operators are collected first and
+    /// applied innermost first; a minus before a numeral is not one of them (rule 4).
+    fn unary(&mut self) -> Result<Parsed, Error> {
+        let prefix = self.prefix();
+        let operand = self.operand()?;
+        self.apply_prefix(prefix, operand)
+    }
+
+    fn prefix(&mut self) -> Vec<(&'static str, usize)> {
+        let mut prefix = Vec::new();
+        loop {
+            let op = match (self.peek(), self.toks.get(self.i + 1).map(|t| &t.tok)) {
+                (Some(Tok::Sym("-")), Some(Tok::Numeral { .. })) => break,
+                (Some(Tok::Sym("-")), _) => "neg",
+                (Some(Tok::Sym("!")), _) => "!",
+                _ => break,
+            };
+            prefix.push((op, self.here()));
+            self.i += 1;
+        }
+        prefix
+    }
+
+    fn apply_prefix(
+        &self,
+        prefix: Vec<(&'static str, usize)>,
+        (mut node, mut d): Parsed,
+    ) -> Result<Parsed, Error> {
+        for (op, at) in prefix.into_iter().rev() {
+            no_lambda(std::iter::once(&node), at)?;
+            d = self.depth(d, at)?;
+            node = Node::Call {
+                op: op_of(op),
+                args: vec![node],
+            };
+        }
+        Ok((node, d))
+    }
+
+    /// `Postfix`: a primary and its fields.
+    fn operand(&mut self) -> Result<Parsed, Error> {
+        let primary = if self.at_group() {
+            Primary::Value(self.group()?)
+        } else {
+            self.leaf()?
+        };
+        self.fields(primary)
+    }
+
+    /// Whether the next primary nests: a parenthesised expression, a list or a call.
+    fn at_group(&self) -> bool {
+        match self.peek() {
+            Some(Tok::Sym("(" | "[")) => true,
+            Some(Tok::Name(n)) => {
+                *n != "true"
+                    && *n != "false"
+                    && matches!(
+                        self.toks.get(self.i + 1),
+                        Some(Token {
+                            tok: Tok::Sym("("),
+                            ..
+                        })
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    /// `"(" Expr ")"`, `List` or `Call` (rule 10).
+    fn group(&mut self) -> Result<Parsed, Error> {
+        let at = self.here();
+        self.enter(at)?;
+        self.i += 1;
+        let parsed = match self.toks[self.i - 1].tok {
+            Tok::Sym("(") => self.paren()?,
+            Tok::Sym(_) => self.list(at)?,
+            _ => self.call(at)?,
+        };
+        self.leave();
+        Ok(parsed)
+    }
+
+    fn paren(&mut self) -> Result<Parsed, Error> {
+        let inner = self.expr()?;
+        self.expect(")")?;
+        Ok(inner)
+    }
+
+    fn list(&mut self, at: usize) -> Result<Parsed, Error> {
+        let items = self.args("]")?;
+        self.build_list(items, at)
+    }
+
+    /// The name is the previous token and `(` the next.
+    fn call(&mut self, at: usize) -> Result<Parsed, Error> {
+        let b = self.callable(at)?;
+        self.i += 1;
+        let args = self.args(")")?;
+        self.build_call(b, args, at)
+    }
+
+    /// `Args? close`, after the opening token. No trailing comma (rule 6).
+    fn args(&mut self, close: &str) -> Result<(Vec<Node>, usize), Error> {
+        if self.peek_sym(close) {
+            self.i += 1;
+            return Ok((Vec::new(), 0));
+        }
+        let mut items = Vec::new();
+        loop {
+            items.push(self.expr()?);
+            if !self.peek_sym(",") {
+                break;
+            }
+            self.i += 1;
+        }
+        self.expect(close)?;
+        Ok(unzip(items))
+    }
+
+    fn build_list(&self, (items, d): (Vec<Node>, usize), at: usize) -> Result<Parsed, Error> {
+        no_lambda(items.iter(), at)?;
+        Ok((Node::List(items), self.depth(d, at)?))
+    }
+
+    fn callable(&self, at: usize) -> Result<&'static Builtin, Error> {
+        let Tok::Name(name) = self.toks[self.i - 1].tok else {
+            unreachable!("at_group saw a name")
+        };
+        builtin(name).filter(|b| b.callable).ok_or_else(|| {
+            Error::at(
+                ErrorCode::UnknownFunction,
+                at,
+                format!("{name} is not a builtin"),
+            )
+        })
+    }
+
+    fn build_call(
+        &self,
+        b: &'static Builtin,
+        (args, d): (Vec<Node>, usize),
+        at: usize,
+    ) -> Result<Parsed, Error> {
+        if !b.lambda_args {
+            no_lambda(args.iter(), at)?;
+        }
+        check_args(b, &args).map_err(|e| e.located(at))?;
+        Ok((Node::Call { op: b, args }, self.depth(d, at)?))
+    }
+
+    /// A primary that does not nest: a number (signed by a minus before it, rule 4), a string,
+    /// a boolean, or a bare name.
+    fn leaf(&mut self) -> Result<Primary<'t>, Error> {
+        let Token { tok, at } = self.next()?;
+        let negative = tok == Tok::Sym("-");
+        let tok = if negative { self.next()?.tok } else { tok };
+        let value = match tok {
+            Tok::Numeral { int, frac } => self.number(
+                Decimal {
+                    negative,
+                    int,
+                    frac,
+                },
+                at,
+            )?,
+            _ if negative => unreachable!("prefix stops only before a minus and a numeral"),
+            Tok::Str(s) => (Node::Lit(Lit::String(s)), 1),
+            Tok::Name("true") => (Node::Lit(Lit::Bool(true)), 1),
+            Tok::Name("false") => (Node::Lit(Lit::Bool(false)), 1),
+            Tok::Name(name) => return Ok(Primary::Name(name, at)),
+            _ => {
+                return Err(Error::at(
+                    ErrorCode::UnexpectedToken,
+                    at,
+                    "expected an operand",
+                ))
+            }
+        };
+        Ok(Primary::Value(value))
+    }
+
+    /// `Postfix ::= Primary ("." Name)*`, lowered by rule 5.
+    fn fields(&mut self, primary: Primary<'t>) -> Result<Parsed, Error> {
+        let mut fields = Vec::new();
+        while self.peek_sym(".") {
+            self.i += 1;
+            let at = self.here();
+            match self.next()?.tok {
+                Tok::Name(f @ ("true" | "false")) => {
+                    return Err(Error::reserved(f, "a field name").located(at))
+                }
+                Tok::Name(f) => fields.push((f, at)),
+                _ => {
+                    return Err(Error::at(
+                        ErrorCode::UnexpectedToken,
+                        at,
+                        "expected a field name",
+                    ))
+                }
+            }
+        }
+        let (mut node, mut d, consumed) = match primary {
+            Primary::Value((node, d)) => (node, d, 0),
+            Primary::Name(name, at) => {
+                let (node, consumed) = self.name(name, at, &fields)?;
+                (node, 1, consumed)
+            }
+        };
+        for &(field, at) in &fields[consumed..] {
+            no_lambda(std::iter::once(&node), at)?;
+            d = self.depth(d, at)?;
+            node = Node::Get(Box::new(node), field.to_string());
+        }
+        Ok((node, d))
+    }
+
+    /// A bare name with the fields after it (rule 5): a ref, a field path, or an enum member.
+    /// Returns the node and how many fields it took; the rest become `get`.
+    fn name(
+        &self,
+        name: &str,
+        at: usize,
+        fields: &[(&str, usize)],
+    ) -> Result<(Node, usize), Error> {
+        let lambda_bound = self.bound.iter().any(|b| b == name);
+        if !lambda_bound && self.scope.enum_members(name).is_some() {
+            let Some(&(member, member_at)) = fields.first() else {
+                return Err(Error::bare_enum(name).located(at));
+            };
+            check_enum(self.scope, name, member).map_err(|e| e.located(member_at))?;
+            return Ok((
+                Node::Lit(Lit::Enum {
+                    name: name.to_string(),
+                    member: member.to_string(),
+                }),
+                1,
+            ));
+        }
+        let path: Vec<String> = std::iter::once(name)
+            .chain(fields.iter().map(|f| f.0))
+            .map(str::to_string)
+            .collect();
+        check_ref(&path, self.scope, &self.bound).map_err(|e| e.located(at))?;
+        Ok((Node::Ref(path), fields.len()))
+    }
+
+    /// `Number ::= "-"? Numeral Unit?`, lowered by rules 1 to 3. A unit name directly after the
+    /// numeral is its unit (rule 6).
+    fn number(&mut self, decimal: Decimal<'_>, at: usize) -> Result<Parsed, Error> {
+        let unit = match self.peek() {
+            Some(Tok::Name(u)) => units::unit(u),
+            _ => None,
+        };
+        let range = || {
+            Error::at(
+                ErrorCode::NumberRange,
+                at,
+                "the literal rounds past the largest finite binary64",
+            )
+        };
+        let lit = if let Some(unit) = unit {
+            self.i += 1;
+            Lit::quantity(&decimal, unit).ok_or_else(range)?
+        } else if decimal.frac.is_empty() {
+            Lit::Integer(decimal.integer().ok_or_else(|| {
+                Error::at(
+                    ErrorCode::IntegerRange,
+                    at,
+                    "an integer literal outside ±(2^53 − 1)",
+                )
+            })?)
+        } else {
+            Lit::Quantity {
+                value: decimal.scaled(1, 0).ok_or_else(range)?,
+                dim: Dimension::new(),
+            }
+        };
+        Ok((Node::Lit(lit), 1))
+    }
+}
+
+/// Nodes with their depths, as the nodes and the greatest depth.
+fn unzip(items: Vec<Parsed>) -> (Vec<Node>, usize) {
+    let d = items.iter().map(|p| p.1).max().unwrap_or(0);
+    (items.into_iter().map(|p| p.0).collect(), d)
+}
