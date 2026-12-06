@@ -377,3 +377,50 @@ fn lookups_charge_one_meter() {
     let e = run(r#"= lookup(t, [3 m], "k", "exact")"#, &mut meter).unwrap_err();
     assert_eq!((e.code, meter.left()), (EvalErrorCode::LookupMiss, 0));
 }
+
+#[test]
+fn strings_read_are_capped() {
+    // A string read from an input or a lookup is capped, alone or in a list; key cells a lookup
+    // only compares are not.
+    let long = "é".repeat(4097);
+    let mut scope = Scope::new();
+    let mut env = TypeEnv::new();
+    let mut values = Values::new();
+    for (name, ty, v) in [
+        ("s", Type::String, Val::String(long.clone())),
+        ("ok", Type::String, Val::String("é".repeat(4096))),
+        (
+            "l",
+            Type::List(vec![Type::String].into()),
+            Val::List(vec![Val::String(long.clone())]),
+        ),
+    ] {
+        scope.declare(name, NameKind::Input).unwrap();
+        env.input(name, Some(ty));
+        values.input(name, Some(v));
+    }
+    scope.declare("t", NameKind::Table).unwrap();
+    let columns = BTreeMap::from([
+        ("k".to_string(), Column::new(true, Some(Type::String))),
+        ("v".to_string(), Column::new(true, Some(Type::String))),
+    ]);
+    let table = Table::new(vec!["k".into()], columns);
+    let row = |k: &str, v: &str| {
+        Row::from([
+            ("k".to_string(), Val::String(k.into())),
+            ("v".to_string(), Val::String(v.into())),
+        ])
+    };
+    values.table("t", &table, vec![row(&long, "short"), row("a", &long)]);
+    env.table("t", table);
+    let code = |text: &str| eval_in(text, &scope, &env, &values).map_err(|e| e.code);
+    assert_eq!(code("= s"), Err(EvalErrorCode::LimitString));
+    assert_eq!(code("= l"), Err(EvalErrorCode::LimitString));
+    assert_eq!(code("= ok"), Ok(Val::String("é".repeat(4096))));
+    assert_eq!(
+        code(r#"= lookup(t, ["a"], "v", "exact")"#),
+        Err(EvalErrorCode::LimitString)
+    );
+    let first = format!(r#"= lookup(t, ["{long}"], "v", "exact")"#);
+    assert_eq!(code(&first), Ok(Val::String("short".into())));
+}

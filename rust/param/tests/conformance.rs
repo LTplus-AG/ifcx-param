@@ -606,7 +606,8 @@ fn limit_cases_check_what_they_pin() {
         "limitPow",
         r#""text": "= pow(2, 17)", "typing": true, "outcome": {"kind": "load", "code": "limitPow"}"#
     )));
-    // Any other expression case evaluates, in its scope when it has one.
+    // An expression case expected to pass evaluates, in its scope when it has one, and so does
+    // one expecting a `limitString` or `limitLookup` evaluation error.
     assert!(failed(&case(
         "limitString",
         r#""text": "= concat(", "outcome": {"kind": "evaluation", "code": "limitString"}"#
@@ -622,9 +623,42 @@ fn limit_cases_check_what_they_pin() {
         "limitPow",
         r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
     )));
+    // An error this crate does not raise waits once the expression lowers and types.
+    assert_eq!(
+        outcome(&case(
+            "limitPow",
+            r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": {"kind": "validation", "code": "limitString"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
     assert!(failed(&case(
         "limitPow",
-        r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
+        r#""text": "= pow(", "outcome": {"kind": "evaluation"}"#
+    )));
+    // So does a load case whose own scope fails to declare.
+    assert_eq!(
+        outcome(&case(
+            "limitTable",
+            r#""text": "= 1", "outcome": {"kind": "load", "code": "limitTable"},
+            "scope": {"enums": {"e": ["1x"]}}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    // A malformed scope, or both text and value, fails.
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= 1", "outcome": "ok", "scope": {"tabels": {}}"#
+    )));
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= 1", "value": 1, "outcome": "ok""#
     )));
     let long = format!(r#""text": "= concat(\"{}\", \"a\")""#, "a".repeat(4096));
     let over =

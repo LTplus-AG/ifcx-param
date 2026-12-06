@@ -6,7 +6,8 @@
   of the names in scope (inputs, unset ones included, other names and tables), and gives a `Val`
   or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,
   `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
-  `lookupMiss`, `limitString`), with a field path the caller sets. Integer results are exact and
+  `lookupMiss`, `limitString`), with a field path the caller sets. `limitString` caps results
+  of `concat` and `format`, and strings read from values and returned by `lookup`. Integer results are exact and
   range-checked; quantity results are binary64 with no `-0`; `sin`, `cos`, `tan` and `atan2` come
   from `math`; `format` rounds the exact decimal of its argument. At the depth limit,
   `evaluate` itself fits in a 1 MiB stack in a debug build. `format` may build a result two code
@@ -18,7 +19,8 @@
 - `conformance`: the runner evaluates every case of `numerics.json` and `builtins.json`; all 271
   pass, up from 99, and none is left not yet decidable. It also evaluates the `Limits` expression
   cases of `limitString` and `limitLookup`, the latter in their scope with a `limitLookup` meter.
-  `NotYet::Evaluator` is removed.
+  A `Limits` case's `scope` is shape-checked, and a case expecting an error this crate does not
+  raise waits once its expression lowers and types. `NotYet::Evaluator` is removed.
 
 ## 0.1.0
 

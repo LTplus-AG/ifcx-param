@@ -53,7 +53,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and those expected to raise an evaluation error except of `limitExponent`, `limitUnitNames` and `limitDigits`, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Load cases of other limits wait once they lower and type |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
 The runner relies on these members:
 

@@ -758,7 +758,7 @@ mod expressions {
         ],
         &["keys", "columns"],
     );
-    const SCOPE: Shape = Shape::Object(
+    pub(super) const SCOPE: Shape = Shape::Object(
         &[
             ("inputs", Shape::Map(&INPUT)),
             ("tables", Shape::Map(&TABLE)),
@@ -1256,13 +1256,13 @@ mod records {
 mod limits {
     //! `Kind::Limits`: a case runs where this crate decides it, every expression in the case's
     //! `scope`. An expression case expected to pass lowers, types and evaluates, with every
-    //! `lookup` charged to one meter of the file's `limitLookup`, and so does one expecting an
-    //! evaluation error. A load case of `limitAstDepth` or `limitPow` lowers and types; the raw
-    //! `limitJsonDepth` case past the limit is parsed as a document. Past their limit, or when
-    //! they expect an evaluation error, the `limitExponent`, `limitUnitNames` and `limitDigits`
-    //! cases wait, since this crate gives other codes or none, as does a load case of any other
-    //! limit; each must still lower and type, and a `typing` case that does not lower or a type
-    //! left pending fails. Every document case waits.
+    //! `lookup` charged to one meter of the file's `limitLookup`, and so does one expecting a
+    //! `limitString` or `limitLookup` evaluation error. A load case of `limitAstDepth` or
+    //! `limitPow` lowers and types; the raw `limitJsonDepth` case past the limit is parsed as a
+    //! document. Past their limit, the `limitExponent`, `limitUnitNames` and `limitDigits` cases
+    //! wait, since this crate gives other codes or none, as does any other error case; each must
+    //! still lower and type, and a `typing` case that does not lower or a type left pending fails.
+    //! A load case whose own `scope` fails to declare waits too. Every document case waits.
 
     use super::*;
 
@@ -1273,7 +1273,7 @@ mod limits {
             ("count", Shape::Any),
             ("text", Shape::Str),
             ("value", Shape::Any),
-            ("scope", Shape::Any),
+            ("scope", expressions::SCOPE),
             ("document", Shape::Any),
             ("bundle", Shape::Any),
             ("canonical", Shape::Bool),
@@ -1295,8 +1295,13 @@ mod limits {
     }
 
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
-        if let Err(e) = check(case, CASE, "case") {
+        let scope =
+            get(file, "scope").map_or(Ok(()), |s| check(s, expressions::SCOPE, "file scope"));
+        if let Err(e) = scope.and_then(|()| check(case, CASE, "case")) {
             return Outcome::Fail(e);
+        }
+        if get(case, "text").is_some() && get(case, "value").is_some() {
+            return Outcome::Fail("a case with both text and value".into());
         }
         let own = string(get(case, "code")).unwrap_or_default();
         let want = match get(case, "outcome") {
@@ -1327,9 +1332,10 @@ mod limits {
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
                 return match verdict(file, case, typing, false) {
                     Verdict::Broken(e) => Outcome::Fail(e),
-                    Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_) => {
-                        Outcome::NotYet(NotYet::Limit)
-                    }
+                    Verdict::Accepted
+                    | Verdict::Load(_)
+                    | Verdict::Raised(_)
+                    | Verdict::ScopeFails(_) => Outcome::NotYet(NotYet::Limit),
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
@@ -1343,16 +1349,23 @@ mod limits {
                 }
             }
             (_, None, _) => return Outcome::NotYet(NotYet::Loader),
-            // A load error this crate does not check: the decidable part first, the expression
-            // must lower and type.
-            (_, Some(_), Want::Load(_)) => match verdict(file, case, typing, false) {
-                Verdict::Accepted => return Outcome::NotYet(NotYet::Limit),
-                v => v,
-            },
-            (_, Some(_), _) => verdict(file, case, typing, true),
+            ("limitString" | "limitLookup", Some(_), Want::Error("evaluation", _)) => {
+                verdict(file, case, typing, true)
+            }
+            // An error this crate does not raise: the decidable part first, the expression must
+            // lower and type.
+            (_, Some(_), Want::Load(_) | Want::Error(..)) => {
+                match verdict(file, case, typing, false) {
+                    Verdict::Accepted | Verdict::ScopeFails(_) => {
+                        return Outcome::NotYet(NotYet::Limit)
+                    }
+                    v => v,
+                }
+            }
         };
         let problem = match (want, verdict) {
             (_, Verdict::Broken(e)) => Some(e),
+            (_, Verdict::ScopeFails(e)) => Some(format!("its scope fails: {e}")),
             (Want::Ok, Verdict::Accepted) => None,
             (Want::Ok, Verdict::Load(code)) => {
                 Some(format!("a load error ({code}), expected none"))
@@ -1390,6 +1403,8 @@ mod limits {
         Raised(EvalError),
         /// A load error, with its registry code.
         Load(&'static str),
+        /// A declaration in the case's own `scope` failed, with the first failure.
+        ScopeFails(String),
         /// A case that breaks the format: a type left pending, or a `typing` case whose error
         /// lowering finds.
         Broken(String),
@@ -1399,13 +1414,17 @@ mod limits {
     /// `scope`, and with `evaluate` evaluates it too, its lookups charged to one meter of the
     /// file's `limitLookup`. A `typing` case that fails to lower is broken.
     fn verdict(file: &Value, case: &Value, typing: bool, evaluate: bool) -> Verdict {
-        let units = match get(file, "limits").and_then(|l| get(l, "limitLookup")) {
+        let units = match (
+            evaluate,
+            get(file, "limits").and_then(|l| get(l, "limitLookup")),
+        ) {
+            (false, _) => None,
             // A file that does not test `limitLookup` meters nothing.
-            None => u64::MAX,
-            Some(Value::Number(n)) if *n >= 0.0 && n.fract() == 0.0 => *n as u64,
-            Some(v) => return Verdict::Broken(format!("limitLookup of {}", canon(v))),
+            (true, None) => Some(u64::MAX),
+            (true, Some(Value::Number(n))) if *n >= 0.0 && n.fract() == 0.0 => Some(*n as u64),
+            (true, Some(v)) => return Verdict::Broken(format!("limitLookup of {}", canon(v))),
         };
-        match expressions::load(file, case, evaluate.then_some(units)) {
+        match expressions::load(file, case, units) {
             expressions::Loaded::Typed(_, Some(Err(e))) => Verdict::Raised(e),
             expressions::Loaded::Typed(..) => Verdict::Accepted,
             expressions::Loaded::LoadError(e, _) if typing => {
@@ -1414,9 +1433,7 @@ mod limits {
             expressions::Loaded::LoadError(_, code) | expressions::Loaded::TypeError(_, code) => {
                 Verdict::Load(code.unwrap_or("load"))
             }
-            expressions::Loaded::DeclarationError(first, ..) => {
-                Verdict::Broken(format!("its scope fails: {first}"))
-            }
+            expressions::Loaded::DeclarationError(first, ..) => Verdict::ScopeFails(first),
             expressions::Loaded::Broken(e) => Verdict::Broken(e),
         }
     }

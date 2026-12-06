@@ -83,6 +83,19 @@ impl Val {
         }
     }
 
+    /// This value as an expression reads it: [`Val::checked`], and each string in it within the
+    /// cap of `limitString`.
+    fn read(&self) -> Result<Val, EvalError> {
+        fn strings_capped(v: &Val) -> Result<(), EvalError> {
+            match v {
+                Val::String(s) => capped_ref(s),
+                Val::List(items) => items.iter().try_for_each(strings_capped),
+                _ => Ok(()),
+            }
+        }
+        strings_capped(self.checked()?).map(|()| self.clone())
+    }
+
     /// A number as a double, an integer promoted; promotion is exact within the integer range.
     fn num(&self) -> Result<f64, EvalError> {
         match self {
@@ -201,7 +214,7 @@ impl Values {
 
     fn read(&self, name: &str) -> Result<Val, EvalError> {
         match self.names.get(name) {
-            Some(Some(v)) => v.checked().cloned(),
+            Some(Some(v)) => v.read(),
             Some(None) => Err(EvalError::new(
                 EvalErrorCode::UnsetInput,
                 format!("{name} is unset and has no default"),
@@ -382,7 +395,7 @@ pub fn evaluate_metered(
 
 /// The units of `limitLookup` left to charge. Once it refuses a charge the meter is spent, and
 /// refuses every later one, even of zero units.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct LookupMeter {
     left: u64,
     spent: bool,
@@ -811,7 +824,7 @@ fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError
         _ => return Err(unsupported(format!("lookup mode {mode:?}"))),
     };
     match selected.get(column) {
-        Some(v) => v.checked().cloned(),
+        Some(v) => v.read(),
         None => Err(unsupported(format!(
             "a null cell in column {column:?}, which Annex C item 60 leaves open"
         ))),
@@ -825,15 +838,16 @@ fn over_cap(len: usize) -> EvalError {
     )
 }
 
-fn capped(s: String) -> Result<Val, EvalError> {
+fn capped_ref(s: &str) -> Result<(), EvalError> {
     // A string has no more code points than bytes.
-    if s.len() > MAX_STRING {
-        let len = s.chars().count();
-        if len > MAX_STRING {
-            return Err(over_cap(len));
-        }
+    match s.len() > MAX_STRING && s.chars().count() > MAX_STRING {
+        true => Err(over_cap(s.chars().count())),
+        false => Ok(()),
     }
-    Ok(Val::String(s))
+}
+
+fn capped(s: String) -> Result<Val, EvalError> {
+    capped_ref(&s).map(|()| Val::String(s))
 }
 
 /// `format(x, pattern)` (`spec/builtins.md`, `format`): the exact value of `x` times 10^F,

@@ -230,8 +230,6 @@ pub struct ifcx_param::expr::LookupMeter
 impl ifcx_param::expr::LookupMeter
 pub fn ifcx_param::expr::LookupMeter::left(&self) -> u64
 pub fn ifcx_param::expr::LookupMeter::new(units: u64) -> Self
-impl core::clone::Clone for ifcx_param::expr::LookupMeter
-pub fn ifcx_param::expr::LookupMeter::clone(&self) -> ifcx_param::expr::LookupMeter
 impl core::cmp::Eq for ifcx_param::expr::LookupMeter
 impl core::cmp::PartialEq for ifcx_param::expr::LookupMeter
 pub fn ifcx_param::expr::LookupMeter::eq(&self, other: &ifcx_param::expr::LookupMeter) -> bool
