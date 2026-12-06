@@ -47,7 +47,7 @@ from the table. Every number is provisional until it is calibrated on real conte
 |---|---|---|---|---|
 | File bytes | `limitFileBytes` | intake | 536,870,912 bytes (512 MiB) | The bytes of the IFCX file as read, before any decoding. |
 | Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
-| Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices, so output within the bake limits passes intake when read back. The per-file number sums them over all nodes. Triangle lists are bounded at intake by the file and embedded-string bytes. |
+| Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
 | IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file, counted as for `limitJsonDepth`. |
 | JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document: a scalar has depth 0, an array or object one more than its deepest element or member value. |
 | AST depth | `limitAstDepth` | load | 256 | Each expression after lowering: the nodes on its longest root-to-leaf path, the root counting 1. A `lit`'s arguments add none, nor do the strings that `ref`, `lambda` and `get` take. Lowering stops at 257, so expression text, where parentheses add no node, and JSON reach the same verdict. |
@@ -173,8 +173,9 @@ each case recounts to its `count`. It validates each document against the
 [wire schemas](wire-schemas.md) and runs each case through the example tools, lowering every
 document and evaluating every expression case: a case of a limit those tools enforce must give its
 outcome, and any other case must pass there, which shows it breaks none of the rules those tools
-check. Document cases are load vectors; the example tools do not evaluate them. The `ok` outcomes of
-`repeat-10000` and `use-count-4096` assume the M1a op weights keep them under `limitCost`.
+check. Document cases are load vectors; the example tools do not evaluate them. An `ok` case is not
+checked against the limits those tools do not enforce, `limitCost` among them, whose weights come
+in M1a.
 
 The file holds `format`, `limits` (each tested code to its number) and `cases`. A case has an
 `id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
@@ -219,4 +220,4 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
 | L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes. `limitMesh` counts points, as the bake limits do, and leaves triangles to the byte limits. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitEmbedded` covering embedded supplied meshes |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitEmbedded` covering embedded supplied meshes |

@@ -201,10 +201,9 @@ for (const c of cases) {
   const n = recount[c.code]?.(c, lowered);
   check(n === c.count, `${where}: recounts to ${n}`);
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
-  // A kind-only outcome expects any error but the case's own; a code the tools do not enforce is
-  // recognised by the error's code, which they never give it.
-  const own = ENFORCED[c.code] ?? ((e) => e.code === c.code);
-  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : (e) => !own(e);
+  // A kind-only outcome expects any error except the case's own.
+  const other = ENFORCED[c.code] ? (e) => !ENFORCED[c.code](e) : () => true;
+  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : other;
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }
