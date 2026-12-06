@@ -71,8 +71,9 @@ class Unsupported extends Error {}
 const unsupported = (what) => { throw new Unsupported(what); };
 const sorted = (o) => Object.keys(o || {}).sort();
 const PROFILE = ['Body'];
-// {"real": "<decimal>"} to its double, anywhere in a value.
+// {"real": "<decimal>"} to its double, anywhere in a value. A bare number must be a safe integer.
 const unwrap = (x) => {
+  if (typeof x === 'number' && !Number.isSafeInteger(x)) throw new Error(`bare number ${x}: write {"real": "<decimal>"}`);
   if (Array.isArray(x)) return x.map(unwrap);
   if (!isPlainObject(x)) return x;
   const k = Object.keys(x);
@@ -459,11 +460,10 @@ for (const c of bundle.cases) {
   const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code), `${name}: code ${d.code} is not in error-codes.md`);
-  let got;
-  try { got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
+  let got; let want;
+  try { want = unwrap(c.expect); got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
     ok(false, `${name}: ${e instanceof Unsupported ? 'unsupported: ' : ''}${e.message}`); continue;
   }
-  const want = unwrap(c.expect);
   if (!ok(got.status === want.status, `${name}: expected ${want.status}, got ${got.status} ${jcs(got.diagnostic ?? got.diagnostics ?? null)}`)) continue;
   if (want.status === 'notEvaluable') { ok(sameSet(got.diagnostics, want.diagnostics), `${name}: diagnostics ${jcs(got.diagnostics)}`); continue; }
   if (want.status === 'failed') ok(isDeepStrictEqual(got.diagnostic, want.diagnostic), `${name}: diagnostic ${jcs(got.diagnostic)}`);

@@ -305,10 +305,11 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   `switch` case or a `repeat` body.
 * **O6.** Rules M0 adds with no earlier decision behind them, for confirmation: the polygon errors
   (fewer than 3 points, two points equal, zero signed area, no ear), dropping a last point equal to
-  the first, the empty-operand rules of `difference` and `union`, and a composed frame and its
-  stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
-  carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
-  collapses or turns over.
+  the first, the empty-operand rules of `difference` and `union`, the scoping of O7 to an `extrude`
+  or `revolve` with its profile and a profile op on its own, other ops following the [canonical
+  order](evaluation.md#canonical-order) (item 99), and a composed frame and its stored placement
+  ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ carried, the row layout,
+  unrounded, `-0` written as `0`); and keeping triangles that rounding collapses or turns over.
 * **O7.** Which error an `extrude` or `revolve` with its profile, or a profile op on its own (in its
   order as a profile; whether it may stand alone is O5), reports when it trips more than one
   condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh

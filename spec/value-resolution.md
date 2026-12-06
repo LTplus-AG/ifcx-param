@@ -47,8 +47,8 @@ A key is a source when the node holds it, whatever its value; a key whose value 
 the instance [not evaluable](#stored-values), it never falls through to the next source. A slot
 input resolves the same way, through its slot key. A material input always has a value key
 ([Materials](../docs/spec-sketch.md#inputs)): its `default` is a dictionary URI, which is not a
-value, so a material input of an occurrence or type node whose composed node holds no key is
-`missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
+value, so a material input of an occurrence or type node that reads no key (an own key, or one through the
+type node) is `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. In a flex case, or at a use site that neither binds nor sets it, a material input reads
 its `default` URI, provisionally ([V5](#open-items)): the case and the use site have no node to
 hold a key.
@@ -121,9 +121,9 @@ composed `ref` resolves nothing else ([Composition](#composition)). A key left b
 later version removed is `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
 
 Each of these, and every other diagnostic this file names that is neither an evaluation error nor
-a load error ([Error kinds](../docs/spec-sketch.md#error-kinds)), the node-dependent load errors
-[E2](evaluation.md#open-items) lists among them, is a validation error of the node
-that holds the key ([Error kinds](../docs/spec-sketch.md#error-kinds)).
+a load error, is a validation error of the node that holds the key
+([Error kinds](../docs/spec-sketch.md#error-kinds)). The step 2 outcomes and the load errors of a
+slot candidate are load errors ([registry](error-codes.md#resolution)), not validation errors.
 The sketch says an invalid type node and a type-scoped override leave the instance
 [not evaluable](../docs/spec-sketch.md#instance-status); provisionally every other one does too
 (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
@@ -187,8 +187,9 @@ not evaluable.
 ## Slots and nested values
 
 A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
-names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says;
-an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
+names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says.
+A candidate is a document: it loads or fails by itself, never depending on a node's values. An
+instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
 code the [registry](error-codes.md#resolution) gives. That rule and these carrier checks apply whether or
 not step 6 expands a `use` of the slot. The carrier checks apply to every slot value of the type
 node's composed node and of the occurrence's own attributes that passes

@@ -69,8 +69,8 @@ in parallel. Three rules fix what it observes:
    in the order of `representations`; an entry's `when` first, then its ops in list order. Within an op, `when` first;
    then
    * `repeat`: `count`; then for each index from 0, its `key`, then its `body`;
-   * `switch`: `on`, then the case it selects;
-   * `use`: `at`, then each binding of `values` in input id order, then the value tests of the
+   * `switch`: `on`, then the case it selects;   * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
+     `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
      its use site;
    * any other op: its expression members and op-valued members in name order, an op-valued member
@@ -119,7 +119,7 @@ and a writer that finds one MUST NOT write the type node.
 
 A field path locates a member of a definition at a use site: `<use site>#<pointer>`. The use site
 is empty for the root definition and otherwise written as
-[Generated identity](../spec/transforms-identity.md#generated-identity) writes one: the op id,
+[Generated identity](transforms-identity.md#generated-identity) writes one: the op id,
 `:<key>` for each enclosing `repeat`, nested sites joined by `/`, as `handle:sash1`. Unlike a
 generated child's use site, it runs from the root definition (of the top-level instance, flex case
 or type node) through every enclosing `use`, shared ones included. The pointer is an RFC 6901
@@ -130,7 +130,7 @@ JSON Pointer into the canonical form of the definition used there, naming a memb
 | an input | `/inputs/width` |
 | a derived value's expression | `/derived/area/expr` |
 | a check | `/checks/fits` |
-| an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/key` |
+| an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/key`, a `use` op's `/representations/0/ops/1/slot` |
 | a `use` binding | `/representations/0/ops/3/values/projection` |
 | a frame member | `/representations/0/ops/1/at/axis` |
 | a port member | `/interface/ports/outlet/size` |
@@ -152,13 +152,14 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check, `limitOutput`, `limitRecords` or `limitListBytes`, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for `kernelBoolean` and `meshDifference`, the boolean op's `of`; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, where its provisional rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate, provisionally ([E2](#open-items)) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
-A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised an
+`limitOutput`, `limitRecords` and `limitListBytes` count over the whole instance and carry `kind` and
+`code` alone. A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised an
 error, which is not reported. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
 A validation error found by evaluating a type node also carries `node` and `attribute`, the
 attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error
@@ -193,7 +194,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
-| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch`; whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
+| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); the kind `load` of the step 2 outcomes and of a candidate that fails to load, where only which instance the failure reaches depends on a node; whether a mesh placed under a `when` or `switch`, or one whose digest is computed, is a load error at all, since whether it arises depends on values ([Annex C 51](../docs/spec-sketch.md#annex-c-open-items)); whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`: the failure belongs to the document, so the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values holds; the mesh case, which breaks it, is provisionally `meshUnresolved` of kind `load` too; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors
