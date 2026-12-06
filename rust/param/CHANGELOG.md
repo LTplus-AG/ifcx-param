@@ -7,11 +7,11 @@
   or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,
   `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
   `lookupMiss`, `limitString`), with a field path the caller sets. `limitString` caps results
-  of `concat` and `format`, and strings read from values and returned by `lookup`. Integer results are exact and
-  range-checked; quantity results are binary64 with no `-0`; `sin`, `cos`, `tan` and `atan2` come
-  from `math`; `format` rounds the exact decimal of its argument. At the depth limit,
-  `evaluate` itself fits in a 1 MiB stack in a debug build. `format` may build a result two code
-  points over the string cap before it rejects it.
+  of `concat` and `format`, and strings read from inputs and other values or returned by
+  `lookup`. Integer results are exact and range-checked; quantity results are binary64 with no
+  `-0`; `sin`, `cos`, `tan` and `atan2` come from `math`; `format` rounds the exact decimal of
+  its argument. At the depth limit, `evaluate` itself fits in a 1 MiB stack in a debug build.
+  `format` may build a result two code points over the string cap before it rejects it.
 - `expr`: `evaluate_metered` and `LookupMeter` meter `limitLookup`: each `lookup` charges
   R × (K + L) units before it scans, and a charge past what is left is
   `EvalErrorCode::LimitLookup`. The limit is per instance, so the caller keeps one meter for an

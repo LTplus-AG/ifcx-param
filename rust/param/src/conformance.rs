@@ -1330,12 +1330,13 @@ mod limits {
             }
             // This crate gives other codes or none; a broken case still fails.
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
-                return match verdict(file, case, typing, false) {
-                    Verdict::Broken(e) => Outcome::Fail(e),
-                    Verdict::Accepted
-                    | Verdict::Load(_)
-                    | Verdict::Raised(_)
-                    | Verdict::ScopeFails(_) => Outcome::NotYet(NotYet::Limit),
+                return match (verdict(file, case, typing, false), &want) {
+                    (Verdict::Broken(e), _) => Outcome::Fail(e),
+                    (Verdict::ScopeFails(e), Want::Ok | Want::Error(..)) => {
+                        Outcome::Fail(format!("its scope fails: {e}"))
+                    }
+                    (Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_), _)
+                    | (Verdict::ScopeFails(_), Want::Load(_)) => Outcome::NotYet(NotYet::Limit),
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
@@ -1355,11 +1356,11 @@ mod limits {
             // An error this crate does not raise: the decidable part first, the expression must
             // lower and type.
             (_, Some(_), Want::Load(_) | Want::Error(..)) => {
-                match verdict(file, case, typing, false) {
-                    Verdict::Accepted | Verdict::ScopeFails(_) => {
+                match (verdict(file, case, typing, false), &want) {
+                    (Verdict::Accepted, _) | (Verdict::ScopeFails(_), Want::Load(_)) => {
                         return Outcome::NotYet(NotYet::Limit)
                     }
-                    v => v,
+                    (v, _) => v,
                 }
             }
         };
