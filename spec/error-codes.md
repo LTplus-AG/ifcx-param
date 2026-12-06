@@ -77,7 +77,7 @@ per-file limits are not errors and have no code.
 | Code | Kind | Limit |
 |---|---|---|
 | `limitFileBytes` | validation of the file | file bytes |
-| `limitEmbedded` | validation of the file | embedded document string, each or in one file |
+| `limitEmbedded` | validation of the file | embedded document or supplied mesh string, each or in one file |
 | `limitMesh` | validation of the file | points plus triangles of a baked mesh or curve, or of an embedded supplied mesh, per node or in one file |
 | `limitStructure` | validation of the file | `data` entries, attributes or JSON nesting depth of the IFCX file |
 | `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |

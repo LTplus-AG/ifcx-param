@@ -54,8 +54,8 @@ const pair = (code, make) => [limitOf(code), limitOf(code) + 1].forEach((n, i) =
 
 // JSON nesting: arrays nested in a derived value at depth 3 of the document.
 pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]]);
-// At the limit those arrays still break the AST depth limit, the rule checked after JSON nesting.
-cases.find((c) => c.id === 'json-depth-600').outcome = err('limitAstDepth');
+// At the limit those arrays still break other load rules: a load error with any code but its own.
+cases.find((c) => c.id === 'json-depth-600').outcome = { kind: 'load' };
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
 pair('limitAstDepth', (n) => [
   ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
@@ -201,8 +201,8 @@ for (const c of cases) {
   } catch (e) { got = e; }
   const n = recount[c.code]?.(c, lowered);
   check(n === c.count, `${where}: recounts to ${n}`);
-  check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code).kind, `${where}: outcome kind is not its code's`);
-  const expected = c.outcome === 'ok' ? null : ENFORCED[c.outcome.code];
+  check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
+  const expected = c.outcome === 'ok' ? null : c.outcome.code ? ENFORCED[c.outcome.code] : (e) => !ENFORCED[c.code](e);
   if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
   else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }

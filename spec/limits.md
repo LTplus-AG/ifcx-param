@@ -45,7 +45,7 @@ from the table. Every number is provisional until it is calibrated on real conte
 | Limit | Code | Checked | Number | Counting rule |
 |---|---|---|---|---|
 | File bytes | `limitFileBytes` | intake | 536,870,912 bytes (512 MiB) | The bytes of the IFCX file as read, before any decoding. |
-| Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
+| Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
 | Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The elements of each baked mesh or curve and each embedded supplied mesh: its points plus its triangles (index triples). The per-file number sums them over all nodes. |
 | IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file, counted as for `limitJsonDepth`. |
 | JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document: a scalar has depth 0, an array or object one more than its deepest element or member value. |
@@ -98,7 +98,7 @@ Three functions of a definition document d bound its expansion before anything i
 Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its expansion can reach;
 and Cost(d), the weighted work. Each walks every representation entry of d, whatever the bake
 profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
-adds an op holding ops, such as `element` (1.3), adds its row. For an op list L, X(L) is the sum of X(o) over
+adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
 its ops.
 
 | Op o | Uses(o) | Cost(o) |
@@ -116,8 +116,8 @@ its ops.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
   depth of `group`, `repeat` and `switch`, d′ being the definition a `ref` names, or in step 4 the
   slot's candidate; a slot use adds nothing at load.
-* Cost(d) is the AST nodes of d's expressions outside its representations (derived values,
-  checks, ports, properties, `ifc` attributes, envelopes) plus, for each representation entry, the
+* Cost(d) is the AST nodes of every expression of d outside its representations (derived values,
+  checks, inputs' `ui`, ports, properties, `ifc` attributes, envelopes) plus, for each representation entry, the
   nodes of its `when` and Cost of its ops.
 * N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
   `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
@@ -127,10 +127,12 @@ its ops.
   ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then `limitCost` has no
   conformance case.
 
-In step 4 a slot use whose slot the instance's resolved values set counts as the step 4 row with
-that candidate; an unset slot counts as at load. A walk keeps a visited set per path: a definition
+In step 4 every slot use, at any depth, counts as the step 4 row with the candidate its use site
+resolves by [value resolution](value-resolution.md#slots-and-nested-values): the instance's value, a
+slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
+resolves them again. An unset slot counts as at load. A walk keeps a visited set per path: a definition
 that reaches itself through `ref` is a load error, and through a slot value the evaluation error
-`slotCycle`. The walk stops once Depth passes 8 or a sum passes its limit, so it ends on hostile
+`slotCycle`. The walk stops once Depth passes the `use` depth limit or a sum passes its limit, so it ends on hostile
 input. At load an implementation may cache Uses and Cost per document. In step 4 the same document
 can count differently at two use sites, since each site's values may select other slot candidates,
 so a cache there is keyed by the document and the candidates in effect.
@@ -178,20 +180,21 @@ The file holds `format`, `limits` (each tested code to its number) and `cases`. 
   vectors.
 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
-`"ok"`, except `json-depth-600`, whose arrays also break the AST depth limit; a case past the
-limit raises its own code. `typing: true` marks a load error that only typechecking finds. The two
+`"ok"`, except `json-depth-600`, whose arrays also break other load rules (AST depth, the derived
+value's type): its outcome is `{kind}` alone, a load error with any code but its own. A case past
+the limit raises its own code. `typing: true` marks a load error that only typechecking finds. The two
 `exponent-pow` cases nest `pow` seven deep with exponent 16 and close with 7 or 8, reaching
 7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
 
-No vectors exist yet for the limits below; their cases follow in M1a:
+No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
 
-* the intake limits, whose smallest cases are files of hundreds of megabytes;
+* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
 * `limitTable` cells, whose smallest case is a table of over 6 MB;
 * `limitCost`, whose weights are M1a's;
 * `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry, where the order
   of evaluation is provisional ([E1](evaluation.md#open-items)) and the record count depends on
   Annex C item 4;
-* `limitListLength`, which no v1.0 construct reaches.
+* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
 
@@ -209,5 +212,5 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
 | L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
-| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file (read as points) and `limitOutput` bytes; `limitMesh` counting points plus triangles. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open |
+| L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load, and in step 4 every slot use, at any depth, counting with the candidate its use site resolves; `limitRepeat` at 10,000 |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points plus triangles. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitEmbedded` covering embedded supplied meshes, so one is at most 4 MiB |
