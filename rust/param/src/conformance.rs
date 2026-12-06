@@ -1262,7 +1262,7 @@ mod limits {
     //! document. Past their limit, the `limitExponent`, `limitUnitNames` and `limitDigits` cases
     //! wait, since this crate gives other codes or none, as does any other error case; each must
     //! still lower and type, and a `typing` case that does not lower or a type left pending fails.
-    //! A load case whose own `scope` fails to declare waits too, and an error case then fails,
+    //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
     //! since it can never evaluate. Every document case waits.
 
     use super::*;
@@ -1332,8 +1332,8 @@ mod limits {
                     v => v,
                 }
             }
-            // This crate gives other codes or none; a broken case still fails, as does an error
-            // case whose scope fails.
+            // This crate gives other codes or none; a broken case still fails, as does an
+            // evaluation or validation case whose scope fails.
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
                 match (verdict(file, case, typing, false), &want) {
                     (v @ Verdict::Broken(_), _) | (v @ Verdict::ScopeFails(_), Want::Error(..)) => {
