@@ -29,8 +29,8 @@ input.
 ## Decision Outcome
 
 Chosen option: "normative profile", in two kinds. The table is in the
-[spec sketch](../spec-sketch.md#resource-limits). The draft proposes shared counters and
-error codes; the limit values and test vectors remain open.
+[spec sketch](../spec-sketch.md#resource-limits). Each deterministic limit has an error code in the
+[registry](../../spec/error-codes.md#resource-limits); the limit values and test vectors remain open.
 
 * **Semantic counters** cover intake, resolution, load, evaluation and expansion. They are
   meant to be deterministic: every conforming evaluator would count them the same way.

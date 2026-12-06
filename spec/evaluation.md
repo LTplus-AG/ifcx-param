@@ -1,0 +1,222 @@
+# Evaluation order and diagnostics
+
+M0 deliverable 7 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
+This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives
+Part 1. It fixes the graph an instance evaluates, which failure an instance reports when several
+could, how a failure is located, and what a writer writes after each outcome. The codes are in the
+[registry](error-codes.md); where input values come from is in [Value resolution](value-resolution.md).
+The steps are those of [Steps](../docs/spec-sketch.md#steps). Undecided points are under
+[Open items](#open-items).
+
+## The graph
+
+An instance evaluates one directed graph. Its vertices are the resolved inputs, the derived
+values, the tables `lookup` reads, `handedness`, the checks, each op and each expression member of
+an op, each binding of a `use` op's `values`, each member of a port, each property and each `ifc`
+attribute; from v1.1 also the datums, the context fields and the interface outputs. An edge runs
+from a vertex to each vertex it reads: from an expression to every name a `ref` in it names, from an
+op to the ops its `profile`, `body`, `cases` and `ops` hold and its `of` names, from a binding to the
+nested input it binds.
+
+**Typed.** Every vertex has a type fixed at load, since every v1.0 type is known at load
+([Typing](../docs/spec-sketch.md#typing)). Evaluation never checks a type.
+
+**Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived`, in op references
+and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
+errors; a cycle that closes through a slot value is `slotCycle` in step 4. In v1.0 no cycle can
+close through `values`: a binding is an expression in the parent scope, a name there resolves to a
+parent input, derived value, table, `handedness` or `repeat` index ([rule 5](../docs/spec-sketch.md#lowering)),
+and no expression in a parent reads a value of a nested definition. So every binding edge runs from
+the parent into the nested definition. What a binding cycle is from v1.1 stays Annex C item 59.
+
+**Expanded per instance.** A definition's graph is fixed at load. An instance expands it: `when`,
+`switch` and `if` select what is evaluated, a `repeat` repeats its `body` once per index, and every
+expanded `use` adds its nested definition's graph at its use site, with the inputs resolved as
+[Value resolution](value-resolution.md#slots-and-nested-values) says. Only the expanded graph is
+evaluated, and only the uses step 6 expands are tested and checked.
+
+## Evaluation order
+
+An implementation MAY evaluate the expanded graph in any order the edges allow: eagerly, lazily or
+in parallel. Three rules fix what it observes:
+
+1. **Lazy constructs.** `if`, the `switch` builtin (1.1), `&&` and `||` evaluate lazily left to
+   right; an op whose `when` is false, a `switch` case that is not selected and a representation
+   entry whose `when` is false are not evaluated. An error in a part that is not evaluated has no
+   effect.
+2. **Operand order.** Operands evaluate in AST order, so of two failing operands the left one
+   raises its error ([Numbers](../docs/spec-sketch.md#numbers)).
+3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
+   derived value is evaluated on demand: an error in one takes effect at the first vertex in the
+   canonical order that reads it, and only there. An error in a derived value nothing reads has no
+   effect.
+
+### Canonical order
+
+1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
+   all of them; with any, the instance is not evaluable and nothing below runs. Then the value
+   tests of the occurrence's own keys, in input id order. Then the per-instance charges and
+   `slotCycle`.
+2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
+   fails when its expression is false or raises an error; an error gives it severity `error`. The
+   first check in id order that fails with severity `error` is the failure. A failed `warning`
+   check is a lint warning.
+3. **Step 6, geometry.** The representation entries whose identifier the effective profile lists,
+   in list order; an entry's `when` first, then its ops in list order. Within an op, `when` first;
+   then
+   * `repeat`: `count`; then for each index from 0, its `key`, then its `body`;
+   * `switch`: `on`, then the case it selects;
+   * `use`: `at`, then each binding of `values` in input id order, then the value tests of the
+     nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
+     its use site;
+   * any other op: its expression members and op-valued members in name order, an op-valued member
+     (`profile`, `ops` in list order) evaluated where its name falls.
+
+   A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for a zero length,
+   `meshDigest`) is tested when that member is evaluated. A condition between members (`hollowWall`,
+   `frameAxis` for orthogonality, `revolveProfile`) is tested after the op's last member, at the
+   member the condition names: `wall`, `refDirection`, `profile`. Then the envelopes in id order,
+   when the effective profile includes `Clearance`.
+4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
+   then its members in name order, a frame's members in name order; the properties in key order;
+   the attributes of `ifc.occurrence` in name order.
+5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
+   work, then each boolean the kernel performs, in op order.
+
+Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
+Which op members are geometry arguments, so that an error reaching them stops evaluation (`when`,
+`material`, `at`, `part`), and the consequence of an error reaching only `ui.enabled`, `ui.visible`
+or an envelope the effective profile leaves out, stay Annex C item 53; the vectors do not exercise
+them.
+
+The instance's failure ends its evaluation. A tool MAY evaluate past it, but it MUST report that
+failure as the instance's error and MUST NOT let anything evaluated after it change the outcome.
+In a flex case, `expect.error` is the code of that failure; a failed check has no code, so the case
+expects `error` absent ([Flex cases](../docs/spec-sketch.md#flex-cases)).
+
+### Type nodes
+
+A type node is not an instance. When a writer expands one
+([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node)), it tests the type node's
+values and evaluates the properties that belong on it and `ifc.type`. Each failure is a validation
+error of the type node with the code the failure has on an instance; a validator reports every one,
+and a writer that finds one MUST NOT write the type node.
+
+## Field paths
+
+A field path locates a member of a definition at a use site: `<use site>#<pointer>`. The use site
+is empty for the root definition and otherwise as
+[Generated identity](../docs/spec-sketch.md#generated-identity) writes it: the op id, `:<key>` for
+each enclosing `repeat`, nested sites joined by `/`, as `handle:sash1`. The pointer is an RFC 6901
+JSON Pointer into the canonical form of the definition used there, naming a member:
+
+| Member | Pointer |
+|---|---|
+| an input | `/inputs/width` |
+| a derived value's expression | `/derived/area/expr` |
+| a check | `/checks/fits` |
+| an op member | `/representations/0/ops/1/depth`, `/representations/0/ops/0/profile/x`, `/representations/0/ops/2/body/key` |
+| a `use` binding | `/representations/0/ops/3/values/projection` |
+| a frame member | `/representations/0/ops/1/at/axis` |
+| a port member | `/interface/ports/outlet/size` |
+| a property, an `ifc` attribute | `/properties/org.example::prop::Area`, `/ifc/occurrence/PredefinedType` |
+| a slot default's nested value | `/inputs/handleModel/default/values/projection` |
+
+A pointer names a member, never a node inside its expression, so the source and canonical forms of
+a definition give the same paths. A path into a `repeat` body is the same for every index; by the
+canonical order the lowest failing index is the one reported.
+
+## Diagnostics
+
+A diagnostic is what a tool reports for a failure. No carrier key holds one in v1.0
+([Error kinds](../docs/spec-sketch.md#error-kinds)). Its members are these, each present exactly
+when its row says, so two conforming tools give equal diagnostics. A message, if a tool adds one, is
+free text and is not compared.
+
+| Member | Present | Value |
+|---|---|---|
+| `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
+| `code` | always, except for a failed check | a [registry](error-codes.md) code |
+| `path` | an evaluation error; a validation error found by evaluating a type node | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
+| `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
+| `check` | a failed check | the check's field path |
+| `node`, `attribute` | a validation error; a value test of a value a node holds | the node's path and the key |
+| `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
+
+A validation error found by evaluating a type node also carries `node` and `attribute`, the
+attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error's
+diagnostic is provisional ([E2](#open-items)): `kind` `load`, its code, and as `path` the member
+that breaks the rule where there is one.
+
+## No partial writes
+
+Step 9 emits atomically ([Steps](../docs/spec-sketch.md#steps)). The unit is the top-level instance
+with all its generated children. A writer MUST NOT write any output of the unit before its outcome
+is known, and writes all of them in one layer save, so no composed stack holds part of a result.
+
+| Outcome | A writer writes | A writer does not write |
+|---|---|---|
+| current | baked nodes, the derived record, properties, `ifcxparam::ifc`, the generated children with their stored values, and the deletion of children no key produces any more | |
+| failed | the `failed` marker, as the [marker rule](../docs/spec-sketch.md#instance-status) says | any output of the unit, child deletions included; the stored body stays and is shown |
+| not evaluable | nothing | anything; the stored body is shown with a diagnostic |
+| pending | nothing | the interrupted instance's partial results ([Resource limits](../docs/spec-sketch.md#resource-limits)) |
+
+A type node with a validation error is not written at all. A flex case writes nothing in any
+outcome.
+
+## Open items
+
+Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
+
+| Id | Annex C | Open point | Provisional choice |
+|---|---|---|---|
+| E1 | 81 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
+| E2 | 82 | Codes and field paths of the load errors other than the limits | one code, `load`, with `path` naming the member that breaks the rule where there is one |
+
+## Vectors
+
+[vectors/resolution.json](vectors/resolution.json) is one fixture bundle for this file and
+[Value resolution](value-resolution.md), in strict JSON. Every case runs under the bake profile
+`{"representations": ["Body"]}`.
+
+```json
+{ "format": "ifcx-param-resolution-vectors/1",
+  "definitions": { "<id>@<version>": <a source-form definition> },
+  "cases": [ <case>, ... ] }
+```
+
+A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, one
+subject and `expect`:
+
+* **Node subject**: `nodes` maps a node path to `{attributes, inherits?}`, `inherits` mapping an
+  edge name to a node path; `instance` names the occurrence evaluated. Paths are opaque strings.
+  The composed `ifcxparam::ref` names the definition.
+* **Flex subject**: `definition`, a key of `definitions`, and `flex`, `{values}` as a flex case's
+  `values`.
+
+A runner resolves every pin by its `<id>@<version>` among `definitions` and checks no digest; each
+digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
+
+`expect` is one of:
+
+* `{"status": "current", "values", "uses"?, "checks"?}`: the instance evaluates without failure.
+* `{"status": "failed", "diagnostic", "values"?, "checks"?}`: the instance fails with exactly that
+  diagnostic.
+* `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation
+  errors, compared as a set.
+
+`values` holds every declared input of the root, and `uses` every expanded use site, each mapped to
+the values of the definition there: both in the form of the `sourceHash` `values` member
+([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
+a material as its node path, a slot as `{definition: "<id>", values}` and an unset input as `null`.
+`checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
+
+**Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`
+is written `{"real": "<decimal>"}`, an exact decimal that rounds once to that double, so no JSON
+parser's reading of a fraction can change it; values compare bit for bit. Integers are JSON
+numbers within ±(2^53 − 1). Nothing else is wrapped. Flex `values` are typed literals, as in a
+definition.
+
+`spec/tools/check-resolution.mjs` runs every case with the example evaluator and a resolver
+written from these two files, and checks that every definition passes the source schema and the
+example lowering and that every code in the bundle is in the registry ([Checks](README.md#checks)).

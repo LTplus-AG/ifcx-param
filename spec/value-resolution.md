@@ -1,0 +1,217 @@
+# Value resolution
+
+M0 deliverable 6 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
+This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives
+Part 1. It says where each input value of an instance comes from, which carrier rules value
+resolution checks, and what each failure is. MUST and MUST NOT are used as in the sketch's
+conventions. The error codes are in the [registry](error-codes.md); the order in which failures
+are reported and the diagnostic format are in [Evaluation order and diagnostics](evaluation.md).
+Undecided points are under [Open items](#open-items), each with the provisional choice this file
+and its vectors make.
+
+Value resolution is the first part of [step 4](../docs/spec-sketch.md#steps): it runs after the
+definition has loaded and before the reserved `handedness` context and, from v1.1, the declared
+contexts are bound.
+
+## Terms
+
+* The **instance** is the top-level instance being evaluated: an occurrence. A generated child is
+  resolved at its use site, never from its own node ([Generated children](#generated-children)).
+* A node's **own** attributes are its attributes after layer composition
+  ([Layering](../docs/spec-sketch.md#ifcx-carrier)), before `inherits`. An attribute is
+  **inherited** when an `inherits` edge of the node supplies it: each edge supplies the composed
+  attributes of the node it targets. The **composed** node holds the inherited attributes with the
+  own ones over them.
+* The **type node** of an occurrence is the node its `*Type` edge targets
+  ([Types and occurrences](../docs/spec-sketch.md#ifcx-carrier)).
+* The **resolved keys** of a node are `ifcxparam::ref`, `ifcxparam::row`, `ifcxparam::catalog`
+  and the value and slot keys of the pinned definition's `definitionKey`
+  ([Stored values](../docs/spec-sketch.md#stored-values)). Value resolution reads no other key.
+* An input is **unset** when no source in the [resolution table](#resolution-table) supplies a
+  value, which happens only to an input without a default, that is an optional one.
+
+## Resolution table
+
+Each declared input of the pinned definition resolves to the first source in its row that
+supplies a value. The pinned definition is the one the composed `ifcxparam::ref` names.
+
+| Target | Input | Sources, highest first | Also |
+|---|---|---|---|
+| Occurrence | instance-scoped | own key; key inherited from the type node; `default` | |
+| Occurrence | type-scoped | key inherited from the type node; `default` | an own key is `typeOverride` |
+| Type node | any scope | key of its composed node; `default` | |
+| Use site | any scope | the `use` op's `values` binding; the slot value's `values` (a `slot` use only); `default` of the nested input | a slot value that sets an input the `use` binds is `slotBound` |
+| Flex case | any scope | the case's `values`; `default` | [Flex cases](#flex-cases) |
+
+A key is a source when the node holds it, whatever its value; a key whose value is invalid makes
+the instance [not evaluable](#stored-values), it never falls through to the next source. A slot
+input resolves the same way, through its slot key. A material input always has a value key
+([Materials](../docs/spec-sketch.md#inputs)): its `default` is a dictionary URI, which is not a
+value, so a material input of an occurrence or type node whose composed node holds no key is
+`missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
+otherwise.
+
+Rows and tables are not sources. A row reaches resolution only through the value keys a writer
+wrote on the type node when it expanded the row
+([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node) step 3), and `lookup` never
+supplies an input value ([Tables](../docs/spec-sketch.md#tables-and-data-packages)). A data
+package's rows never override a type node's keys; with `mustMatchRow` they are compared with them
+([Rows](#rows)).
+
+The type-scoped override rule needs a type node. An occurrence that holds `ifcxparam::ref` but
+inherits no type node is open ([V3](#open-items)).
+
+## Composition
+
+A writer MUST NOT let two `inherits` edges of one node supply the same attribute
+([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node supply the same resolved
+key, equal values or not, the node has `inheritsConflict` for that key, and value resolution reads
+neither. An own attribute replaces an inherited one whole; a later layer replaces an attribute
+whole, never merging its members.
+
+## Stored values
+
+Each value or slot key a node holds as its own attribute is checked against the input it names,
+in the pinned definition; an inherited key is checked on the node that holds it. A key gets at most one diagnostic, the first that applies in this order:
+
+| Code | The key |
+|---|---|
+| `undeclaredKey` | names no declared input, or names an input of the other family: a value key naming a slot input, a slot key naming any other input |
+| `nullValue` | holds `null`; a writer MUST NOT write `null` into a typed attribute |
+| `valueType` | holds a value of another JSON type than its input's stored form (below) |
+| `enumMember` | holds a string that is not a member id of the input's enum |
+| `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input |
+
+Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON number for a quantity;
+for an integer input, an integer within ±(2^53 − 1); `true` or `false`; a string; for an enum, a
+string; for a material, an object whose one member `ref` is a string; for a slot, an object with
+`definition`, a pin `<id>@<version>`, `digest`, a document digest, and optionally `values`, an
+object, and no other member. A key left by an input id that a later version removed is
+`undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
+
+Each of these, and every other diagnostic this file names that is not an evaluation error, is a
+validation error of the node that holds the key ([Error kinds](../docs/spec-sketch.md#error-kinds)).
+The sketch says an invalid type node and a type-scoped override leave the instance
+[not evaluable](../docs/spec-sketch.md#instance-status); provisionally every other one does too
+(Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
+
+## Range, step and allowed
+
+A resolved value is tested against its input's `range` and `step`, `allowed` or `steps` by the
+[step test](../docs/spec-sketch.md#inputs). Codes: `range` for a value outside its inclusive range
+or, with `steps`, in no segment; `step` for one off its step or its segment's step; `allowed` for
+one not in `allowed`. A value outside its range and off its step is `range`. Where each value is
+tested:
+
+| Value | Tested | Failure |
+|---|---|---|
+| A `default` | at load | load error |
+| A key of a type node | once, on the type node | validation error of the type node; its occurrences are not evaluable |
+| An own key of an occurrence | step 4 | evaluation error of the instance |
+| A value inherited from the type node | never again: tested on the type node | |
+| A nested value from a binding or a slot value's `values`, the slot `default`'s included | when step 6 expands the `use` | evaluation error of the top-level instance |
+| A flex case value | as an own key of an occurrence, whatever the input's scope | the case's `error` |
+
+A binding is evaluated when step 6 expands its `use`, whether or not the nested definition reads
+the input it binds: the value test and the child's stored values both need it. An error in a binding
+is an evaluation error of the instance.
+
+## Unset and optional inputs
+
+Reading an unset input is the evaluation error `unsetInput`, except as the argument of `isSet`, which is false exactly when the input is unset
+([Unset](../docs/spec-sketch.md#unset)). Expanding a `use` whose `slot` names an unset slot input
+reads it, and so is `unsetInput`. An optional input with a default is never unset, so `isSet` of it
+is true. An unset input enters `sourceHash` `values` as `null`
+([Hashes](../docs/spec-sketch.md#hashes)).
+
+A `null` cell writes no value key ([Tables](../docs/spec-sketch.md#tables-and-data-packages)), so the
+input resolves to its next source, its default or unset. A `null` cell never stands for `null`
+on a node, which is `nullValue`.
+
+## Rows
+
+`ifcxparam::row` names the row a writer expanded into a type node. It changes no resolved value.
+Value resolution uses it to check the type node, by rules that are provisional ([V1](#open-items))
+where the sketch is silent:
+
+1. **Which table.** The row is found in the catalog package the type node pins in
+   `ifcxparam::catalog` (`package`, `digest`) when it pins one, and otherwise in the definition's
+   inline tables that have `rows`. A row id found in none of them is `rowUnknown`, one found in more than one table is `rowAmbiguous`, both on `ifcxparam::row`.
+2. **`mustMatchRow`.** When the table that holds the row declares `"mustMatchRow": true`, each
+   `input` column is compared with the type node's composed value key of the input the column
+   names: a cell that is not `null` matches a key whose value equals the cell in SI (a quantity's
+   double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
+   whose key does not match is `rowMismatch`, reported on that value key. Cells of material and slot
+   inputs are not compared.
+3. **No row.** A type node without `ifcxparam::row` is compared with nothing, and its values
+   stand, also under `mustMatchRow`.
+
+Occurrences are never compared with a row, since they may override instance-scoped inputs. A
+`rowUnknown`, `rowAmbiguous` or `rowMismatch` makes the type node invalid, so its occurrences are
+not evaluable.
+
+## Slots and nested values
+
+A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
+names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says;
+an instance whose candidate fails to load, is unresolved or is not pinned is not evaluable. These
+carrier checks apply to the node that holds the slot value, for every slot input, whether or not
+step 6 expands a `use` of it:
+
+| Code | The slot value |
+|---|---|
+| `slotClass` | names a candidate whose `class` differs from the slot input's `class` |
+| `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type, or a port of `requires.ports` |
+| `slotBound` | has a `values` member that sets an input which a `use` op naming this slot binds, any `use` in the definition, in any branch |
+| `undeclaredKey`, `valueType`, `enumMember` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
+
+The diagnostic names the slot key, and for a `values` member the JSON Pointer
+`/values/<input id>` within it. A slot `default` is not on a node; its checks are load checks of
+the definition that declares it, outside this file.
+
+At each expanded `use`, the nested inputs resolve by the Use site row of the
+[resolution table](#resolution-table), bindings evaluated in the parent scope, and a nested
+definition's own uses resolve the same way at their use sites.
+
+## Generated children
+
+A generated child carries output, not overrides
+([`use` and slots](../docs/spec-sketch.md#use-and-slots)). Value resolution never reads the value or
+slot keys stored on a generated child: the child's values are those its use site resolves. A child
+whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
+validation error `childValue` of the child, which only an evaluating validator finds. An evaluating
+writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
+
+## Migrations
+
+Value resolution never applies a migration. An instance resolves against the definition version
+its composed `ifcxparam::ref` pins, and nothing else. A migration runs only in an explicit upgrade,
+which writes its result as a new IFCX layer
+([ADR 0011](../docs/adr/0011-versioning-distribution-and-resolution.md)); the upgraded node then
+resolves under its new pin as this file says. A key that an upgrade did not migrate, such as one for
+a renamed input id, is `undeclaredKey` under the new pin. The migration format is Annex C item 18;
+the order in which an upgrade applies migrations is open ([V2](#open-items)).
+
+## Flex cases
+
+Flex cases run without the carrier: no node, no type node and no row, so no check of
+[Composition](#composition), [Stored values](#stored-values) or [Rows](#rows) applies, and no
+`missingMaterial`. Inputs resolve by the Flex case row of the [resolution table](#resolution-table),
+and values are tested as [Range, step and allowed](#range-step-and-allowed) says
+([Flex cases](../docs/spec-sketch.md#flex-cases)).
+
+## Open items
+
+Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
+
+| Id | Annex C | Open point | Provisional choice |
+|---|---|---|---|
+| V1 | 78 | Rows: which table `ifcxparam::row` names when several tables have rows; a row id found in none; a type node without `row` under `mustMatchRow`; what a `null` cell matches; comparing material and slot cells | the [Rows](#rows) rules |
+| V2 | 79 | The order in which an upgrade applies migrations (format: item 18) | per published version between the two, in ascending SemVer order; within a version, a data package's row migrations, then the definition's input migrations, each list in its order; then the new layer resolves as this file says |
+| V3 | 80 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
+
+## Vectors
+
+[vectors/resolution.json](vectors/resolution.json) holds the fixture bundle for this file and for
+[Evaluation order and diagnostics](evaluation.md); that file's [Vectors](evaluation.md#vectors)
+section defines the format.

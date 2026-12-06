@@ -7,6 +7,8 @@ the text that moved here.
 | Deliverable | File |
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 6. Value resolution table | [value-resolution.md](value-resolution.md), [vectors/resolution.json](vectors/resolution.json) |
+| 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 
 ## Checks
 
@@ -21,4 +23,11 @@ later, from this directory:
 npm ci --ignore-scripts
 node tools/check.mjs ../docs/examples   # validates the examples against the schemas
 node tools/schemas.mjs                  # regenerates the canonical definition schema
+```
+
+`tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors). From this
+directory, after `npm ci`:
+
+```sh
+node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
 ```
