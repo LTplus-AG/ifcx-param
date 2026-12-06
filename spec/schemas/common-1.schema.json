@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:common:1",
+  "title": "ifcx-param wire schema 1: shared definitions",
+  "description": "Identifiers, typed literals and expression positions shared by the definition and data package schemas. See spec/wire-schemas.md.",
+  "$defs": {
+    "language": { "enum": ["ifcx-param/1.0", "ifcx-param/1.1", "ifcx-param/1.2", "ifcx-param/1.3"] },
+    "docId": {
+      "description": "<dns-name>/<path>: lowercase DNS labels, then one or more path segments.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+$"
+    },
+    "semver": {
+      "description": "Semantic Versioning 2.0.0.",
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
+    },
+    "pin": {
+      "description": "<id>@<version>.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
+    },
+    "digest": { "type": "string", "pattern": "^sha256-[0-9a-f]{64}$" },
+    "httpsUri": {
+      "description": "An absolute https URI without user information.",
+      "type": "string",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^\\s/?#@\\\\\"<>^`{|}]+(?:[/?#][^\\s\\\\]*)?$"
+    },
+    "id": {
+      "description": "Input, enum member and op ids.",
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "name": {
+      "description": "A name in expression text: a ref argument, a repeat index.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "structuralString": {
+      "description": "A string in a structural member. Expression text there is a load error.",
+      "type": "string",
+      "pattern": "^(?:[^=]|$)"
+    },
+    "notAst": {
+      "description": "Any JSON value but an AST node.",
+      "not": { "$ref": "#/$defs/astShape" }
+    },
+    "astShape": {
+      "description": "An object whose only members are op and args.",
+      "type": "object",
+      "required": ["op", "args"],
+      "maxProperties": 2
+    },
+    "localisedText": {
+      "description": "An object keyed by BCP 47 language tags.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" },
+      "additionalProperties": { "type": "string" }
+    },
+    "text": {
+      "description": "label, description, message: literal-only localised text.",
+      "$ref": "#/$defs/localisedText"
+    },
+    "unit": {
+      "description": "A unit of the Units table.",
+      "enum": ["m", "mm", "cm", "in", "ft", "m2", "mm2", "m3", "l", "kg", "s", "K", "Pa", "bar", "W", "kW", "V", "l/s", "rad", "deg"]
+    },
+    "decimal": {
+      "description": "An exact decimal string: no exponent, no plus sign.",
+      "type": "string",
+      "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+    },
+    "positiveDecimal": {
+      "type": "string",
+      "pattern": "^(?:0*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$"
+    },
+    "quantity": {
+      "type": "object",
+      "required": ["q", "u"],
+      "additionalProperties": false,
+      "properties": { "q": { "$ref": "#/$defs/decimal" }, "u": { "$ref": "#/$defs/unit" } }
+    },
+    "quantity-length": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m", "mm", "cm", "in", "ft"] } } },
+    "quantity-angle": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["rad", "deg"] } } },
+    "quantity-area": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m2", "mm2"] } } },
+    "quantity-volume": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m3", "l"] } } },
+    "quantity-mass": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["kg"] } } },
+    "quantity-power": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["W", "kW"] } } },
+    "quantity-temperatureDifference": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["K"] } } },
+    "enumLiteral": {
+      "type": "object",
+      "required": ["enum", "member"],
+      "additionalProperties": false,
+      "properties": { "enum": { "type": "string" }, "member": { "$ref": "#/$defs/id" } }
+    },
+    "materialLiteral": {
+      "type": "object",
+      "required": ["uri"],
+      "additionalProperties": false,
+      "properties": { "uri": { "$ref": "#/$defs/httpsUri" } }
+    },
+    "pinRef": {
+      "description": "A pinned document: {definition, digest}.",
+      "type": "object",
+      "required": ["definition", "digest"],
+      "properties": {
+        "definition": { "$ref": "#/$defs/pin" },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "slotLiteral": {
+      "$ref": "#/$defs/pinRef",
+      "unevaluatedProperties": false,
+      "properties": {
+        "values": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/scalarLiteral" }
+        }
+      }
+    },
+    "scalarLiteral": {
+      "description": "A typed literal of a scalar value type: quantity, integer, boolean, string or enum member.",
+      "anyOf": [
+        { "$ref": "#/$defs/quantity" },
+        { "$ref": "#/$defs/safeInteger" },
+        { "type": "boolean" },
+        { "type": "string" },
+        { "$ref": "#/$defs/enumLiteral" }
+      ]
+    },
+    "typedLiteral": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalarLiteral" },
+        { "$ref": "#/$defs/materialLiteral" },
+        { "$ref": "#/$defs/slotLiteral" }
+      ]
+    },
+    "safeInteger": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+    "cell": {
+      "description": "A table or package row cell: a typed literal, a localised text (text role) or null.",
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/scalarLiteral" },
+        { "$ref": "#/$defs/localisedText", "not": { "anyOf": [{ "required": ["enum"] }, { "required": ["member"] }] } }
+      ]
+    },
+    "valueTypeName": {
+      "enum": ["length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "integer", "boolean", "string"]
+    },
+    "enumType": {
+      "type": "object",
+      "required": ["enum"],
+      "additionalProperties": false,
+      "properties": { "enum": { "$ref": "#/$defs/structuralString" } }
+    },
+    "derivedType": {
+      "description": "The types a derived value, a table column or a context field takes.",
+      "anyOf": [{ "$ref": "#/$defs/valueTypeName" }, { "$ref": "#/$defs/enumType" }]
+    },
+    "classification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["system", "code"],
+        "additionalProperties": false,
+        "properties": {
+          "system": { "type": "string" },
+          "code": { "type": "string" },
+          "version": { "type": "string" },
+          "uri": { "$ref": "#/$defs/httpsUri" }
+        }
+      }
+    },
+    "column": {
+      "description": "A table or package column. Its shape is provisional (Annex C item 43).",
+      "type": "object",
+      "required": ["role"],
+      "additionalProperties": false,
+      "properties": {
+        "role": { "enum": ["input", "lookup", "property", "article", "gtin", "gln", "status", "successor", "validFrom", "validTo", "text"] },
+        "type": { "$ref": "#/$defs/derivedType" },
+        "property": { "$ref": "#/$defs/structuralString" },
+        "uri": { "$ref": "#/$defs/httpsUri" },
+        "displayUnit": { "$ref": "#/$defs/unit" }
+      },
+      "allOf": [
+        { "if": { "properties": { "role": { "const": "lookup" } } }, "then": { "required": ["type"], "not": { "anyOf": [{ "required": ["property"] }, { "required": ["uri"] }, { "required": ["displayUnit"] }] } } },
+        { "if": { "properties": { "role": { "const": "property" } } }, "then": { "required": ["type", "property", "uri"] } },
+        { "if": { "properties": { "role": { "not": { "enum": ["lookup", "property"] } } } }, "then": { "not": { "anyOf": [{ "required": ["type"] }, { "required": ["property"] }, { "required": ["uri"] }, { "required": ["displayUnit"] }] } } }
+      ]
+    },
+    "columns": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/column" }
+    },
+    "rows": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "$ref": "#/$defs/cell" }
+      }
+    },
+    "keys": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/structuralString" }
+    },
+    "migrations": {
+      "description": "Literal-only. The migration format is open (Annex C item 18).",
+      "type": "array",
+      "items": { "$ref": "#/$defs/notAst" }
+    },
+    "dimension": {
+      "description": "Base-unit exponents; zero exponents are omitted.",
+      "type": "object",
+      "propertyNames": { "enum": ["m", "kg", "s", "K", "A", "rad"] },
+      "additionalProperties": { "type": "integer", "not": { "const": 0 } }
+    },
+    "astOp": {
+      "enum": [
+        "lit", "ref", "list", "neg", "!", "+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "&&", "||",
+        "if", "min", "max", "abs", "floor", "ceil", "round", "roundTo", "approx", "sqrt", "pow", "div", "mod",
+        "sin", "cos", "tan", "atan2", "isSet", "lookup", "concat", "format",
+        "isBound", "switch", "len", "at", "sum", "flatten",
+        "get", "lambda", "range", "map", "length", "pointAt", "tangentAt", "frameAt", "offsetPath"
+      ]
+    },
+    "astNode": {
+      "description": "A canonical expression: {op, args}. Leaves are lit and ref.",
+      "type": "object",
+      "required": ["op", "args"],
+      "additionalProperties": false,
+      "properties": { "op": { "$ref": "#/$defs/astOp" }, "args": { "type": "array" } },
+      "allOf": [
+        {
+          "if": { "properties": { "op": { "const": "lit" } } },
+          "then": {
+            "properties": {
+              "args": {
+                "oneOf": [
+                  {
+                    "prefixItems": [{ "anyOf": [{ "$ref": "#/$defs/safeInteger" }, { "type": "boolean" }, { "type": "string" }, { "$ref": "#/$defs/enumLiteral" }] }],
+                    "minItems": 1, "maxItems": 1
+                  },
+                  { "prefixItems": [{ "type": "number" }, { "$ref": "#/$defs/dimension" }], "minItems": 2, "maxItems": 2 }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "op": { "const": "ref" } } },
+          "then": { "properties": { "args": { "minItems": 1, "items": { "$ref": "#/$defs/name" } } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "lambda" } } },
+          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/name" }, { "$ref": "#/$defs/astNode" }], "minItems": 2, "maxItems": 2 } } }
+        },
+        {
+          "if": { "properties": { "op": { "const": "get" } } },
+          "then": { "properties": { "args": { "prefixItems": [{ "$ref": "#/$defs/astNode" }, { "type": "string" }], "minItems": 2, "maxItems": 2 } } }
+        },
+        {
+          "if": { "properties": { "op": { "not": { "enum": ["lit", "ref", "lambda", "get"] } } } },
+          "then": { "properties": { "args": { "items": { "$ref": "#/$defs/astNode" } } } }
+        },
+        {
+          "if": { "properties": { "op": { "enum": ["neg", "!"] } } },
+          "then": { "properties": { "args": { "minItems": 1, "maxItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "op": { "enum": ["+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "&&", "||"] } } },
+          "then": { "properties": { "args": { "minItems": 2, "maxItems": 2 } } }
+        }
+      ]
+    },
+    "sourceExpr": {
+      "description": "A source-form expression position: expression text (a string starting with =), a typed literal, a list of either, or an AST node (provisional, Annex C item 73).",
+      "anyOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/quantity" },
+        { "$ref": "#/$defs/enumLiteral" },
+        { "type": "array", "items": { "$ref": "#/$defs/sourceExpr" } },
+        { "$ref": "#/$defs/astNode" }
+      ]
+    },
+    "enumMemberObject": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "code": { "type": "string" },
+        "label": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

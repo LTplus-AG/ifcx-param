@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   jcs, sha, digestOf, uuidv5, URL_NS, ID_NS, lower, evaluationDigest, packageEvaluationProjection, inputsHash,
   bakedNode, definitionKey, si, box, merge, translate, cylinderZ, hollowBend, usdMesh, stats, globalId,
-  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, envelopeMesh, ROLE_FIELD, sourcePreimage, propExpr, VALUE_TYPES,
+  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, envelopeMesh, ROLE_FIELD, sourcePreimage, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
 } from './lib.mjs';
 
 const [EX, STOCK, LOG] = process.argv.slice(2);
@@ -82,48 +82,13 @@ const PUBLISHER_SCHEMAS = { 'org.example::prop::NominalDiameter': S('Real', { qu
 const stockSchemas = (keys) => Object.fromEntries(keys.map((k) => {
   const s = stock[k]; if (!s) throw new Error('no stock schema for ' + k); return [k, s];
 }));
-const obj = (values, extra = {}) => ({ dataType: 'Object', objectRestrictions: { values }, ...extra });
-const str = { dataType: 'String' }; const real = { dataType: 'Real' };
-const opt = (d) => ({ ...d, optional: true });
-const arr = (value, extra = {}) => ({ dataType: 'Array', arrayRestrictions: { value, ...extra } });
-const enumOf = (options) => ({ dataType: 'Enum', enumRestrictions: { options } });
-const cutsSchema = opt(arr(obj({ child: str, void: str, digest: str, transform: arr(arr(real, { min: 4, max: 4 }), { min: 4, max: 4 }) })));
-const coreSchemas = {
-  'ifcxparam::ref': { value: obj({ definition: str, digest: str }) },
-  'ifcxparam::row': S('String'),
-  'ifcxparam::catalog': { value: obj({
-    manufacturer: str, uri: str, articleNumber: opt(str), gtin: opt(str), gln: opt(str),
-    status: opt(enumOf(['active', 'discontinued'])), successor: opt(str), validFrom: opt(str), validTo: opt(str),
-    text: opt({ dataType: 'Object' }), disclaimer: opt({ dataType: 'Object' }), package: opt(str), digest: opt(str),
-  }) },
-  'ifcxparam::classification': { value: arr(obj({ system: str, code: str, version: opt(str), uri: opt(str) })) },
-  // Evaluated IFC attributes: `type` on a type node, `occurrence` on an occurrence. The allowlist is an ifcx-param check.
-  'ifcxparam::ifc': { value: obj({ type: opt({ dataType: 'Object' }), occurrence: opt({ dataType: 'Object' }) }) },
-  // One record schema for every role; which members a role requires is an ifcx-param check.
-  'ifcxparam::derived': { value: obj({
-    inputsHash: opt(str), sourceHash: str, dependencies: opt({ dataType: 'Object' }), outputDigest: { dataType: 'Object' },
-    context: opt({ dataType: 'Object' }), outputs: opt({ dataType: 'Object' }), ports: opt({ dataType: 'Object' }),
-    cuts: cutsSchema, baseKnown: opt({ dataType: 'Boolean' }), evaluator: str, language: opt(str), tolerance: opt(real),
-  }) },
-  'ifcxparam::baked': { value: obj({ outputDigest: str }) },
-  'ifcxparam::bakeProfile': { value: obj({ representations: arr(str), cutHeight: opt({ dataType: 'Real', quantityKind: 'Length' }) }) },
-  'ifcxparam::definition': S('String'),
-  'ifcxparam::stale': { value: obj({ status: enumOf(['stale', 'failed']), reason: str }) },
-};
-// Generated schema: one entry per input, from the canonical definition, after the value-type table.
+// Generated schema: one descriptor per input, from the canonical definition.
 function generatedSchemas(c) {
-  const key = definitionKey(c.doc.id); const out = {};
-  for (const [id, inp] of Object.entries(c.doc.inputs)) {
-    const t = inp.type;
-    if (Object.hasOwn(VALUE_TYPES, t)) { const { dataType, quantityKind } = VALUE_TYPES[t]; out[`ifcxparam::value::${key}::${id}`] = S(dataType, quantityKind ? { quantityKind } : {}); }
-    else if (t === 'material') out[`ifcxparam::value::${key}::${id}`] = { value: obj({ ref: str }) };
-    // Enum values are member ids typed String; membership is checked against the pinned definition,
-    // so appending a member leaves this schema unchanged.
-    else if (t.enum) out[`ifcxparam::value::${key}::${id}`] = S('String');
-    else if (t.slot) out[`ifcxparam::slot::${key}::${id}`] = { value: obj({ definition: str, digest: str, values: opt({ dataType: 'Object' }) }) };
-    else throw new Error('no encoding for ' + JSON.stringify(t));
-  }
-  return out;
+  const key = definitionKey(c.doc.id);
+  return Object.fromEntries(Object.entries(c.doc.inputs).map(([id, inp]) => {
+    const [family, descriptor] = inputSchema(inp);
+    return [`${PARAM}${family}::${key}::${id}`, descriptor];
+  }));
 }
 function sourceHash(c, opts, tag) {
   for (const [id, inp] of Object.entries(c.doc.inputs)) if (inp.type === 'material' && !opts.values[id]) throw new Error('material must resolve to a node: ' + id);
@@ -149,7 +114,7 @@ function usedKeys(data) { const k = new Set(); for (const n of data) for (const 
 function finishFile(id, data, genSchemas) {
   const used = usedKeys(data);
   const stockUsed = [...used].filter((k) => k.startsWith('bsi::') || k.startsWith('usd::')).sort();
-  const core = Object.fromEntries(Object.entries(coreSchemas).filter(([k]) => used.has(k)));
+  const core = Object.fromEntries(Object.entries(CORE_SCHEMAS).filter(([k]) => used.has(k)));
   const publisher = Object.fromEntries(Object.entries(PUBLISHER_SCHEMAS).filter(([k]) => used.has(k)));
   const schemas = { ...stockSchemas(stockUsed), ...publisher, ...core, ...genSchemas };
   for (const k of used) if (!schemas[k]) throw new Error('missing schema for ' + k);

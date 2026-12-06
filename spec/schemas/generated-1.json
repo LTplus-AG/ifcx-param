@@ -1,0 +1,98 @@
+{
+  "description": "The generated-schema projection, version 1: the IFCX schema descriptor of a value key by its input type (enum stands for {\"enum\": name}), and of a slot key. See spec/wire-schemas.md.",
+  "value": {
+    "length": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Length"
+      }
+    },
+    "angle": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Plane angle"
+      }
+    },
+    "area": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Area"
+      }
+    },
+    "volume": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Volume"
+      }
+    },
+    "mass": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Mass"
+      }
+    },
+    "power": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Power"
+      }
+    },
+    "temperatureDifference": {
+      "value": {
+        "dataType": "Real",
+        "quantityKind": "Thermodynamic temperature"
+      }
+    },
+    "integer": {
+      "value": {
+        "dataType": "Integer"
+      }
+    },
+    "boolean": {
+      "value": {
+        "dataType": "Boolean"
+      }
+    },
+    "string": {
+      "value": {
+        "dataType": "String"
+      }
+    },
+    "enum": {
+      "value": {
+        "dataType": "String"
+      }
+    },
+    "material": {
+      "value": {
+        "dataType": "Object",
+        "objectRestrictions": {
+          "values": {
+            "ref": {
+              "dataType": "String"
+            }
+          }
+        }
+      }
+    }
+  },
+  "slot": {
+    "value": {
+      "dataType": "Object",
+      "objectRestrictions": {
+        "values": {
+          "definition": {
+            "dataType": "String"
+          },
+          "digest": {
+            "dataType": "String"
+          },
+          "values": {
+            "dataType": "Object",
+            "optional": true
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,17 +4,61 @@
 
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
 import { digestOf, uuidv5, ID_NS, own } from './canon.mjs';
-import { si } from './units.mjs';
+import { si, VALUE_TYPES } from './units.mjs';
 import { propExpr } from './lower.mjs';
 
 // The ifcx-param key table: the core keys, the value, slot and bind prefixes (each followed by
 // <definition key>::<id>), and the members of ifcxparam::catalog.
 export const PARAM = 'ifcxparam::';
-export const CORE_KEYS = ['ref', 'row', 'catalog', 'classification', 'ifc', 'derived', 'baked', 'bakeProfile', 'definition', 'stale'].map((k) => PARAM + k);
+// IFCX schema descriptors in the alpha schema language.
+const S = (dataType, extra = {}) => ({ value: { dataType, ...extra } });
+const obj = (values, extra = {}) => ({ dataType: 'Object', objectRestrictions: { values }, ...extra });
+const str = { dataType: 'String' }; const real = { dataType: 'Real' };
+const opt = (d) => ({ ...d, optional: true });
+const arr = (value, extra = {}) => ({ dataType: 'Array', arrayRestrictions: { value, ...extra } });
+const enumOf = (options) => ({ dataType: 'Enum', enumRestrictions: { options } });
+const cutsSchema = opt(arr(obj({ child: str, void: str, digest: str, transform: arr(arr(real, { min: 4, max: 4 }), { min: 4, max: 4 }) })));
+// The core schema. spec/schemas/core-1.ifcx is the published copy; spec/tools/check.mjs compares the two.
+export const CORE_SCHEMAS = {
+  [PARAM + 'ref']: { value: obj({ definition: str, digest: str }) },
+  [PARAM + 'row']: S('String'),
+  [PARAM + 'catalog']: { value: obj({
+    manufacturer: str, uri: str, articleNumber: opt(str), gtin: opt(str), gln: opt(str),
+    status: opt(enumOf(['active', 'discontinued'])), successor: opt(str), validFrom: opt(str), validTo: opt(str),
+    text: opt({ dataType: 'Object' }), disclaimer: opt({ dataType: 'Object' }), accessories: opt({ dataType: 'Object' }),
+    package: opt(str), digest: opt(str),
+  }) },
+  [PARAM + 'classification']: { value: arr(obj({ system: str, code: str, version: opt(str), uri: opt(str) })) },
+  // Evaluated IFC attributes: `type` on a type node, `occurrence` on an occurrence. The allowlist is an ifcx-param check.
+  [PARAM + 'ifc']: { value: obj({ type: opt({ dataType: 'Object' }), occurrence: opt({ dataType: 'Object' }) }) },
+  // One record schema for every role; which members a role requires is an ifcx-param check.
+  [PARAM + 'derived']: { value: obj({
+    inputsHash: opt(str), sourceHash: str, dependencies: opt({ dataType: 'Object' }), outputDigest: { dataType: 'Object' },
+    context: opt({ dataType: 'Object' }), outputs: opt({ dataType: 'Object' }), ports: opt({ dataType: 'Object' }),
+    cuts: cutsSchema, baseKnown: opt({ dataType: 'Boolean' }), evaluator: str, language: opt(str), tolerance: opt(real),
+  }) },
+  [PARAM + 'baked']: { value: obj({ outputDigest: str }) },
+  [PARAM + 'bakeProfile']: { value: obj({ representations: arr(str), cutHeight: opt({ dataType: 'Real', quantityKind: 'Length' }) }) },
+  [PARAM + 'definition']: S('String'),
+  [PARAM + 'mesh']: S('String'),
+  [PARAM + 'stale']: { value: obj({ status: enumOf(['stale', 'failed']), reason: str }) },
+};
+export const CORE_KEYS = Object.keys(CORE_SCHEMAS);
+// The generated-schema projection (spec/schemas/generated-1.json): an input's key family and
+// descriptor. Enum values are member ids typed String; membership is checked against the pinned
+// definition, so appending a member leaves the descriptor unchanged.
+export function inputSchema(input) {
+  const t = input.type;
+  if (Object.hasOwn(VALUE_TYPES, t)) { const { dataType, quantityKind } = VALUE_TYPES[t]; return ['value', S(dataType, quantityKind ? { quantityKind } : {})]; }
+  if (t === 'material') return ['value', { value: obj({ ref: str }) }];
+  if (t?.enum !== undefined) return ['value', S('String')];
+  if (t?.slot !== undefined) return ['slot', { value: obj({ definition: str, digest: str, values: opt({ dataType: 'Object' }) }) }];
+  throw new Error('no encoding for ' + JSON.stringify(t));
+}
 export const INPUT_KEY_PREFIXES = ['value', 'slot', 'bind'].map((k) => `${PARAM}${k}::`);
 // Catalog column role to its field in ifcxparam::catalog.
 export const ROLE_FIELD = { article: 'articleNumber', gtin: 'gtin', gln: 'gln', status: 'status', successor: 'successor', validFrom: 'validFrom', validTo: 'validTo', text: 'text' };
-export const CATALOG_MEMBERS = ['manufacturer', 'uri', 'disclaimer', ...Object.values(ROLE_FIELD), 'package', 'digest'];
+export const CATALOG_MEMBERS = Object.keys(CORE_SCHEMAS[PARAM + 'catalog'].value.objectRestrictions.values);
 
 const stripPin = (p) => p.split('@')[0];
 // Column roles that never affect evaluation.

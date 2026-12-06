@@ -10,6 +10,7 @@ implementation and the first consumer. This repository must not depend on ifc-li
 |---|---|
 | `docs/` | Proposal, spec sketch, ADRs, implementation plan, research notes |
 | `docs/examples/` | Worked examples and the Node scripts that build and check them |
+| `spec/` | Normative text written for M0, one file per deliverable, with its schemas and checks |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
 
 In `docs/implementation.md` and the implementation ADRs, a path the text does not place in this
@@ -17,9 +18,8 @@ repository (for example `rust/geometry`, `packages/ifcx`) names a file in ifc-li
 
 ## Checks
 
-Before every push, run the commands in `.github/workflows/ci.yml`: `cargo fmt`, `cargo clippy`,
-`cargo test`, the wasm32 build, `cargo test --target wasm32-wasip1` (needs wasmtime), and from
-`docs/examples/` the `verify.mjs` and `selftest.mjs` checks.
+Before every push, run every step of `.github/workflows/ci.yml` locally (the wasm32-wasip1 test
+needs wasmtime).
 
 ## Determinism
 
