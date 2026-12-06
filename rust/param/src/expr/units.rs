@@ -183,6 +183,15 @@ struct Factor {
 /// the quantity's digits times the factor's size.
 pub(crate) const MAX_COMPOUND_NAMES: usize = 64;
 
+/// Why [`Unit::parse`] refused a string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnitError {
+    /// Not a named unit and not a compound unit.
+    NotAUnit,
+    /// A side of the `/` names more than [`MAX_COMPOUND_NAMES`] units.
+    TooManyNames,
+}
+
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
@@ -201,19 +210,19 @@ impl Unit {
     /// UnitName     ::= a named unit other than deg
     /// ```
     ///
-    /// matched exactly, with no whitespace. `None` for any other string.
-    pub fn parse(s: &str) -> Option<Unit> {
+    /// matched exactly, with no whitespace. Any other string is an error.
+    pub fn parse(s: &str) -> Result<Unit, UnitError> {
         let (above, below) = match s.split_once('/') {
             Some((above, below)) => {
                 let below = match below.strip_prefix('(') {
-                    Some(inner) => inner.strip_suffix(')')?,
-                    None if below.contains('.') => return None,
+                    Some(inner) => inner.strip_suffix(')').ok_or(UnitError::NotAUnit)?,
+                    None if below.contains('.') => return Err(UnitError::NotAUnit),
                     None => below,
                 };
                 (above, Some(below))
             }
             None if s == "deg" => {
-                return Some(Unit {
+                return Ok(Unit {
                     factor: None,
                     dim: dimension(ANGLE),
                 })
@@ -232,25 +241,28 @@ impl Unit {
         if let Some(below) = below {
             unit.product(below, -1)?;
         }
-        Some(unit)
+        Ok(unit)
     }
 
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
-    fn product(&mut self, text: &str, sign: i32) -> Option<()> {
+    fn product(&mut self, text: &str, sign: i32) -> Result<(), UnitError> {
+        if text.split('.').nth(MAX_COMPOUND_NAMES).is_some() {
+            return Err(UnitError::TooManyNames);
+        }
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        for (i, name) in text.split('.').enumerate() {
-            if i == MAX_COMPOUND_NAMES {
-                return None;
-            }
-            let u = named(name)?;
-            let (n, exp) = u.factor?;
+        for name in text.split('.') {
+            let u = named(name).ok_or(UnitError::NotAUnit)?;
+            let (n, exp) = u.factor.ok_or(UnitError::NotAUnit)?;
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
-            f.exp = f.exp.checked_add(i64::from(sign) * exp)?;
+            f.exp = f
+                .exp
+                .checked_add(i64::from(sign) * exp)
+                .ok_or(UnitError::NotAUnit)?;
             for &(base, e) in u.dim {
-                add_exponent(&mut self.dim, base, sign * e)?;
+                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::NotAUnit)?;
             }
         }
-        Some(())
+        Ok(())
     }
 
     /// The SI value of a decimal in this unit: rules 1 and 2. `None` when it rounds past the
@@ -515,7 +527,7 @@ mod tests {
     use super::*;
 
     fn si(q: &str, u: &str) -> Option<f64> {
-        Unit::parse(u)?.to_si(&Decimal::parse(q)?)
+        Unit::parse(u).ok()?.to_si(&Decimal::parse(q)?)
     }
 
     #[test]
