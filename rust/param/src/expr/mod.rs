@@ -66,8 +66,10 @@ pub struct Error {
     pub message: String,
 }
 
-/// The kind of an [`Error`]. The spec leaves error codes open (Annex C item 8); these codes are
-/// this crate's, kept stable so callers and tests can match on them.
+/// The kind of an [`Error`]. In the spec's error code registry (`spec/error-codes.md`) these are
+/// load errors, with the code `load` unless a registry row names one (`limitAstDepth` for
+/// [`ErrorCode::TooDeep`]); these finer codes are this crate's, kept stable so callers and tests
+/// can match on them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ErrorCode {
