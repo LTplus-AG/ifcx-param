@@ -3,8 +3,7 @@
 This is a design sketch, not yet a specification, but it governs where documents differ, except
 where a file under [spec/](../spec/README.md) replaces one of its sections. It fixes the names,
 keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked examples. The
-M0 deliverables not yet under spec/, among them hash byte vectors, record schemas and the remaining
-conformance vectors, are open; the M0 [milestone](implementation.md#milestones) has no date. Written
+M0 deliverables not yet under spec/, among them the remaining conformance vectors, are open; the M0 [milestone](implementation.md#milestones) has no date. Written
 deliverables live under [spec/](../spec/README.md); a section whose text moved there keeps its
 heading here and links to it. An ADR records a decision and its reasons. Full example files are in
 [examples/](examples/README.md).
@@ -37,7 +36,7 @@ examples, Annex B observations about other implementations and Annex C the open 
 | lowering | The fixed translation from source form to canonical form ([Lowering](#lowering)). |
 | document digest | SHA-256 of a canonical document's bytes. A pin names a document by `id@version` plus this digest. |
 | procedural record | A geometry record an op emits, which a kernel meshes. |
-| canonical record | A procedural or derived record serialised as RFC 8785 bytes under the record schema (M0). |
+| canonical record | A procedural or derived record serialised as RFC 8785 bytes under the [record schema](../spec/hashes-records.md#procedural-records). |
 | segment-count rule | The rule that fixes how many segments a kernel uses for each curved op ([Tessellation](#tessellation)). |
 | evaluation digest | SHA-256 of a definition without the metadata listed under [Hashes](#hashes). |
 | type node | The IFCX node for one product type: class, pin, values, catalog fields. |
@@ -631,19 +630,8 @@ show the children of a removed node. A writer MUST NOT write `null` into a typed
 **Core schema.** Published once by ifcx-param as [core-1.ifcx](../spec/schemas/core-1.ifcx)
 ([Wire schemas](../spec/wire-schemas.md#core-schema)). Two files that carry a descriptor for the
 same key carry the same one, so files federate in either order. `derived` is one Object schema
-that requires only `sourceHash`, `outputDigest` (child name to digest) and `evaluator`. A record
-that lacks a member its role requires, or holds one its role does not list, is a validation
-error:
-
-| Role | Release | Required | Optional |
-|---|---|---|---|
-| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`, `tolerance`; `ports` exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
-| Cut host ([Hosts and cutting](#hosts-and-cutting)) | 1.1 | as an occurrence, plus `cuts`, `baseKnown` | as an occurrence |
-| Plain host | 1.1 | `sourceHash`, `outputDigest`, `cuts`, `baseKnown`, `evaluator` | none |
-
-The record's `language` is the pinned definition's; [Release](#definition-documents) gives the rule
-for later members and keys. The record's `context` is the `sourceHash` `context` object
-([Hashes](#hashes)); it is present exactly when that object is not empty. An `ifcxparam::` key the key table above does not
+that requires only `sourceHash`, `outputDigest` (child name to digest) and `evaluator`; the members
+each role requires and allows are in [Derived record](../spec/hashes-records.md#derived-record). An `ifcxparam::` key the key table above does not
 list is a validation error.
 
 **Generated schema.** Produced from the pinned definition, one descriptor per input, by the
@@ -676,12 +664,9 @@ node that has baked children and no derived record is a validation error; a pinn
 has no baked children: its first evaluation failed or has not happened.
 
 **Embedded documents.** A canonical definition or data package travels in a file as a node carrying
-`ifcxparam::definition`, a string holding the canonical JSON. The node is a child of the
-project named `definition:<hex digest>`, the hex digits without the `sha256-` prefix; its path is
-UUIDv5(identity namespace, `"definition/" + document digest`), the digest with its prefix. The
-digest is over the UTF-8 bytes of that string. Any other path or name is a validation error. An
-embedded supplied mesh follows the same rule with `ifcxparam::mesh`, the name `mesh:<hex digest>`
-and the path UUIDv5(identity namespace, `"mesh/" + mesh digest`).
+`ifcxparam::definition`, a string holding the canonical JSON, a child of the project; an embedded
+supplied mesh carries `ifcxparam::mesh`. Their names and paths are in
+[Hashes and records](../spec/hashes-records.md#baked-nodes-and-embedded-documents).
 
 **Bake profile.** `{"representations": [<identifier>, …]}` on the project node, for example
 `{"representations": ["Body", "Clearance"]}`. Each listed identifier is a row of the identifier
@@ -727,73 +712,9 @@ the result.
 
 ## Hashes
 
-All hashes are SHA-256 over RFC 8785 bytes of the stated preimage, written `sha256-<lowercase hex>`.
-Numbers in preimages are binary64 serialised as RFC 8785 does (`1.0` is `1`).
-
-| Hash | Preimage | Used for |
-|---|---|---|
-| document digest | the canonical document, all bytes | pins (`ref`, slot `digest`, package `digest`) |
-| mesh digest | the supplied mesh, all bytes ([Supplied meshes](#supplied-meshes)) | `mesh` op `digest`, embedded mesh node path |
-| evaluation digest | the canonical definition minus metadata (below) | `sourceHash` |
-| package evaluation digest | the canonical package minus `version`, `licence`, `outputGrant`, `migrations`, `label`, `description`, `accessories`, and every column whose role is not `input` or `lookup`, with its cells; each row keeps its id even when no cell remains | `sourceHash` of definitions that look it up |
-| `inputsHash` | `{"v": "ifcx-param-inputs/1", "attributes": A}` | recheck trigger without an evaluator |
-| `sourceHash` | `{"v": "ifcx-param-source/1", "language", "definition", "uses", "packages", "bakeProfile", "values", "context", "cuts"}` | stale check by an evaluator |
-| `outputDigest` | `{"attributes", "inherits"}` of one baked node (below) | byte consistency of stored geometry; baked node path |
-| body key | as `sourceHash`, restricted to what reaches one representation, plus `representation` | local result caches only; never stored |
-
-**Evaluation digest.** Metadata is removed only at these locations: top-level `version`, `licence`,
-`outputGrant`, `disclaimer`, `migrations`, `flex`, `label`, `description`, `manufacturer`, `uri`,
-`classification` and `frameConvention`; `label` and `code` of each enum member; `label`,
-`description`, `ui` and `displayUnit` of each input; `displayUnit` of each property in the top-level
-`properties` and in an op's `properties`, a property written `{expr, displayUnit}` becoming its bare
-expression; `message` of each check; columns whose role is not `input` or `lookup`, with their cells
-(a property column's `displayUnit` with them), in inline tables. Pins reduce to ids: a `use` op's
-`ref` becomes `{definition: "<id>"}`, a slot default keeps `definition` as the id and drops
-`digest`, a lookup package keeps `package` as the id and drops `digest`. The resolved evaluation
-digests enter `sourceHash` through `uses` and `packages`, so a metadata-only repin of a nested
-definition leaves `sourceHash` unchanged. `label` and `description` anywhere else stay in the
-evaluation digest ([Annex C](#annex-c-open-items) item 45).
-
-**`inputsHash`.** `A` holds, from the composed node, `ifcxparam::ref`, `ifcxparam::row`, and the
-value and slot keys of the pinned definition's `definitionKey` that name a declared input; any other
-key with those prefixes is a validation error. Absent keys are omitted. A mismatch is a recheck
-trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if it is unchanged, the
-writer refreshes `inputsHash` without re-meshing; otherwise the object is stale. `A` does not cover
-the project's bake profile, and `sourceHash` does, so a writer that changes the composed bake
-profile MUST rebake, or mark stale, every object in a layer it has write authority over whose
-effective profile changes. How the other objects are flagged, and how a reader without an evaluator
-detects a profile change that arrives in another layer, is open ([Annex C](#annex-c-open-items) item
-71).
-
-**`dependencies`.** The record lists the document digests evaluation read: `definition`, `uses` (use
-site to digest) and `packages` (table name, prefixed by the use site when nested, to digest; the
-form of that prefix is open, [Annex C](#annex-c-open-items) item 48). It adds `meshes`, the sorted
-list of distinct mesh digests evaluation placed, only when it placed a supplied mesh.
-
-**`sourceHash`** fields:
-
-| Field | Content |
-|---|---|
-| `language` | the root definition's `language` value, such as `ifcx-param/1.0` |
-| `definition` | the root definition's evaluation digest |
-| `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated |
-| `packages` | each lookup table evaluation reads (prefixed by the use site when nested) to its package evaluation digest |
-| `bakeProfile` | the effective profile, an object, not a list |
-| `values` | every declared input of the root after defaults: quantities as SI doubles, enums as member ids, unset inputs without a default as `null`, materials as bare node path strings (never a URI), slots as `{definition: "<id>", values}` with the slot value's own `values` as stored (`{}` when it has none); the `use` op's bindings and the child's defaults enter the child's own `values` |
-| `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](#context) evaluation reads (whether that means the reads evaluation makes or every name an expression holds is open, [Annex C](#annex-c-open-items) item 61) |
-| `cuts` | `[]` except on a [cut host](#hosts-and-cutting) |
-
-**`outputDigest` and baked node paths.** The preimage is the baked node's own attributes in
-layer-composed form, without its `ifcxparam::baked` marker, and its own `inherits`, `{}` when
-it has none. Writers and validators use this one rule. The derived record's `outputDigest` maps each
-stored child name to its digest; there is no aggregate. The baked node's path is UUIDv5(identity
-namespace, `"baked/" + outputDigest`), the digest with its `sha256-` prefix, so equal content gives
-one node. A geometry, visibility or transform attribute on a node a baked node inherits is a
-validation error, since it would change the baked result outside its digest. A baked mesh whose
-points are not finite, or whose triangle indices are not integers within its points, is a validation
-error. A reader that uses baked geometry for analysis or export MUST recompute each digest and check
-the mesh; on a failure it MUST withhold that geometry from analysis and export and show it with a
-diagnostic.
+Moved to [Hashes and records](../spec/hashes-records.md): the preimage bytes of the document,
+mesh, evaluation and package evaluation digests, `inputsHash`, `sourceHash`, `dependencies`,
+`outputDigest`, the body key, and baked node and embedded document paths, with vectors.
 
 ## Trust and strings
 
@@ -1041,7 +962,7 @@ Three stages, in this order, so no cycle arises:
 A cut host's `sourceHash` adds `base` (the `BodyBase` digest) and lists `cuts`, sorted by
 `child` then `void`: `{child, void, digest, transform}`. A plain (non-parametric) host's
 `sourceHash` is over `{"v": "ifcx-param-source/1", "base", "cuts"}`; its record has the
-plain-host members of the [role table](#ifcx-carrier).
+plain-host members of the [role table](../spec/hashes-records.md#derived-record).
 
 **Who writes.** A writer with write authority over the host's layer cuts and writes the
 host's `Body` and record in the same write as the opening change. A writer without that
@@ -1253,7 +1174,7 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
   "children": { "Body": "734254ad-…", "Clearance.installation": "c171ed23-…", "Clearance.functional": "a0b824ec-…" },
   "attributes": { "bsi::ifc::class": { "code": "IfcSanitaryTerminal", "uri": "…" },
     "usd::xformop": { "transform": [[1,0,0,0],[0,1,0,0],[0,0,1,0],[1,0,0.85,1]] },
-    "ifcxparam::derived": { "inputsHash": "sha256-32a3…", "sourceHash": "sha256-09f5…",
+    "ifcxparam::derived": { "inputsHash": "sha256-eed0…", "sourceHash": "sha256-09f5…",
       "dependencies": { "definition": "sha256-6693…", "uses": {}, "packages": {} },
       "outputDigest": { "Body": "sha256-b4af…", "Clearance.installation": "sha256-7849…", "Clearance.functional": "sha256-f2d9…" },
       "ports": { "waste": { "frame": { "origin": [0, -0.225, -0.45999999999999996], "axis": [0,0,-1], "refDirection": [1,0,0] },
@@ -1316,7 +1237,7 @@ IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
 Each item names the section it belongs to.
 
 1. Status: the M0 deliverables not yet under [spec/](../spec/README.md) are open and not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
-2. The canonical record schema (M0) ([Glossary](#glossary)).
+2. Settled by [Hashes and records](../spec/hashes-records.md) and [record-1.schema.json](../spec/schemas/record-1.schema.json): the procedural record schema, the derived record by role and the hash preimages; the provisional choices are items 106 to 110 ([Glossary](#glossary), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100.
@@ -1362,7 +1283,7 @@ Each item names the section it belongs to.
 45. Whether `label` and `description` outside the locations [Hashes](#hashes) lists (on ops, representation entries, envelopes, anchors, ports, derived values, checks, datums, context declarations, tables, `interface`, interface outputs, `ifc`, and an enum member's `description`) are metadata; today they enter the evaluation digest ([Member kinds](#member-kinds), [Hashes](#hashes)).
 46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
 47. A solid whose `material` is not a bare input reference and whose op has no `part`, a solid without `material`, and a representation that mixes split and unsplit solids ([IFCX carrier](#ifcx-carrier)).
-48. The key of a nested lookup package in `dependencies.packages` and in `sourceHash` `packages`: how the use site prefixes the table name ([Hashes](#hashes)).
+48. The key of a nested lookup package in `dependencies.packages` and in `sourceHash` `packages`: how the use site prefixes the table name; provisionally the use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
 49. What a file without `ifcxparam::bakeProfile` means; the example verifier rejects it ([IFCX carrier](#ifcx-carrier)).
 50. Who runs flex cases and when, including those of definitions a file pins but does not embed ([Flex cases](#flex-cases)).
 51. Supplied meshes: whether a mesh digest must be on the locally provisioned pin list; whether a data package can carry mesh bytes; the status of an instance whose mesh digest is computed in step 6 and found unresolved, since `not evaluable` means never evaluated; whether a supplied mesh must be closed, and whether it carries normals or more than one material; what `mirror` (1.1) does to one; how the export mapping writes one; the exact schema of the mesh object; which cases of a supplied mesh reaching a `difference` operand through a `use` (with `ref` or `slot`, shared or not, in a branch taken or not, inside the effective profile or not, which today decides whether step 7 sees it) should be load errors rather than the step 7 evaluation error, and for those, which representations count and what an unresolved or unloadable child means; whether a host cut (1.1) may subtract from a body that holds a supplied mesh; and what a shared `use` means as a `difference` operand at all ([Supplied meshes](#supplied-meshes)).
@@ -1420,3 +1341,8 @@ Each item names the section it belongs to.
 103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
 104. Whether `concat` normalises its result to NFC; provisionally it does, so a `concat` result is NFC like every string literal; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#open-items) B2).
 105. A derived value whose expression type unifies to a type other than its declared type (a dimensionless expression for a derived `integer`); provisionally a load error ([Types and numerics](../spec/types-numerics.md#open-items) T4).
+106. The procedural record layout: member names, frames as evaluated `at` values innermost first, defaults written out, the polygon outline normalised, `path` as the locator, `material` in its stored form, the record set's keys, a shared `use` emitting no record into its parent, and alignment with the 2D profile shapes of IFC5 draft PR #93, not yet compared; provisionally as [Hashes and records](../spec/hashes-records.md#open-items) H1 says ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
+107. Boolean records: which frames place each operand and whether a `difference` or `union`'s own frames apply to its result; provisionally every record carries its own op's frames and the kernel applies the boolean's to its result ([Hashes and records](../spec/hashes-records.md#open-items) H2, item 4).
+108. Which use sites `sourceHash` `uses` and `dependencies.uses` list; provisionally every expanded `use` whose address runs from the instance through non-shared uses only, shared ones included, and none inside a shared child ([Hashes and records](../spec/hashes-records.md#open-items) H3).
+109. What the body key restricts to; provisionally the names a representation's expressions hold in every branch, closed over derived values, checks left out ([Hashes and records](../spec/hashes-records.md#open-items) H4).
+110. The layer-composed form of a baked node when a later layer removes one of its attributes, since the alpha removal encoding is unsettled (item 12); provisionally the attribute is absent from the `outputDigest` preimage ([Hashes and records](../spec/hashes-records.md#open-items) H5).

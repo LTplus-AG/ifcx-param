@@ -10,7 +10,10 @@
 //    and their unit table agrees with the schema's unit pattern and per-type unit lists.
 // 5. In every <examples dir>/*.ifcx: each embedded document validates and is canonical, each
 //    inline ifcxparam:: descriptor equals the core schema or the generated-schema projection.
-// 6. Mutation cases: each edits a valid document and must be rejected (or, where stated, accepted).
+// 6. Every derived record in those files validates against the record schema, and so does every
+//    record set in ../vectors/records.json.
+// 7. Mutation cases: each edits a valid document or record and must be rejected (or, where stated,
+//    accepted).
 // Exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -21,7 +24,7 @@ import { load } from './schemas.mjs';
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
 const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { validate, canonicalCurrent, core, generated, common } = load();
+const { validate, validateDerived, validateRecordSet, canonicalCurrent, core, generated, common } = load();
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
@@ -67,10 +70,16 @@ for (const [t, { dim }] of Object.entries(VALUE_TYPES).filter(([, v]) => v.dim))
   ok(isDeepStrictEqual(new Set(common[`quantity-${t}`].properties.u.enum), new Set(named)), `the ${t} units of common-1.schema.json are the named units of its dimension`);
 }
 
+const derivedRecords = [];
 for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
   const file = read(f);
   const byKey = {};
   for (const node of file.data) {
+    const rec = node.attributes?.['ifcxparam::derived'];
+    if (rec !== undefined) {
+      derivedRecords.push(rec);
+      ok(validateDerived(rec), `${f}: the derived record of ${node.path} validates: ${(validateDerived.errors || []).slice(0, 2).map((e) => `${e.instancePath} ${e.message}`).join('; ')}`);
+    }
     const text = node.attributes?.['ifcxparam::definition'];
     if (text === undefined) continue;
     const doc = JSON.parse(text);
@@ -89,6 +98,9 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     if (fits) ok(isDeepStrictEqual(descriptor, expected), `${f}: ${key} equals the generated-schema projection`);
   }
 }
+
+const recordSets = JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).examples;
+for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${(validateRecordSet.errors || []).slice(0, 2).map((x) => `${x.instancePath} ${x.message}`).join('; ')}`);
 
 // Mutation cases. Each takes a deep copy of a valid document, edits it and states the expected outcome.
 const basin = docs['wall-basin.json'];
@@ -191,11 +203,50 @@ const cases = [
   ['a repeat max beyond 2^53 - 1', basin, (d) => { d.representations[0].ops.push({ op: 'repeat', index: 'i', count: 2, max: 2 ** 60, body: op0(d) }); }],
   ['a package cell that is an AST node', pkg, (d) => { d.rows.B600.width = { op: 'lit', args: [0.6, { m: 1 }] }; }],
 ];
+// Record mutation cases: [what, base, edit, validator, accept].
+const occurrence = derivedRecords.find((r) => r.ports !== undefined);
+const plainHost = derivedRecords.find((r) => r.inputsHash === undefined);
+const basinSet = recordSets[0].records;
+const bowl = (s) => s.representations.Body[0];
+const tail = (s) => s.representations.Body[1];
+const recordCases = [
+  ['a derived record without tolerance', occurrence, (r) => { delete r.tolerance; }, validateDerived],
+  ['a derived record with an unknown member', occurrence, (r) => { r.colour = 'white'; }, validateDerived],
+  ['a derived record with cuts but no baseKnown', occurrence, (r) => { r.cuts = []; }, validateDerived],
+  ['a cut host record (1.1)', occurrence, (r) => { r.cuts = []; r.baseKnown = true; }, validateDerived, true],
+  ['a plain host record with inputsHash', plainHost, (r) => { r.inputsHash = occurrence.inputsHash; }, validateDerived],
+  ['a digest in upper case', occurrence, (r) => { r.sourceHash = r.sourceHash.toUpperCase().replace('SHA256', 'sha256'); }, validateDerived],
+  ['dependencies without packages', occurrence, (r) => { delete r.dependencies.packages; }, validateDerived],
+  ['an empty dependencies.meshes', occurrence, (r) => { r.dependencies.meshes = []; }, validateDerived],
+  ['an empty context', occurrence, (r) => { r.context = {}; }, validateDerived],
+  ['a handedness outside normal and mirrored', occurrence, (r) => { r.context = { handedness: 'left' }; }, validateDerived],
+  ['a port without flow', occurrence, (r) => { delete Object.values(r.ports)[0].flow; }, validateDerived],
+  ['an outputDigest child name with a slash', occurrence, (r) => { r.outputDigest['Body/x'] = r.sourceHash; }, validateDerived],
+  ['an extrude record with block and profile', basinSet, (s) => { bowl(s).profile = tail(s).profile; bowl(s).depth = 1; }, validateRecordSet],
+  ['an extrude record with block and a stray profile', basinSet, (s) => { bowl(s).profile = tail(s).profile; }, validateRecordSet],
+  ['a record kind outside the four', basinSet, (s) => { bowl(s).record = 'block'; }, validateRecordSet],
+  ['a frame with axis and no refDirection', basinSet, (s) => { delete tail(s).frames[0].refDirection; }, validateRecordSet],
+  ['a profile record without its origin', basinSet, (s) => { delete tail(s).profile.origin; }, validateRecordSet],
+  ['a record without frames', basinSet, (s) => { delete bowl(s).frames; }, validateRecordSet],
+  ['a record path that is not a field path', basinSet, (s) => { bowl(s).path = '/representations/0/ops/0'; }, validateRecordSet],
+  ['a material that is a bare string', basinSet, (s) => { bowl(s).material = bowl(s).material.ref; }, validateRecordSet],
+  ['a representation key with a part', basinSet, (s) => { s.representations['Body.material'] = s.representations.Body; }, validateRecordSet],
+  ['an empty representation list', basinSet, (s) => { s.representations.Body = []; }, validateRecordSet],
+  ['a revolve record with depth', basinSet, (s) => { Object.assign(tail(s), { record: 'revolve', angle: 1 }); }, validateRecordSet],
+  ['a union record of two records', basinSet, (s) => { s.representations.Body = [{ record: 'boolean', path: '#/representations/0/ops/2', frames: [], operation: 'union', operands: [bowl(s), tail(s)] }]; }, validateRecordSet, true],
+  ['a mesh record with a supplied mesh digest', basinSet, (s) => { s.representations.Body = [{ record: 'mesh', path: '#/representations/0/ops/0', frames: [], digest: 'sha256-' + '0'.repeat(64), part: 'material' }]; }, validateRecordSet, true],
+];
+for (const [what, base, edit, v, accept = false] of recordCases) {
+  const d = structuredClone(base); edit(d);
+  const got = v(d);
+  ok(got === accept, `record case "${what}": expected ${accept ? 'accepted' : 'rejected'}, got ${got ? 'accepted' : 'rejected'}`);
+}
+
 for (const [what, base, edit, accept = false] of cases) {
   const d = structuredClone(base); edit(d);
   const v = validate(d);
   ok(v === accept, `case "${what}": expected ${accept ? 'accepted' : 'rejected'}, got ${v ? 'accepted' : 'rejected'}`);
 }
 
-console.log(`${checks} checks, ${failures} failures (${cases.length} mutation cases)`);
+console.log(`${checks} checks, ${failures} failures (${cases.length + recordCases.length} mutation cases)`);
 process.exit(failures ? 1 : 0);

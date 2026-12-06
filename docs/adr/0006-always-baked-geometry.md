@@ -30,8 +30,8 @@ representation is a child node of the occurrence, marked `ifcxparam::baked: {out
 The occurrence carries an `ifcxparam::derived` record with `inputsHash`, `sourceHash`, a
 per-representation `outputDigest` map, `dependencies`, evaluator id, language version and a
 `tolerance` whose meaning is open ([Annex C](../spec-sketch.md#annex-c-open-items)); resolved
-context and ports only when the [role table](../spec-sketch.md#ifcx-carrier) requires them. Preimages are in the [spec
-sketch](../spec-sketch.md#hashes); all are SHA-256 over RFC 8785, written `sha256-<hex>`.
+context and ports only when the [role table](../../spec/hashes-records.md#derived-record) requires them. Preimages are in
+[Hashes and records](../../spec/hashes-records.md); all are SHA-256 over RFC 8785, written `sha256-<hex>`.
 
 * **Output digest.** Computed over the baked node's own attributes in layer-composed form,
   marker excluded, and its own `inherits` (`{}` when absent). Writing and verification use

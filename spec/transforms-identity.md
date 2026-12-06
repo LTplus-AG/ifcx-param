@@ -105,8 +105,8 @@ are ASCII and neither contains `/`, `:` or `~`.
 
 **Use site.** The steps joined by `/`, each step written as its op id then `:` and a key for each of
 its keys, outermost first: `handle:sash1`, `post:r1:c2`, `leaf:left/handle:h1`. The use site is
-relative to the parent node; the use-site keys of `sourceHash` and `dependencies` are M0
-deliverable 10.
+relative to the parent node; which use sites `sourceHash` and `dependencies` list is in
+[Hashes and records](hashes-records.md#sourcehash).
 
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.

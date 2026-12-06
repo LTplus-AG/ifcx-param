@@ -1,0 +1,395 @@
+{
+  "spec": "spec/hashes-records.md#worked-examples",
+  "trig": [
+    {
+      "fn": "tan",
+      "x": "0.7853981633974483",
+      "result": "0.9999999999999999"
+    },
+    {
+      "fn": "tan",
+      "x": "0.39269908169872414",
+      "result": "0.41421356237309503"
+    }
+  ],
+  "examples": [
+    {
+      "name": "basin B600 (catalog-products.ifcx)",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "values": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.09,
+        "width": 0.6
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [-0.3, 0.3],
+                "y": [-0.45, 0],
+                "z": [-0.16, 0]
+              },
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, -0.225, -0.16],
+                  "axis": [0, 0, -1],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.016
+              },
+              "depth": 0.3,
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            }
+          ]
+        },
+        "envelopes": {
+          "functional": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/functional",
+            "frames": [],
+            "block": {
+              "x": [-0.3, 0.3],
+              "y": [-1, -0.45],
+              "z": [-0.45999999999999996, 0]
+            }
+          },
+          "installation": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/installation",
+            "frames": [],
+            "block": {
+              "x": [-0.3, 0.3],
+              "y": [-0.45, 0],
+              "z": [-0.45999999999999996, 0]
+            }
+          }
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0, 1],
+          "inherits": {
+            "material": "a243b7a1-718b-572d-82be-88907b548174"
+          }
+        },
+        "Clearance.functional": {
+          "envelope": "functional",
+          "inherits": {}
+        },
+        "Clearance.installation": {
+          "envelope": "installation",
+          "inherits": {}
+        }
+      },
+      "carrier": {
+        "file": "docs/examples/catalog-products.ifcx",
+        "node": "039e09fd-5c07-5fb4-887b-a3f57836d52d"
+      }
+    },
+    {
+      "name": "basin B500, no tap hole (catalog-products.ifcx)",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "values": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.4,
+        "width": 0.5
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [-0.25, 0.25],
+                "y": [-0.4, 0],
+                "z": [-0.16, 0]
+              },
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, -0.2, -0.16],
+                  "axis": [0, 0, -1],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.016
+              },
+              "depth": 0.3,
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            }
+          ]
+        },
+        "envelopes": {
+          "functional": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/functional",
+            "frames": [],
+            "block": {
+              "x": [-0.25, 0.25],
+              "y": [-0.9500000000000001, -0.4],
+              "z": [-0.45999999999999996, 0]
+            }
+          },
+          "installation": {
+            "record": "extrude",
+            "path": "#/interface/envelopes/installation",
+            "frames": [],
+            "block": {
+              "x": [-0.25, 0.25],
+              "y": [-0.4, 0],
+              "z": [-0.45999999999999996, 0]
+            }
+          }
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0, 1],
+          "inherits": {
+            "material": "a243b7a1-718b-572d-82be-88907b548174"
+          }
+        },
+        "Clearance.functional": {
+          "envelope": "functional",
+          "inherits": {}
+        },
+        "Clearance.installation": {
+          "envelope": "installation",
+          "inherits": {}
+        }
+      },
+      "carrier": {
+        "file": "docs/examples/catalog-products.ifcx",
+        "node": "2a59e2e1-d450-51d9-900d-6e0577513701"
+      }
+    },
+    {
+      "name": "basin B600, project bake profile Body only",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "values": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.09,
+        "width": 0.6
+      },
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [-0.3, 0.3],
+                "y": [-0.45, 0],
+                "z": [-0.16, 0]
+              },
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [
+                {
+                  "origin": [0, -0.225, -0.16],
+                  "axis": [0, 0, -1],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circle",
+                "origin": [0, 0],
+                "radius": 0.016
+              },
+              "depth": 0.3,
+              "material": {
+                "ref": "a243b7a1-718b-572d-82be-88907b548174"
+              },
+              "part": "material"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0, 1],
+          "inherits": {
+            "material": "a243b7a1-718b-572d-82be-88907b548174"
+          }
+        }
+      }
+    },
+    {
+      "name": "elbow DN 25, 90 deg (catalog-products.ifcx)",
+      "definition": "example.org/pipe/copper-elbow@1.0.0",
+      "digest": "sha256-c768539bac5dfd8d13295abc73cc8d602f64745cd44bfdf564809476513a3130",
+      "values": {
+        "dn": "dn25",
+        "angle": 1.5707963267948966,
+        "material": {
+          "ref": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "revolve",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [-0.042, -0.041999999999999996, 0],
+                  "axis": [0, -1, 0],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circleHollow",
+                "origin": [0.042, 0],
+                "radius": 0.014,
+                "wall": 0.0012
+              },
+              "angle": 1.5707963267948966,
+              "material": {
+                "ref": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+              },
+              "part": "material"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0],
+          "inherits": {
+            "material": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+          }
+        }
+      },
+      "carrier": {
+        "file": "docs/examples/catalog-products.ifcx",
+        "node": "49944fa3-d8dd-5288-9999-470987ca4985"
+      }
+    },
+    {
+      "name": "elbow DN 15, 45 deg",
+      "definition": "example.org/pipe/copper-elbow@1.0.0",
+      "digest": "sha256-c768539bac5dfd8d13295abc73cc8d602f64745cd44bfdf564809476513a3130",
+      "values": {
+        "dn": "dn15",
+        "angle": 0.7853981633974483,
+        "material": {
+          "ref": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+        }
+      },
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "revolve",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [-0.0225, -0.009319805153394638, 0],
+                  "axis": [0, -1, 0],
+                  "refDirection": [1, 0, 0]
+                }
+              ],
+              "profile": {
+                "profile": "circleHollow",
+                "origin": [0.0225, 0],
+                "radius": 0.0075,
+                "wall": 0.001
+              },
+              "angle": 0.7853981633974483,
+              "material": {
+                "ref": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+              },
+              "part": "material"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0],
+          "inherits": {
+            "material": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+          }
+        }
+      }
+    }
+  ]
+}

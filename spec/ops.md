@@ -70,11 +70,11 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
 
-The record schema, and so the bytes of each record, is M0 deliverable 10. A block-form `extrude`
+The record schema, and so the bytes of each record, is in [Hashes and records](hashes-records.md#procedural-records). A block-form `extrude`
 record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable from an `extrude` of a
 `rectangle`, since its mesh is built from the bounds, not from an origin and a size (the case
 "block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
-the record vectors of deliverable 10 will test the record itself).
+a block-form record has `block` and no `profile`, which the [record schema](schemas/record-1.schema.json) checks).
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
 [O2](#open-items).
 

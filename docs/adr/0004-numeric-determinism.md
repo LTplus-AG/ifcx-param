@@ -56,8 +56,8 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   tie and per signed-zero input.
 * **Records.** Conformance would require bit-identical canonical records
   ([0013](0013-conformance-and-second-implementation.md)). Shared trig alone does not fix
-  conversions, accumulation or record encoding; those rules and the record vectors are
-  pending.
+  conversions, accumulation or record encoding; the record encoding and its vectors are in
+  [Hashes and records](../../spec/hashes-records.md).
 * **Meshes.** Curves tessellate under the [segment-count rule](../../spec/ops.md#tessellation),
   and the [mesh rules](../../spec/ops.md#meshes) fix the mesh of every record but a boolean's;
   boolean meshes are kernel-specific. Meshes are compared by volume, area, bounding box and

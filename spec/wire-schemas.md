@@ -89,7 +89,7 @@ each tied to an open item, accept in their place any JSON value but an AST node:
 other than `enabled` and `visible` (item 24), the entries of `migrations` (item 18), a `use` op's
 `context` (item 37), a flex case's `context` values and `expect.properties` (item 55), and the
 `default` of a `path`, `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
-since it takes the form of the derived record's `ports`, which the record schema fixes (item 2).
+since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 
 Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
 a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The patterns of the other
@@ -200,7 +200,7 @@ differs from the regenerated one. This settles Annex C item 36.
 
 The descriptors check types only. `derived` is one Object descriptor for every role that requires
 only `sourceHash`, `outputDigest` and `evaluator`; which members a role requires is the
-[role table](../docs/spec-sketch.md#ifcx-carrier), checked by ifcx-param validation, not by the
+[role table](hashes-records.md#derived-record), checked by ifcx-param validation, not by the
 descriptor. Integers, array bounds, enum membership and references are extension checks
 ([ADR 0001](../docs/adr/0001-ifcx-extension-namespace.md)).
 

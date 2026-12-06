@@ -1,0 +1,516 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Builds and checks spec/vectors/hashes.json and spec/vectors/records.json (spec/hashes-records.md).
+//   node tools/hashes.mjs           check (CI)
+//   node tools/hashes.mjs --write   regenerate
+// The check has three parts. (1) Every stated preimage, from the file alone, gives its stated
+// bytes under RFC 8785 and its stated digest under SHA-256; every scenario's equalities hold.
+// (2) The files equal what the example tools and tools/emit.mjs build, and the stamps equal those
+// in the example IFCX files. (3) Mutation cases: each edits a copy of a vector and part (1) must
+// reject it. Needs `npm ci` in spec/ (the synthetic documents are validated against the schemas).
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
+  inputsHash, outputPreimage, sourcePreimage, si,
+} from '../../docs/examples/tools/lib.mjs';
+import { emitRecords, partition, bodyKeyPreimage } from './emit.mjs';
+import { load } from './schemas.mjs';
+
+const ROOT = new URL('../../', import.meta.url);
+const DIR = new URL('../vectors/', import.meta.url);
+const text = (p) => readFileSync(new URL(p, ROOT), 'utf8');
+const json = (p) => JSON.parse(text(p));
+const vec = (preimage) => { const bytes = jcs(preimage); return { preimage, bytes, digest: sha(bytes) }; };
+const clone = structuredClone;
+
+// ---- inputs: the example documents, the carriers and synthetic documents ----
+
+const CATALOG = 'docs/examples/catalog-products.ifcx';
+const CASEMENT = 'docs/examples/casement-in-wall.ifcx';
+const catalog = json(CATALOG).data;
+const casement = json(CASEMENT).data;
+const node = (data, path) => data.find((n) => n.path === path);
+const embedded = (data, id) => {
+  for (const n of data) {
+    const t = n.attributes?.['ifcxparam::definition'];
+    if (t !== undefined && JSON.parse(t).id === id) return { text: t, doc: JSON.parse(t) };
+  }
+  throw new Error(`no embedded ${id}`);
+};
+const basin = embedded(catalog, 'example.org/sanitary/wall-basin').doc;
+const elbow = embedded(catalog, 'example.org/pipe/copper-elbow').doc;
+const handleText = text('docs/examples/lever-handle.json');
+const handle = JSON.parse(handleText);
+const dimsText = text('docs/examples/pipe-elbow-dims.json');
+const dims = JSON.parse(dimsText);
+const pin = (d) => `${d.id}@${d.version}`;
+const ref = (d) => ({ definition: pin(d), digest: sha(jcs(d)) });
+
+// The carrier nodes the vectors read.
+const P = {
+  b600: 'f0a59a2d-77de-54d5-8145-ee357aaf21d8', b500: 'c35e2902-bee5-5cdb-869d-b2556d3699f0', elbowType: '4422744e-7679-510e-9de0-15264a8879c0',
+  basin1: '039e09fd-5c07-5fb4-887b-a3f57836d52d', basin3: '2a59e2e1-d450-51d9-900d-6e0577513701', elbow1: '49944fa3-d8dd-5288-9999-470987ca4985',
+  sash1: 'c79d1f0d-8531-5a03-ac5b-b70f4e291478', window: 'aad3cf1a-bd58-4c55-825a-21ebfacaa264',
+};
+const attrs = (data, path) => node(data, path).attributes;
+const record = (data, path) => attrs(data, path)['ifcxparam::derived'];
+const bk = definitionKey(basin.id); const ek = definitionKey(elbow.id); const hk = definitionKey(handle.id);
+const storedValues = (a, key) => Object.fromEntries(Object.entries(a)
+  .filter(([k]) => k.startsWith(`ifcxparam::value::${key}::`) || k.startsWith(`ifcxparam::slot::${key}::`))
+  .map(([k, v]) => [k.split('::').pop(), v]));
+
+// Lever handle releases: 1.0.1 changes metadata only; 1.1.0 changes a default.
+const handle101 = clone(handle);
+Object.assign(handle101, { version: '1.0.1', uri: 'https://example.org/ifcx-param/hardware/lever-handle/1.0.1.json', label: { en: 'Lever handle, renamed' } });
+handle101.inputs.leverLength.label = { en: 'Length of the lever' };
+const handle110 = clone(handle);
+Object.assign(handle110, { version: '1.1.0', uri: 'https://example.org/ifcx-param/hardware/lever-handle/1.1.0.json' });
+handle110.inputs.projection.default = { q: '70', u: 'mm' };
+// The elbow's lookup package, metadata-only release.
+const dims101 = clone(dims); Object.assign(dims101, { version: '1.0.1', licence: 'CC-BY-4.0' });
+
+// A definition holding every metadata location the evaluation digest removes, and some that stay.
+const projectionSource = {
+  form: 'source', kind: 'definition', id: 'example.org/test/projection', version: '2.1.0', language: 'ifcx-param/1.0',
+  class: 'IfcBuildingElementProxy', manufacturer: 'Example Ltd', uri: 'https://example.org/ifcx-param/test/projection/2.1.0.json',
+  classification: [{ system: 'ETIM MC', code: 'MC000001' }], frameConvention: 'etim-mc', licence: 'Apache-2.0',
+  outputGrant: 'ifcx-param-output-1.0', disclaimer: { en: 'Planning geometry.' }, label: { en: 'Projection test' },
+  description: { en: 'Every metadata location.' },
+  flex: [{ values: {}, expect: { checks: { fits: 'pass' } } }],
+  enums: { Finish: [{ id: 'matt', code: 'M1', label: { en: 'Matt' } }, 'gloss'] },
+  inputs: {
+    width: { type: 'length', default: { q: '600', u: 'mm' }, displayUnit: 'mm', label: { en: 'Width' }, description: { en: 'Overall width' }, ui: { enabled: '= true' } },
+    mountHeight: { type: 'length', default: { q: '900', u: 'mm' }, scope: 'instance' },
+    finish: { type: { enum: 'Finish' }, default: { enum: 'Finish', member: 'matt' } },
+    spare: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, default: { ...ref(handle), values: {} } },
+  },
+  tables: {
+    sizes: {
+      columns: { w: { role: 'lookup', type: 'length' }, art: { role: 'article' }, pw: { role: 'property', type: 'length', property: 'bsi::ifc::prop::Width', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Width', displayUnit: 'mm' } },
+      keys: ['w'],
+      rows: { r1: { w: { q: '1', u: 'm' }, art: 'A-1', pw: { q: '1', u: 'm' } } },
+    },
+    dims: { package: pin(dims), digest: sha(dimsText) },
+  },
+  derived: { area: { type: 'area', expr: '= width * width', label: { en: 'Area, stays' } } },
+  checks: { fits: { expr: '= width > 0 m', severity: 'error', message: { en: 'Too narrow' } } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'box', op: 'block', label: { en: 'Box, stays' }, x: ['= -width / 2', '= width / 2'], y: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }], z: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }] },
+    { id: 'grip', op: 'use', ref: ref(handle), values: { projection: '= 50 mm' } },
+  ] }],
+  properties: { 'bsi::ifc::prop::Width': { expr: '= width', displayUnit: 'mm' } },
+};
+const projection = lower(projectionSource).doc;
+
+// A lookup package with columns the package evaluation digest removes.
+const pkgSource = {
+  form: 'canonical', kind: 'package', id: 'example.org/test/projection-dims', version: '1.0.0', for: 'example.org/test/projection',
+  language: 'ifcx-param/1.0', licence: 'CC0-1.0', outputGrant: 'ifcx-param-output-1.0', label: { en: 'Sizes' },
+  columns: { w: { role: 'lookup', type: 'length' }, h: { role: 'lookup', type: 'length' }, art: { role: 'article' }, gtin: { role: 'gtin' } },
+  keys: ['w'],
+  rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017' }, r2: { art: 'A-2' } },
+};
+const pkg = lower(pkgSource).doc;
+const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024';
+
+// A parent with two non-shared uses of the handle and a slot use (nested versions per use site).
+const pairSource = (leftDoc, rightDoc) => ({
+  form: 'source', kind: 'definition', id: 'example.org/test/handle-pair', version: '1.0.0', language: 'ifcx-param/1.0',
+  class: 'IfcDiscreteAccessory',
+  inputs: { spare: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, default: { ...ref(handle), values: {} } } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'left', op: 'use', ref: ref(leftDoc), at: { origin: [{ q: '-100', u: 'mm' }, { q: '0', u: 'm' }, { q: '0', u: 'm' }] } },
+    { id: 'right', op: 'use', ref: ref(rightDoc), at: { origin: [{ q: '100', u: 'mm' }, { q: '0', u: 'm' }, { q: '0', u: 'm' }] } },
+    { id: 'extra', op: 'use', slot: 'spare' },
+  ] }],
+});
+const pair = (l, r) => lower(pairSource(l, r)).doc;
+const pairVersions = pair(handle, handle110);
+const pairSame = pair(handle, handle);
+const pairRepin = pair(handle, handle101);
+
+// A parent that nests the elbow, so the elbow's lookup package is read at a use site.
+const bendSource = {
+  form: 'source', kind: 'definition', id: 'example.org/test/elbow-run', version: '1.0.0', language: 'ifcx-param/1.0',
+  class: 'IfcPipeFitting', inputs: {},
+  representations: [{ identifier: 'Body', ops: [{ id: 'bend', op: 'use', ref: ref(elbow), values: { angle: '= 45 deg' } }] }],
+};
+const bend = lower(bendSource).doc;
+
+// ---- hashes.json ----
+
+const SECTIONS = ['encoding', 'documents', 'evaluation', 'packages', 'meshes', 'inputsHash', 'sourceHash', 'outputDigest', 'bodyKey'];
+
+const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
+const encoding = [
+  encodingCase('an integral number has no fraction or exponent', '{"q":1.0,"r":2.50,"s":1E2}'),
+  encodingCase('negative zero is written 0', '[-0,0,-0.0]'),
+  encodingCase('numbers in shortest round-trip form', '[0.1,0.30000000000000004,1e21,1e-7,123456789012345680000,4.35,5e-324]'),
+  encodingCase('members sorted by UTF-16 code units, not code points', '{"b":1,"a":2,"\\u00e9":3,"Z":4,"\\u20ac":5,"\\ud83d\\ude00":6,"\\uff61":7}'),
+  encodingCase('string escapes as ECMAScript writes them', '["\\u0000\\u001f","\\"\\\\","\\/","\\u00e9","\\u2028","\\t"]'),
+  encodingCase('whitespace dropped, array order kept', '{ "a" : [ 3, 1, 2 ], "b" : { } }'),
+];
+
+const docCase = (name, t) => ({ name, text: t, canonical: jcs(JSON.parse(t)) === t, digest: sha(t) });
+const documents = [
+  docCase('lever handle 1.0.0 (docs/examples/lever-handle.json)', handleText),
+  docCase('lever handle 1.0.1, metadata only', jcs(handle101)),
+  docCase('lever handle 1.1.0, a default changed', jcs(handle110)),
+  docCase('elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)', dimsText),
+  docCase('elbow dimensions package 1.0.1, metadata only', jcs(dims101)),
+  docCase('handle pair, 1.0.0 and 1.1.0 at two sites', jcs(pairVersions)),
+  docCase('handle pair, 1.0.0 at both sites', jcs(pairSame)),
+  docCase('handle pair, 1.0.0 and 1.0.1 at two sites', jcs(pairRepin)),
+  { name: 'the lever handle pretty-printed is not canonical', text: JSON.stringify(handle, null, 2), canonical: false },
+];
+
+const evalCase = (name, doc) => ({ name, document: doc, ...vec(evaluationProjection(doc)) });
+const evaluation = [
+  evalCase('lever handle 1.0.0', handle),
+  evalCase('lever handle 1.0.1, metadata only', handle101),
+  evalCase('lever handle 1.1.0, a default changed', handle110),
+  evalCase('every metadata location', projection),
+  evalCase('handle pair, 1.0.0 at both sites', pairSame),
+  evalCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin),
+];
+
+const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationProjection(doc)) });
+const packages = [
+  pkgCase('elbow dimensions 1.0.0', dims),
+  pkgCase('elbow dimensions 1.0.1, metadata only', dims101),
+  pkgCase('catalog columns removed, an emptied row kept', pkg),
+  pkgCase('an article and a GTIN changed', pkgArticle),
+];
+
+const tetra = { points: [[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5]], faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] };
+const meshCase = (name, mesh) => {
+  const v = vec(mesh);
+  return { name, ...v, childName: `mesh:${v.digest.slice(7)}`, pathName: `mesh/${v.digest}`, path: uuidv5(ID_NS, `mesh/${v.digest}`) };
+};
+const definitionNode = (name, t) => {
+  const digest = sha(t);
+  return { name, text: t, canonical: true, digest, childName: `definition:${digest.slice(7)}`, pathName: `definition/${digest}`, path: uuidv5(ID_NS, `definition/${digest}`) };
+};
+const meshes = [
+  meshCase('a supplied tetrahedron', tetra),
+  definitionNode('embedded definition node of the lever handle (casement-in-wall.ifcx)', handleText),
+];
+
+// inputsHash: A from the composed node; the composed node is the type node's attributes with the
+// occurrence's own over them.
+function inputsAttributes(composed, doc) {
+  const key = definitionKey(doc.id); const A = {};
+  for (const [k, v] of Object.entries(composed)) {
+    const m = /^ifcxparam::(?:value|slot)::(.+)::([^:]+)$/.exec(k);
+    if (k === 'ifcxparam::ref' || k === 'ifcxparam::row' || (m && m[1] === key && Object.hasOwn(doc.inputs, m[2]))) A[k] = v;
+  }
+  return A;
+}
+const inputsCase = (name, doc, type, occurrence) => {
+  const composed = { ...type, ...occurrence };
+  return { name, definition: pin(doc), type, occurrence, ...vec({ v: 'ifcx-param-inputs/1', attributes: inputsAttributes(composed, doc) }) };
+};
+const pk = definitionKey(projection.id);
+const projRef = (d) => ({ 'ifcxparam::ref': ref(d) });
+const typeNode = (d) => ({ ...projRef(d), [`ifcxparam::value::${pk}::width`]: 0.6 });
+const occOwn = { 'bsi::ifc::class': { code: 'IfcBuildingElementProxy', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcBuildingElementProxy' }, [`ifcxparam::value::${pk}::mountHeight`]: 0.85 };
+const projection101 = clone(projection); Object.assign(projection101, { version: '2.1.1', label: { en: 'Renamed' } });
+const inputs = [
+  inputsCase('basin B600 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b600), attrs(catalog, P.basin1)),
+  inputsCase('basin B500 occurrence (catalog-products.ifcx)', basin, attrs(catalog, P.b500), attrs(catalog, P.basin3)),
+  inputsCase('elbow occurrence (catalog-products.ifcx)', elbow, attrs(catalog, P.elbowType), attrs(catalog, P.elbow1)),
+  inputsCase('inherited type value and an own instance value', projection, typeNode(projection), occOwn),
+  inputsCase('an own instance value at its default', projection, typeNode(projection), { ...occOwn, [`ifcxparam::value::${pk}::mountHeight`]: 0.9 }),
+  inputsCase('an instance value left at its default has no key', projection, typeNode(projection), { 'bsi::ifc::class': occOwn['bsi::ifc::class'] }),
+  inputsCase('the same value moved from the type node to the occurrence', projection, projRef(projection), { ...occOwn, [`ifcxparam::value::${pk}::width`]: 0.6 }),
+  inputsCase('the type node repinned to a metadata-only release', projection101, typeNode(projection101), occOwn),
+];
+
+// sourceHash: the preimage from the canonical definition and the values after defaults.
+const B6 = storedValues(attrs(catalog, P.b600), bk);
+const B5 = storedValues(attrs(catalog, P.b500), bk);
+const E = storedValues(attrs(catalog, P.elbowType), ek);
+const profile = { representations: ['Body', 'Clearance'] };
+const dimsEval = digestOf(packageEvaluationProjection(dims));
+const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
+const handleOpts = (values) => ({ values, profile });
+const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
+const evalOf = (d) => digestOf(evaluationProjection(d));
+const sash1 = attrs(casement, P.sash1);
+const source = [
+  sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
+  sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
+  sourceCase('elbow, a lookup package (catalog-products.ifcx)', elbow, { values: E, profile, packages: { dims: dimsEval } }),
+  sourceCase('elbow, package repinned to a metadata-only release', elbow, { values: E, profile, packages: { dims: digestOf(packageEvaluationProjection(dims101)) } }),
+  sourceCase('basin B600, project bake profile Body only', basin, { values: B6, profile: { representations: ['Body'] } }),
+  sourceCase('elbow, project bake profile Body only', elbow, { values: E, profile: { representations: ['Body'] }, packages: { dims: dimsEval } }),
+  sourceCase('basin B600 with tapHoleOffset 100 mm', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }),
+  sourceCase('lever handle 1.0.0 type node', handle, handleOpts({ material: { ref: 'material-steel' } })),
+  sourceCase('lever handle 1.0.1 type node, metadata only', handle101, handleOpts({ material: { ref: 'material-steel' } })),
+  sourceCase('every metadata location, defaults', projection, { values: {}, profile }),
+  sourceCase('every metadata location, an own instance value at its default', projection, { values: { mountHeight: 0.9 }, profile }),
+  sourceCase('handle pair, 1.0.0 and 1.1.0 at two sites', pairVersions, pairOpts(pairVersions, { left: evalOf(handle), right: evalOf(handle110), extra: evalOf(handle) })),
+  sourceCase('handle pair, 1.0.0 at both sites', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle) })),
+  sourceCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin, pairOpts(pairRepin, { left: evalOf(handle), right: evalOf(handle101), extra: evalOf(handle) })),
+  sourceCase('handle pair, a slot value with its own values', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle110) }, { ...ref(handle110), values: { projection: 0.07 } })),
+  sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
+  sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
+    { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' } }),
+];
+
+// outputDigest: the composed own attributes without the marker, and the node's own inherits.
+const outputCase = (name, layers, inherits, extra = {}) => {
+  const composed = Object.assign({}, ...layers);
+  const own = Object.fromEntries(Object.entries(composed).filter(([k]) => k !== 'ifcxparam::baked'));
+  const v = vec(outputPreimage(own, inherits));
+  return { name, layers, inherits: inherits ?? null, ...v, pathName: `baked/${v.digest}`, path: uuidv5(ID_NS, `baked/${v.digest}`), ...extra };
+};
+const fileBaked = (data, rec, child) => {
+  const n = node(data, node(data, rec).children[child]);
+  return outputCase(`${child} of ${rec} (catalog-products.ifcx)`, [n.attributes], n.inherits, { marker: n.attributes['ifcxparam::baked'].outputDigest, filePath: n.path });
+};
+const tetraMesh = { 'usd::usdgeom::mesh': tetra };
+const invisible = { 'usd::usdgeom::visibility': { visibility: 'invisible' } };
+const tetraDigest = digestOf(outputPreimage(tetraMesh, {}));
+const outputs = [
+  fileBaked(catalog, P.basin1, 'Body'),
+  fileBaked(catalog, P.basin1, 'Clearance.installation'),
+  outputCase('no inherits gives {}', [tetraMesh], undefined),
+  outputCase('the baked marker is left out', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }], undefined),
+  outputCase('an inherited material edge is in the preimage, the material node\'s attributes are not', [tetraMesh], { material: 'material-steel' }),
+  outputCase('a later layer replaces an attribute whole', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, { 'usd::usdgeom::mesh': { ...tetra, points: tetra.points.map(([x, y, z]) => [x, y, z + 1]) } }], undefined),
+  outputCase('an opinion through a child path changes the digest at that use', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, invisible], undefined, { marker: tetraDigest }),
+];
+
+const bodyCase = (name, doc, opts, rep) => ({ name, definition: pin(doc), representation: rep, ...vec(bodyKeyPreimage(doc, opts, rep)) });
+const bodyKey = [
+  bodyCase('basin B600 Body', basin, { values: B6, profile }, 'Body'),
+  bodyCase('basin B600 with tapHoleOffset 100 mm, Body', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }, 'Body'),
+  bodyCase('basin B600 Clearance', basin, { values: B6, profile }, 'Clearance'),
+  bodyCase('elbow Body', elbow, { values: E, profile, packages: { dims: dimsEval } }, 'Body'),
+];
+
+// dependencies: not a hash; the record member, from what evaluation read.
+const dependencies = [
+  { name: 'basin B600 (catalog-products.ifcx)', dependencies: record(catalog, P.basin1).dependencies },
+  { name: 'elbow (catalog-products.ifcx)', dependencies: record(catalog, P.elbow1).dependencies },
+  { name: 'handle pair, 1.0.0 and 1.1.0 at two sites', dependencies: { definition: sha(jcs(pairVersions)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle110)) }, packages: {} } },
+  { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
+  { name: 'elbow nested at a use site', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
+  { name: 'two supplied meshes, one placed twice', dependencies: { definition: sha(handleText), uses: {}, packages: {}, meshes: [digestOf(tetra), digestOf({ ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] })].sort() } },
+];
+
+// Scenarios: [section, case, case, 'same' | 'differ'] comparing the cases' digests.
+const scenarios = [
+  { name: 'metadata-only repin of the root definition', compare: [
+    ['documents', 'lever handle 1.0.0 (docs/examples/lever-handle.json)', 'lever handle 1.0.1, metadata only', 'differ'],
+    ['evaluation', 'lever handle 1.0.0', 'lever handle 1.0.1, metadata only', 'same'],
+    ['inputsHash', 'inherited type value and an own instance value', 'the type node repinned to a metadata-only release', 'differ'],
+    ['sourceHash', 'lever handle 1.0.0 type node', 'lever handle 1.0.1 type node, metadata only', 'same'],
+  ] },
+  { name: 'metadata-only repin of a nested definition at one use site', compare: [
+    ['documents', 'handle pair, 1.0.0 at both sites', 'handle pair, 1.0.0 and 1.0.1 at two sites', 'differ'],
+    ['evaluation', 'handle pair, 1.0.0 at both sites', 'handle pair, 1.0.0 and 1.0.1 at two sites', 'same'],
+    ['sourceHash', 'handle pair, 1.0.0 at both sites', 'handle pair, 1.0.0 and 1.0.1 at two sites', 'same'],
+  ] },
+  { name: 'nested versions per use site', compare: [
+    ['sourceHash', 'handle pair, 1.0.0 at both sites', 'handle pair, 1.0.0 and 1.1.0 at two sites', 'differ'],
+    ['evaluation', 'lever handle 1.0.0', 'lever handle 1.1.0, a default changed', 'differ'],
+  ] },
+  { name: 'metadata-only release of a lookup package', compare: [
+    ['documents', 'elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)', 'elbow dimensions package 1.0.1, metadata only', 'differ'],
+    ['packages', 'elbow dimensions 1.0.0', 'elbow dimensions 1.0.1, metadata only', 'same'],
+    ['packages', 'catalog columns removed, an emptied row kept', 'an article and a GTIN changed', 'same'],
+    ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', 'elbow, package repinned to a metadata-only release', 'same'],
+  ] },
+  { name: 'bake profiles', compare: [
+    ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600, project bake profile Body only', 'differ'],
+    ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', 'elbow, project bake profile Body only', 'same'],
+  ] },
+  { name: 'inherited and own values', compare: [
+    ['inputsHash', 'an own instance value at its default', 'an instance value left at its default has no key', 'differ'],
+    ['sourceHash', 'every metadata location, defaults', 'every metadata location, an own instance value at its default', 'same'],
+    ['inputsHash', 'inherited type value and an own instance value', 'the same value moved from the type node to the occurrence', 'same'],
+  ] },
+  { name: 'body key against sourceHash', compare: [
+    ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
+    ['bodyKey', 'basin B600 Body', 'basin B600 with tapHoleOffset 100 mm, Body', 'same'],
+  ] },
+];
+
+const hashes = {
+  spec: 'spec/hashes-records.md#vectors',
+  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, bodyKey, dependencies, scenarios,
+};
+
+// ---- records.json ----
+
+const trigUsed = [];
+const recordExample = (name, doc, values, prof, pkgs, carrier) => {
+  const set = emitRecords(doc, values, prof, pkgs);
+  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
+};
+const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
+for (const deg of [90, 45]) { const x = si({ q: String(deg), u: 'deg' }) / 2; trigUsed.push({ fn: 'tan', x: String(x), result: String(Math.tan(x)) }); }
+const records = {
+  spec: 'spec/hashes-records.md#worked-examples',
+  trig: trigUsed,
+  examples: [
+    recordExample('basin B600 (catalog-products.ifcx)', basin, B6, profile, {}, { file: CATALOG, node: P.basin1 }),
+    recordExample('basin B500, no tap hole (catalog-products.ifcx)', basin, B5, profile, {}, { file: CATALOG, node: P.basin3 }),
+    recordExample('basin B600, project bake profile Body only', basin, B6, { representations: ['Body'] }, {}),
+    recordExample('elbow DN 25, 90 deg (catalog-products.ifcx)', elbow, E, profile, { dims }, { file: CATALOG, node: P.elbow1 }),
+    recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
+  ],
+};
+
+// ---- part (1): the files on their own ----
+
+const problems = [];
+const ok = (cond, what) => { if (!cond) problems.push(what); };
+function selfCheck(h, r) {
+  const found = [];
+  const byName = {};
+  for (const s of SECTIONS) {
+    byName[s] = {};
+    for (const c of h[s] ?? []) {
+      ok(!Object.hasOwn(byName[s], c.name), `${s}: duplicate case ${c.name}`);
+      byName[s][c.name] = c;
+      if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
+      if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
+      if (c.text !== undefined) {
+        ok((jcs(JSON.parse(c.text)) === c.text) === c.canonical, `${s} "${c.name}": canonical`);
+        if (c.canonical !== false) ok(sha(c.text) === c.digest, `${s} "${c.name}": digest`);
+      }
+      if (c.document !== undefined) ok(isDeepStrictEqual(c.preimage, s === 'packages' ? packageEvaluationProjection(c.document) : evaluationProjection(c.document)), `${s} "${c.name}": projection`);
+      if (c.pathName !== undefined) ok(c.pathName.endsWith(c.digest) && uuidv5(ID_NS, c.pathName) === c.path, `${s} "${c.name}": path`);
+      if (c.childName !== undefined) ok(c.childName === `${c.pathName.split('/')[0]}:${c.digest.slice(7)}`, `${s} "${c.name}": child name`);
+      if (c.layers !== undefined) {
+        const own = Object.fromEntries(Object.entries(Object.assign({}, ...c.layers)).filter(([k]) => k !== 'ifcxparam::baked'));
+        ok(isDeepStrictEqual(c.preimage, { attributes: own, inherits: c.inherits ?? {} }), `${s} "${c.name}": composed preimage`);
+      }
+      found.push(c);
+    }
+  }
+  for (const sc of h.scenarios) {
+    for (const [s, a, b, rel] of sc.compare) {
+      const x = byName[s]?.[a]; const y = byName[s]?.[b];
+      ok(x && y, `scenario "${sc.name}": ${s} cases ${a} and ${b} exist`);
+      if (x && y) ok((x.digest === y.digest) === (rel === 'same'), `scenario "${sc.name}": ${s} ${a} and ${b} ${rel}`);
+    }
+  }
+  const m = byName.outputDigest['an opinion through a child path changes the digest at that use'];
+  ok(m && m.marker !== m.digest, 'outputDigest: the child-path opinion gives a digest that differs from the marker');
+  for (const e of r.examples) {
+    const reps = e.records.representations;
+    for (const [child, p] of Object.entries(e.partition)) {
+      if (p.envelope !== undefined) { ok(child === `Clearance.${p.envelope}` && e.records.envelopes?.[p.envelope], `records "${e.name}": envelope child ${child}`); continue; }
+      const list = reps[p.representation] ?? [];
+      ok(p.records.length > 0 && p.records.every((i) => list[i]?.part === p.part && list[i]?.material?.ref === p.inherits.material), `records "${e.name}": child ${child} holds its part's records`);
+    }
+  }
+  return found.length;
+}
+
+// ---- part (2): the files equal what the tools build, and the stamps equal the carriers' ----
+
+function carrierCheck() {
+  const pick = (s, n) => hashes[s].find((c) => c.name === n).digest;
+  ok(pick('inputsHash', 'basin B600 occurrence (catalog-products.ifcx)') === record(catalog, P.basin1).inputsHash, 'basin B600 inputsHash equals the carrier');
+  ok(pick('inputsHash', 'basin B500 occurrence (catalog-products.ifcx)') === record(catalog, P.basin3).inputsHash, 'basin B500 inputsHash equals the carrier');
+  ok(pick('inputsHash', 'elbow occurrence (catalog-products.ifcx)') === record(catalog, P.elbow1).inputsHash, 'elbow inputsHash equals the carrier');
+  ok(pick('sourceHash', 'basin B600 (catalog-products.ifcx)') === record(catalog, P.basin1).sourceHash, 'basin B600 sourceHash equals the carrier');
+  ok(pick('sourceHash', 'basin B500, tapHoleOffset unset (catalog-products.ifcx)') === record(catalog, P.basin3).sourceHash, 'basin B500 sourceHash equals the carrier');
+  ok(pick('sourceHash', 'elbow, a lookup package (catalog-products.ifcx)') === record(catalog, P.elbow1).sourceHash, 'elbow sourceHash equals the carrier');
+  ok(pick('sourceHash', 'generated child handle:sash1, handedness in context (casement-in-wall.ifcx)') === record(casement, P.sash1).sourceHash, 'handle:sash1 sourceHash equals the carrier');
+  ok(record(casement, P.window).dependencies.uses['handle:sash1'] === pick('documents', 'lever handle 1.0.0 (docs/examples/lever-handle.json)'), 'the window pins the handle digest of the documents vector');
+  for (const c of hashes.outputDigest.filter((x) => x.filePath)) ok(c.digest === c.marker && c.path === c.filePath, `${c.name}: marker and path equal the carrier`);
+  const embeddedNode = casement.find((n) => n.attributes?.['ifcxparam::definition'] === handleText);
+  ok(embeddedNode?.path === hashes.meshes[1].path, 'the embedded handle node path equals the vector');
+  for (const c of hashes.inputsHash) {
+    const composed = { ...c.type, ...c.occurrence };
+    const strays = Object.keys(composed).some((k) => k.startsWith('ifcxparam::value::') && !Object.hasOwn(c.preimage.attributes, k));
+    if (!strays) ok(inputsHash(composed) === c.digest, `inputsHash "${c.name}" equals the example tools'`);
+  }
+  for (const e of records.examples.filter((x) => x.carrier)) {
+    const n = node(catalog, e.carrier.node);
+    ok(isDeepStrictEqual(Object.keys(e.partition).sort(), Object.keys(n.children).sort()), `records "${e.name}": child names equal the carrier's`);
+    for (const [child, p] of Object.entries(e.partition)) {
+      const baked = node(catalog, n.children[child]);
+      ok(isDeepStrictEqual(p.inherits, baked?.inherits ?? {}), `records "${e.name}": ${child} inherits equal the carrier's`);
+    }
+  }
+  const { validate } = load();
+  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101]) {
+    ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  }
+}
+
+// ---- part (3): mutations part (1) must reject ----
+
+const MUTATIONS = [
+  ['an encoding case with a byte changed', (h) => { h.encoding[0].bytes = h.encoding[0].bytes.replace('1', '1.0'); }],
+  ['a document digest with a digit changed', (h) => { const c = h.documents[0]; c.digest = c.digest.slice(0, -1) + (c.digest.endsWith('0') ? '1' : '0'); }],
+  ['a non-canonical document marked canonical', (h) => { h.documents.at(-1).canonical = true; }],
+  ['an evaluation preimage that keeps the version', (h) => { const c = h.evaluation[0]; c.preimage = { ...c.preimage, version: '1.0.0' }; }],
+  ['a package preimage that keeps an article column', (h) => { h.packages[2].preimage.columns.art = { role: 'article' }; }],
+  ['a mesh path from the wrong namespace name', (h) => { h.meshes[0].path = uuidv5(ID_NS, `definition/${h.meshes[0].digest}`); }],
+  ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
+  ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
+  ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
+  ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
+  ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
+  ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
+  ['a partition child that names another part\'s record', (h, r) => { r.examples[0].partition.Body.part = 'other'; }],
+  ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
+];
+function mutationCheck(h, r) {
+  let caught = 0;
+  for (const [what, edit] of MUTATIONS) {
+    const h2 = clone(h); const r2 = clone(r); edit(h2, r2);
+    const before = problems.length;
+    try { selfCheck(h2, r2); } catch { problems.push('thrown'); }
+    const hit = problems.length > before;
+    problems.length = before;
+    if (hit) caught++; else problems.push(`mutation "${what}" was not caught`);
+  }
+  return caught;
+}
+
+// ---- files ----
+
+function fmt(v, ind = '') {
+  if (!Array.isArray(v) && (v === null || typeof v !== 'object')) return JSON.stringify(v);
+  if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object' || (Array.isArray(x) && x.every((y) => typeof y !== 'object')))) {
+    return '[' + v.map((x) => JSON.stringify(x)).join(', ') + ']';
+  }
+  const i2 = ind + '  ';
+  if (Array.isArray(v)) return '[\n' + v.map((x) => i2 + fmt(x, i2)).join(',\n') + '\n' + ind + ']';
+  if (!Object.keys(v).length) return '{}';
+  return '{\n' + Object.entries(v).map(([k, x]) => i2 + JSON.stringify(k) + ': ' + fmt(x, i2)).join(',\n') + '\n' + ind + '}';
+}
+
+const files = { 'hashes.json': hashes, 'records.json': records };
+const write = process.argv.includes('--write');
+let failed = 0;
+for (const [name, v] of Object.entries(files)) {
+  const url = new URL(name, DIR); const t = fmt(v) + '\n';
+  if (JSON.stringify(JSON.parse(t)) !== JSON.stringify(v)) throw new Error(`layout changed ${name}`);
+  if (write) { writeFileSync(url, t); console.log(`wrote spec/vectors/${name}`); continue; }
+  let current = null; try { current = readFileSync(url, 'utf8'); } catch { /* missing */ }
+  const same = current === t;
+  console.log(`${same ? 'ok  ' : 'FAIL'} spec/vectors/${name} equals what the tools build`);
+  if (!same) failed++;
+}
+const onDisk = write ? files : { 'hashes.json': JSON.parse(readFileSync(new URL('hashes.json', DIR), 'utf8')), 'records.json': JSON.parse(readFileSync(new URL('records.json', DIR), 'utf8')) };
+const n = selfCheck(onDisk['hashes.json'], onDisk['records.json']);
+carrierCheck();
+const caught = mutationCheck(onDisk['hashes.json'], onDisk['records.json']);
+for (const p of problems) console.log('FAIL ' + p);
+console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length + failed} failures`);
+if (failed) console.error('regenerate with: node tools/hashes.mjs --write, and review the diff');
+process.exit(problems.length || failed ? 1 : 0);
