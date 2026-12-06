@@ -276,10 +276,11 @@ follow them, but the handle `Body` there (three blocks) does in point and triang
 
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason, a `revolve` profile reaching x < 0 among them. Meshes that need `sin` or `cos` are not vectors yet; `tools/vectors.mjs` checks them
-with V8's trig instead: every profile, extruded and revolved, must give a closed mesh with positive
-volume. Numbers whose binary64 value matters are strings in shortest round-trip form.
-`spec/tools/vectors.mjs` regenerates and checks them; [README.md](README.md#checks) says how.
+their reason, `revolve` profiles reaching x < 0 among them. Meshes that need `sin` or `cos` are not
+vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile, extruded and
+revolved, must give a closed mesh with positive volume. Numbers whose binary64 value matters are
+strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks them;
+[README.md](README.md#checks) says how.
 
 ## Open items
 

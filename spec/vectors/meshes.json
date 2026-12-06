@@ -362,6 +362,18 @@
         }
       },
       "error": "profile reaches x < 0"
+    },
+    {
+      "name": "revolve polygon with one point at x < 0",
+      "op": {
+        "op": "revolve",
+        "angle": "1.5707963267948966",
+        "profile": {
+          "op": "polygon",
+          "points": [["1","0"], ["2","0"], ["2","1"], ["-0.1","1"]]
+        }
+      },
+      "error": "profile reaches x < 0"
     }
   ]
 }

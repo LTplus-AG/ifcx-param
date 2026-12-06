@@ -27,7 +27,11 @@ const mapVals = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [
 const strFrame = (f) => mapVals(f, S);
 const numFrame = (f) => mapVals(f, N);
 const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : S(v)));
-const solid = (op) => ({ block: G.block, extrude: G.extrude, revolve: G.revolve })[op.op](op, noTrig);
+const SOLIDS = { block: G.block, extrude: G.extrude, revolve: G.revolve };
+const solid = (op) => {
+  if (!SOLIDS[op.op]) throw new Error(`no solid op ${op.op}`);
+  return SOLIDS[op.op](op, noTrig);
+};
 
 // ---- identity.json ----
 
@@ -96,6 +100,7 @@ const transforms = {
       { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] },
       { origin: [-0.5, 0, 0], axis: [1, 1, 0], refDirection: [1, -1, 0] }]),
     pCase('signed zero in a placement, written as 0', [{ origin: [-0, 0.1, -0] }]),
+    pCase('signed zero in a placement axis, written as 0', [{ origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, -0, 0] }]),
   ],
   errors: [
     ['zero axis', { axis: [0, 0, 0], refDirection: [1, 0, 0] }],
@@ -141,8 +146,8 @@ const meshes = {
       profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] } }),
     mCase('extrude of a polygon with a collinear point', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]] } }),
-    mCase('extrude of a polygon whose reflex point lies on a candidate ear\'s edge (blocking test inclusive)', { op: 'extrude', depth: 1,
-      profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 2], [0, 4]] } }),
+    mCase('extrude of a polygon whose reflex point lies on a candidate ear\'s edge (blocking test inclusive)',
+      { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 2], [0, 4]] } }),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],
@@ -153,6 +158,8 @@ const meshes = {
     ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
+    ['revolve polygon with one point at x < 0', { op: 'revolve', angle: 1.5707963267948966,
+      profile: { op: 'polygon', points: [[1, 0], [2, 0], [2, 1], [-0.1, 1]] } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => solid(op)) })),
 };
 
