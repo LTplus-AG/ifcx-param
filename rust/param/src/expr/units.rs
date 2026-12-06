@@ -179,9 +179,11 @@ struct Factor {
 }
 
 /// The most names on either side of a compound unit's `/` whose factor is not a power of ten
-/// (`in`, `ft`, `min`, `h`, `Wh`, `kWh`). An implementation limit: the grammar bounds none. Only
-/// these names grow the exact factor, and dividing a quantity by it costs the quantity's digits
-/// times the factor's size. Other names cost one step each, in any number.
+/// (today `in`, `ft`, `min`, `h`, `Wh`, `kWh`). An implementation limit: the grammar bounds none.
+/// Only these names grow the exact factor, and dividing a quantity by it costs the quantity's
+/// digits times the factor's size. Other names cost one parse step each and only move the
+/// decimal point; past binary64 range the division still runs before the overflow is found
+/// (94 ms in a release build for a 1 MB unit).
 pub(crate) const MAX_SCALED_NAMES: usize = 64;
 
 /// Why [`Unit::parse`] refused a string.

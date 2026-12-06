@@ -387,6 +387,31 @@ fn nested_list_types_are_shared() {
         typed = child;
     }
     assert_eq!(typed.args.len(), 1000);
+    // Unifying two equal lists built apart keeps the first one's allocation.
+    let list = |t: Type| Type::List(vec![t].into());
+    let (a, b) = (list(list(Type::Integer)), list(list(Type::Integer)));
+    let (Some(Type::List(u)), Type::List(a_items)) = (a.unify(&b), &a) else {
+        unreachable!()
+    };
+    assert!(std::sync::Arc::ptr_eq(&u, a_items));
+    assert_eq!(
+        a.unify(&list(list(Type::dimensionless()))),
+        Some(list(list(Type::dimensionless())))
+    );
+}
+
+#[test]
+fn quantity_errors_quote_at_most_32_characters() {
+    let long = vec!["bar"; 250_000].join(".");
+    for (q, u) in [
+        ("1", long.as_str()),
+        ("1", "x.x.x.x.x.x.x.x.x.x.x.x"),
+        ("1.e", long.as_str()),
+    ] {
+        let v = parse(&format!(r#"{{"q": "{q}", "u": "{u}"}}"#)).unwrap();
+        let err = lower(&v, &Scope::new()).unwrap_err().to_string();
+        assert!(err.len() < 200, "{}", &err[..200.min(err.len())]);
+    }
 }
 
 #[test]

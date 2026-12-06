@@ -106,12 +106,23 @@ impl Type {
         match (self, other) {
             (Type::Material | Type::Slot, _) | (_, Type::Material | Type::Slot) => None,
             (Type::List(a), Type::List(b)) if Arc::ptr_eq(a, b) => Some(self.clone()),
-            (Type::List(a), Type::List(b)) if a.len() == b.len() => Some(Type::List(
-                a.iter()
+            (Type::List(a), Type::List(b)) if a.len() == b.len() => {
+                let items = a
+                    .iter()
                     .zip(b.iter())
                     .map(|(x, y)| x.unify(y))
-                    .collect::<Option<_>>()?,
-            )),
+                    .collect::<Option<Vec<_>>>()?;
+                // Keep `self`'s allocation when no element changed, so sharing survives.
+                let same = |(x, y): (&Type, &Type)| match (x, y) {
+                    (Type::List(p), Type::List(q)) => Arc::ptr_eq(p, q),
+                    _ => x == y,
+                };
+                Some(if items.iter().zip(a.iter()).all(same) {
+                    self.clone()
+                } else {
+                    Type::List(items.into())
+                })
+            }
             (Type::List(_), _) | (_, Type::List(_)) => None,
             (a, b) if a == b => Some(a.clone()),
             (Type::Integer, Type::Quantity(d)) | (Type::Quantity(d), Type::Integer)
@@ -154,6 +165,8 @@ impl Type {
             Type::Enum(e) => format!("enum {e}"),
             Type::Quantity(d) if d.is_empty() => "dimensionless".into(),
             Type::Quantity(d) => format!("Q({})", dimension_text(d)),
+            // A long list prints its length only, so an error message stays short.
+            Type::List(items) if items.len() > 8 => format!("a list of {}", items.len()),
             Type::List(items) => format!(
                 "[{}]",
                 items.iter().map(Type::name).collect::<Vec<_>>().join(", ")

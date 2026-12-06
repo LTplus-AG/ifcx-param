@@ -123,8 +123,9 @@ pub enum ErrorCode {
     Null,
     /// A JSON value of no shape allowed in an expression position, or a malformed typed literal:
     /// a `q` that is not an exact decimal, a `u` that is not a unit or is past an implementation
-    /// limit (more than 64 of `in`, `ft`, `min`, `h`, `Wh` and `kWh` on one side of its `/`), or,
-    /// in an input's literal, a unit that is not a named unit.
+    /// limit (more than 64 names whose factor is not a power of ten on one side of its `/`, or a
+    /// dimension exponent outside ±(2^31 − 1)), or, in an input's literal, a unit that is not a
+    /// named unit.
     InvalidValue,
     /// A wire AST node of the wrong shape.
     MalformedNode,

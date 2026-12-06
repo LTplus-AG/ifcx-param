@@ -65,6 +65,17 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
     })
 }
 
+/// A string for an error message: quoted, and cut to 32 characters, since `q` and `u` have no
+/// length limit of their own.
+fn excerpt(s: &str) -> String {
+    let head: String = s.chars().take(32).collect();
+    if head.len() < s.len() {
+        format!("{head:?}...")
+    } else {
+        format!("{head:?}")
+    }
+}
+
 /// A `{q, u}` literal: `q` an exact decimal, `u` a unit (rules 1 and 2).
 fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
     let (Value::String(q), Value::String(u)) = (q, u) else {
@@ -76,21 +87,16 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
     let decimal = Decimal::parse(q).ok_or_else(|| {
         Error::new(
             ErrorCode::InvalidValue,
-            format!("q {q:?} is not an exact decimal"),
+            format!("q {} is not an exact decimal", excerpt(q)),
         )
     })?;
     let unit = Unit::parse(u).map_err(|err| {
-        let head: String = u.chars().take(32).collect();
-        let head = if head.len() < u.len() {
-            format!("{head:?}...")
-        } else {
-            format!("{head:?}")
-        };
         let message = match err {
-            UnitError::NotAUnit => format!("{head} is not a unit"),
+            UnitError::NotAUnit => format!("{} is not a unit", excerpt(u)),
             UnitError::TooLarge => format!(
-                "unit {head} is past an implementation limit: at most {MAX_SCALED_NAMES} of in, \
-                 ft, min, h, Wh and kWh on one side, exponents within ±(2^31 − 1)"
+                "unit {} is past an implementation limit: at most {MAX_SCALED_NAMES} names whose \
+                 factor is not a power of ten on one side, exponents within ±(2^31 − 1)",
+                excerpt(u)
             ),
         };
         Error::new(ErrorCode::InvalidValue, message)
@@ -98,7 +104,11 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
     let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,
-            format!("{q} {u} rounds past the largest finite binary64"),
+            format!(
+                "q {} in {} rounds past the largest finite binary64",
+                excerpt(q),
+                excerpt(u)
+            ),
         )
     })?;
     Ok(Lit::Quantity {
