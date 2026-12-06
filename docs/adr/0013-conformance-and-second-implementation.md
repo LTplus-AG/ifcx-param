@@ -67,7 +67,7 @@ implementer can run it without ifc-lite's build.
   [Limits](../../spec/limits.md#rules) says, with a specified error code, and
   gets a case in the milestone that introduces the limited feature. A per-file limit is none of
   these: it leaves instances pending and is tested at file level only
-  ([Limits](../../spec/limits.md#rules), [0017](0017-resource-limits.md)). An
+  ([Limits](../../spec/limits.md#watchdogs-and-per-file-limits), [0017](0017-resource-limits.md)). An
   implementation watchdog (peak memory, kernel work, wall time) leaves
   the instance pending, or stops the evaluator when it is the per-file wall time, and is not
   conformance-tested.

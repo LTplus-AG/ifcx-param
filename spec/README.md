@@ -61,9 +61,8 @@ directory, after `npm ci`:
 node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
 ```
 
-`tools/limits.mjs` checks that [vectors/limits.json](vectors/limits.json) is what it generates from
-the limit table, that the table matches [limits.md](limits.md#the-table), and runs every case through
-the schemas and the example tools ([Vectors](limits.md#vectors)). From this directory, after `npm ci`:
+`tools/limits.mjs` generates and checks [vectors/limits.json](vectors/limits.json)
+([Vectors](limits.md#vectors)). From this directory, after `npm ci`:
 
 ```sh
 node tools/limits.mjs           # checks

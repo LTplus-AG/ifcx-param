@@ -156,13 +156,12 @@ Three limits close gaps the reference evaluator `rust/param` meets
 ## Vectors
 
 [vectors/limits.json](vectors/limits.json) holds the boundary vectors, in strict JSON with one case
-per line. `tools/limits.mjs` generates it from its copy of the table and, in CI, checks that the
-file is what it generates, that its table matches the one above, that every code has a
-[registry](error-codes.md) row, and that each case counts what its `count` says under the rules
-above. It also validates each document against the [wire schemas](wire-schemas.md) and runs each
-case through the example lowering and evaluator: a case of a limit those tools enforce
-(`limitJsonDepth`, `limitAstDepth`, `limitPow`, `limitString`) must give its outcome, and any other
-case must load and evaluate there, which shows it breaks no rule but its own.
+per line. `tools/limits.mjs` generates it from the table above and, in CI, checks that the file is
+what it generates, that every code has a [registry](error-codes.md) row of the right kind, and that
+each case recounts to its `count`. It validates each document against the
+[wire schemas](wire-schemas.md) and runs each case through the example lowering and evaluator: a
+case of a limit those tools enforce must give its outcome, and any other case must load and
+evaluate there, which shows it breaks no rule but its own.
 
 The file holds `format`, `limits` (each tested code to its number) and `cases`. A case has an
 `id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
@@ -174,10 +173,10 @@ The file holds `format`, `limits` (each tested code to its number) and `cases`. 
   vectors.
 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
-`"ok"`, except `json-depth-600`, whose arrays also break the AST depth limit, the rule after
-JSON nesting; a case past the limit raises its own code. `typing: true` marks a load error that
-only typechecking finds. The two `exponent-pow` cases reach 16^7 and 16^8, the counts nested `pow`
-can reach on either side of the limit.
+`"ok"`, except `json-depth-600`, whose arrays also break the AST depth limit; a case past the
+limit raises its own code. `typing: true` marks a load error that only typechecking finds. The two
+`exponent-pow` cases reach 16^7 and 16^8, the nearest counts nested `pow` reaches on either side of
+the limit.
 
 No vectors exist yet for the limits below; their cases follow in M1a:
 
@@ -202,8 +201,8 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| L1 | 111 | A bound on dimension exponents, which the grammar and the wire schemas leave unbounded | `limitExponent`: magnitude at most 2,147,483,647, on every dimension load reads or typing computes, as `rust/param` bounds them |
-| L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`: at most 64 names in all; `rust/param` counts only names whose factor is not a power of ten, 64 per side |
-| L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`: at most 400 digits, leading and trailing zeros included; `rust/param` bounds none |
+| L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
+| L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
+| L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
 | L4 | 114 | The shape of the static recurrence and a bound on `repeat` `max` | the [recurrence](#the-static-recurrence) above: every representation entry whatever the bake profile, `when` ignored, a `switch` charged its costliest case, a slot use charged zero at load; `limitRepeat` at 10,000 |
-| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | `limitPoints` counts the points of one polygon, at 10,000, since a 2D point is three AST nodes and the sketch's 100,000 points could not load under `limitAstNodes`; `limitListLength` only for lists built at evaluation (1.2); `limitString` only for `concat` and `format` results; `lookup` units R × (K + L); 8 list bytes per element; the IFCX nesting depth read as the file's JSON nesting; the sketch's 50,000,000 mesh elements per file read as points; baked bytes as RFC 8785 bytes |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (10,000, down from 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString`, `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file (read as points) and `limitOutput` bytes |

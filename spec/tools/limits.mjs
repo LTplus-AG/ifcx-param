@@ -2,51 +2,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// Builds spec/vectors/limits.json from the limit table below and checks it (spec/limits.md, Vectors).
+// Builds spec/vectors/limits.json from the table in spec/limits.md and checks it (limits.md, Vectors).
 //   node tools/limits.mjs           check (CI)
 //   node tools/limits.mjs --write   regenerate
-// The check also compares the table with the one in spec/limits.md, recounts every case with the
-// counting rules, validates every document against the wire schemas, and runs every case through
-// the example tools: a case of a limit they enforce must give its outcome, and a case of a limit
-// they do not enforce must load and evaluate, which shows it breaks no other rule.
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { load } from './schemas.mjs';
+import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
 
-// ---- The table: every row of spec/limits.md, as its Code, Checked and Number cells read ----
+// ---- The table of limits.md: code to its Checked cell and the first number of its Number cell ----
 
-const TABLE = [
-  ['limitFileBytes', 'intake', '536,870,912 bytes (512 MiB)'],
-  ['limitEmbedded', 'intake', '4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file'],
-  ['limitMesh', 'intake', '1,000,000 per node; 50,000,000 per file'],
-  ['limitStructure', 'intake', '1,000,000 entries; 10,000,000 attributes; depth 64'],
-  ['limitJsonDepth', 'load', '600'],
-  ['limitAstDepth', 'load', '256'],
-  ['limitAstNodes', 'load', '100,000'],
-  ['limitPow', 'load', '16'],
-  ['limitDigits', 'load', '400'],
-  ['limitUnitNames', 'load', '64'],
-  ['limitExponent', 'load', '2,147,483,647'],
-  ['limitPoints', 'load', '10,000'],
-  ['limitRepeat', 'load', '10,000'],
-  ['limitTable', 'load', '10,000 rows; 1,000,000 cells'],
-  ['limitUseDepth', 'load; evaluation, step 4', '8'],
-  ['limitUseCount', 'load; evaluation, step 4', '4,096'],
-  ['limitCost', 'load; evaluation, step 4', '10,000,000 units'],
-  ['limitString', 'evaluation', '4,096 code points'],
-  ['limitLookup', 'evaluation', '10,000,000 units per instance'],
-  ['limitListBytes', 'evaluation', '16,777,216 bytes (16 MiB) per instance'],
-  ['limitListLength', 'evaluation', '10,000'],
-  ['limitRecords', 'evaluation', '100,000 per instance'],
-  ['limitOutput', 'evaluation', '1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance'],
-];
-// The limits the vectors test, with the number each case counts against.
-const LIMIT = {
-  limitJsonDepth: 600, limitAstDepth: 256, limitAstNodes: 100000, limitPow: 16, limitDigits: 400,
-  limitUnitNames: 64, limitExponent: 2147483647, limitPoints: 10000, limitRepeat: 10000,
-  limitTable: 10000, limitUseDepth: 8, limitUseCount: 4096, limitString: 4096, limitLookup: 10000000,
-};
+const TABLE = new Map();
+for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8').split('\n')) {
+  const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+  const code = /^`(limit[A-Za-z]+)`$/.exec(cells[1] ?? '')?.[1];
+  if (!code || cells.length !== 5) continue;
+  if (TABLE.has(code)) throw new Error(`limits.md: ${code} twice`);
+  TABLE.set(code, { checked: cells[2], limit: Number(/^[\d,]+/.exec(cells[3])[0].replaceAll(',', '')) });
+}
+// The error kind of each Checked cell, as the registry's Kind column writes it.
+const KIND = { intake: 'validation of the file', load: 'load', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value' };
 
 // ---- Building blocks ----
 
@@ -61,90 +36,76 @@ const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
 const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: ZERO } });
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const nest = (n, inner, wrap) => { let v = inner; for (let i = 0; i < n; i++) v = wrap(v); return v; };
-const ok = 'ok';
-const err = (kind, code) => ({ kind, code });
+const limitOf = (code) => TABLE.get(code).limit;
+const err = (code) => ({ kind: TABLE.get(code).checked === 'evaluation' ? 'evaluation' : 'load', code });
 
-// ---- Cases: one at the limit and one past it per row with vectors ----
+// ---- Cases ----
 
+// A case holds `text` or `value` (an expression, as numerics.json evaluates one) or `document`
+// (with `bundle`, the definitions its uses name), the count it reaches, and its outcome.
 const cases = [];
-// An expression case: a text or JSON value evaluated as in numerics.json.
-const expr = (id, code, count, input, outcome, extra = {}) => cases.push({ id, code, count, ...input, ...extra, outcome });
-// A document case: a definition, with the definitions its uses name.
-const document = (id, code, count, definition, outcome, bundle) =>
-  cases.push({ id, code, count, document: definition, ...(bundle ? { bundle } : {}), outcome });
-// The pair for one limit: at the limit (n = limit) and past it (n = limit + 1).
-const pair = (code, make) => [LIMIT[code], LIMIT[code] + 1].forEach((n, i) => make(n, i === 0));
+const exact = new Set(); // cases whose count is exactly the limit or one past it
+const add = (code, id, count, fields, outcome) => { const c = { id, code, count, ...fields, outcome }; cases.push(c); return c; };
+// For each limit: `make(n)` gives the cases' id suffix and fields, at the limit (ok) and one past it.
+const pair = (code, make) => [limitOf(code), limitOf(code) + 1].forEach((n, i) => {
+  for (const [id, fields] of make(n)) exact.add(add(code, `${id}-${n}`, n, fields, i === 0 ? 'ok' : err(code)));
+});
 
-// JSON nesting: arrays nested in a derived value at depth 3 of the document. The document at the
-// limit still breaks the AST depth limit, the next rule; past it, nesting is found first.
-pair('limitJsonDepth', (n, at) => document(`json-depth-${n}`, 'limitJsonDepth', n,
-  doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }),
-  at ? err('load', 'limitAstDepth') : err('load', 'limitJsonDepth')));
+// JSON nesting: arrays nested in a derived value at depth 3 of the document.
+pair('limitJsonDepth', (n) => [['json-depth', { document: doc(`json-depth-${n}`, { derived: { v: { type: 'integer', expr: nest(n - 3, 0, (v) => [v]) } } }) }]]);
+// At the limit those arrays still break the AST depth limit, the rule checked after JSON nesting.
+cases.find((c) => c.id === 'json-depth-600').outcome = err('limitAstDepth');
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
-pair('limitAstDepth', (n, at) => {
-  const outcome = at ? ok : err('load', 'limitAstDepth');
-  expr(`ast-depth-text-${n}`, 'limitAstDepth', n, { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }, outcome);
-  expr(`ast-depth-ast-${n}`, 'limitAstDepth', n, { value: nest(n - 1, { op: 'lit', args: [1] }, (a) => ({ op: 'abs', args: [a] })) }, outcome);
-});
+pair('limitAstDepth', (n) => [
+  ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
+  ['ast-depth-ast', { value: nest(n - 1, { op: 'lit', args: [1] }, (a) => ({ op: 'abs', args: [a] })) }],
+]);
 // AST nodes: one max call over n − 2 zeros, plus a derived literal.
-pair('limitAstNodes', (n, at) => document(`ast-nodes-${n}`, 'limitAstNodes', n,
-  doc(`ast-nodes-${n}`, { derived: {
-    a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` },
-    b: { type: 'integer', expr: '= 0' },
-  } }), at ? ok : err('load', 'limitAstNodes')));
-pair('limitPow', (n, at) => expr(`pow-${n}`, 'limitPow', n, { text: `= pow(2, ${n})` }, at ? ok : err('load', 'limitPow')));
+pair('limitAstNodes', (n) => [['ast-nodes', { document: doc(`ast-nodes-${n}`, { derived: {
+  a: { type: 'integer', expr: `= max(${list(n - 2, () => '0').join(',')})` }, b: { type: 'integer', expr: '= 0' },
+} }) }]]);
+pair('limitPow', (n) => [['pow', { text: `= pow(2, ${n})` }]]);
 // Digits: 1 and then n − 1 fraction zeros, as a numeral and as a q.
-pair('limitDigits', (n, at) => {
-  const outcome = at ? ok : err('load', 'limitDigits');
-  const digits = `1.${'0'.repeat(n - 1)}`;
-  expr(`digits-numeral-${n}`, 'limitDigits', n, { text: `= ${digits}` }, outcome);
-  expr(`digits-q-${n}`, 'limitDigits', n, { value: { q: digits, u: 'm' } }, outcome);
+pair('limitDigits', (n) => [
+  ['digits-numeral', { text: `= 1.${'0'.repeat(n - 1)}` }],
+  ['digits-q', { value: { q: `1.${'0'.repeat(n - 1)}`, u: 'm' } }],
+]);
+pair('limitUnitNames', (n) => [['unit-names', { value: { q: '1', u: list(n, () => 'm').join('.') } }]]);
+pair('limitExponent', (n) => [['exponent-literal', { value: { op: 'lit', args: [1, { m: n }] } }]]);
+// Nested pow reaches exponents 16^7, within the limit, and 16^8, past it, found by typing.
+add('limitExponent', `exponent-pow-${16 ** 7}`, 16 ** 7, { text: `= ${'pow('.repeat(7)}1 m${', 16)'.repeat(7)}` }, 'ok');
+add('limitExponent', `exponent-pow-${16 ** 8}`, 16 ** 8, { text: `= ${'pow('.repeat(8)}1 m${', 16)'.repeat(8)}`, typing: true }, err('limitExponent'));
+// Points: a comb, counter-clockwise: along y = 0, then back along a top edge zigzagging between 1 and 2.
+pair('limitPoints', (n) => {
+  const pts = [[0, 0], [n - 3, 0], ...list(n - 2, (i) => [n - 3 - i, 1 + ((n - 3 - i) % 2)])];
+  return [['points', { document: doc(`points-${n}`, body({ op: 'extrude', id: 'e', depth: '= 1 m',
+    profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
-pair('limitUnitNames', (n, at) => expr(`unit-names-${n}`, 'limitUnitNames', n,
-  { value: { q: '1', u: list(n, () => 'm').join('.') } }, at ? ok : err('load', 'limitUnitNames')));
-// Exponents: a literal's dimension, and a typing result of nested pow (16^7 within, 16^8 past).
-pair('limitExponent', (n, at) => expr(`exponent-literal-${n}`, 'limitExponent', n,
-  { value: { op: 'lit', args: [1, { m: n }] } }, at ? ok : err('load', 'limitExponent')));
-[7, 8].forEach((k) => expr(`exponent-pow-${16 ** k}`, 'limitExponent', 16 ** k,
-  { text: `= ${'pow('.repeat(k)}1 m${', 16)'.repeat(k)}` }, k === 7 ? ok : err('load', 'limitExponent'),
-  k === 8 ? { typing: true } : {}));
-// Points: a polygon on the parabola y = x², counter-clockwise.
-pair('limitPoints', (n, at) => document(`points-${n}`, 'limitPoints', n,
-  doc(`points-${n}`, body({ op: 'extrude', id: 'e', depth: '= 1 m',
-    profile: { op: 'polygon', id: 'p', points: `= [${list(n, (i) => `[${i} m,${i * i} m]`).join(',')}]` } })),
-  at ? ok : err('load', 'limitPoints')));
-pair('limitRepeat', (n, at) => document(`repeat-${n}`, 'limitRepeat', n,
-  doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })),
-  at ? ok : err('load', 'limitRepeat')));
-pair('limitTable', (n, at) => document(`table-rows-${n}`, 'limitTable', n,
-  doc(`table-rows-${n}`, { tables: { t: {
-    keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } },
-    rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
-  } } }), at ? ok : err('load', 'limitTable')));
+pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
+pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
+  keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
+} } }) }]]);
 // use depth: a chain of n uses, each definition using the next; the last holds a block.
-pair('limitUseDepth', (n, at) => {
+pair('limitUseDepth', (n) => {
   const chain = [doc(`use-depth-${n}-${n}`, body(block))];
   for (let i = n - 1; i >= 0; i--) chain.unshift(doc(`use-depth-${n}-${i}`, body(useOf(chain[0]))));
   const [root, ...rest] = chain;
-  document(`use-depth-${n}`, 'limitUseDepth', n, root, at ? ok : err('load', 'limitUseDepth'),
-    Object.fromEntries(rest.map((d) => [key(d), d])));
+  return [['use-depth', { document: root, bundle: Object.fromEntries(rest.map((d) => [key(d), d])) }]];
 });
 // use occurrences: one use in a repeat whose max is n.
-pair('limitUseCount', (n, at) => {
+pair('limitUseCount', (n) => {
   const leaf = doc(`use-count-leaf-${n}`, body(block));
-  document(`use-count-${n}`, 'limitUseCount', n, doc(`use-count-${n}`, body({
+  return [['use-count', { document: doc(`use-count-${n}`, body({
     op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: useOf(leaf),
-  })), at ? ok : err('load', 'limitUseCount'), { [key(leaf)]: leaf });
+  })), bundle: { [key(leaf)]: leaf } }]];
 });
 // String length: concat of two halves, and a format pattern of n zeros.
-pair('limitString', (n, at) => {
-  const outcome = at ? ok : err('evaluation', 'limitString');
-  const h = Math.floor(n / 2);
-  expr(`string-concat-${n}`, 'limitString', n, { text: `= concat("${'a'.repeat(h)}", "${'a'.repeat(n - h)}")` }, outcome);
-  expr(`string-format-${n}`, 'limitString', n, { text: `= format(1, "${'0'.repeat(n)}")` }, outcome);
-});
+pair('limitString', (n) => [
+  ['string-concat', { text: `= concat("${'a'.repeat(n >> 1)}", "${'a'.repeat(n - (n >> 1))}")` }],
+  ['string-format', { text: `= format(1, "${'0'.repeat(n)}")` }],
+]);
 // lookup units: four exact lookups of a 2,499 code point key in a 1,000-row table charge
-// 4 × (1,000 × 1 + 1,000 × 2,499) = 10,000,000; one more on a 1-row integer table adds 1.
+// 4 × 1,000 × (1 + 2,499) = 10,000,000; one more on a 1-row integer table adds 1.
 {
   const probe = 'k'.repeat(2499);
   const scope = { tables: {
@@ -154,110 +115,85 @@ pair('limitString', (n, at) => {
       rows: { r0: { k: 0, v: 1 } } },
   } };
   const four = list(4, () => `lookup(t, ["${probe}"], "v", "exact")`).join(' + ');
-  expr('lookup-10000000', 'limitLookup', 10000000, { scope, text: `= ${four}` }, ok);
-  expr('lookup-10000001', 'limitLookup', 10000001, { scope, text: `= ${four} + lookup(u, [0], "v", "exact")` },
-    err('evaluation', 'limitLookup'));
+  exact.add(add('limitLookup', 'lookup-10000000', 10000000, { scope, text: `= ${four}` }, 'ok'));
+  exact.add(add('limitLookup', 'lookup-10000001', 10000001, { scope, text: `= ${four} + lookup(u, [0], "v", "exact")` }, err('limitLookup')));
 }
 
-const VECTORS = {
+const LIMITS = Object.fromEntries([...new Set(cases.map((c) => c.code))].map((code) => [code, limitOf(code)]));
+const FIELDS = {
   format: 'ifcx-param-limit-vectors/1',
   description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs; the Vectors section of limits.md defines this format.',
-  limits: LIMIT,
-  cases,
+  limits: LIMITS,
 };
-
 // One case per line, so a diff names the cases it changes.
-const text = '{\n' + Object.entries(VECTORS).map(([k, v]) => k === 'cases'
-  ? `  "cases": [\n${v.map((c) => '    ' + JSON.stringify(c)).join(',\n')}\n  ]`
-  : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n';
+const text = `{\n${Object.entries(FIELDS).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},\n`).join('')}`
+  + `  "cases": [\n${cases.map((c) => '    ' + JSON.stringify(c)).join(',\n')}\n  ]\n}\n`;
 const FILE = new URL('../vectors/limits.json', import.meta.url);
 
 if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`wrote ${cases.length} cases`); process.exit(0); }
 
 let failures = 0;
 const check = (cond, what) => { if (!cond) { failures++; console.log('FAIL ' + what); } };
+let current = null;
+try { current = readFileSync(FILE, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+check(current === text, 'spec/vectors/limits.json is not what tools/limits.mjs gives; run it with --write');
 
-check(readFileSync(FILE, 'utf8') === text, 'spec/vectors/limits.json is not what tools/limits.mjs gives; run it with --write');
-
-// The table in limits.md: one row per code, with the Code, Checked and Number cells above.
-const md = readFileSync(new URL('../limits.md', import.meta.url), 'utf8');
-const rows = new Map();
-for (const line of md.split('\n')) {
-  const cells = line.split('|').slice(1, -1).map((c) => c.trim());
-  const code = /^`(limit[A-Za-z]+)`$/.exec(cells[1] ?? '')?.[1];
-  if (code && cells.length === 5) { check(!rows.has(code), `limits.md: ${code} twice`); rows.set(code, cells); }
-}
-check(rows.size === TABLE.length, `limits.md has ${rows.size} limit rows, the tool ${TABLE.length}`);
-for (const [code, checked, number] of TABLE) {
-  const cells = rows.get(code);
-  check(cells && cells[2] === checked && cells[3] === number, `limits.md: ${code} reads ${cells ? `${cells[2]} | ${cells[3]}` : 'nothing'}, the tool ${checked} | ${number}`);
-}
-for (const code of Object.keys(LIMIT)) check(TABLE.some(([c]) => c === code), `${code} has vectors but no row`);
-
-// The registry lists every code of the table.
+// Every code of the table has a registry row whose Kind matches its Checked cell.
 const registry = readFileSync(new URL('../error-codes.md', import.meta.url), 'utf8');
-for (const [code] of TABLE) check(registry.includes(`| \`${code}\` |`), `error-codes.md has no row for ${code}`);
+for (const [code, { checked }] of TABLE) check(registry.includes(`| \`${code}\` | ${KIND[checked]} |`), `error-codes.md has no row for ${code} of kind ${KIND[checked]}`);
 
-// Recount each case by its counting rule (spec/limits.md, The table).
-const jsonDepth = (v) => (v === null || typeof v !== 'object' ? 0
-  : 1 + Math.max(0, ...Object.values(v).map(jsonDepth)));
-const astNodes = (n) => (n.op === 'lit' ? 1 : 1 + n.args.filter((a) => typeof a === 'object').reduce((s, a) => s + astNodes(a), 0));
-const astDepth = (n) => (n.op === 'lit' ? 1 : 1 + Math.max(0, ...n.args.filter((a) => typeof a === 'object').map(astDepth)));
-const EX = new URL('../../docs/examples/', import.meta.url);
-const lib = await import(new URL('tools/lib.mjs', EX).href);
-const { lower, evaluator, EvaluationError } = lib;
-const wrap = (c) => ({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } });
-const useDepth = (c) => { let d = 0; let cur = c.document; while (cur.representations[0].ops[0].op === 'use') { d++; cur = c.bundle[cur.representations[0].ops[0].ref.definition]; } return d; };
+// Recounts by the counting rules, on the parsed or lowered form, independent of how a case was built
+// (so they do not reuse the example lowering's own depth walk). A case without one is counted by
+// construction only.
+const maxOf = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
+const jsonDepth = (v) => (v === null || typeof v !== 'object' ? 0 : 1 + maxOf(Object.values(v), jsonDepth));
+const nodes = (n) => n.args.filter((a) => typeof a === 'object' && n.op !== 'lit');
+const astNodes = (n) => 1 + nodes(n).reduce((s, a) => s + astNodes(a), 0);
+const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
+const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
   limitJsonDepth: (c) => jsonDepth(c.document),
-  limitAstDepth: (c) => (c.text ? c.text.split('abs(').length : astDepth(c.value)),
-  limitAstNodes: (c) => Object.values(lower(c.document).doc.derived).reduce((s, d) => s + astNodes(d.expr), 0),
-  limitPow: (c) => Number(/pow\(2, (\d+)\)/.exec(c.text)[1]),
+  limitAstDepth: (c) => (c.value ? astDepth(c.value) : undefined),
+  limitAstNodes: (c, lowered) => Object.values(lowered[0].derived).reduce((s, d) => s + astNodes(d.expr), 0),
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
-  limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 1)),
-  limitPoints: (c) => c.document.representations[0].ops[0].profile.points.split('],[').length,
-  limitRepeat: (c) => c.document.representations[0].ops[0].max,
-  limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
-  limitUseDepth: useDepth,
-  limitUseCount: (c) => c.document.representations[0].ops[0].max,
-  limitString: (c) => (/format/.test(c.text) ? /"(0+)"/.exec(c.text)[1].length : [...c.text.matchAll(/"(a*)"/g)].reduce((s, m) => s + m[1].length, 0)),
-  // R × K + R × L per lookup (spec/limits.md, lookup units).
-  limitLookup: (c) => [...c.text.matchAll(/lookup\((\w), \[([^\]]*)\]/g)].reduce((s, [, t, k]) => {
-    const tab = c.scope.tables[t]; const R = Object.keys(tab.rows).length;
-    return s + R + (k.startsWith('"') ? R * (k.length - 2) : 0);
-  }, 0),
+  limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
+  limitUseDepth: (c) => { let d = 0; for (let x = c.document; x.representations[0].ops[0].op === 'use'; d++) x = c.bundle[x.representations[0].ops[0].ref.definition]; return d; },
+  limitString: (c) => quoted(c.text).reduce((s, q) => s + [...q].length, 0),
+  // R × (K + L) per lookup.
+  limitLookup: (c) => [...c.text.matchAll(/lookup\((\w), \[([^\]]*)\]/g)].reduce((s, [, t, k]) =>
+    s + Object.keys(c.scope.tables[t].rows).length * (1 + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
 };
-const ENFORCED = { // the codes the example tools enforce, and how their errors read
-  limitJsonDepth: /document nesting deeper than 600/, limitAstDepth: /deeper than 256 nodes/,
-  limitPow: /pow takes an integer literal exponent from 0 to 16/, limitString: /string over its cap/,
+// The codes the example tools enforce, and how their errors read.
+const ENFORCED = {
+  limitJsonDepth: (e) => /document nesting deeper than/.test(e.message), limitAstDepth: (e) => /an expression deeper than/.test(e.message),
+  limitPow: (e) => /pow takes an integer literal exponent/.test(e.message), limitString: (e) => e.code === 'limitString',
 };
 const { validate } = load();
 const ids = new Set();
 for (const c of cases) {
   const where = `case ${c.id}`;
   check(!ids.has(c.id), `${where}: duplicate id`); ids.add(c.id);
-  check(c.count === LIMIT[c.code] || c.count === LIMIT[c.code] + 1 || c.code === 'limitExponent', `${where}: count is neither the limit nor one past it`);
-  // Within the limit the case loads and evaluates, or breaks another rule; past it, it breaks this one.
-  check(c.count <= LIMIT[c.code] ? c.outcome === ok || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
-  try { check(recount[c.code](c) === c.count, `${where}: recounts to ${recount[c.code](c)}`); } catch (e) { check(false, `${where}: recount failed: ${e.message}`); }
-  for (const d of c.document ? [c.document, ...Object.values(c.bundle || {})] : []) {
-    if (c.code === 'limitJsonDepth') continue; // nested past the AST depth limit, which no schema states
-    check(validate(d), `${where}: ${d.id} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
-  }
+  const limit = limitOf(c.code);
+  check(!exact.has(c) || c.count === limit || c.count === limit + 1, `${where}: count is neither the limit nor one past it`);
+  // Within the limit a case passes or breaks another rule; past it, it breaks this one.
+  check(c.count <= limit ? c.outcome === 'ok' || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
+  const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
+  for (const d of docs) check(validate(d), `${where}: ${d.id} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
   // The example tools: lowering, then for an expression case, evaluation.
-  const expect = c.outcome === ok ? null : c.outcome.code;
-  const enforced = expect && ENFORCED[expect];
-  let got = null;
+  let got = null; let lowered = null;
   try {
-    if (c.document) [c.document, ...Object.values(c.bundle || {})].forEach((d) => lower(d));
+    if (c.document) lowered = docs.map((d) => lower(d).doc);
     else {
-      const lowered = lower(wrap(c)).doc;
-      evaluator({ ...lowered, checks: {} }, {}).ev(lowered.checks.vector.expr);
+      const l = lower({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
+      evaluator({ ...l, checks: {} }, {}).ev(l.checks.vector.expr);
     }
   } catch (e) { got = e; }
-  if (enforced) check(got && enforced.test(got.message), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
-  else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}${got instanceof EvaluationError ? ' (evaluation)' : ''}`);
+  const n = recount[c.code]?.(c, lowered);
+  check(n === undefined || n === c.count, `${where}: recounts to ${n}`);
+  const expected = c.outcome === 'ok' ? null : ENFORCED[c.outcome.code];
+  if (expected) check(got && expected(got), `${where}: the example tools give ${got ? got.message.slice(0, 80) : 'no error'}`);
+  else check(!got, `${where}: the example tools reject it: ${got?.message.slice(0, 120)}`);
 }
-console.log(`${cases.length} limit cases, ${TABLE.length} table rows, ${failures} failures`);
+console.log(`${cases.length} limit cases, ${TABLE.size} table rows, ${failures} failures`);
 process.exit(failures ? 1 : 0);

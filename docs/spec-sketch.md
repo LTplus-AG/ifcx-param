@@ -59,9 +59,9 @@ examples, Annex B observations about other implementations and Annex C the open 
 | value key | The attribute on a node that holds one input's value ([Stored values](#stored-values)). |
 | pinned node | A node whose composed attributes hold `ifcxparam::ref`: a type node, an occurrence that inherits one, or a generated child. |
 | candidate | The definition a slot value names, tested against the slot input's `requires`. |
-| static cost bound | The weighted cost of a definition, computed at load ([Resource limits](#resource-limits)). |
-| per-file limit | A limit in a Per file row of [Resource limits](#resource-limits). |
-| watchdog | A non-deterministic limit: memory, kernel steps or wall time ([Resource limits](#resource-limits)). |
+| static cost bound | The weighted cost of a definition, computed at load ([Limits](../spec/limits.md#the-static-recurrence)). |
+| per-file limit | A limit in a Per file row of [Limits](../spec/limits.md#watchdogs-and-per-file-limits). |
+| watchdog | A non-deterministic limit: memory, kernel steps or wall time ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)). |
 | diagnostic | A message a tool reports to its user ([Error kinds](#error-kinds)). |
 | file bundle | The IFCX files being composed, with the documents they embed. |
 | content-addressed cache | A local store of documents keyed by their document digest. |
@@ -831,13 +831,13 @@ which says how errors propagate and which one an instance reports.
    bindings within the document (a load error; what a binding cycle is, given that `values` binds in
    the parent scope, is open, [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the
-   [static cost bound](#resource-limits), charging every expanded `use` and each slot `use` at zero.
+   [static recurrence](../spec/limits.md#the-static-recurrence) bounds (`use` depth, `use` occurrences, cost).
    Then apply the [union-only](#supplied-meshes) containment check.
 4. **Resolve values and context.** Values as [Value resolution](../spec/value-resolution.md) says:
    composed value and slot keys, defaults, the tests of type-node values and of the instance's own
    values, and slot candidates. Then the reserved `handedness` context, and:
    * **Per-instance charges.** The limits that sum over the expanded tree (the
-     [Resource limits](#resource-limits) rows that point here) are charged with the candidates the
+     [Limits](../spec/limits.md#the-table) rows checked in step 4) are charged with the candidates the
      instance's slot values select; exceeding one is an evaluation error of the instance. A cycle
      between definitions through `ref` is a load error; one that closes through a slot value is
      found here and is an evaluation error of the instance.
@@ -1297,14 +1297,14 @@ Each item names the section it belongs to.
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
-15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for the load limits, `limitString` and `limitLookup`; the intake limits, `limitTable` cells, `limitCost`, `limitListBytes`, `limitRecords` and `limitOutput` get cases in M1a ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the provisional choices are items 111 to 115 ([Resource limits](#resource-limits)).
+15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for most; the rest get cases in M1a ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the provisional choices are items 111 to 115.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
 20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier)).
 21. Record `evaluator` string format ([IFCX carrier](#ifcx-carrier)).
-22. Per-op cost weights for the static cost bound ([Resource limits](#resource-limits)).
+22. Per-op cost weights for the static cost bound ([Limits](../spec/limits.md#the-static-recurrence)).
 23. Format and location of the locally provisioned pin list, whether a definition embedded in the file counts as provisioned, and the index that will carry yanks ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 24. `ui` members beyond `enabled` and `visible` ([Inputs](#inputs)).
 25. What merging two representation entries with one identifier and view means ([Representations](#representations)).
