@@ -64,22 +64,13 @@ enum Primary<'t> {
 }
 
 /// A parenthesised group being read, or the whole expression: its operands and pending
-/// operators, and the prefix operators before its `(`.
+/// operators, and the prefix operators before its `(`. Its vectors allocate only once an
+/// operator or prefix appears.
 #[derive(Default)]
 struct Group {
     operands: Vec<Parsed>,
     ops: Vec<(&'static str, u8, usize)>,
     prefix: Vec<(&'static str, usize)>,
-}
-
-/// What follows an operand in `binary`.
-enum Next {
-    /// A binary operator: another operand.
-    Operand,
-    /// The end of a parenthesised group, which is itself an operand of the group around it.
-    Closed(Parsed),
-    /// The end of the expression.
-    Done(Parsed),
 }
 
 struct Parser<'s, 't> {
@@ -171,7 +162,7 @@ impl<'t> Parser<'_, 't> {
 
     // The recursive descent. Parentheses add no node, so the spec puts no bound on them; they
     // are read on an explicit stack in `binary`. Calls, lists and lambdas recurse, each putting
-    // `expr`, `binary`, `operand` and `group` (and `args`) on the stack, so those keep few
+    // `expr`, `binary`, `unary`, `operand` and `group` (and `args`) on the stack, so those keep few
     // locals and hand everything else to non-recursive helpers: debug builds give every local
     // its own stack slot.
 
@@ -224,13 +215,15 @@ impl<'t> Parser<'_, 't> {
     }
 
     /// The operators of `Or` down to `Product`, all left-associative, by precedence climbing
-    /// over an explicit stack, so a long chain costs no recursion. A `(` that does not open a
-    /// lambda pushes a [`Group`] instead of recursing, so parentheses cost no stack either.
+    /// over an explicit stack, so a long chain costs no recursion. A `(` pushes a [`Group`]
+    /// instead of recursing, so parentheses cost no stack either; a lambda that starts a group
+    /// (`"(" Expr ")"`) recurses, counted as the node it adds.
     fn binary(&mut self) -> Result<Parsed, Error> {
-        let mut groups = vec![Group::default()];
+        let mut outer = Group::default();
+        let mut groups = Vec::new();
         loop {
             let prefix = self.prefix();
-            if self.peek_sym("(") && !self.lambda_after_paren() {
+            if self.peek_sym("(") {
                 self.i += 1;
                 groups.push(Group {
                     prefix,
@@ -238,55 +231,55 @@ impl<'t> Parser<'_, 't> {
                 });
                 continue;
             }
-            let mut operand = self.unary(prefix)?;
-            loop {
-                match self.after_operand(&mut groups, operand)? {
-                    Next::Operand => break,
-                    Next::Closed(group) => operand = group,
-                    Next::Done(result) => return Ok(result),
-                }
+            let lambda = match groups.last() {
+                Some(g) if prefix.is_empty() && g.operands.is_empty() => self.lambda_head()?,
+                _ => None,
+            };
+            let operand = match lambda {
+                Some(at) => self.lambda(at)?,
+                None => self.unary(prefix)?,
+            };
+            if let Some(result) = self.after_operand(&mut outer, &mut groups, operand)? {
+                return Ok(result);
             }
         }
     }
 
-    /// Whether the next tokens are `(`, a name and `=>`: a parenthesised lambda, read by
-    /// recursion since the lambda adds a node.
-    fn lambda_after_paren(&self) -> bool {
-        matches!(
-            (self.toks.get(self.i + 1), self.toks.get(self.i + 2)),
-            (
-                Some(Token {
-                    tok: Tok::Name(_),
-                    ..
-                }),
-                Some(Token {
-                    tok: Tok::Sym("=>"),
-                    ..
-                })
-            )
-        )
-    }
-
-    /// Adds an operand to the innermost group and reads what follows it: a binary operator, or
-    /// the end of the group, which reduces it.
-    fn after_operand(&mut self, groups: &mut Vec<Group>, operand: Parsed) -> Result<Next, Error> {
-        let g = groups.last_mut().expect("the outermost group stays");
-        g.operands.push(operand);
-        if let Some((op, p, at)) = self.binary_op() {
-            self.i += 1;
-            self.reduce_while(&mut g.operands, &mut g.ops, p)?;
-            g.ops.push((op, p, at));
-            return Ok(Next::Operand);
+    /// Adds an operand to the innermost group and reads what follows it. `None` after a binary
+    /// operator, when an operand is next. Otherwise the group ends: the outermost gives the
+    /// whole expression; an inner one, closed by `)`, is an operand of the group around it.
+    fn after_operand(
+        &mut self,
+        outer: &mut Group,
+        groups: &mut Vec<Group>,
+        mut operand: Parsed,
+    ) -> Result<Option<Parsed>, Error> {
+        loop {
+            let g = match groups.last_mut() {
+                Some(g) => g,
+                None => &mut *outer,
+            };
+            if let Some((op, p, at)) = self.binary_op() {
+                self.i += 1;
+                g.operands.push(operand);
+                self.reduce_while(&mut g.operands, &mut g.ops, p)?;
+                g.ops.push((op, p, at));
+                return Ok(None);
+            }
+            let inner = if g.operands.is_empty() {
+                operand
+            } else {
+                g.operands.push(operand);
+                self.reduce_while(&mut g.operands, &mut g.ops, 0)?;
+                g.operands.pop().expect("one operand is left")
+            };
+            let Some(g) = groups.pop() else {
+                return Ok(Some(inner));
+            };
+            self.expect(")")?;
+            let fielded = self.fields(Primary::Value(inner))?;
+            operand = self.apply_prefix(g.prefix, fielded)?;
         }
-        self.reduce_while(&mut g.operands, &mut g.ops, 0)?;
-        let inner = g.operands.pop().expect("one operand is left");
-        if groups.len() == 1 {
-            return Ok(Next::Done(inner));
-        }
-        self.expect(")")?;
-        let g = groups.pop().expect("an inner group");
-        let operand = self.fields(Primary::Value(inner))?;
-        Ok(Next::Closed(self.apply_prefix(g.prefix, operand)?))
     }
 
     /// The next token as a binary operator, its precedence and offset.
@@ -373,10 +366,10 @@ impl<'t> Parser<'_, 't> {
         self.fields(primary)
     }
 
-    /// Whether the next primary nests: a parenthesised expression, a list or a call.
+    /// Whether the next primary nests: a list or a call. `binary` reads parentheses.
     fn at_group(&self) -> bool {
         match self.peek() {
-            Some(Tok::Sym("(" | "[")) => true,
+            Some(Tok::Sym("[")) => true,
             Some(Tok::Name(n)) => {
                 *n != "true"
                     && *n != "false"
@@ -392,27 +385,17 @@ impl<'t> Parser<'_, 't> {
         }
     }
 
-    /// `"(" Expr ")"` around a lambda (other parentheses are read by `binary`), `List` or `Call`
-    /// (rule 10). The lambda counts its own nesting.
+    /// `List` or `Call` (rule 10).
     fn group(&mut self) -> Result<Parsed, Error> {
         let at = self.here();
-        self.i += 1;
-        if self.toks[self.i - 1].tok == Tok::Sym("(") {
-            return self.paren();
-        }
         self.enter(at)?;
+        self.i += 1;
         let parsed = match self.toks[self.i - 1].tok {
             Tok::Sym(_) => self.list(at)?,
             _ => self.call(at)?,
         };
         self.leave();
         Ok(parsed)
-    }
-
-    fn paren(&mut self) -> Result<Parsed, Error> {
-        let inner = self.expr()?;
-        self.expect(")")?;
-        Ok(inner)
     }
 
     fn list(&mut self, at: usize) -> Result<Parsed, Error> {
