@@ -274,3 +274,63 @@ fn malformed_files_are_errors() {
     )
     .is_err());
 }
+
+#[test]
+fn limit_cases_check_what_they_pin() {
+    use ifcx_param::conformance::{NotYet, Outcome};
+    let outcome = |case: &str| {
+        let file =
+            format!(r#"{{"format": "", "description": "", "limits": {{}}, "cases": [{case}]}}"#);
+        run(Kind::Limits, &file).unwrap().cases.remove(0).outcome
+    };
+    let case =
+        |code: &str, rest: &str| format!(r#"{{"id": "c", "code": "{code}", "count": 0, {rest}}}"#);
+    let failed = |c: &str| matches!(outcome(c), Outcome::Fail(_));
+    // A type left pending is not accepted.
+    assert!(failed(&case(
+        "limitAstDepth",
+        r#""text": "= map([1 m], z => z + true)", "outcome": "ok""#
+    )));
+    // A misspelled or mistyped outcome member fails.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load", "cod": "limitPow"}"#
+    )));
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load", "code": 1}"#
+    )));
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "laod"}"#
+    )));
+    // A kind-only load outcome rules out the case's own code.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "outcome": {"kind": "load"}"#
+    )));
+    // A typing case must lower.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 17)", "typing": true, "outcome": {"kind": "load", "code": "limitPow"}"#
+    )));
+    // An evaluation case must still lower; with a scope it waits.
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= concat(", "outcome": {"kind": "evaluation", "code": "limitString"}"#
+    )));
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
+    assert_eq!(
+        outcome(&case(
+            "limitPow",
+            r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Evaluator)
+    );
+}

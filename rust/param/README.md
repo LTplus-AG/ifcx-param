@@ -84,7 +84,8 @@ Not yet decidable, by reason:
 
 - **needs evaluator**: an `Expressions` result whose value lowering does not decide (its type is
   still checked, and a wrong type fails), and every evaluation error (the case must still lower
-  and type).
+  and type). `Limits` expression cases outside the limits this runner checks (they must still
+  lower and type), and any `Limits` case with a `scope`, which it does not declare.
 - **needs value resolution**: every `Resolution` case. Its diagnostics are the only vectors that
   pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
