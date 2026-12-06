@@ -390,7 +390,7 @@ const records = {
 
 const problems = [];
 const ok = (cond, what) => { if (!cond) problems.push(what); };
-// Each section, with the members every case of it states, so no check is skipped by dropping its input.
+// Each section, with the members every case of it states; a case that drops one fails.
 const REQUIRED = {
   encoding: ['name', 'json', 'bytes', 'digest'], documents: ['name', 'text', 'canonical'],
   evaluation: ['name', 'document', 'preimage', 'bytes', 'digest'], packages: ['name', 'document', 'preimage', 'bytes', 'digest'],
@@ -479,7 +479,13 @@ function carrierCheck() {
   ];
   for (const [s, name, data, path] of stamps) ok(pick(s, name) === record(data, path)[s], `${s} "${name}" equals the carrier`);
   ok(record(casement, P.window).dependencies.uses['handle:sash1'] === pick('documents', 'lever handle 1.0.0 (docs/examples/lever-handle.json)'), 'the window pins the handle digest of the documents vector');
-  for (const c of hashes.outputDigest.filter((x) => x.filePath)) ok(c.digest === c.marker && c.path === c.filePath, `${c.name}: marker and path equal the carrier`);
+  // Named, so a case that loses `filePath` or `marker` is still compared with the carrier.
+  for (const child of ['Body', 'Clearance.installation']) {
+    const name = `${child} of ${P.basin1} (catalog-products.ifcx)`;
+    const c = hashes.outputDigest.find((x) => x.name === name);
+    const baked = node(catalog, node(catalog, P.basin1).children[child]);
+    ok(c && c.digest === baked?.attributes['ifcxparam::baked']?.outputDigest && c.path === baked.path, `${name}: digest and path equal the carrier`);
+  }
   const embeddedNode = casement.find((n) => n.attributes?.['ifcxparam::definition'] === handleText);
   ok(embeddedNode?.path === hashes.meshes[1].path, 'the embedded handle node path equals the vector');
   for (const e of records.examples.filter((x) => x.carrier)) {
@@ -514,7 +520,7 @@ const MUTATIONS = [
   ['a definition node with its text dropped, addressed as a mesh', (h) => { const c = h.meshes.find((x) => x.text !== undefined); delete c.text; delete c.canonical; Object.assign(c, addressed('mesh', c.digest), { childName: `mesh:${c.digest.slice(7)}` }); }],
   ['an outputDigest case with its layers dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').layers; }],
   ['a meshes case with its address dropped', (h) => { const c = h.meshes[0]; delete c.pathName; delete c.path; delete c.childName; }],
-  ['a carrier case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.filePath).marker; }],
+  ['a carrier case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.filePath !== undefined).marker; }],
   ['a child-path case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker; }],
   ['a child-path marker that is not the composed node\'s', (h) => { h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker = 'sha256-' + '0'.repeat(64); }],
   ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
@@ -529,11 +535,11 @@ function mutationCheck(h, r) {
   for (const [what, edit] of MUTATIONS) {
     const h2 = clone(h); const r2 = clone(r); edit(h2, r2);
     const before = problems.length;
-    let thrown;
-    try { selfCheck(h2, r2); } catch (e) { thrown = e; }
+    let threw = false; let error;
+    try { selfCheck(h2, r2); } catch (e) { threw = true; error = e; }
     const hit = problems.length > before;
     problems.length = before;
-    if (thrown) problems.push(`mutation "${what}" threw: ${thrown.message}`);
+    if (threw) problems.push(`mutation "${what}" threw: ${String(error?.message ?? error)}`);
     else if (hit) caught++; else problems.push(`mutation "${what}" was not caught`);
   }
   return caught;
