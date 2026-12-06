@@ -10,8 +10,8 @@ error kinds are used as in the sketch's conventions.
 
 Arithmetic is binary64 as the sketch's [Numbers](../docs/spec-sketch.md#numbers) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
-[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until Annex C item 13 closes, a result that
-uses them is not a conformance value. π is the binary64 nearest to π.
+[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until the prose text of the pinned functions is
+written (Annex C item 13), a result that uses them is not a conformance value. π is the binary64 nearest to π.
 
 ## Common members
 
@@ -92,7 +92,7 @@ closes the solid. The profile's winding does not matter: every outline is taken 
 |---|---|---|---|
 | `group` | `ops`, a list of ops | | its ops, in list order, placed in its frame |
 | `switch` | `on`, an expression of an enum type; `cases`, a map of member ids of that enum to one op or a list | | the ops of the case `on` selects; a member with no case gives an empty result. Only that case is evaluated; every case is checked at load. A case key that is not a member of the enum, or an `on` of another type, is a load error. |
-| `repeat` | `count` (an integer, provisionally); `max`, a literal integer ≥ 0; `index`, a name; `key` (a string, provisionally); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1, and an `element` there 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
+| `repeat` | `count` (an integer, provisionally); `max`, a literal integer ≥ 0; `index`, an integer name, 0 to `count` − 1, bound in `key` and `body` only ([lowering rule 5](grammar-and-lowering.md#lowering)); `key` (a string, provisionally); `keyKind`; `body`, one op or a list. A shared `use` in `body`, at any depth, is 1.1, and an `element` there 1.3. | `count` is outside `0..max`; two iterations give equal keys; a key is malformed ([Generated identity](transforms-identity.md#generated-identity)) | `body` once per index 0 to `count` − 1, in that order, with `index` bound |
 | `use` | `ref` or `slot`, exactly one; `values`, a map of nested input ids to expressions; `shared`, a boolean, default `false`; `context` (1.1) | a resolved nested value fails its range or step test, or a nested `error` check fails ([step 6](../docs/spec-sketch.md#steps)) | not shared: the nested definition's geometry merges into the parent's representations; shared: a generated child |
 
 `group`, `switch` and `repeat` emit no record of their own; the ops they expand emit theirs, placed
@@ -258,7 +258,7 @@ counter-clockwise seen from outside. A supplied mesh keeps the winding it was pu
 ### Status of the meshes
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
-or `cos` are conformance values only once Annex C item 13 closes. Whether meshes become conformance
+or `cos` are conformance values only once that prose text is written. Whether meshes become conformance
 values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 

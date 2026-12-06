@@ -195,13 +195,16 @@ function examplesFollowRules() {
 }
 
 // A block keeps its bounds: for KEPT its mesh differs from that of a rectangle of size x1 - x0 at
-// x0 and depth z1 - z0 from z0; for bounds that round alike (the control) the two meshes are equal.
+// x0 and depth z1 - z0 from z0. In the control, x0 + (x1 - x0) is 0.49999999999999994, not 0.5,
+// and rounds alike, so the two meshes are equal.
 function blockKeepsBounds() {
-  const viaRect = ({ x: [x0, x1], y: [y0, y1], z: [z0, z1] }) => S(G.bake(G.extrude({ depth: z1 - z0,
-    profile: { op: 'rectangle', x: x1 - x0, y: y1 - y0, origin: [x0, y0] } }), [G.frame({ origin: [0, 0, z0] })]).points);
-  const control = { x: [-0.3, 0.3], y: [0, 1], z: [0.5, 1] };
-  if (!isDeepStrictEqual(viaRect(control), S(G.bake(G.block(control), []).points))) throw new Error('block bounds control differs');
-  if (isDeepStrictEqual(viaRect(KEPT.op), meshes.cases.find((m) => m.name === KEPT.name).points)) throw new Error('block bounds vector does not tell a block from a rectangle');
+  const viaRect = ({ x: [x0, x1], y: [y0, y1], z: [z0, z1] }) => G.bake(G.extrude({ depth: z1 - z0,
+    profile: { op: 'rectangle', x: x1 - x0, y: y1 - y0, origin: [x0, y0] } }), [G.frame({ origin: [0, 0, z0] })]);
+  const control = { x: [-0.303, 0.5], y: [0, 1], z: [0.5, 1] };
+  if (!isDeepStrictEqual(viaRect(control), G.bake(G.block(control), []))) throw new Error('block bounds control differs');
+  const kept = meshes.cases.find((m) => m.name === KEPT.name);
+  const r = viaRect(KEPT.op);
+  if (isDeepStrictEqual(r.faceVertexIndices, kept.faceVertexIndices) && isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
 // Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a
