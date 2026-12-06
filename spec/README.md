@@ -14,6 +14,7 @@ the text that moved here.
 | 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 | 8. Op catalogue | [ops.md](ops.md), [vectors/meshes.json](vectors/meshes.json) |
 | 9. Transform equations, identity fixtures and use-site addresses | [transforms-identity.md](transforms-identity.md), [vectors/transforms.json](vectors/transforms.json), [vectors/identity.json](vectors/identity.json) |
+| 12. Expression and structure limits | [limits.md](limits.md), [vectors/limits.json](vectors/limits.json), [tools/limits.mjs](tools/limits.mjs) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
@@ -58,4 +59,12 @@ directory, after `npm ci`:
 
 ```sh
 node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
+```
+
+`tools/limits.mjs` generates and checks [vectors/limits.json](vectors/limits.json)
+([Vectors](limits.md#vectors)). From this directory, after `npm ci --ignore-scripts`:
+
+```sh
+node tools/limits.mjs           # checks
+node tools/limits.mjs --write   # regenerates vectors/limits.json
 ```

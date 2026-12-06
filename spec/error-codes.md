@@ -70,26 +70,30 @@ expression.
 
 ### Resource limits
 
-One code per deterministic row of [Resource limits](../docs/spec-sketch.md#resource-limits); the
-kind is that row's On exceed column, and the values stay placeholders (Annex C item 16).
-Watchdogs and per-file limits are not errors and have no code.
+One code per row of [Expression and structure limits](limits.md#the-table), which gives each
+counting rule and its provisional number. The kind follows that row's Checked column. Watchdogs and
+per-file limits are not errors and have no code.
 
 | Code | Kind | Limit |
 |---|---|---|
 | `limitFileBytes` | validation of the file | file bytes |
-| `limitEmbedded` | validation of the file | embedded definition string, each or in one file |
-| `limitMesh` | validation of the file | baked mesh or curve read from a file, per node or in one file |
-| `limitStructure` | validation of the file | nodes, attributes or nesting depth of the IFCX structure |
+| `limitEmbedded` | validation of the file | embedded document or supplied mesh string, each or in one file |
+| `limitMesh` | validation of the file | points of a baked mesh or curve, or of an embedded supplied mesh, per node or in one file |
+| `limitStructure` | validation of the file | `data` entries, attributes or JSON nesting depth of the IFCX file |
 | `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |
 | `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences |
 | `limitJsonDepth` | load | JSON nesting depth of a document |
 | `limitAstDepth` | load | AST depth |
 | `limitAstNodes` | load | AST nodes per definition |
 | `limitPow` | load | `pow` exponent |
+| `limitDigits` | load | digits of a numeral or a `q` |
+| `limitUnitNames` | load | names in one unit string |
+| `limitExponent` | load | magnitude of a dimension exponent |
 | `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
 | `limitTable` | load | table rows or cells |
-| `limitPoints` | load | points in one literal |
-| `limitListLength` | evaluation | list length |
+| `limitPoints` | load | points of one polygon |
+| `limitRepeat` | load | `max` of one `repeat` |
+| `limitListLength` | evaluation | length of a list built at evaluation (1.2) |
 | `limitLookup` | evaluation | `lookup` units |
 | `limitString` | evaluation | string length |
 | `limitListBytes` | evaluation | aggregate list bytes |
