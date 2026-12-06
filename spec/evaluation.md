@@ -114,8 +114,7 @@ A type node is not an instance. When a writer expands one
 ([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node)), it tests the type node's
 values and evaluates the properties that belong on it and `ifc.type`. Each failure is a validation
 error of the type node with the code the failure has on an instance; a validator reports every one,
-and a writer that finds one MUST NOT write the type node. A limit metered per instance is metered
-over the whole expansion, provisionally ([E1](#open-items)).
+and a writer that finds one MUST NOT write the type node.
 
 ## Field paths
 
@@ -161,8 +160,8 @@ free text and is not compared.
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
-carries `kind` and `code` alone, plus `node` on a type node, where it is a validation error of the
-type node. When a check's expression exceeds it, the limit is reported, not the check. Both rules
+carries `kind` and `code`, plus `node` on a type node, where it is a validation error and counts
+over the whole expansion. When a check's expression exceeds it, the limit is reported, not the check. Both rules
 are provisional ([E1](#open-items)); no vector holds one. A failed check carries `kind` `evaluation`
 and `check` alone, also when its expression raised another error, which is not reported. A
 validation error of the file, such as an intake limit, carries `kind` and `code` alone. A validation
@@ -198,7 +197,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names; which failure an instance or type node reports when a limit metered per instance trips, since whether and where it trips depends on that order, and what `expect.checks` records for the check that tripped it | [Canonical order](#canonical-order) item 4; the limit rather than the check whose expression trips it, and on a type node a validation error with `node`, metered over the whole expansion, as [Diagnostics](#diagnostics) says; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
+| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names; which failure an instance or type node reports when a limit metered per instance trips, since whether and where it trips depends on that order, and what `expect.checks` records for the check that tripped it | [Canonical order](#canonical-order) item 4; the limit rules of [Diagnostics](#diagnostics); a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
 | E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); the kind of the step 2 outcomes and of a candidate that fails to load; whether a mesh whose placement or digest depends on values is a load error at all ([Annex C 51](../docs/spec-sketch.md#annex-c-open-items)); whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, since the failure belongs to the document and a node only decides which instance it reaches; the mesh case `meshUnresolved` of kind `load` too, an exception to the Error kinds rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
 
 ## Vectors
