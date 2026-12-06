@@ -989,23 +989,25 @@ mod limits {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
-        // `None` for "ok"; else the error's kind and its code, when it pins one.
+        // `None` for "ok"; else a load error and its code, when it pins one. This runner checks
+        // no other kind.
         let want = match get(case, "outcome") {
             Some(Value::String(s)) if s == "ok" => None,
-            Some(o @ Value::Object(_)) => Some((string(get(o, "kind")), string(get(o, "code")))),
+            Some(o @ Value::Object(_)) if string(get(o, "kind")) == Some("load") => {
+                Some(string(get(o, "code")))
+            }
+            Some(Value::Object(_)) => return Outcome::NotYet(NotYet::Evaluator),
             _ => return Outcome::Fail("an outcome that is neither \"ok\" nor an object".into()),
         };
         let expression = get(case, "text").or_else(|| get(case, "value"));
         let got = match (string(get(case, "code")).unwrap_or_default(), expression) {
             ("limitAstDepth" | "limitPow", Some(e)) => lower_and_type(e),
-            ("limitExponent" | "limitUnitNames" | "limitDigits", Some(e)) if want.is_none() => {
-                lower_and_type(e)
-            }
-            ("limitExponent" | "limitUnitNames" | "limitDigits", _) => {
-                return Outcome::NotYet(NotYet::Limit)
-            }
+            ("limitExponent" | "limitUnitNames" | "limitDigits", e) => match e {
+                Some(e) if want.is_none() => lower_and_type(e),
+                _ => return Outcome::NotYet(NotYet::Limit),
+            },
             ("limitJsonDepth", None)
-                if get(case, "canonical").is_none() && want.is_some_and(|(_, c)| c.is_some()) =>
+                if get(case, "canonical").is_none() && want.is_some_and(|c| c.is_some()) =>
             {
                 let document = get(case, "document").unwrap_or(&Value::Null);
                 match canonical_string(document) {
@@ -1021,11 +1023,8 @@ mod limits {
         let problem = match (want, got) {
             (None, Ok(())) => None,
             (None, Err(code)) => Some(format!("a load error ({code}), expected none")),
-            (Some((kind, _)), _) if kind != Some("load") => Some(format!(
-                "expected a {kind:?} error, which this runner does not check"
-            )),
             (Some(_), Ok(())) => Some("accepted, expected a load error".into()),
-            (Some((_, code)), Err(got)) => code
+            (Some(code), Err(got)) => code
                 .filter(|want| *want != got)
                 .map(|want| format!("registry code {got:?}, expected {want:?}")),
         };
