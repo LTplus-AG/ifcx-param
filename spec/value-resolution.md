@@ -47,9 +47,9 @@ A key is a source when the node holds it, whatever its value; a key whose value 
 instance [not evaluable](#stored-values), it never falls through to the next source. A slot input
 resolves the same way, through its slot key. A material input always has a value key
 ([Materials](../docs/spec-sketch.md#inputs)): its `default` is a dictionary URI, which is not a
-value, so a material input of an occurrence or type node that no key in its [resolution
-table](#resolution-table) row supplies is `missingMaterial`, reported on the type node for a
-type-scoped input and on the occurrence otherwise. In a flex case, or at a use site that neither
+value, so a material input that no key in its occurrence's [resolution table](#resolution-table)
+row supplies, or a type-scoped one its type node holds no key for, is `missingMaterial`, reported on
+the type node for a type-scoped input and on the occurrence otherwise. In a flex case, or at a use site that neither
 binds nor sets it, a material input reads its `default` URI, provisionally ([V5](#open-items)): the
 case and the use site have no node to hold a key.
 

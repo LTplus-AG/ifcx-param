@@ -844,6 +844,8 @@ which says how errors propagate and which one an instance reports.
 5. **Checks** of the root definition, reading derived values. A failed `error` check is an
    evaluation error, so step 9 applies; a failed `warning` check is a lint warning. An error in a
    check's expression fails that check with severity `error`; the other checks are still evaluated.
+   A limit metered per instance is reported as itself, not as the check
+   ([Diagnostics](../spec/evaluation.md#diagnostics)).
 6. **Geometry** per representation in the effective profile. Expanding a `use` tests the nested
    definition's resolved values as step 4 says and evaluates its checks as step 5 says. Only
    expanded uses are checked: those inside the effective profile and in taken `when` and `switch`
@@ -895,7 +897,8 @@ evaluation ends in an evaluation error, a failed `error` check included; an abse
 expects that evaluation does not end in an evaluation error. `error` names the code the case must
 raise: `range`, `step` or `allowed` for a rejected value, or another evaluation code of the
 [registry](../spec/error-codes.md); an absent `error` expects that no value is rejected and no error code is raised. A failed
-`error` check, or an evaluation error that reaches a check and so fails it, raises no code, so a
+`error` check, or an evaluation error other than a limit metered per instance that reaches a
+check and so fails it, raises no code, so a
 case that expects one writes `checks: {<id>: "fail"}` and `geometry: "none"` without `error`.
 `expect.checks` names the root definition's checks only; a failed check of a nested definition is
 expected with `geometry: "none"` alone. `derived`, `checks`, `ports` and `properties` are compared only
