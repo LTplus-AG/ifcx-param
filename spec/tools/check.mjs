@@ -23,13 +23,12 @@ import { load } from './schemas.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { validate, validateDerived, validateRecordSet, canonicalCurrent, core, generated, common } = load();
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
-const errs = (v) => (v.errors || []).slice(0, 2).map((e) => `${e.instancePath} ${e.message}`).join('; ');
-const errors = () => (validate.errors || []).slice(0, 4).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');
+const errors = (v = validate, n = 4) => (v.errors || []).slice(0, n).map((e) => `${e.instancePath || '/'} ${e.message}`).join('; ');
 const valid = (doc, what) => { const v = validate(doc); ok(v, `${what}: ${errors()}`); return v; };
 const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
 
@@ -79,7 +78,7 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     const rec = node.attributes?.['ifcxparam::derived'];
     if (rec !== undefined) {
       derivedRecords.push(rec);
-      ok(validateDerived(rec), `${f}: the derived record of ${node.path} validates: ${errs(validateDerived)}`);
+      ok(validateDerived(rec), `${f}: the derived record of ${node.path} validates: ${errors(validateDerived, 2)}`);
     }
     const text = node.attributes?.['ifcxparam::definition'];
     if (text === undefined) continue;
@@ -91,17 +90,17 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
   for (const [key, descriptor] of Object.entries(file.schemas)) {
     if (!key.startsWith(PARAM)) continue;
     if (Object.hasOwn(core, key)) { ok(isDeepStrictEqual(descriptor, core[key]), `${f}: ${key} equals the core schema`); continue; }
-    const m = /^ifcxparam::(value|slot)::(.+)::([^:]+)$/.exec(key);
-    const input = m && byKey[m[2]]?.inputs?.[m[3]];
+    const m = parseInputKey(key);
+    const input = m && byKey[m.key]?.inputs?.[m.id];
     const [family, expected] = input ? projection(input) : [];
-    const fits = Boolean(m) && family === m[1];
+    const fits = Boolean(m) && family === m.kind;
     ok(fits, `${f}: ${key} names an input of an embedded definition under its key family`);
     if (fits) ok(isDeepStrictEqual(descriptor, expected), `${f}: ${key} equals the generated-schema projection`);
   }
 }
 
 const recordSets = JSON.parse(readFileSync(new URL('../vectors/records.json', import.meta.url), 'utf8')).examples;
-for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${errs(validateRecordSet)}`);
+for (const e of recordSets) ok(validateRecordSet(e.records), `records.json "${e.name}" validates: ${errors(validateRecordSet, 2)}`);
 
 // Mutation cases. Each takes a deep copy of a valid document, edits it and states the expected outcome.
 const basin = docs['wall-basin.json'];

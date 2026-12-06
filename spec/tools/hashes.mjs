@@ -349,21 +349,24 @@ const recordExample = (name, doc, values, prof, pkgs, carrier) => {
   return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
+// The evaluator calls Math.tan directly, so the generator records through it while it emits.
 const realTan = Math.tan;
 Math.tan = (x) => { const r = realTan(x); trigUsed.set(x, r); return r; };
-const records = {
-  spec: 'spec/hashes-records.md#worked-examples',
-  trig: [],
-  examples: [
+let examples;
+try {
+  examples = [
     recordExample('basin B600 (catalog-products.ifcx)', basin, B6, profile, {}, { file: CATALOG, node: P.basin1 }),
     recordExample('basin B500, no tap hole (catalog-products.ifcx)', basin, B5, profile, {}, { file: CATALOG, node: P.basin3 }),
     recordExample('basin B600, project bake profile Body only', basin, B6, { representations: ['Body'] }, {}),
     recordExample('elbow DN 25, 90 deg (catalog-products.ifcx)', elbow, E, profile, { dims }, { file: CATALOG, node: P.elbow1 }),
     recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
-  ],
+  ];
+} finally { Math.tan = realTan; }
+const records = {
+  spec: 'spec/hashes-records.md#worked-examples',
+  trig: [...trigUsed].map(([x, r]) => ({ fn: 'tan', x: String(x), result: String(r) })),
+  examples,
 };
-Math.tan = realTan;
-records.trig = [...trigUsed].map(([x, r]) => ({ fn: 'tan', x: String(x), result: String(r) }));
 
 // ---- part (1): the files on their own ----
 

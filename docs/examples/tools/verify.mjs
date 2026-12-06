@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, propExpr, releaseAllows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS,
+  lower, propExpr, releaseAllows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -42,9 +42,11 @@ const isInputKey = (k) => INPUT_KEY_PREFIXES.some((p) => k.startsWith(p));
 // A value, slot or bind key split into its kind and id; `named` says whether it names a declared
 // input of `doc`, or with `allowBind` a declared context for a bind key.
 function inputKey(k, doc, allowBind) {
-  const [kind, ...rest] = k.slice(PARAM.length).split('::'); const id = rest.pop();
+  const p = parseInputKey(k);
+  if (!p) return { named: false };
+  const { kind, key, id } = p;
   const declared = kind === 'bind' ? allowBind && Object.hasOwn(doc.context || {}, id) : Object.hasOwn(doc.inputs, id);
-  return { kind, id, named: rest.join('::') === definitionKey(doc.id) && declared };
+  return { kind, id, named: key === definitionKey(doc.id) && declared };
 }
 // Input values as written on a node (`values`) and the scalar ones the evaluator gets (`given`):
 // material and slot values do not reach it.
@@ -264,7 +266,8 @@ export function verify(file) {
     const pin = A['ifcxparam::ref'];
     const doc = docs.get(pin.digest);
     if (!ok(doc?.kind === 'definition', `pinned definition embedded for ${n.path}`)) return;
-    ok(rec.inputsHash === inputsHash(A, doc), `inputsHash ${n.path}`);
+    const inputs = inputsHash(A, doc);
+    ok(rec.inputsHash === inputs, `inputsHash ${n.path}`);
     ok(`${doc.id}@${doc.version}` === pin.definition, `pinned id and version match the document ${n.path}`);
     ok(rec.dependencies?.definition === pin.digest, `dependencies.definition ${n.path}`);
     if (Object.hasOwn(rec, 'cuts') || Object.hasOwn(rec, 'baseKnown')) checkCuts(n, rec);
@@ -294,7 +297,7 @@ export function verify(file) {
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
     const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [] });
-    expected.set(n.path, { inputsHash: inputsHash(A, doc), sourceHash: digestOf(pre) });
+    expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
     // Children named after the effective bake profile's identifiers only (Void is v1.1).
     ok(Object.keys(rec.outputDigest || {}).every((c) => eff.representations.includes(c.split(/[.@]/)[0]) || c === 'Void'), `representations within the bake profile ${n.path}`);

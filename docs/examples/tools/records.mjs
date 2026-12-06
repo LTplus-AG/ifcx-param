@@ -55,7 +55,14 @@ export function inputSchema(input) {
   if (t?.slot !== undefined) return ['slot', { value: obj({ definition: str, digest: str, values: opt({ dataType: 'Object' }) }) }];
   throw new Error('no encoding for ' + JSON.stringify(t));
 }
-export const INPUT_KEY_PREFIXES = ['value', 'slot', 'bind'].map((k) => `${PARAM}${k}::`);
+const INPUT_KINDS = ['value', 'slot', 'bind'];
+export const INPUT_KEY_PREFIXES = INPUT_KINDS.map((k) => `${PARAM}${k}::`);
+const INPUT_KEY = new RegExp(`^${PARAM}(${INPUT_KINDS.join('|')})::(.+)::([^:]+)$`);
+// An input key's kind, definition key and id; null for any other key.
+export function parseInputKey(k) {
+  const m = INPUT_KEY.exec(k);
+  return m && { kind: m[1], key: m[2], id: m[3] };
+}
 // Catalog column role to its field in ifcxparam::catalog.
 export const ROLE_FIELD = { article: 'articleNumber', gtin: 'gtin', gln: 'gln', status: 'status', successor: 'successor', validFrom: 'validFrom', validTo: 'validTo', text: 'text' };
 export const CATALOG_MEMBERS = Object.keys(CORE_SCHEMAS[PARAM + 'catalog'].value.objectRestrictions.values);
@@ -122,8 +129,8 @@ export function inputsAttributes(attrs, doc) {
     ? Object.hasOwn(doc.context || {}, id)
     : Object.hasOwn(inputs, id) && (kind === 'slot') === !!inputs[id].type?.slot);
   for (const [k, v] of Object.entries(attrs)) {
-    const m = /^ifcxparam::(value|slot|bind)::(.+)::([^:]+)$/.exec(k);
-    const declared = m && m[2] === key && names(m[1], m[3]);
+    const p = parseInputKey(k);
+    const declared = p && p.key === key && names(p.kind, p.id);
     if (k === PARAM + 'ref' || k === PARAM + 'row' || declared) A[k] = v;
   }
   return A;
