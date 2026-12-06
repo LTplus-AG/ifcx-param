@@ -81,12 +81,10 @@ in parallel. Three rules fix what it observes:
    that member is evaluated. A frame's `frameAxis` for orthogonality is tested after the frame's
    last member, at `refDirection`. Any other condition between members (`hollowWall`,
    `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
-   `profile`. A coordinate that is not finite is tested after the last member of the op whose point
-   it is, at its `op` member: the profile for an outline point, as
-   [Geometry calls](ops.md#geometry-calls) lists it, provisionally ([E1](#open-items)).
-   Where an op trips more than one of its conditions, which it reports is [O7](ops.md#open-items),
-   which overrides this order within the op. Then the envelopes in id order, when the effective
-   profile includes `Clearance`.
+   `profile`. Where a coordinate that is not finite is tested, and which member it names, is open
+   ([E1](#open-items)). Where an op trips more than one of its conditions, which it reports is
+   [O7](ops.md#open-items), which overrides this order within the op and the profile it holds. Then
+   the envelopes in id order, when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
    the attributes of `ifc.occurrence` in name order.
@@ -149,7 +147,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a coordinate that is not finite, the `op` member of the op whose point it is, as [Canonical order](#canonical-order) item 3 says, provisionally ([E1](#open-items)); for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check, or than a per-instance charge or `slotCycle` provisionally ([E2](#open-items)); a validation error found by evaluating a type node's properties or `ifc.type`; a load error, where its provisional rule below gives one ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, where its provisional rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate, provisionally ([E2](#open-items)) | the node's path and the key |
@@ -189,7 +187,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, and where a coordinate that is not finite falls | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; a coordinate that is not finite at the `op` member of the op whose point it is, as [Canonical order](#canonical-order) item 3 says |
+| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, and where a coordinate that is not finite is tested and which member it names | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; none for a coordinate that is not finite, which no vector holds |
 | E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch`; whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
