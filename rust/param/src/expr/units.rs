@@ -255,11 +255,12 @@ impl Unit {
             text.split('.')
                 .map(|name| named(name).and_then(|u| Some((u.factor?, u.dim))))
         };
-        if units().any(|u| u.is_none()) {
-            return Err(UnitError::NotAUnit);
+        let mut scaled = 0;
+        for u in units() {
+            let ((n, _), _) = u.ok_or(UnitError::NotAUnit)?;
+            scaled += usize::from(n != 1);
         }
-        let scaled = units().flatten().filter(|((n, _), _)| *n != 1);
-        if scaled.count() > MAX_SCALED_NAMES {
+        if scaled > MAX_SCALED_NAMES {
             return Err(UnitError::TooLarge);
         }
         let f = self.factor.as_mut().expect("a compound unit has a factor");

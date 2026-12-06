@@ -377,14 +377,13 @@ fn nested_list_types_are_shared() {
     let node = Node::from_json(&parse_document(&text).unwrap()).unwrap();
     let mut typed = &typecheck(&node, &TypeEnv::new()).unwrap().unwrap();
     while let [child] = typed.args.as_slice() {
-        let (Type::List(outer), Type::List(_)) = (&typed.ty, &child.ty) else {
+        let (Type::List(outer), Type::List(inner)) = (&typed.ty, &child.ty) else {
             break;
         };
-        assert_eq!(outer[0], child.ty);
-        let (Type::List(a), Type::List(b)) = (&outer[0], &child.ty) else {
+        let Type::List(shared) = &outer[0] else {
             unreachable!()
         };
-        assert!(std::sync::Arc::ptr_eq(a, b));
+        assert!(std::sync::Arc::ptr_eq(shared, inner));
         typed = child;
     }
     assert_eq!(typed.args.len(), 1000);

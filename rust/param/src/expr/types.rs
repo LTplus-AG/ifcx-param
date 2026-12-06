@@ -105,7 +105,7 @@ impl Type {
     pub fn unify(&self, other: &Type) -> Option<Type> {
         match (self, other) {
             (Type::Material | Type::Slot, _) | (_, Type::Material | Type::Slot) => None,
-            (a, b) if a == b => Some(a.clone()),
+            (Type::List(a), Type::List(b)) if Arc::ptr_eq(a, b) => Some(self.clone()),
             (Type::List(a), Type::List(b)) if a.len() == b.len() => Some(Type::List(
                 a.iter()
                     .zip(b.iter())
@@ -113,6 +113,7 @@ impl Type {
                     .collect::<Option<_>>()?,
             )),
             (Type::List(_), _) | (_, Type::List(_)) => None,
+            (a, b) if a == b => Some(a.clone()),
             (Type::Integer, Type::Quantity(d)) | (Type::Quantity(d), Type::Integer)
                 if d.is_empty() =>
             {
