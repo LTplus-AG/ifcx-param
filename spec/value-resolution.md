@@ -48,9 +48,9 @@ instance [not evaluable](#stored-values), it never falls through to the next sou
 resolves the same way, through its slot key. A material input always has a value key
 ([Materials](../docs/spec-sketch.md#inputs)): its `default` is a dictionary URI, which is not a
 value, so a material input that no key in its occurrence's [resolution table](#resolution-table)
-row supplies, or a type-scoped one its type node holds no key for, is `missingMaterial`, reported on
-the type node for a type-scoped input and on the occurrence otherwise. In a flex case, or at a use site that neither
-binds nor sets it, a material input reads its `default` URI, provisionally ([V5](#open-items)): the
+row supplies, or a type-scoped one no key of its type node's composed node supplies, is
+`missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
+otherwise. In a flex case, or at a use site that neither binds nor sets it, a material input reads its `default` URI, provisionally ([V5](#open-items)): the
 case and the use site have no node to hold a key.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
@@ -83,7 +83,7 @@ is reported even where the node holds the key as its own attribute, which it the
 occurrence's type edge and another of its edges both supply is not read by the occurrence; the type
 node is still checked on its own composed node. No
 `missingMaterial` follows from a key a conflict removed from what the occurrence reads through the
-type node. Without a well-formed composed `ref`, value resolution stops with the `ref` conflicts,
+type node, or from the type node's composed node. Without a well-formed composed `ref`, value resolution stops with the `ref` conflicts,
 plus `valueType` on the node that holds the `ref` when there is one and no `ref` conflict names it.
 Otherwise conflicts are reported with the other diagnostics.
 Value resolution applies to an occurrence when any node in its composition holds `ifcxparam::ref`,
