@@ -243,7 +243,7 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](../docs/spec-sketch.md#hashes)), so a quantity as its SI double, an enum as its member id,
 a material as its node path (an unbound material in a flex case or at a use site as its default
-URI, [V5](value-resolution.md#open-items)), a slot as `{definition: "<id>", values}` and an unset input as `null`.
+URI, an exception to the Hashes row, provisionally: [V5](value-resolution.md#open-items)), a slot as `{definition: "<id>", values}` and an unset input as `null`.
 `checks` maps a root check id to `"pass"` or `"fail"` and is compared when present.
 
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`

@@ -165,9 +165,16 @@ function evalFrame(ctx, at, ptr) {
   const f = {};
   for (const m of sorted(at)) {
     f[m] = evalAt(ctx, at[m], `${ptr}/${m}`);
-    if ((m === 'axis' || m === 'refDirection') && f[m].every((c) => c === 0)) fail(ctx, 'frameAxis', `${ptr}/${m}`);
+    // Validity (transforms-identity.md#frames): the sum of squares must be a normal finite binary64.
+    if (m === 'axis' || m === 'refDirection') {
+      const [v0, v1, v2] = f[m]; const ss = (v0 * v0 + v1 * v1) + v2 * v2;
+      if (!(Number.isFinite(ss) && ss >= 2 ** -1022)) fail(ctx, 'frameAxis', `${ptr}/${m}`);
+    }
   }
-  if (f.axis && f.refDirection && f.axis.reduce((s, c, i) => s + c * f.refDirection[i], 0) !== 0) fail(ctx, 'frameAxis', `${ptr}/refDirection`);
+  if (f.axis && f.refDirection) {
+    const [a, r] = [f.axis, f.refDirection];
+    if ((a[0] * r[0] + a[1] * r[1]) + a[2] * r[2] !== 0) fail(ctx, 'frameAxis', `${ptr}/refDirection`);
+  }
   return f;
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
