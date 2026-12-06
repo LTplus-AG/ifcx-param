@@ -143,7 +143,10 @@ A proposed mapping of the envelope kinds onto three of the five ISO 16757-2 spac
 A comparison study on the ISO 16757-5 silencer example and a manufacturer's VDI 3805 twin should
 come before any language detail is frozen. It would measure variant coverage, geometry, port and
 space agreement, how many functions need
-code, and authoring time. It has not started and no one is assigned.
+code, and authoring time. A partial run from public previews is in
+[research note 10](research/10-iso-16757-comparison.md): a VDI 3805 twin was checked against a
+public manufacturer file (the committed example is synthetic), and the ISO 16757-5 silencer annex
+was not available.
 
 The planned IFC4 export will be checked against the EN 17549-2 subset. Options for building
 services are an IFCX binding of ISO 16757, or feeding a non-executable expression layer into
