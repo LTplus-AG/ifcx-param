@@ -10,8 +10,8 @@ error kinds are used as in the sketch's conventions.
 
 Arithmetic is binary64 as the sketch's [Numbers](../docs/spec-sketch.md#numbers) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
-[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until their prose text is written (Annex C item 13), a result
-that uses them is not a conformance value. π is the binary64 nearest to π.
+[ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until Annex C item 13 closes, a result that
+uses them is not a conformance value. π is the binary64 nearest to π.
 
 ## Common members
 
@@ -258,8 +258,8 @@ counter-clockwise seen from outside. A supplied mesh keeps the winding it was pu
 ### Status of the meshes
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
-or `cos` are conformance values only once that text is written (Annex C item 13). Whether meshes become conformance values at
-all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
+or `cos` are conformance values only once Annex C item 13 closes. Whether meshes become conformance
+values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 
 The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules, which
@@ -268,7 +268,8 @@ the earlier placeholder, which read the ring direction and the first level in th
 its ring runs towards object +y from the lower end, where these rules start at the profile plane and
 run towards local +y (object −y). The window and wall meshes in
 [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are assembled from boxes and do not
-follow them, but the handle `Body` there (three blocks) does in point and triangle order, which `tools/vectors.mjs` checks. The examples also use V8's `sin` and `cos`.
+follow them, but the handle `Body` there (three blocks) does in point and triangle order, which
+`tools/vectors.mjs` checks. The examples also use V8's `sin` and `cos`.
 
 ## Vectors
 

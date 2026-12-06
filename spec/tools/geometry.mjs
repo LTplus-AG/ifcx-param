@@ -25,15 +25,12 @@ const norm = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-const IDENTITY = Object.freeze({ o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
-for (const v of Object.values(IDENTITY)) Object.freeze(v);
-
 // An evaluated frame {origin?, axis?, refDirection?}, numbers in SI, to {o, x, y, z}.
 export function frame(f) {
   // Provisional, Annex C item 72: a missing origin is [0, 0, 0], and axis without refDirection fails.
   const o = f.origin ?? [0, 0, 0];
   if ((f.axis === undefined) !== (f.refDirection === undefined)) fail('axis without refDirection, or the reverse');
-  if (f.axis === undefined) return { ...IDENTITY, o };
+  if (f.axis === undefined) return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const a = f.axis; const r = f.refDirection;
   const z = norm(a); const x = norm(r);
   if (a[0] * r[0] + a[1] * r[1] + a[2] * r[2] !== 0) fail('not orthogonal');
@@ -51,7 +48,7 @@ export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
 const rotate = (F, v) => [0, 1, 2].map((i) => v[0] * F.x[i] + v[1] * F.y[i] + v[2] * F.z[i]);
 
 // A frame carried outwards through the enclosing frames, innermost first; none is the identity.
-export const compose = ([inner = IDENTITY, ...outer]) => outer.reduce((C, F) =>
+export const compose = ([inner = frame({}), ...outer]) => outer.reduce((C, F) =>
   ({ o: apply(F, C.o), x: rotate(F, C.x), y: rotate(F, C.y), z: rotate(F, C.z) }), inner);
 
 // usd::xformop transform: row-vector, rows x, y, z, origin; -0 written as 0.
