@@ -713,13 +713,15 @@ const direct = [
     { inputs: {}, id: 'Example.org/x' }, { inputs: {}, classification: [{ system: 'ETIM', code: 'EC1', uri: 'file:///etc/passwd' }] },
     { inputs: {}, classification: [{ system: 'ETIM' }] }, { inputs: {}, uri: 'https://user@example.org/x' },
   ].every((d) => throws(() => lower(d))) && lower({ inputs: {}, id: 'example.org/a/b', version: '1.0.0-rc.1' }).doc.version === '1.0.0-rc.1'],
-  ['package accessories load rules: a map of {input id, article, gtin?, text?}', () => {
+  ['package accessories load rules: a map of {input id, article, gtin?, text?}; an id is a string', () => {
     const pkg = JSON.parse(readFileSync(`${EX}/pipe-elbow-dims.json`, 'utf8'));
     const load = (accessories) => lower({ ...pkg, accessories });
     const bad = ['junk', { a: 5 }, { a: { article: 'A' } }, { a: { input: null, article: 'A' } }, { a: { input: ['finish'], article: 'A' } },
       { a: { input: 'Finish-1', article: 'A' } }, { a: { input: 'finish', article: 1 } }, { a: { input: 'finish', article: 'A', gtin: 1 } },
       { a: { input: 'finish', article: 'A', text: 5 } }, { a: { input: 'finish', article: 'A', text: {} } }, { a: { input: 'finish', article: 'A', extra: 1 } }];
-    return bad.every((x) => throws(() => load(x)))
+    const opId = (id) => ({ inputs: {}, representations: [{ identifier: 'Body', ops: [{ id, op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }] }] });
+    return bad.every((x) => throws(() => load(x))) && [null, ['box']].every((id) => throws(() => lower(opId(id))))
+      && lower(opId('box')).doc.representations[0].ops[0].id === 'box'
       && load({ a: { input: 'finish', article: 'A', gtin: '1', text: { en: 'Bracket' } } }).doc.accessories.a.article === 'A'; }],
   ['a JSON text with a duplicate member name is found; the example files have none', () =>
     duplicateKey('{"a": {"b": 1, "c": [{"d": 1}, {"d": 2}], "b": 2}}') === 'b' && duplicateKey('{"a": [{"x": 1}, {"x": 1}]}') === null
