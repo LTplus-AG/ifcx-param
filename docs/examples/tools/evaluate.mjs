@@ -14,10 +14,13 @@ import { CMP, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 // name to its bound fields in SI ({host: {thickness: 0.3}}); an unbound name is absent or null.
 // An error the sketch's error model names. run() turns it into a failed check; anything else (a
 // load error, a builtin or mode this evaluator lacks, a bug in it) propagates, or goes to run's
-// optional handler with the check id.
-export class EvaluationError extends Error {}
-const fail = (message) => { throw new EvaluationError(message); };
-const finite = (v) => { if (typeof v === 'number') { if (!Number.isFinite(v)) fail('non-finite result'); return norm(v); } return v; };
+// optional handler with the check id. `code` is the error's code in spec/error-codes.md; `path`, when
+// set, is the JSON Pointer of the derived value whose own expression raised it.
+export class EvaluationError extends Error {
+  constructor(message, code) { super(message); this.code = code; }
+}
+const fail = (message, code) => { throw new EvaluationError(message, code); };
+const finite = (v) => { if (typeof v === 'number') { if (!Number.isFinite(v)) fail('non-finite result', 'nonFinite'); return norm(v); } return v; };
 // Round half to even; a double of magnitude 2^52 or more is already an integer.
 const roundHalfEven = (x) => { const f = Math.floor(x); const d = x - f; return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f; };
 const DECLARED_DIM = { ...Object.fromEntries(Object.entries(VALUE_TYPES).filter(([, t]) => t.dim).map(([k, t]) => [k, t.dim])), integer: {} };
@@ -61,9 +64,15 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   };
   const get = (name) => {
     if (locals.has(name)) return locals.get(name);
-    if (has(values, name)) { if (values[name] === null) fail('unset input ' + name); return values[name]; }
+    if (has(values, name)) { if (values[name] === null) fail('unset input ' + name, 'unsetInput'); return values[name]; }
     if (has(derived, name)) return derived[name];
-    if (has(doc.derived || {}, name)) { derived[name] = outside(() => ev(doc.derived[name].expr)); return derived[name]; }
+    if (has(doc.derived || {}, name)) {
+      try { derived[name] = outside(() => ev(doc.derived[name].expr)); } catch (e) {
+        if (e instanceof EvaluationError) e.path ??= `/derived/${name}/expr`;
+        throw e;
+      }
+      return derived[name];
+    }
     if (has(doc.datums || {}, name)) { if (!has(datums, name)) datums[name] = outside(() => datum(doc.datums[name], name)); return datums[name]; }
     if (has(doc.context || {}, name)) return field([name]);
     // The reserved handedness context reads as a bare name, normal unless a mirroring use set it.
@@ -80,8 +89,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   // A context bound to null is unbound.
   const field = ([name, ...path]) => {
     if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
-    if (own(context, name) == null) fail('unbound context ' + name);
-    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]);
+    if (own(context, name) == null) fail('unbound context ' + name, 'contextUnbound');
+    return path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`, 'contextField'); return v[f]; }, context[name]);
   };
   // The declared type of an input or derived value named by a one-name ref.
   const declared = (n) => (n.args.length === 1 ? (own(doc.inputs, n.args[0]) || own(doc.derived, n.args[0]))?.type : undefined);
@@ -116,7 +125,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
     return ['+', '-', '*', 'neg', 'min', 'max', 'abs'].includes(n.op) && a.every(isInt);
   };
-  const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow'); return finite(v); };
+  const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow', 'integerOverflow'); return finite(v); };
   // Ordering takes numbers only: enum members, strings and booleans are unordered.
   const order = (f, x, y) => { if (typeof x !== 'number' || typeof y !== 'number') throw new Error('ordering takes numbers'); return f(x, y); };
   const ev = (n) => {
@@ -128,7 +137,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case '+': return int(n, ev(a[0]) + ev(a[1]));
       case '-': return int(n, ev(a[0]) - ev(a[1]));
       case '*': return int(n, ev(a[0]) * ev(a[1]));
-      case '/': { const d = ev(a[1]); if (d === 0) fail('division by zero'); return finite(ev(a[0]) / d); }
+      case '/': { const x = ev(a[0]); const d = ev(a[1]); if (d === 0) fail('division by zero', 'divisionByZero'); return finite(x / d); }
       case 'neg': return int(n, -ev(a[0]));
       case '<': case '<=': case '>': case '>=': return order(CMP[n.op], ev(a[0]), ev(a[1]));
       case '==': return ev(a[0]) === ev(a[1]);
@@ -163,20 +172,20 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case 'div': case 'mod': {
         const x = ev(a[0]); const y = ev(a[1]);
         if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) throw new Error(`${n.op} takes two integers`);
-        if (y === 0) fail(`${n.op} by zero`);
+        if (y === 0) fail(`${n.op} by zero`, 'divisionByZero');
         if (n.op === 'div') return int(n, floorDiv(x, y));
         // `%` is exact on doubles (`x - y * q` rounds once |y * q| passes 2^53); floor it to the divisor's sign, zero as +0.
         const r = x % y; return int(n, r === 0 ? 0 : (r < 0) !== (y < 0) ? r + y : r);
       }
-      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return finite(roundHalfEven(x / st) * st); }
+      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive', 'roundToStep'); return finite(roundHalfEven(x / st) * st); }
       case 'approx': return Math.abs(ev(a[0]) - ev(a[1])) <= ev(a[2]);
-      case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
+      case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative', 'sqrtNegative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));
       case 'concat': {
         const parts = a.map(ev);
         if (!parts.every((x) => typeof x === 'string')) throw new Error('concat takes strings');
-        const out = parts.join(''); if ([...out].length > STRING_CAP) fail('string over its cap'); return out;
+        const out = parts.join(''); if ([...out].length > STRING_CAP) fail('string over its cap', 'limitString'); return out;
       }
       case 'format': {
         const x = ev(a[0]); if (typeof x !== 'number') throw new Error('format takes a number');
@@ -199,7 +208,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const rows = Object.values(t.rows).filter((row) => t.keys.every((k) => own(row, k) != null));
     if (mode === 'exact') {
       for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return si(own(row, col));
-      fail('exact lookup miss');
+      fail('exact lookup miss', 'lookupMiss');
     }
     // nearest and range take one numeric key column.
     if (t.keys.length !== 1) throw new Error(`${mode} lookup takes one key column`);
@@ -211,7 +220,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         if (!best || Math.abs(v - k) < Math.abs(keyOf(best) - k) || (Math.abs(v - k) === Math.abs(keyOf(best) - k) && v < keyOf(best))) best = row;
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
-    if (!best) fail('range lookup below the first key');
+    if (!best) fail('range lookup below the first key', 'lookupMiss');
     return si(own(best, col));
   };
   const checks = {}; const errors = {};

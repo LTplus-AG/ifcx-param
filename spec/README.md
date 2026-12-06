@@ -7,6 +7,8 @@ the text that moved here.
 | Deliverable | File |
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 6. Value resolution table | [value-resolution.md](value-resolution.md), [vectors/resolution.json](vectors/resolution.json) |
+| 7. Evaluation order and diagnostics | [evaluation.md](evaluation.md), [error-codes.md](error-codes.md), [vectors/resolution.json](vectors/resolution.json) |
 | 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
@@ -26,3 +28,10 @@ node tools/schemas.mjs                  # regenerates the canonical definition s
 
 `tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
 files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).
+
+`tools/check-resolution.mjs` runs the [resolution vectors](evaluation.md#vectors). From this
+directory, after `npm ci`:
+
+```sh
+node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
+```
