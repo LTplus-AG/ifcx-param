@@ -126,7 +126,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows, an evaluation error ([O7](#open-items)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
@@ -186,7 +186,8 @@ Each profile gives one or two outlines in the profile plane, as lists of points 
 
 **Polygon orientation.** With n points, the doubled signed area is
 A = Σ (ui × vi+1 − ui+1 × vi) for i = 0 to n − 1, indices mod n, accumulated from 0 left to right.
-A > 0 keeps the order; A < 0 takes the points as p0, pn−1, …, p1; A = 0 is an evaluation error.
+A > 0 keeps the order; A < 0 takes the points as p0, pn−1, …, p1; A = 0 is an evaluation error;
+an A that is not finite is provisionally an evaluation error too ([O7](#open-items)).
 
 #### Cap triangulation
 
@@ -309,6 +310,7 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
 * **O7.** Which error an op reports when it trips more than one condition, and whether an
   orientation or signed area that overflows while every point is finite is an error. The reference
   tool checks an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's
-  points checked as finite and its area for overflow before the zero-area test, then outline points,
+  points checked as finite and its area for overflow after the count and equality tests and before
+  the zero-area test, then outline points,
   then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0; rounding comes last. Ear
   clipping on an overflowing orientation runs as it falls.
