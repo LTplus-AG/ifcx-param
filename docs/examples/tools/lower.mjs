@@ -532,7 +532,7 @@ function loadChecks(d, checkNames) {
     if (!known) throw new Error(`inputs.${id}: unknown input type ${JSON.stringify(t)}`);
     // Default, range and step literals have the input's type. Only quantity and integer inputs
     // take a range (two bounds) or a step; an angle's range and step all use `deg` or none does.
-    // These literals take a named unit, never a compound one (Annex C item 99).
+    // These literals take a named unit, never a compound one (open item types-numerics.md T1).
     const dim = typeof t === 'string' ? VALUE_TYPES[t]?.dim : undefined;
     const stepped = ordered(t);
     if (!stepped && (Object.hasOwn(inp, 'range') || Object.hasOwn(inp, 'step'))) throw new Error(`inputs.${id}: range and step need a quantity or integer input`);

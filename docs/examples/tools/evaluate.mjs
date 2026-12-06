@@ -41,7 +41,7 @@ function formatNumber(x, pattern) {
 }
 // Floor division of two safe integers, exact.
 const floorDiv = (a, b) => { const q = BigInt(a) / BigInt(b); return Number(BigInt(a) % BigInt(b) !== 0n && (a < 0) !== (b < 0) ? q - 1n : q); };
-// A value read from a node, a cell or a context, with every -0 in it read as +0 (Annex C item 101).
+// A value read from a node, a cell or a context, with every -0 in it read as +0 (open item types-numerics.md T3).
 const normDeep = (v) => (Array.isArray(v) ? v.map(normDeep)
   : isPlainObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, normDeep(x)])) : norm(v));
 const STRING_CAP = 4096;
@@ -52,7 +52,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
     const v = own(given, id);
-    // A stored -0 reads as +0 (Annex C item 101).
+    // A stored -0 reads as +0 (open item types-numerics.md T3).
     values[id] = normDeep(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
   }
   const derived = {}; const datums = {};
@@ -87,7 +87,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   const field = ([name, ...path]) => {
     if (!has(doc.context || {}, name)) throw new Error(`${name} is not a declared context`);
     if (own(context, name) == null) fail('unbound context ' + name);
-    // A context field holding -0 reads as +0 (Annex C item 101).
+    // A context field holding -0 reads as +0 (open item types-numerics.md T3).
     return normDeep(path.reduce((v, f) => { if (v === null || typeof v !== 'object' || !has(v, f)) fail(`no field ${f} in ${name}`); return v[f]; }, context[name]));
   };
   // The declared type of an input or derived value named by a one-name ref.
@@ -178,7 +178,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         const r = x % y; return int(n, r === 0 ? 0 : (r < 0) !== (y < 0) ? r + y : r);
       }
       // The quotient rounds to an integral double and is not range-checked; the result is when both
-      // arguments are integers (Annex C item 102).
+      // arguments are integers (open item builtins.md B1).
       case 'roundTo': {
         // A null (a null cell, open as Annex C item 60) reads as 0, as in + and -. An integer
         // operand out of range or not integral is an illegal document, so a tool error, as in div

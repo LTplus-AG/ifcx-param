@@ -572,8 +572,10 @@ const direct = [
   ['an integer roundTo is exact; an integer operand out of range or not integral is a tool error, whatever its sign', () => {
     const doc = lowered({ inputs: { n: { type: 'integer', default: 1 } } });
     const v = (t, n) => evaluator(doc, { n }).ev(exprOf(t));
-    const toolError = (fn) => { try { fn(); return false; } catch (e) { return !(e instanceof EvaluationError); } };
-    return v('= roundTo(n, 3)', 6755399441055748) === 6755399441055747 && throws(() => v('= roundTo(n, 0)', 1))
+    const error = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+    const toolError = (fn) => { const e = error(fn); return !!e && !(e instanceof EvaluationError) && e.message === 'roundTo takes two integers'; };
+    return v('= roundTo(n, 3)', 6755399441055748) === 6755399441055747
+      && error(() => v('= roundTo(n, 0)', 1)) instanceof EvaluationError && error(() => v('= roundTo(7, n)', -2)) instanceof EvaluationError
       && [[2.5, '= roundTo(n, 2)'], [1e20, '= roundTo(n, 2)'], [-2.5, '= roundTo(7, n)'], [2.5, '= roundTo(7, n)']]
         .every(([n, t]) => toolError(() => v(t, n))); }],
   ['a step is tested exactly through integers: mod(round(length / 1 mm), 200) == 0 holds at 1400 mm', () => {

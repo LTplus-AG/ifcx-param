@@ -304,7 +304,7 @@ skips the cases marked `typing`, since the example tools have no type checker.
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 99 to 101. The
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102. The
 vectors follow each provisional choice.
 
 * **T1.** The named unit set and the compound-unit grammar. Provisional: the table under

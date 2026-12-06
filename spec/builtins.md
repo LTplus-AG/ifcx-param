@@ -180,7 +180,7 @@ the format of [Types and numerics](types-numerics.md#vectors). The values of `si
 
 ## Open items
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 102 and 103.
+These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 103 and 104.
 The vectors follow each provisional choice.
 
 * **B1.** Edge cases the sketch's Builtins and Tables sections leave open. Provisional:
