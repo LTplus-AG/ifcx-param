@@ -314,4 +314,4 @@ vectors follow each provisional choice.
   list the units of each declared type.
 * **T2.** List types. Provisional: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node.
-* **T3.** A stored value, table cell or context field that holds `-0`. Provisional: it reads as `+0`.
+* **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Provisional: it reads as `+0`.

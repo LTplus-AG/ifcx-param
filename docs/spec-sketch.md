@@ -1538,6 +1538,6 @@ Each item names the section it belongs to.
 87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G4).
 99. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#open-items) T1).
 100. List types; provisionally a list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#open-items) T2).
-101. A stored value, table cell or context field that holds `-0`; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).
+101. A `-0` anywhere in a stored value, a table cell or a context binding; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).
 102. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
 103. Whether `concat` normalises its result to NFC; provisionally it does not ([Builtin catalogue](../spec/builtins.md#open-items) B2).

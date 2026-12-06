@@ -181,14 +181,14 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // arguments are integers (Annex C item 102).
       case 'roundTo': {
         const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive');
-        if (!isInt(n)) return finite(roundHalfEven(x / st) * st);
+        // A null cell is open (Annex C item 60); it takes the binary64 path, as before.
+        if (!isInt(n) || !Number.isSafeInteger(x)) return finite(roundHalfEven(x / st) * st);
         // Two integers: the exact quotient rounded half to even, times the step.
         const [bx, bs] = [BigInt(x), BigInt(st)]; let q = bx / bs; let r = bx - q * bs;
         if (r < 0n) { q -= 1n; r += bs; }
         if (2n * r > bs || (2n * r === bs && q % 2n !== 0n)) q += 1n;
         return int(n, Number(q * bs));
       }
-      // abs(a - b) <= tol at the unified type: an integer subtraction only when all three are integers.
       case 'approx': {
         // Arguments left to right, then abs(a - b) <= tol at the unified type: an integer
         // subtraction, range-checked, only when all three are integers.

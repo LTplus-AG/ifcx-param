@@ -17,18 +17,22 @@ const fail = (what) => failures.push(what);
 let run = 0; let skipped = 0;
 const seen = new Set();
 
+// A result value in the syntax its type requires: integer digits or a JSON number, never -0, a
+// boolean, a string or member id, a list of the list type's length; anything else, an unknown
+// type tag included, is a malformed case.
+const INTEGER = /^-?(0|[1-9][0-9]*)$/;
+const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
+const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum');
+const numeric = (v, re) => typeof v === 'string' && re.test(v) && !(v.startsWith('-') && Number(v) === 0);
+const wellFormed = (v, type) => (Array.isArray(type) ? Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]))
+  : type === 'integer' ? numeric(v, INTEGER) : isQuantity(type) ? numeric(v, NUMBER)
+    : type === 'boolean' ? typeof v === 'boolean'
+      : type === 'string' || (isPlainObject(type) && typeof type.enum === 'string') ? typeof v === 'string' : false);
 // The expected value as the example evaluator holds it: an integer or a quantity from its decimal
 // string (read with round to nearest, ties to even), anything else as written; a list element by
 // element, with its list of element types.
-// A result value in the syntax its type requires: integer digits, a JSON number, a list of the
-// list type's length; anything else is a malformed case.
-const INTEGER = /^-?(0|[1-9][0-9]*)$/;
-const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
-const wellFormed = (v, type) => (Array.isArray(type) ? Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]))
-  : type === 'integer' ? typeof v === 'string' && INTEGER.test(v)
-    : isPlainObject(type) && !Object.hasOwn(type, 'enum') ? typeof v === 'string' && NUMBER.test(v) : true);
 const expected = (v, type) => (Array.isArray(type) ? v.map((x, i) => expected(x, type[i]))
-  : type === 'integer' || isPlainObject(type) && !Object.hasOwn(type, 'enum') ? Number(v) : v);
+  : type === 'integer' || isQuantity(type) ? Number(v) : v);
 const show = (v) => { const t = JSON.stringify(v); return t.length > 80 ? `${t.slice(0, 77)}...` : t; };
 const same = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i])) : Object.is(a, b));
 
