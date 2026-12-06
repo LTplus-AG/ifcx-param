@@ -11,7 +11,8 @@ error kinds are used as in the sketch's conventions.
 Arithmetic is binary64 as the sketch's [Numbers](../docs/spec-sketch.md#numbers) says, each
 operation in the order written, left to right. `sin` and `cos` are the functions
 [ADR 0004](../docs/adr/0004-numeric-determinism.md) pins; until their prose text and test vectors are
-written (Annex C item 13), a result that uses them is not a conformance value. π is the binary64 nearest to π.
+written (Annex C item 13), a result that uses them, and any digest that depends on it, is not a
+conformance value. π is the binary64 nearest to π.
 
 ## Common members
 
@@ -258,8 +259,7 @@ counter-clockwise seen from outside. A supplied mesh keeps the winding it was pu
 ### Status of the meshes
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
-or `cos` are conformance values only once the prose text and test vectors of the pinned `sin` and `cos` are
-written (Annex C item 13). Whether meshes become conformance
+or `cos` wait on Annex C item 13 ([top of this file](#op-catalogue)). Whether meshes become conformance
 values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 

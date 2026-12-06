@@ -194,8 +194,8 @@ function examplesFollowRules() {
   if (!isDeepStrictEqual(body, ours)) throw new Error('the example handle Body does not follow the mesh rules');
 }
 
-// A block keeps its bounds: for KEPT its mesh differs from that of a rectangle of size x1 - x0 at
-// x0 and depth z1 - z0 from z0. In the control, x0 + (x1 - x0) is 0.49999999999999994, not 0.5,
+// A block keeps its bounds: for KEPT its triangles equal those of a rectangle of size x1 - x0 at
+// x0 and depth z1 - z0 from z0, and only its rounded points differ. In the control, x0 + (x1 - x0) is 0.49999999999999994, not 0.5,
 // and rounds alike, so the two meshes are equal.
 function blockKeepsBounds() {
   const viaRect = ({ x: [x0, x1], y: [y0, y1], z: [z0, z1] }) => G.bake(G.extrude({ depth: z1 - z0,
