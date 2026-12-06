@@ -253,7 +253,12 @@ fn error_codes_and_offsets() {
         let e = error(text);
         assert_eq!((e.code, e.at), (code, Some(at)), "{text:?}: {e}");
     }
-    // Source JSON values: typed literals that name no declared member or no base unit.
+}
+
+#[test]
+fn source_json_errors() {
+    // Typed literals that name no declared member or no base unit. Inside a wire node an
+    // enum literal outside its grammar fails the node's shape check.
     let mut scope = Scope::new();
     scope.declare_enum("DN", ["dn15"]).unwrap();
     for (json, code) in [
@@ -264,6 +269,10 @@ fn error_codes_and_offsets() {
         ),
         (
             r#"{"op":"lit","args":[1,{"mm":1}]}"#,
+            ErrorCode::MalformedNode,
+        ),
+        (
+            r#"{"op":"lit","args":[{"enum":"DN","member":"Dn15"}]}"#,
             ErrorCode::MalformedNode,
         ),
     ] {

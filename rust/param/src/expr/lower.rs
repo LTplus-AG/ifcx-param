@@ -48,8 +48,9 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
             } else if let Some([Value::String(name), Value::String(member)]) =
                 members(value, ["enum", "member"])
             {
-                // The scope declares only names and members in their grammars, so checking
-                // against it also rejects malformed ones, with the more useful code.
+                // `Scope::declare_enum` admits only names and members in their grammars, so
+                // this also rejects malformed ones as unknown members. Inside a wire `lit` node
+                // the same value fails the node's shape check first (malformed-node).
                 check_enum(scope, name, member)?;
                 Node::Lit(Lit::Enum {
                     name: name.clone(),
@@ -103,7 +104,7 @@ pub(crate) fn check_enum(scope: &Scope, name: &str, member: &str) -> Result<(), 
     }
     Err(Error::new(
         ErrorCode::UnknownMember,
-        format!("{member} is not a member of an enum {name}"),
+        format!("{member:?} is not a member of an enum {name:?}"),
     ))
 }
 
