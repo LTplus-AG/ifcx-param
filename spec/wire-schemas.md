@@ -174,7 +174,7 @@ as the example lowering does (item 73).
 * `lit` holds one integer, boolean, string or enum member literal, or a number and a dimension:
   an object of base-unit exponents, none zero. A non-integer number without a dimension is not a
   `lit`.
-* `ref` holds one or more names `[A-Za-z_][A-Za-z0-9_]*`: a name, then the fields of a field path.
+* `ref` holds one or more names `[A-Za-z_][A-Za-z0-9_]*` other than `true` and `false`: a name, then the fields of a field path.
 * `lambda` (1.2) holds a name and a node; `get` (1.2) a node and a field name string.
 * `neg` and `!` take one argument; the binary operators take two. Every other node's arguments
   are nodes.
