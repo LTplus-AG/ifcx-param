@@ -114,7 +114,8 @@ A type node is not an instance. When a writer expands one
 ([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node)), it tests the type node's
 values and evaluates the properties that belong on it and `ifc.type`. Each failure is a validation
 error of the type node with the code the failure has on an instance; a validator reports every one,
-unless a limit metered per instance stops the expansion ([Diagnostics](#diagnostics)), and a writer that finds one MUST NOT write the type node.
+and a writer that finds one MUST NOT write the type node. A limit metered per instance stops the
+expansion ([Diagnostics](#diagnostics)).
 
 ## Field paths
 
@@ -161,10 +162,8 @@ free text and is not compared.
 
 A limit metered per instance (`limitLookup`, `limitListBytes`, `limitRecords`, `limitOutput`)
 carries `kind` and `code` alone and is reported ahead of every check, also when a check's expression
-exceeds it. On a type node it stops the expansion and is a validation error of the type node with
-`kind`, `code` and `node` alone. Whether and where such a meter trips depends on the order
-evaluation takes, so both rules are provisional ([E1](#open-items)) and no vector holds one. A
-failed check carries `kind` `evaluation` and `check` alone, also when its expression raised another
+exceeds it. On a type node it is a validation error of the type node. Both rules are provisional
+([E1](#open-items)); no vector holds one. A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised another
 error, which is not reported. A validation error of
 the file, such as an intake limit, carries `kind` and `code` alone. A validation error found by evaluating a type node also
 carries `node` and `attribute`, the attribute being the value key, property key or `ifcxparam::ifc`
