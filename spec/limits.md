@@ -49,7 +49,7 @@ from the table. Every number is provisional until it is calibrated on real conte
 | Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
 | Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
 | IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file, counted as for `limitJsonDepth`. |
-| JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document: a scalar has depth 0, an array or object one more than its deepest element or member value. |
+| JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document and each embedded supplied mesh: a scalar has depth 0, an array or object one more than its deepest element or member value. |
 | AST depth | `limitAstDepth` | load | 256 | Each expression after lowering: the nodes on its longest root-to-leaf path, the root counting 1. A `lit`'s arguments add none, nor do the strings that `ref`, `lambda` and `get` take. Lowering stops at 257, so expression text, where parentheses add no node, and JSON reach the same verdict. |
 | AST nodes | `limitAstNodes` | load | 100,000 | Each definition document: the nodes of all its expressions after lowering, summed; a `lit` is one node. A nested definition counts in its own document. |
 | `pow` exponent | `limitPow` | load | 16 | The integer literal `n` of each `pow(x, n)` ([lowering rule 7](grammar-and-lowering.md#lowering)). |
@@ -131,17 +131,15 @@ its ops.
 In step 4 every slot use, at any depth, counts as the step 4 row with the candidate its use site
 resolves by [value resolution](value-resolution.md#slots-and-nested-values): the instance's value, a
 slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
-resolves them again. An unset slot counts as at load. A walk keeps a visited set per path: a definition
-that reaches itself through `ref` is a load error, and through a slot value the evaluation error
-`slotCycle`. A path deeper than the `use` depth limit is `limitUseDepth` whether or not it would
-close a cycle further on. The walks run in the canonical order: Depth walks the whole expansion to
-the limit plus one and reports a cycle if it found one (at load the `ref` cycle load error, in
-step 4 `slotCycle`), else `limitUseDepth` if it passed
-the limit; then Uses and Cost each stop once their sum passes the limit. So every walk ends on
-hostile input. Each function is computed once per document at load, and in step 4 once per
-document and slot candidates in effect, because one document can count differently at two use
-sites. A walk that reaches a document again reuses the stored result, so the work is linear in the
-documents and ops reached, not in paths.
+resolves them again. An unset slot counts as at load.
+
+The walks run in the canonical order, each over the graph of definitions the expansion reaches,
+visiting each node once: a node is a document at load, and in step 4 a document with the slot
+candidates in effect, since one document can count differently at two use sites. First a cycle
+check over that graph: a cycle through `ref` alone is a load error, and in step 4 one through a slot
+value is `slotCycle`. Then Depth, Uses and Cost, each stored per node, the first two stopping once
+they pass their limit. With no cycle and each node walked once, the work is linear in the
+definitions and ops reached, not in paths, and every walk ends on hostile input.
 
 Example: the vector `use-count-4096` holds one `repeat` with `max` 4096 whose body is a `use` of a
 definition without uses, so Uses is 4096 × (1 + 0) = 4096 and Depth is 1.

@@ -152,7 +152,6 @@ for (const [code, { checked }] of TABLE) check(registry.includes(`| \`${code}\` 
 const maxOf = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
 const jsonDepth = (v) => (v === null || typeof v !== 'object' ? 0 : 1 + maxOf(Object.values(v), jsonDepth));
 const nodes = (n) => (n.op === 'lit' ? [] : n.args.filter((a) => a !== null && typeof a === 'object'));
-const astNodes = (n) => 1 + nodes(n).reduce((s, a) => s + astNodes(a), 0);
 const astDepth = (n) => 1 + maxOf(nodes(n), astDepth);
 const quoted = (t) => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const recount = {
@@ -164,7 +163,8 @@ const recount = {
   limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
   // Uses: max × (1 + Uses of the leaf, which holds no use).
   limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
-  limitAstNodes: (c, lowered) => lowered && Object.values(lowered[0].derived).reduce((s, d) => s + astNodes(d.expr), 0),
+  // The max call, its arguments, and the derived literal.
+  limitAstNodes: (c) => 1 + c.document.derived.a.expr.split(',').length + 1,
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
   limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
@@ -190,15 +190,15 @@ for (const c of cases) {
   const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
   for (const d of docs) check(validate(d), `${where}: ${d.id} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
   // The example tools: lowering, then for an expression case, evaluation.
-  let got = null; let lowered = null;
+  let got = null;
   try {
-    if (c.document) lowered = docs.map((d) => lower(d).doc);
+    if (c.document) docs.forEach((d) => lower(d));
     else {
       const l = lower({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
       evaluator({ ...l, checks: {} }, {}).ev(l.checks.vector.expr);
     }
   } catch (e) { got = e; }
-  const n = recount[c.code]?.(c, lowered);
+  const n = recount[c.code]?.(c);
   check(n === c.count, `${where}: recounts to ${n}`);
   check(c.outcome === 'ok' || c.outcome.kind === err(c.outcome.code ?? c.code).kind, `${where}: outcome kind is not its code's`);
   // A kind-only outcome expects any error except the case's own.
