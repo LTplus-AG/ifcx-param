@@ -208,8 +208,8 @@ function blockKeepsBounds() {
   if (isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
-// Rules that need trig cannot be vectors: with V8's trig, every solid and profile kind must give a
-// closed mesh (each directed edge once, its reverse once) with positive volume.
+// Rules that need trig cannot be vectors: with V8's trig, every profile kind, extruded and revolved,
+// must give a closed mesh (each directed edge once, its reverse once) with positive volume.
 function closedAndOutward() {
   const trig = { sin: Math.sin, cos: Math.cos };
   const profiles = [
