@@ -121,10 +121,10 @@ provisionally (Annex C item 52).
 
 Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
 provisionally of kind `load` ([E2](evaluation.md#open-items)). A slot candidate that resolves but
-fails to load reports its own load code, provisionally of kind `load` too. The members that locate
+fails to load reports its own load error's code, provisionally of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
 (`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
-([Steps](../docs/spec-sketch.md#steps) step 4).
+([Steps](../docs/spec-sketch.md#steps) step 4), a candidate's own bound included, provisionally (E2).
 
 | Code | Condition | Defined at |
 |---|---|---|
