@@ -47,8 +47,9 @@ Decisions are in the [decision records](adr/README.md), rules in the [spec sketc
 - **Definition.** One JSON document with typed inputs, enums, tables, derived values, checks,
   geometry operations and an interface, checked at load against fixed limits
   ([ADR 0017](adr/0017-resource-limits.md), [lowering](spec-sketch.md#lowering)).
-- **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; the pinned
-  trigonometry algorithm is not yet chosen ([ADR 0004](adr/0004-numeric-determinism.md)).
+- **Numbers.** IEEE 754 binary64 in a fixed order, aiming at bit-identical results; the maths
+  library is fdlibm, with normative text and vectors pending
+  ([ADR 0004](adr/0004-numeric-determinism.md)).
 - **Geometry.** Operations such as `extrude`, `revolve`, `difference` and nested `use` emit
   procedural records in ifcx-param's own schema, which a kernel meshes; the `mesh` op places a
   supplied mesh named by its digest ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
