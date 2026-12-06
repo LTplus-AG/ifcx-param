@@ -338,6 +338,32 @@ fn depth_limits() {
     assert!(lowers(in_arrays(nest("abs(", ")", 250))));
     too_deep(in_arrays(nest("abs(", ")", 251)));
     too_deep(in_arrays(nest("abs(", ")", 300)));
+    // A group directly inside a call, list, lambda or array-nested string adds no node.
+    let core = |open: &str, close: &str, n: usize, core: &str| {
+        format!("= {}{core}{}", open.repeat(n), close.repeat(n))
+    };
+    assert!(lowers(Value::String(core("abs(", ")", 255, "(a)"))));
+    assert!(lowers(Value::String(core("[", "]", 255, "(a)"))));
+    assert!(lowers(Value::String(core("abs(", ")", 254, "(a + (a))"))));
+    assert!(lowers(Value::String(format!("= ({})", &right(255)[2..]))));
+    assert!(lowers(Value::String(format!(
+        "= ({})",
+        &nest("-(", ")", 255)[2..]
+    ))));
+    assert!(lowers(Value::String(format!(
+        "= map([a], {}(a){})",
+        "((v => ".repeat(254),
+        "))".repeat(254)
+    ))));
+    assert!(lowers(in_arrays(core("abs(", ")", 250, "(a)"))));
+    too_deep(Value::String(core("abs(", ")", 256, "(a)")));
+    // Once the nesting proves the depth, too-deep wins over a later syntax error.
+    too_deep(Value::String(format!(
+        "= {}a{} a",
+        "a + (".repeat(300),
+        ")".repeat(10)
+    )));
+    too_deep(Value::String(format!("= {})", "-(".repeat(300))));
     // The start is the first token, wherever it is.
     let e = error(&format!("=   {}", &deep(256)[2..]));
     assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(4)));

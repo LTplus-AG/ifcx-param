@@ -239,7 +239,7 @@ impl<'t> Parser<'_, 't> {
                 self.i += 1;
                 match groups.last_mut() {
                     Some(g) if group_start => g.parens += 1,
-                    _ => self.open_group(&mut groups, prefix)?,
+                    _ => self.open_group(&outer, &mut groups, prefix)?,
                 }
                 continue;
             }
@@ -254,15 +254,24 @@ impl<'t> Parser<'_, 't> {
         }
     }
 
-    /// Pushes a group record. Each one stands for a node above everything inside it: its own
-    /// prefix operator, or the operator pending in the group around it. So past the limit the
-    /// expression is too deep, and failing here bounds the records kept.
+    /// Pushes a group record. A record stands for a node above everything inside it, its own
+    /// prefix operator or the operator pending in the group around it, except a first record
+    /// with neither (`(a)` on its own). So past the limit the expression is too deep, and
+    /// failing here bounds the records kept.
     fn open_group(
         &self,
+        outer: &Group,
         groups: &mut Vec<Group>,
         prefix: Vec<(&'static str, usize)>,
     ) -> Result<(), Error> {
-        if self.depth_above + self.nesting + groups.len() + 1 >= MAX_AST_DEPTH {
+        let adds = |prefix: &[_], around: &Group| !prefix.is_empty() || !around.operands.is_empty();
+        let first_adds = match groups.first() {
+            Some(g) => adds(&g.prefix, outer),
+            None => adds(&prefix, outer),
+        };
+        // The nodes the records stand for, this one included, all above a leaf.
+        let nodes = groups.len() + 1 - usize::from(!first_adds);
+        if self.depth_above + self.nesting + nodes + 1 > MAX_AST_DEPTH {
             return Err(Error::too_deep());
         }
         groups.push(Group {
