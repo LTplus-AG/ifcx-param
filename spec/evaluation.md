@@ -142,21 +142,21 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check; a validation error found by evaluating a type node's properties or `ifc.type`; a load error with a member that breaks the rule or holds the pin | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a load error, the member that breaks the rule or holds the pin |
+| `path` | an evaluation error other than a failed check; a validation error found by evaluating a type node's properties or `ifc.type`; a load error, provisionally ([E2](#open-items)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed |
 | `at` | an evaluation error that arose in a derived value; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
-| `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error of a document or mesh a node key pins ([registry](error-codes.md#resolution)) | the node's path and the key |
+| `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, provisionally ([E2](#open-items)) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
 A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised an
 error, which is not reported. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
 A validation error found by evaluating a type node also carries `node` and `attribute`, the
-attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error's
-diagnostic is provisional ([E2](#open-items)). Load errors are the step 3 rejections and the step 2
-outcomes of the [registry](error-codes.md#resolution). A load error carries `kind` `load` and its
-code; `path` where a member breaks the rule or holds the pin, its pointer into the document that
-holds the member and its use site empty; and `node` and `attribute` where a node key pins the
-document or supplies a mesh's digest.
+attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error
+carries `kind` `load` and its code. Which members locate it is open ([E2](#open-items)), and no
+vector holds one. Provisionally: a document that resolves but is rejected gives `path` to its member
+that breaks the rule; a [step 2 outcome](error-codes.md#resolution) gives `node` and `attribute` of
+the node key that pins the document, or `path` to the member that holds the pin when a definition
+holds it.
 
 ## No partial writes
 
@@ -181,7 +181,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, and when a shared child's outputs evaluate | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses |
-| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; its `path`, which names no document, so two documents failing at the same member give equal diagnostics; and the kind of a load error a node key pins (a step 2 outcome, or a slot candidate that resolves but fails to load), which depends on a node | the code `load`; `path` and `node`/`attribute` as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values |
+| E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; a digest from a default, lookup or expression, which [item 51](../docs/spec-sketch.md#annex-c-open-items) places; a candidate from a slot `default`); and the kind of a step 2 outcome a node key pins and of a slot candidate that resolves but fails to load, which depend on a node | the code `load`; members as [Diagnostics](#diagnostics) says; kind `load` for both, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate's limits stay the per-instance charges of step 4, of kind evaluation |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
 ## Vectors

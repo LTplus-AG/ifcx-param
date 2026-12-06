@@ -120,14 +120,10 @@ provisionally (Annex C item 52).
 ### Resolution
 
 Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
-provisionally of kind `load` ([E2](evaluation.md#open-items)). Where a node key pins the document,
-the diagnostic carries `node` and `attribute` of that key: `ifcxparam::ref`, `ifcxparam::catalog`, a
-slot key, or for a mesh the value key of the input that supplies its digest. A pin held in a
-definition, such as a `use` op's `ref` or a literal mesh `digest`, gives `path` to that member. A
-slot candidate that resolves but fails to load reports its own load error, provisionally kind `load`
-with its `path` and `node` and `attribute` of the slot key (E2). The per-instance charges and
-`slotCycle` of a slot value stay evaluation errors with `path` ([Steps](../docs/spec-sketch.md#steps)
-step 4).
+provisionally of kind `load` ([E2](evaluation.md#open-items)). A slot candidate that resolves but
+fails to load reports its own load code, provisionally of kind `load` too. The members that locate
+both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges and `slotCycle` of
+a slot value stay evaluation errors ([Steps](../docs/spec-sketch.md#steps) step 4).
 
 | Code | Condition | Defined at |
 |---|---|---|
