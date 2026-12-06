@@ -348,7 +348,7 @@ with `==`, an evaluation error if no row matches. A `nearest` or `range` lookup 
 error. `nearest` returns the row with the least `abs(key - k)`, the smaller key on a tie; `range`
 returns the row with the greatest key `<= k`, an evaluation error if none. A row whose key cell is
 `null` is skipped by every mode and takes no part in the check for duplicate key tuples. A
-`nearest` or `range` lookup on a table with no set key is an evaluation error
+`nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error
 ([Builtin catalogue](../spec/builtins.md#lookup)). What `lookup`
 returns for a `null` cell in the column it reads is open ([Annex C](#annex-c-open-items) item 60).
 
@@ -821,7 +821,7 @@ This section lists the [evaluation errors](#error-kinds). An error propagates st
 | A non-finite result, division or `mod` by zero, `sqrt` of a negative, integer overflow past ±(2^53 − 1) | any | here |
 | `roundTo` with a `step` that is not positive | any | [Builtin catalogue](../spec/builtins.md#rounding) |
 | Reading an unset input that has no default, outside `isSet` | any | [Unset](#unset) |
-| A `lookup` miss: no matching row, or no set key for `nearest` or `range` | any | [Builtin catalogue](../spec/builtins.md#lookup) |
+| A `lookup` miss: no matching row, or for `nearest` or `range` no row whose key cell is set | any | [Builtin catalogue](../spec/builtins.md#lookup) |
 | A missing context field or a read of an unbound optional context (1.1) | any | [Context](#context) |
 | A computed `ifc` enumeration value that is not a member | any | [Properties and IFC attributes](#properties-and-ifc-attributes) |
 | A string or list over its cap, and the other deterministic evaluation limits | any | [Resource limits](#resource-limits) |
