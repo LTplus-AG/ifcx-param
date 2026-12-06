@@ -348,27 +348,50 @@ fn integer(n: i128) -> Result<Val, EvalError> {
 /// are binary64 with no `-0`, and `sin`, `cos`, `tan` and `atan2` are those of [`crate::math`],
 /// so results are bit-identical on every target. A mismatch between `values` and the types gives
 /// [`EvalErrorCode::Unsupported`], never a panic.
+///
+/// Limits:
+/// - The `limitLookup` meter is the caller's. The spec meters lookup work per instance, before
+///   the scan, so an instance evaluator (b0) counts it across all its expressions; `evaluate`
+///   does not.
+/// - Strings are capped at 4,096 code points. `format` checks a lower bound of its
+///   result's length before building the digits and the exact length after, so it may build a
+///   result of up to two code points over the cap before it rejects it.
+/// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] it needs about 300 KiB of
+///   stack in a debug build, less than lowering the same expression.
 pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
     let v = match expr.node {
-        Node::Lit(lit) => Val::from_lit(lit),
-        Node::Ref(path) => match path.as_slice() {
-            [name] => values.read(name)?,
-            _ => return Err(unsupported("a field path, which typing leaves pending")),
-        },
-        Node::List(_) => Val::List(evaluate_all(expr, values)?),
-        Node::Call { op, args } => call(expr, op.name, args, values)?,
-        Node::Get(..) | Node::Lambda(..) => {
-            return Err(unsupported("get or a lambda, which typing leaves pending"))
-        }
+        Node::Call { op, args } => call(expr, op.name, args, values),
+        Node::List(_) => evaluate_all(expr, values).map(Val::List),
+        _ => leaf(expr, values),
     };
     // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
     // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
-    v.at_type(&expr.ty)
+    v.and_then(|v| v.at_type(&expr.ty))
+}
+
+/// A node with no typed arguments to evaluate.
+#[inline(never)]
+fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
+    match expr.node {
+        Node::Lit(lit) => Ok(Val::from_lit(lit)),
+        Node::Ref(path) if path.len() == 1 => values.read(&path[0]),
+        Node::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
+        _ => Err(unsupported("get or a lambda, which typing leaves pending")),
+    }
 }
 
 /// The typed arguments' values, left to right; the first error is the result.
 fn evaluate_all(expr: &Typed<'_>, values: &Values) -> Result<Vec<Val>, EvalError> {
-    expr.args.iter().map(|a| evaluate(a, values)).collect()
+    // A plain loop: in a debug build `map` and `collect` put several frames per level on the
+    // recursion.
+    let mut vals = Vec::with_capacity(expr.args.len());
+    for a in &expr.args {
+        match evaluate(a, values) {
+            Ok(v) => vals.push(v),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(vals)
 }
 
 fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError> {
@@ -377,36 +400,80 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
         .ok_or_else(|| unsupported("a node with fewer typed arguments than its op takes"))
 }
 
+/// The recursion's own step for a call: it evaluates the arguments an op selects and hands their
+/// values on. Everything else is out of line in [`lazy`], [`special`] and [`apply`], so that each
+/// level of the recursion costs little stack (see [`evaluate`]).
 fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
-    let eval = |i| evaluate(arg(expr, i)?, values);
-    // The lazy ones, and those whose arguments are not all values.
     match op {
-        "&&" => return Ok(Val::Boolean(eval(0)?.boolean()? && eval(1)?.boolean()?)),
-        "||" => return Ok(Val::Boolean(eval(0)?.boolean()? || eval(1)?.boolean()?)),
-        "if" => {
-            let branch = if eval(0)?.boolean()? { 1 } else { 2 };
-            return eval(branch);
-        }
-        "isSet" => {
-            return match args {
-                [Node::Ref(path)] => match values.names.get(&path[0]) {
-                    Some(v) => Ok(Val::Boolean(v.is_some())),
-                    None => Err(unbound(&path[0])),
-                },
-                _ => Err(unsupported("isSet of something other than a name")),
-            }
-        }
-        "lookup" => return lookup(expr, args, values),
-        "isBound" => {
-            return Err(unsupported(
-                "isBound (1.1), whose contexts are not evaluated yet",
-            ))
-        }
-        _ => {}
+        "&&" | "||" | "if" => lazy_call(expr, op, values),
+        "isSet" | "isBound" => special(op, args, values),
+        "lookup" => evaluate_all(expr, values).and_then(|keys| lookup(args, &keys, values)),
+        _ => evaluate_all(expr, values).and_then(|vals| apply(expr, op, args, &vals)),
     }
-    let vals = evaluate_all(expr, values)?;
+}
+
+/// `&&`, `||` and `if`, which evaluate only the arguments they select.
+fn lazy_call(expr: &Typed<'_>, op: &str, values: &Values) -> Result<Val, EvalError> {
+    // `match` rather than `?`, whose temporaries make this frame twice as large in a debug build.
+    let first = match arg(expr, 0) {
+        Ok(a) => evaluate(a, values),
+        Err(e) => Err(e),
+    };
+    match first.and_then(|first| lazy(expr, op, first)) {
+        Ok(Ok(next)) => second(op, evaluate(next, values)),
+        Ok(Err(first)) => Ok(first),
+        Err(e) => Err(e),
+    }
+}
+
+/// For `&&`, `||` and `if` with the first argument's value, the argument to evaluate next, or
+/// the first value when it is the result.
+#[inline(never)]
+fn lazy<'t, 'n>(
+    expr: &'t Typed<'n>,
+    op: &str,
+    first: Val,
+) -> Result<Result<&'t Typed<'n>, Val>, EvalError> {
+    let c = first.boolean()?;
+    let i = match op {
+        "&&" if !c => return Ok(Err(first)),
+        "||" if c => return Ok(Err(first)),
+        "if" if !c => 2,
+        _ => 1,
+    };
+    arg(expr, i).map(Ok)
+}
+
+/// The selected argument's value as the result: of `&&` and `||` it must be a boolean.
+#[inline(never)]
+fn second(op: &str, v: Result<Val, EvalError>) -> Result<Val, EvalError> {
+    let v = v?;
+    if op != "if" {
+        v.boolean()?;
+    }
+    Ok(v)
+}
+
+/// The ops whose argument is a name rather than a value.
+#[inline(never)]
+fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
+    match (op, args) {
+        ("isSet", [Node::Ref(path)]) => match values.names.get(&path[0]) {
+            Some(v) => Ok(Val::Boolean(v.is_some())),
+            None => Err(unbound(&path[0])),
+        },
+        ("isSet", _) => Err(unsupported("isSet of something other than a name")),
+        _ => Err(unsupported(
+            "isBound (1.1), whose contexts are not evaluated yet",
+        )),
+    }
+}
+
+/// A strict op on its arguments' values, out of line from [`call`] like the other cold paths.
+#[inline(never)]
+fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val, EvalError> {
     let int_result = expr.ty == Type::Integer;
-    match (op, vals.as_slice()) {
+    match (op, vals) {
         ("!", [a]) => Ok(Val::Boolean(!a.boolean()?)),
         ("neg", [Val::Integer(n)]) => Ok(Val::Integer(-n)),
         ("neg", [a]) => finite(-a.num()?),
@@ -587,14 +654,13 @@ fn approx(expr: &Typed<'_>, a: &Val, b: &Val, tol: &Val) -> Result<Val, EvalErro
     Ok(Val::Boolean(d.abs() <= tol.num()?))
 }
 
-/// `lookup(table, keys, column, mode)` (`spec/builtins.md`, `lookup`, Rows).
-fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalError> {
+/// `lookup(table, keys, column, mode)` with the keys' values (`spec/builtins.md`, `lookup`, Rows).
+#[inline(never)]
+fn lookup(args: &[Node], keys: &[Val], values: &Values) -> Result<Val, EvalError> {
     let [Node::Ref(table), _, Node::Lit(Lit::String(column)), Node::Lit(Lit::String(mode))] = args
     else {
         return Err(unsupported("lookup with arguments of the wrong forms"));
     };
-    // The keys first, left to right.
-    let keys = evaluate_all(expr, values)?;
     let t = values
         .tables
         .get(&table[0])
@@ -621,7 +687,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
         "exact" => {
             let mut found = None;
             'rows: for row in rows {
-                for (k, key) in t.keys.iter().zip(&keys) {
+                for (k, key) in t.keys.iter().zip(keys) {
                     if !equal(&row[k], key)? {
                         continue 'rows;
                     }

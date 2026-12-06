@@ -8,7 +8,10 @@
   `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
   `lookupMiss`, `limitString`), with a field path the caller sets. Integer results are exact and
   range-checked; quantity results are binary64 with no `-0`; `sin`, `cos`, `tan` and `atan2` come
-  from `math`; `format` rounds the exact decimal of its argument.
+  from `math`; `format` rounds the exact decimal of its argument. An expression at the depth
+  limit evaluates in about 300 KiB of stack in a debug build. The `limitLookup` meter is left to
+  the caller, and `format` may build a result two code points over the string cap before it
+  rejects it.
 - `conformance`: the runner evaluates every case of `numerics.json` and `builtins.json`; all 271
   pass, up from 99, and none is left not yet decidable. `NotYet::Evaluator` is removed.
 
