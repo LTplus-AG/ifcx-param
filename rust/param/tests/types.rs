@@ -281,10 +281,13 @@ fn compound_units() {
     for u in bad {
         assert_eq!(quantity("1", u), Err(ErrorCode::InvalidValue), "{u:?}");
     }
-    // At most 1024 names on each side of the `/`, an implementation limit.
-    let names = |k: usize| vec!["m"; k].join(".");
-    assert!(quantity("1", &format!("{}/({})", names(1024), names(1024))).is_ok());
-    assert_eq!(quantity("1", &names(1025)), Err(ErrorCode::InvalidValue));
+    // At most 64 names on each side of the `/`, an implementation limit.
+    let names = |u: &str, k: usize| vec![u; k].join(".");
+    let ft = format!("{}/({})", names("ft", 64), names("ft", 64));
+    assert_eq!(quantity("1", &ft).unwrap().0, 1.0);
+    assert_eq!(quantity("1", &names("m", 65)), Err(ErrorCode::InvalidValue));
+    let over = format!("m/({})", names("m", 65));
+    assert_eq!(quantity("1", &over), Err(ErrorCode::InvalidValue));
 }
 
 #[test]

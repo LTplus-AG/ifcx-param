@@ -179,8 +179,9 @@ struct Factor {
 }
 
 /// The most unit names on either side of a compound unit's `/`. An implementation limit: the
-/// grammar bounds none, and the factor's cost grows with the square of the names.
-pub(crate) const MAX_COMPOUND_NAMES: usize = 1024;
+/// grammar bounds none. The factor grows with the names, and dividing a quantity by it costs
+/// the quantity's digits times the factor's size.
+pub(crate) const MAX_COMPOUND_NAMES: usize = 64;
 
 /// A named or compound unit: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]

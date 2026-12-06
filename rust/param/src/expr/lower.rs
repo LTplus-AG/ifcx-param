@@ -80,13 +80,15 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         )
     })?;
     let unit = Unit::parse(u).ok_or_else(|| {
-        Error::new(
-            ErrorCode::InvalidValue,
-            format!(
-                "{u:?} is not a unit, or names more than {MAX_COMPOUND_NAMES} units on one side \
-                 of its /"
-            ),
-        )
+        let message = if u
+            .split('/')
+            .any(|side| side.split('.').count() > MAX_COMPOUND_NAMES)
+        {
+            format!("a compound unit names more than {MAX_COMPOUND_NAMES} units on one side")
+        } else {
+            format!("{u:?} is not a unit")
+        };
+        Error::new(ErrorCode::InvalidValue, message)
     })?;
     let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
