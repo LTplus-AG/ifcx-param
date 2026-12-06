@@ -50,9 +50,10 @@ pub use scope::{NameKind, Scope};
 /// path, a `lit`'s arguments adding none. Lowering enforces it.
 pub const MAX_AST_DEPTH: usize = 256;
 
-/// The nesting limit of expression text: parentheses, brackets, calls, unary operators and
-/// lambdas, counted together. Parentheses add no AST node, so [`MAX_AST_DEPTH`] alone does not
-/// bound them; this keeps the recursive parser's stack use bounded. It is an implementation
+/// The nesting limit of expression text: parentheses, brackets, calls and lambdas, counted
+/// together. Prefix operators do not recurse, and [`MAX_AST_DEPTH`] bounds them. Parentheses add
+/// no AST node, so [`MAX_AST_DEPTH`] alone does not bound them; this keeps the recursive parser's
+/// stack use bounded. It is an implementation
 /// limit, not one the spec states. At this limit the parser needs about 1.2 MiB of stack in a
 /// debug build and much less in a release build.
 pub const MAX_TEXT_NESTING: usize = 256;
@@ -229,6 +230,15 @@ pub(crate) fn is_identifier(s: &str) -> bool {
     let mut bytes = s.bytes();
     matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic() || b == b'_')
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && s != "true"
+        && s != "false"
+}
+
+/// The id grammar: `[a-z][A-Za-z0-9]*` other than `true` and `false`.
+pub(crate) fn is_id(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    matches!(bytes.next(), Some(b'a'..=b'z'))
+        && bytes.all(|b| b.is_ascii_alphanumeric())
         && s != "true"
         && s != "false"
 }

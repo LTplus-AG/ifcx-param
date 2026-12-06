@@ -337,6 +337,19 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
             r#"{"op":"list","args":[{"op":"lambda","args":["v",{"op":"lit","args":[1]}]}]}"#,
             ErrorCode::LambdaPosition,
         ),
+        // Dimension keys are base units only; enum names and members follow their grammars.
+        (
+            r#"{"op":"lit","args":[1,{"mm":1}]}"#,
+            ErrorCode::MalformedNode,
+        ),
+        (
+            r#"{"op":"lit","args":[{"enum":"D N","member":"dn15"}]}"#,
+            ErrorCode::MalformedNode,
+        ),
+        (
+            r#"{"op":"lit","args":[{"enum":"DN","member":"Dn15"}]}"#,
+            ErrorCode::MalformedNode,
+        ),
     ] {
         assert_eq!(
             Node::from_json(&parse(bad).unwrap()).unwrap_err().code,
@@ -348,6 +361,15 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
     let lps =
         Node::from_json(&parse(r#"{"op":"lit","args":[0.005,{"m":3,"s":-1}]}"#).unwrap()).unwrap();
     assert_eq!(to_text(&lps).unwrap_err().code, ErrorCode::NoTextForm);
+    // Inside a lambda whose variable is DN, `DN.dn25` would read a field of the variable.
+    let shadowed = Node::from_json(
+        &parse(
+            r#"{"op":"map","args":[{"op":"ref","args":["xs"]},{"op":"lambda","args":["DN",{"op":"lit","args":[{"enum":"DN","member":"dn25"}]}]}]}"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(to_text(&shadowed).unwrap_err().code, ErrorCode::NoTextForm);
 }
 
 #[test]

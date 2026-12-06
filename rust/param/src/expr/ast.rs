@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::builtins::{builtin, check_args, Builtin};
 use super::units::{norm, Decimal, Dimension, Unit, MAX_INTEGER};
-use super::{is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
+use super::{is_id, is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
 /// A node of the canonical AST (spec, Canonical AST).
@@ -59,7 +59,9 @@ fn node(op: &str, args: Vec<Value>) -> Value {
 }
 
 impl Node {
-    /// The wire form. Its RFC 8785 bytes are the node's canonical bytes.
+    /// The wire form. Its RFC 8785 bytes are the node's canonical bytes. It recurses once per
+    /// level, so a node built by hand far past [`MAX_AST_DEPTH`] can exhaust the stack; nodes
+    /// from [`super::lower`] and [`Node::from_json`] are within the limit.
     pub fn to_json(&self) -> Value {
         match self {
             Node::Lit(lit) => node("lit", lit.to_json()),
@@ -136,13 +138,18 @@ impl Lit {
         })
     }
 
-    /// `{"enum": <name>, "member": <id>}`, unchecked.
+    /// `{"enum": <name>, "member": <id>}` with a name text can write and a member in the id
+    /// grammar; whether the enum declares the member is the scope's to say.
     pub(crate) fn enum_member(v: &Value) -> Option<Lit> {
         match members(v, ["enum", "member"])? {
-            [Value::String(name), Value::String(member)] => Some(Lit::Enum {
-                name: name.clone(),
-                member: member.clone(),
-            }),
+            [Value::String(name), Value::String(member)]
+                if is_identifier(name) && is_id(member) =>
+            {
+                Some(Lit::Enum {
+                    name: name.clone(),
+                    member: member.clone(),
+                })
+            }
             _ => None,
         }
     }
@@ -250,12 +257,20 @@ fn lit1(v: &Value) -> Option<Lit> {
     }
 }
 
-/// A dimension: an object of non-zero integer exponents.
+/// The base units a dimension may name (the `dimension` schema in `spec/schemas`).
+const BASE_UNITS: [&str; 6] = ["m", "kg", "s", "K", "A", "rad"];
+
+/// A dimension: an object of non-zero integer exponents of base units.
 fn dimension(v: &Value) -> Option<Dimension> {
     let Value::Object(map) = v else { return None };
     map.iter()
         .map(|(k, e)| match e {
-            Value::Number(e) if e.fract() == 0.0 && *e != 0.0 && e.abs() <= f64::from(i32::MAX) => {
+            Value::Number(e)
+                if BASE_UNITS.contains(&k.as_str())
+                    && e.fract() == 0.0
+                    && *e != 0.0
+                    && e.abs() <= f64::from(i32::MAX) =>
+            {
                 Some((k.clone(), *e as i32))
             }
             _ => None,

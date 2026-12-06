@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{is_identifier, Error, ErrorCode};
+use super::{is_id, is_identifier, Error, ErrorCode};
 
 /// What a declared name is. It decides whether a field path may follow it (rule 5.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,13 +147,4 @@ impl Scope {
         }
         Ok(())
     }
-}
-
-/// The id grammar: `[a-z][A-Za-z0-9]*` other than `true` and `false`.
-fn is_id(s: &str) -> bool {
-    let mut bytes = s.bytes();
-    matches!(bytes.next(), Some(b'a'..=b'z'))
-        && bytes.all(|b| b.is_ascii_alphanumeric())
-        && s != "true"
-        && s != "false"
 }

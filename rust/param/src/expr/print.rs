@@ -22,32 +22,49 @@ const LAMBDA: u8 = 1;
 /// single spaces around binary operators, `, ` between arguments, and each literal written as
 /// its shortest round-trip decimal in the unit of factor 1 for its dimension. A quantity whose
 /// dimension has no such unit (`{"m": 3, "s": -1}`, for one) has no literal text form and is an
-/// error, as is a call to a name text cannot call.
+/// error, as is a call to a name text cannot call, as is a member of an enum whose name a
+/// lambda variable around it shadows. Like [`Node::to_json`], it recurses once per level.
 pub fn to_text(node: &Node) -> Result<String, Error> {
-    Ok(format!("= {}", print(node)?.0))
+    Ok(format!("= {}", print(node, &mut Vec::new())?.0))
 }
 
-fn print(n: &Node) -> Result<(String, u8), Error> {
-    let wrap = |x: &Node, min: u8| -> Result<String, Error> {
-        let (t, p) = print(x)?;
-        Ok(if p < min { format!("({t})") } else { t })
-    };
-    let list = |args: &[Node]| -> Result<String, Error> {
-        Ok(args
-            .iter()
-            .map(|a| print(a).map(|p| p.0))
-            .collect::<Result<Vec<_>, _>>()?
-            .join(", "))
-    };
+/// The text of `x`, parenthesised when it binds looser than `min`.
+fn wrap(x: &Node, min: u8, bound: &mut Vec<String>) -> Result<String, Error> {
+    let (t, p) = print(x, bound)?;
+    Ok(if p < min { format!("({t})") } else { t })
+}
+
+fn list(args: &[Node], bound: &mut Vec<String>) -> Result<String, Error> {
+    Ok(args
+        .iter()
+        .map(|a| print(a, bound).map(|p| p.0))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(", "))
+}
+
+/// A node's text and precedence. `bound` holds the lambda variables around it: text cannot
+/// name an enum member whose enum name one of them shadows (rule 5.1).
+fn print(n: &Node, bound: &mut Vec<String>) -> Result<(String, u8), Error> {
     Ok(match n {
+        Node::Lit(Lit::Enum { name, .. }) if bound.contains(name) => {
+            return Err(Error::new(
+                ErrorCode::NoTextForm,
+                format!("a member of the enum {name} inside a lambda whose variable is {name} has no text form"),
+            ))
+        }
         Node::Lit(lit) => (literal(lit)?, ATOM),
         Node::Ref(path) => (path.join("."), ATOM),
-        Node::List(args) => (format!("[{}]", list(args)?), ATOM),
-        Node::Lambda(var, body) => (format!("{var} => {}", print(body)?.0), LAMBDA),
+        Node::List(args) => (format!("[{}]", list(args, bound)?), ATOM),
+        Node::Lambda(var, body) => {
+            bound.push(var.clone());
+            let body = print(body, bound);
+            bound.pop();
+            (format!("{var} => {}", body?.0), LAMBDA)
+        }
         Node::Get(value, field) => {
             // A field after a name or a number would extend a field path or follow a unit, so
             // those keep parentheses; so does anything that binds looser than a field.
-            let (t, p) = print(value)?;
+            let (t, p) = print(value, bound)?;
             let bare = p == ATOM
                 && !matches!(
                     **value,
@@ -67,15 +84,15 @@ fn print(n: &Node) -> Result<(String, u8), Error> {
             // A minus before a numeral would fold into it (rule 4), so neg of a number keeps
             // parentheses.
             ("neg", [Node::Lit(Lit::Integer(_) | Lit::Quantity { .. })]) => {
-                (format!("-({})", print(&args[0])?.0), UNARY)
+                (format!("-({})", print(&args[0], bound)?.0), UNARY)
             }
-            ("neg", [x]) => (format!("-{}", wrap(x, UNARY)?), UNARY),
-            ("!", [x]) => (format!("!{}", wrap(x, UNARY)?), UNARY),
+            ("neg", [x]) => (format!("-{}", wrap(x, UNARY, bound)?), UNARY),
+            ("!", [x]) => (format!("!{}", wrap(x, UNARY, bound)?), UNARY),
             (name, [l, r]) if binary_precedence(name).is_some() => {
                 let p = binary_precedence(name).unwrap_or(ATOM);
-                (format!("{} {name} {}", wrap(l, p)?, wrap(r, p + 1)?), p)
+                (format!("{} {name} {}", wrap(l, p, bound)?, wrap(r, p + 1, bound)?), p)
             }
-            (name, _) if op.callable => (format!("{name}({})", list(args)?), ATOM),
+            (name, _) if op.callable => (format!("{name}({})", list(args, bound)?), ATOM),
             (name, _) => {
                 return Err(Error::new(
                     ErrorCode::NoTextForm,
