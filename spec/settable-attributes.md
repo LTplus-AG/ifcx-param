@@ -61,7 +61,7 @@ Attribute names, the entity that declares them and their types are as written in
    | IFC type | Value kind | Stored as |
    |---|---|---|
    | `IfcLabel`, `IfcText`, `IfcIdentifier` | `string` | JSON string |
-   | an enumeration (`IfcDoorTypeEnum`, ...) | `enum`: a string naming a member, `[A-Z][A-Z0-9_]*` | JSON string |
+   | an enumeration (`IfcDoorTypeEnum`, ...) | `enum`: a string naming a member, `[A-Z][A-Z0-9_]*`; a document enum member is not one | JSON string |
    | `IfcBoolean` | `boolean` | JSON boolean |
    | `IfcInteger` | `integer` | JSON integer |
    | `IfcPositiveLengthMeasure` | `length` | JSON number, metres |
@@ -215,7 +215,7 @@ Inverse and derived attributes are not explicit, so they are never settable; rel
 [check-settable.mjs](../docs/examples/tools/check-settable.mjs) checks every attribute the examples
 set: `ifc.type`, `ifc.occurrence` and `element` op `ifc` in each definition, source, canonical or
 embedded, and `ifcxparam::ifc` on each IFCX node, with the value kind of each literal or stored
-value. CI runs it in the `Docs and examples` job. Every attribute the examples set is on the list,
+value: a quantity's dimension, and a positive value for `IfcPositiveLengthMeasure`. CI runs it in the `Docs and examples` job. Every attribute the examples set is on the list,
 so no example is wrong:
 
 | Example | Class | Attributes |
@@ -240,9 +240,11 @@ Every enumeration value they use is a member in both schemas.
   file the export mapping read: 254 entity checks, 0 failures.
 - The enumeration values the examples use were looked up in both schemas through IfcOpenShell.
 - `node tools/check-settable.mjs ../../spec/settable-attributes.json .` from `docs/examples/`:
-  35 checks, 0 failures. Seven mutations (an owned attribute on a type, on a node and on an element,
-  a non-boolean `ParameterTakesPrecedence`, a non-numeric `OverallWidth`, a lower-case enumeration
-  value, a type `Tag`) each gave one failure.
+  35 checks, 0 failures. Fourteen mutations each gave one failure: an owned attribute on a type, on
+  a node and on an element; a type `Tag`; `constructor` as a key; a non-boolean
+  `ParameterTakesPrecedence`; a lower-case enumeration value; a string, an area (source and
+  canonical), a zero and a negative value for a length; a length for a string (source and
+  canonical).
 
 Neither script is published. The published IFC4.3 ADD2 EXPRESS and HTML documentation on
 standards.buildingsmart.org refused scripted downloads (HTTP 403) when this was written.

@@ -10,37 +10,54 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENUMERATION_NAME, isLitOf } from './lower.mjs';
+import { quantity, VALUE_TYPES } from './units.mjs';
 
 const [listPath, dir] = process.argv.slice(2);
 if (!listPath || !dir) { console.error('usage: node check-settable.mjs <settable-attributes.json> <examples dir>'); process.exit(2); }
 const { classes } = JSON.parse(readFileSync(listPath, 'utf8'));
 
-const isNumber = (v) => typeof v === 'number';
+// A quantity is `{value, dim}`; `dim` null marks a number stored in an IFCX file, which is SI by rule.
+const sameDim = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+const quantityOf = (dim) => (v, ifc) => v !== null && typeof v === 'object' && Number.isFinite(v.value)
+  && (v.dim === null || sameDim(v.dim, dim)) && (!ifc.startsWith('IfcPositive') || v.value > 0);
 const FITS = {
   string: (v) => typeof v === 'string',
   enum: (v) => typeof v === 'string' && ENUMERATION_NAME.test(v),
   boolean: (v) => typeof v === 'boolean',
   integer: Number.isInteger,
-  length: isNumber,
-  area: isNumber,
+  length: quantityOf(VALUE_TYPES.length.dim),
+  area: quantityOf(VALUE_TYPES.area.dim),
 };
 const KINDS = ['type', 'occurrence'];
 let checks = 0; let fails = 0;
-// `literalOf` gives the plain value to check, or undefined for an expression.
-function check(where, cls, kind, attrs, literalOf = (v) => v) {
+const fail = (m) => { fails++; console.log(`FAIL ${m}`); };
+// `literalOf` gives the value to check (a quantity as above), or undefined for an expression.
+function check(where, cls, kind, attrs, literalOf) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'label' || k === 'description') continue;
     checks++;
-    const row = Object.hasOwn(classes, cls) ? classes[cls][kind][k] : undefined;
-    if (!row) { fails++; console.log(`FAIL ${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
+    if (!cls) { fail(`${where}: no IFC class to check ${kind} attribute ${k} against`); continue; }
+    const own = Object.hasOwn(classes, cls) ? classes[cls][kind] : {};
+    const row = Object.hasOwn(own, k) ? own[k] : undefined;
+    if (!row) { fail(`${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
     const lit = literalOf(v);
-    if (lit !== undefined && !FITS[row.value](lit)) { fails++; console.log(`FAIL ${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`); }
+    if (lit !== undefined && !FITS[row.value](lit, row.ifc)) fail(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
   }
 }
-// Source form: text starting with `=` is an expression; a quantity `{q, u}` is checked as a
-// number. Canonical form: only a `lit` node is a literal.
-const sourceLiteral = (v) => (typeof v === 'string' && v.startsWith('=') ? undefined : (v && typeof v === 'object' && 'q' in v ? Number(v.q) : v));
-const canonicalLiteral = (v) => (isLitOf(v, (x) => x === null || typeof x !== 'object') ? v.args[0] : undefined);
+// Source form: text starting with `=` is an expression; `{q, u}` is a quantity. Canonical form:
+// only a `lit` node is a literal, `[value, dim]` for a quantity. A stored IFCX number is SI.
+const sourceLiteral = (v) => {
+  if (typeof v === 'string' && v.startsWith('=')) return undefined;
+  if (v === null || typeof v !== 'object' || !('q' in v)) return v;
+  try { return quantity(v); } catch { return { value: NaN, dim: {} }; }
+};
+const canonicalLiteral = (v) => {
+  if (!v || v.op !== 'lit') return undefined;
+  const [x, dim] = v.args;
+  if (v.args.length === 2) return { value: x, dim };
+  return isLitOf(v, (y) => y === null || typeof y !== 'object') ? x : undefined;
+};
+const storedLiteral = (v) => (typeof v === 'number' ? { value: v, dim: null } : v);
 function definition(d, where) {
   const lit = d.form === 'canonical' ? canonicalLiteral : sourceLiteral;
   for (const kind of KINDS) check(where, d.class, kind, d.ifc?.[kind], lit);
@@ -70,7 +87,7 @@ for (const f of files.filter((n) => n.endsWith('.ifcx'))) {
     const ifc = a['ifcxparam::ifc'];
     if (!ifc) continue;
     const cls = classOf(n);
-    for (const kind of KINDS) check(`${f} node ${n.path}`, cls, kind, ifc[kind]);
+    for (const kind of KINDS) check(`${f} node ${n.path}`, cls, kind, ifc[kind], storedLiteral);
   }
 }
 console.log(`settable attributes: ${checks} checks, ${fails} failures`);

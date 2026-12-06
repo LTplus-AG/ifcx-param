@@ -308,8 +308,8 @@ const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', 'code', 'connectionTy
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
 // IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
 // `ifc`, per class ('*' for every class), each with its kind: an illustrative subset of the
-// per-class allowlist (M0). Identity, placement, representation and relationship attributes are
-// never settable.
+// allowlist in spec/settable-attributes.json, which check-settable.mjs checks the examples against.
+// Identity, placement, representation and relationship attributes are never settable.
 const IFC_ATTRIBUTES = {
   type: {
     '*': { PredefinedType: 'enum', ElementType: 'text', Description: 'text' },
