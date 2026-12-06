@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::builtins::{builtin, check_args, Builtin};
-use super::units::{self, norm, Decimal, Dimension, Unit, MAX_INTEGER};
+use super::units::{self, norm, Dimension, MAX_INTEGER};
 use super::{is_id, is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -108,14 +108,7 @@ impl Lit {
                 ("enum".to_string(), Value::String(name.clone())),
                 ("member".to_string(), Value::String(member.clone())),
             ]))],
-            Lit::Quantity { value, dim } => vec![
-                Value::Number(*value),
-                Value::Object(
-                    dim.iter()
-                        .map(|(k, &e)| (k.clone(), Value::Number(f64::from(e))))
-                        .collect(),
-                ),
-            ],
+            Lit::Quantity { value, dim } => vec![Value::Number(*value), dimension_json(dim)],
         }
     }
 
@@ -135,15 +128,6 @@ impl Lit {
                 value: v,
                 dim: Dimension::new(),
             }
-        })
-    }
-
-    /// A decimal in a unit (rules 1 and 2); `None` when it rounds past the largest finite
-    /// binary64.
-    pub(crate) fn quantity(decimal: &Decimal<'_>, unit: &Unit) -> Option<Lit> {
-        Some(Lit::Quantity {
-            value: unit.to_si(decimal)?,
-            dim: unit.dimension(),
         })
     }
 
@@ -264,6 +248,15 @@ fn lit1(v: &Value) -> Option<Lit> {
     }
 }
 
+/// A dimension's wire form: an object of its exponents.
+pub(crate) fn dimension_json(dim: &Dimension) -> Value {
+    Value::Object(
+        dim.iter()
+            .map(|(k, &e)| (k.clone(), Value::Number(f64::from(e))))
+            .collect(),
+    )
+}
+
 /// A dimension: an object of non-zero integer exponents of base units.
 fn dimension(v: &Value) -> Option<Dimension> {
     let Value::Object(map) = v else { return None };
@@ -273,8 +266,8 @@ fn dimension(v: &Value) -> Option<Dimension> {
                 if units::BASE_UNITS.contains(&k.as_str())
                     && e.fract() == 0.0
                     && *e != 0.0
-                    // An implementation limit: the schema allows any non-zero integer, and no
-                    // unit comes near this.
+                    // An implementation limit, as for typing's results (`typecheck`): the
+                    // schema allows any non-zero integer.
                     && e.abs() <= f64::from(i32::MAX) =>
             {
                 Some((k.clone(), *e as i32))

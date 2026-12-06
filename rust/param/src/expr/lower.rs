@@ -5,8 +5,8 @@
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
 use super::ast::{self, members, Lit, Node};
-use super::units::{self, Decimal};
-use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
+use super::units::{Decimal, Unit, UnitError, MAX_SCALED_NAMES};
+use super::{excerpt, nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
 /// Lowers one expression value of a source document to its canonical AST node, with the names
@@ -76,16 +76,33 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
     let decimal = Decimal::parse(q).ok_or_else(|| {
         Error::new(
             ErrorCode::InvalidValue,
-            format!("q {q:?} is not an exact decimal"),
+            format!("q {} is not an exact decimal", excerpt(q)),
         )
     })?;
-    let unit = units::unit(u)
-        .ok_or_else(|| Error::new(ErrorCode::InvalidValue, format!("{u:?} is not a unit")))?;
-    Lit::quantity(&decimal, unit).ok_or_else(|| {
+    let unit = Unit::parse(u).map_err(|err| {
+        let message = match err {
+            UnitError::NotAUnit => format!("{} is not a unit", excerpt(u)),
+            UnitError::TooLarge => format!(
+                "unit {} is past an implementation limit: at most {MAX_SCALED_NAMES} names whose \
+                 factor is not a power of ten on one side, exponents within ±(2^31 − 1)",
+                excerpt(u)
+            ),
+        };
+        Error::new(ErrorCode::InvalidValue, message)
+    })?;
+    let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,
-            format!("{q} {u} rounds past the largest finite binary64"),
+            format!(
+                "q {} in {} rounds past the largest finite binary64",
+                excerpt(q),
+                excerpt(u)
+            ),
         )
+    })?;
+    Ok(Lit::Quantity {
+        value,
+        dim: unit.dim,
     })
 }
 
@@ -99,7 +116,11 @@ pub(crate) fn check_enum(scope: &Scope, name: &str, member: &str) -> Result<(), 
     }
     Err(Error::new(
         ErrorCode::UnknownMember,
-        format!("{member:?} is not a member of an enum {name:?}"),
+        format!(
+            "{} is not a member of an enum {}",
+            excerpt(member),
+            excerpt(name)
+        ),
     ))
 }
 

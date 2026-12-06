@@ -10,8 +10,9 @@
 //! wire form, whose RFC 8785 bytes are what [`crate::jcs`] hashes; [`Node::from_json`] reads it
 //! back; [`to_text`] prints a node as expression text that lowers to the same node.
 //!
-//! Every error here is a load error. Typing (operand types, unification, builtin signatures
-//! beyond arity) is a separate load step that takes the [`Node`] this module produces.
+//! [`typecheck`] is the separate load step that types a [`Node`]: operand types, promotion,
+//! unification and builtin signatures (`spec/types-numerics.md`, `spec/builtins.md`). Every error
+//! but the printer's [`ErrorCode::NoTextForm`] is a load error.
 //!
 //! ```
 //! use ifcx_param::expr::{lower, to_text, NameKind, Scope};
@@ -34,6 +35,7 @@ mod lower;
 mod parser;
 mod print;
 mod scope;
+mod types;
 mod units;
 
 use std::fmt;
@@ -45,6 +47,7 @@ pub use builtins::Builtin;
 pub use lower::lower;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
+pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 
 /// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
@@ -54,7 +57,12 @@ pub use units::Dimension;
 /// 1.3 MiB of stack in a debug build, for nested calls, and much less in a release build.
 pub const MAX_AST_DEPTH: usize = 256;
 
-/// A load error from lowering, reading a wire node, declaring a scope, or printing.
+/// An error from lowering, typing, reading a wire node, declaring a scope, or printing.
+///
+/// Every code but [`ErrorCode::NoTextForm`] is a load error ([Error kinds] of the spec sketch).
+/// `NoTextForm` comes only from [`to_text`], a test aid, and is not a condition of the spec.
+///
+/// [Error kinds]: https://github.com/LTplus-AG/ifcx-param/blob/main/docs/spec-sketch.md#error-kinds
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     /// What went wrong, as a stable code.
@@ -66,8 +74,9 @@ pub struct Error {
     pub message: String,
 }
 
-/// The kind of an [`Error`]. These finer codes are this crate's, kept stable so callers and tests
-/// can match on them; the spec's codes are in `spec/error-codes.md`.
+/// The kind of an [`Error`]. These codes are this crate's, finer than the spec's and kept stable
+/// so callers and tests can match on them. [`ErrorCode::registry_code`] maps each but
+/// [`ErrorCode::NoTextForm`] to the code of the spec's registry, `spec/error-codes.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ErrorCode {
@@ -104,13 +113,21 @@ pub enum ErrorCode {
     UnknownFunction,
     /// A builtin called with the wrong number of arguments.
     Arity,
-    /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10).
+    /// A builtin argument that must be a literal or a name and is not (rules 7, 8 and 10), or a
+    /// negative `pow` exponent.
     LiteralArgument,
+    /// A `pow` exponent above the exponent limit, 16 (a placeholder in Resource limits). Registry
+    /// code `limitPow`.
+    PowLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
     LambdaPosition,
     /// `null` in an expression position (open item G3).
     Null,
-    /// A JSON value of no shape allowed in an expression position, or a malformed typed literal.
+    /// A JSON value of no shape allowed in an expression position, or a malformed typed literal:
+    /// a `q` that is not an exact decimal, a `u` that is not a unit or is past an implementation
+    /// limit (more than 64 names whose factor is not a power of ten on one side of its `/`, or a
+    /// dimension exponent outside ±(2^31 − 1)), or, in an input's literal, a unit that is not a
+    /// named unit.
     InvalidValue,
     /// A wire AST node of the wrong shape.
     MalformedNode,
@@ -118,37 +135,63 @@ pub enum ErrorCode {
     DuplicateName,
     /// A declared name or enum member id outside its grammar.
     InvalidId,
+    /// An operand or argument of a type its operator or builtin does not take, types that do not
+    /// unify where they must, an expression or literal whose type is not the declared type, or a
+    /// dimension exponent past this crate's limit of ±(2^31 − 1).
+    Type,
+    /// A `lookup` whose table, keys, column or mode its table does not allow.
+    Lookup,
     /// A node the printer cannot write as text: a quantity whose dimension no unit of factor 1
-    /// names.
+    /// names. Not a load error.
     NoTextForm,
 }
 
 impl ErrorCode {
-    /// The code as a kebab-case string.
+    /// The crate's code, in the registry's spelling `[a-z][A-Za-z0-9]*`. Where the registry has
+    /// a code for exactly this condition, it is that code.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::UnexpectedCharacter => "unexpected-character",
-            Self::LeadingZero => "leading-zero",
-            Self::InvalidString => "invalid-string",
-            Self::UnexpectedToken => "unexpected-token",
-            Self::IntegerRange => "integer-range",
-            Self::NumberRange => "number-range",
-            Self::TooDeep => "too-deep",
-            Self::UndeclaredName => "undeclared-name",
-            Self::ReservedName => "reserved-name",
-            Self::BareEnum => "bare-enum",
-            Self::UnknownMember => "unknown-member",
-            Self::FieldPath => "field-path",
-            Self::UnknownFunction => "unknown-function",
+            Self::UnexpectedCharacter => "unexpectedCharacter",
+            Self::LeadingZero => "leadingZero",
+            Self::InvalidString => "invalidString",
+            Self::UnexpectedToken => "unexpectedToken",
+            Self::IntegerRange => "integerRange",
+            Self::NumberRange => "numberRange",
+            Self::TooDeep => "limitAstDepth",
+            Self::UndeclaredName => "undeclaredName",
+            Self::ReservedName => "reservedName",
+            Self::BareEnum => "bareEnum",
+            Self::UnknownMember => "unknownMember",
+            Self::FieldPath => "fieldPath",
+            Self::UnknownFunction => "unknownFunction",
             Self::Arity => "arity",
-            Self::LiteralArgument => "literal-argument",
-            Self::LambdaPosition => "lambda-position",
+            Self::LiteralArgument => "literalArgument",
+            Self::PowLimit => "limitPow",
+            Self::LambdaPosition => "lambdaPosition",
             Self::Null => "null",
-            Self::InvalidValue => "invalid-value",
-            Self::MalformedNode => "malformed-node",
-            Self::DuplicateName => "duplicate-name",
-            Self::InvalidId => "invalid-id",
-            Self::NoTextForm => "no-text-form",
+            Self::InvalidValue => "invalidValue",
+            Self::MalformedNode => "malformedNode",
+            Self::DuplicateName => "duplicateName",
+            Self::InvalidId => "invalidId",
+            Self::Type => "type",
+            Self::Lookup => "lookup",
+            Self::NoTextForm => "noTextForm",
+        }
+    }
+
+    /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error, met in
+    /// a definition's expressions or declarations: [`ErrorCode::TooDeep`] is `limitAstDepth`,
+    /// [`ErrorCode::PowLimit`] is `limitPow`, and every other code but [`ErrorCode::NoTextForm`]
+    /// is `load`, which the registry keeps provisional (open item E2). That includes this
+    /// crate's own implementation limits, which the spec does not set. `None` for `NoTextForm`,
+    /// a printer error.
+    /// Document JSON errors map through
+    /// [`JcsError::registry_code`](crate::jcs::JcsError::registry_code).
+    pub fn registry_code(self) -> Option<&'static str> {
+        match self {
+            Self::TooDeep | Self::PowLimit => Some(self.as_str()),
+            Self::NoTextForm => None,
+            _ => Some("load"),
         }
     }
 }
@@ -201,6 +244,17 @@ impl Error {
             ErrorCode::BareEnum,
             format!("the enum name {name} is not a value"),
         )
+    }
+}
+
+/// A string for an error message: quoted, and cut to 32 characters, since a document string has
+/// no length limit of its own.
+pub(crate) fn excerpt(s: &str) -> String {
+    let head: String = s.chars().take(32).collect();
+    if head.len() < s.len() {
+        format!("{head:?}...")
+    } else {
+        format!("{head:?}")
     }
 }
 

@@ -6,7 +6,7 @@
 
 use super::ast::{Lit, Node};
 use super::parser::binary_precedence;
-use super::units::UNITS;
+use super::units::{dimension_text, NAMED};
 use super::{Error, ErrorCode};
 use crate::jcs::{canonical_string, Value};
 
@@ -121,18 +121,16 @@ fn literal(lit: &Lit) -> Result<String, Error> {
             }
         }
         Lit::Quantity { value, dim } => {
-            let unit = UNITS
+            let unit = NAMED
                 .iter()
                 .find(|u| u.is_si() && u.has_dimension(dim))
                 .ok_or_else(|| {
-                    let dim = dim
-                        .iter()
-                        .map(|(b, e)| format!("{b}^{e}"))
-                        .collect::<Vec<_>>()
-                        .join(" ");
                     Error::new(
                         ErrorCode::NoTextForm,
-                        format!("no unit of factor 1 for the dimension {dim}"),
+                        format!(
+                            "no unit of factor 1 for the dimension {}",
+                            dimension_text(dim)
+                        ),
                     )
                 })?;
             format!("{value} {}", unit.name)
