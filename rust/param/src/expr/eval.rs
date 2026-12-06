@@ -399,11 +399,7 @@ impl LookupMeter {
 
     /// The units left; 0 once the meter is spent.
     pub fn left(&self) -> u64 {
-        if self.spent {
-            0
-        } else {
-            self.left
-        }
+        self.left
     }
 
     fn charge(&mut self, units: u64) -> Result<(), EvalError> {
@@ -413,11 +409,9 @@ impl LookupMeter {
                 Ok(())
             }
             None => {
-                self.spent = true;
-                Err(EvalError::new(
-                    EvalErrorCode::LimitLookup,
-                    format!("a lookup of {units} units, over the {} left", self.left),
-                ))
+                let message = format!("a lookup of {units} units, over the {} left", self.left());
+                (self.left, self.spent) = (0, true);
+                Err(EvalError::new(EvalErrorCode::LimitLookup, message))
             }
         }
     }
