@@ -268,7 +268,7 @@ const outputCase = (name, layers, inherits, extra = {}) => {
   return { name, layers, inherits: inherits ?? null, ...v, ...addressed('baked', v.digest), ...extra };
 };
 // The marker a case states: its last marked layer's.
-const lastMarker = (layers) => layers.findLast((l) => l['ifcxparam::baked'])['ifcxparam::baked'].outputDigest;
+const lastMarker = (layers) => Object.assign({}, ...layers)['ifcxparam::baked']?.outputDigest;
 const fileBaked = (data, rec, child) => {
   const n = node(data, node(data, rec).children[child]);
   return outputCase(`${child} of ${rec} (catalog-products.ifcx)`, [n.attributes], n.inherits, { marker: lastMarker([n.attributes]), filePath: n.path });
@@ -392,6 +392,16 @@ const records = {
 
 const problems = [];
 const ok = (cond, what) => { if (!cond) problems.push(what); };
+// The members every case of a section states, so no check is skipped by dropping its input.
+const REQUIRED = {
+  encoding: ['name', 'json', 'bytes', 'digest'], documents: ['name', 'text', 'canonical'],
+  evaluation: ['name', 'document', 'preimage', 'bytes', 'digest'], packages: ['name', 'document', 'preimage', 'bytes', 'digest'],
+  meshes: ['name', 'digest', 'childName', 'pathName', 'path'],
+  inputsHash: ['name', 'definition', 'type', 'occurrence', 'preimage', 'bytes', 'digest'],
+  sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
+  outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
+  bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
+};
 function selfCheck(h, r) {
   const found = [];
   const byName = {};
@@ -400,6 +410,8 @@ function selfCheck(h, r) {
     for (const c of h[s] ?? []) {
       ok(!Object.hasOwn(byName[s], c.name), `${s}: duplicate case ${c.name}`);
       byName[s][c.name] = c;
+      const missing = REQUIRED[s].filter((k) => !Object.hasOwn(c, k));
+      ok(!missing.length, `${s} "${c.name}": missing ${missing.join(', ')}`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -422,14 +434,12 @@ function selfCheck(h, r) {
         ok(isDeepStrictEqual(c.preimage, preimage(c.layers)), `${s} "${c.name}": composed preimage`);
         // A layer's marker is the digest of the node as composed up to that layer, with the node's
         // inherits; no vector changes inherits across layers. A case's `marker` is the last one.
-        let last;
         c.layers.forEach((l, i) => {
           const m = l['ifcxparam::baked']?.outputDigest;
-          if (m === undefined) return;
-          last = m;
-          ok(m === digestOf(preimage(c.layers.slice(0, i + 1))), `${s} "${c.name}": layer ${i} marker`);
+          if (m !== undefined) ok(m === digestOf(preimage(c.layers.slice(0, i + 1))), `${s} "${c.name}": layer ${i} marker`);
         });
-        if (c.marker !== undefined) ok(c.marker === last, `${s} "${c.name}": marker is the last layer's`);
+        // The marker of the composed node: the topmost layer's `ifcxparam::baked`, replaced whole.
+        if (c.marker !== undefined) ok(c.marker === Object.assign({}, ...c.layers)['ifcxparam::baked']?.outputDigest, `${s} "${c.name}": marker is the composed node's`);
       }
       found.push(c);
     }
@@ -442,7 +452,7 @@ function selfCheck(h, r) {
     }
   }
   const m = byName.outputDigest['an opinion through a child path changes the digest at that use'];
-  ok(m && m.marker !== m.digest, 'outputDigest: the child-path opinion gives a digest that differs from the marker');
+  ok(m && m.marker !== undefined && m.marker !== m.digest, 'outputDigest: the child-path opinion gives a digest that differs from the marker');
   for (const e of r.examples) {
     const reps = e.records.representations;
     for (const [child, p] of Object.entries(e.partition)) {
@@ -502,6 +512,9 @@ const MUTATIONS = [
   ['a layer marker that is not its layer\'s digest', (h) => { h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole').layers[0]['ifcxparam::baked'].outputDigest = h.outputDigest.find((x) => x.name === 'no inherits gives {}').digest; }],
   ['a definition node addressed as a mesh, child name included', (h) => { const c = h.meshes.find((x) => x.text !== undefined); Object.assign(c, addressed('mesh', c.digest), { childName: `mesh:${c.digest.slice(7)}` }); }],
   ['a definition node with its text dropped, addressed as a mesh', (h) => { const c = h.meshes.find((x) => x.text !== undefined); delete c.text; delete c.canonical; Object.assign(c, addressed('mesh', c.digest), { childName: `mesh:${c.digest.slice(7)}` }); }],
+  ['an outputDigest case with its layers dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').layers; }],
+  ['a meshes case with its address dropped', (h) => { const c = h.meshes[0]; delete c.pathName; delete c.path; delete c.childName; }],
+  ['a child-path case with its marker dropped', (h) => { delete h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker; }],
   ['a child-path marker that is no layer\'s', (h) => { h.outputDigest.find((x) => x.name === 'an opinion through a child path changes the digest at that use').marker = 'sha256-' + '0'.repeat(64); }],
   ['an outputDigest case addressed as a mesh', (h) => { const c = h.outputDigest[2]; Object.assign(c, addressed('mesh', c.digest)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
