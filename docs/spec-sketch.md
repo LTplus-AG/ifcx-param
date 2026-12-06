@@ -1,9 +1,8 @@
 # ifcx-param spec sketch
 
 This is a design sketch, not yet a specification, but it governs where documents differ, except
-where a file under [spec/](../spec/README.md) replaces one of its sections, as
-[Text grammar and lowering](../spec/grammar-and-lowering.md), [Value resolution](../spec/value-resolution.md)
-and [Evaluation order and diagnostics](../spec/evaluation.md) do. It fixes
+where a file under [spec/](../spec/README.md) replaces one of its sections; each such section links
+to the file. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
 examples. The op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
@@ -209,7 +208,7 @@ dimensionless; `min`, `max` and `abs` of integers give an integer. Because `rad`
 | unary `-` | a number | the same type |
 
 Lists are not comparable. Any other operand combination is a load error; every v1.0 type is known at
-load ([rule 10](../spec/grammar-and-lowering.md#lowering)). Integer results are range-checked ([Error model](#error-model)).
+load ([rule 10](../spec/grammar-and-lowering.md#lowering)). Integer results are range-checked (`integerOverflow` in the [registry](../spec/error-codes.md#expressions)).
 
 ### Lowering
 
@@ -235,7 +234,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | `div(a, b)`, `mod(a, b)` | 1.0 | two integers | integer; `div` floors; `mod` is `a - b * div(a, b)`, with the sign of `b` |
 | `sin`, `cos`, `tan` | 1.0 | one angle | dimensionless |
 | `atan2(y, x)` | 1.0 | two of equal dimension | angle |
-| `isSet(name)` | 1.0 | an input name | boolean ([Unset](#unset)) |
+| `isSet(name)` | 1.0 | an input name | boolean ([Unset and optional inputs](../spec/value-resolution.md#unset-and-optional-inputs)) |
 | `lookup(table, keys, column, mode)` | 1.0 | a table name, a `list`, two string literals; `mode` is `exact`, `nearest` or `range` ([Tables](#tables-and-data-packages)) | the column's type |
 | `concat` | 1.0 | two or more strings | string |
 | `format(x, pattern)` | 1.0 | an integer or dimensionless number and a pattern literal ([rule 8](../spec/grammar-and-lowering.md#lowering)) | string |
@@ -399,7 +398,7 @@ lookup key column ids. A column's `role` is one of:
 A `status` cell other than `active` or `discontinued`, a `validFrom` or `validTo` cell that is not
 an ISO 8601 date, and a `successor` row id that names no row of its own table, are load errors. A
 cell may be `null`. A null `input` cell writes no value key, so the input reads its default, or is
-unset without one ([Unset](#unset)).
+unset without one ([Unset and optional inputs](../spec/value-resolution.md#unset-and-optional-inputs)).
 
 `lookup(table, keys, column, mode)` takes one key value per entry of `keys`, in that order, and may
 read only columns whose role is `lookup`, key columns included; reading any other column is a load
@@ -1493,7 +1492,7 @@ Each item names the section it belongs to.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
-20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier), [Error model](#error-model)).
+20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier), [Evaluation order and diagnostics](../spec/evaluation.md)).
 21. Record `evaluator` string format ([IFCX carrier](#ifcx-carrier)).
 22. Per-op cost weights for the static cost bound ([Resource limits](#resource-limits)).
 23. Format and location of the locally provisioned pin list, whether a definition embedded in the file counts as provisioned, and the index that will carry yanks ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
@@ -1526,7 +1525,7 @@ Each item names the section it belongs to.
 50. Who runs flex cases and when, including those of definitions a file pins but does not embed ([Flex cases](#flex-cases)).
 51. Supplied meshes: whether a mesh digest must be on the locally provisioned pin list; whether a data package can carry mesh bytes; the status of an instance whose mesh digest is computed in step 6 and found unresolved, since `not evaluable` means never evaluated; whether a supplied mesh must be closed, and whether it carries normals or more than one material; what `mirror` (1.1) does to one; how the export mapping writes one; the exact schema of the mesh object; which cases of a supplied mesh reaching a `difference` operand through a `use` (with `ref` or `slot`, shared or not, in a branch taken or not, inside the effective profile or not, which today decides whether step 7 sees it) should be load errors rather than the step 7 evaluation error, and for those, which representations count and what an unresolved or unloadable child means; whether a host cut (1.1) may subtract from a body that holds a supplied mesh; and what a shared `use` means as a `difference` operand at all ([Supplied meshes](#supplied-meshes)).
 52. What failing a node means to a reader or evaluator (the node skipped, shown baked only, or the file rejected), and what an evaluator does with an instance whose node breaks a carrier rule found during evaluation: a slot value of another class or lacking a required input or port, a slot value that sets an input the `use` binds; provisionally, every validation error that [value resolution](../spec/value-resolution.md#stored-values) finds leaves the instance not evaluable ([Error kinds](#error-kinds), [Steps](#steps), [`use` and slots](#use-and-slots)).
-53. Which operands are geometry arguments, so that an error reaching them stops evaluation (`when`, the op member `material`, an op's `at`, `part`), whether an error that reaches only `ui.enabled` or `ui.visible` fails the instance, and whether an error that reaches only an envelope fails the instance when the effective profile leaves out `Clearance` ([Error model](#error-model)).
+53. Which operands are geometry arguments, so that an error reaching them stops evaluation (`when`, the op member `material`, an op's `at`, `part`), whether an error that reaches only `ui.enabled` or `ui.visible` fails the instance, and whether an error that reaches only an envelope fails the instance when the effective profile leaves out `Clearance` ([Evaluation order](../spec/evaluation.md#evaluation-order)).
 54. How frames compose beyond the window's case: a `group` whose `at` has axes, a profile op's own `at` inside an `extrude` or `revolve`, a `use` op's `at` over the ops of a child that is not shared, and a `repeat` body ([Representations](#representations)).
 55. Flex cases: the form of `expect.properties`, and which bake profile a case evaluates under ([Flex cases](#flex-cases); see item 53).
 56. Baked child names that collide: a `Clearance` representation entry beside envelopes, and a part named like an envelope (`Clearance.material` against an envelope `material`) ([IFCX carrier](#ifcx-carrier)).

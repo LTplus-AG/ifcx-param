@@ -9,8 +9,8 @@ records the decisions.
 
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. Every failure in this file is a *load error* ([Error kinds](../docs/spec-sketch.md#error-kinds)).
-Error codes are in the [registry](error-codes.md); a load error that no limit row names carries the
-provisional code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Undecided
+Error codes are in the [registry](error-codes.md); a load error that no registry row names carries
+the provisional code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Undecided
 points are listed under [Open items](#open-items) with the provisional choice this file and its
 vectors make.
 
@@ -286,8 +286,8 @@ value in a check's `expr`. A case with `host` names an entry of the file's `host
 one `Body` representation, with the value in place of the string `"$value"`. The vectors do not
 test typing. A conforming lowering produces each `ast`
 byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
-rejects it, since load errors other than the limits share the provisional code `load` (Annex C
-item 92); its `why` names the rule it targets.
+rejects it or which code it has: its `error` is the error kind, `load`, not a registry code, and a
+case such as `pow-over-limit` has the code `limitPow`; its `why` names the rule it targets.
 
 The CI job "Docs and examples" runs `docs/examples/tools/check-lowering.mjs`, which checks the
 example lowering against every vector and round-trips every expression in `docs/examples`: each
