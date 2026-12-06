@@ -986,6 +986,7 @@ mod hashes {
     /// Every member a hash case may have; the ones the checks read are typed.
     const CASE: Shape = Shape::Object(
         &[
+            ("id", Shape::Str),
             ("name", Shape::Str),
             ("json", Shape::Str),
             ("bytes", Shape::Str),
@@ -1019,43 +1020,60 @@ mod hashes {
         if get(case, "dependencies").is_some() {
             return Outcome::NotYet(NotYet::Resolution);
         }
-        if let Err(why) = check(case) {
-            return Outcome::Fail(why);
+        let stated = match check(case) {
+            Ok(stated) => stated,
+            Err(why) => return Outcome::Fail(why),
+        };
+        let compares = get(case, "compare").is_some();
+        if compares || (get(case, "digest").is_some() && stated) {
+            Outcome::NotYet(NotYet::Stamps)
+        } else if stated {
+            Outcome::Pass
+        } else {
+            Outcome::Fail("a case with nothing to check".into())
         }
-        if get(case, "digest").is_some() || get(case, "compare").is_some() {
-            return Outcome::NotYet(NotYet::Stamps);
-        }
-        Outcome::Pass
     }
 
-    fn check(case: &Value) -> Result<(), String> {
+    /// Checks what the case states; whether it states anything to check.
+    fn check(case: &Value) -> Result<bool, String> {
+        let parsed = |what: &str, src: &str| {
+            parse(src)
+                .map(|v| canon(&v))
+                .map_err(|e| format!("{what}: {e}"))
+        };
+        let text = match string(get(case, "text")) {
+            Some(text) => Some((text, parsed("text", text)?)),
+            None => None,
+        };
+        let bytes = string(get(case, "bytes"));
         let got = match (get(case, "preimage"), string(get(case, "json"))) {
             (Some(pre), None) => Some(canon(pre)),
-            (None, Some(json)) => Some(canon(&parse(json).map_err(|e| format!("json: {e}"))?)),
-            (None, None) => None,
+            (None, Some(json)) => Some(parsed("json", json)?),
             (Some(_), Some(_)) => return Err("both a preimage and json".into()),
+            (None, None) => text
+                .as_ref()
+                .filter(|_| bytes.is_some())
+                .map(|(_, c)| c.clone()),
         };
-        match (got, string(get(case, "bytes"))) {
+        match (&got, bytes) {
             (Some(got), Some(bytes)) if got != bytes => {
                 return Err(format!("canonicalises to {got}, not {bytes}"))
             }
             (Some(_), None) => return Err("a preimage or json without bytes".into()),
-            (None, Some(_)) => return Err("bytes without a preimage or json".into()),
+            (None, Some(_)) => return Err("bytes without a preimage, json or text".into()),
             _ => {}
         }
-        match (string(get(case, "text")), get(case, "canonical")) {
-            (Some(text), Some(Value::Bool(flag))) => {
-                let canonical = canon(&parse(text).map_err(|e| format!("text: {e}"))?) == text;
-                if canonical != *flag {
-                    return Err(format!(
-                        "the text is canonical: {canonical}, the flag says {flag}"
-                    ));
+        match (&text, get(case, "canonical")) {
+            (Some((text, canonical)), Some(Value::Bool(flag))) => {
+                let is = canonical == text;
+                if is != *flag {
+                    return Err(format!("the text is canonical: {is}, the flag says {flag}"));
                 }
             }
             (None, None) => {}
             _ => return Err("a text needs a boolean canonical flag, and the flag a text".into()),
         }
-        Ok(())
+        Ok(got.is_some() || text.is_some())
     }
 }
 
@@ -1069,6 +1087,7 @@ mod records {
     /// A trig entry's members, typed, and a worked example's.
     const CASE: Shape = Shape::Object(
         &[
+            ("id", Shape::Str),
             ("fn", Shape::Str),
             ("x", Shape::Str),
             ("y", Shape::Str),
@@ -1090,19 +1109,24 @@ mod records {
             return Outcome::Fail(why);
         }
         let Some(f) = string(get(case, "fn")) else {
-            return match get(case, "result") {
-                None => Outcome::NotYet(NotYet::Records),
-                Some(_) => Outcome::Fail("a trig entry without fn".into()),
+            return if ["x", "y", "result"].iter().any(|k| get(case, k).is_some()) {
+                Outcome::Fail("a trig entry without fn".into())
+            } else {
+                Outcome::NotYet(NotYet::Records)
             };
         };
         let num = |k: &str| -> Result<f64, String> {
             let s = string(get(case, k)).ok_or(format!("no {k}"))?;
             s.parse().map_err(|_| format!("{k} {s:?} is not a number"))
         };
+        let unary = |g: fn(f64) -> f64| match get(case, "y") {
+            Some(_) => Err(format!("{f} takes no y")),
+            None => num("x").map(g),
+        };
         let got = match f {
-            "sin" => num("x").map(math::sin),
-            "cos" => num("x").map(math::cos),
-            "tan" => num("x").map(math::tan),
+            "sin" => unary(math::sin),
+            "cos" => unary(math::cos),
+            "tan" => unary(math::tan),
             "atan2" => num("y").and_then(|y| Ok(math::atan2(y, num("x")?))),
             _ => Err(format!("no function {f:?}")),
         };

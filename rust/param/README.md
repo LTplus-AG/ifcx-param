@@ -57,12 +57,13 @@ The runner relies on these members:
   is named `<list>/<name>`.
 - `Hashes` and `Records`: a case has only the members listed in its kind's `CASE` shape in
   `src/conformance.rs`, each of its type.
-- `Hashes`: a case's `json` (a string) or `preimage` must canonicalise to its `bytes`, and a
-  `text` must be canonical exactly when its boolean `canonical` says so; then a case with a
-  `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not checked.
+- `Hashes`: a case's `json`, `preimage` or (with neither) `text` must canonicalise to its
+  `bytes`, and a `text` must be canonical exactly when its `canonical` says so; then a case with
+  a `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not
+  checked; any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
-  the reference library's value bit for bit; a case with neither `fn` nor `result` is a worked
-  example.
+  the reference library's value bit for bit, and only `atan2` takes `y`; a case with none of
+  `fn`, `x`, `y` and `result` is a worked example.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose

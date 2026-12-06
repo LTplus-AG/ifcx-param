@@ -335,6 +335,7 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "l", "dependencies": {}}"#,
         r#"{"name": "m", "compare": []}"#,
         r#"{"name": "p", "json": "1", "byte": "1"}"#,
+        r#"{"name": "q", "definition": "d"}"#,
     ]
     .join(", ");
     let documents = [
@@ -343,6 +344,8 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "h", "text": "{ \"a\": 1 }"}"#,
         r#"{"name": "n", "text": "{ \"a\": 1 }", "canonical": false}"#,
         r#"{"name": "o", "canonical": false}"#,
+        r#"{"id": "r", "text": "[1]", "canonical": true, "bytes": "[1]"}"#,
+        r#"{"name": "s", "text": "[1.0]", "canonical": false, "bytes": "[1.0]"}"#,
     ]
     .join(", ");
     let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
@@ -361,20 +364,25 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 Wait(NotYet::Resolution),
                 Wait(NotYet::Stamps),
                 p,
+                q,
                 Wait(NotYet::Stamps),
                 g,
                 h,
                 Pass,
                 o,
+                Pass,
+                s,
             ] if fails("canonicalises to [1]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
                 && fails("both", j)
                 && fails("case.json: not a string", k)
                 && fails("unknown member \"byte\"", p)
+                && fails("nothing to check", q)
                 && fails("flag says true", g)
                 && fails("canonical flag", h)
                 && fails("canonical flag", o)
+                && fails("canonicalises to [1]", s)
         ),
         "{got:?}"
     );
@@ -389,25 +397,29 @@ fn trig_entries_are_the_reference_library() {
         {"fn": "cot", "x": "0", "result": "0"},
         {"fn": "sin", "x": "zero", "result": "0"},
         {"x": "0", "result": "0"},
-        {"fn": 1, "x": "0", "result": "0"}],
+        {"fn": 1, "x": "0", "result": "0"},
+        {"x": "0", "y": "1"},
+        {"fn": "sin", "y": "1", "x": "0", "result": "0"}],
         "examples": [{"name": "e"}]}"#;
     let got = outcomes(Kind::Records, file);
     assert!(
         matches!(
             &got[..],
-            [Pass, Pass, a, b, c, d, e, Wait(NotYet::Records)]
+            [Pass, Pass, a, b, c, d, e, f, g, Wait(NotYet::Records)]
                 if fails("gives -0.0, not 0.0", a)
                     && fails("no function", b)
                     && fails("not a number", c)
                     && fails("without fn", d)
                     && fails("case.fn: not a string", e)
+                    && fails("without fn", f)
+                    && fails("sin takes no y", g)
         ),
         "{got:?}"
     );
 }
 
-/// Every `bytes` member of `hashes.json` is checked, though its case then waits for stamps: with
-/// each corrupted, each of those cases fails.
+/// Every `bytes` member and `canonical` flag of `hashes.json` is checked, though its case then
+/// waits for stamps: with each corrupted, each of those cases fails.
 #[test]
 fn every_hash_vector_bytes_member_is_checked() {
     let source = VECTORS
@@ -415,12 +427,23 @@ fn every_hash_vector_bytes_member_is_checked() {
         .find(|v| v.file == "hashes.json")
         .unwrap()
         .source;
+    let failed = |file: &str| run(Kind::Hashes, file).unwrap().tally().fail;
     let n = source.matches(r#""bytes": ""#).count();
     assert!(n > 50, "hashes.json looks truncated: {n} bytes members");
-    let corrupted = source.replace(r#""bytes": ""#, r#""bytes": "x"#);
-    let failed = outcomes(Kind::Hashes, &corrupted)
-        .iter()
-        .filter(|o| matches!(o, Outcome::Fail(_)))
-        .count();
-    assert_eq!(failed, n);
+    assert_eq!(
+        source.matches(r#""bytes""#).count(),
+        n,
+        "a bytes member the guard misses"
+    );
+    assert_eq!(
+        failed(&source.replace(r#""bytes": ""#, r#""bytes": "x"#)),
+        n
+    );
+    // And every canonical flag: flipped, each of those cases fails.
+    let flags = source.matches(r#""canonical": "#).count();
+    let flipped = source
+        .replace(r#""canonical": true"#, "FLAG")
+        .replace(r#""canonical": false"#, r#""canonical": true"#)
+        .replace("FLAG", r#""canonical": false"#);
+    assert_eq!(failed(&flipped), flags);
 }
