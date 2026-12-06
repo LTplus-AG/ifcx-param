@@ -19,7 +19,7 @@ import { load } from './schemas.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, CORE_SCHEMAS, inputSchema, PARAM, VALUE_TYPES } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { validate, canonicalCurrent, core, generated } = load();
 
 let checks = 0; let failures = 0;
@@ -34,11 +34,10 @@ const files = readdirSync(EX).sort();
 const docs = {};
 for (const f of files.filter((f) => f.endsWith('.json'))) {
   docs[f] = read(f);
-  valid(docs[f], f);
-  if (docs[f].form === 'source') {
-    const { doc } = lower(docs[f]);
-    valid(doc, `${f} lowered`);
-  }
+  if (!valid(docs[f], f) || docs[f].form !== 'source') continue;
+  let lowered;
+  try { lowered = lower(docs[f]).doc; } catch (e) { ok(false, `${f} lowers: ${e.message}`); continue; }
+  valid(lowered, `${f} lowered`);
 }
 
 // The published projection of one input: its key family and descriptor.
@@ -46,7 +45,7 @@ const projection = (input) => (input.type?.slot !== undefined ? ['slot', generat
   : ['value', generated.value[input.type?.enum !== undefined ? 'enum' : input.type]]);
 
 ok(isDeepStrictEqual(CORE_SCHEMAS, core), 'the example tools\' core schema equals core-1.ifcx');
-for (const t of Object.keys(generated.value)) {
+for (const t of new Set([...Object.keys(generated.value), ...Object.keys(VALUE_TYPES), 'material'])) {
   const input = { type: t === 'enum' ? { enum: 'E' } : t };
   ok(isDeepStrictEqual(inputSchema(input), projection(input)), `the example tools' projection of ${t} equals generated-1.json`);
 }
@@ -70,7 +69,7 @@ for (const f of files.filter((f) => f.endsWith('.ifcx'))) {
     const m = /^ifcxparam::(value|slot)::(.+)::([^:]+)$/.exec(key);
     const input = m && byKey[m[2]]?.inputs?.[m[3]];
     const [family, expected] = input ? projection(input) : [];
-    const fits = family === m?.[1];
+    const fits = Boolean(m) && family === m[1];
     ok(fits, `${f}: ${key} names an input of an embedded definition under its key family`);
     if (fits) ok(isDeepStrictEqual(descriptor, expected), `${f}: ${key} equals the generated-schema projection`);
   }
@@ -158,6 +157,13 @@ const cases = [
   ['a package with a null outputGrant', pkg, (d) => { d.outputGrant = null; }],
   ['a package with an unknown member', pkg, (d) => { d.inputs = {}; }],
   ['a package column with an unknown role', pkg, (d) => { d.columns.width.role = 'size'; }],
+  ['a package cell with a unit outside the unit table', pkg, (d) => { d.rows.B600.width = { q: '600', u: 'furlong' }; }],
+  ['a package cell enum literal with a bad member', pkg, (d) => { d.rows.B600.width = { enum: 'DN', member: 'Bad-1' }; }],
+  ['a package key that is expression text', pkg, (d) => { d.keys = ['= x']; }],
+  ['an enum input type that is expression text', basin, (d) => { d.inputs.e = { type: { enum: '= x' }, optional: true }; }],
+  ['an AST node as a use op context', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', slot: 'h', context: { op: 'lit', args: [1] } }); }],
+  ['an AST node as a migration entry', basin, (d) => { d.migrations = [{ op: 'lit', args: [1] }]; }],
+  ['a repeat max beyond 2^53 - 1', basin, (d) => { d.representations[0].ops.push({ op: 'repeat', index: 'i', count: 2, max: 2 ** 60, body: op0(d) }); }],
   ['a package cell that is an AST node', pkg, (d) => { d.rows.B600.width = { op: 'lit', args: [0.6, { m: 1 }] }; }],
 ];
 for (const [what, base, edit, accept = false] of cases) {

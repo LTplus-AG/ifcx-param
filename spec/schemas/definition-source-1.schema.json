@@ -121,7 +121,7 @@
                       "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
                       "additionalProperties": { "$ref": "#/$defs/inputType" }
                     },
-                    "ports": { "type": "array", "items": { "type": "string" } }
+                    "ports": { "type": "array", "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" } }
                   }
                 }
               }
@@ -309,7 +309,7 @@
             }
           }
         },
-        "max": { "type": "integer", "minimum": 0 },
+        "max": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger", "minimum": 0 },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       },
@@ -523,7 +523,7 @@
       "required": ["count", "max", "index", "body"],
       "properties": {
         "count": { "$ref": "#/$defs/expr" },
-        "max": { "type": "integer", "minimum": 0 },
+        "max": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger", "minimum": 0 },
         "index": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/name" },
         "key": { "$ref": "#/$defs/expr" },
         "keyKind": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
@@ -544,7 +544,7 @@
           "additionalProperties": { "$ref": "#/$defs/expr" }
         },
         "shared": { "type": "boolean" },
-        "context": true
+        "context": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" }
       },
       "unevaluatedProperties": false
     },
@@ -744,7 +744,7 @@
               "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/scalarLiteral" }
             },
             "checks": { "type": "object", "additionalProperties": { "enum": ["pass", "fail"] } },
-            "ports": { "type": "object" },
+            "ports": { "type": "object", "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" },
             "properties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" },
             "error": { "type": "string" },
             "geometry": { "const": "none" }

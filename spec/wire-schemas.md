@@ -85,10 +85,11 @@ require nothing beyond `op`, since their members' meaning is pending (Annex C it
 
 Every member list is closed ([Release](../docs/spec-sketch.md#definition-documents)): an unknown
 member is a load error in every part, and so is one listed for another part. The exceptions,
-each tied to an open item, accept any JSON value but an AST node: `ui` members other than
-`enabled` and `visible` (item 24), the entries of `migrations` (item 18), a `use` op's `context`
-(item 37), a flex case's `context` values and `expect.properties` (item 55), `expect.ports`, and
-the `default` of a `path`, `layerSet` or `profileSet` input (item 37).
+each tied to an open item, accept in their place any JSON value but an AST node: `ui` members
+other than `enabled` and `visible` (item 24), the entries of `migrations` (item 18), a `use` op's
+`context` (item 37), a flex case's `context` values and `expect.properties` (item 55), and the
+`default` of a `path`, `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
+since it takes the form of the derived record's `ports`, which the record schema fixes (item 2).
 
 Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
 a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*`. The patterns of the other

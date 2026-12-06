@@ -260,7 +260,7 @@
                     "ports": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
                       }
                     }
                   }
@@ -1053,7 +1053,7 @@
           }
         },
         "max": {
-          "type": "integer",
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger",
           "minimum": 0
         },
         "label": {
@@ -1892,7 +1892,7 @@
           "$ref": "#/$defs/expr"
         },
         "max": {
-          "type": "integer",
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/safeInteger",
           "minimum": 0
         },
         "index": {
@@ -1951,7 +1951,9 @@
         "shared": {
           "type": "boolean"
         },
-        "context": true
+        "context": {
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
+        }
       },
       "unevaluatedProperties": false
     },
@@ -2492,7 +2494,8 @@
               }
             },
             "ports": {
-              "type": "object"
+              "type": "object",
+              "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
             },
             "properties": {
               "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst"
