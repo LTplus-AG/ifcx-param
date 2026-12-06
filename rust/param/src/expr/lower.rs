@@ -6,7 +6,7 @@
 
 use super::ast::{self, members, Lit, Node};
 use super::units::{Decimal, Unit, UnitError, MAX_SCALED_NAMES};
-use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
+use super::{excerpt, nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
 /// Lowers one expression value of a source document to its canonical AST node, with the names
@@ -63,17 +63,6 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
             }
         }
     })
-}
-
-/// A string for an error message: quoted, and cut to 32 characters, since `q` and `u` have no
-/// length limit of their own.
-fn excerpt(s: &str) -> String {
-    let head: String = s.chars().take(32).collect();
-    if head.len() < s.len() {
-        format!("{head:?}...")
-    } else {
-        format!("{head:?}")
-    }
 }
 
 /// A `{q, u}` literal: `q` an exact decimal, `u` a unit (rules 1 and 2).

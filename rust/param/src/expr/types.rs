@@ -18,8 +18,11 @@ use super::units::{
     add_exponent, bounded, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS,
     POWER, TEMPERATURE, VOLUME,
 };
-use super::{nfc, Error, ErrorCode, Scope};
+use super::{excerpt, nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
+
+/// The most element types [`Type::name`] spells out; a longer list prints its length.
+const MAX_LISTED_ITEMS: usize = 8;
 
 /// The type of an expression (`spec/types-numerics.md`, Types).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,7 +169,9 @@ impl Type {
             Type::Quantity(d) if d.is_empty() => "dimensionless".into(),
             Type::Quantity(d) => format!("Q({})", dimension_text(d)),
             // A long list prints its length only, so an error message stays short.
-            Type::List(items) if items.len() > 8 => format!("a list of {}", items.len()),
+            Type::List(items) if items.len() > MAX_LISTED_ITEMS => {
+                format!("a list of {}", items.len())
+            }
             Type::List(items) => format!(
                 "[{}]",
                 items.iter().map(Type::name).collect::<Vec<_>>().join(", ")
@@ -698,7 +703,10 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
                 None => {
                     return Err(Error::new(
                         ErrorCode::InvalidValue,
-                        format!("{u:?} is not a named unit, as an input's literal needs"),
+                        format!(
+                            "{} is not a named unit, as an input's literal needs",
+                            excerpt(u)
+                        ),
                     ))
                 }
             },
