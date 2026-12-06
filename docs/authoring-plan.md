@@ -16,9 +16,9 @@ M1a. Graph, table editor and publish stay in M5.
   `=`-prefixed strings in the [text grammar](../spec/grammar-and-lowering.md); a canonical one
   holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). There is no text
   syntax for a whole definition: "text form" means this JSON with expression strings in it.
-- Member lists are closed ([wire schemas](../spec/wire-schemas.md#unknown-members)). Only `ui`
-  members other than `enabled` and `visible` take free JSON, and that exception hangs on an open
-  item, so editor state (graph layout, comments) should not live in a definition.
+- Member lists are closed ([wire schemas](../spec/wire-schemas.md#unknown-members)), so editor
+  state (graph layout, comments) has no place in a definition. The one free-JSON exception, `ui`
+  members other than `enabled` and `visible`, is provisional.
 - `rust/param` lowers expression text to the AST and prints it back (m0b, #13). Its errors carry
   a code and a byte offset into the expression string (`Error` in `rust/param/src/expr/mod.rs`).
   The printer writes SI: `= depth - 2mm` prints as `= depth - 0.002 m`. Typing (m0c), evaluation
@@ -125,14 +125,13 @@ example, read into the graph and written out, gives the same canonical digest.
 
 Pattern from the IDS authoring tools in `packages/mcp/src/tools/ids-authoring.ts`: the document
 travels in the call, a batch of edits applies all or nothing, a refusal returns each problem with
-a path, and every tool is `scope: 'read'` or `'validate'`, never `'mutate'`. Here
-`param_check` and `param_cases` take `validate`, as `ids_lint` does, and the rest `read`. These
-tools touch no model and no network.
+a path, and no tool is `mutate`: `param_check` and `param_cases` take scope `validate`, as
+`ids_lint` does, and the rest `read`. These tools touch no model and no network.
 
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, class, release, summary}` from `docs/examples`; with `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each diagnostic has the members and presence rules of PR #12 (`kind`, `code`, `path`, `at`, `check`, `node`, `attribute`, `pointer`), plus tool-side `offset` (byte offset in an expression string), `message` and `hint` |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; diagnostics as PR #12 defines them, plus `offset` (byte offset in an expression string), `message` and `hint` |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -178,8 +177,8 @@ ifc-lite kernel adapter and comes later.
 
   A task passes when `param_check` is clean and hidden flex cases, written by a person from the
   spec sheet, pass. Record tool calls, tokens and wall time per task, and the edit a person makes
-  afterwards. This measures agent cost only. Proposal criterion 6 needs external human authors
-  working from MC data; the editor and the tools make that study possible but do not replace it.
+  afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
+  working from MC data.
 
 ### Safety
 
@@ -246,7 +245,7 @@ Each has a provisional choice this plan assumes.
 | D3 | Editor vehicle: wasm library or LSP | wasm library first; an LSP wrapper only on request |
 | D4 | Printer keeps author units ([Text form](#text-form)) | Yes, as a printer option |
 | D5 | Where graph layout lives | A sidecar keyed by field path ([Node graph](#node-graph-m5)) |
-| D6 | Edit addressing for tools | RFC 6902 JSON Patch on root field paths; a diagnostic at a nested use site is reported with its site, and the agent edits the used definition or the binding. Alternative: address an op by its `id`, which is optional except on `use`, so it would need required or generated ids; revisit if evals show index errors |
+| D6 | Edit addressing for tools | RFC 6902 JSON Patch on root field paths; a nested-site diagnostic names its site, so the agent edits the used definition or the binding. Alternative: address ops by `id`, which needs required or generated ids; revisit if evals show index errors |
 | D7 | Table editor timing | Stay in M5 unless M1b catalog work shows hand-edited rows are the bottleneck |
 | D8 | Spec sheets for the evals | Written for the examples by the project, no manufacturer data, so licensing (ADR 0018) does not apply |
 | D9 | Model-aware tools (place a definition's instance in a loaded model) | M1d, through ifc-lite's draft layer tools, never publishing |
