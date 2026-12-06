@@ -2,7 +2,7 @@
 
 The files in this directory are a port of `sin`, `cos`, `tan` and `atan2` from the Rust
 [`libm`](https://crates.io/crates/libm) crate, version 0.2.16. `libm` ports musl libc, whose
-math code comes from FreeBSD msun and Sun's fdlibm. The crate as a whole is MPL-2.0; the
+math code comes from FreeBSD msun and Sun's fdlibm. `ifcx-param` as a whole is MPL-2.0; the
 notices below cover the code this port derives from and stay with it.
 
 ## Sun fdlibm
