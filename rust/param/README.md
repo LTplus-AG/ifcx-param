@@ -102,9 +102,9 @@ The runner relies on these members:
 
 Not yet decidable, by reason:
 
-- **needs evaluator**: `Limits` expression cases outside the limits this runner checks (they
-  must still lower and type), and any `Limits` case with a `scope`. The `Limits` runner does not
-  call `evaluate` yet, nor declare a case's scope.
+- **needs evaluator**: `Limits` expression cases outside the limits this runner checks, which it
+  lowers and types but does not evaluate yet, and any `Limits` case with a `scope`, which it does
+  not declare.
 - **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
   The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.

@@ -342,7 +342,7 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
             let typed = typecheck(&node, &env).unwrap().unwrap();
             on_stack(1 << 20, || evaluate(&typed, &values))
         });
-        assert_eq!(got, Ok(want), "{}", &text[..20]);
+        assert_eq!(got, Ok(want), "{text:.20}");
     }
     let text = nested("abs(", "n", ")", n + 1);
     assert!(
