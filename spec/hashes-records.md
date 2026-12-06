@@ -306,7 +306,7 @@ computed with trig. The elbow's frame origin holds the setback `radius * tan(ang
 records were built with V8's `Math.tan`, and `records.json` lists each trig argument the records
 read with its result. An entry holds `fn`, the arguments `x` and, for `atan2`, `y`, and `result`;
 the numbers are strings in JavaScript's `String(number)` form, the shortest that round-trips, with
-`"-0"` for negative zero. `rust/param/tests/hashes.rs` checks each against the reference library
+`"-0"` for negative zero. The Rust conformance runner checks each against the reference library
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
 in the derived record, not in a record set. No mesh is a vector: a circle's ring and a revolve's
@@ -345,8 +345,8 @@ example tools and [tools/emit.mjs](tools/emit.mjs) build and that the stamps equ
 and runs mutation cases that must be caught; `--write` regenerates the files.
 `node tools/check.mjs ../docs/examples` validates every derived record in the example carriers and
 every record set in `records.json` against the record schema, with mutation cases.
-`cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
-trig values with the reference library. The Node check rebuilds the outputDigest preimages,
+`cargo test -p ifcx-param --test conformance` checks every preimage with the crate's RFC 8785
+canonicaliser and the trig values with the reference library. The Node check rebuilds the outputDigest preimages,
 layer composition and each layer's marker itself, and checks the evaluation and package preimages
 against their documents through the generator's projections. The cases' inputsHash, sourceHash
 and bodyKey preimages are built with the generator's code, much of it shared with the example

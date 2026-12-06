@@ -46,14 +46,15 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | nothing: needs stamps |
-| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | nothing: needs procedural records |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
+| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
 
 The runner relies on these members:
 
 - Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
   case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
-  the file), else its list and index.
+  the file), else its list and index. In `Hashes` a name is unique in its list only, and the case
+  is named `<list>/<name>`.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -91,11 +92,9 @@ Not yet decidable, by reason:
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
-- **needs stamps**: every `Hashes` case; the crate has no SHA-256 yet. A case name is unique in
-  its list only, so its id is `<list>/<name>`. `tests/hashes.rs` checks each preimage's
-  canonical bytes meanwhile.
-- **needs procedural records**: every `Records` record set and trig entry; `tests/hashes.rs`
-  checks the trig values against `math` meanwhile.
+- **needs stamps**: a `Hashes` case with a digest, once its bytes check, and every scenario; the
+  crate has no SHA-256 yet. A `dependencies` case needs value resolution.
+- **needs procedural records**: every `Records` worked example.
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate

@@ -78,7 +78,7 @@ pub enum NotYet {
     Frames,
     /// Mesh generation.
     Geometry,
-    /// Stamps and the digests they are taken over, which need SHA-256.
+    /// SHA-256 digests, and the scenarios comparing them.
     Stamps,
     /// Procedural records.
     Records,
@@ -302,12 +302,8 @@ fn layout(kind: Kind) -> Layout {
             &["spec"],
             Cases::NotYet(NotYet::Geometry),
         ),
-        Kind::Hashes => (HASHES, &["spec"], Cases::NotYet(NotYet::Stamps)),
-        Kind::Records => (
-            &["trig", "examples"],
-            &["spec"],
-            Cases::NotYet(NotYet::Records),
-        ),
+        Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
+        Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
     };
     Layout {
         lists,
@@ -977,5 +973,85 @@ mod expressions {
             canon(&node.to_json()),
             canon(want)
         ))
+    }
+}
+
+mod hashes {
+    //! `Kind::Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, and a
+    //! `text` must be canonical exactly when its `canonical` flag says so. A digest waits for
+    //! SHA-256, a scenario compares digests, and a `dependencies` case waits for value resolution.
+
+    use super::*;
+
+    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+        if get(case, "dependencies").is_some() {
+            return Outcome::NotYet(NotYet::Resolution);
+        }
+        if let Err(why) = check(case) {
+            return Outcome::Fail(why);
+        }
+        if get(case, "digest").is_some() || get(case, "compare").is_some() {
+            return Outcome::NotYet(NotYet::Stamps);
+        }
+        Outcome::Pass
+    }
+
+    fn check(case: &Value) -> Result<(), String> {
+        let got = match (get(case, "preimage"), string(get(case, "json"))) {
+            (Some(pre), None) => Some(canon(pre)),
+            (None, Some(json)) => Some(canon(&parse(json).map_err(|e| format!("json: {e}"))?)),
+            (None, None) => None,
+            (Some(_), Some(_)) => return Err("both a preimage and json".into()),
+        };
+        match (got, string(get(case, "bytes"))) {
+            (Some(got), Some(bytes)) if got != bytes => {
+                return Err(format!("canonicalises to {got}, not {bytes}"))
+            }
+            (Some(_), None) => return Err("a preimage or json without bytes".into()),
+            (None, Some(_)) => return Err("bytes without a preimage or json".into()),
+            _ => {}
+        }
+        if let Some(text) = string(get(case, "text")) {
+            let Some(Value::Bool(flag)) = get(case, "canonical") else {
+                return Err("a text without a canonical flag".into());
+            };
+            let canonical = canon(&parse(text).map_err(|e| format!("text: {e}"))?) == text;
+            if canonical != *flag {
+                return Err(format!(
+                    "the text is canonical: {canonical}, the flag says {flag}"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+mod records {
+    //! `Kind::Records`: a `trig` entry must be the reference math library's value, bit for bit;
+    //! a worked example waits for procedural records.
+
+    use super::*;
+    use crate::math;
+
+    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+        let Some(f) = string(get(case, "fn")) else {
+            return Outcome::NotYet(NotYet::Records);
+        };
+        let num = |k: &str| -> Result<f64, String> {
+            let s = string(get(case, k)).ok_or(format!("no {k}"))?;
+            s.parse().map_err(|_| format!("{k} {s:?} is not a number"))
+        };
+        let got = match f {
+            "sin" => num("x").map(math::sin),
+            "cos" => num("x").map(math::cos),
+            "tan" => num("x").map(math::tan),
+            "atan2" => num("y").and_then(|y| Ok(math::atan2(y, num("x")?))),
+            _ => Err(format!("no function {f:?}")),
+        };
+        match (got, num("result")) {
+            (Ok(got), Ok(want)) if got.to_bits() == want.to_bits() => Outcome::Pass,
+            (Ok(got), Ok(want)) => Outcome::Fail(format!("{f} gives {got:?}, not {want:?}")),
+            (Err(why), _) | (_, Err(why)) => Outcome::Fail(why),
+        }
     }
 }
