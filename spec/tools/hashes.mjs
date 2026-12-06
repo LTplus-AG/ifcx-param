@@ -267,9 +267,13 @@ const outputCase = (name, layers, inherits, extra = {}) => {
 };
 // The marker a case states: the composed node's, its topmost `ifcxparam::baked`.
 const composedMarker = (layers) => Object.assign({}, ...layers)['ifcxparam::baked']?.outputDigest;
-const fileBaked = (data, rec, child) => {
-  const n = node(data, node(data, rec).children[child]);
-  return outputCase(`${child} of ${rec} (catalog-products.ifcx)`, [n.attributes], n.inherits, { marker: composedMarker([n.attributes]), filePath: n.path });
+// The basin's baked children in catalog-products.ifcx, which carry their own stamps.
+const BAKED = ['Body', 'Clearance.installation'];
+const bakedName = (child) => `${child} of ${P.basin1} (catalog-products.ifcx)`;
+const bakedNode = (child) => node(catalog, node(catalog, P.basin1).children[child]);
+const fileBaked = (child) => {
+  const n = bakedNode(child);
+  return outputCase(bakedName(child), [n.attributes], n.inherits, { marker: composedMarker([n.attributes]), filePath: n.path });
 };
 const tetraMesh = { 'usd::usdgeom::mesh': tetra };
 const invisible = { 'usd::usdgeom::visibility': { visibility: 'invisible' } };
@@ -277,8 +281,7 @@ const tetraDigest = digestOf(outputPreimage(tetraMesh, {}));
 const normalsMesh = { 'usd::usdgeom::mesh': { ...tetra, normals: tetra.points.map(() => [0, 0, 1]) } };
 const childPathLayers = [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }, invisible];
 const outputs = [
-  fileBaked(catalog, P.basin1, 'Body'),
-  fileBaked(catalog, P.basin1, 'Clearance.installation'),
+  ...BAKED.map(fileBaked),
   outputCase('no inherits gives {}', [tetraMesh], undefined),
   outputCase('the baked marker is left out', [{ ...tetraMesh, 'ifcxparam::baked': { outputDigest: tetraDigest } }], undefined),
   outputCase('an inherited material edge is in the preimage, the material node\'s attributes are not', [tetraMesh], { material: 'material-steel' }),
@@ -480,11 +483,10 @@ function carrierCheck() {
   for (const [s, name, data, path] of stamps) ok(pick(s, name) === record(data, path)[s], `${s} "${name}" equals the carrier`);
   ok(record(casement, P.window).dependencies.uses['handle:sash1'] === pick('documents', 'lever handle 1.0.0 (docs/examples/lever-handle.json)'), 'the window pins the handle digest of the documents vector');
   // Named, so a case that loses `filePath` or `marker` is still compared with the carrier.
-  for (const child of ['Body', 'Clearance.installation']) {
-    const name = `${child} of ${P.basin1} (catalog-products.ifcx)`;
-    const c = hashes.outputDigest.find((x) => x.name === name);
-    const baked = node(catalog, node(catalog, P.basin1).children[child]);
-    ok(c && c.digest === baked?.attributes['ifcxparam::baked']?.outputDigest && c.path === baked.path, `${name}: digest and path equal the carrier`);
+  for (const child of BAKED) {
+    const c = hashes.outputDigest.find((x) => x.name === bakedName(child));
+    const baked = bakedNode(child);
+    ok(c && c.digest === composedMarker([baked.attributes]) && c.path === baked.path, `${bakedName(child)}: digest and path equal the carrier`);
   }
   const embeddedNode = casement.find((n) => n.attributes?.['ifcxparam::definition'] === handleText);
   ok(embeddedNode?.path === hashes.meshes[1].path, 'the embedded handle node path equals the vector');
