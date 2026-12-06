@@ -84,11 +84,12 @@ in parallel. Three rules fix what it observes:
    `profile`. Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,
    trip more than one of the failures [O7](ops.md#open-items) orders (their conditions, a point or
    mesh coordinate that is not finite, the area overflow), O7's reference order overrides this
-   order; how O7's order meets an expression error raised in the op or its profile is open
-   ([E1](#open-items)). Where a mesh coordinate that is not finite, a placed supplied-mesh point
-   included, falls against those of its op's own conditions O7 does not order, against other ops and
-   against the outputs, in step 6 or 7, and which member it names, is open too. Then the envelopes
-   in id order, when the effective profile includes `Clearance`.
+   order; how O7's order meets an expression error raised in the op O7 covers (an `extrude` or
+   `revolve`, or a profile op on its own) or its profile is open ([E1](#open-items)). Where a mesh
+   coordinate that is not finite, a placed supplied-mesh point included, falls against those of its
+   op's own conditions O7 does not order, against other ops and against the outputs, in step 6 or 7,
+   and which member it names, is open too. Then the envelopes in id order, when the effective
+   profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
    the attributes of `ifc.occurrence` in name order.
@@ -191,7 +192,7 @@ Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the nu
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
-| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in the op O7 orders or its profile, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
+| E1 | 91 | Where ports, properties and `ifc` attributes fall in the canonical order, which the steps do not place, when a shared child's outputs evaluate, how [O7](ops.md#open-items)'s order meets an expression error raised in the op O7 covers (an `extrude` or `revolve`, or a profile op on its own) or its profile, and where a [mesh](ops.md#meshes) coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7, against those of its op's own conditions O7 does not order, against other ops and against the outputs) and which member it names | [Canonical order](#canonical-order) item 4; a shared child's outputs after its geometry at its use site, in the same order, which no vector uses; no provisional choice for the O7 interaction or the mesh coordinate, which no vector locates |
 | E2 | 92 | Load error diagnostics: the code of a load error no other registry row names; which members locate a load error (no member names the document; the use site of a load error's `path`; a digest from a default, lookup or expression that no node key supplies); and the kind of a load error that depends on a node: a step 2 outcome or a candidate that resolves but fails to load that a node key pins, selects or supplies the digest of, or a mesh placed under a `when` or `switch`; whether a candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load; and the members of a per-instance charge or `slotCycle`, also where several slot keys or none select the candidates | the code `load`; members of a load error, a charge or `slotCycle` as [Diagnostics](#diagnostics) says; kind `load`, an exception to the [Error kinds](../docs/spec-sketch.md#error-kinds) rule that a load error never depends on a node's values; a candidate whose own bound exceeds a limit fails to load, as step 3 bounds every loaded document, and the [Resource limits](../docs/spec-sketch.md#resource-limits) rows' "through a slot value" covers only the charges a slot value adds |
 | E3 | 92 | A `nearest` lookup on a table whose key cells are all `null`, so no row is eligible | `lookupMiss` |
 
