@@ -1262,7 +1262,8 @@ mod limits {
     //! document. Past their limit, the `limitExponent`, `limitUnitNames` and `limitDigits` cases
     //! wait, since this crate gives other codes or none, as does any other error case; each must
     //! still lower and type, and a `typing` case that does not lower or a type left pending fails.
-    //! A load case whose own `scope` fails to declare waits too. Every document case waits.
+    //! A load case whose own `scope` fails to declare waits too, and an error case then fails,
+    //! since it can never evaluate. Every document case waits.
 
     use super::*;
 
@@ -1326,7 +1327,10 @@ mod limits {
             // Every expression case expected to pass is evaluated.
             (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
             ("limitAstDepth" | "limitPow", Some(_), Want::Load(_)) => {
-                verdict(file, case, typing, false)
+                match verdict(file, case, typing, false) {
+                    Verdict::ScopeFails(_) => return Outcome::NotYet(NotYet::Limit),
+                    v => v,
+                }
             }
             // This crate gives other codes or none; a broken case still fails, as does an error
             // case whose scope fails.
@@ -1336,9 +1340,7 @@ mod limits {
                         v
                     }
                     (Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_), _)
-                    | (Verdict::ScopeFails(_), Want::Ok | Want::Load(_)) => {
-                        return Outcome::NotYet(NotYet::Limit)
-                    }
+                    | (Verdict::ScopeFails(_), _) => return Outcome::NotYet(NotYet::Limit),
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {

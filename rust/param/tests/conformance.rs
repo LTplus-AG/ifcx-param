@@ -652,11 +652,24 @@ fn limit_cases_check_what_they_pin() {
         Outcome::NotYet(NotYet::Limit)
     );
     // An error case whose own scope fails to declare fails: it can never evaluate.
-    for code in ["limitPow", "limitDigits"] {
-        assert!(failed(&case(
+    let scope_fails = r#""text": "= 1", "scope": {"enums": {"e": ["1x"]}}"#;
+    for (code, kind) in [
+        ("limitPow", "evaluation"),
+        ("limitDigits", "evaluation"),
+        ("limitString", "validation"),
+    ] {
+        let c = case(
             code,
-            r#""text": "= 1", "outcome": {"kind": "evaluation"}, "scope": {"enums": {"e": ["1x"]}}"#
-        )));
+            &format!(r#"{scope_fails}, "outcome": {{"kind": "{kind}"}}"#),
+        );
+        assert!(failed(&c));
+    }
+    for code in ["limitPow", "limitDigits"] {
+        let c = case(
+            code,
+            &format!(r#"{scope_fails}, "outcome": {{"kind": "load"}}"#),
+        );
+        assert_eq!(outcome(&c), Outcome::NotYet(NotYet::Limit));
     }
     // A malformed scope, or both text and value, fails.
     assert!(failed(&case(

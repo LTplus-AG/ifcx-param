@@ -20,7 +20,8 @@
   pass, up from 99, and none is left not yet decidable. It also evaluates the `Limits` expression
   cases of `limitString` and `limitLookup`, the latter in their scope with a `limitLookup` meter.
   A `Limits` case's `scope` is shape-checked, and a case expecting an error this crate does not
-  raise waits once its expression lowers and types. `NotYet::Evaluator` is removed.
+  raise waits once its expression lowers and types. When its own `scope` fails to declare, a
+  load case waits and an evaluation or validation case fails. `NotYet::Evaluator` is removed.
 
 ## 0.1.0
 
