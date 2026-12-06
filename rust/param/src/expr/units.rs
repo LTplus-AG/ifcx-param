@@ -178,18 +178,20 @@ struct Factor {
     exp: i64,
 }
 
-/// The most unit names on either side of a compound unit's `/`. An implementation limit: the
-/// grammar bounds none. The factor grows with the names, and dividing a quantity by it costs
-/// the quantity's digits times the factor's size.
-pub(crate) const MAX_COMPOUND_NAMES: usize = 64;
+/// The most names on either side of a compound unit's `/` whose factor is not a power of ten
+/// (`in`, `ft`, `min`, `h`, `Wh`, `kWh`). An implementation limit: the grammar bounds none. Only
+/// these names grow the exact factor, and dividing a quantity by it costs the quantity's digits
+/// times the factor's size. Other names cost one step each, in any number.
+pub(crate) const MAX_SCALED_NAMES: usize = 64;
 
 /// Why [`Unit::parse`] refused a string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnitError {
     /// Not a named unit and not a compound unit.
     NotAUnit,
-    /// A side of the `/` names more than [`MAX_COMPOUND_NAMES`] units.
-    TooManyNames,
+    /// Past an implementation limit: more than [`MAX_SCALED_NAMES`] scaled names on one side,
+    /// or a dimension exponent outside ±(2^31 − 1).
+    TooLarge,
 }
 
 /// A named or compound unit: its exact factor and its dimension.
@@ -246,8 +248,8 @@ impl Unit {
 
     /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
     ///
-    /// Every name must be a unit name before the count is checked, so a string of 65 non-names
-    /// is no unit rather than too long a one.
+    /// Every name must be a unit name before the limit is checked, so a string of non-names is
+    /// no unit rather than too large a one.
     fn product(&mut self, text: &str, sign: i32) -> Result<(), UnitError> {
         let units = || {
             text.split('.')
@@ -256,19 +258,19 @@ impl Unit {
         if units().any(|u| u.is_none()) {
             return Err(UnitError::NotAUnit);
         }
-        if text.split('.').nth(MAX_COMPOUND_NAMES).is_some() {
-            return Err(UnitError::TooManyNames);
+        let scaled = units().flatten().filter(|((n, _), _)| *n != 1);
+        if scaled.count() > MAX_SCALED_NAMES {
+            return Err(UnitError::TooLarge);
         }
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        // The cap keeps both sums far from overflow; an overflow would only mean more names.
         for ((n, exp), dim) in units().flatten() {
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
             f.exp = f
                 .exp
                 .checked_add(i64::from(sign) * exp)
-                .ok_or(UnitError::TooManyNames)?;
+                .ok_or(UnitError::TooLarge)?;
             for &(base, e) in dim {
-                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::TooManyNames)?;
+                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::TooLarge)?;
             }
         }
         Ok(())
@@ -548,7 +550,14 @@ mod tests {
         assert_eq!(si("1", "m/in"), Some(5000.0 / 127.0));
         assert_eq!(si("8.2", "mm"), Some(0.0082));
         assert_eq!(si("0", "l/min"), Some(0.0));
-        assert_eq!(si("-0.0", "mm"), Some(0.0));
+        // Negative zero normalises to +0, on the decimal and the division path.
+        for u in ["mm", "l/min"] {
+            assert_eq!(
+                si("-0.0", u).map(f64::to_bits),
+                Some(0.0_f64.to_bits()),
+                "{u}"
+            );
+        }
     }
 
     #[test]
@@ -569,10 +578,12 @@ mod tests {
     #[test]
     fn parse_says_why() {
         let names = |u: &str, k: usize| vec![u; k].join(".");
-        assert!(Unit::parse(&names("ft", MAX_COMPOUND_NAMES)).is_ok());
-        let over = format!("m/({})", names("ft", MAX_COMPOUND_NAMES + 1));
-        assert_eq!(Unit::parse(&over), Err(UnitError::TooManyNames));
-        let junk = names("x", MAX_COMPOUND_NAMES + 1);
+        assert!(Unit::parse(&names("ft", MAX_SCALED_NAMES)).is_ok());
+        let over = format!("m/({})", names("ft", MAX_SCALED_NAMES + 1));
+        assert_eq!(Unit::parse(&over), Err(UnitError::TooLarge));
+        let mixed = format!("{}.{}", names("mm", 10_000), names("h", MAX_SCALED_NAMES));
+        assert!(Unit::parse(&mixed).is_ok());
+        let junk = names("x", MAX_SCALED_NAMES + 1);
         assert_eq!(Unit::parse(&junk), Err(UnitError::NotAUnit));
         assert_eq!(Unit::parse("m.deg"), Err(UnitError::NotAUnit));
     }

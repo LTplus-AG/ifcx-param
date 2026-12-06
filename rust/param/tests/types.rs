@@ -281,12 +281,18 @@ fn compound_units() {
     for u in bad {
         assert_eq!(quantity("1", u), Err(ErrorCode::InvalidValue), "{u:?}");
     }
-    // At most 64 names on each side of the `/`, an implementation limit.
+    // Any number of names with a power-of-ten factor; at most 64 of in, ft, min, h, Wh and kWh
+    // on each side of the `/`, an implementation limit.
     let names = |u: &str, k: usize| vec![u; k].join(".");
+    let m = quantity("1", &names("m", 100_000)).unwrap();
+    assert_eq!(m, (1.0, r#"{"m":100000}"#.to_string()));
     let ft = format!("{}/({})", names("ft", 64), names("ft", 64));
     assert_eq!(quantity("1", &ft).unwrap().0, 1.0);
-    assert_eq!(quantity("1", &names("m", 65)), Err(ErrorCode::InvalidValue));
-    let over = format!("m/({})", names("m", 65));
+    assert_eq!(
+        quantity("1", &names("ft", 65)),
+        Err(ErrorCode::InvalidValue)
+    );
+    let over = format!("m/({})", names("min", 65));
     assert_eq!(quantity("1", &over), Err(ErrorCode::InvalidValue));
 }
 
@@ -357,6 +363,31 @@ fn type_of(text: &str) -> Result<Option<String>, ErrorCode> {
     let node = lower(&Value::String(text.into()), &scope).map_err(|e| e.code)?;
     let typed = typecheck(&node, &env).map_err(|e| e.code)?;
     Ok(typed.map(|t| canon(&t.ty.to_json())))
+}
+
+#[test]
+fn nested_list_types_are_shared() {
+    // 200 singleton lists around 1000 metres: each list's type must share its child's, or the
+    // typed tree holds 200 copies of the inner list.
+    let leaves = vec![r#"{"op":"lit","args":[1,{"m":1}]}"#; 1000].join(",");
+    let mut text = format!(r#"{{"op":"list","args":[{leaves}]}}"#);
+    for _ in 0..200 {
+        text = format!(r#"{{"op":"list","args":[{text}]}}"#);
+    }
+    let node = Node::from_json(&parse_document(&text).unwrap()).unwrap();
+    let mut typed = &typecheck(&node, &TypeEnv::new()).unwrap().unwrap();
+    while let [child] = typed.args.as_slice() {
+        let (Type::List(outer), Type::List(_)) = (&typed.ty, &child.ty) else {
+            break;
+        };
+        assert_eq!(outer[0], child.ty);
+        let (Type::List(a), Type::List(b)) = (&outer[0], &child.ty) else {
+            unreachable!()
+        };
+        assert!(std::sync::Arc::ptr_eq(a, b));
+        typed = child;
+    }
+    assert_eq!(typed.args.len(), 1000);
 }
 
 #[test]

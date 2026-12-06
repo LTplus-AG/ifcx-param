@@ -5,7 +5,7 @@
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
 use super::ast::{self, members, Lit, Node};
-use super::units::{Decimal, Unit, UnitError, MAX_COMPOUND_NAMES};
+use super::units::{Decimal, Unit, UnitError, MAX_SCALED_NAMES};
 use super::{nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -88,9 +88,10 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         };
         let message = match err {
             UnitError::NotAUnit => format!("{head} is not a unit"),
-            UnitError::TooManyNames => {
-                format!("unit {head} names more than {MAX_COMPOUND_NAMES} units on one side")
-            }
+            UnitError::TooLarge => format!(
+                "unit {head} is past an implementation limit: at most {MAX_SCALED_NAMES} of in, \
+                 ft, min, h, Wh and kWh on one side, exponents within ±(2^31 − 1)"
+            ),
         };
         Error::new(ErrorCode::InvalidValue, message)
     })?;

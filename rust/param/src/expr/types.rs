@@ -11,6 +11,7 @@
 //! dimensionless quantity, where the taken branch's value is promoted.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::ast::{dimension_json, members, Lit, Node};
 use super::units::{
@@ -34,8 +35,9 @@ pub enum Type {
     String,
     /// A member of the enum of that name.
     Enum(String),
-    /// A list: a fixed number of values, each with its own type (open item T2).
-    List(Vec<Type>),
+    /// A list: a fixed number of values, each with its own type (open item T2). Shared, so a
+    /// list's type and its elements' types in a [`Typed`] tree are one allocation.
+    List(Arc<[Type]>),
     /// A material input read by name. No operator or builtin takes one but `isSet`.
     Material,
     /// A slot input read by name. No operator or builtin takes one but `isSet`.
@@ -103,14 +105,14 @@ impl Type {
     pub fn unify(&self, other: &Type) -> Option<Type> {
         match (self, other) {
             (Type::Material | Type::Slot, _) | (_, Type::Material | Type::Slot) => None,
+            (a, b) if a == b => Some(a.clone()),
             (Type::List(a), Type::List(b)) if a.len() == b.len() => Some(Type::List(
                 a.iter()
-                    .zip(b)
+                    .zip(b.iter())
                     .map(|(x, y)| x.unify(y))
                     .collect::<Option<_>>()?,
             )),
             (Type::List(_), _) | (_, Type::List(_)) => None,
-            (a, b) if a == b => Some(a.clone()),
             (Type::Integer, Type::Quantity(d)) | (Type::Quantity(d), Type::Integer)
                 if d.is_empty() =>
             {
