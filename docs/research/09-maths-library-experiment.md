@@ -3,8 +3,10 @@
 M0 deliverable 1. The decision it led to is recorded in
 [ADR 0004](../adr/0004-numeric-determinism.md).
 
-Research date: 2026-12-05. The harness and corpus land with PR m0d, which draws the conformance
-vectors from the corpus.
+Research date: 2026-12-05. PR m0d adds the corpus generator (`rust/param/tests/math/corpus.rs`)
+and draws the conformance vectors from it; the comparison harness is not published. The generator
+leaves out the 5,260 `sqrt` control cases, which the experiment drew last, so it yields 123,239 of
+the 128,499 cases.
 
 ## Question
 
@@ -32,8 +34,10 @@ operations.
 
 - Corpus: 128,499 cases with full dumps. Edge values (±0, subnormals, the smallest normal, the
   fdlibm thresholds, 2^20·π/2, the largest finite value, ±inf, NaNs, and ±2 ulp around each),
-  k·π/2 ±2 ulp for k up to 2000 and at 2^20 to 2^1000 and 10^6 to 10^15, the hard case
-  6381956970095103·2^797, and uniform and random-bit draws. For `atan2`: 169 special pairs,
+  k·π/2 ±2 ulp for k up to 2000 and at 2^20 to 2^1000 and 10^6 to 10^15, and uniform and
+  random-bit draws. The corpus meant to include the hard reduction case 6381956970095103·2^797
+  but used the bits of 8347490384243823·2^457, an ordinary input; the hard case was not run. PR
+  m0d adds it to the vectors, where the port matches `libm` 0.2.16. For `atan2`: 169 special pairs,
   quadrant diagonals and axes with signed zeros, and ratios from 2^-70 to 2^70.
 - Stress: 20 million inputs per function and mode (uniform in [-10, 10], random bits, k·π/2
   ±8 ulp, |x| < 2^-20, near `cos` midpoints below 1), folded into digests: 400 million
@@ -107,12 +111,3 @@ The cost is accuracy: up to 0.75 ulp for `sin`, `cos` and `tan`, and 1.2 ulp for
 - The `param-ts` path itself: Node loaded the wasm module directly.
 - MPFR through `rug`, and the CORE-MATH C sources.
 - Proven error bounds: the ulp figures are maxima over the inputs tested.
-
-## Open for m0d
-
-- A third-party notice for the Sun and `libm` licences.
-- Keep or trim the 690-entry 2/π table.
-- Conformance vectors drawn from the corpus.
-
-Planned beyond the experiment, not a result of it: m0d runs the vectors in CI on Linux x86_64
-and Windows, the targets this experiment did not cover.
