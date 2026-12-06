@@ -474,7 +474,7 @@ const MUTATIONS = [
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
-  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; c.bytes = jcs(c.preimage); c.digest = sha(c.bytes); }],
+  ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); }],
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],

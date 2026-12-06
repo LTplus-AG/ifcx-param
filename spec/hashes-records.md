@@ -113,7 +113,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#open-items) writes the default URI string; a slot's
-`{"definition": "<id>", "values": {...}}`, the pin's `<id>` with its `@<version>` dropped, the slot value's own `values` as stored (`{}` when it
+`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored (`{}` when it
 has none); and `null` for an unset input without a default. A generated child's own stamp has its
 use site's resolved values: the `use` op's bindings and the child's defaults.
 
@@ -358,7 +358,12 @@ Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it. | as [Procedural records](#procedural-records) says |
-| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#open-items)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so each frame applies once. The boolean record's `frames` is written as for any record but places nothing: a boolean's own `at` moves nothing (whether it should is the open part). Set aside: operand chains measured from the boolean, with the kernel applying the boolean's chain to the result, since `of` may name an operand outside the boolean's subtree, where no such chain exists; and applying the boolean's chain on top of full operand chains, which applies the shared enclosing frames twice. No vector holds a boolean |
+| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#open-items)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so each frame applies once. The boolean record's `frames` is written as for any record but places nothing: a boolean's own `at` moves nothing (whether it should is the open part). No vector holds a boolean |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
+
+H2 sets aside two alternatives. Operand chains measured from the boolean, with the kernel applying
+the boolean's chain to the result, fail when `of` names an operand outside the boolean's subtree,
+where no such chain exists. Applying the boolean's chain on top of full operand chains applies the
+shared enclosing frames twice.
