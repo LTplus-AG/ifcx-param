@@ -14,8 +14,9 @@ M1a. Graph, table editor and publish stay in M5.
 
 - The stored form is a JSON document. A source document (`form: source`) holds expressions as
   `=`-prefixed strings in the [text grammar](../spec/grammar-and-lowering.md); a canonical one
-  holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). There is no text
-  syntax for a whole definition: "text form" means this JSON with expression strings in it.
+  holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). ADR 0020 names a
+  text form for whole definitions too; no such syntax is specified, so this plan treats the JSON
+  source form, with its expression strings, as that text form ([D17](#6-open-decisions)).
 - Member lists are closed ([wire schemas](../spec/wire-schemas.md#unknown-members)), so editor
   state (graph layout, comments) has no place in a definition. The few members that take free
   JSON, `ui` members other than `enabled` and `visible` among them, are provisional.
@@ -128,8 +129,8 @@ example, read into the graph and written out, gives the same canonical digest.
 
 Pattern from the IDS authoring tools in `packages/mcp/src/tools/ids-authoring.ts`: the document
 travels in the call, a batch of edits applies all or nothing, a refusal returns each problem with
-a path, and no tool is `mutate`: `param_check` and `param_cases` take scope `validate`, as
-`ids_lint` does, and the rest `read`. These tools touch no model and no network.
+a path, and no tool is `mutate`. Tools that return a pass or fail verdict (`param_check`,
+`param_cases`) take scope `validate`, as `ids_lint` does; the rest take `read`. These tools touch no model and no network.
 
 | Tool | Input | Output |
 |---|---|---|
@@ -150,7 +151,8 @@ tools (`create_draft_layer`, `draft_apply_ops`), which already require `mutate` 
 by `--read-only` (`packages/mcp/src/tool-catalog.ts`).
 
 `param_preview` works from evaluation records, so it needs no kernel: bounds follow from the
-records, as an upper bound where a `difference` removes material. A rendered image needs the
+records, as an upper bound where a `difference` removes material; a `mesh` op's bounds come
+from the embedded mesh it names. A rendered image needs the
 ifc-lite kernel adapter and comes later.
 
 ### What helps an LLM and what hurts
@@ -172,8 +174,9 @@ ifc-lite kernel adapter and comes later.
   above, the tool list and two worked examples. ifc-lite's `.claude/skills/use-ifclite` links to
   it rather than copying it.
 - **Evals**, run on demand and when the skill, the tool schemas or the registry change, not per PR:
-  - author the basin, the elbow, the silencer and the lever handle (v1.0) from their spec
-    sheets; the casement and the door (v1.1) once M2 evaluates them;
+  - author the lever handle (M1a scope) from its spec sheet; the basin, the elbow and the
+    silencer once M1b evaluates tables, `lookup` and ports; the casement and the door (v1.1)
+    once M2 evaluates them;
   - add one feature to an example (a mullion shown above 1200 mm, a new row);
   - repair a seeded error set (one per registry code);
   - explain a failing case.
@@ -199,7 +202,7 @@ ifc-lite kernel adapter and comes later.
 | Parse and lower expressions, byte offsets | text form, all | m0b, done (#13) | M0 |
 | Error registry, field paths, diagnostic shape | text form, MCP | W1.6, PR #12 | M0 |
 | Typechecker | hover, check | m0c | M0 |
-| Document loader (whole definition, schema, scope) returning diagnostics | check, MCP | part of m0c and b0 | M0 to M0.5 |
+| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) that grows with evaluator scope | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | not planned | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | not planned; m0c or with PR #12 | none |
@@ -216,20 +219,22 @@ Sizes as in the implementation plan (S, M, L, XL).
 | Option | What moves | Cost | Risk | Gain |
 |---|---|---|---|---|
 | (a) Keep M5 | nothing | none now | No authoring tool before v1.0 is announced; notation and diagnostics untested by authors, human or agent | none |
-| (b) Read-only MCP at M1a | JavaScript wasm bindings and a document API from M1d to M0 end and M0.5 (M); MCP tools (M); evals and skill (S) | M + M + S | Low: no write path; the API may change while the crate is 0.x | Agent cost numbers; a corpus; notation and diagnostics tested before v1.0 |
+| (b) Read-only MCP at M1a | JavaScript wasm bindings and a document API from M1d to M0 end and M0.5 (M); full document loader (M); MCP tools (M); evals and skill (S) | M + M + M + S | Low: no write path; the API may change while the crate is 0.x | Agent cost numbers; a corpus; notation and diagnostics tested before v1.0 |
 | (c) Editor diagnostics at M0.5/M1a | same bindings (M); CodeMirror lint and source ranges (S to M) | M + S to M | Low; hover waits for m0c | Human authors get the loop the agent gets; a human-author study becomes possible |
-| (b) + (c) | the bindings are paid once | M + M + S + S to M | as (b) | as both |
+| (b) + (c) | the bindings and loader are paid once | M + M + M + S + S to M | as (b) | as both |
 
 Recommended: **(b) + (c)**, ordered as
 
-1. M0 end: JavaScript bindings (wasm-bindgen) on the existing wasm32-unknown-unknown CI build,
-   with per-expression lowering and typing, crate codes mapped to registry codes, and `explain`.
+1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
+   built on the existing wasm32-unknown-unknown CI step, so the published crate carries no
+   wasm-bindgen pin. They expose per-expression lowering and typing, crate codes mapped to
+   registry codes, and `explain`.
    Enough for `param_explain`, `param_examples` and an editor lint of expression strings.
-2. M0.5: the whole-document loader (from m0c and b0) and `flex` over the slice evaluator;
-   `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`, and
-   whole-document lint.
+2. M0.5: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
+   `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
+   covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b).
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
-   ifc-lite `packages/mcp`; the skill; the first eval run.
+   ifc-lite `packages/mcp`; the skill; the first eval run (lever handle). Full v1.0 evals at M1b.
 4. M1d: flex panel, as planned.
 5. M5: node graph, table editor, publish with confirmation, as planned.
 
@@ -259,4 +264,5 @@ Each has a provisional choice this plan assumes.
 | D13 | Accept expression text (`"= 900 mm"`) for defaults, ranges and steps in the source form, lowered to the typed literal | Raise with the spec owner; no change before evals show the two notations cost errors |
 | D14 | Tools take the document inline or by handle | Inline, as the IDS tools do; add an in-memory handle only if evals show the token cost matters |
 | D15 | Who owns error codes | The crate keeps its finer codes, each mapped to exactly one registry code in the crate; tools show the registry code |
-| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions. Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
+| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions; ifc-lite pins one crate version for both, so its MCP tools and its viewer agree. Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
+| D17 | ADR 0020's text form for whole definitions | The JSON source form is that text form; no separate syntax unless evals show JSON is the barrier. Recorded in the D10 amendment |
