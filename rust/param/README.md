@@ -18,7 +18,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `conformance`, the runner for the vector files of `spec/vectors` (below).
 - `VERSION`.
 
-`tests/expr.rs` round-trips every expression in `docs/examples` through the printer.
+`tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
+expression in `docs/examples` through the printer.
 
 ## Conformance runner
 
@@ -32,8 +33,8 @@ cargo test -p ifcx-param --test conformance -- --nocapture
 ```
 
 Adding a file in a known format means one line in `VECTORS` in `tests/conformance.rs`: its name,
-its kind and the fewest cases that must pass (a floor, so that a decided case cannot quietly fall
-back to not yet decidable). A new format needs a new `Kind`.
+its kind, the fewest cases it holds (so a truncated file fails) and the fewest that must pass (so
+a decided case cannot quietly fall back to not yet decidable). A new format needs a new `Kind`.
 
 | Kind | Files | Format | Decided today |
 |---|---|---|---|
@@ -47,8 +48,8 @@ back to not yet decidable). A new format needs a new `Kind`.
 The runner relies on these members:
 
 - Every kind: the top-level members listed for it in `src/conformance.rs`, and nothing else; each
-  case list an array of objects. A case is named by its `id`, else its `name`, else its list and
-  index.
+  case list an array of objects. A case is named by its `id`, else its `name` (a string, unique in
+  the file), else its list and index.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has `text`, `value` or `valueJson`, an optional `scope` whose members replace
@@ -56,11 +57,13 @@ The runner relies on these members:
 - `Expressions`: a file `scope` (`inputs` as name to `{type, default?}`, `tables` as name to
   `{keys, columns}`, `enums`). A case has `text` or `value`, an optional `scope`, and either
   `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`); `typing: true` marks a load
-  error that typing, not lowering, must find. A load error may also be in a declaration of the
-  case's own `scope`, when the expression alone loads.
+  error that typing, not lowering, must find. A load error other than a typing one may also be in
+  a declaration of the case's own `scope`, when the expression alone loads.
 - Both: an optional `code`, the registry code (`spec/error-codes.md`) a load error must carry,
   compared with `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`,
-  `why` and `note` are labels. Any other case member fails the case.
+  `why` and `note` are labels. Any other case or scope member fails the case, as does a case that
+  breaks the format (a missing host, no expression, a `result` without `type` and `value`),
+  whatever it expects.
 
 Not yet decidable, by reason:
 

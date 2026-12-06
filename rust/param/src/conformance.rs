@@ -26,7 +26,7 @@
 //! assert_eq!(report.tally().pass, 2);
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::expr::{
@@ -197,6 +197,7 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
         return Err(format!("unknown top-level member {member:?}"));
     }
     let mut report = Report::default();
+    let mut ids = BTreeSet::new();
     for &list in layout.lists {
         let Some(Value::Array(cases)) = top.get(list) else {
             return Err(format!("{list:?} is missing or not an array"));
@@ -205,9 +206,14 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
             if !matches!(case, Value::Object(_)) {
                 return Err(format!("{list}[{i}] is not an object"));
             }
-            let id = string(get(case, "id"))
-                .or_else(|| string(get(case, "name")))
-                .map_or_else(|| format!("{list}[{i}]"), str::to_string);
+            let id = match get(case, "id").or_else(|| get(case, "name")) {
+                None => format!("{list}[{i}]"),
+                Some(Value::String(s)) => s.clone(),
+                Some(_) => return Err(format!("{list}[{i}]: an id or name that is not a string")),
+            };
+            if !ids.insert(id.clone()) {
+                return Err(format!("{list}[{i}]: duplicate case id {id:?}"));
+            }
             let outcome = match layout.cases {
                 Cases::Run(check) => check(&file, case),
                 Cases::NotYet(why) => Outcome::NotYet(why),
@@ -313,20 +319,54 @@ fn scope_member<'a>(file: &'a Value, own: Option<&'a Value>, key: &str) -> Optio
 }
 
 /// Declares the enums of an `enums` member: each member a string or `{id, ...}`.
-fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), String> {
+fn declare_enums(scope: &mut Scope, enums: Option<&Value>) -> Result<(), Bad> {
     for (name, members) in entries(enums) {
         let ids = items(Some(members))
             .iter()
             .map(|m| string(get(m, "id").or(Some(m))).map(str::to_string))
             .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| format!("enum {name}: a member that is not a string"))?;
-        scope.declare_enum(name, ids).map_err(|e| e.to_string())?;
+            .ok_or_else(|| Bad::Format(format!("enum {name}: a member that is not a string")))?;
+        scope
+            .declare_enum(name, ids)
+            .map_err(|e| Bad::load("scope: ", &e))?;
     }
     Ok(())
 }
 
-/// A load error's message and registry code.
-type Failed = (String, Option<&'static str>);
+/// Why a case's input could not be built.
+enum Bad {
+    /// A load error, the case's subject: its message and registry code.
+    Load(String, Option<&'static str>),
+    /// The case does not follow its kind's format, whatever it expects.
+    Format(String),
+}
+
+impl Bad {
+    fn load(context: &str, e: &crate::expr::Error) -> Self {
+        Self::Load(format!("{context}{e}"), e.code.registry_code())
+    }
+}
+
+/// Declares the names of `members` of kind `kind`, each a string.
+fn declare_names(scope: &mut Scope, members: &[Value], kind: NameKind) -> Result<(), Bad> {
+    for name in members {
+        let name = string(Some(name))
+            .ok_or_else(|| Bad::Format(format!("a name that is not a string: {}", canon(name))))?;
+        scope
+            .declare(name, kind)
+            .map_err(|e| Bad::load("scope: ", &e))?;
+    }
+    Ok(())
+}
+
+/// A member of the file's or the case's `scope` that the kind does not know.
+fn unknown_scope_member(file: &Value, case: &Value, known: &[&str]) -> Option<String> {
+    [get(file, "scope"), get(case, "scope")]
+        .into_iter()
+        .flat_map(|s| entries(s))
+        .find(|(k, _)| !known.contains(&k.as_str()))
+        .map(|(k, _)| format!("unknown scope member {k:?}"))
+}
 
 /// A mismatch with the case's `code`, when it pins one, for an error of registry code `got`.
 fn check_code(case: &Value, got: Option<&'static str>) -> Option<String> {
@@ -357,16 +397,21 @@ mod lowering {
         "note",
     ];
 
+    const SCOPE: &[&str] = &["inputs", "derived", "tables", "datums", "contexts", "enums"];
+
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
-        if let Some(bad) = unknown_member(case, MEMBERS) {
+        if let Some(bad) =
+            unknown_member(case, MEMBERS).or_else(|| unknown_scope_member(file, case, SCOPE))
+        {
             return Outcome::Fail(bad);
         }
         let lowered = input(file, case).and_then(|(value, scope)| {
             lower(&value, &scope)
                 .map(|n| (n, scope))
-                .map_err(|e| (e.to_string(), e.code.registry_code()))
+                .map_err(|e| Bad::load("", &e))
         });
         let problem = match (get(case, "ast"), string(get(case, "error")), lowered) {
+            (_, _, Err(Bad::Format(e))) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both ast and error".into()),
             (Some(want), None, Ok((node, scope))) => {
                 let got = canon(&node.to_json());
@@ -376,12 +421,12 @@ mod lowering {
                     round_trip(&node, &scope).err()
                 }
             }
-            (Some(_), None, Err((e, _))) => Some(e),
+            (Some(_), None, Err(Bad::Load(e, _))) => Some(e),
             (None, Some("load"), Ok((node, _))) => Some(format!(
                 "lowers to {}, expected a load error",
                 canon(&node.to_json())
             )),
-            (None, Some("load"), Err((_, code))) => check_code(case, code),
+            (None, Some("load"), Err(Bad::Load(_, code))) => check_code(case, code),
             (None, other, _) => Some(format!("expected ast or error \"load\", got {other:?}")),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
@@ -402,23 +447,26 @@ mod lowering {
     }
 
     /// A case's value and the scope it lowers in; an error where building them is the load
-    /// error.
-    fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Failed> {
+    /// error, or where the case does not follow the format.
+    fn input(file: &Value, case: &Value) -> Result<(Value, Scope), Bad> {
         let value = if let Some(t) = get(case, "text") {
             t.clone()
         } else if let Some(json) = string(get(case, "valueJson")) {
-            parse(json).map_err(|e| (format!("valueJson: {e}"), Some(e.registry_code())))?
+            parse(json)
+                .map_err(|e| Bad::Load(format!("valueJson: {e}"), Some(e.registry_code())))?
         } else {
             get(case, "value")
                 .cloned()
-                .ok_or(("a case has text, value or valueJson".to_string(), None))?
+                .ok_or_else(|| Bad::Format("a case has text, value or valueJson".into()))?
         };
         let own = get(case, "scope");
-        let declared = |e: crate::expr::Error| (format!("scope: {e}"), e.code.registry_code());
         let mut scope = Scope::new();
         for (name, ty) in entries(scope_member(file, own, "inputs")) {
-            let kind = NameKind::input(string(Some(ty)).unwrap_or(""));
-            scope.declare(name, kind).map_err(declared)?;
+            let ty = string(Some(ty))
+                .ok_or_else(|| Bad::Format(format!("input {name}: a type that is not a string")))?;
+            scope
+                .declare(name, NameKind::input(ty))
+                .map_err(|e| Bad::load("scope: ", &e))?;
         }
         for (key, kind) in [
             ("derived", NameKind::Derived),
@@ -426,20 +474,16 @@ mod lowering {
             ("datums", NameKind::Datum),
             ("contexts", NameKind::Context),
         ] {
-            for name in items(scope_member(file, own, key)) {
-                let name = string(Some(name)).unwrap_or("");
-                scope.declare(name, kind).map_err(declared)?;
-            }
+            declare_names(&mut scope, items(scope_member(file, own, key)), kind)?;
         }
-        declare_enums(&mut scope, scope_member(file, own, "enums"))
-            .map_err(|e| (format!("scope: {e}"), Some("load")))?;
+        declare_enums(&mut scope, scope_member(file, own, "enums"))?;
         if let Some(host) = string(get(case, "host")) {
             let ops = get(file, "hosts")
                 .and_then(|h| get(h, host))
-                .ok_or((format!("no host {host:?}"), None))?;
+                .ok_or_else(|| Bad::Format(format!("no host {host:?}")))?;
             scope = host_scope(ops, &scope)
-                .ok_or((format!("host {host:?} holds no \"$value\""), None))?
-                .map_err(|e| (format!("host: {e}"), e.code.registry_code()))?;
+                .ok_or_else(|| Bad::Format(format!("host {host:?} holds no \"$value\"")))?
+                .map_err(|e| Bad::load("host: ", &e))?;
         }
         Ok((value, scope))
     }
@@ -500,25 +544,36 @@ mod expressions {
         Broken(String),
     }
 
+    const SCOPE: &[&str] = &["inputs", "tables", "enums", "values"];
+
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
-        if let Some(bad) = unknown_member(case, MEMBERS) {
+        if let Some(bad) =
+            unknown_member(case, MEMBERS).or_else(|| unknown_scope_member(file, case, SCOPE))
+        {
             return Outcome::Fail(bad);
         }
+        // A result's expected type and value.
+        let result = match get(case, "result") {
+            None => None,
+            Some(r) => match (get(r, "type"), get(r, "value")) {
+                (Some(want), Some(value)) => Some((want, value)),
+                _ => return Outcome::Fail("a result needs a type and a value".into()),
+            },
+        };
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let own = get(case, "scope");
         let loaded = load(file, case, own);
-        let problem = match (get(case, "result"), string(get(case, "error")), loaded) {
+        let problem = match (result, string(get(case, "error")), loaded) {
             (_, _, Loaded::Broken(e)) => Some(e),
             (Some(_), Some(_), _) => Some("a case with both result and error".into()),
-            (Some(result), None, Loaded::Typed(ty, node)) => {
-                let want = get(result, "type");
-                if Some(&ty.to_json()) == want {
-                    return literal(&node, get(result, "value").unwrap_or(&Value::Null));
+            (Some((want, value)), None, Loaded::Typed(ty, node)) => {
+                if ty.to_json() == *want {
+                    return literal(&node, value);
                 }
                 Some(format!(
                     "types as {}, expected {}",
                     canon(&ty.to_json()),
-                    want.map_or("nothing".into(), canon)
+                    canon(want)
                 ))
             }
             (
@@ -540,6 +595,9 @@ mod expressions {
             (None, Some("load"), Loaded::LoadError(_, code) | Loaded::TypeError(_, code)) => {
                 check_code(case, code)
             }
+            (None, Some("load"), Loaded::DeclarationError(e, _)) if typing => Some(format!(
+                "a typing case must lower and fail to type, but fails in its scope: {e}"
+            )),
             (None, Some("load"), Loaded::DeclarationError(e, code)) => {
                 match load(file, case, None) {
                     Loaded::Typed(..) => check_code(case, code),
@@ -564,8 +622,11 @@ mod expressions {
     fn load(file: &Value, case: &Value, own: Option<&Value>) -> Loaded {
         let (scope, env) = match environment(file, own) {
             Ok(x) => x,
-            Err((e, code)) if own.is_some() => return Loaded::DeclarationError(e, code),
-            Err((e, _)) => return Loaded::Broken(format!("the file's scope fails to load: {e}")),
+            Err(Bad::Format(e)) => return Loaded::Broken(e),
+            Err(Bad::Load(e, code)) if own.is_some() => return Loaded::DeclarationError(e, code),
+            Err(Bad::Load(e, _)) => {
+                return Loaded::Broken(format!("the file's scope fails to load: {e}"))
+            }
         };
         let Some(value) = get(case, "text").or_else(|| get(case, "value")) else {
             return Loaded::Broken("a case has text or value".into());
@@ -586,12 +647,12 @@ mod expressions {
 
     /// The scope and type environment of a case. A material or slot default has no literal
     /// form; the loader checks it, so it goes unchecked here.
-    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), Failed> {
+    fn environment(file: &Value, own: Option<&Value>) -> Result<(Scope, TypeEnv), Bad> {
         let member = |k: &str| scope_member(file, own, k);
-        let failed = |e: crate::expr::Error| (e.to_string(), e.code.registry_code());
+        let failed = |e: crate::expr::Error| Bad::load("", &e);
         let mut scope = Scope::new();
         let mut env = TypeEnv::new();
-        declare_enums(&mut scope, member("enums")).map_err(|e| (e, Some("load")))?;
+        declare_enums(&mut scope, member("enums"))?;
         let inputs = entries(member("inputs"));
         for &(name, decl) in &inputs {
             let ty_json = get(decl, "type").unwrap_or(&Value::Null);
@@ -607,7 +668,7 @@ mod expressions {
                 ty.filter(|t| !matches!(t, Type::Material | Type::Slot)),
             ) {
                 input_literal(default, &ty, &scope)
-                    .map_err(|e| (format!("{name}: {e}"), e.code.registry_code()))?;
+                    .map_err(|e| Bad::load(&format!("{name}: "), &e))?;
             }
         }
         for (name, t) in entries(member("tables")) {

@@ -10,29 +10,47 @@
 
 use ifcx_param::conformance::{run, Kind};
 
+/// A registered vector file.
+struct Vectors {
+    file: &'static str,
+    kind: Kind,
+    /// The fewest cases the file holds, so a truncated file fails.
+    cases: usize,
+    /// The fewest cases that must pass, so a case this crate decided cannot fall back to not yet
+    /// decidable unnoticed.
+    pass: usize,
+    source: &'static str,
+}
+
 macro_rules! vectors {
-    ($(($file:literal, $kind:ident, $floor:literal)),* $(,)?) => {
-        &[$(($file, Kind::$kind, $floor, include_str!(concat!("../../../spec/vectors/", $file)))),*]
+    ($(($file:literal, $kind:ident, $cases:literal, $pass:literal)),* $(,)?) => {
+        &[$(Vectors {
+            file: $file,
+            kind: Kind::$kind,
+            cases: $cases,
+            pass: $pass,
+            source: include_str!(concat!("../../../spec/vectors/", $file)),
+        }),*]
     };
 }
 
-/// Every vector file: its name, its kind, and the fewest cases that must pass, so a case this
-/// crate decided cannot fall back to not yet decidable unnoticed.
-const VECTORS: &[(&str, Kind, usize, &str)] = vectors![
-    ("builtins.json", Expressions, 24),
-    ("identity.json", Identity, 0),
-    ("lowering.json", Lowering, 220),
-    ("meshes.json", Meshes, 0),
-    ("numerics.json", Expressions, 75),
-    ("resolution.json", Resolution, 0),
-    ("transforms.json", Transforms, 0),
+/// Every vector file: its name, its kind, and its case and pass floors.
+const VECTORS: &[Vectors] = vectors![
+    ("builtins.json", Expressions, 101, 24),
+    ("identity.json", Identity, 22, 0),
+    ("lowering.json", Lowering, 220, 220),
+    ("meshes.json", Meshes, 45, 0),
+    ("numerics.json", Expressions, 170, 75),
+    ("resolution.json", Resolution, 118, 0),
+    ("transforms.json", Transforms, 17, 0),
 ];
 
 #[test]
 fn conformance_vectors() {
     let mut failures = Vec::new();
-    for &(file, kind, floor, source) in VECTORS {
-        let report = match run(kind, source) {
+    for v in VECTORS {
+        let file = v.file;
+        let report = match run(v.kind, v.source) {
             Ok(r) => r,
             Err(e) => {
                 failures.push(format!("{file}: {e}"));
@@ -42,10 +60,17 @@ fn conformance_vectors() {
         let tally = report.tally();
         println!("{file:<16} {tally}");
         failures.extend(report.failures().into_iter().map(|f| format!("{file} {f}")));
-        if tally.pass < floor {
+        if report.cases.len() < v.cases {
             failures.push(format!(
-                "{file}: {} cases pass, at least {floor} must",
-                tally.pass
+                "{file}: {} cases, at least {} expected",
+                report.cases.len(),
+                v.cases
+            ));
+        }
+        if tally.pass < v.pass {
+            failures.push(format!(
+                "{file}: {} cases pass, at least {} must",
+                tally.pass, v.pass
             ));
         }
     }
@@ -59,11 +84,75 @@ fn every_vector_file_is_registered() {
     let mut on_disk: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|f| f.ends_with(".json"))
         .collect();
     on_disk.sort();
-    let listed: Vec<&str> = VECTORS.iter().map(|&(name, ..)| name).collect();
+    let listed: Vec<&str> = VECTORS.iter().map(|v| v.file).collect();
     assert_eq!(
         listed, on_disk,
         "register every file of spec/vectors in VECTORS with its kind"
     );
+}
+
+/// A file of `kind` holding `cases`, with a scope declaring the length input `a`.
+fn one_file(kind: Kind, cases: &str) -> Result<Vec<String>, String> {
+    let scope = match kind {
+        Kind::Lowering => r#"{"inputs": {"a": "length"}}, "hosts": {"h": ["$value"]}"#,
+        _ => r#"{"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "m"}}}}"#,
+    };
+    let source = format!(r#"{{"description": "", "scope": {scope}, "cases": [{cases}]}}"#);
+    let report = run(kind, &source)?;
+    Ok(report
+        .cases
+        .iter()
+        .map(|c| format!("{:?}", c.outcome))
+        .collect())
+}
+
+#[test]
+fn malformed_cases_fail_whatever_they_expect() {
+    let lowering = [
+        r#"{"id": "typo-host", "host": "hh", "text": "= a + 1 mm", "error": "load"}"#,
+        r#"{"id": "no-text", "error": "load"}"#,
+        r#"{"id": "scope-typo", "text": "= b", "scope": {"input": {"b": "length"}}, "error": "load"}"#,
+        r#"{"id": "bad-type", "text": "= b", "scope": {"inputs": {"b": 1}}, "error": "load"}"#,
+        r#"{"id": "extra", "text": "= a", "ast": {"op": "ref", "args": ["a"]}, "extra": 1}"#,
+    ];
+    let expressions = [
+        r#"{"id": "typing-in-scope", "text": "= a", "typing": true, "error": "load",
+            "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#,
+        r#"{"id": "no-value", "text": "= a", "result": {"type": {"m": 1}}}"#,
+    ];
+    for (kind, cases) in [
+        (Kind::Lowering, &lowering[..]),
+        (Kind::Expressions, &expressions[..]),
+    ] {
+        for case in cases {
+            let outcomes = one_file(kind, case).unwrap();
+            assert!(outcomes[0].starts_with("Fail"), "{case}: {outcomes:?}");
+        }
+    }
+    // The same cases, well formed, pass.
+    let good = r#"{"id": "host", "host": "h", "text": "= a + 1 mm", "ast": {"op": "+", "args":
+        [{"op": "ref", "args": ["a"]}, {"op": "lit", "args": [0.001, {"m": 1}]}]}}"#;
+    assert_eq!(one_file(Kind::Lowering, good).unwrap(), ["Pass"]);
+    let declared = r#"{"id": "in-scope", "text": "= a", "error": "load",
+        "scope": {"inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, declared).unwrap(), ["Pass"]);
+}
+
+#[test]
+fn malformed_files_are_errors() {
+    let dup = r#"{"id": "x", "text": "= a", "error": "load"}, {"id": "x", "text": "= a", "error": "load"}"#;
+    assert!(one_file(Kind::Lowering, dup)
+        .unwrap_err()
+        .contains("duplicate"));
+    let numeric_id = r#"{"id": 1, "text": "= a", "error": "load"}"#;
+    assert!(one_file(Kind::Lowering, numeric_id).is_err());
+    assert!(run(Kind::Meshes, r#"{"spec": "", "round6": []}"#).is_err());
+    assert!(run(
+        Kind::Transforms,
+        r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#
+    )
+    .is_err());
 }
