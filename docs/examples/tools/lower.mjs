@@ -305,6 +305,8 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 const ordered = (t) => !!VALUE_TYPES[t]?.dim || t === 'integer';
 // The id grammar: `[a-z][A-Za-z0-9]*` other than the literals.
 const isId = (s) => typeof s === 'string' && /^[a-z][A-Za-z0-9]*$/.test(s) && !BOOL_LITERALS.has(s);
+// A localised text key: the language tag pattern of common-1.schema.json localisedText.
+const LANG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const DOC_ID = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9][a-z0-9-]*)+$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-((0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 // An absolute https URI without userinfo or backslashes (a URL parser reads `\` as `/`), and one a
@@ -515,7 +517,7 @@ function loadChecks(d, checkNames) {
     if (!isId(a.input) || typeof a.article !== 'string') throw new Error(`accessories.${id} needs an input id and an article`);
     if (Object.hasOwn(a, 'gtin') && typeof a.gtin !== 'string') throw new Error(`accessories.${id}.gtin is a string`);
     const t = a.text;
-    if (t !== undefined && !(isPlainObject(t) && Object.keys(t).length && Object.values(t).every((v) => typeof v === 'string'))) {
+    if (t !== undefined && !(isPlainObject(t) && Object.keys(t).length && Object.entries(t).every(([k, v]) => LANG.test(k) && typeof v === 'string'))) {
       throw new Error(`accessories.${id}.text is localised text`);
     }
   }

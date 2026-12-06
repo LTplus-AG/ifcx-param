@@ -718,7 +718,8 @@ const direct = [
     const load = (accessories) => lower({ ...pkg, accessories });
     const bad = ['junk', { a: 5 }, { a: { article: 'A' } }, { a: { input: null, article: 'A' } }, { a: { input: ['finish'], article: 'A' } },
       { a: { input: 'Finish-1', article: 'A' } }, { a: { input: 'finish', article: 1 } }, { a: { input: 'finish', article: 'A', gtin: 1 } },
-      { a: { input: 'finish', article: 'A', text: 5 } }, { a: { input: 'finish', article: 'A', text: {} } }, { a: { input: 'finish', article: 'A', extra: 1 } }];
+      { a: { input: 'finish', article: 'A', text: 5 } }, { a: { input: 'finish', article: 'A', text: {} } },
+      { a: { input: 'finish', article: 'A', text: null } }, { a: { input: 'finish', article: 'A', text: { en: 5 } } }, { a: { input: 'finish', article: 'A', text: { 'en_US!': 'x' } } }, { a: { input: 'finish', article: 'A', extra: 1 } }];
     const opId = (id) => ({ inputs: {}, representations: [{ identifier: 'Body', ops: [{ id, op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }] }] });
     return bad.every((x) => throws(() => load(x))) && [null, ['box']].every((id) => throws(() => lower(opId(id))))
       && lower(opId('box')).doc.representations[0].ops[0].id === 'box'
