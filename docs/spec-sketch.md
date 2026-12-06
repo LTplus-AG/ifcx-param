@@ -901,11 +901,12 @@ raise: `range`, `step` or `allowed` for a rejected value, or another evaluation 
 `error` check, or an evaluation error that reaches a check and so fails it, raises no code, so a
 case that expects one writes `checks: {<id>: "fail"}` and `geometry: "none"` without `error`.
 `expect.checks` names the root definition's checks only; a failed check of a nested definition is
-expected with `geometry: "none"` alone. The exception to the first rule and to "alone",
-provisionally: when a `limitLookup` or `limitListBytes` takes the failing check's place
-([steps](#steps) 5 and 6), `error` names its code and `geometry: "none"` still applies; what
-`expect.checks` records for a root check the limit reaches is open
-([E1](../spec/evaluation.md#open-items)). `derived`, `checks`, `ports` and `properties` are compared only
+expected with `geometry: "none"` alone. The exception to the rule that a failed check raises no
+code, and to "alone", provisionally: when a `limitLookup` or `limitListBytes` takes the failing
+check's place ([steps](#steps) 5 and 6), `error` names its code and `geometry: "none"` still
+applies. What `expect.checks` records for a root check such a limit reaches, whether or not it takes
+the failing check's place, is open ([E1](../spec/evaluation.md#open-items)).
+`derived`, `checks`, `ports` and `properties` are compared only
 when present, and a check or derived value not listed is not compared. After a value rejected in
 [step 4](#steps) no derived value or check is computed, so a non-empty `derived` or `checks`
 expectation fails the case; after a nested value rejected in step 6 the root's derived values and
