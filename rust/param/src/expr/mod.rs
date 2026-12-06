@@ -48,7 +48,9 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 pub use ast::{Lit, Node};
 pub use builtins::Builtin;
-pub use eval::{evaluate, EvalError, EvalErrorCode, Row, Val, Values};
+pub use eval::{
+    evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
+};
 pub use lower::lower;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};

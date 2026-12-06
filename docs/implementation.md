@@ -397,9 +397,11 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 `ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet. It is
 first published as 0.1.0 after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
 expressions and decides their load errors and literal values. The expression suite's evaluation
-cases need the Rust expression evaluator, m0f, which follows m0e as a PR inside M0; the M0 exit
-criterion that Rust passes the expression suite is met when m0f is merged, not at 0.1.0. m0f has no
-release of its own and ships in 0.2.0. m0e removed `publish =
+cases need the Rust expression evaluator, m0f, which follows m0e as a PR inside M0. With m0f
+merged, Rust passes the expression, unit and error suites and every `Limits` expression case
+except five: the cases past `limitDigits`, `limitUnitNames` and `limitExponent`, which lowering
+does not bound yet or reports under other codes. The M0 exit criterion needs those five too. m0f
+has no release of its own and ships in 0.2.0. m0e removed `publish =
 false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo
 public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks` against the last
 published version starts with the release after, when a baseline exists. A maintainer does the first
@@ -465,7 +467,7 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | m0c | Units, type rules, error model | this repository | | as m0b |
 | m0d | Math library: the fdlibm port from ADR 0004, `libm` `=0.2.16` as test oracle, the licence notices, conformance vectors drawn from the experiment corpus | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
 | m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0, an intermediate M0 release; the Rust expression evaluator follows as m0f ([publishing](#publishing-the-crate)) |
-| m0f | Rust expression evaluator: a typed expression against the values in scope to a value or a registry-coded evaluation error, `sin`, `cos`, `tan` and `atan2` from the m0d maths library; the conformance runner decides every case of `numerics.json` and `builtins.json` | this repository | | as m0b; no release of its own, it ships in 0.2.0; M0 exit needs it merged |
+| m0f | Rust expression evaluator: a typed expression against the values in scope to a value or a registry-coded evaluation error, `sin`, `cos`, `tan` and `atan2` from the m0d maths library; `limitLookup` metered per instance; the conformance runner decides every case of `numerics.json` and `builtins.json` and the `Limits` cases of `limitString` and `limitLookup` | this repository | | as m0b; no release of its own, it ships in 0.2.0; M0 exit needs it merged, and the five `Limits` load cases it does not decide |
 | f | IFCX load probe: an IFCX readiness rule in new sibling modules `scripts/perf/viewer-load-probe-ifcx.mjs` and `load-scoreboard-ifcx.mjs` (both named files are near the 400-line limit, not allowlisted); a plan JSON naming fixtures (the largest `ifc5/*.ifcx` in `tests/models/manifest.json` (`Tekla_House_TeklaHouse.ifcx`) and `IFC_Hero_Model_IFC_Hero_Model.ifcx`) and restricting lanes to `browser-cold` and its settled variant; ledger entry | ifc-lite | 300 to 450 lines | **Merged** as ifc-lite #12758. `pnpm check:module-size`; an A/A run on main proving the IFCX lane's noise floor; verdict in `scripts/perf/README.md` (ifc-lite guidelines, Performance) |
 | a | One async finalize in a new `packages/ifcx/src/finalize.ts`, shared by `parseIfcx`, `parseFederatedIfcx` and `addIfcxOverlay`; `return await` in the overlay path. The only behavioural change is the `return await` contract, pinned by the overlay rollback test in `georeference.test.ts` | ifc-lite | 250 to 350 lines | **Merged** as ifc-lite #12773. `pnpm check:module-size` and `pnpm lint:module-size-baseline` to lower `index.ts`'s row; oracle manifest keyed on `packages/ifcx/src/finalize.ts`, mutation removing the `await`, test `packages/ifcx/src/georeference.test.ts`; probe numbers before and after the change; changeset decision recorded (no `models.size` gate: this is a `packages/ifcx` refactor) |
 | b0 | Slice evaluator, on the M0 expression evaluator: definition subset, `extrude` lowering, `inputsHash`, `sourceHash`, the `outputDigest` function over a supplied mesh, derived record; the `Kernel` trait (proposed seam); record determinism pins on x86_64, aarch64 and wasm32 | this repository | ~900 lines | CI; bound tests for the `use` and `inherits` walks ([ADR 0017](adr/0017-resource-limits.md)); then release 0.2.0 |

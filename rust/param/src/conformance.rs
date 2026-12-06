@@ -9,7 +9,9 @@
 //!
 //! A vector file has a [`Kind`], its format. [`run`] reads one file of a kind and classifies
 //! every case: a case this crate decides today runs and passes or fails; any other case is
-//! [`Outcome::NotYet`], with the part of the evaluator it waits for.
+//! [`Outcome::NotYet`], with the part of the evaluator it waits for. A case that is only partly
+//! decidable (a `Limits` load error of a limit this crate does not check, whose expression must
+//! still lower and type) has its decidable part checked first, and fails if that part is wrong.
 //!
 //! Where a case pins them, the runner compares the outcome (a result or an error of a kind), the
 //! registry code (`code`) and the result itself. The formats are described in this crate's
@@ -31,8 +33,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::expr::{
-    evaluate, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode, EvalError,
-    Lit, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
+    evaluate, evaluate_metered, input_literal, is_id, lower, nfc, to_text, typecheck, Column,
+    ErrorCode, EvalError, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val,
+    Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
 
@@ -69,9 +72,6 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// A `Limits` expression case past lowering and typing: the `Limits` runner does not
-    /// evaluate yet, nor declare a case's `scope`.
-    Evaluator,
     /// Value resolution and the evaluation of an instance.
     Resolution,
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
@@ -93,7 +93,6 @@ pub enum NotYet {
 impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Evaluator => "needs evaluation in the Limits runner",
             Self::Resolution => "needs value resolution",
             Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",
@@ -929,7 +928,7 @@ mod expressions {
     /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
     /// type fails the table's declaration; a stored value that is not of its input's type makes
     /// the values an error.
-    fn environment(
+    pub(super) fn environment(
         file: &Value,
         own: Option<&Value>,
     ) -> (Scope, TypeEnv, Result<Values, String>, Failed) {
@@ -1250,8 +1249,10 @@ mod limits {
     //! `limitExponent`, `limitUnitNames` and `limitDigits` cases must lower and type; past it, or
     //! when they expect an evaluation error, they wait, since this crate gives other codes or none,
     //! but a `typing` case that does not lower or a type left pending fails. Any other expression
-    //! case must lower and type before it waits for the evaluator; a case with a `scope`, which
-    //! this runner does not declare, and every document case wait.
+    //! case, and any case with a `scope`, lowers, types and evaluates in that scope, with every
+    //! `lookup` charged to one meter of the file's `limitLookup`; one that expects a load error of
+    //! a limit this crate does not check must lower and type, then waits. Every document case
+    //! waits.
 
     use super::*;
 
@@ -1279,11 +1280,11 @@ mod limits {
         Ok,
         /// A load error with this code, or with any code but the case's own.
         Load(Option<&'a str>),
-        /// An evaluation or validation error, which this runner does not check.
-        Other,
+        /// An error of this kind, evaluation or validation, with this code.
+        Error(&'a str, Option<&'a str>),
     }
 
-    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+    pub(super) fn run(file: &Value, case: &Value) -> Outcome {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
@@ -1296,7 +1297,9 @@ mod limits {
                 }
                 match string(get(o, "kind")) {
                     Some("load") => Want::Load(string(get(o, "code"))),
-                    Some("evaluation" | "validation") => Want::Other,
+                    Some(kind @ ("evaluation" | "validation")) => {
+                        Want::Error(kind, string(get(o, "code")))
+                    }
                     other => return Outcome::Fail(format!("an outcome of kind {other:?}")),
                 }
             }
@@ -1304,9 +1307,9 @@ mod limits {
         };
         let typing = get(case, "typing") == Some(&Value::Bool(true));
         let expression = get(case, "text").or_else(|| get(case, "value"));
-        // This runner lowers in an empty scope; a case that declares names waits.
-        if expression.is_some() && get(case, "scope").is_some() {
-            return Outcome::NotYet(NotYet::Evaluator);
+        // A case that declares names is evaluated in them.
+        if let (Some(e), Some(_)) = (expression, get(case, "scope")) {
+            return evaluated(file, case, e, &want);
         }
         let verdict = match (own, expression, &want) {
             ("limitAstDepth" | "limitPow", Some(e), Want::Ok | Want::Load(_))
@@ -1331,14 +1334,16 @@ mod limits {
                 }
             }
             (_, None, _) => return Outcome::NotYet(NotYet::Loader),
-            // The decidable part first: the expression must lower and type.
-            (_, Some(e), _) => {
+            // A load error this crate does not check: the decidable part first, the expression
+            // must lower and type.
+            (_, Some(e), Want::Load(_)) => {
                 return match lower_and_type(e, typing) {
-                    Verdict::Accepted => Outcome::NotYet(NotYet::Evaluator),
+                    Verdict::Accepted => Outcome::NotYet(NotYet::Limit),
                     Verdict::Load(code) => Outcome::Fail(format!("a load error ({code})")),
                     Verdict::Broken(e) => Outcome::Fail(e),
                 }
             }
+            (_, Some(e), _) => return evaluated(file, case, e, &want),
         };
         let problem = match (want, verdict) {
             (_, Verdict::Broken(e)) => Some(e),
@@ -1353,7 +1358,7 @@ mod limits {
             (Want::Load(None), Verdict::Load(got)) => {
                 (got == own).then(|| format!("registry code {got:?}, expected any other"))
             }
-            (Want::Other, _) => unreachable!("an evaluation case waits above"),
+            (Want::Error(..), _) => unreachable!("an error case is decided above"),
         };
         problem.map_or(Outcome::Pass, Outcome::Fail)
     }
@@ -1366,6 +1371,46 @@ mod limits {
         /// A case that breaks the format: a type left pending, or a `typing` case whose error
         /// lowering finds.
         Broken(String),
+    }
+
+    /// Lowers, types and evaluates an expression in the case's `scope`, charging every `lookup`
+    /// to one meter of the file's `limitLookup`, and compares the outcome with `want`.
+    fn evaluated(file: &Value, case: &Value, expression: &Value, want: &Want) -> Outcome {
+        let (scope, env, values, failed) = expressions::environment(file, get(case, "scope"));
+        if let Some(first) = failed.first() {
+            return Outcome::Fail(format!("its scope fails: {first}"));
+        }
+        let values = match values {
+            Ok(values) => values,
+            Err(e) => return Outcome::Fail(e),
+        };
+        let node = match lower(expression, &scope) {
+            Ok(node) => node,
+            Err(e) => return Outcome::Fail(format!("a load error in lowering: {e}")),
+        };
+        let typed = match typecheck(&node, &env) {
+            Ok(Some(typed)) => typed,
+            Ok(None) => return Outcome::Fail("typing leaves the expression pending".into()),
+            Err(e) => return Outcome::Fail(format!("a load error in typing: {e}")),
+        };
+        // A file that does not test `limitLookup` meters nothing.
+        let units = match get(file, "limits").and_then(|l| get(l, "limitLookup")) {
+            Some(Value::Number(units)) => *units as u64,
+            _ => u64::MAX,
+        };
+        let got = evaluate_metered(&typed, &values, &mut LookupMeter::new(units));
+        let problem = match (want, got) {
+            (Want::Ok, Ok(_)) => None,
+            (Want::Ok, Err(e)) => Some(format!("{e}, expected no error")),
+            (Want::Load(_), _) => Some("lowers and types, expected a load error".into()),
+            (Want::Error(kind, _), Ok(_)) => Some(format!("evaluates, expected a {kind} error")),
+            (Want::Error(kind, code), Err(e)) => {
+                let got = e.code.registry_code();
+                (*kind != "evaluation" || got.is_none() || code.is_some_and(|c| Some(c) != got))
+                    .then(|| format!("{e}, expected a {kind} error {code:?}"))
+            }
+        };
+        problem.map_or(Outcome::Pass, Outcome::Fail)
     }
 
     /// Lowers and types an expression in an empty scope.

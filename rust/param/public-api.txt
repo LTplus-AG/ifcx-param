@@ -47,6 +47,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::expr::ErrorCode
 #[non_exhaustive] pub enum ifcx_param::expr::EvalErrorCode
 pub ifcx_param::expr::EvalErrorCode::DivisionByZero
 pub ifcx_param::expr::EvalErrorCode::IntegerOverflow
+pub ifcx_param::expr::EvalErrorCode::LimitLookup
 pub ifcx_param::expr::EvalErrorCode::LimitString
 pub ifcx_param::expr::EvalErrorCode::LookupMiss
 pub ifcx_param::expr::EvalErrorCode::NonFinite
@@ -225,6 +226,18 @@ pub fn ifcx_param::expr::EvalError::fmt(&self, f: &mut core::fmt::Formatter<'_>)
 impl core::fmt::Display for ifcx_param::expr::EvalError
 pub fn ifcx_param::expr::EvalError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::expr::EvalError
+pub struct ifcx_param::expr::LookupMeter
+impl ifcx_param::expr::LookupMeter
+pub fn ifcx_param::expr::LookupMeter::left(&self) -> u64
+pub fn ifcx_param::expr::LookupMeter::new(units: u64) -> Self
+impl core::clone::Clone for ifcx_param::expr::LookupMeter
+pub fn ifcx_param::expr::LookupMeter::clone(&self) -> ifcx_param::expr::LookupMeter
+impl core::cmp::Eq for ifcx_param::expr::LookupMeter
+impl core::cmp::PartialEq for ifcx_param::expr::LookupMeter
+pub fn ifcx_param::expr::LookupMeter::eq(&self, other: &ifcx_param::expr::LookupMeter) -> bool
+impl core::fmt::Debug for ifcx_param::expr::LookupMeter
+pub fn ifcx_param::expr::LookupMeter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::expr::LookupMeter
 pub struct ifcx_param::expr::Scope
 impl ifcx_param::expr::Scope
 pub fn ifcx_param::expr::Scope::declare(&mut self, name: &str, kind: ifcx_param::expr::NameKind) -> core::result::Result<(), ifcx_param::expr::Error>
@@ -305,6 +318,7 @@ pub fn ifcx_param::expr::Values::fmt(&self, f: &mut core::fmt::Formatter<'_>) ->
 impl core::marker::StructuralPartialEq for ifcx_param::expr::Values
 pub const ifcx_param::expr::MAX_AST_DEPTH: usize
 pub fn ifcx_param::expr::evaluate(expr: &ifcx_param::expr::Typed<'_>, values: &ifcx_param::expr::Values) -> core::result::Result<ifcx_param::expr::Val, ifcx_param::expr::EvalError>
+pub fn ifcx_param::expr::evaluate_metered(expr: &ifcx_param::expr::Typed<'_>, values: &ifcx_param::expr::Values, meter: &mut ifcx_param::expr::LookupMeter) -> core::result::Result<ifcx_param::expr::Val, ifcx_param::expr::EvalError>
 pub fn ifcx_param::expr::input_literal(value: &ifcx_param::jcs::Value, ty: &ifcx_param::expr::Type, scope: &ifcx_param::expr::Scope) -> core::result::Result<ifcx_param::expr::Lit, ifcx_param::expr::Error>
 pub fn ifcx_param::expr::lower(value: &ifcx_param::jcs::Value, scope: &ifcx_param::expr::Scope) -> core::result::Result<ifcx_param::expr::Node, ifcx_param::expr::Error>
 pub fn ifcx_param::expr::to_text(node: &ifcx_param::expr::Node) -> core::result::Result<alloc::string::String, ifcx_param::expr::Error>

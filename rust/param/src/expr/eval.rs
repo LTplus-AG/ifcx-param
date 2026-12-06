@@ -277,6 +277,8 @@ pub enum EvalErrorCode {
     LookupMiss,
     /// A string result longer than 4,096 code points: `limitString`.
     LimitString,
+    /// `lookup` work past the meter of [`evaluate_metered`]: `limitLookup`.
+    LimitLookup,
     /// Not a condition of the spec: the [`Values`] lack a name or a table the expression reads,
     /// or hold a value of another type than the expression was typed against, or the node is one
     /// typing leaves pending; or the spec leaves the outcome open, as for a `null` cell in a
@@ -296,6 +298,7 @@ impl EvalErrorCode {
             Self::UnsetInput => "unsetInput",
             Self::LookupMiss => "lookupMiss",
             Self::LimitString => "limitString",
+            Self::LimitLookup => "limitLookup",
             Self::Unsupported => return None,
         })
     }
@@ -354,19 +357,69 @@ fn integer(n: i128) -> Result<Val, EvalError> {
 /// [`EvalErrorCode::Unsupported`], never a panic.
 ///
 /// Limits:
-/// - The `limitLookup` meter is the caller's. The spec meters lookup work per instance, before
-///   the scan, so an instance evaluator (b0) counts it across all its expressions; `evaluate`
-///   does not.
+/// - `evaluate` does not meter `limitLookup`; [`evaluate_metered`] does.
 /// - Strings are capped at 4,096 code points. `format` checks a lower bound of its
 ///   result's length before building the digits and the exact length after, so it may build a
 ///   result of up to two code points over the cap before it rejects it.
 /// - The recursion follows the tree. At [`super::MAX_AST_DEPTH`] `evaluate` itself fits in a
 ///   1 MiB stack in a debug build. Lowering and typing the same expression may need more.
 pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
+    evaluate_metered(expr, values, &mut LookupMeter::new(u64::MAX))
+}
+
+/// [`evaluate`], with every `lookup` charged to `meter` before it scans its table: R × (K + L)
+/// units for R rows, K key columns and L the code points of the string keys it passes
+/// (`spec/limits.md`, `limitLookup`). A charge past what is left is
+/// [`EvalErrorCode::LimitLookup`]. The limit is per instance, so an instance evaluator charges
+/// all of an instance's expressions to one meter.
+pub fn evaluate_metered(
+    expr: &Typed<'_>,
+    values: &Values,
+    meter: &mut LookupMeter,
+) -> Result<Val, EvalError> {
+    eval(expr, &mut Cx { values, meter })
+}
+
+/// The units of `limitLookup` left to charge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookupMeter {
+    left: u64,
+}
+
+impl LookupMeter {
+    /// A meter with `units` to charge, the spec's `limitLookup` for an instance.
+    pub fn new(units: u64) -> Self {
+        Self { left: units }
+    }
+
+    /// The units left.
+    pub fn left(&self) -> u64 {
+        self.left
+    }
+
+    fn charge(&mut self, units: u64) -> Result<(), EvalError> {
+        self.left = self.left.checked_sub(units).ok_or_else(|| {
+            EvalError::new(
+                EvalErrorCode::LimitLookup,
+                format!("a lookup of {units} units, over the {} left", self.left),
+            )
+        })?;
+        Ok(())
+    }
+}
+
+/// What every level of the recursion reads: one pointer, so frames stay small.
+struct Cx<'a> {
+    values: &'a Values,
+    meter: &'a mut LookupMeter,
+}
+
+/// The recursion behind [`evaluate_metered`].
+fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     let v = match expr.node {
-        Node::Call { op, args } => call(expr, op.name, args, values),
-        Node::List(_) => evaluate_all(expr, values).map(Val::List),
-        _ => leaf(expr, values),
+        Node::Call { op, args } => call(expr, op.name, args, cx),
+        Node::List(_) => evaluate_all(expr, cx).map(Val::List),
+        _ => leaf(expr, cx.values),
     };
     // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
     // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
@@ -388,12 +441,12 @@ fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
 }
 
 /// The typed arguments' values, left to right; the first error is the result.
-fn evaluate_all(expr: &Typed<'_>, values: &Values) -> Result<Vec<Val>, EvalError> {
+fn evaluate_all(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Vec<Val>, EvalError> {
     // A plain loop: in a debug build `map` and `collect` put several frames per level on the
     // recursion.
     let mut vals = Vec::with_capacity(expr.args.len());
     for a in &expr.args {
-        match evaluate(a, values) {
+        match eval(a, cx) {
             Ok(v) => vals.push(v),
             Err(e) => return Err(e),
         }
@@ -411,24 +464,24 @@ fn arg<'t, 'n>(expr: &'t Typed<'n>, i: usize) -> Result<&'t Typed<'n>, EvalError
 /// values on, with [`lazy_call`] for the lazy ops. Everything else is out of line in [`lazy`],
 /// [`second`], [`special`], [`lookup`] and [`apply`], so that each level of the recursion costs
 /// little stack in a debug build; the depth-limit test in `tests/eval.rs` guards that.
-fn call(expr: &Typed<'_>, op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
+fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     match op {
-        "&&" | "||" | "if" => lazy_call(expr, op, values),
-        "isSet" | "isBound" => special(op, args, values),
-        "lookup" => evaluate_all(expr, values).and_then(|keys| lookup(args, &keys, values)),
-        _ => evaluate_all(expr, values).and_then(|vals| apply(expr, op, args, &vals)),
+        "&&" | "||" | "if" => lazy_call(expr, op, cx),
+        "isSet" | "isBound" => special(op, args, cx.values),
+        "lookup" => evaluate_all(expr, cx).and_then(|keys| lookup(args, &keys, cx)),
+        _ => evaluate_all(expr, cx).and_then(|vals| apply(expr, op, args, &vals)),
     }
 }
 
 /// `&&`, `||` and `if`, which evaluate only the arguments they select.
-fn lazy_call(expr: &Typed<'_>, op: &str, values: &Values) -> Result<Val, EvalError> {
+fn lazy_call(expr: &Typed<'_>, op: &str, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     // `match` rather than `?`, whose temporaries make this frame twice as large in a debug build.
     let first = match arg(expr, 0) {
-        Ok(a) => evaluate(a, values),
+        Ok(a) => eval(a, cx),
         Err(e) => Err(e),
     };
     match first.and_then(|first| lazy(expr, op, &first)) {
-        Ok(Some(next)) => evaluate(next, values).and_then(|v| second(op, v)),
+        Ok(Some(next)) => eval(next, cx).and_then(|v| second(op, v)),
         // `false &&` and `true ||`.
         Ok(None) => Ok(Val::Boolean(op == "||")),
         Err(e) => Err(e),
@@ -665,12 +718,13 @@ fn approx(expr: &Typed<'_>, a: &Val, b: &Val, tol: &Val) -> Result<Val, EvalErro
 
 /// `lookup(table, keys, column, mode)` with the keys' values (`spec/builtins.md`, `lookup`, Rows).
 #[inline(never)]
-fn lookup(args: &[Node], keys: &[Val], values: &Values) -> Result<Val, EvalError> {
+fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     let [Node::Ref(table), _, Node::Lit(Lit::String(column)), Node::Lit(Lit::String(mode))] = args
     else {
         return Err(unsupported("lookup with arguments of the wrong forms"));
     };
-    let t = values
+    let t = cx
+        .values
         .tables
         .get(&table[0])
         .ok_or_else(|| unbound(&table[0]))?;
@@ -681,6 +735,17 @@ fn lookup(args: &[Node], keys: &[Val], values: &Values) -> Result<Val, EvalError
             t.keys.len()
         )));
     }
+    // Charged before the scan: R × (K + L).
+    let l: usize = keys
+        .iter()
+        .map(|k| match k {
+            Val::String(s) => s.chars().count(),
+            _ => 0,
+        })
+        .sum();
+    let units =
+        (t.rows.len() as u64).saturating_mul((t.keys.len() as u64).saturating_add(l as u64));
+    cx.meter.charge(units)?;
     // Every key cell is checked first, so a bad one fails the lookup whatever the row order.
     for cell in t
         .rows

@@ -9,7 +9,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   node. `typecheck` types a node against a `TypeEnv` (the types of the names in scope) and
   returns a `Typed` tree, every node with its type. `evaluate` gives a typed node's value (`Val`)
   against `Values`, the values of the names in scope, or an `EvalError` with a registry code of
-  kind evaluation; `sin`, `cos`, `tan` and `atan2` come from `math`. Units, compound
+  kind evaluation; `sin`, `cos`, `tan` and `atan2` come from `math`. `evaluate_metered` also
+  charges each `lookup` to a `LookupMeter`, the per-instance `limitLookup`. Units, compound
   units included, follow `spec/types-numerics.md`. Errors carry a stable code, mapped to the
   spec's error-code registry by `ErrorCode::registry_code` except the printer's `NoTextForm`,
   and for text a byte offset.
@@ -52,7 +53,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, and the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases, and every other expression case, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup` |
 
 The runner relies on these members:
 
@@ -102,9 +103,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason:
 
-- **needs evaluation in the Limits runner**: `Limits` expression cases outside the limits this
-  runner checks, which it lowers and types but does not evaluate yet, and any `Limits` case with a
-  `scope`, which it does not declare.
 - **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
   The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.

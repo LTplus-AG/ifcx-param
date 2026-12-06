@@ -43,7 +43,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 78, 1),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 39, 12),
+    ("limits.json", Limits, 39, 18),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 170),
@@ -606,7 +606,7 @@ fn limit_cases_check_what_they_pin() {
         "limitPow",
         r#""text": "= pow(2, 17)", "typing": true, "outcome": {"kind": "load", "code": "limitPow"}"#
     )));
-    // An evaluation case must still lower; with a scope it waits.
+    // Any other expression case evaluates, in its scope when it has one.
     assert!(failed(&case(
         "limitString",
         r#""text": "= concat(", "outcome": {"kind": "evaluation", "code": "limitString"}"#
@@ -616,23 +616,52 @@ fn limit_cases_check_what_they_pin() {
             "limitString",
             r#""text": "= concat(\"a\", \"b\")", "outcome": "ok""#
         )),
-        Outcome::NotYet(NotYet::Evaluator)
+        Outcome::Pass
     );
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
+    )));
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
+    )));
+    let long = format!(r#""text": "= concat(\"{}\", \"a\")""#, "a".repeat(4096));
+    let over =
+        |code: &str| format!(r#"{long}, "outcome": {{"kind": "evaluation", "code": "{code}"}}"#);
+    assert_eq!(
+        outcome(&case("limitString", &over("limitString"))),
+        Outcome::Pass
+    );
+    assert!(failed(&case("limitString", &over("lookupMiss"))));
+    // A load error of a limit this crate does not check waits once the expression lowers and types.
     assert_eq!(
         outcome(&case(
-            "limitPow",
-            r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": {"kind": "load", "code": "limitString"}"#
         )),
-        Outcome::NotYet(NotYet::Evaluator)
+        Outcome::NotYet(NotYet::Limit)
     );
-    // A limit this crate checks at load still waits when the case expects an evaluation error.
-    assert_eq!(
-        outcome(&case(
-            "limitPow",
-            r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
-        )),
-        Outcome::NotYet(NotYet::Evaluator)
-    );
+    // The file's `limitLookup` meters each lookup by R × (K + L): here 2 × (1 + 2) = 6 units.
+    let metered = |limit: u32, outcome: &str| {
+        let case = format!(
+            r#"{{"id": "c", "code": "limitLookup", "count": 0, "outcome": {outcome},
+            "text": "= lookup(t, [\"ab\"], \"v\", \"exact\")",
+            "scope": {{"tables": {{"t": {{"keys": ["k"],
+              "columns": {{"k": {{"role": "lookup", "type": "string"}},
+                          "v": {{"role": "lookup", "type": "integer"}}}},
+              "rows": {{"r0": {{"k": "ab", "v": 1}}, "r1": {{"k": "c", "v": 2}}}}}}}}}}}}"#
+        );
+        let file = format!(
+            r#"{{"format": "", "description": "", "limits": {{"limitLookup": {limit}}}, "cases": [{case}]}}"#
+        );
+        run(Kind::Limits, &file).unwrap().cases.remove(0).outcome
+    };
+    let past = r#"{"kind": "evaluation", "code": "limitLookup"}"#;
+    assert_eq!(metered(6, r#""ok""#), Outcome::Pass);
+    assert_eq!(metered(5, past), Outcome::Pass);
+    assert!(matches!(metered(6, past), Outcome::Fail(_)));
+    assert!(matches!(metered(5, r#""ok""#), Outcome::Fail(_)));
     // Exponent, unit-name and digit cases not expected to pass wait, unless the case is broken.
     assert_eq!(
         outcome(&case(

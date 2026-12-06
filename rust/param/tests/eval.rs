@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use ifcx_param::expr::{
-    evaluate, lower, typecheck, Column, EvalError, EvalErrorCode, NameKind, Row, Scope, Table,
-    Type, TypeEnv, Val, Values,
+    evaluate, evaluate_metered, lower, typecheck, Column, EvalError, EvalErrorCode, LookupMeter,
+    NameKind, Row, Scope, Table, Type, TypeEnv, Val, Values,
 };
 use ifcx_param::jcs::Value;
 use ifcx_param::math;
@@ -349,4 +349,30 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
         lower(&Value::String(text), &scope).is_err(),
         "one deeper does not lower"
     );
+}
+
+/// One meter across an instance's expressions: each lookup of `t` (2 rows, 1 key column, no
+/// string key) charges 2 units before it scans, so a skipped branch charges nothing.
+#[test]
+fn lookups_charge_one_meter() {
+    let (scope, env, values) = setup();
+    let run = |text: &str, meter: &mut LookupMeter| {
+        let node = lower(&Value::String(text.into()), &scope).unwrap();
+        let typed = typecheck(&node, &env).unwrap().unwrap();
+        evaluate_metered(&typed, &values, meter)
+    };
+    let one = r#"= lookup(t, [1 m], "k", "exact")"#;
+    let mut meter = LookupMeter::new(5);
+    assert_eq!(run(one, &mut meter), Ok(Val::Integer(1)));
+    assert_eq!(run(one, &mut meter), Ok(Val::Integer(1)));
+    assert_eq!(meter.left(), 1);
+    let e = run(one, &mut meter).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::LimitLookup);
+    assert_eq!(e.code.registry_code(), Some("limitLookup"));
+    let lazy = format!("= if(false, {}, 0)", &one[2..]);
+    assert_eq!(run(&lazy, &mut LookupMeter::new(0)), Ok(Val::Integer(0)));
+    // A miss is charged too: the charge comes before the scan.
+    let mut meter = LookupMeter::new(2);
+    let e = run(r#"= lookup(t, [3 m], "k", "exact")"#, &mut meter).unwrap_err();
+    assert_eq!((e.code, meter.left()), (EvalErrorCode::LookupMiss, 0));
 }
