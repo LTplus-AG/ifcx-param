@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- `expr`: `evaluate`, the expression evaluator. It takes a `Typed` tree and `Values`, the values
+  of the names in scope (inputs, unset ones included, other names and tables), and gives a `Val`
+  or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,
+  `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
+  `lookupMiss`, `limitString`), with a field path the caller sets. `limitString` caps results
+  of `concat` and `format`, and strings read from inputs and other values or returned by
+  `lookup`. Integer results are exact and range-checked; quantity results are binary64 with no
+  `-0`; `sin`, `cos`, `tan` and `atan2` come from `math`; `format` rounds the exact decimal of
+  its argument. At the depth limit, `evaluate` itself fits in a 1 MiB stack in a debug build.
+  `format` may build a result two code points over the string cap before it rejects it.
+- `expr`: `evaluate_metered` and `LookupMeter` meter `limitLookup`: each `lookup` charges
+  R × (K + L) units before it scans, and a charge past what is left is
+  `EvalErrorCode::LimitLookup`. The limit is per instance, so the caller keeps one meter for an
+  instance's expressions; `evaluate` meters nothing.
+- `conformance`: the runner evaluates every case of `numerics.json` and `builtins.json`; all 271
+  pass, up from 99, and none is left not yet decidable. It also evaluates the `Limits` expression
+  cases of `limitString` and `limitLookup`, the latter in their scope with a `limitLookup` meter.
+  A `Limits` case's `scope` is shape-checked, and a case expecting an error this crate does not
+  raise waits once its expression lowers and types. When its own `scope` fails to declare, a
+  load case waits and an evaluation or validation case fails. `NotYet::Evaluator` is removed.
+
 ## 0.1.0
 
 First release. It covers the load side of the expression language: lowering, typing, printing,

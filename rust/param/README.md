@@ -7,7 +7,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   names declared at that position) and returns a `Node`; `Node::to_json` and `Node::from_json`
   convert to and from the wire form; `to_text` prints a node as text that lowers to the same
   node. `typecheck` types a node against a `TypeEnv` (the types of the names in scope) and
-  returns a `Typed` tree, every node with its type, for the evaluator to come. Units, compound
+  returns a `Typed` tree, every node with its type. `evaluate` gives a typed node's value (`Val`)
+  against `Values`, the values of the names in scope, or an `EvalError` with a registry code of
+  kind evaluation; `sin`, `cos`, `tan` and `atan2` come from `math`. `evaluate_metered` also
+  charges each `lookup` to a `LookupMeter`, the per-instance `limitLookup`. Units, compound
   units included, follow `spec/types-numerics.md`. Errors carry a stable code, mapped to the
   spec's error-code registry by `ErrorCode::registry_code` except the printer's `NoTextForm`,
   and for text a byte offset.
@@ -21,7 +24,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `VERSION`.
 
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
-expression in `docs/examples` through the printer.
+expression in `docs/examples` through the printer. `tests/eval.rs` checks which evaluation error
+wins when several could, and what a mismatch between `Values` and the types gives;
+`tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner
 
@@ -41,14 +46,14 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | Kind | Files | Format | Decided today |
 |---|---|---|---|
 | `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
-| `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | the result type, the value where lowering gives a literal, and load errors |
+| `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
 | `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | nothing: needs value resolution |
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | `limitAstDepth` and `limitPow` expressions, the raw `limitJsonDepth` case past the limit, and the at-limit `limitExponent`, `limitUnitNames` and `limitDigits` cases |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
 The runner relies on these members:
 
@@ -77,7 +82,10 @@ The runner relies on these members:
   optional `scope`, and either `result` (`{type, value}`) or `error` (`"load"` or `"evaluation"`);
   `typing: true` marks a load error that typing, not lowering, must find. A load error other than
   a typing one may also be the declaration, in the case's own `scope`, of a name its expression
-  reads.
+  reads. An input's value is its stored value in `values` (a JSON number in SI, a boolean, a
+  string or a member id), else its `default`, else unset; `rows` maps a row id to its cells,
+  each a literal of its column's type, and a `null` or absent cell is not set. An evaluation
+  error must carry a registry code, and the case's `code` when it pins one.
 - Both: when a declaration in the case's own `scope` fails, the expression must still lower (and,
   for `Expressions`, type, possibly pending) in the names that did declare, and the lowered node
   must read a name whose declaration failed: a ref to it outside a lambda that shadows it, or a
@@ -95,10 +103,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason:
 
-- **needs evaluator**: an `Expressions` result whose value lowering does not decide (its type is
-  still checked, and a wrong type fails), and every evaluation error (the case must still lower
-  and type). `Limits` expression cases outside the limits this runner checks (they must still
-  lower and type), and any `Limits` case with a `scope`, which it does not declare.
 - **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
   The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.

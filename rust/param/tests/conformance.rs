@@ -40,13 +40,13 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 101, 24),
+    ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 78, 1),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 39, 12),
+    ("limits.json", Limits, 39, 18),
     ("lowering.json", Lowering, 220, 220),
     ("meshes.json", Meshes, 45, 0),
-    ("numerics.json", Expressions, 170, 75),
+    ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 2),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
@@ -201,6 +201,85 @@ fn well_formed_cases_pass() {
         "scope": {"enums": {"DN": ["Bad id"]},
                   "inputs": {"a": {"type": "length", "default": {"q": "1", "u": "bogus"}}}}}"#;
     assert_eq!(one_file(Kind::Expressions, second).unwrap(), ["Pass"]);
+    // A table cell of the wrong type is a load error of the table, and so is reading it.
+    let cell = r#"{"id": "cell", "text": "= lookup(t, [1], \"k\", \"exact\")", "error": "load",
+        "scope": {"tables": {"t": {"keys": ["k"], "columns": {"k": {"role": "lookup",
+                  "type": "integer"}}, "rows": {"r": {"k": "abc"}}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, cell).unwrap(), ["Pass"]);
+    // isSet of a material input with a default; a stored enum value that is no member fails.
+    let material = r#"{"id": "material", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": true}, "scope": {"inputs": {"m": {"type": "material", "default": {"uri": "https://x.org/m"}}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, material).unwrap(), ["Pass"]);
+    let member = r#"{"id": "member", "text": "= e", "result": {"type": {"enum": "E"}, "value": "zz"},
+        "scope": {"enums": {"E": ["a"]}, "inputs": {"e": {"type": {"enum": "E"},
+                  "default": {"enum": "E", "member": "a"}}}, "values": {"e": "zz"}}}"#;
+    assert!(one_file(Kind::Expressions, member).unwrap()[0].starts_with("Fail"));
+    // A null material default leaves the input unset; a stored material that is no {ref} fails.
+    let unset = r#"{"id": "unset", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": false}, "scope": {"inputs": {"m": {"type": "material", "default": null}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, unset).unwrap(), ["Pass"]);
+    let stored = r#"{"id": "stored", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": true}, "scope": {"inputs": {"m": {"type": "material"}}, "values": {"m": 42}}}"#;
+    assert!(one_file(Kind::Expressions, stored).unwrap()[0].starts_with("Fail"));
+    // Stored forms (spec/value-resolution.md): a material is {ref}, a slot {definition, digest}.
+    let digest = format!("sha256-{}", "0".repeat(64));
+    let is_set = |ty: &str, stored: &str| {
+        let case = format!(
+            r#"{{"id": "s", "text": "= isSet(m)", "result": {{"type": "boolean", "value": true}},
+            "scope": {{"inputs": {{"m": {{"type": {ty}}}}}, "values": {{"m": {stored}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    let slot = r#"{"slot": {"family": "f"}}"#;
+    assert_eq!(
+        is_set(r#""material""#, r#"{"ref": "materials/steel"}"#),
+        "Pass"
+    );
+    assert!(is_set(r#""material""#, r#"{"uri": "https://x.org/m"}"#).starts_with("Fail"));
+    let pinned =
+        format!(r#"{{"definition": "a.b/c@1.0.0", "digest": "{digest}", "values": {{}}}}"#);
+    assert_eq!(is_set(slot, &pinned), "Pass");
+    assert!(is_set(slot, "{}").starts_with("Fail"));
+    // A material or slot default of another shape is a load error, not a set input.
+    let default = |ty: &str, d: &str| {
+        let case = format!(
+            r#"{{"id": "d", "text": "= isSet(m)", "error": "load",
+            "scope": {{"inputs": {{"m": {{"type": {ty}, "default": {d}}}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    assert_eq!(default(r#""material""#, "42"), "Pass");
+    assert_eq!(default(r#""material""#, r#"{"uri": "x"}"#), "Pass");
+    assert_eq!(default(slot, "{}"), "Pass");
+    assert!(default(r#""material""#, r#"{"uri": "https://x.org/m"}"#).starts_with("Fail"));
+    // A quantity cell may take a compound unit; two rows with one key tuple fail the table.
+    let table = |rows: &str, text: &str, outcome: &str| {
+        let case = format!(
+            r#"{{"id": "t", "text": "{text}", {outcome}, "scope": {{"tables": {{"t": {{"keys": ["k"],
+            "columns": {{"k": {{"role": "lookup", "type": "integer"}},
+                        "v": {{"role": "lookup", "type": "area"}}}}, "rows": {rows}}}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    let look = r#"= lookup(t, [1], \"v\", \"exact\")"#;
+    let area = r#""result": {"type": {"m": 2}, "value": "1"}"#;
+    assert_eq!(
+        table(
+            r#"{"r": {"k": 1, "v": {"q": "1", "u": "m.m"}}}"#,
+            look,
+            area
+        ),
+        "Pass"
+    );
+    let twice =
+        r#"{"r": {"k": 1, "v": {"q": "1", "u": "m2"}}, "s": {"k": 1, "v": {"q": "2", "u": "m2"}}}"#;
+    assert_eq!(table(twice, look, r#""error": "load""#), "Pass");
+    let one_unkeyed = r#"{"r": {"k": 1, "v": {"q": "1", "u": "m2"}}, "s": {"v": {"q": "2", "u": "m2"}}, "u": {"k": null}}"#;
+    assert_eq!(table(one_unkeyed, look, area), "Pass");
+    // A failed declaration decides a load case before a stored value of the dropped member.
+    let dropped = r#"{"id": "dropped", "text": "= e == E.a", "error": "load", "scope": {"enums":
+        {"E": ["a", "Bad id"]}, "inputs": {"e": {"type": {"enum": "E"}}}, "values": {"e": "Bad id"}}}"#;
+    assert_eq!(one_file(Kind::Expressions, dropped).unwrap(), ["Pass"]);
     // A read failure in a structured value, and an enum with a bad member id, still count.
     let structured = r#"{"id": "ref", "value": {"op": "ref", "args": ["a"]}, "error": "load",
         "scope": {"derived": ["a"]}}"#;
@@ -290,6 +369,77 @@ fn malformed_files_are_errors() {
         r#"{"spec": "", "cases": [], "placements": [], "errors": [], "more": []}"#
     )
     .is_err());
+}
+
+/// The registry code of every evaluation error case of the expression files, which the vectors
+/// do not pin: each case gets its `code` and must still pass.
+#[test]
+fn evaluation_errors_carry_their_codes() {
+    const CODES: &[(&str, &str)] = &[
+        ("and-strict", "divisionByZero"),
+        ("int-overflow-add", "integerOverflow"),
+        ("int-overflow-sub", "integerOverflow"),
+        ("int-overflow-mul", "integerOverflow"),
+        ("int-mul-over", "integerOverflow"),
+        ("div-zero", "divisionByZero"),
+        ("mod-zero", "divisionByZero"),
+        ("overflow-mul", "nonFinite"),
+        ("overflow-add", "nonFinite"),
+        ("div-zero-real", "divisionByZero"),
+        ("div-zero-length", "divisionByZero"),
+        ("sqrt-negative", "sqrtNegative"),
+        ("zero-underflow-divide", "divisionByZero"),
+        ("floor-overflow", "integerOverflow"),
+        ("pow-overflow", "nonFinite"),
+        ("roundto-int-overflow", "integerOverflow"),
+        ("roundto-overflow", "nonFinite"),
+        ("roundto-zero", "roundToStep"),
+        ("roundto-negative", "roundToStep"),
+        ("approx-overflow", "nonFinite"),
+        ("approx-int-overflow", "integerOverflow"),
+        ("approx-int-overflow-negative-tol", "integerOverflow"),
+        ("isset-read", "unsetInput"),
+        ("lookup-exact-miss", "lookupMiss"),
+        ("lookup-exact-two-miss", "lookupMiss"),
+        ("lookup-exact-near", "lookupMiss"),
+        ("lookup-range-below", "lookupMiss"),
+        ("lookup-empty-nearest", "lookupMiss"),
+        ("concat-over-cap", "limitString"),
+        ("format-over-cap", "limitString"),
+    ];
+    let mut coded = 0;
+    for v in VECTORS.iter().filter(|v| v.kind == Kind::Expressions) {
+        let Value::Object(mut file) = parse(v.source).unwrap() else {
+            panic!("{} is not an object", v.file)
+        };
+        let Some(Value::Array(cases)) = file.get_mut("cases") else {
+            panic!("{} has no cases", v.file)
+        };
+        for case in cases.iter_mut() {
+            let Value::Object(case) = case else { continue };
+            if case.get("error") != Some(&Value::String("evaluation".into())) {
+                continue;
+            }
+            let Some(Value::String(id)) = case.get("id") else {
+                panic!("a case with no id")
+            };
+            let code = CODES
+                .iter()
+                .find(|(c, _)| c == id)
+                .unwrap_or_else(|| panic!("{} {id}: no code listed", v.file))
+                .1;
+            case.insert("code".into(), Value::String(code.into()));
+            coded += 1;
+        }
+        let source = canonical_string(&Value::Object(file)).unwrap();
+        let report = run(v.kind, &source).unwrap();
+        assert!(report.failures().is_empty(), "{:?}", report.failures());
+    }
+    assert_eq!(
+        coded,
+        CODES.len(),
+        "a listed case is not an evaluation error case"
+    );
 }
 
 /// A hash vector file with these `encoding` and `documents` cases and every other list empty. The
@@ -511,7 +661,8 @@ fn limit_cases_check_what_they_pin() {
         "limitPow",
         r#""text": "= pow(2, 17)", "typing": true, "outcome": {"kind": "load", "code": "limitPow"}"#
     )));
-    // An evaluation case must still lower; with a scope it waits.
+    // An expression case expected to pass evaluates, in its scope when it has one, and so does
+    // one expecting a `limitString` or `limitLookup` evaluation error.
     assert!(failed(&case(
         "limitString",
         r#""text": "= concat(", "outcome": {"kind": "evaluation", "code": "limitString"}"#
@@ -521,23 +672,123 @@ fn limit_cases_check_what_they_pin() {
             "limitString",
             r#""text": "= concat(\"a\", \"b\")", "outcome": "ok""#
         )),
-        Outcome::NotYet(NotYet::Evaluator)
+        Outcome::Pass
     );
-    assert_eq!(
-        outcome(&case(
-            "limitPow",
-            r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
-        )),
-        Outcome::NotYet(NotYet::Evaluator)
-    );
-    // A limit this crate checks at load still waits when the case expects an evaluation error.
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(a, 16)", "scope": {}, "outcome": "ok""#
+    )));
+    // An error this crate does not raise waits once the expression lowers and types.
     assert_eq!(
         outcome(&case(
             "limitPow",
             r#""text": "= pow(2, 16)", "outcome": {"kind": "evaluation"}"#
         )),
-        Outcome::NotYet(NotYet::Evaluator)
+        Outcome::NotYet(NotYet::Limit)
     );
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": {"kind": "validation", "code": "limitString"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    assert!(failed(&case(
+        "limitPow",
+        r#""text": "= pow(", "outcome": {"kind": "evaluation"}"#
+    )));
+    // So does a load case whose own scope fails to declare.
+    assert_eq!(
+        outcome(&case(
+            "limitTable",
+            r#""text": "= 1", "outcome": {"kind": "load", "code": "limitTable"},
+            "scope": {"enums": {"e": ["1x"]}}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    // An error case whose own scope fails to declare fails: it can never evaluate.
+    let scope_fails = r#""text": "= 1", "scope": {"enums": {"e": ["1x"]}}"#;
+    for (code, kind) in [
+        ("limitPow", "evaluation"),
+        ("limitDigits", "evaluation"),
+        ("limitString", "validation"),
+    ] {
+        let c = case(
+            code,
+            &format!(r#"{scope_fails}, "outcome": {{"kind": "{kind}"}}"#),
+        );
+        assert!(failed(&c));
+    }
+    for code in ["limitPow", "limitDigits"] {
+        let c = case(
+            code,
+            &format!(r#"{scope_fails}, "outcome": {{"kind": "load"}}"#),
+        );
+        assert_eq!(outcome(&c), Outcome::NotYet(NotYet::Limit));
+    }
+    // A malformed scope, or both text and value, fails.
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= 1", "outcome": "ok", "scope": {"tabels": {}}"#
+    )));
+    assert!(failed(&case(
+        "limitString",
+        r#""text": "= 1", "value": 1, "outcome": "ok""#
+    )));
+    let long = format!(r#""text": "= concat(\"{}\", \"a\")""#, "a".repeat(4096));
+    let over =
+        |code: &str| format!(r#"{long}, "outcome": {{"kind": "evaluation", "code": "{code}"}}"#);
+    assert_eq!(
+        outcome(&case("limitString", &over("limitString"))),
+        Outcome::Pass
+    );
+    assert!(failed(&case("limitString", &over("lookupMiss"))));
+    // A load error of a limit this crate does not check waits once the expression lowers and types.
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(\"a\", \"b\")", "outcome": {"kind": "load", "code": "limitString"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    // In its scope too.
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(s, \"b\")", "outcome": {"kind": "load", "code": "limitString"},
+            "scope": {"inputs": {"s": {"type": "string", "default": "a"}}}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    // A kind-only load outcome in a scope: any code but the case's own passes.
+    assert_eq!(
+        outcome(&case(
+            "limitString",
+            r#""text": "= concat(s, 1)", "outcome": {"kind": "load"},
+            "scope": {"inputs": {"s": {"type": "string", "default": "a"}}}"#
+        )),
+        Outcome::Pass
+    );
+    // The file's `limitLookup` meters each lookup by R × (K + L): here 2 × (1 + 2) = 6 units.
+    let metered = |limit: u32, outcome: &str| {
+        let case = format!(
+            r#"{{"id": "c", "code": "limitLookup", "count": 0, "outcome": {outcome},
+            "text": "= lookup(t, [\"ab\"], \"v\", \"exact\")",
+            "scope": {{"tables": {{"t": {{"keys": ["k"],
+              "columns": {{"k": {{"role": "lookup", "type": "string"}},
+                          "v": {{"role": "lookup", "type": "integer"}}}},
+              "rows": {{"r0": {{"k": "ab", "v": 1}}, "r1": {{"k": "c", "v": 2}}}}}}}}}}}}"#
+        );
+        let file = format!(
+            r#"{{"format": "", "description": "", "limits": {{"limitLookup": {limit}}}, "cases": [{case}]}}"#
+        );
+        run(Kind::Limits, &file).unwrap().cases.remove(0).outcome
+    };
+    let past = r#"{"kind": "evaluation", "code": "limitLookup"}"#;
+    assert_eq!(metered(6, r#""ok""#), Outcome::Pass);
+    assert_eq!(metered(5, past), Outcome::Pass);
+    assert!(matches!(metered(6, past), Outcome::Fail(_)));
+    assert!(matches!(metered(5, r#""ok""#), Outcome::Fail(_)));
     // Exponent, unit-name and digit cases not expected to pass wait, unless the case is broken.
     assert_eq!(
         outcome(&case(
@@ -550,6 +801,18 @@ fn limit_cases_check_what_they_pin() {
         "limitExponent",
         r#""text": "= pow(", "typing": true, "outcome": {"kind": "load", "code": "limitExponent"}"#
     )));
+    // An evaluation case that does not lower fails; a load case past the limit waits.
+    assert!(failed(&case(
+        "limitDigits",
+        r#""text": "= pow(", "outcome": {"kind": "evaluation"}"#
+    )));
+    assert_eq!(
+        outcome(&case(
+            "limitDigits",
+            r#""text": "= pow(", "outcome": {"kind": "load", "code": "limitDigits"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
     // This crate leaves a `map` lambda's type pending.
     assert!(failed(&case(
         "limitDigits",
