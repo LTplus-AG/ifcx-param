@@ -69,7 +69,8 @@ in parallel. Three rules fix what it observes:
    in the order of `representations`; an entry's `when` first, then its ops in list order. Within an op, `when` first;
    then
    * `repeat`: `count`; then for each index from 0, its `key`, then its `body`;
-   * `switch`: `on`, then the case it selects;   * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
+   * `switch`: `on`, then the case it selects;
+   * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
      its use site;
@@ -158,18 +159,18 @@ free text and is not compared.
 | `node`, `attribute` | a validation error of a node; a value test of a value a node holds; a load error, where its provisional rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate, provisionally ([E2](#open-items)) | the node's path and the key |
 | `pointer` | a diagnostic on a member of a slot value's `values` | the JSON Pointer within the key's value, as `/values/projection` |
 
-`limitOutput`, `limitRecords` and `limitListBytes` count over the whole instance and carry `kind` and
-`code` alone. A failed check carries `kind` `evaluation` and `check` alone, also when its expression raised an
-error, which is not reported. A validation error of the file, such as an intake limit, carries `kind` and `code` alone.
-A validation error found by evaluating a type node also carries `node` and `attribute`, the
-attribute being the value key, property key or `ifcxparam::ifc` whose value failed. A load error
-carries `kind` `load` and its [registry](error-codes.md) code. Which members locate it is
-open ([E2](#open-items)), and no vector holds a load error's diagnostic. Provisionally: a step 2
-outcome, or a slot candidate that fails to load, whose pin or digest a node key holds carries `node`
-and `attribute` of that key; any other load error carries `path` to the member that breaks the rule,
-or for a step 2 outcome the member that holds the pin, where there is one. A per-instance charge or `slotCycle` of a slot value carries
-`node` and `attribute` of the slot key that selects the candidate, provisionally, where one slot key
-does.
+`limitOutput`, `limitRecords` and `limitListBytes` count over the whole instance and carry `kind`
+and `code` alone. A failed check carries `kind` `evaluation` and `check` alone, also when its
+expression raised an error, which is not reported. A validation error of the file, such as an intake
+limit, carries `kind` and `code` alone. A validation error found by evaluating a type node also
+carries `node` and `attribute`, the attribute being the value key, property key or `ifcxparam::ifc`
+whose value failed. A load error carries `kind` `load` and its [registry](error-codes.md) code.
+Which members locate it is open ([E2](#open-items)), and no vector holds a load error's diagnostic.
+Provisionally: a step 2 outcome, or a slot candidate that fails to load, whose pin or digest a node
+key holds carries `node` and `attribute` of that key; any other load error carries `path` to the
+member that breaks the rule, or for a step 2 outcome the member that holds the pin, where there is
+one. A per-instance charge or `slotCycle` of a slot value carries `node` and `attribute` of the slot
+key that selects the candidate, provisionally, where one slot key does.
 
 ## No partial writes
 
