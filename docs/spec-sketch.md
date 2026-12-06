@@ -218,7 +218,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering); the AST nodes `lit`, `ref`, `list` and `neg` are not builtins and have no call form (rule 10) | |
+| operators | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |
@@ -241,6 +241,10 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | `x => body` (`lambda`) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
+
+The AST nodes `lit`, `ref`, `list`, `neg`, `lambda` and `get` are not builtins and have no call
+form ([rule 10](../spec/grammar-and-lowering.md#lowering)); unary `-` lowers to `neg`, `x => body`
+to `lambda` and a field after a value to `get`.
 
 ### Numbers
 
