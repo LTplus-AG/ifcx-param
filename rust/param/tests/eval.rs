@@ -294,7 +294,8 @@ fn on_stack<T: Send>(size: usize, f: impl FnOnce() -> T + Send) -> T {
     }
     std::thread::scope(|s| {
         let t = std::thread::Builder::new().stack_size(size);
-        t.spawn_scoped(s, f).unwrap().join().unwrap()
+        let joined = t.spawn_scoped(s, f).unwrap().join();
+        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
     })
 }
 
@@ -325,11 +326,11 @@ fn the_deepest_expressions_evaluate_on_a_small_stack() {
     ];
     let (scope, env, values) = setup();
     for (wrap, leaf, close, want) in cases {
-        let node = on_stack(64 << 20, || {
-            lower(&Value::String(nested(wrap, leaf, close, n)), &scope).unwrap()
+        let got = on_stack(64 << 20, || {
+            let node = lower(&Value::String(nested(wrap, leaf, close, n)), &scope).unwrap();
+            let typed = typecheck(&node, &env).unwrap().unwrap();
+            on_stack(1 << 20, || evaluate(&typed, &values))
         });
-        let typed = on_stack(64 << 20, || typecheck(&node, &env).unwrap().unwrap());
-        let got = on_stack(1 << 20, || evaluate(&typed, &values));
         assert_eq!(got, Ok(want), "{wrap}");
     }
     let text = nested("abs(", "n", ")", n + 1);
