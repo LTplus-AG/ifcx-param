@@ -112,11 +112,11 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
   };
+  // A lookup table's resolved form: inline in the definition, or the pinned data package.
+  const tableOf = (name) => { const decl = own(doc.tables, name); return decl?.package ? own(packages, name) : decl; };
   // Statically an integer (Typing): an integer literal, an integer-typed input or derived value,
   // div, mod; + - * unary minus, min, max, abs and roundTo of integers; an if whose branches are both
   // integers; floor, ceil and round of a dimensionless value. Their results are range-checked.
-  // A lookup table's resolved form: inline in the definition, or the pinned data package.
-  const tableOf = (name) => { const decl = own(doc.tables, name); return decl?.package ? own(packages, name) : decl; };
   const isInt = (n) => {
     const a = n.args;
     if (n.op === 'lit') return a.length === 1 && typeof a[0] === 'number';

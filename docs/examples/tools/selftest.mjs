@@ -583,7 +583,6 @@ const direct = [
         .every(([n, t]) => toolError(() => v(t, n))); }],
   ['a lookup of an integer column is range-checked whether the table is inline or in a package', () => {
     const table = { keys: ['n'], columns: { n: { role: 'lookup', type: 'integer' }, k: { role: 'lookup', type: 'integer' } }, rows: { a: { n: 1, k: 9007199254740991 } } };
-    const lit = (v) => ({ op: 'lit', args: [v] });
     const plusOne = { op: '+', args: [{ op: 'lookup', args: [ref('t'), { op: 'list', args: [lit(1)] }, lit('k'), lit('exact')] }, lit(1)] };
     const overflows = (doc, packages) => { try { evaluator({ inputs: {}, ...doc }, {}, packages).ev(plusOne); return false; } catch (e) { return e instanceof EvaluationError && e.message === 'integer overflow'; } };
     return overflows({ tables: { t: table } }, {}) && overflows({ tables: { t: { package: 'p', digest: 'sha256-' + '0'.repeat(64) } } }, { t: table }); }],
