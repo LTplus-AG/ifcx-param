@@ -283,9 +283,9 @@ follow them, but the handle `Body` there (three blocks) does in point and triang
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
 their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#open-items)) for an `extrude` or
-`revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for other ops
-(a mesh coordinate that is not finite aside, [E1](evaluation.md#open-items)). Meshes that need `sin`
-or `cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
+`revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
+mesh coordinate that is not finite aside, [E1](evaluation.md#open-items)). Meshes that need `sin` or
+`cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
 extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
