@@ -267,9 +267,6 @@ evaluate expressions, so it does not see those.
 - `node tools/settable-attributes.mjs ... --check` from `spec/`, on the two pinned files: the JSON is
   current. It reproduces the rows the first version of this list got from IfcOpenShell 0.8.2 byte
   for byte, and its enumerations match IfcOpenShell's for both schemas.
-- An earlier text parser compared every IFC4 row with `IFC4_ADD2_TC1.exp` (224 entity checks) and
-  every IFC4.3 row with the development snapshot `IFC4X3_DEV_923b0514` that the export mapping read
-  (254 entity checks): 0 failures.
 - `node tools/check-settable.mjs ../../spec/settable-attributes.json .` from `docs/examples/`:
   35 checks, 0 failures; then its 29 fixed cases (valid values of each kind and form, and owned,
   inherited, wrong-kind, wrong-dimension, non-positive, non-member and malformed values that must

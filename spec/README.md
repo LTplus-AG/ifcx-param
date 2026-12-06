@@ -23,3 +23,6 @@ npm ci --ignore-scripts
 node tools/check.mjs ../docs/examples   # validates the examples against the schemas
 node tools/schemas.mjs                  # regenerates the canonical definition schema
 ```
+
+`tools/settable-attributes.mjs` regenerates `settable-attributes.json` from the two pinned EXPRESS
+files, which are not committed, so CI does not run it ([Regenerating](settable-attributes.md#regenerating)).

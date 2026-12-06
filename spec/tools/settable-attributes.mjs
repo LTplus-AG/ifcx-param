@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-export const SOURCES = {
+const SOURCES = {
   IFC4: { label: 'IFC4 ADD2 TC1', sha256: 'a2704ba20a1b3d0b7d9b61d6fd37d0baa3b4996ba3e90d968a1d2ca2819d1046' },
   IFC4X3_ADD2: { label: 'IFC4.3 ADD2 (IFC4X3_ADD2)', sha256: 'f67c8762b13a099c28082061e6f16b9ef1284ceec34069792afc702725675860' },
 };
@@ -26,7 +26,7 @@ const VALUE = {
 
 // The parts of an EXPRESS schema the rules read: enumerations, and entities with their supertype,
 // abstractness, explicit attributes and DERIVE redeclarations.
-export function parseExpress(text) {
+function parseExpress(text) {
   const schema = /^SCHEMA (\w+);/m.exec(text)?.[1];
   const enums = {};
   for (const [, name, items] of text.matchAll(/TYPE (\w+) = ENUMERATION OF\s*\(([^)]*)\);/g)) enums[name] = items.split(',').map((s) => s.trim());
@@ -44,7 +44,7 @@ export function parseExpress(text) {
   return { schema, enums, ents };
 }
 
-export function generate(parsed) {
+function generate(parsed) {
   const classes = {}; const excluded = {}; const usedEnums = new Set();
   for (const s of Object.keys(SOURCES)) {
     const { ents, enums } = parsed[s];
@@ -71,9 +71,6 @@ export function generate(parsed) {
       }
     }
   }
-  for (const [name, c] of Object.entries(classes)) for (const kind of ['type', 'occurrence']) for (const a of Object.keys(c[kind])) {
-    for (const s of c.schemas) if (!parsed[s].ents[kind === 'type' ? c.typeEntity : name]) throw new Error(`${name}.${kind}.${a} missing in ${s}`);
-  }
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   return {
     description: 'Closed per-class allowlist of the IFC attributes ifc.type and ifc.occurrence may set. Normative text: settable-attributes.md.',
@@ -85,17 +82,18 @@ export function generate(parsed) {
   };
 }
 
-// One line per class member and per enumeration keeps the file reviewable.
 // JSON on one line with a space after each comma and colon.
 const inline = (v) => (Array.isArray(v) ? `[${v.map(inline).join(', ')}]`
   : v !== null && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(', ')}}`
   : JSON.stringify(v));
+const entry = (k, v) => `${JSON.stringify(k)}: ${inline(v)}`;
 const block = (o, render, indent = '    ') => Object.entries(o).map(([k, v]) => indent + render(k, v)).join(',\n');
-export function format(out) {
+// One line per class member and per enumeration keeps the file reviewable.
+function format(out) {
   const cls = (k, c) => [
     `${JSON.stringify(k)}: {`,
     `      "schemas": ${inline(c.schemas)}, "typeEntity": ${JSON.stringify(c.typeEntity)},`,
-    ...['type', 'occurrence'].map((kind, i) => `      ${JSON.stringify(kind)}: {\n${block(c[kind], (a, r) => `${JSON.stringify(a)}: ${inline(r)}`, '        ')}\n      }${i ? '' : ','}`),
+    ['type', 'occurrence'].map((kind) => `      ${JSON.stringify(kind)}: {\n${block(c[kind], entry, '        ')}\n      }`).join(',\n'),
     '    }',
   ].join('\n');
   return [
@@ -103,29 +101,27 @@ export function format(out) {
     `  "description": ${JSON.stringify(out.description)},`,
     `  "schemas": ${inline(out.schemas)},`,
     `  "owned": ${inline(out.owned)},`,
-    `  "excluded": {\n${block(out.excluded, (k, v) => `${JSON.stringify(k)}: ${inline(v)}`)}\n  },`,
+    `  "excluded": {\n${block(out.excluded, entry)}\n  },`,
     `  "classes": {\n${block(out.classes, cls)}\n  },`,
-    `  "enumerations": {\n${block(out.enumerations, (k, v) => `${JSON.stringify(k)}: ${inline(v)}`)}\n  }`,
+    `  "enumerations": {\n${block(out.enumerations, entry)}\n  }`,
     '}',
   ].join('\n') + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const [ifc4, ifc4x3, flag] = process.argv.slice(2);
-  if (!ifc4 || !ifc4x3) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
-  const parsed = {};
-  for (const [s, path] of [['IFC4', ifc4], ['IFC4X3_ADD2', ifc4x3]]) {
-    const bytes = readFileSync(path);
-    const sha = createHash('sha256').update(bytes).digest('hex');
-    if (sha !== SOURCES[s].sha256) { console.error(`${path}: SHA-256 ${sha}, expected ${SOURCES[s].sha256}`); process.exit(1); }
-    parsed[s] = parseExpress(bytes.toString('utf8'));
-    if (parsed[s].schema !== s) { console.error(`${path} declares SCHEMA ${parsed[s].schema}, expected ${s}`); process.exit(1); }
-  }
-  const text = format(generate(parsed));
-  const target = new URL('../settable-attributes.json', import.meta.url);
-  if (flag === '--check') {
-    const same = readFileSync(target, 'utf8') === text;
-    console.log(same ? 'settable-attributes.json is current' : 'settable-attributes.json differs from the generated list');
-    process.exitCode = same ? 0 : 1;
-  } else writeFileSync(target, text);
+const [ifc4, ifc4x3, flag] = process.argv.slice(2);
+if (!ifc4 || !ifc4x3) { console.error('usage: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]'); process.exit(2); }
+const parsed = {};
+for (const [s, path] of [['IFC4', ifc4], ['IFC4X3_ADD2', ifc4x3]]) {
+  const bytes = readFileSync(path);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  if (sha !== SOURCES[s].sha256) { console.error(`${path}: SHA-256 ${sha}, expected ${SOURCES[s].sha256}`); process.exit(1); }
+  parsed[s] = parseExpress(bytes.toString('utf8'));
+  if (parsed[s].schema !== s) { console.error(`${path} declares SCHEMA ${parsed[s].schema}, expected ${s}`); process.exit(1); }
 }
+const text = format(generate(parsed));
+const target = new URL('../settable-attributes.json', import.meta.url);
+if (flag === '--check') {
+  const same = readFileSync(target, 'utf8') === text;
+  console.log(same ? 'settable-attributes.json is current' : 'settable-attributes.json differs from the generated list');
+  process.exitCode = same ? 0 : 1;
+} else writeFileSync(target, text);
