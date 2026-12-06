@@ -24,7 +24,7 @@
     "httpsUri": {
       "description": "An absolute https URI without user information.",
       "type": "string",
-      "pattern": "^https://[^\\s/?#@\\\\\"<>^`{|}]+(?:[/?#][^\\s\\\\]*)?$"
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^\\s/?#@\\\\\"<>^`{|}]+(?:[/?#][^\\s\\\\]*)?$"
     },
     "id": {
       "description": "Input, enum member and op ids.",
@@ -54,6 +54,7 @@
     "localisedText": {
       "description": "An object keyed by BCP 47 language tags.",
       "type": "object",
+      "minProperties": 1,
       "propertyNames": { "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" },
       "additionalProperties": { "type": "string" }
     },

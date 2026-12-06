@@ -232,8 +232,10 @@ naming a declared enum and member, a `ref` naming a declared name, a `slot` nami
 `of` naming op ids, `keys` naming columns, an `input` column or accessory naming an input); the
 shared namespace and unique op ids; typechecking and builtin arity; range order, the step test and
 `default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
-rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7); and every
-resource limit.
+rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7); cell values
+against their column types (the localised-text key pattern also admits objects such as
+`{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
+within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit.
 
 ## Checking
 
