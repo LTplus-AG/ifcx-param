@@ -309,10 +309,10 @@ and so is an id or key that is not NFC.
 
 An implementation MUST compute arithmetic and `sqrt` bit-exact in IEEE 754 binary64, rounding to
 nearest with ties to even, with no fused multiply-add and no extended precision, evaluating
-operands in AST order ([ADR 0004](adr/0004-numeric-determinism.md)). Once M0 pins a reference math
-library ([Annex C](#annex-c-open-items) item 13), `sin`, `cos`, `tan` and `atan2` MUST match it
-bit-exact; until then their results, and any digest that depends on them, are not conformance
-values. How errors arise and propagate is in the [Error model](#error-model).
+operands in AST order ([ADR 0004](adr/0004-numeric-determinism.md)). `sin`, `cos`, `tan` and
+`atan2` MUST match, bit-exact, the algorithm ADR 0004 pins (fdlibm; informative: the same results as
+`libm` 0.2.16). Until its prose text and test vectors are written (PR m0d), their results, and any digest that depends on them, are not
+conformance values. How errors arise and propagate is in the [Error model](#error-model).
 
 ## Member kinds
 
@@ -1187,8 +1187,9 @@ halves towards +∞ and `-0` written as `0`. The examples bake only frames whose
 axes, possibly negated: each object coordinate is the matching local coordinate, its sign applied,
 plus the origin's coordinate, in one binary64 addition. Record values are not rounded: the basin's waste port
 sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`. A ring angle is `(2 × π × k) / n`
-and a sweep angle `(a × j) / 8`, left to right, with π the binary64 nearest it; `sin` and `cos` are
-the host's until M0 pins a library ([Annex C](#annex-c-open-items) item 13).
+and a sweep angle `(a × j) / 8`, left to right, with π the binary64 nearest it; the examples used
+V8's `sin` and `cos`, not the algorithm [ADR 0004](adr/0004-numeric-determinism.md) pins, so these
+values change when PR m0d lands.
 
 * **`block`** (the basin bowl, the envelopes, none with an `at`): eight points, with x0 < x1,
   y0 < y1 and z0 < z1 the interval bounds in the object frame: the corners at z0 in the order
@@ -1622,7 +1623,7 @@ Each item names the section it belongs to.
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
-13. The pinned reference math library for `sin`, `cos`, `tan` and `atan2`, chosen in M0 ([Numbers](#numbers)).
+13. Decided, normative text pending: the reference math library is fdlibm ([ADR 0004](adr/0004-numeric-determinism.md)). The item closes when PR m0d adds its prose text and vectors ([Numbers](#numbers)).
 14. The segment-count rule ([Tessellation](#tessellation)).
 15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).

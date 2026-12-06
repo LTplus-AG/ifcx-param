@@ -56,7 +56,7 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 | WP | What (M0 deliverable number) | Kind or owner | Depends on |
 |---|---|---|---|
 | W1.1 | ISO 16757 comparison (0), from public previews only and marked partial | core | W0.2 |
-| W1.2 | Maths library experiment and ADR 0004 record (1) | core | W0.2 |
+| W1.2 | Maths library experiment and ADR 0004 record (1) (done) | core | W0.2 |
 | W1.3 | Wire schemas and core schema (2) | core | W0.2 |
 | W1.4 | Grammar and lowering (3) | core | W0.2 |
 | W1.5 | Type and numeric annex, builtin catalogue (4, 5) | core | W1.4 |

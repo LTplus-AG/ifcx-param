@@ -23,6 +23,13 @@ find or prove a suitable library.
 * Correctly rounded elementary functions from any conforming library
 * ULP-bounded platform libm throughout
 
+For the pinned library, the M0 experiment compared three candidates
+([09](../research/09-maths-library-experiment.md)):
+
+* pxfm 0.1.30, a pure-Rust crate with near correct rounding
+* a hand port of fdlibm
+* `libm` 0.2.16, the crate already in ifc-lite's lock
+
 ## Decision Outcome
 
 Chosen option: "one pinned reference math library, bit-identical scalars, tolerant geometry".
@@ -33,9 +40,14 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Reference math library.** The standard specifies one algorithm for `sin`, `cos`, `tan`
   and `atan2` in prose with test vectors. Rust source and a small wasm module are a reference
   implementation of that text, not the norm. `sqrt` is the IEEE operation. Every evaluator
-  runs that algorithm; none may call platform trig. The chosen algorithm will be recorded
-  here at M0; the candidates are in the
-  [implementation plan](../implementation.md#m0-specification-deliverables).
+  runs that algorithm; none may call platform trig.
+* **The algorithm is fdlibm** (Sun's freely distributable libm), as ported to Rust in `libm`
+  0.2.16: argument reduction followed by fixed polynomials, using only binary64 `+ - * /`,
+  comparisons and integer and bit operations in a fixed order, with no FMA and no CPU-dependent
+  branch. The reference implementation is an in-tree port in `rust/param` (PR m0d); `libm`
+  `=0.2.16` is kept as a test oracle only, since its maintainers may change algorithms in a
+  minor release. Decided on 2026-12-05 by the M0 experiment
+  ([09](../research/09-maths-library-experiment.md)).
 * `round` ties to even. NaN never occurs: non-finite is an error. One conformance case per
   tie and per signed-zero input.
 * **Records.** Conformance would require bit-identical canonical records
@@ -68,3 +80,11 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * A defect in the specified algorithm is a defect in the standard until a new language
   version fixes it.
 * Exact angles such as `sin(180 deg) == 0` are not promised.
+* fdlibm is not correctly rounded: the experiment saw up to 0.75 ulp for `sin`, `cos` and
+  `tan` and 1.2 ulp for `atan2`. These are maxima over the inputs tested, not proven bounds.
+* pxfm was rejected: its FMA and non-FMA builds round three `tan` inputs differently, so
+  neither build can be the norm. Correct rounding was not pursued: it needs error bounds,
+  rounding tests, a fallback path and large tables, and is hard to state in prose.
+* The experiment ran on Apple Silicon (aarch64 native, x86_64 under Rosetta 2, wasm32 in V8 and
+  wasmtime). Real x86_64 hardware, Linux, Windows and other JavaScript engines are not yet
+  covered. m0d is planned to run the vectors on Linux x86_64 and Windows in CI; the rest stays open.

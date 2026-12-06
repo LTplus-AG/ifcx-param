@@ -116,7 +116,7 @@ has a date.
    baked children on occurrences, as the sketch requires; ifc-lite should still suppress
    it (M1a).
 3. **Illustrative values.** Every value was computed with V8's `Math.sin`, `Math.cos` and
-   `Math.tan`, not a pinned reference math library (none is chosen yet), and with a lowering
+   `Math.tan`, not the reference math library ([ADR 0004](../adr/0004-numeric-determinism.md)), and with a lowering
    that M0 will fix.
    Digests, the elbow's 45° setback and the meshes will change. Meshes are rounded to 1 µm
    with 16 and 8 × 16 segment counts, not the normative segment-count rules; the sketch's

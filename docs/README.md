@@ -10,7 +10,7 @@ A JSON format for parametric catalog products, such as a wall-hung basin or a pi
 definition holds typed inputs with units, catalog tables, a formula language that is not
 executable code, and geometry operations. It travels inside IFCX, the JSON encoding of IFC5, next
 to precomputed meshes that a tool without an evaluator still shows. Two conforming evaluators
-should give bit-identical numbers; the maths library and test suite for that are not specified.
+should give bit-identical numbers; the maths library is chosen (fdlibm, [ADR 0004](adr/0004-numeric-determinism.md)), and its text and the test suite are not yet written.
 
 ISO 16757 (in practice VDI 3805) already standardises most of this domain model for
 building-services catalogues; ifcx-param is designed to evaluate without executable code and
@@ -65,7 +65,8 @@ specification, but it governs where documents differ; terms in its
 research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-pythonparts.md),
 [BricsCAD](research/03-bricscad-autocad.md), [CATIA](research/04-catia-mcad-codecad.md),
 [IFC5](research/05-ifcx-ifc-parametrics.md), [ifc-lite](research/06-ifclite-seams.md),
-[content ecosystems](research/07-ecosystem-runtime.md) and [ISO 16757](research/08-iso-16757-vdi-3805.md).
+[content ecosystems](research/07-ecosystem-runtime.md), [ISO 16757](research/08-iso-16757-vdi-3805.md) and
+the [maths library experiment](research/09-maths-library-experiment.md).
 
 ## Releases
 
