@@ -182,7 +182,7 @@ fn malformed_cases_fail_whatever_they_expect() {
 
 #[test]
 fn well_formed_cases_pass() {
-    // The same cases, well formed, pass.
+    // Well-formed counterparts of the malformed cases pass.
     let good = r#"{"id": "host", "host": "h", "text": "= a + 1 mm", "ast": {"op": "+", "args":
         [{"op": "ref", "args": ["a"]}, {"op": "lit", "args": [0.001, {"m": 1}]}]}}"#;
     assert_eq!(one_file(Kind::Lowering, good).unwrap(), ["Pass"]);

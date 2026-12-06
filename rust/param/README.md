@@ -69,14 +69,15 @@ The runner relies on these members:
   must read a name whose declaration failed: a ref to it outside a lambda that shadows it, or a
   literal of that enum. For this, an enum with a bad member id is declared with its other members,
   and a name a failed declaration leaves undeclared is declared as a context when it takes fields,
-  else as a derived name. Both kinds declare enums first, then the lists in the order above; of one
-  name in two lists, the earlier holds it and the expression is checked against that. Every failed
-  declaration counts, not only the first. A declaration that fails in the file's own `scope` fails
-  every case. An optional `code`, the registry code (`spec/error-codes.md`) a load error must carry,
-  compared with `ErrorCode::registry_code`. No current case pins one. `id`, `rule`, `section`, `why`
-  and `note` are labels. Each kind's member names and JSON types are listed as `Shape`s in
-  `src/conformance.rs`. A case with any other member, a member of the wrong JSON type, or a host
-  that is missing fails, whatever it expects.
+  else as a derived name. Lowering declares `enums`, `inputs`, `derived`, `tables`, `datums`,
+  `contexts`; Expressions declares `enums`, `inputs`, `tables` (`values` declares no name). Of a
+  name declared twice, the first declaration holds it and the expression is checked against that.
+  Every failed declaration counts, not only the first. A declaration that fails in the file's own
+  `scope` fails every case. An optional `code`, the registry code (`spec/error-codes.md`) a load
+  error must carry, compared with `ErrorCode::registry_code`. No current case pins one. `id`,
+  `rule`, `section`, `why` and `note` are labels. Each kind's member names and JSON types are listed
+  as `Shape`s in `src/conformance.rs`. A case with any other member, a member of the wrong JSON
+  type, or a host that is missing fails, whatever it expects.
 
 Not yet decidable, by reason:
 
