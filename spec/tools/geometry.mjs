@@ -66,12 +66,15 @@ export function sweepSegments(a) {
 
 // ---- Profiles (ops.md, Profiles) ----
 
-const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+// Any value the mesh rules compute that is not finite is the sketch's non-finite evaluation error.
+const finite = (v) => (Number.isFinite(v) ? v : fail('not finite'));
+
+const orient = (a, b, c) => finite((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
 
 export function signedArea2(L) {
   let s = 0;
   for (let i = 0; i < L.length; i++) { const j = (i + 1) % L.length; s = s + (L[i][0] * L[j][1] - L[j][0] * L[i][1]); }
-  return s;
+  return finite(s);
 }
 
 // Ear clipping: triangles as index triples into L, which is counter-clockwise.
@@ -101,10 +104,7 @@ export function profileLoops(p, trig) {
     const t = (TWO_PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
   });
   const rect = (x, y) => [[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]];
-  const solid = (L) => {
-    if (!L.flat().every(Number.isFinite)) fail('point not finite'); // before ear clipping misreads it
-    return { outer: L, cap: earClip(L) };
-  };
+  const solid = (L) => ({ outer: L, cap: earClip(L) });
   switch (p.op) {
     case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return solid(rect(p.x, p.y));
     case 'rectangleHollow': {
@@ -204,13 +204,11 @@ export function revolve(r, trig) {
   return { points: P, faces: F };
 }
 
-// A coordinate that is not finite after × 10^6 (so also before) is an evaluation error.
-const finiteRound6 = (v) => { const r = round6(v); if (!Number.isFinite(r)) fail('point not finite'); return r; };
 
 // Points to object coordinates through the frames (innermost first), then rounded.
 export const bake = (mesh, frames) => ({
   faceVertexIndices: mesh.faces,
-  points: mesh.points.map((p) => applyAll(frames, p).map(finiteRound6)),
+  points: mesh.points.map((p) => applyAll(frames, p).map((v) => finite(round6(v)))),
 });
 
 // ---- Generated identity (transforms-identity.md, Generated identity) ----

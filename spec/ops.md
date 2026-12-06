@@ -126,7 +126,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate that is not finite, before or after `× 10^6` ([Numbers](#numbers)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a value that is not finite ([Numbers](#numbers)); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
@@ -163,13 +163,14 @@ every record except a boolean's.
 
 ### Numbers
 
-Each point is computed in the op's local frame, taken to object coordinates through every
-enclosing frame ([Frames](transforms-identity.md#frames)), and only then rounded, once:
-`round(v × 10^6) / 10^6`, each operation in binary64, `round` giving the nearest integer with halves
-towards +∞, and `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the
-evaluation error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite
-result. Record values, ports included, are not rounded: the basin's
-waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
+Each point is computed in the op's local frame, taken to object coordinates through every enclosing
+frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `round(v × 10^6) /
+10^6`, each operation in binary64, `round` giving the nearest integer with halves towards +∞, and
+`-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the evaluation
+error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite result,
+and so is any other value these rules compute: an outline point, a signed area, an orientation.
+Record values, ports included, are not rounded: the basin's waste port sits at z
+`-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
 ### Outlines
 
@@ -280,8 +281,9 @@ follow them, but the handle `Body` there (three blocks) does in point and triang
 
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason, `revolve` profiles reaching x < 0 among them. Meshes that need `sin` or `cos` are not
-vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile, extruded and
+their reason, `revolve` profiles reaching x < 0 among them. Each failing case trips one condition;
+which error an op reports when several apply is Annex C item 8. Meshes that need `sin` or `cos` are
+not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile, extruded and
 revolved, must give a closed mesh with positive volume. Numbers whose binary64 value matters are
 strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks them;
 [README.md](README.md#checks) says how.
