@@ -17,12 +17,16 @@ M1a. Graph, table editor and publish stay in M5.
   holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). There is no text
   syntax for a whole definition: "text form" means this JSON with expression strings in it.
 - Member lists are closed ([wire schemas](../spec/wire-schemas.md#unknown-members)), so editor
-  state (graph layout, comments) has no place in a definition. The one free-JSON exception, `ui`
-  members other than `enabled` and `visible`, is provisional.
+  state (graph layout, comments) has no place in a definition. The few members that take free
+  JSON, `ui` members other than `enabled` and `visible` among them, are provisional.
 - `rust/param` lowers expression text to the AST and prints it back (m0b, #13). Its errors carry
-  a code and a byte offset into the expression string (`Error` in `rust/param/src/expr/mod.rs`).
-  The printer writes SI: `= depth - 2mm` prints as `= depth - 0.002 m`. Typing (m0c), evaluation
-  (b0, M0.5) and a wasm package (M1d) do not exist yet.
+  a crate code (`leading-zero`, finer than the registry's) and a byte offset into the expression
+  string (`Error` in `rust/param/src/expr/mod.rs`). The printer writes SI: `= depth - 2mm` prints
+  as `= depth - 0.002 m`. Typing (m0c) and evaluation (b0, M0.5) do not exist yet.
+- Two wasm vehicles are planned: ifc-lite exports the crate and its kernel adapter through
+  `@ifc-lite/wasm` at M0.5 (PR b) for the viewer's evaluator worker, and this repository builds a
+  kernel-free npm package at M1d ([implementation plan](implementation.md#publishing-the-crate)).
+  The authoring tools need the second, since this repository must not depend on ifc-lite.
 - Open PR #12 adds `spec/error-codes.md` (a stable code registry) and `spec/evaluation.md`
   (the diagnostic shape and field paths such as `#/representations/0/ops/1/depth`). A field path
   names a member, never a position inside an expression.
@@ -54,7 +58,7 @@ What an author sees: the JSON document, with
   Schema aware editor (VS Code, CodeMirror with a JSON Schema plugin) gives this today, with no
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
-  diagnostic with its registry code and field path, plus, for an expression error, the byte
+  diagnostic, with its code and field path where it has them (a failed check has no code), plus, for an expression error, the byte
   offset inside the string. A field path becomes a source range by [D12](#6-open-decisions).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
@@ -130,8 +134,8 @@ a path, and no tool is `mutate`: `param_check` and `param_cases` take scope `val
 
 | Tool | Input | Output |
 |---|---|---|
-| `param_examples` | `query?`, `id?` | list of `{id, class, release, summary}` from `docs/examples`; with `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; diagnostics as PR #12 defines them, plus `offset` (byte offset in an expression string), `message` and `hint` |
+| `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` for the definitions and packages in `docs/examples`, with releases past what the tools evaluate marked `draft`; with `id`, that document as stored |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, offset?, message?, hint?}`: the diagnostic exactly as PR #12 defines it, beside tool-side extras (a byte offset in an expression string, free text, a fix hint) |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -199,8 +203,9 @@ ifc-lite kernel adapter and comes later.
 | Document loader (whole definition, schema, scope) returning diagnostics | check, MCP | part of m0c and b0 | M0 to M0.5 |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | not planned | none |
+| Crate error codes mapped to registry codes | explain, hints, evals | not planned; m0c or with PR #12 | none |
 | Field path to source range mapping | editor squiggles | not planned; crate or JavaScript side ([D12](#6-open-decisions)) | none |
-| wasm build and npm package with a document API | browser editor, MCP, flex panel | npm package and wheel | M1d |
+| Kernel-free wasm build and npm package with a document API (check, explain, print, flex) | browser editor, MCP | npm package and wheel; one Rust document module that `@ifc-lite/wasm` can also export | M1d |
 | Hint text per code | MCP, editor | not planned; registry or tool side ([D11](#6-open-decisions)) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |
@@ -218,19 +223,20 @@ Sizes as in the implementation plan (S, M, L, XL).
 
 Recommended: **(b) + (c)**, ordered as
 
-1. M0 end: JavaScript bindings (wasm-bindgen) beside the existing wasm32-wasip1 CI job, with
-   per-expression lowering and typing and `explain` over the registry. Enough for
-   `param_explain`, `param_examples`, `param_print` and an editor lint of expression strings.
+1. M0 end: JavaScript bindings (wasm-bindgen) on the existing wasm32-unknown-unknown CI build,
+   with per-expression lowering and typing, crate codes mapped to registry codes, and `explain`.
+   Enough for `param_explain`, `param_examples` and an editor lint of expression strings.
 2. M0.5: the whole-document loader (from m0c and b0) and `flex` over the slice evaluator;
-   `param_check`, `param_edit`, `param_flex`, `param_cases`, `param_preview`, and whole-document
-   lint.
+   `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`, and
+   whole-document lint.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; the skill; the first eval run.
 4. M1d: flex panel, as planned.
 5. M5: node graph, table editor, publish with confirmation, as planned.
 
-Reason: both options need the same wasm document API, which the plan already builds for M1d;
-moving it earlier costs the API, not new scope. Read-only tools add no write path, so ADR 0020's
+Reason: both options need the same wasm document API, and the kernel-free npm package is
+already planned for M1d; moving it earlier costs the API, not new scope. `@ifc-lite/wasm` (M0.5)
+can export the same document module, so the viewer does not get a second API. Read-only tools add no write path, so ADR 0020's
 safety condition holds. Agent drafts are the cheapest way to test the notation and the
 diagnostics before v1.0 is announced and codes are frozen.
 
