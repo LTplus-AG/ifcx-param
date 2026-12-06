@@ -474,7 +474,9 @@ const direct = [
     const doc = { inputs: {}, context: { host: {} } };
     const host = (ctx, path) => evaluator(doc, {}, {}, ctx).ev({ op: 'ref', args: path });
     return host({ host: { thickness: 0.3 } }, ['host', 'thickness']) === 0.3 && throws(() => host({}, ['host', 'thickness']))
-      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness'])); }],
+      && throws(() => host({ host: { thickness: 0.3 } }, ['host', 'width'])) && throws(() => host({}, ['other', 'thickness']))
+      // A -0 in a context, at any depth, reads as +0 (types-numerics.md T3).
+      && Object.is(host({ host: { t: -0 } }, ['host', 't']), 0) && Object.is(host({ host: { t: [1, -0] } }, ['host', 't'])[1], 0); }],
   ['a flex case expecting geometry while an error check fails disagrees', () => {
     const b = structuredClone(basin); delete b.flex[1].expect.geometry; return runFlex(b)[1].problems.length === 1; }],
   ['numerals have no leading zero, exponent, bare fraction or trailing point; unary minus folds with or without whitespace', () => {

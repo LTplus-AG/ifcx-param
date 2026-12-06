@@ -23,7 +23,7 @@ const seen = new Set();
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
 const isQuantity = (type) => isPlainObject(type) && !Object.hasOwn(type, 'enum');
-const numeric = (v, re, ok) => typeof v === 'string' && re.test(v) && ok(Number(v)) && !Object.is(Number(v), -0);
+const numeric = (v, re, ok) => { if (typeof v !== 'string' || !re.test(v)) return false; const x = Number(v); return ok(x) && !Object.is(x, -0); };
 const wellFormed = (v, type) => {
   if (Array.isArray(type)) return Array.isArray(v) && v.length === type.length && v.every((x, i) => wellFormed(x, type[i]));
   if (type === 'integer') return numeric(v, INTEGER, Number.isSafeInteger);
