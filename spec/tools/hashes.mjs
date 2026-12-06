@@ -114,7 +114,8 @@ const pkgSource = {
   keys: ['w'],
   rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017' }, r2: { art: 'A-2' } },
 };
-const pkg = lower(pkgSource).doc;
+// The loader lists no `accessories` member for packages yet, so it is added after lowering.
+const pkg = { ...lower(pkgSource).doc, accessories: { bracket: { input: 'finish', article: 'BR-1' } } };
 const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024';
 
 // A parent with two non-shared uses of the handle and a slot use (nested versions per use site).
@@ -182,7 +183,7 @@ const pkgCase = (name, doc) => ({ name, document: doc, ...vec(packageEvaluationP
 const packages = [
   pkgCase('elbow dimensions 1.0.0', dims),
   pkgCase('elbow dimensions 1.0.1, metadata only', dims101),
-  pkgCase('catalog columns removed, an emptied row kept', pkg),
+  pkgCase('catalog columns and accessories removed, an emptied row kept', pkg),
   pkgCase('an article and a GTIN changed', pkgArticle),
 ];
 
@@ -316,7 +317,7 @@ const scenarios = [
   { name: 'metadata-only release of a lookup package', compare: [
     ['documents', 'elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)', 'elbow dimensions package 1.0.1, metadata only', 'differ'],
     ['packages', 'elbow dimensions 1.0.0', 'elbow dimensions 1.0.1, metadata only', 'same'],
-    ['packages', 'catalog columns removed, an emptied row kept', 'an article and a GTIN changed', 'same'],
+    ['packages', 'catalog columns and accessories removed, an emptied row kept', 'an article and a GTIN changed', 'same'],
     ['sourceHash', 'elbow, a lookup package (catalog-products.ifcx)', 'elbow, package repinned to a metadata-only release', 'same'],
   ] },
   { name: 'bake profiles', compare: [
@@ -341,16 +342,18 @@ const hashes = {
 
 // ---- records.json ----
 
-const trigUsed = [];
+// The tan arguments the records read, recorded while the examples are emitted.
+const trigUsed = new Map();
 const recordExample = (name, doc, values, prof, pkgs, carrier) => {
   const set = emitRecords(doc, values, prof, pkgs);
   return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
-for (const deg of [90, 45]) { const x = si({ q: String(deg), u: 'deg' }) / 2; trigUsed.push({ fn: 'tan', x: String(x), result: String(Math.tan(x)) }); }
+const realTan = Math.tan;
+Math.tan = (x) => { const r = realTan(x); trigUsed.set(x, r); return r; };
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
-  trig: trigUsed,
+  trig: [],
   examples: [
     recordExample('basin B600 (catalog-products.ifcx)', basin, B6, profile, {}, { file: CATALOG, node: P.basin1 }),
     recordExample('basin B500, no tap hole (catalog-products.ifcx)', basin, B5, profile, {}, { file: CATALOG, node: P.basin3 }),
@@ -359,6 +362,8 @@ const records = {
     recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
   ],
 };
+Math.tan = realTan;
+records.trig = [...trigUsed].map(([x, r]) => ({ fn: 'tan', x: String(x), result: String(r) }));
 
 // ---- part (1): the files on their own ----
 
@@ -496,11 +501,11 @@ for (const [name, v] of Object.entries(files)) {
   console.log(`${same ? 'ok  ' : 'FAIL'} spec/vectors/${name} equals what the tools build`);
   if (!same) failed++;
 }
-const onDisk = write ? files : { 'hashes.json': JSON.parse(readFileSync(new URL('hashes.json', DIR), 'utf8')), 'records.json': JSON.parse(readFileSync(new URL('records.json', DIR), 'utf8')) };
-const n = selfCheck(onDisk['hashes.json'], onDisk['records.json']);
+if (failed) { console.error('regenerate with: node tools/hashes.mjs --write, and review the diff'); process.exit(1); }
+// Past this point each file on disk equals what the tools build, so the checks read those values.
+const n = selfCheck(hashes, records);
 carrierCheck();
-const caught = mutationCheck(onDisk['hashes.json'], onDisk['records.json']);
+const caught = mutationCheck(hashes, records);
 for (const p of problems) console.log('FAIL ' + p);
-console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length + failed} failures`);
-if (failed) console.error('regenerate with: node tools/hashes.mjs --write, and review the diff');
-process.exit(problems.length || failed ? 1 : 0);
+console.log(`${n} hash cases, ${records.examples.length} record examples, ${caught}/${MUTATIONS.length} mutations caught, ${problems.length} failures`);
+process.exit(problems.length ? 1 : 0);

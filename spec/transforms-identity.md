@@ -144,7 +144,7 @@ GlobalId `37dHyDXJ5Q0wnRjmzEAHHu`.
 gets two paths and two GlobalIds. Two equal keys within one `repeat` are an evaluation error, and so
 is placing one `use` twice (1.1), which gives a duplicate address. The paths of embedded documents
 and baked nodes are in the sketch's [IFCX carrier](../docs/spec-sketch.md#ifcx-carrier) and
-[Hashes](../docs/spec-sketch.md#hashes).
+[Hashes](hashes-records.md).
 
 ## Vectors
 

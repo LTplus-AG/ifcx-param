@@ -71,7 +71,7 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   `dependencies`.
 * Nested **evaluation digests** enter the parent's `sourceHash` by use site, not
   deduplicated. A repin that changes only metadata the evaluation digest leaves out (licence
-  fields, flex cases, top-level and input labels; [Hashes](../spec-sketch.md#hashes)) leaves the
+  fields, flex cases, top-level and input labels; [Hashes](../../spec/hashes-records.md)) leaves the
   evaluation digest and so `sourceHash` unchanged. A cycle between definitions through `ref`
   is a load error. Slot candidates are checked per instance ([step 4](../spec-sketch.md#steps)).
   A trust policy pins slot candidates and their dependencies by digest ([0011](0011-versioning-distribution-and-resolution.md)).

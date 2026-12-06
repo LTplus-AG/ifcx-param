@@ -59,7 +59,7 @@ implementer can run it without ifc-lite's build.
 * Digests are not conformance. A matching `outputDigest` shows byte consistency: the stored
   payload is the one the record names, not that it is right. Comparing output means
   re-evaluating locally; that result is never stored
-  ([spec sketch](../spec-sketch.md#hashes)).
+  ([spec sketch](../../spec/hashes-records.md)).
 * A boolean the kernel rejects is an evaluation error with a diagnostic; the stored body is
   kept.
 * Exceeding a deterministic limit in the [resource limits](0017-resource-limits.md) is a

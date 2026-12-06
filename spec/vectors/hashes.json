@@ -4050,7 +4050,7 @@
       "digest": "sha256-df6e464b67c9af8185a7fe36fac8c3da7800119677f969fb7bfdd02fd1ae8497"
     },
     {
-      "name": "catalog columns removed, an emptied row kept",
+      "name": "catalog columns and accessories removed, an emptied row kept",
       "document": {
         "form": "canonical",
         "kind": "package",
@@ -4095,6 +4095,12 @@
           },
           "r2": {
             "art": "A-2"
+          }
+        },
+        "accessories": {
+          "bracket": {
+            "input": "finish",
+            "article": "BR-1"
           }
         }
       },
@@ -4178,6 +4184,12 @@
           },
           "r2": {
             "art": "A-2"
+          }
+        },
+        "accessories": {
+          "bracket": {
+            "input": "finish",
+            "article": "BR-1"
           }
         }
       },
@@ -5693,7 +5705,7 @@
     },
     {
       "name": "metadata-only release of a lookup package",
-      "compare": [["documents","elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)","elbow dimensions package 1.0.1, metadata only","differ"], ["packages","elbow dimensions 1.0.0","elbow dimensions 1.0.1, metadata only","same"], ["packages","catalog columns removed, an emptied row kept","an article and a GTIN changed","same"], ["sourceHash","elbow, a lookup package (catalog-products.ifcx)","elbow, package repinned to a metadata-only release","same"]]
+      "compare": [["documents","elbow dimensions package 1.0.0 (docs/examples/pipe-elbow-dims.json)","elbow dimensions package 1.0.1, metadata only","differ"], ["packages","elbow dimensions 1.0.0","elbow dimensions 1.0.1, metadata only","same"], ["packages","catalog columns and accessories removed, an emptied row kept","an article and a GTIN changed","same"], ["sourceHash","elbow, a lookup package (catalog-products.ifcx)","elbow, package repinned to a metadata-only release","same"]]
     },
     {
       "name": "bake profiles",

@@ -33,7 +33,9 @@ function polygonOutline(points) {
   let p = points;
   const [a, z] = [p[0], p[p.length - 1]];
   if (p.length > 1 && a[0] === z[0] && a[1] === z[1]) p = p.slice(0, -1);
-  return signedArea2(p) < 0 ? [p[0], ...p.slice(1).reverse()] : p;
+  const s = signedArea2(p);
+  if (!Number.isFinite(s) || s === 0) throw new Error('a polygon with zero or no finite area');
+  return s < 0 ? [p[0], ...p.slice(1).reverse()] : p;
 }
 
 function profileRecord(p, ev) {
@@ -52,11 +54,11 @@ function materialAndPart(op, values, doc) {
       throw new Error('the reference emitter reads only a bare material input reference');
     }
     const id = op.material.args[0];
-    const v = values[id];
-    out.material = v ?? { uri: doc.inputs[id].default.uri };
-    out.part = id;
-  }
-  if (op.part !== undefined) out.part = op.part;
+    const fallback = doc.inputs[id].default?.uri;
+    if (values[id] === undefined && fallback === undefined) throw new Error(`material input ${id} has no value and no default uri`);
+    out.material = values[id] ?? { uri: fallback };
+    out.part = id; // a bare material input reference names the part; the op's `part` does not apply
+  } else if (op.part !== undefined) out.part = op.part;
   return out;
 }
 
@@ -147,8 +149,8 @@ function names(x, out) {
 // representation's entries (and, for Clearance, the envelopes) read, statically and through
 // derived values, with `representation` in place of `bakeProfile`.
 export function bodyKeyPreimage(doc, opts, representation) {
-  const hasUse = (ops) => ops.some((op) => op.op === 'use' || (op.op === 'group' && hasUse(op.ops)));
-  if ((doc.representations || []).some((e) => hasUse(e.ops))) throw new Error('the reference emitter does not restrict use sites');
+  const hasUse = (x) => !!x && typeof x === 'object' && (x.op === 'use' || Object.values(x).some(hasUse));
+  if (hasUse(doc.representations)) throw new Error('the reference emitter does not restrict use sites');
   const pre = sourcePreimage(doc, opts);
   const seen = new Set(); const todo = [];
   const parts = (doc.representations || []).filter((e) => e.identifier === representation);

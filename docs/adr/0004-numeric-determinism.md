@@ -65,7 +65,7 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   `tolerance` is open, and so is whether the meshes the rules fix become conformance values
   ([Annex C](../spec-sketch.md#annex-c-open-items)); until then a `Body` `outputDigest` verifies
   the stored mesh and is not a cross-implementation conformance value.
-* **Three claims, kept apart** ([hashes](../spec-sketch.md#hashes)): byte consistency
+* **Three claims, kept apart** ([hashes](../../spec/hashes-records.md)): byte consistency
   (digests match payloads), input match (stamps match current inputs) and local output
   comparison (this reader re-evaluated and matched within its own tolerance). The third is
   never stored. No hash says how geometry was made, who made it, that it is current or that

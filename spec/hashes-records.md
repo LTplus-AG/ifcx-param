@@ -66,7 +66,7 @@ an op's `label` and a derived value's `label`.
 **Package evaluation digest.** The projection is the canonical package without `version`,
 `licence`, `outputGrant`, `migrations`, `label`, `description` and `accessories`, and without every
 column whose role is not `input` or `lookup`, with its cells. Each row keeps its id even when no
-cell remains: the vector "catalog columns removed, an emptied row kept" ends with `"r2": {}`.
+cell remains: the vector "catalog columns and accessories removed, an emptied row kept" ends with `"r2": {}`.
 
 ## Stamp
 

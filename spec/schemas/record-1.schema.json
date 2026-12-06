@@ -84,13 +84,12 @@
       "properties": {
         "representations": {
           "type": "object",
-          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@[^.~/@]+)?$" },
+          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.+)?$" },
           "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/record" }, "minItems": 1 }
         },
         "envelopes": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/name" },
           "additionalProperties": { "$ref": "#/$defs/record" }
         }
       }

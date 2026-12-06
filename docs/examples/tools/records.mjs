@@ -108,18 +108,22 @@ export function evaluationProjection(doc) {
 export const evaluationDigest = (doc) => digestOf(evaluationProjection(doc));
 export function packageEvaluationProjection(pkg) {
   const d = structuredClone(pkg);
-  for (const k of ['version', 'licence', 'outputGrant', 'migrations', 'label', 'description']) delete d[k];
+  for (const k of ['version', 'licence', 'outputGrant', 'migrations', 'label', 'description', 'accessories']) delete d[k];
   stripColumns(d);
   return d;
 }
 
-// inputsHash's A (spec/hashes-records.md): from the composed node, ref, row, and the value and
-// slot keys of the pinned definition that name a declared input, bind keys a declared context.
+// inputsHash's A (spec/hashes-records.md): from the composed node, ref, row, and the keys of the
+// pinned definition that name a declared input (a slot key a slot input, a value key any other)
+// or, for bind keys, a declared context.
 export function inputsAttributes(attrs, doc) {
-  const key = definitionKey(doc.id); const A = {};
+  const key = definitionKey(doc.id); const inputs = doc.inputs || {}; const A = {};
+  const names = (kind, id) => (kind === 'bind'
+    ? Object.hasOwn(doc.context || {}, id)
+    : Object.hasOwn(inputs, id) && (kind === 'slot') === !!inputs[id].type?.slot);
   for (const [k, v] of Object.entries(attrs)) {
     const m = /^ifcxparam::(value|slot|bind)::(.+)::([^:]+)$/.exec(k);
-    const declared = m && m[2] === key && Object.hasOwn(m[1] === 'bind' ? doc.context || {} : doc.inputs, m[3]);
+    const declared = m && m[2] === key && names(m[1], m[3]);
     if (k === PARAM + 'ref' || k === PARAM + 'row' || declared) A[k] = v;
   }
   return A;
