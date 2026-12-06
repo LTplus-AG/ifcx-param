@@ -76,11 +76,12 @@ in parallel. Three rules fix what it observes:
    * any other op: its expression members and op-valued members in name order, an op-valued member
      (`profile`, `ops` in list order) evaluated where its name falls.
 
-   A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for a zero length,
+   A condition on one member (`interval`, `nonPositiveSize`, `frameAxis` for its sum of squares,
    `meshDigest`) is tested when that member is evaluated. A frame's `frameAxis` for orthogonality is
    tested after the frame's last member, at `refDirection`. Any other condition between members
    (`hollowWall`, `revolveProfile`) is tested after the op's last member, at the member it names:
-   `wall` or `profile`. Then the envelopes in id order,
+   `wall` or `profile`. Which of several conditions an op reports when they fall at one member, as
+   in `polygon`, is [O7](ops.md#open-items). Then the envelopes in id order,
    when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;

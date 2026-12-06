@@ -9,7 +9,7 @@ export function envelopeMesh(e, ev) {
   const [x0, x1] = ev(e.x); const [y0, y1] = ev(e.y); const [z0, z1] = ev(e.z);
   return usdMesh(box(x0, x1, y0, y1, z0, z1));
 }
-const r6 = (v) => { const x = Math.round(v * 1e6) / 1e6; return x === 0 ? 0 : x; };
+export const r6 = (v) => { const x = Math.round(v * 1e6) / 1e6; return x === 0 ? 0 : x; };
 export function box(x0, x1, y0, y1, z0, z1) {
   return {
     points: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],

@@ -37,7 +37,7 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any | a result that is not finite | this registry |
+| `nonFinite` | evaluation | any | a result that is not finite; a point coordinate of a geometry call, outline points included, that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | this registry, [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | same |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | same |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | same |
@@ -57,12 +57,13 @@ expression.
 | `repeatCount` | evaluation | 6 | a `repeat` `count` outside `0..max` | [`repeat`](../docs/spec-sketch.md#repeat) |
 | `duplicateKey` | evaluation | 6 | two equal keys in one `repeat`; placing one `use` twice (1.1) | [`repeat`](../docs/spec-sketch.md#repeat), [Generated identity](../docs/spec-sketch.md#generated-identity) |
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](../docs/spec-sketch.md#generated-identity) |
-| `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Ops](../docs/spec-sketch.md#ops) |
+| `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` not below its `radius` or half its smaller side | same |
-| `frameAxis` | evaluation | 6 | an `axis` or `refDirection` of zero length, or the two not orthogonal | same |
-| `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | same |
+| `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
+| `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 | same |
+| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, or one where ear clipping finds no ear | same |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects | [Steps](../docs/spec-sketch.md#steps) |

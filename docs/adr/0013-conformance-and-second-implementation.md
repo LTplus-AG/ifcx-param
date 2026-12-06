@@ -51,7 +51,8 @@ implementer can run it without ifc-lite's build.
   [registry](../../spec/error-codes.md), located as
   [Evaluation order and diagnostics](../../spec/evaluation.md) says; an exporter meets
   the [export acceptance](0012-ifc4-export.md#export-acceptance) criterion.
-* **Mesh comparison is separate.** Meshes are kernel-specific. Comparing volume, area,
+* **Mesh comparison is separate.** Boolean meshes are kernel-specific; the others follow the
+  [mesh rules](../../spec/ops.md#meshes). Comparing volume, area,
   bounding box and Hausdorff distance within a tolerance is a local diagnostic; it decides
   no pass. From v1.1, voids are proposed to overshoot the host
   ([0004](0004-numeric-determinism.md)); the rule is not yet in the sketch.

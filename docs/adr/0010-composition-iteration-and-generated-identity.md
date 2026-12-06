@@ -59,9 +59,9 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   the [resource limits](0017-resource-limits.md).
 * **Identity.** A generated child's path is UUIDv5(identity namespace, `<parent path>` then,
   for each enclosing non-shared `use` and the op itself, `/<op id>` plus `/<key>` per
-  enclosing `repeat`, outermost first; the `<parent path>` text form and this order when repeats
-  and non-shared uses nest more than one level are open,
-  [Annex C](../spec-sketch.md#annex-c-open-items) item 66). Its child name is its use site (`<op id>` plus
+  enclosing `repeat`, outermost first; the parent path is that of the nearest enclosing node, as
+  written, and [Transforms and generated identity](../../spec/transforms-identity.md#generated-identity)
+  gives the exact bytes). Its child name is its use site (`<op id>` plus
   `:<key>` per enclosing repeat, nested use sites joined by `/`) with `/` replaced by `~`,
   so it never contains `/`. The preimage uses the full use-site path, so
   shared `use` children nested under different use sites get distinct GlobalIds
