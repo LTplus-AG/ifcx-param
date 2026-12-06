@@ -15,7 +15,7 @@ import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
 // The source examples by declared release: v1.0, and later.
-const V10_SOURCES = ['wall-basin.json', 'pipe-elbow.json', 'lever-handle.json'];
+const V10_SOURCES = ['wall-basin.json', 'pipe-elbow.json', 'lever-handle.json', 'splitter-silencer.json'];
 const LATER_SOURCES = ['casement-window.json', 'interior-door.json', 'wall.json', 'railing.json', 'stair.json'];
 const original = JSON.parse(readFileSync(`${EX}/catalog-products.ifcx`, 'utf8'));
 const P = 'ifcxparam::';
@@ -721,6 +721,7 @@ const direct = [
     { kind: 'package', for: 'example.org/a', columns: { k: { role: 'lookup', type: 'colour' } }, rows: {} },
   ].every((d) => rejects({ inputs: {}, ...d }, /is not a value type/))
     && lowered({ kind: 'package', for: 'example.org/a', columns: { k: { role: 'lookup', type: { enum: 'DN' } } }, rows: {} }).columns.k.type.enum === 'DN'],
+  ['the silencer flex cases, which no IFCX file bakes, pass bit-exact', () => runFlex(source('splitter-silencer.json')).every((r) => !r.problems.length)],
   ['the window and door flex cases, which read host context, pass bit-exact', () =>
     ['casement-window.json', 'interior-door.json'].every((f) => runFlex(source(f)).every((r) => !r.problems.length))],
   ['a language other than the four release strings is a load error; each release string loads', () =>
