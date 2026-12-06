@@ -65,7 +65,8 @@ enum Primary<'t> {
 
 /// A parenthesised group being read, or the whole expression: its operands and pending
 /// operators, and the prefix operators before its `(`. Its vectors allocate only once an
-/// operator or prefix appears.
+/// operator or prefix appears. Each open `(` holds one, about 72 bytes; the token vector
+/// already costs more per byte of text.
 #[derive(Default)]
 struct Group {
     operands: Vec<Parsed>,
@@ -161,8 +162,8 @@ impl<'t> Parser<'_, 't> {
     }
 
     // The recursive descent. Parentheses add no node, so the spec puts no bound on them; they
-    // are read on an explicit stack in `binary`. Calls, lists and lambdas recurse, each putting
-    // `expr`, `binary`, `unary`, `operand` and `group` (and `args`) on the stack, so those keep few
+    // are read on an explicit stack in `binary`. Calls and lists recurse through `expr`, `binary`,
+    // `unary`, `operand`, `group` and `args`, lambdas through `expr` or `binary` and `lambda`; those keep few
     // locals and hand everything else to non-recursive helpers: debug builds give every local
     // its own stack slot.
 

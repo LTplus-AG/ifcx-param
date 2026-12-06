@@ -50,7 +50,8 @@ pub use units::Dimension;
 /// The AST depth limit of the spec sketch's Resource limits: the nodes on the longest root-to-leaf
 /// path, a `lit`'s arguments adding none. Lowering enforces it, and it also bounds the parser's
 /// recursion: calls, lists and lambdas each add a node, while parentheses, which add none, are
-/// read without recursion and may nest to any depth.
+/// read without recursion and may nest to any depth. At this depth the parser needs about
+/// 1.3 MiB of stack in a debug build, for nested calls, and much less in a release build.
 pub const MAX_AST_DEPTH: usize = 256;
 
 /// A load error from lowering, reading a wire node, declaring a scope, or printing.

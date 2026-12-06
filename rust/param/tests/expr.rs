@@ -305,17 +305,24 @@ fn depth_limits() {
     // Each group closed by `) + a` adds a node: 255 of them are at the limit.
     let chain = |n: usize| format!("= {}a{}", "(".repeat(n), ") + a".repeat(n));
     assert!(lower(&Value::String(chain(255)), &scope).is_ok());
+    let at = |text: String| {
+        let e = lower(&Value::String(text), &scope).unwrap_err();
+        (e.code, e.at)
+    };
+    // Too deep at the outermost `+`: `= `, 256 `(`, `a`, 255 `) + a`, then `) `.
     assert_eq!(
-        lower(&Value::String(chain(256)), &scope).unwrap_err().code,
-        ErrorCode::TooDeep
+        at(chain(256)),
+        (ErrorCode::TooDeep, Some(2 + 256 + 1 + 5 * 255 + 2))
     );
-    // Prefix operators before parentheses add a node each.
+    // Prefix operators before parentheses add a node each; the error is at the one that
+    // crosses the limit, the 256th above the name.
+    assert_eq!(at(nest("-(", ")", 256)), (ErrorCode::TooDeep, Some(2)));
     assert_eq!(
-        lower(&Value::String(nest("-(", ")", 100_000)), &scope)
-            .unwrap_err()
-            .code,
-        ErrorCode::TooDeep
+        at(nest("-(", ")", 100_000)),
+        (ErrorCode::TooDeep, Some(2 + 2 * (100_000 - 256)))
     );
+    // An unclosed group fails at the end of the text.
+    assert_eq!(at("= ((a".into()), (ErrorCode::UnexpectedToken, Some(5)));
     // Parentheses between calls, and around lambdas, do not count toward the limit.
     assert!(lower(&Value::String(nest("((abs(", ")))", 255)), &scope).is_ok());
     let lambdas = |n: usize| format!("= map([a], {}a{})", "((v => ".repeat(n), "))".repeat(n));
