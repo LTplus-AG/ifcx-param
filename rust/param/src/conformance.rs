@@ -465,6 +465,19 @@ impl Failed {
         }
     }
 
+    /// Records a load error of the declaration of `name` that only the loader checks, with the
+    /// registry's generic code.
+    fn reject(&mut self, name: &str, why: String) {
+        let message = format!("{name}: {why}");
+        self.0.push((
+            name.to_string(),
+            LoadError {
+                message,
+                code: Some("load"),
+            },
+        ));
+    }
+
     /// Declares `name` in `scope`, recording a failure. A name the failure leaves undeclared is
     /// declared in its place as a context when it takes fields, else as a derived name, so an
     /// expression naming it still lowers for the read check. A later declaration of that name
@@ -510,6 +523,58 @@ impl Failed {
         }
         first
     }
+}
+
+/// Whether `v` is the stored form of a material or slot input (spec/value-resolution.md, Stored
+/// forms): `{ref}` for a material; `{definition, digest}` with a pin and a document digest, and
+/// optionally a `values` object, for a slot.
+fn stored_shape(v: &Value, ty: &Type) -> bool {
+    match ty {
+        Type::Material => {
+            matches!(v, Value::Object(m) if m.len() == 1 && string(m.get("ref")).is_some())
+        }
+        _ => slot_shape(v),
+    }
+}
+
+/// Whether `v` is a material or slot input's `default`: a `materialLiteral` `{uri}` with an https
+/// URI, or a `slotLiteral` (spec/schemas/common-1.schema.json).
+fn default_shape(v: &Value, ty: &Type) -> bool {
+    match ty {
+        Type::Material => matches!(v, Value::Object(m) if m.len() == 1
+            && string(m.get("uri")).is_some_and(|u| u.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")))),
+        _ => slot_shape(v),
+    }
+}
+
+/// `{definition, digest}` with a pin and a document digest, and optionally a `values` object.
+fn slot_shape(v: &Value) -> bool {
+    let Value::Object(m) = v else { return false };
+    let pin = string(m.get("definition")).is_some_and(|p| p.contains('@'));
+    let digest = string(m.get("digest")).is_some_and(|d| {
+        d.strip_prefix("sha256-").is_some_and(|h| {
+            h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    });
+    let rest = m.iter().all(|(k, v)| match k.as_str() {
+        "definition" | "digest" => true,
+        "values" => matches!(v, Value::Object(_)),
+        _ => false,
+    });
+    pin && digest && rest
+}
+
+/// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
+/// compound unit, since only an input's literals are held to named units (open item T1).
+fn cell_literal(cell: &Value, ty: &Type, scope: &Scope) -> Result<Lit, crate::expr::Error> {
+    if let (Type::Quantity(dim), Some(_)) = (ty, get(cell, "u")) {
+        if let Ok(Node::Lit(Lit::Quantity { value, dim: d })) = lower(cell, scope) {
+            if d == *dim {
+                return Ok(Lit::Quantity { value, dim: d });
+            }
+        }
+    }
+    input_literal(cell, ty, scope)
 }
 
 /// Declares the enums of an `enums` member. An enum with a member id outside the grammar fails
@@ -933,12 +998,13 @@ mod expressions {
     /// The scope, type environment and values of a case, with `own`, its own scope members,
     /// replacing the file's, and the declarations that failed. An input's value is its stored
     /// value in `values`, else its default, else unset; a table's rows leave out `null` cells.
-    /// A material or slot input has no literal form (the loader checks its default); when set it
-    /// gets `true`, the mark `isSet` reads, and its stored value must be a `{uri}` or a slot
-    /// object. An input of a type typing does not know gets no value, so reading it is
+    /// A material or slot input has no literal form: a default of another shape than a
+    /// `materialLiteral` or `slotLiteral` fails its declaration, a stored value must be of the
+    /// input's stored form, and when set it gets `true`, the mark `isSet` reads. An input of a
+    /// type typing does not know gets no value, so reading it is
     /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
-    /// type fails the table's declaration; a stored value that is not of its input's type makes
-    /// the values an error.
+    /// type, or a key tuple two rows share, fails the table's declaration; a stored value that is
+    /// not of its input's type makes the values an error.
     fn environment(
         file: &Value,
         own: Option<&Value>,
@@ -970,15 +1036,18 @@ mod expressions {
                     v.filter(|v| **v != Value::Null)
                 }
                 let held = given(stored.and_then(|s| get(s, name)));
-                let shaped = |v: &Value| match ty {
-                    Type::Material => string(get(v, "uri")).is_some(),
-                    _ => matches!(v, Value::Object(_)),
-                };
-                if let Some(v) = held.filter(|v| !shaped(v)) {
+                if let Some(v) = held.filter(|v| !stored_shape(v, &ty)) {
                     bad.get_or_insert(format!("stored value of {name}: {}", canon(v)));
                 }
-                let set = held.or_else(|| given(get(decl, "default")));
-                values.input(name, set.map(|_| Val::Boolean(true)));
+                let default = given(get(decl, "default"));
+                if let Some(d) = default.filter(|d| !default_shape(d, &ty)) {
+                    failed.reject(
+                        name,
+                        format!("a default of no literal of its type: {}", canon(d)),
+                    );
+                    continue;
+                }
+                values.input(name, held.or(default).map(|_| Val::Boolean(true)));
                 continue;
             }
             let default = match get(decl, "default").map(|d| input_literal(d, &ty, &scope)) {
@@ -1025,7 +1094,7 @@ mod expressions {
                 {
                     match get(row, col).filter(|c| **c != Value::Null) {
                         None => {}
-                        Some(cell) => match input_literal(cell, ty, &scope) {
+                        Some(cell) => match cell_literal(cell, ty, &scope) {
                             Ok(lit) => {
                                 cells.insert(col.clone(), Val::from_lit(&lit));
                             }
@@ -1035,6 +1104,20 @@ mod expressions {
                     }
                 }
                 rows.push(cells);
+            }
+            // Key tuples are unique among the rows whose key cells are all set (spec/builtins.md,
+            // Rows); the loader checks it (spec/wire-schemas.md).
+            let mut tuples = Vec::new();
+            for row in &rows {
+                let tuple: Option<Vec<&Val>> = keys.iter().map(|k| row.get(k)).collect();
+                match tuple {
+                    Some(t) if !keys.is_empty() && tuples.contains(&t) => {
+                        failed.reject(name, format!("two rows with the key tuple {t:?}"));
+                        break;
+                    }
+                    Some(t) => tuples.push(t),
+                    None => {}
+                }
             }
             let table = Table::new(keys, columns);
             values.table(name, &table, rows);
@@ -1260,8 +1343,9 @@ mod limits {
     //! `limitString` or `limitLookup` evaluation error. A load case of `limitAstDepth` or
     //! `limitPow` lowers and types; the raw `limitJsonDepth` case past the limit is parsed as a
     //! document. Past their limit, the `limitExponent`, `limitUnitNames` and `limitDigits` cases
-    //! wait, since this crate gives other codes or none, as does any other error case; each must
-    //! still lower and type, and a `typing` case that does not lower or a type left pending fails.
+    //! wait, since this crate gives other codes or none, as does any other error case; an
+    //! evaluation or validation case must still lower and type, and a `typing` case that does not
+    //! lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
     //! since it can never evaluate. Every document case waits.
 
@@ -1333,14 +1417,15 @@ mod limits {
                 }
             }
             // This crate gives other codes or none; a broken case still fails, as does an
-            // evaluation or validation case whose scope fails.
+            // evaluation or validation case that does not lower or whose scope fails.
             ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
                 match (verdict(file, case, typing, false), &want) {
-                    (v @ Verdict::Broken(_), _) | (v @ Verdict::ScopeFails(_), Want::Error(..)) => {
-                        v
+                    (v @ Verdict::Broken(_), _)
+                    | (v @ (Verdict::ScopeFails(_) | Verdict::Load(_)), Want::Error(..)) => v,
+                    (Verdict::Accepted | Verdict::Raised(_), _)
+                    | (Verdict::ScopeFails(_) | Verdict::Load(_), _) => {
+                        return Outcome::NotYet(NotYet::Limit)
                     }
-                    (Verdict::Accepted | Verdict::Load(_) | Verdict::Raised(_), _)
-                    | (Verdict::ScopeFails(_), _) => return Outcome::NotYet(NotYet::Limit),
                 }
             }
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {

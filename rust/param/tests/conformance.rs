@@ -208,19 +208,74 @@ fn well_formed_cases_pass() {
     assert_eq!(one_file(Kind::Expressions, cell).unwrap(), ["Pass"]);
     // isSet of a material input with a default; a stored enum value that is no member fails.
     let material = r#"{"id": "material", "text": "= isSet(m)", "result": {"type": "boolean",
-        "value": true}, "scope": {"inputs": {"m": {"type": "material", "default": {"uri": "x"}}}}}"#;
+        "value": true}, "scope": {"inputs": {"m": {"type": "material", "default": {"uri": "https://x.org/m"}}}}}"#;
     assert_eq!(one_file(Kind::Expressions, material).unwrap(), ["Pass"]);
     let member = r#"{"id": "member", "text": "= e", "result": {"type": {"enum": "E"}, "value": "zz"},
         "scope": {"enums": {"E": ["a"]}, "inputs": {"e": {"type": {"enum": "E"},
                   "default": {"enum": "E", "member": "a"}}}, "values": {"e": "zz"}}}"#;
     assert!(one_file(Kind::Expressions, member).unwrap()[0].starts_with("Fail"));
-    // A null material default leaves the input unset; a stored material that is no {uri} fails.
+    // A null material default leaves the input unset; a stored material that is no {ref} fails.
     let unset = r#"{"id": "unset", "text": "= isSet(m)", "result": {"type": "boolean",
         "value": false}, "scope": {"inputs": {"m": {"type": "material", "default": null}}}}"#;
     assert_eq!(one_file(Kind::Expressions, unset).unwrap(), ["Pass"]);
     let stored = r#"{"id": "stored", "text": "= isSet(m)", "result": {"type": "boolean",
         "value": true}, "scope": {"inputs": {"m": {"type": "material"}}, "values": {"m": 42}}}"#;
     assert!(one_file(Kind::Expressions, stored).unwrap()[0].starts_with("Fail"));
+    // Stored forms (spec/value-resolution.md): a material is {ref}, a slot {definition, digest}.
+    let digest = format!("sha256-{}", "0".repeat(64));
+    let is_set = |ty: &str, stored: &str| {
+        let case = format!(
+            r#"{{"id": "s", "text": "= isSet(m)", "result": {{"type": "boolean", "value": true}},
+            "scope": {{"inputs": {{"m": {{"type": {ty}}}}}, "values": {{"m": {stored}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    let slot = r#"{"slot": {"family": "f"}}"#;
+    assert_eq!(
+        is_set(r#""material""#, r#"{"ref": "materials/steel"}"#),
+        "Pass"
+    );
+    assert!(is_set(r#""material""#, r#"{"uri": "https://x.org/m"}"#).starts_with("Fail"));
+    let pinned =
+        format!(r#"{{"definition": "a.b/c@1.0.0", "digest": "{digest}", "values": {{}}}}"#);
+    assert_eq!(is_set(slot, &pinned), "Pass");
+    assert!(is_set(slot, "{}").starts_with("Fail"));
+    // A material or slot default of another shape is a load error, not a set input.
+    let default = |ty: &str, d: &str| {
+        let case = format!(
+            r#"{{"id": "d", "text": "= isSet(m)", "error": "load",
+            "scope": {{"inputs": {{"m": {{"type": {ty}, "default": {d}}}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    assert_eq!(default(r#""material""#, "42"), "Pass");
+    assert_eq!(default(r#""material""#, r#"{"uri": "x"}"#), "Pass");
+    assert_eq!(default(slot, "{}"), "Pass");
+    assert!(default(r#""material""#, r#"{"uri": "https://x.org/m"}"#).starts_with("Fail"));
+    // A quantity cell may take a compound unit; two rows with one key tuple fail the table.
+    let table = |rows: &str, text: &str, outcome: &str| {
+        let case = format!(
+            r#"{{"id": "t", "text": "{text}", {outcome}, "scope": {{"tables": {{"t": {{"keys": ["k"],
+            "columns": {{"k": {{"role": "lookup", "type": "integer"}},
+                        "v": {{"role": "lookup", "type": "area"}}}}, "rows": {rows}}}}}}}}}"#
+        );
+        one_file(Kind::Expressions, &case).unwrap().remove(0)
+    };
+    let look = r#"= lookup(t, [1], \"v\", \"exact\")"#;
+    let area = r#""result": {"type": {"m": 2}, "value": "1"}"#;
+    assert_eq!(
+        table(
+            r#"{"r": {"k": 1, "v": {"q": "1", "u": "m.m"}}}"#,
+            look,
+            area
+        ),
+        "Pass"
+    );
+    let twice =
+        r#"{"r": {"k": 1, "v": {"q": "1", "u": "m2"}}, "s": {"k": 1, "v": {"q": "2", "u": "m2"}}}"#;
+    assert_eq!(table(twice, look, r#""error": "load""#), "Pass");
+    let one_unkeyed = r#"{"r": {"k": 1, "v": {"q": "1", "u": "m2"}}, "s": {"v": {"q": "2", "u": "m2"}}, "u": {"k": null}}"#;
+    assert_eq!(table(one_unkeyed, look, area), "Pass");
     // A failed declaration decides a load case before a stored value of the dropped member.
     let dropped = r#"{"id": "dropped", "text": "= e == E.a", "error": "load", "scope": {"enums":
         {"E": ["a", "Bad id"]}, "inputs": {"e": {"type": {"enum": "E"}}}, "values": {"e": "Bad id"}}}"#;
@@ -746,6 +801,18 @@ fn limit_cases_check_what_they_pin() {
         "limitExponent",
         r#""text": "= pow(", "typing": true, "outcome": {"kind": "load", "code": "limitExponent"}"#
     )));
+    // An evaluation case that does not lower fails; a load case past the limit waits.
+    assert!(failed(&case(
+        "limitDigits",
+        r#""text": "= pow(", "outcome": {"kind": "evaluation"}"#
+    )));
+    assert_eq!(
+        outcome(&case(
+            "limitDigits",
+            r#""text": "= pow(", "outcome": {"kind": "load", "code": "limitDigits"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
     // This crate leaves a `map` lambda's type pending.
     assert!(failed(&case(
         "limitDigits",

@@ -127,8 +127,9 @@ impl Val {
     }
 
     /// This value at `ty`: an integer promoted where `ty` is a quantity, element by element in a
-    /// list (`spec/types-numerics.md`, Promotion and unification). A list of another length than
-    /// its type is a mismatch.
+    /// list (`spec/types-numerics.md`, Promotion and unification). A value of another kind than
+    /// its type, or a list of another length, is a mismatch. A material or slot input's value is
+    /// only a presence marker, which `isSet` reads, so any value passes at those types.
     fn at_type(self, ty: &Type) -> Result<Val, EvalError> {
         Ok(match (self, ty) {
             (Val::Integer(n), Type::Quantity(_)) => Val::Number(n as f64),
@@ -146,7 +147,13 @@ impl Val {
             (v @ Val::List(_), _) | (v, Type::List(_)) => {
                 return Err(mismatch(&v, "a list of its type"))
             }
-            (v, _) => v,
+            (v @ Val::Integer(_), Type::Integer)
+            | (v @ Val::Number(_), Type::Quantity(_))
+            | (v @ Val::Boolean(_), Type::Boolean)
+            | (v @ Val::String(_), Type::String)
+            | (v @ Val::Enum(_), Type::Enum(_))
+            | (v, Type::Material | Type::Slot) => v,
+            (v, _) => return Err(mismatch(&v, "a value of its kind")),
         })
     }
 }

@@ -424,3 +424,25 @@ fn strings_read_are_capped() {
     let first = format!(r#"= lookup(t, ["{long}"], "v", "exact")"#);
     assert_eq!(code(&first), Ok(Val::String("short".into())));
 }
+
+#[test]
+fn a_value_of_another_kind_is_unsupported() {
+    // `n` is typed as an integer; a stored string is not read as one.
+    let (scope, env, _) = setup();
+    for v in [
+        Val::String("seven".into()),
+        Val::Number(7.0),
+        Val::Boolean(true),
+    ] {
+        let mut values = Values::new();
+        values.input("n", Some(v));
+        let e = eval_in("= n", &scope, &env, &values).unwrap_err();
+        assert_eq!(e.code, EvalErrorCode::Unsupported);
+    }
+    let mut values = Values::new();
+    values.input("len", Some(Val::Integer(2)));
+    assert_eq!(
+        eval_in("= len", &scope, &env, &values),
+        Ok(Val::Number(2.0))
+    );
+}
