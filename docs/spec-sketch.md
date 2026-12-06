@@ -182,29 +182,8 @@ The operator table, with precedence and associativity, is in
 
 ### Typing
 
-An integer mixed with a quantity promotes to a dimensionless quantity; `integer / integer` is a
-dimensionless quantity; a quantity divided by a dimensionless value keeps its dimension; a quantity
-divided by a quantity subtracts exponents (`length / length` is dimensionless, `volume / length` an
-area); `floor`, `ceil` and `round` of a dimensionless quantity give an integer; `atan2` of two equal
-dimensions gives an angle. Every result normalises `-0` to `+0`. Two types unify when equal; integer
-with dimensionless gives dimensionless; integer with any other dimension is a load error. The
-branches of `if` and of the `switch` builtin (1.1) unify this way. A builtin that takes a quantity accepts an integer as
-dimensionless; `min`, `max` and `abs` of integers give an integer. Because `rad` is a base exponent,
-`r * θ` has dimension `{m: 1, rad: 1}`, not a length; write `r * θ / 1 rad`. There is no `pi`; write
-`180 deg`. Operands:
-
-| Operator | Operands | Result |
-|---|---|---|
-| `+`, `-` | equal dimensions after promotion | that dimension; `integer ± integer` is an integer |
-| `*` | numbers | exponents add; `integer * integer` is an integer |
-| `/` | numbers | exponents subtract; always a quantity |
-| `<`, `<=`, `>`, `>=` | numbers of equal dimension | boolean |
-| `==`, `!=` | numbers of equal dimension, two booleans, two strings, or two members of one enum | boolean |
-| `&&`, `\|\|`, `!` | booleans | boolean |
-| unary `-` | a number | the same type |
-
-Lists are not comparable. Any other operand combination is a load error; every v1.0 type is known at
-load ([rule 10](../spec/grammar-and-lowering.md#lowering)). Integer results are range-checked ([Error model](#error-model)).
+Moved to [Types and numerics](../spec/types-numerics.md): types, promotion, unification, operator
+signatures and integer results.
 
 ### Lowering
 
@@ -216,40 +195,13 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 ### Builtins
 
-| Function | Release | Arguments | Result |
-|---|---|---|---|
-| operators other than `=>` and `.` (the field path, `get` and `lambda` rows) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
-| `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
-| `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
-| `abs(x)` | 1.0 | quantity or integer | same |
-| `floor`, `ceil`, `round` | 1.0 | one quantity, taken as its SI double | same dimension; integer when dimensionless; `round` rounds half to even |
-| `roundTo(x, step)` | 1.0 | equal dimensions, checked at load; a `step` that is not positive is an evaluation error, a literal one included | `round(x / step) * step` in binary64 |
-| `approx(a, b, tol)` | 1.0 | equal dimensions | `abs(a - b) <= tol` |
-| `sqrt(x)` | 1.0 | quantity with even exponents | halved exponents |
-| `pow(x, n)` | 1.0 | quantity; `n` a non-negative integer literal ([rule 7](../spec/grammar-and-lowering.md#lowering)) | exponents times `n` |
-| `div(a, b)`, `mod(a, b)` | 1.0 | two integers | integer; `div` floors; `mod` is `a - b * div(a, b)`, with the sign of `b` |
-| `sin`, `cos`, `tan` | 1.0 | one angle | dimensionless |
-| `atan2(y, x)` | 1.0 | two of equal dimension | angle |
-| `isSet(name)` | 1.0 | an input name | boolean ([Unset](#unset)) |
-| `lookup(table, keys, column, mode)` | 1.0 | a table name, a `list`, two string literals; `mode` is `exact`, `nearest` or `range` ([Tables](#tables-and-data-packages)) | the column's type |
-| `concat` | 1.0 | two or more strings | string |
-| `format(x, pattern)` | 1.0 | an integer or dimensionless number and a pattern literal ([rule 8](../spec/grammar-and-lowering.md#lowering)) | string |
-| field path `a.b` ([rule 5](../spec/grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](#context)); on other names a load error or pending, as rule 5 says | the field's type |
-| `isBound(name)` | 1.1 | a context name | boolean |
-| `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](#annex-c-open-items) item 6) | |
-| `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, [rule 10](../spec/grammar-and-lowering.md#lowering), provisionally: [Annex C](#annex-c-open-items) item 84) | 1.2 | a value that is not a name, a field name | the field's type |
-| `x => body` (`lambda`; no call form, [rule 10](../spec/grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
-| `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
-| `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
+Moved to the [Builtin catalogue](../spec/builtins.md): every builtin with its release, overloads,
+argument rules and result, `lookup` and `format` included.
 
 ### Numbers
 
-An implementation MUST compute arithmetic and `sqrt` bit-exact in IEEE 754 binary64, rounding to
-nearest with ties to even, with no fused multiply-add and no extended precision, evaluating
-operands in AST order ([ADR 0004](adr/0004-numeric-determinism.md)). `sin`, `cos`, `tan` and
-`atan2` MUST match, bit-exact, the algorithm ADR 0004 pins (fdlibm; informative: the same results as
-`libm` 0.2.16). Until its prose text and test vectors are written (PR m0d), their results, and any digest that depends on them, are not
-conformance values. How errors arise and propagate is in the [Error model](#error-model).
+Moved to [Types and numerics](../spec/types-numerics.md#binary64-arithmetic): binary64 arithmetic,
+signed zero, `pow`, and the reference maths functions with their conformance vectors.
 
 ## Member kinds
 
@@ -289,18 +241,8 @@ or string as typed; an enum member's id; a point or vector as an Array of 3 Real
 
 ### Units
 
-| Unit | Factor to SI | Dimension |
-|---|---|---|
-| `m`, `mm`, `cm`, `in`, `ft` | 1, 1/1000, 1/100, 254/10000, 3048/10000 | `{"m": 1}` |
-| `m2`, `mm2`, `m3`, `l` | 1, 1/1000000, 1, 1/1000 | `{"m": 2}`, `{"m": 2}`, `{"m": 3}`, `{"m": 3}` |
-| `kg`, `s`, `K` | 1 | `{"kg": 1}`, `{"s": 1}`, `{"K": 1}` |
-| `Pa`, `bar` | 1, 100000 | `{"kg": 1, "m": -1, "s": -2}` |
-| `W`, `kW` | 1, 1000 | `{"kg": 1, "m": 2, "s": -3}` |
-| `V` | 1 | `{"kg": 1, "m": 2, "s": -3, "A": -1}` |
-| `l/s` | 1/1000 | `{"m": 3, "s": -1}`; in expression text write `5 l / 1 s` for 5 l/s |
-| `rad`, `deg` | 1, [lowering rule 2](../spec/grammar-and-lowering.md#lowering) | `{"rad": 1}` |
-
-Temperatures are differences only; there is no offset unit.
+Moved to [Types and numerics](../spec/types-numerics.md#units): the named units, compound units,
+temperatures and the `deg` constant.
 
 ### Unset
 
@@ -1511,7 +1453,7 @@ Each item names the section it belongs to.
 2. The canonical record schema (M0) ([Glossary](#glossary)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Remaining op member defaults and the remaining v1.0 signatures beyond the closed lists (M0); what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
-5. Full unit table, other catalog units, remaining base units and the compound-unit grammar (`kg/m3`, `W/(m2.K)`), an M0 deliverable; extending them extends the unit and base-unit lists of the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) ([Units](#units)).
+5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 98 ([Units](#units)).
 6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2) ([Builtins](#builtins)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#open-items) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Error codes (M0), for flex `error`, limits and the error model ([Flex cases](#flex-cases), [Resource limits](#resource-limits)).
@@ -1519,7 +1461,7 @@ Each item names the section it belongs to.
 10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
 11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
-13. Decided, normative text pending: the reference math library is fdlibm ([ADR 0004](adr/0004-numeric-determinism.md)). The item closes when PR m0d adds its prose text and vectors ([Numbers](#numbers)).
+13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as the conformance set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md), [Numbers](#numbers)).
 14. The segment-count rule ([Tessellation](#tessellation)).
 15. A conformance case for each metered limit ([Resource limits](#resource-limits), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 16. Every limit value is a placeholder: intake to evaluation frozen in M0, kernel weights and watchdog values in M1a ([Resource limits](#resource-limits)).
@@ -1594,3 +1536,8 @@ Each item names the section it belongs to.
 85. A literal whose exact value rounds past the largest finite binary64; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G2).
 86. `null` in an expression position; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G3).
 87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#open-items) G4).
+98. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#open-items) T1).
+99. List types; provisionally a list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#open-items) T2).
+100. A stored value or table cell that holds `-0`; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#open-items) T3).
+101. `roundTo` and `lookup` edge cases; provisionally `roundTo`'s integral quotient is not range-checked and two integer arguments give an integer, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#open-items) B1).
+102. Whether `concat` normalises its result to NFC; provisionally it does not ([Builtin catalogue](../spec/builtins.md#open-items) B2).

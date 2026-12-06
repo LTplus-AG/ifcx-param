@@ -15,9 +15,9 @@ vectors make.
 
 **Out of scope.** Which members are expression positions (the sketch's
 [Member kinds](../docs/spec-sketch.md#member-kinds)), operand types
-([Typing](../docs/spec-sketch.md#typing), M0 deliverable 4), builtin signatures beyond arity
-([Builtins](../docs/spec-sketch.md#builtins), deliverable 5), and the unit table
-([Units](../docs/spec-sketch.md#units), deliverable 4). Typing is a separate load step: text that
+([Types and numerics](types-numerics.md), M0 deliverable 4), builtin signatures beyond arity
+([Builtin catalogue](builtins.md), deliverable 5), and the unit table
+([Units](types-numerics.md#units), deliverable 4). Typing is a separate load step: text that
 lowers may still fail typing, as `a < b < c` does.
 
 ## Contents
@@ -118,7 +118,7 @@ These rules settle where the grammar alone would allow two parses:
    name: `(v) => v`, `v.x => v` and `b || v => v` are errors.
 2. **Signed numbers.** A `Unary` that begins with `-` followed by a `Numeral` is a signed
    `Number` (lowering rule 4); a `-` after a complete operand is binary: `a -2` is `a - 2`.
-3. **Units.** `Unit` matches only a unit name of the [unit table](../docs/spec-sketch.md#units)
+3. **Units.** `Unit` matches only a [named unit](types-numerics.md#named-units)
    (lowering rule 6); any other name after a numeral fails (`2 x`, `2 mmx`).
 4. **Calls.** A `Name` followed by `(` is a `Call`, whitespace or not, so `foo (a)` is a call.
 5. **Literals.** The names `true` and `false` are always the boolean literals.
@@ -131,7 +131,7 @@ Lowest precedence first: `x => y => x` is `x => (y => x)`, `!a == b` is `(!a) ==
 
 | Precedence | Operators | Associativity | Release |
 |---|---|---|---|
-| 1 | `=>` | right | 1.2 ([Builtins](../docs/spec-sketch.md#builtins)) |
+| 1 | `=>` | right | 1.2 ([Builtin catalogue](builtins.md#catalogue)) |
 | 2 | `\|\|` | left | 1.0 |
 | 3 | `&&` | left | 1.0 |
 | 4 | `==`, `!=` | left | 1.0 |
@@ -168,7 +168,7 @@ the result.
 
 1. **Quantity literals.** A `Number` with a `Unit` other than `deg` lowers to
    `{"op": "lit", "args": [<SI double>, <dimension>]}`. The dimension is the unit's, from the
-   [unit table](../docs/spec-sketch.md#units). The double is the exact decimal, signed by rule 4,
+   [unit table](types-numerics.md#units). The double is the exact decimal, signed by rule 4,
    times the unit's exact rational factor, rounded once to the nearest binary64 with ties to
    even, subnormals included. A result that rounds past the largest finite binary64 is an error
    ([open item G2](#open-items)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
@@ -232,13 +232,13 @@ the result.
    unit first) and a string literal matching `0+(\.0+)?` (`"0"`, `"00"`, `"0.000"`). It rounds the
    exact decimal expansion of the double half to even at the last pattern digit, pads with
    leading zeros, keeps integer digits beyond the pattern, and prefixes `-` to a negative value
-   unless it rounds to zero. Rules 7 and 8 stay here to keep their numbers; the builtin catalogue
-   (deliverable 5) will own `pow` and `format`.
+   unless it rounds to zero. Rules 7 and 8 stay here to keep their numbers; the
+   [builtin catalogue](builtins.md) owns `pow` and `format` and gives their full rules.
 9. **Lists.** `[a, b]` lowers to one `list` node, element by element; `[0, -1, 0]` is a `list`
    of three integer `lit`s and `[]` a `list` with no args. A JSON array lowers the same way
    ([JSON values](#json-values)). This is the only form of a vector, point or list.
 10. **Calls.** A `Call` lowers to `{"op": <name>, "args": [...]}`. A call to a name that is not a
-    [builtin](../docs/spec-sketch.md#builtins) is an error, and so is a call to a name that is
+    [builtin](builtins.md#catalogue) is an error, and so is a call to a name that is
     only an AST node: `lit`, `ref`, `list`, `neg`, `lambda`, and `get`
     ([open item G1](#open-items)). Builtin arity, literal-only arguments and argument types are
     checked at load, in untaken branches too. For a builtin whose signature is pending, only its

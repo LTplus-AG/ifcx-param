@@ -6,13 +6,13 @@ the example evaluator (a small scalar one using JavaScript's `Math`), and an ill
 bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
-`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs` and `check-settable.mjs`
+`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs` and `check-settable.mjs`
 (`.github/workflows/ci.yml`, `Docs and examples` job).
 
 | File | Purpose |
 |---|---|
 | `canon.mjs` | RFC 8785 canonical JSON, SHA-256, UUIDv5, `definitionKey`, IFC GlobalId. |
-| `units.mjs` | Unit table, value-type table (dimension, IFCX dataType and quantity kind), exact decimal and quantity conversion. |
+| `units.mjs` | Named units and compound units, value-type table (dimension, IFCX dataType and quantity kind), exact decimal and quantity conversion. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
@@ -21,6 +21,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
 | `check-lowering.mjs` | Checks `lower.mjs` against the [lowering vectors](../../../spec/vectors/lowering.json) and round-trips every expression in the examples through a printer and back. Exits 1 on any failure. |
+| `check-numerics.mjs` | Checks `lower.mjs` and `evaluate.mjs` against the [numeric and builtin vectors](../../../spec/types-numerics.md#vectors), skipping the cases only a type checker rejects; it lists each with its reason. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
@@ -54,6 +55,7 @@ node tools/verify.mjs catalog-products.ifcx
 node tools/verify.mjs casement-in-wall.ifcx
 node tools/selftest.mjs .
 node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
+node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json
 
 # IFC attributes against the allowlist (needs the repository's spec/ folder).
 node tools/check-settable.mjs ../../spec/settable-attributes.json .

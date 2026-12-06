@@ -47,7 +47,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   for (const [id, inp] of Object.entries(doc.inputs)) {
     if (inp.type === 'material') continue;
     const v = own(given, id);
-    values[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null);
+    // A stored -0 reads as +0 (Annex C item 100).
+    values[id] = norm(v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null));
   }
   const derived = {}; const datums = {};
   const has = Object.hasOwn;
@@ -114,7 +115,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'div' || n.op === 'mod') return true;
     if (n.op === 'if') return isInt(a[1]) && isInt(a[2]);
     if (['floor', 'ceil', 'round'].includes(n.op)) { const d = dim(a[0]); return !!d && !Object.keys(d).length; }
-    return ['+', '-', '*', 'neg', 'min', 'max', 'abs'].includes(n.op) && a.every(isInt);
+    return ['+', '-', '*', 'neg', 'min', 'max', 'abs', 'roundTo'].includes(n.op) && a.every(isInt);
   };
   const int = (n, v) => { if (isInt(n) && !Number.isSafeInteger(v)) fail('integer overflow'); return finite(v); };
   // Ordering takes numbers only: enum members, strings and booleans are unordered.
@@ -168,8 +169,10 @@ export function evaluator(doc, given, packages = {}, context = {}) {
         // `%` is exact on doubles (`x - y * q` rounds once |y * q| passes 2^53); floor it to the divisor's sign, zero as +0.
         const r = x % y; return int(n, r === 0 ? 0 : (r < 0) !== (y < 0) ? r + y : r);
       }
-      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return finite(roundHalfEven(x / st) * st); }
-      case 'approx': return Math.abs(ev(a[0]) - ev(a[1])) <= ev(a[2]);
+      // The quotient rounds to an integral double without the integer range check (Annex C item 101).
+      case 'roundTo': { const x = ev(a[0]); const st = ev(a[1]); if (!(st > 0)) fail('roundTo step must be positive'); return int(n, roundHalfEven(x / st) * st); }
+      // abs(a - b) <= tol, with the errors of `-`.
+      case 'approx': return Math.abs(int({ op: '-', args: [a[0], a[1]] }, ev(a[0]) - ev(a[1]))) <= ev(a[2]);
       case 'sqrt': { const x = ev(a[0]); if (x < 0) fail('sqrt of a negative'); return finite(Math.sqrt(x)); }
       case 'pow': { const x = ev(a[0]); let r = 1; for (let i = 0; i < a[1].args[0]; i++) r *= x; return finite(r); }
       case 'atan2': return finite(Math.atan2(ev(a[0]), ev(a[1])));
@@ -180,7 +183,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       }
       case 'format': {
         const x = ev(a[0]); if (typeof x !== 'number') throw new Error('format takes a number');
-        return formatNumber(x, a[1].args[0]);
+        const out = formatNumber(x, a[1].args[0]); if (out.length > STRING_CAP) fail('string over its cap'); return out;
       }
       default: throw new Error('evaluator does not implement ' + n.op);
     }

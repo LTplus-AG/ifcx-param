@@ -327,10 +327,11 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
 4. **Type and numeric annex.** Operator signatures, branch unification, integer overflow,
    floor division, signed zero, the `deg` constant, `pow` multiplication order, and the
    full unit table with catalog units and a compound-unit grammar (`kg/m3`, `W/(m2.K)`);
-   temperature differences only.
+   temperature differences only. Written in [Types and numerics](../spec/types-numerics.md).
 5. **Builtin catalogue.** Overloads, `lookup` (role `lookup` columns only; key order, ties,
    misses), the `format` pattern grammar with round-half-even on the exact decimal,
-   `roundTo`, `approx`, `isSet`, golden boundary vectors.
+   `roundTo`, `approx`, `isSet`, golden boundary vectors. Written in the
+   [Builtin catalogue](../spec/builtins.md).
 6. **Value resolution table.** Own versus inherited scope, multi-inheritance conflicts,
    optional inputs and `null` cells, precedence of defaults, rows, slot values and
    overrides, no-row and ambiguous-row behaviour, migration order, with error codes and a

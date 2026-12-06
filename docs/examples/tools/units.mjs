@@ -4,16 +4,43 @@
 
 // The unit table, the value types, and exact decimal and quantity conversion to SI doubles.
 
-// Exact rational factor to SI and the dimension as base-symbol exponents.
+// The named units of spec/types-numerics.md: exact rational factor to SI and the dimension as
+// base-unit exponents. deg has no rational factor (lowering rule 2).
+const PA = { kg: 1, m: -1, s: -2 }; const W = { kg: 1, m: 2, s: -3 }; const J = { kg: 1, m: 2, s: -2 };
 export const UNITS = new Map(Object.entries({
-  m: [1n, 1n, { m: 1 }], mm: [1n, 1000n, { m: 1 }], cm: [1n, 100n, { m: 1 }],
+  m: [1n, 1n, { m: 1 }], cm: [1n, 100n, { m: 1 }], mm: [1n, 1000n, { m: 1 }],
   in: [254n, 10000n, { m: 1 }], ft: [3048n, 10000n, { m: 1 }],
-  m2: [1n, 1n, { m: 2 }], mm2: [1n, 1000000n, { m: 2 }], m3: [1n, 1n, { m: 3 }], l: [1n, 1000n, { m: 3 }],
-  kg: [1n, 1n, { kg: 1 }], s: [1n, 1n, { s: 1 }], Pa: [1n, 1n, { kg: 1, m: -1, s: -2 }],
-  W: [1n, 1n, { kg: 1, m: 2, s: -3 }], kW: [1000n, 1n, { kg: 1, m: 2, s: -3 }], bar: [100000n, 1n, { kg: 1, m: -1, s: -2 }],
-  V: [1n, 1n, { kg: 1, m: 2, s: -3, A: -1 }],
-  K: [1n, 1n, { K: 1 }], 'l/s': [1n, 1000n, { m: 3, s: -1 }], rad: [1n, 1n, { rad: 1 }], deg: [null, null, { rad: 1 }],
+  m2: [1n, 1n, { m: 2 }], cm2: [1n, 10000n, { m: 2 }], mm2: [1n, 1000000n, { m: 2 }],
+  m3: [1n, 1n, { m: 3 }], cm3: [1n, 1000000n, { m: 3 }], l: [1n, 1000n, { m: 3 }],
+  kg: [1n, 1n, { kg: 1 }], g: [1n, 1000n, { kg: 1 }], t: [1000n, 1n, { kg: 1 }],
+  s: [1n, 1n, { s: 1 }], h: [3600n, 1n, { s: 1 }], Hz: [1n, 1n, { s: -1 }],
+  A: [1n, 1n, { A: 1 }], K: [1n, 1n, { K: 1 }], mol: [1n, 1n, { mol: 1 }], cd: [1n, 1n, { cd: 1 }],
+  N: [1n, 1n, { kg: 1, m: 1, s: -2 }], kN: [1000n, 1n, { kg: 1, m: 1, s: -2 }],
+  Pa: [1n, 1n, PA], kPa: [1000n, 1n, PA], mbar: [100n, 1n, PA], bar: [100000n, 1n, PA],
+  J: [1n, 1n, J], kJ: [1000n, 1n, J], Wh: [3600n, 1n, J], kWh: [3600000n, 1n, J],
+  W: [1n, 1n, W], kW: [1000n, 1n, W], V: [1n, 1n, { kg: 1, m: 2, s: -3, A: -1 }],
+  rad: [1n, 1n, { rad: 1 }], deg: [null, null, { rad: 1 }],
 }));
+// A compound unit: named units other than deg joined by `.`, then at most one `/` and one named
+// unit or a parenthesised product (kg/m3, W/(m2.K)). Its factor and dimension, or null.
+const PRODUCT = '[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*';
+const COMPOUND = new RegExp(`^(${PRODUCT})(?:/(?:([A-Za-z_][A-Za-z0-9_]*)|\\((${PRODUCT})\\)))?$`);
+function compound(u) {
+  const m = COMPOUND.exec(u);
+  if (!m) return null;
+  let n = 1n; let d = 1n; const dim = {};
+  const factors = (text, sign) => text.split('.').every((name) => {
+    const f = name !== 'deg' && UNITS.get(name);
+    if (!f) return false;
+    if (sign > 0) { n *= f[0]; d *= f[1]; } else { n *= f[1]; d *= f[0]; }
+    for (const [k, e] of Object.entries(f[2])) { dim[k] = (dim[k] || 0) + sign * e; if (!dim[k]) delete dim[k]; }
+    return true;
+  });
+  const denominator = m[2] ?? m[3];
+  return factors(m[1], 1) && (denominator === undefined || factors(denominator, -1)) ? [n, d, dim] : null;
+}
+// A named or compound unit: [numerator, denominator, dimension], or undefined.
+export const unitOf = (u) => (typeof u !== 'string' ? undefined : UNITS.get(u) ?? compound(u) ?? undefined);
 // The value types of the sketch's value-type table: dimension (null for a type that is not a
 // quantity), and the IFCX dataType and quantity kind of a generated value schema.
 const quantityType = (dim, quantityKind) => ({ dim, dataType: 'Real', quantityKind });
@@ -65,7 +92,7 @@ function ratToDouble(n, d) {
 }
 // A quantity literal {q, u} to its SI double and dimension.
 export function quantity(lit) {
-  const u = UNITS.get(lit.u);
+  const u = unitOf(lit.u);
   if (!u) throw new Error('unknown unit ' + lit.u);
   if (lit.u === 'deg') return { value: norm(decimalToDouble(lit.q) * DEG), dim: u[2] };
   return { value: norm(decimalToDouble(lit.q, u[0], u[1])), dim: u[2] };
