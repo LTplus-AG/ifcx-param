@@ -207,6 +207,17 @@ fn well_formed_cases_pass() {
         "scope": {"enums": {"E": ["a"]}, "inputs": {"e": {"type": {"enum": "E"},
                   "default": {"enum": "E", "member": "a"}}}, "values": {"e": "zz"}}}"#;
     assert!(one_file(Kind::Expressions, member).unwrap()[0].starts_with("Fail"));
+    // A null material default leaves the input unset; a stored material that is no {uri} fails.
+    let unset = r#"{"id": "unset", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": false}, "scope": {"inputs": {"m": {"type": "material", "default": null}}}}"#;
+    assert_eq!(one_file(Kind::Expressions, unset).unwrap(), ["Pass"]);
+    let stored = r#"{"id": "stored", "text": "= isSet(m)", "result": {"type": "boolean",
+        "value": true}, "scope": {"inputs": {"m": {"type": "material"}}, "values": {"m": 42}}}"#;
+    assert!(one_file(Kind::Expressions, stored).unwrap()[0].starts_with("Fail"));
+    // A failed declaration decides a load case before a stored value of the dropped member.
+    let dropped = r#"{"id": "dropped", "text": "= e == E.a", "error": "load", "scope": {"enums":
+        {"E": ["a", "Bad id"]}, "inputs": {"e": {"type": {"enum": "E"}}}, "values": {"e": "Bad id"}}}"#;
+    assert_eq!(one_file(Kind::Expressions, dropped).unwrap(), ["Pass"]);
     // A read failure in a structured value, and an enum with a bad member id, still count.
     let structured = r#"{"id": "ref", "value": {"op": "ref", "args": ["a"]}, "error": "load",
         "scope": {"derived": ["a"]}}"#;

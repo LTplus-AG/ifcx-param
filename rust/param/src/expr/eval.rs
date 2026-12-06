@@ -114,19 +114,23 @@ impl Val {
     }
 
     /// This value at `ty`: an integer promoted where `ty` is a quantity, element by element in a
-    /// list (`spec/types-numerics.md`, Promotion and unification).
-    fn at_type(self, ty: &Type) -> Val {
-        match (self, ty) {
+    /// list (`spec/types-numerics.md`, Promotion and unification). A list of another length than
+    /// its type is a mismatch.
+    fn at_type(self, ty: &Type) -> Result<Val, EvalError> {
+        Ok(match (self, ty) {
             (Val::Integer(n), Type::Quantity(_)) => Val::Number(n as f64),
             (Val::List(items), Type::List(tys)) if items.len() == tys.len() => Val::List(
                 items
                     .into_iter()
                     .zip(tys.iter())
                     .map(|(v, t)| v.at_type(t))
-                    .collect(),
+                    .collect::<Result<_, _>>()?,
             ),
+            (v @ Val::List(_), _) | (v, Type::List(_)) => {
+                return Err(mismatch(&v, "a list of its type"))
+            }
             (v, _) => v,
-        }
+        })
     }
 }
 
@@ -359,7 +363,7 @@ pub fn evaluate(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
     };
     // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
     // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
-    Ok(v.at_type(&expr.ty))
+    v.at_type(&expr.ty)
 }
 
 /// The typed arguments' values, left to right; the first error is the result.
@@ -602,6 +606,14 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
             t.keys.len()
         )));
     }
+    // Every key cell is checked first, so a bad one fails the lookup whatever the row order.
+    for cell in t
+        .rows
+        .iter()
+        .flat_map(|r| t.keys.iter().filter_map(|k| r.get(k)))
+    {
+        cell.checked()?;
+    }
     // Only the rows whose key cells are all set take part.
     let rows = (t.rows.iter()).filter(|row| t.keys.iter().all(|k| row.contains_key(k)));
     let miss = |why: &str| EvalError::new(EvalErrorCode::LookupMiss, why.to_string());
@@ -610,7 +622,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
             let mut found = None;
             'rows: for row in rows {
                 for (k, key) in t.keys.iter().zip(&keys) {
-                    if !equal(row[k].checked()?, key)? {
+                    if !equal(&row[k], key)? {
                         continue 'rows;
                     }
                 }
@@ -627,7 +639,7 @@ fn lookup(expr: &Typed<'_>, args: &[Node], values: &Values) -> Result<Val, EvalE
             // The selected row and its key cell.
             let mut best: Option<(&Row, f64)> = None;
             for row in rows {
-                let c = row[&t.keys[0]].checked()?.num()?;
+                let c = row[&t.keys[0]].num()?;
                 let better = match (mode.as_str(), best) {
                     (_, None) => mode == "nearest" || c <= k,
                     // Distances rounded once in binary64; an infinite one ties with another

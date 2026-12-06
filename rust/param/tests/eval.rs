@@ -116,6 +116,18 @@ fn lookups_on_values() {
         code(r#"= lookup(t, [0.5 m], "k", "range")"#),
         EvalErrorCode::LookupMiss
     );
+    // A bad key cell fails the lookup whatever the row order.
+    let (scope, env, mut values) = setup();
+    let table = Table::new(vec!["w".into()], BTreeMap::new());
+    let row = |w: Val| Row::from([("w".to_string(), w), ("k".to_string(), Val::Integer(1))]);
+    for rows in [
+        vec![row(Val::Number(f64::NAN)), row(Val::Number(1.0))],
+        vec![row(Val::Number(1.0)), row(Val::Number(f64::NAN))],
+    ] {
+        values.table("t", &table, rows);
+        let e = eval_in(r#"= lookup(t, [1 m], "k", "exact")"#, &scope, &env, &values);
+        assert_eq!(e.unwrap_err().code, EvalErrorCode::Unsupported);
+    }
 }
 
 #[test]
@@ -259,11 +271,12 @@ fn is_set_reads_a_material_input() {
 }
 
 #[test]
-fn a_list_of_another_length_is_not_cut_to_its_type() {
+fn a_list_of_another_length_is_unsupported() {
     let (mut scope, mut env, mut values) = setup();
     scope.declare("pair", NameKind::Derived).unwrap();
     env.value("pair", Type::List(vec![Type::Integer, length()].into()));
     let three = Val::List(vec![Val::Integer(1), Val::Integer(2), Val::Integer(3)]);
-    values.value("pair", three.clone());
-    assert_eq!(eval_in("= pair", &scope, &env, &values), Ok(three));
+    values.value("pair", three);
+    let e = eval_in("= pair", &scope, &env, &values).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::Unsupported);
 }

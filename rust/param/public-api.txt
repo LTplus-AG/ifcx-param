@@ -292,7 +292,7 @@ pub struct ifcx_param::expr::Values
 impl ifcx_param::expr::Values
 pub fn ifcx_param::expr::Values::input(&mut self, name: &str, value: core::option::Option<ifcx_param::expr::Val>)
 pub fn ifcx_param::expr::Values::new() -> Self
-pub fn ifcx_param::expr::Values::table(&mut self, name: &str, keys: alloc::vec::Vec<alloc::string::String>, rows: alloc::vec::Vec<ifcx_param::expr::Row>)
+pub fn ifcx_param::expr::Values::table(&mut self, name: &str, table: &ifcx_param::expr::Table, rows: alloc::vec::Vec<ifcx_param::expr::Row>)
 pub fn ifcx_param::expr::Values::value(&mut self, name: &str, value: ifcx_param::expr::Val)
 impl core::clone::Clone for ifcx_param::expr::Values
 pub fn ifcx_param::expr::Values::clone(&self) -> ifcx_param::expr::Values

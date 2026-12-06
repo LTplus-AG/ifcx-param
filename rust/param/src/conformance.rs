@@ -838,10 +838,6 @@ mod expressions {
             return Loaded::Broken(e);
         }
         let (scope, env, values, failed) = environment(file, get(case, "scope"));
-        let values = match values {
-            Ok(v) => v,
-            Err(e) => return Loaded::Broken(e),
-        };
         let node = match (lower(expression(case), &scope), failed.first()) {
             (Ok(n), None) => n,
             (Err(e), None) => {
@@ -861,7 +857,11 @@ mod expressions {
             }
         };
         match typecheck(&node, &env) {
-            Ok(Some(t)) => Loaded::Typed(t.ty.clone(), evaluate(&t, &values)),
+            // A failed declaration decided the case above; only now do broken values matter.
+            Ok(Some(t)) => match &values {
+                Ok(values) => Loaded::Typed(t.ty.clone(), evaluate(&t, values)),
+                Err(e) => Loaded::Broken(e.clone()),
+            },
             Ok(None) => Loaded::Broken("typing leaves the expression pending".into()),
             Err(e) if matches!(e.code, ErrorCode::Type | ErrorCode::Lookup) => {
                 Loaded::TypeError(e.to_string(), e.code.registry_code())
@@ -873,8 +873,9 @@ mod expressions {
     /// The scope, type environment and values of a case, with `own`, its own scope members,
     /// replacing the file's, and the declarations that failed. An input's value is its stored
     /// value in `values`, else its default, else unset; a table's rows leave out `null` cells.
-    /// A material or slot input has no literal form and gets no value (the loader checks its
-    /// default), nor does an input of a type typing does not know; reading one is
+    /// A material or slot input has no literal form (the loader checks its default); when set it
+    /// gets `true`, the mark `isSet` reads, and its stored value must be a `{uri}` or a slot
+    /// object. An input of a type typing does not know gets no value, so reading it is
     /// [`crate::expr::EvalErrorCode::Unsupported`]. A table cell that is not of its column's
     /// type fails the table's declaration; a stored value that is not of its input's type makes
     /// the values an error.
@@ -905,10 +906,18 @@ mod expressions {
             };
             if matches!(ty, Type::Material | Type::Slot) {
                 // No literal form, so no value but the mark that `isSet` reads.
-                let set = (stored
-                    .and_then(|s| get(s, name))
-                    .filter(|v| **v != Value::Null))
-                .or_else(|| get(decl, "default"));
+                fn given(v: Option<&Value>) -> Option<&Value> {
+                    v.filter(|v| **v != Value::Null)
+                }
+                let held = given(stored.and_then(|s| get(s, name)));
+                let shaped = |v: &Value| match ty {
+                    Type::Material => string(get(v, "uri")).is_some(),
+                    _ => matches!(v, Value::Object(_)),
+                };
+                if let Some(v) = held.filter(|v| !shaped(v)) {
+                    bad.get_or_insert(format!("stored value of {name}: {}", canon(v)));
+                }
+                let set = held.or_else(|| given(get(decl, "default")));
                 values.input(name, set.map(|_| Val::Boolean(true)));
                 continue;
             }
