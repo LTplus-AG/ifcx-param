@@ -242,7 +242,6 @@ impl Error {
     }
 }
 
-/// A string in NFC; most strings already are, and those are copied without normalising.
 /// A string for an error message: quoted, and cut to 32 characters, since a document string has
 /// no length limit of its own.
 pub(crate) fn excerpt(s: &str) -> String {
@@ -254,6 +253,7 @@ pub(crate) fn excerpt(s: &str) -> String {
     }
 }
 
+/// A string in NFC; most strings already are, and those are copied without normalising.
 pub(crate) fn nfc(s: &str) -> String {
     match is_nfc_quick(s.chars()) {
         IsNormalized::Yes => s.to_string(),

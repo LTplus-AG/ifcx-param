@@ -10,7 +10,7 @@
 //! needs from that tree, such as the unified type of an `if` whose branches are an integer and a
 //! dimensionless quantity, where the taken branch's value is promoted.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::ast::{dimension_json, members, Lit, Node};
@@ -21,11 +21,23 @@ use super::units::{
 use super::{excerpt, nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
 
-/// The most element types [`Type::name`] spells out; a longer list prints its length.
-const MAX_LISTED_ITEMS: usize = 8;
+/// The length past which [`Type::name`] stops listing a list's elements.
+const MAX_NAME_LEN: usize = 120;
+
+/// Two list allocations, the key of the memos in [`Type::unify`] and `==`.
+type ListPair = (*const [Type], *const [Type]);
+
+fn list_pair(a: &Arc<[Type]>, b: &Arc<[Type]>) -> ListPair {
+    (Arc::as_ptr(a), Arc::as_ptr(b))
+}
+
+/// Whether a walk may meet this pair of lists again, so it is worth remembering.
+fn shared(a: &Arc<[Type]>, b: &Arc<[Type]>) -> bool {
+    Arc::strong_count(a) > 1 || Arc::strong_count(b) > 1
+}
 
 /// The type of an expression (`spec/types-numerics.md`, Types).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 #[non_exhaustive]
 pub enum Type {
     /// An integer within ±(2^53 − 1).
@@ -47,7 +59,35 @@ pub enum Type {
     Slot,
 }
 
+/// Structural equality. Shared lists are compared once per pair, since a list type may share one
+/// element list many times over and a plain walk is exponential in its depth.
+impl PartialEq for Type {
+    fn eq(&self, other: &Type) -> bool {
+        self.equal(other, &mut BTreeSet::new())
+    }
+}
+
 impl Type {
+    /// Equality, skipping list pairs already compared: a pair that differed would have ended the
+    /// comparison, so a pair met again is equal.
+    fn equal(&self, other: &Type, seen: &mut BTreeSet<ListPair>) -> bool {
+        match (self, other) {
+            (Type::List(a), Type::List(b)) => {
+                Arc::ptr_eq(a, b)
+                    || shared(a, b) && !seen.insert(list_pair(a, b))
+                    || a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equal(y, seen))
+            }
+            (Type::Integer, Type::Integer)
+            | (Type::Boolean, Type::Boolean)
+            | (Type::String, Type::String)
+            | (Type::Material, Type::Material)
+            | (Type::Slot, Type::Slot) => true,
+            (Type::Quantity(a), Type::Quantity(b)) => a == b,
+            (Type::Enum(a), Type::Enum(b)) => a == b,
+            _ => false,
+        }
+    }
+
     /// The dimensionless quantity type `Q({})`.
     pub fn dimensionless() -> Type {
         Type::Quantity(Dimension::new())
@@ -85,7 +125,8 @@ impl Type {
 
     /// The type as the vectors write it (`spec/types-numerics.md`, Vectors): `"integer"`,
     /// `"boolean"`, `"string"`, `{"enum": E}`, a dimension object, or an array for a list.
-    /// `"material"` and `"slot"` for the input types the vectors do not write.
+    /// `"material"` and `"slot"` for the input types the vectors do not write. JSON cannot share,
+    /// so a list type that shares one element list many times is written out in full.
     pub fn to_json(&self) -> Value {
         match self {
             Type::Integer => Value::String("integer".into()),
@@ -106,25 +147,47 @@ impl Type {
     /// themselves, `integer` and `Q({})` to `Q({})`, lists of one length element by element.
     /// Material and slot types unify with nothing, since no builtin takes them.
     pub fn unify(&self, other: &Type) -> Option<Type> {
+        self.unify_shared(other, &mut BTreeMap::new())
+    }
+
+    /// [`Type::unify`], remembering each pair of shared lists it has unified. A list type may
+    /// share one element list many times over, so without the memo the walk is exponential in
+    /// its depth.
+    fn unify_shared(
+        &self,
+        other: &Type,
+        seen: &mut BTreeMap<ListPair, Option<Type>>,
+    ) -> Option<Type> {
         match (self, other) {
             (Type::Material | Type::Slot, _) | (_, Type::Material | Type::Slot) => None,
             (Type::List(a), Type::List(b)) if Arc::ptr_eq(a, b) => Some(self.clone()),
             (Type::List(a), Type::List(b)) if a.len() == b.len() => {
-                let items = a
+                let key = list_pair(a, b);
+                if let Some(done) = seen.get(&key) {
+                    return done.clone();
+                }
+                let memo = shared(a, b);
+                let unified = a
                     .iter()
                     .zip(b.iter())
-                    .map(|(x, y)| x.unify(y))
-                    .collect::<Option<Vec<_>>>()?;
-                // Keep `self`'s allocation when no element changed, so sharing survives.
-                let same = |(x, y): (&Type, &Type)| match (x, y) {
-                    (Type::List(p), Type::List(q)) => Arc::ptr_eq(p, q),
-                    _ => x == y,
-                };
-                Some(if items.iter().zip(a.iter()).all(same) {
-                    self.clone()
-                } else {
-                    Type::List(items.into())
-                })
+                    .map(|(x, y)| x.unify_shared(y, seen))
+                    .collect::<Option<Vec<_>>>()
+                    .map(|items| {
+                        // Keep `self`'s allocation when no element changed, so sharing survives.
+                        let same = |(x, y): (&Type, &Type)| match (x, y) {
+                            (Type::List(p), Type::List(q)) => Arc::ptr_eq(p, q),
+                            _ => x == y,
+                        };
+                        if items.iter().zip(a.iter()).all(same) {
+                            self.clone()
+                        } else {
+                            Type::List(items.into())
+                        }
+                    });
+                if memo {
+                    seen.insert(key, unified.clone());
+                }
+                unified
             }
             (Type::List(_), _) | (_, Type::List(_)) => None,
             (a, b) if a == b => Some(a.clone()),
@@ -159,24 +222,52 @@ impl Type {
     }
 
     fn name(&self) -> String {
+        let mut out = String::new();
+        self.write_name(&mut out);
+        out
+    }
+
+    /// Writes the name into `out`. Once `out` passes [`MAX_NAME_LEN`] the list being written ends
+    /// in `... N items]`, nothing more is written and `false` comes back, so a large or deeply
+    /// shared list type still gives a short message.
+    fn write_name(&self, out: &mut String) -> bool {
         match self {
-            Type::Integer => "integer".into(),
-            Type::Boolean => "boolean".into(),
-            Type::String => "string".into(),
-            Type::Material => "a material".into(),
-            Type::Slot => "a slot".into(),
-            Type::Enum(e) => format!("enum {e}"),
-            Type::Quantity(d) if d.is_empty() => "dimensionless".into(),
-            Type::Quantity(d) => format!("Q({})", dimension_text(d)),
-            // A long list prints its length only, so an error message stays short.
-            Type::List(items) if items.len() > MAX_LISTED_ITEMS => {
-                format!("a list of {}", items.len())
+            Type::Integer => out.push_str("integer"),
+            Type::Boolean => out.push_str("boolean"),
+            Type::String => out.push_str("string"),
+            Type::Material => out.push_str("a material"),
+            Type::Slot => out.push_str("a slot"),
+            Type::Enum(e) => {
+                out.push_str("enum ");
+                out.extend(e.chars().take(32));
+                if e.chars().nth(32).is_some() {
+                    out.push_str("...");
+                }
             }
-            Type::List(items) => format!(
-                "[{}]",
-                items.iter().map(Type::name).collect::<Vec<_>>().join(", ")
-            ),
+            Type::Quantity(d) if d.is_empty() => out.push_str("dimensionless"),
+            Type::Quantity(d) => {
+                out.push_str("Q(");
+                out.push_str(&dimension_text(d));
+                out.push(')');
+            }
+            Type::List(items) => {
+                out.push('[');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    if out.len() > MAX_NAME_LEN {
+                        out.push_str(&format!("... {} items]", items.len()));
+                        return false;
+                    }
+                    if !item.write_name(out) {
+                        return false;
+                    }
+                }
+                out.push(']');
+            }
         }
+        true
     }
 }
 

@@ -401,11 +401,54 @@ fn nested_list_types_are_shared() {
 }
 
 #[test]
+fn deeply_shared_list_types_stay_cheap() {
+    // 8 copies of one list, 16 levels deep: 8^16 leaves if walked as a tree.
+    let deep = || (0..16).fold(Type::Integer, |t, _| Type::List(vec![t; 8].into()));
+    let (p, q) = (deep(), deep());
+    // `assert!`, not `assert_eq!`: a failure must not print the expanded types.
+    assert!(p.unify(&q) == Some(p.clone()));
+    assert!(p.fits(&q));
+    let mut env = TypeEnv::new();
+    env.value("p", p);
+    env.value("q", q);
+    let node = |text: &str| Node::from_json(&parse(text).unwrap()).unwrap();
+    let refs = r#"{"op":"ref","args":["p"]},{"op":"ref","args":["q"]}"#;
+    let pick = node(&format!(
+        r#"{{"op":"if","args":[{{"op":"lit","args":[true]}},{refs}]}}"#
+    ));
+    assert!(typecheck(&pick, &env).is_ok());
+    for bad in [
+        format!(r#"{{"op":"==","args":[{refs}]}}"#),
+        r#"{"op":"+","args":[{"op":"ref","args":["p"]},{"op":"lit","args":[1]}]}"#.to_string(),
+    ] {
+        let err = typecheck(&node(&bad), &env).unwrap_err().to_string();
+        assert!(err.len() < 400, "{err}");
+    }
+}
+
+#[test]
+fn errors_quote_at_most_32_characters_of_a_document_string() {
+    let mut scope = Scope::new();
+    scope.declare_enum("DN", ["dn25"]).unwrap();
+    let member = "x".repeat(5000);
+    let v = parse(&format!(r#"{{"enum": "DN", "member": "{member}"}}"#)).unwrap();
+    let err = lower(&v, &scope).unwrap_err();
+    assert_eq!(err.code, ErrorCode::UnknownMember);
+    assert!(err.to_string().len() < 200, "{err}");
+}
+
+#[test]
 fn quantity_errors_quote_at_most_32_characters() {
     let long = vec!["bar"; 250_000].join(".");
+    let nines = "9".repeat(5000);
+    let bad_q = format!("{nines}x");
+    let inches = vec!["in"; 65].join(".");
+    let junk = "x".repeat(5000);
     for (q, u) in [
         ("1", long.as_str()),
-        ("1", "x.x.x.x.x.x.x.x.x.x.x.x"),
+        ("1", junk.as_str()),
+        ("1", inches.as_str()),
+        (bad_q.as_str(), "m"),
         ("1.e", long.as_str()),
     ] {
         let v = parse(&format!(r#"{{"q": "{q}", "u": "{u}"}}"#)).unwrap();

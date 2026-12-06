@@ -116,7 +116,11 @@ pub(crate) fn check_enum(scope: &Scope, name: &str, member: &str) -> Result<(), 
     }
     Err(Error::new(
         ErrorCode::UnknownMember,
-        format!("{member:?} is not a member of an enum {name:?}"),
+        format!(
+            "{} is not a member of an enum {}",
+            excerpt(member),
+            excerpt(name)
+        ),
     ))
 }
 
