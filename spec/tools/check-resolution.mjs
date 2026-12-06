@@ -297,6 +297,9 @@ function runNodes(c) {
   // the occurrence's composed node.
   const REF = `${PARAM}ref`; const ROW = `${PARAM}row`; const CAT = `${PARAM}catalog`;
   const conflicts = occ.conflicts.filter(([, k]) => k === REF || k.startsWith(`${PARAM}value::`) || k.startsWith(`${PARAM}slot::`) || k === ROW || k === CAT);
+  // A key the type edge and another edge of the occurrence both supply is read from neither.
+  const atOcc = conflicts.filter(([n]) => n === c.instance);
+  if (tc) for (const [, k] of atOcc) delete tc.attrs[k];
   const ref = occ.attrs[REF];
   if (ref === undefined && conflicts.some(([, k]) => k === REF)) return { status: 'notEvaluable', diagnostics: conflicts.filter(([, k]) => k === REF).map(([node, attribute]) => ({ kind: 'validation', code: 'inheritsConflict', node, attribute })) };
   if (!refOk(ref)) return { status: 'notEvaluable', diagnostics: [{ kind: 'validation', code: 'valueType', node: occ.holder[REF] ?? c.instance, attribute: REF }] };
@@ -307,13 +310,14 @@ function runNodes(c) {
   const resolvedKey = (k) => [REF, ROW, CAT].includes(k) || k.startsWith(PV) || k.startsWith(PS);
   const keyOf = (id) => (isSlot(doc.inputs[id]) ? PS : PV) + id;
   const diags = [];
-  const bad = new Set(); // `${node} ${key}` of keys with a diagnostic: at most one per key
+  const bad = new Set(); // JSON [node, attribute, pointer] of each diagnostic: at most one per key and pointer
   const diag = (node, attribute, code, extra = {}) => {
     const at = JSON.stringify([node, attribute, extra.pointer ?? null]);
     if (!bad.has(at)) { diags.push({ kind: 'validation', code, node, attribute, ...extra }); bad.add(at); }
   };
   for (const [n, k] of conflicts) if (resolvedKey(k)) diag(n, k, 'inheritsConflict');
-  const conflicted = new Set(conflicts.map(([, k]) => k));
+  // Keys a conflict removed from what the type node supplies: no missingMaterial for them.
+  const conflicted = new Set([...atOcc, ...(tc ? tc.conflicts : [])].map(([, k]) => k));
   // Slot candidates (value-resolution.md, Slots and nested values) of a stored slot value.
   const slotUses = [];
   const findUses = (x) => { if (Array.isArray(x)) x.forEach(findUses); else if (isPlainObject(x)) { if (x.op === 'use' && x.slot) slotUses.push(x); Object.values(x).forEach(findUses); } };

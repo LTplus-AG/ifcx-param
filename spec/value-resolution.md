@@ -78,8 +78,11 @@ A writer MUST NOT let two `inherits` edges of one node supply the same attribute
 ([Layering](../docs/spec-sketch.md#ifcx-carrier)). When two edges of a node in the occurrence's
 composition, the occurrence or any node it inherits from, supply the same resolved key, equal
 values or not, that node has `inheritsConflict` for that key, and value resolution reads neither
-value: it checks neither, and the key is absent from that node's composed attributes. A conflicted
-`ref` the occurrence does not hold itself stops value resolution with that diagnostic alone. An own
+value: it checks neither, and the key is absent from that node's composed attributes. A key the
+occurrence's type edge and another of its edges both supply is likewise not read from the type node.
+No `missingMaterial` follows from a key a conflict removed. A conflict that leaves the occurrence
+with no composed `ref` stops value resolution with that diagnostic alone; otherwise conflicts are
+reported with the other diagnostics. An own
 attribute replaces an inherited one whole; a later layer replaces an attribute whole, never merging
 its members.
 
@@ -89,7 +92,7 @@ Each value or slot key of the occurrence's own attributes and of the type node's
 checked against the input it names, in the pinned definition, and reported on the node that holds
 it as an own attribute. A key on a node gets at most one diagnostic in all of value resolution,
 apart from those on a slot value's `values` members ([Slots](#slots-and-nested-values)): the first
-that applies of this table, then [Rows](#rows), then the type node's
+that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node's
 [range test](#range-step-and-allowed). In this table the order is:
 
 | Code | The key |
