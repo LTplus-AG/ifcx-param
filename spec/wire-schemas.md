@@ -169,7 +169,7 @@ as the example lowering does (item 73).
 
 **Canonical form** (`astNode`): an object whose only members are `op` and `args`.
 
-* `op` is an operator symbol, `lit`, `ref`, `list`, `neg` or a name in the
+* `op` is an operator symbol, `lit`, `ref`, `list`, `neg`, `lambda`, `get` or a name in the
   [Builtins](../docs/spec-sketch.md#builtins) table, of any release.
 * `lit` holds one integer, boolean, string or enum member literal, or a number and a dimension:
   an object of base-unit exponents, none zero. A non-integer number without a dimension is not a
