@@ -339,8 +339,7 @@ M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) show
    bindings; stable error codes and field paths; no partial writes.
 8. **Op catalogue.** Every v1.0 op, the `mesh` op included, with fields, defaults, id rules, `when`, `switch`, the
    success and failure variants of each geometry call, and revolve orientation. It fixes the
-   [segment-count rule](spec-sketch.md#tessellation) and the [mesh rules](spec-sketch.md#meshes)
-   Part 1 of the sketch marks as a placeholder.
+   [segment-count rule](../spec/ops.md#tessellation) and the [mesh rules](../spec/ops.md#meshes).
 9. **Transform equations, identity fixtures and use-site addresses.** Matrix convention,
    reflection and winding per record kind; canonical name bytes for child paths and
    GlobalIds, repeat keys included.

@@ -124,7 +124,7 @@
       "faceVertexIndices": [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
     },
     {
-      "name": "block thinner than 0.5 µm: rounding collapses x, the triangles are kept",
+      "name": "block with x from 0 to 1e-7: both bounds round to 0, the triangles are kept",
       "op": {
         "op": "block",
         "x": ["0", "1e-7"],
@@ -374,6 +374,20 @@
         }
       },
       "error": "profile reaches x < 0"
+    },
+    {
+      "name": "rectangle whose origin plus size overflows",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "rectangle",
+          "x": "1e+308",
+          "y": "1",
+          "origin": ["1e+308", "0"]
+        }
+      },
+      "error": "point not finite"
     },
     {
       "name": "block bounds that overflow when scaled by 10^6",

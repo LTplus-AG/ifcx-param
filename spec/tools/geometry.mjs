@@ -101,7 +101,10 @@ export function profileLoops(p, trig) {
     const t = (TWO_PI * k) / RING; return [ou + r * trig.cos(t), ov + r * trig.sin(t)];
   });
   const rect = (x, y) => [[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]];
-  const solid = (L) => ({ outer: L, cap: earClip(L) });
+  const solid = (L) => {
+    if (!L.flat().every(Number.isFinite)) fail('point not finite'); // before ear clipping misreads it
+    return { outer: L, cap: earClip(L) };
+  };
   switch (p.op) {
     case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return solid(rect(p.x, p.y));
     case 'rectangleHollow': {
@@ -201,12 +204,13 @@ export function revolve(r, trig) {
   return { points: P, faces: F };
 }
 
+// A coordinate that is not finite after × 10^6 (so also before) is an evaluation error.
+const finiteRound6 = (v) => { const r = round6(v); if (!Number.isFinite(r)) fail('point not finite'); return r; };
+
 // Points to object coordinates through the frames (innermost first), then rounded.
 export const bake = (mesh, frames) => ({
   faceVertexIndices: mesh.faces,
-  points: mesh.points.map((p) => applyAll(frames, p).map((v) => {
-    const r = round6(v); if (!Number.isFinite(v) || !Number.isFinite(r)) fail('point not finite'); return r;
-  })),
+  points: mesh.points.map((p) => applyAll(frames, p).map(finiteRound6)),
 });
 
 // ---- Generated identity (transforms-identity.md, Generated identity) ----
