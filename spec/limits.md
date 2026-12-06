@@ -140,14 +140,15 @@ resolves them again. An unset slot counts as at load.
 
 The walks run in the canonical order over the nodes the expansion reaches, a node being a document
 at load and in step 4 a document with the slot candidates in effect, since one document can count
-differently at two use sites. First a cycle check: a chain of uses that reaches a definition already
-on it is a cycle, whatever candidates are in effect at each, and the chain stops there. A cycle of
-`ref` uses alone is a load error; in step 4 one with a slot use is `slotCycle`
-([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)). Then Depth, Uses and Cost. Each
-walk visits each node once, the cycle check keeping per node the definitions it reaches, and every
-walk but the cycle check stops once it passes its limit; an implementation may fuse them if it
-reports in this order. Since no chain repeats a definition, the work is bounded by the nodes and
-definitions reached, not by paths, and every walk ends on hostile input.
+differently at two use sites. First a cycle check, depth first over uses in document order: a chain
+of uses that reaches a definition already on it is a cycle, whatever candidates are in effect at
+each. A cycle of `ref` uses alone is a load error; in step 4 one with a slot use is `slotCycle`
+([Acyclic](evaluation.md#the-graph), [registry](error-codes.md)). The check stops a chain once it
+passes `limitUseDepth` uses, and stops altogether once it has visited more than `limitUseCount`
+nodes besides the root; Depth or Uses then reports that overrun, as a cycle it did not reach also
+makes Depth pass its limit. Then Depth, Uses and Cost, each visiting each node once and stopping once
+it passes its limit; an implementation may fuse the walks if it reports in this order. So every walk
+is bounded by the limits, not by paths, and ends on hostile input.
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
