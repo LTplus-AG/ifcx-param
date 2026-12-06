@@ -149,7 +149,8 @@ and baked nodes are in the sketch's [IFCX carrier](../docs/spec-sketch.md#ifcx-c
 ## Vectors
 
 [vectors/transforms.json](vectors/transforms.json) holds frames with the axes and transformed
-points they give, frames composed innermost first, and invalid frames.
+points they give, frames composed innermost first, stored placements (a signed zero written as
+`0` among them), and invalid frames.
 [vectors/identity.json](vectors/identity.json) holds the namespace, use sites, child names, path
 preimages, paths and GlobalIds, malformed keys, and GlobalIds of edge paths. Numbers whose binary64
 value matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and
