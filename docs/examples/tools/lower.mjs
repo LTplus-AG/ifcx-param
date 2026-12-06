@@ -307,8 +307,9 @@ const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', 'code', 'connectionTypes', 'nominalSize', 'size', 'when', ...TEXT_MEMBERS];
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
 // IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
-// `ifc`, per class ('*' for every class), each with its kind: an illustrative subset of the
-// allowlist in spec/settable-attributes.json, which check-settable.mjs checks the examples against.
+// `ifc`, per class ('*' for every class), each with its kind. Illustrative, not the allowlist in
+// spec/settable-attributes.json: it allows less for most classes, and more where '*' grants
+// PredefinedType to a class without one. check-settable.mjs checks the examples against the allowlist.
 // Identity, placement, representation and relationship attributes are never settable.
 const IFC_ATTRIBUTES = {
   type: {
@@ -322,7 +323,7 @@ const IFC_ATTRIBUTES = {
     IfcWindow: { OverallWidth: 'length', OverallHeight: 'length' }, IfcDoor: { OverallWidth: 'length', OverallHeight: 'length' },
   },
 };
-export const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
+const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
 function checkIfc(map, kind, cls, where) {
   const allowed = { ...IFC_ATTRIBUTES[kind]['*'], ...own(IFC_ATTRIBUTES[kind], cls) };
   for (const [k, v] of Object.entries(map || {})) {

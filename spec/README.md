@@ -7,6 +7,7 @@ the text that moved here.
 | Deliverable | File |
 |---|---|
 | 2. Wire schemas | [wire-schemas.md](wire-schemas.md), [schemas/](schemas/) |
+| 15. Settable-attribute allowlist | [settable-attributes.md](settable-attributes.md), [settable-attributes.json](settable-attributes.json), [tools/settable-attributes.mjs](tools/settable-attributes.mjs) |
 
 ## Checks
 

@@ -1601,7 +1601,7 @@ Each item names the section it belongs to.
 26. When a `repeat` key counts as built from the index alone ([`repeat`](#repeat)).
 27. `licence` and `outputGrant` values, defined only in [ADR 0018](adr/0018-licence-and-output-grant.md) ([Definition documents](#definition-documents)).
 28. The 2D carrier for several styled curves per child ([View cut and authored 2D](#view-cut-and-authored-2d)).
-29. Enumeration membership tables for `ifc` values per target schema ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list); which schema a load checks against is that file's open item 7 ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 30. The mesh rules are placeholders taken from the example tools: point rounding, point and triangle order per op, concatenation without union, the revolve direction and mirrored winding, pending M0. Cases the text does not cover: a circle in a plane that does not contain object +x (a tilted extrusion), the seam of a full-turn revolve, the order of arithmetic in a transform whose axes are not object axes, and which two indices a mirrored triangle swaps ([Meshes](#meshes)).
 31. The join seam, the material partition of a layered body and branch-to-interior joins ([Part 3](#part-3-v12-and-v13-design-direction)).
 32. The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares ([Generated identity](#generated-identity)).

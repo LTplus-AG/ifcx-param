@@ -45,7 +45,8 @@ per row, is in [export-ifc4.md](../export-ifc4.md). In summary:
 
 The attributes `ifcxparam::ifc` may set on each type entity and occurrence are a closed per-class
 list read from the IFC4 ADD2 TC1 and IFC4.3 ADD2 schemas
-([settable attributes](../../spec/settable-attributes.md)). Identity, owner history, names, type
+([settable attributes](../../spec/settable-attributes.md)), with the enumeration members of each
+schema. Identity, owner history, names, type
 `Tag`, placement, representation and relationship attributes stay with the evaluator and the
 exporter, so a definition cannot contradict the mapping.
 

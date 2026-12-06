@@ -10,20 +10,21 @@
 // node check-settable.mjs <settable-attributes.json> <examples dir>; exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENUMERATION_NAME, isLitOf } from './lower.mjs';
+import { isLitOf } from './lower.mjs';
 import { quantity, VALUE_TYPES } from './units.mjs';
 
 const [listPath, dir] = process.argv.slice(2);
 if (!listPath || !dir) { console.error('usage: node check-settable.mjs <settable-attributes.json> <examples dir>'); process.exit(2); }
-const { classes } = JSON.parse(readFileSync(listPath, 'utf8'));
+const { classes, enumerations } = JSON.parse(readFileSync(listPath, 'utf8'));
 
 // A quantity is `{value, dim}`; `dim` null marks a number stored in an IFCX file, which is SI by rule.
 const sameDim = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-const quantityOf = (dim) => (v, ifc) => v !== null && typeof v === 'object' && Number.isFinite(v.value)
-  && (v.dim === null || sameDim(v.dim, dim)) && (!ifc.startsWith('IfcPositive') || v.value > 0);
+const quantityOf = (dim) => (v, row) => v !== null && typeof v === 'object' && Number.isFinite(v.value)
+  && (v.dim === null || sameDim(v.dim, dim)) && (!row.ifc.startsWith('IfcPositive') || v.value > 0);
+// `FITS[kind](value, row, schemas)`: an enumeration value must be a member in a schema that covers the class.
 const FITS = {
   string: (v) => typeof v === 'string',
-  enum: (v) => typeof v === 'string' && ENUMERATION_NAME.test(v),
+  enum: (v, row, schemas) => typeof v === 'string' && schemas.some((s) => enumerations[row.ifc]?.[s]?.includes(v)),
   boolean: (v) => typeof v === 'boolean',
   integer: Number.isInteger,
   length: quantityOf(VALUE_TYPES.length.dim),
@@ -34,9 +35,11 @@ const MALFORMED = { value: NaN, dim: {} };
 const isPlain = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 // Literals: `literalOf(v, row)` gives the value to check, or undefined for an expression.
-// Canonical form: only a `lit` node is a literal, `[value, dim]` for a quantity.
+// Canonical form: only a `lit` node is a literal, `[value, dim]` for a quantity; any other node is
+// an expression, and a value that is not a node is malformed.
 const canonicalLiteral = (v) => {
-  if (!isPlain(v) || v.op !== 'lit' || !Array.isArray(v.args)) return undefined;
+  if (!isPlain(v) || !('op' in v)) return MALFORMED;
+  if (v.op !== 'lit' || !Array.isArray(v.args)) return undefined;
   if (v.args.length === 2) return isPlain(v.args[1]) ? { value: v.args[0], dim: v.args[1] } : MALFORMED;
   return isLitOf(v, () => true) ? v.args[0] : MALFORMED;
 };
@@ -62,7 +65,7 @@ function check(where, cls, kind, attrs, literalOf) {
     if (!row) { out.push(`${where}: ${kind} attribute ${k} is not settable on ${cls}`); continue; }
     if (!Object.hasOwn(FITS, row.value)) { out.push(`${where}: ${cls} ${kind} ${k} has value kind ${row.value}, which this check does not know`); continue; }
     const lit = literalOf(v, row);
-    if (lit !== undefined && !FITS[row.value](lit, row.ifc)) out.push(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
+    if (lit !== undefined && !FITS[row.value](lit, row, classes[cls].schemas)) out.push(`${where}: ${cls} ${kind} ${k} ${JSON.stringify(lit)} does not fit value kind ${row.value} (${row.ifc})`);
   }
   return out;
 }
@@ -109,29 +112,37 @@ for (const m of maps) {
 }
 console.log(`settable attributes: ${checks} checks, ${fails} failures`);
 
-// Fixed cases: [name, maps, whether the maps must give a failure].
+// Fixed cases: [name, maps, whether the maps must give a failure]. Every case must check at least
+// one attribute, so a case whose maps the checker never reaches counts as a disagreement.
 const src = (cls, ifc) => definition({ form: 'source', class: cls, ifc }, 'case');
 const can = (cls, ifc) => definition({ form: 'canonical', class: cls, ifc }, 'case');
+const elem = (cls, ifc) => definition({ form: 'source', class: 'IfcStair', representations: [{ identifier: 'Body', ops: [{ op: 'element', id: 'e', class: cls, ifc }] }] }, 'case');
 const lit = (...args) => ({ op: 'lit', args });
 const node = (cls, ifc) => ifcxMaps({ data: [{ path: 'p', attributes: { 'bsi::ifc::class': { code: cls }, 'ifcxparam::ifc': ifc } }] }, 'case');
 const CASES = [
-  ['valid values of each kind', [
-    ...src('IfcDoor', { type: { PredefinedType: 'DOOR', ParameterTakesPrecedence: false, Description: 'd' }, occurrence: { OverallWidth: { q: '900', u: 'mm' }, Tag: '= tag' } }),
-    ...can('IfcWindow', { occurrence: { OverallWidth: lit(1.2, { m: 1 }), ObjectType: lit('x') } }),
-    ...src('IfcStair', { occurrence: { Description: { op: 'ref', args: ['x'] } } }),
-    ...node('IfcStairFlight', { occurrence: { NumberOfRisers: 12, RiserHeight: 0.17 } }),
-    ...src('IfcStair', { representations: [{ ops: [{ op: 'element', id: 'f', class: 'IfcStairFlight', ifc: { NumberOfTreads: 11 } }] }] }),
-  ], false],
+  ['valid source values', src('IfcDoor', { type: { PredefinedType: 'DOOR', ParameterTakesPrecedence: false, Description: 'd' }, occurrence: { OverallWidth: { q: '900', u: 'mm' }, Tag: '= tag' } }), false],
+  ['valid canonical values', can('IfcWindow', { occurrence: { OverallWidth: lit(1.2, { m: 1 }), ObjectType: lit('x'), PartitioningType: lit('SINGLE_PANEL') } }), false],
+  ['a source AST node other than lit is an expression', src('IfcStair', { occurrence: { Description: { op: 'ref', args: ['x'] } } }), false],
+  ['valid stored values', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12, RiserHeight: 0.17, PredefinedType: 'STRAIGHT' } }), false],
+  ['valid element op values', elem('IfcStairFlight', { NumberOfTreads: 11, PredefinedType: 'CURVED' }), false],
+  ['an enumeration member of IFC4.3 only', src('IfcDoor', { type: { OperationType: 'LIFTING_HORIZONTAL' } }), false],
   ['an owned attribute on a type', src('IfcDoor', { type: { Name: 'x' } }), true],
   ['a type Tag', src('IfcDoor', { type: { Tag: 'x' } }), true],
+  ['an owned attribute on an element op', elem('IfcMember', { Name: 'x' }), true],
   ['an inherited Object key', src('IfcDoor', { type: { constructor: 'x' } }), true],
   ['an inherited Object key as class', src('__proto__', { type: { PredefinedType: 'X' } }), true],
   ['an owned attribute on an element in an envelope', definition({ form: 'source', class: 'IfcStair', interface: { envelopes: { e: { op: 'element', id: 'f', class: 'IfcMember', ifc: { Representation: 'x' } } } } }, 'case'), true],
   ['a lower-case enumeration value', src('IfcDoor', { type: { PredefinedType: 'door' } }), true],
+  ['BANANA as a door PredefinedType, source', src('IfcDoor', { type: { PredefinedType: 'BANANA' } }), true],
+  ['BANANA as a door OperationType, canonical', can('IfcDoor', { type: { OperationType: lit('BANANA') } }), true],
+  ['BANANA stored as a type PredefinedType', node('IfcPipeFitting', { type: { PredefinedType: 'BANANA' } }), true],
+  ['a member of another enumeration', src('IfcDoor', { type: { PredefinedType: 'WASHHANDBASIN' } }), true],
+  ['WIGGLY on an element op', elem('IfcStairFlight', { PredefinedType: 'WIGGLY' }), true],
   ['a string for a boolean', src('IfcDoor', { type: { ParameterTakesPrecedence: 'no' } }), true],
   ['an area for a length, source', src('IfcDoor', { occurrence: { OverallWidth: { q: '2', u: 'm2' } } }), true],
   ['an area for a length, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, { m: 2 }) } }), true],
   ['a null dimension, canonical', can('IfcDoor', { occurrence: { OverallWidth: lit(2, null) } }), true],
+  ['a bare value in canonical form', can('IfcDoor', { type: { PredefinedType: 'DOOR' } }), true],
   ['zero for a positive length', src('IfcDoor', { occurrence: { OverallWidth: { q: '0', u: 'm' } } }), true],
   ['a negative stored length', node('IfcDoor', { occurrence: { OverallWidth: -1 } }), true],
   ['a length for a string, canonical', can('IfcDoor', { occurrence: { Description: lit(0.9, { m: 1 }) } }), true],
@@ -141,6 +152,7 @@ const CASES = [
 ];
 let caseFails = 0;
 for (const [name, cms, mustFail] of CASES) {
+  if (!cms.some((m) => count(m[3]) > 0)) { caseFails++; console.log(`FAIL case "${name}": checks no attribute`); continue; }
   const failed = cms.some((m) => check(...m).length > 0);
   if (failed !== mustFail) { caseFails++; console.log(`FAIL case "${name}": ${mustFail ? 'not caught' : 'rejected'}`); }
 }
