@@ -71,8 +71,9 @@ function print(n) {
   if (n.op === 'lambda') return [`${n.args[0]} => ${print(n.args[1])[0]}`, 1];
   if (n.op === 'get') {
     // A field after a name or a literal would extend a field path or a numeral, so those keep parentheses.
-    const [v, f] = n.args; const t = print(v)[0];
-    const bare = v.op !== 'ref' && !(v.op === 'lit' && typeof v.args[0] !== 'string');
+    const [v, f] = n.args;
+    const [t, p] = print(v);
+    const bare = p === 9 && v.op !== 'ref' && !(v.op === 'lit' && typeof v.args[0] !== 'string');
     return [`${bare ? t : `(${t})`}.${f}`, 9];
   }
   if (Object.hasOwn(BINARY, n.op)) {
@@ -111,8 +112,12 @@ for (const [name, doc] of documents) {
   let lowered;
   try { lowered = lower(doc).doc; } catch (e) { fail(`${name}: ${e.message}`); continue; }
   const enums = lowered.enums || {};
-  // A canonical document holds no expression text; its strings beginning with `=` are op names.
-  for (const t of doc.form === 'canonical' ? [] : collect(doc, isExpressionText)) {
+  // Expression text sits only in members that hold expressions: an input's `ui.enabled` and
+  // `ui.visible`, and the other walked members. Elsewhere a string beginning with `=` is a string,
+  // and in a canonical document such strings are op names.
+  const holders = [...WALKED.filter((k) => k !== 'inputs').map((k) => doc[k]),
+    ...Object.values(doc.inputs || {}).flatMap((i) => [i?.ui?.enabled, i?.ui?.visible])];
+  for (const t of doc.form === 'canonical' ? [] : collect(holders, isExpressionText)) {
     let ast;
     try { ast = parseExpression(t, enums); } catch (e) { fail(`${name}: ${t}: ${e.message}`); continue; }
     roundTrip(`${name}: ${t}`, ast, enums);

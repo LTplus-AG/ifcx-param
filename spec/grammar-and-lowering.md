@@ -267,7 +267,8 @@ and values that MUST be rejected. Each case has an `id`, the `rule` or section i
 with a `why`. A case lowers in a source definition that declares the file's `scope` (input names,
 context names and enums), with the case's own `scope` members replacing the file's. The input
 types do not matter: the vectors do not test typing. A conforming lowering produces each `ast`
-byte for byte under RFC 8785 and rejects each error case.
+byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
+rejects it until error codes exist (Annex C item 8); its `why` names the rule it targets.
 
 The CI job "Docs and examples" runs `docs/examples/tools/check-lowering.mjs`, which checks the
 example lowering against every vector and round-trips every expression in `docs/examples`: each

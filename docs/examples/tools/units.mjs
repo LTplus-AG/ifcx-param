@@ -37,9 +37,12 @@ function decimalRational(q) {
 }
 // The binary64 nearest to the signed rational n / d, ties to even.
 const signedToDouble = (n, d) => (n < 0n ? -ratToDouble(-n, d) : ratToDouble(n, d));
+// A value that rounds past the largest finite double is an error (Annex C item 73).
 export function decimalToDouble(q, num = 1n, den = 1n) {
   const [n, d] = decimalRational(q);
-  return signedToDouble(n * num, d * den);
+  const v = signedToDouble(n * num, d * den);
+  if (!Number.isFinite(v)) throw new Error(`${q} rounds past the largest finite binary64`);
+  return v;
 }
 // The binary64 nearest to n / d (n >= 0, d > 0), ties to even, subnormals included; Infinity
 // when it rounds past the largest double.

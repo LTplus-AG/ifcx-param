@@ -1,6 +1,8 @@
 # ifcx-param spec sketch
 
-This is a design sketch, not yet a specification, but it governs where documents differ. It fixes
+This is a design sketch, not yet a specification, but it governs where documents differ, except
+that [Text grammar and lowering](../spec/grammar-and-lowering.md) governs expression text and
+lowering. It fixes
 the names, keys, hash preimages and rules the [ADRs](adr/README.md) use and shows them on worked
 examples. The op catalogue with every field, hash byte vectors, record
 schemas and conformance vectors are open: they are deliverables of the M0
@@ -233,7 +235,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | field path `a.b` ([rule 5](#lowering)) | 1.1 | a context name and one of its fields ([Context](#context)); on other names a load error or pending, as rule 5 says | the field's type |
 | `isBound(name)` | 1.1 | a context name | boolean |
 | `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](#annex-c-open-items) item 6) | |
-| `get(value, "field")` | 1.2 | a value that is not a name, a field name | the field's type |
+| `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, Annex C item 72) | 1.2 | a value that is not a name, a field name | the field's type |
 | `x => body` (`lambda`) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
