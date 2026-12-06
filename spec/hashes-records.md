@@ -348,10 +348,12 @@ every record set in `records.json` against the record schema, with mutation case
 `cargo test --test hashes` checks every preimage with the crate's RFC 8785 canonicaliser and the
 trig values with the reference library. The Node check rebuilds the outputDigest preimages,
 layer composition and each layer's marker itself, and checks the evaluation and package preimages
-against their documents through the generator's projections. It checks the inputsHash, sourceHash
-and bodyKey preimages only for their bytes, so the `A` filter is not checked there, and it reuses
-the generator's UUIDv5 paths; cargo checks no paths. The carriers, built by the same tools, are no
-independent check of that shared code. A second implementation (ADR 0013) is that check.
+against their documents through the generator's projections. The cases' inputsHash, sourceHash
+and bodyKey preimages are built with the generator's code, much of it shared with the example
+tools; the scenarios and the example selftest check some of the rules behind them, but no
+independent implementation does. The check reuses the generator's UUIDv5 paths,
+and cargo checks no paths. The carriers, built by the same tools, are no independent check of that
+shared code. A second implementation (ADR 0013) is that check.
 
 ## Open items
 
