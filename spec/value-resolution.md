@@ -189,7 +189,7 @@ not evaluable.
 ## Slots and nested values
 
 A slot input resolves to a slot value by the [resolution table](#resolution-table). The slot value
-names its candidate, a document resolved and loaded as [step 4](../docs/spec-sketch.md#steps) says.
+names its candidate, a document resolved and loaded as [steps](../docs/spec-sketch.md#steps) 2 and 3 say.
 A candidate is a document: it loads or fails by itself, never depending on a node's values. An
 instance whose candidate fails to load, is unresolved or is not pinned is not evaluable, with the
 code the [registry](error-codes.md#resolution) gives. That rule and these carrier checks apply whether or

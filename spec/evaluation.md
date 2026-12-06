@@ -45,7 +45,7 @@ in parallel. Three rules fix what it observes:
    entry whose `when` is false are not evaluated. An error in a part that is not evaluated has no
    effect.
 2. **Operand order.** Operands evaluate in AST order, so of two failing operands the left one
-   raises its error ([Binary64 arithmetic](types-numerics.md#binary64-arithmetic)).
+   raises its error ([Operators](types-numerics.md#operators), [Calls](builtins.md#calls)).
 3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
@@ -59,8 +59,8 @@ in parallel. Three rules fix what it observes:
 1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
    all of them; with any, the instance is not evaluable and nothing below runs. Then the value
    tests of the occurrence's own keys, in input id order. Then `slotCycle`, then the per-instance
-   charges in the order of the [registry](error-codes.md#resource-limits): `limitUseDepth`,
-   `limitUseCount`, `limitCost`.
+   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`
+   ([registry](error-codes.md#resource-limits)).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
    first check in id order that fails with severity `error` is the failure; a `limitLookup` or
