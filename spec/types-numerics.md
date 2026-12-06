@@ -93,7 +93,8 @@ Every factor but `deg`'s is an exact rational. Every named unit is a `Name` of t
 [lexical grammar](grammar-and-lowering.md#lexical-grammar), so expression text can write it after
 a numeral (`2.5 kPa`). `min` is also a builtin name: after a numeral it is the unit
 ([grammar rule 3](grammar-and-lowering.md#syntactic-grammar)), and followed by `(` it is the call, so
-`min(5 min, 1 h)` is 300 s.`2 min(1, 2)` is a load error. The set is provisional ([open item T1](#open-items)).
+`min(5 min, 1 h)` is 300 s. `2 min(1, 2)` is a load error under either reading, since tokens are
+left over. The set is provisional ([open item T1](#open-items)).
 
 ### Compound units
 
