@@ -138,9 +138,9 @@ close a cycle further on. The walks run in the canonical order: Depth walks the 
 the limit plus one and reports `slotCycle` if it found a cycle, else `limitUseDepth` if it passed
 the limit; then Uses and Cost each stop once their sum passes the limit. So every walk ends on
 hostile input. Each function is computed once per document at load, and in step 4 once per
-document and slot candidates in effect, since the same document can count differently at two use
-sites; a walk that reaches a document again takes the stored result. So the work is linear in the
-documents and ops the expansion reaches, not in its paths.
+document and slot candidates in effect, because one document can count differently at two use
+sites. A walk that reaches a document again reuses the stored result, so the work is linear in the
+documents and ops reached, not in paths.
 
 Example: the vector `use-count-4096` holds one `repeat` with `max` 4096 whose body is a `use` of a
 definition without uses, so Uses is 4096 × (1 + 0) = 4096 and Depth is 1.
@@ -180,8 +180,8 @@ The file holds `format`, `limits` (each tested code to its number) and `cases`. 
 
 * `text` or `value`: an expression, with an optional `scope`, evaluated as the
   [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
-* `document`: a source definition, loaded, with `bundle`, present when its uses name other
-  definitions: a map from `<id>@<version>` to them. Every digest is `sha256-` and 64 zeros; step 2 is outside these
+* `document`: a source definition, loaded, with `bundle` when its uses name other definitions, a
+  map from `<id>@<version>` to those definitions. Every digest is `sha256-` and 64 zeros; step 2 is outside these
   vectors.
 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
