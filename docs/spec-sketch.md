@@ -218,7 +218,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 
 | Function | Release | Arguments | Result |
 |---|---|---|---|
-| operators other than `=>` (row below) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
+| operators other than `=>` (the `lambda` row) | 1.0 | as in [Lowering](../spec/grammar-and-lowering.md#lowering) | |
 | `if(c, a, b)` | 1.0 | `c` boolean; `a`, `b` unify | the unified type; only the taken branch is evaluated |
 | `min`, `max` | 1.0 | two or more of equal dimension | that dimension |
 | `abs(x)` | 1.0 | quantity or integer | same |
@@ -237,7 +237,7 @@ holding expression text or an AST node is a load error ([Member kinds](#member-k
 | field path `a.b` ([rule 5](../spec/grammar-and-lowering.md#lowering)) | 1.1 | a context name and one of its fields ([Context](#context)); on other names a load error or pending, as rule 5 says | the field's type |
 | `isBound(name)` | 1.1 | a context name | boolean |
 | `switch`, `len`, `at`, `sum`, `flatten` | 1.1 | signature pending ([Annex C](#annex-c-open-items) item 6) | |
-| `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, [rule 10](../spec/grammar-and-lowering.md#lowering), provisionally: Annex C item 84) | 1.2 | a value that is not a name, a field name | the field's type |
+| `get`: a field after a value that is not a name, `(v).field` ([rule 5](../spec/grammar-and-lowering.md#lowering); no call form, [rule 10](../spec/grammar-and-lowering.md#lowering), provisionally: [Annex C](#annex-c-open-items) item 84) | 1.2 | a value that is not a name, a field name | the field's type |
 | `x => body` (`lambda`; no call form, [rule 10](../spec/grammar-and-lowering.md#lowering)) | 1.2 | one name, an expression; in the body the name shadows every other name, an enum name, an input, a repeat index and `handedness` included | a function, allowed only as a direct argument of `map`; a lambda as a lambda's body is pending ([Annex C](#annex-c-open-items) item 37) |
 | `range`, `map` | 1.2 | signature pending ([Annex C](#annex-c-open-items)) | a list |
 | `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 | a path; signature pending ([Annex C](#annex-c-open-items)) | |
