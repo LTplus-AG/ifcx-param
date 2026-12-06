@@ -83,12 +83,12 @@ in parallel. Three rules fix what it observes:
    `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
    `profile`. Where an `extrude` or `revolve` and the profile it holds trip more than one of the
    failures [O7](ops.md#open-items) orders (their conditions, a point or mesh coordinate that is not
-   finite, the area overflow), O7's reference order overrides this order, and a profile op on its
-   own is [O5](ops.md#open-items) (O7); how O7's order meets an expression error raised in the op or
-   its profile is open ([E1](#open-items)). Where a mesh coordinate that is not finite falls against
-   its op's own conditions outside those, other ops and the outputs, in step 6 or 7, and which
-   member it names, is open too. Then the envelopes in id order, when the effective profile includes
-   `Clearance`.
+   finite, the area overflow), O7's reference order overrides this order, and the order of a profile
+   op on its own is [O5](ops.md#open-items) (O7), which overrides this order for it; how O7's order
+   meets an expression error raised in the op or its profile is open ([E1](#open-items)). Where a
+   mesh coordinate that is not finite falls against its op's own conditions outside O7 and a profile
+   op on its own, other ops and the outputs, in step 6 or 7, and which member it names, is open too.
+   Then the envelopes in id order, when the effective profile includes `Clearance`.
 4. **Outputs**, provisionally here ([E1](#open-items)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
    the attributes of `ifc.occurrence` in name order.
