@@ -36,7 +36,7 @@ named after their class (`windowType`, `sanitaryTerminalType`) and override sing
 declare `scope: type | instance` (default `type`). Detail is in the [spec
 sketch](../spec-sketch.md#tables-and-data-packages).
 
-* **Identity.** Each input has a stable id, part of the value key; until 2026-12-07 the grammar was `[a-z][A-Za-z0-9]*`, other than `true` and `false`.
+* **Identity.** Each input has a stable id, part of the value key; no id is `true` or `false`. Until 2026-12-07 the grammar was `[a-z][A-Za-z0-9]*`.
   Amended 2026-12-07 (maintainer): every id follows `[A-Za-z][A-Za-z0-9_]*`
   ([Annex C](../spec-sketch.md#annex-c-open-items) item 46).
   Its type, enum included, is fixed for that id; a change needs a `rename` migration. An
