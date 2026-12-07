@@ -271,6 +271,14 @@ fn solid(
     if budget.vertices > LIMIT_VERTICES || budget.floor > LIMIT_BYTES {
         return Err(BakeError::LimitOutput);
     }
+    // The outputDigest hashes the points and triangles in order, so a kernel that permutes
+    // either would bake another child (`spec/ops.md`, Solids).
+    let want = rules(&outline, levels).ok_or_else(|| rejected("a cap with no ear"))?;
+    if local != want {
+        return Err(rejected(
+            "not the mesh of spec/ops.md, Solids, in its order",
+        ));
+    }
     let frames: Vec<Placement> = items(record.get_member("frames"))
         .iter()
         .map(Placement::of)
@@ -288,14 +296,6 @@ fn solid(
             })?;
         }
         mesh.points.push(point);
-    }
-    // The outputDigest hashes the points and triangles in order, so a kernel that permutes
-    // either would bake another child (`spec/ops.md`, Solids).
-    let want = rules(&outline, levels).ok_or_else(|| rejected("a cap with no ear"))?;
-    if local != want {
-        return Err(rejected(
-            "not the mesh of spec/ops.md, Solids, in its order",
-        ));
     }
     mesh.triangles
         .extend(local.triangles.iter().map(|t| t.map(|i| i + offset)));
@@ -316,8 +316,28 @@ fn baked(
     if budget.bytes > LIMIT_BYTES {
         return Err(BakeError::LimitOutput);
     }
+    let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
+    if envelope {
+        let invisible =
+            BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
+        attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
+    }
+    let digest = output_digest(&attributes, &inherits)
+        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
+    let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
+    attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
+    Ok(BakedChild {
+        attributes,
+        inherits,
+        path: baked_node_path(&digest),
+        output_digest: digest,
+    })
+}
+
+/// A mesh as `usd::usdgeom::mesh` stores it.
+fn geometry(mesh: &Mesh) -> Value {
     let number = |v: f64| Value::Number(v);
-    let geometry = Value::Object(BTreeMap::from([
+    Value::Object(BTreeMap::from([
         (
             "faceVertexIndices".to_string(),
             Value::Array(
@@ -337,26 +357,10 @@ fn baked(
                     .collect(),
             ),
         ),
-    ]));
-    let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry)]);
-    if envelope {
-        let invisible =
-            BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
-        attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
-    }
-    let digest = output_digest(&attributes, &inherits)
-        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
-    let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
-    attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
-    Ok(BakedChild {
-        attributes,
-        inherits,
-        path: baked_node_path(&digest),
-        output_digest: digest,
-    })
+    ]))
 }
 
-/// The RFC 8785 bytes of a mesh as `usd::usdgeom::mesh` stores it,
+/// The RFC 8785 bytes of [`geometry`],
 /// `{"faceVertexIndices":[..],"points":[[x,y,z],..]}`, counted without building it. Every
 /// point is finite and rounded, so only a bug makes it fail.
 fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
@@ -557,30 +561,6 @@ mod tests {
     #[test]
     fn mesh_bytes_count_the_canonical_mesh() {
         let mut mesh = Mesh::default();
-        let geometry = |m: &Mesh| {
-            let n = |v: f64| Value::Number(v);
-            Value::Object(BTreeMap::from([
-                (
-                    "faceVertexIndices".to_string(),
-                    Value::Array(
-                        m.triangles
-                            .iter()
-                            .flatten()
-                            .map(|&i| n(f64::from(i)))
-                            .collect(),
-                    ),
-                ),
-                (
-                    "points".to_string(),
-                    Value::Array(
-                        m.points
-                            .iter()
-                            .map(|p| Value::Array(p.iter().map(|&v| n(v)).collect()))
-                            .collect(),
-                    ),
-                ),
-            ]))
-        };
         for (p, t) in [
             ([0.0, -0.000001, 1.234567], [0, 9, 10]),
             ([1e21, 123456.5, -7.0], [99, 100, 4_294_967_295]),

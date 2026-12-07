@@ -64,21 +64,20 @@ pub trait Kernel {
     ///
     /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
     /// in the order the rules give. The outputDigest and baked node path hash both lists, so
-    /// any other mesh, even one with the same surface, bakes differently. The crate checks the
-    /// mesh against the rules and rejects any other; before that it meters `limitOutput` and
-    /// reports a placed point that is not finite (`nonFinite`).
+    /// any other mesh, even one with the same surface, bakes differently. The crate meters the
+    /// mesh against `limitOutput`, then rejects any mesh but the rules' one, then reports a
+    /// placed point that is not finite (`nonFinite`).
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 }
 
 /// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
 /// cap has no ear (Cap triangulation).
 pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
-    let level = |o: &[[f64; 2]], z: f64| o.iter().map(move |&[u, v]| [u, v, z]).collect::<Vec<_>>();
     let mut m = Mesh::default();
     match outline {
         Outline::Polygon(o) => {
             let n = u32::try_from(o.len()).ok()?;
-            m.points = [level(o, z0), level(o, z1)].concat();
+            m.points.extend(level(o, z0).chain(level(o, z1)));
             let caps = ears(o)?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
             m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
@@ -90,7 +89,7 @@ pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
         Outline::Circle { ring, centre } => {
             let n = u32::try_from(ring.len()).ok()?;
             let [cu, cv] = *centre;
-            m.points = [level(ring, z0), level(ring, z1)].concat();
+            m.points.extend(level(ring, z0).chain(level(ring, z1)));
             m.points.extend([[cu, cv, z0], [cu, cv, z1]]);
             let (c0, c1) = (2 * n, 2 * n + 1);
             for k in 0..n {
@@ -105,13 +104,8 @@ pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
         }
         Outline::Hollow { outer, inner } => {
             let n = u32::try_from(outer.len()).ok()?;
-            m.points = [
-                level(outer, z0),
-                level(outer, z1),
-                level(inner, z0),
-                level(inner, z1),
-            ]
-            .concat();
+            m.points.extend(level(outer, z0).chain(level(outer, z1)));
+            m.points.extend(level(inner, z0).chain(level(inner, z1)));
             let o = |j: u32, k: u32| j * n + k % n;
             let i = |j: u32, k: u32| 2 * n + j * n + k % n;
             for k in 0..n {
@@ -131,6 +125,11 @@ pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     Some(m)
 }
 
+/// An outline's points at local z.
+fn level(o: &[[f64; 2]], z: f64) -> impl Iterator<Item = [f64; 3]> + '_ {
+    o.iter().map(move |&[u, v]| [u, v, z])
+}
+
 /// Cap triangulation by ear clipping (`spec/ops.md`, Cap triangulation): the list T, or None
 /// when a pass finds no ear.
 fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
@@ -142,9 +141,9 @@ fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
     let mut out = Vec::new();
     while r.len() >= 3 {
         let m = r.len();
-        let ear = (1..=m).find(|&s| {
+        let (s, ear) = (1..=m).find_map(|s| {
             let (a, b, c) = (r[s - 1], r[s % m], r[(s + 1) % m]);
-            orient(a, b, c) > 0.0
+            let clear = orient(a, b, c) > 0.0
                 && !r.iter().any(|&q| {
                     q != a
                         && q != b
@@ -152,11 +151,11 @@ fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
                         && orient(a, b, q) >= 0.0
                         && orient(b, c, q) >= 0.0
                         && orient(c, a, q) >= 0.0
-                })
+                });
+            clear.then_some((s, [a, b, c]))
         })?;
-        let (a, b, c) = (r[ear - 1], r[ear % m], r[(ear + 1) % m]);
-        out.push([a, b, c].map(|i| i as u32));
-        r.remove(ear % m);
+        out.push(ear.map(|i| i as u32));
+        r.remove(s % m);
     }
     Some(out)
 }

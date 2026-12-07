@@ -363,15 +363,21 @@ fn kernel_failures_and_bad_points() {
         triangles: vec![[0, 1, 3]],
     };
     assert!(matches!(bake(Ok(outside)), Err(BakeError::Rejected { path, .. }) if path == first));
-    let non_finite = |v: f64| bake(Ok(one_triangle(vec![[0.0; 3], [v, 0.0, 0.0], [0.0; 3]])));
-    let nf = Err(BakeError::Evaluation {
-        code: "nonFinite",
-        path: first.clone(),
-    });
-    assert_eq!(non_finite(f64::NAN), nf);
-    assert_eq!(non_finite(f64::INFINITY), nf);
-    // Finite, but not after the scaling for rounding.
-    assert_eq!(non_finite(1e303), nf);
+    // A point that is not the rules' one is rejected before it is placed.
+    let nan = bake(Ok(one_triangle(vec![
+        [0.0; 3],
+        [f64::NAN, 0.0, 0.0],
+        [0.0; 3],
+    ])));
+    assert!(matches!(nan, Err(BakeError::Rejected { path, .. }) if path == first));
+    // A rose bound that is finite, but not after the scaling for rounding.
+    assert_eq!(
+        rose([1e303, 2e303], [0.0, 1.0], [0.0, 1.0]).bake(&mut Rules),
+        Err(BakeError::Evaluation {
+            code: "nonFinite",
+            path: first.clone(),
+        })
+    );
     // A block has no empty result: an empty mesh is a kernel failure.
     let empty = bake(Ok(Mesh::default()));
     assert!(matches!(empty, Err(BakeError::Rejected { path, .. }) if path == first));
@@ -416,23 +422,14 @@ fn baked_output_is_limited() {
     );
 }
 
-/// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`. The handle's
-/// rose, which has no frame, gets bounds that need it.
-#[test]
-fn points_round_once_halves_up() {
+/// The handle with its rose, the first block, which has no frame, at the bounds `x`, `y` and
+/// `z` in metres.
+fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
-    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
-        panic!("representations")
-    };
-    let Some(Value::Object(rose)) = get_mut(&mut entries[0], &["ops"]).and_then(|ops| match ops {
-        Value::Array(a) => a.get_mut(0),
-        _ => None,
-    }) else {
-        panic!("the rose")
-    };
-    let bounds = |a: f64, b: f64| {
+    let rose = op_mut(&mut doc, 0);
+    let bounds = |[a, b]: [f64; 2]| {
         let lit = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
         parse(&format!(
             r#"{{"op": "list", "args": [{}, {}]}}"#,
@@ -441,10 +438,20 @@ fn points_round_once_halves_up() {
         ))
         .expect("parses")
     };
-    rose.insert("x".into(), bounds(0.0000005, 0.0000015));
-    rose.insert("y".into(), bounds(-0.0000015, -0.0000005));
-    rose.insert("z".into(), bounds(-0.0000004, 1.23456749));
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    rose.insert("x".into(), bounds(x));
+    rose.insert("y".into(), bounds(y));
+    rose.insert("z".into(), bounds(z));
+    load(&doc).evaluate(&given, &profile).expect("evaluates")
+}
+
+/// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`.
+#[test]
+fn points_round_once_halves_up() {
+    let eval = rose(
+        [0.0000005, 0.0000015],
+        [-0.0000015, -0.0000005],
+        [-0.0000004, 1.23456749],
+    );
     let bake = eval.bake(&mut Rules).expect("bakes");
     let points = bake.children()["Body"].attributes["usd::usdgeom::mesh"].clone();
     let points = get(&points, "points").map(canon).expect("points");
@@ -558,6 +565,20 @@ fn get_mut<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Value> {
     })
 }
 
+/// Op `k` of the first representation entry of `doc`.
+fn op_mut(doc: &mut Value, k: usize) -> &mut BTreeMap<String, Value> {
+    match get_mut(doc, &["representations"]) {
+        Some(Value::Array(entries)) => match get_mut(&mut entries[0], &["ops"]) {
+            Some(Value::Array(ops)) => match ops.get_mut(k) {
+                Some(Value::Object(op)) => op,
+                _ => panic!("op {k}"),
+            },
+            _ => panic!("ops"),
+        },
+        _ => panic!("representations"),
+    }
+}
+
 /// A kernel that meshes by the rules and records each call's levels and first outline point;
 /// with `pend_first` its first call stops as pending.
 #[derive(Default)]
@@ -590,15 +611,7 @@ fn accented_handle() -> (Value, BTreeMap<String, Value>, Vec<String>) {
     };
     let accent = r#"{"type": "material", "default": {"uri": "urn:test:brass"}}"#;
     inputs.insert("accent".into(), parse(accent).expect("parses"));
-    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
-        panic!("representations")
-    };
-    let Some(Value::Object(lever)) = get_mut(&mut entries[0], &["ops"]).and_then(|ops| match ops {
-        Value::Array(a) => a.get_mut(2),
-        _ => None,
-    }) else {
-        panic!("the lever")
-    };
+    let lever = op_mut(&mut doc, 2);
     let accent = parse(r#"{"op": "ref", "args": ["accent"]}"#).expect("parses");
     lever.insert("material".into(), accent);
     let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000001"}"#).expect("parses");
