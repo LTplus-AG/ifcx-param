@@ -138,6 +138,36 @@ fn an_unstated_handedness_fails_unless_generated() {
     assert_ne!(plain, hashes, "the generated child has a useSite");
     assert!(matches!(outcome(&plain, generated), Fail(_)));
     // The rest of a generated child's preimage still compares: a wrong value fails.
+    let wrong = edit_child(hashes, |pre| {
+        let Some(Value::Object(values)) = pre.get_mut("values") else {
+            panic!("values")
+        };
+        values.insert("leverLength".into(), Value::Number(0.5));
+    });
+    assert!(
+        matches!(outcome(&wrong, generated), Fail(why) if why.contains("without handedness")),
+        "{:?}",
+        outcome(&wrong, generated)
+    );
+    // A useSite case must state handedness; a mirrored one waits.
+    let context = |h: Option<&str>| {
+        edit_child(hashes, |pre| {
+            let c = h.map(|h| (String::from("handedness"), Value::String(h.into())));
+            pre.insert("context".into(), Value::Object(c.into_iter().collect()));
+        })
+    };
+    assert!(
+        matches!(outcome(&context(None), generated), Fail(why) if why.contains("no handedness"))
+    );
+    assert_eq!(
+        outcome(&context(Some("mirrored")), generated),
+        Wait(NotYet::Subset)
+    );
+}
+
+/// `hashes` with the generated child's preimage edited, its bytes and digest following, so only
+/// the runner's comparison can fail.
+fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
     let mut file = parse(hashes).expect("parses");
     let Value::Object(top) = &mut file else {
         panic!("an object")
@@ -155,22 +185,13 @@ fn an_unstated_handedness_fails_unless_generated() {
     let Some(Value::Object(pre)) = child.get_mut("preimage") else {
         panic!("a preimage")
     };
-    let Some(Value::Object(values)) = pre.get_mut("values") else {
-        panic!("values")
-    };
-    values.insert("leverLength".into(), Value::Number(0.5));
-    // Bytes and digest follow the edited preimage, so only the comparison can fail.
+    edit(pre);
     let edited = Value::Object(pre.clone());
     let bytes = canonical_string(&edited).expect("canonical");
     let digest = ifcx_param::hash::value_digest(&edited).expect("finite");
     child.insert("bytes".into(), Value::String(bytes));
     child.insert("digest".into(), Value::String(digest));
-    let wrong = canonical_string(&file).expect("canonical");
-    assert!(
-        matches!(outcome(&wrong, generated), Fail(why) if why.contains("without handedness")),
-        "{:?}",
-        outcome(&wrong, generated)
-    );
+    canonical_string(&file).expect("canonical")
 }
 
 #[cfg(not(target_os = "wasi"))]

@@ -1572,24 +1572,31 @@ mod hashes {
         // for such an element the rest of the preimage must match and the digest waits. Any
         // other case compares whole, so a handedness the evaluator misses fails.
         let got = eval.source_preimage();
-        let stated = |p: &Value| {
-            get(p, "context")
-                .and_then(|c| get(c, "handedness"))
-                .is_some()
-        };
-        if get(case, "useSite").is_some() && !stated(got) {
-            let mut want = pre.clone();
-            if let Value::Object(m) = &mut want {
-                if let Some(Value::Object(c)) = m.get_mut("context") {
-                    c.remove("handedness");
+        fn handedness(p: &Value) -> Option<&str> {
+            string(get(p, "context").and_then(|c| get(c, "handedness")))
+        }
+        if get(case, "useSite").is_some() {
+            match handedness(pre) {
+                None => return Err("a useSite case whose preimage states no handedness".into()),
+                // A use under a `mirror` op (1.1) passes another handedness; the slice
+                // evaluates a definition on its own, as `normal`.
+                Some(h) if h != "normal" => return Ok(Outcome::NotYet(NotYet::Subset)),
+                Some(_) if handedness(got).is_none() => {
+                    let mut want = pre.clone();
+                    if let Value::Object(m) = &mut want {
+                        if let Some(Value::Object(c)) = m.get_mut("context") {
+                            c.remove("handedness");
+                        }
+                    }
+                    same(
+                        "the preimage without handedness",
+                        &canon(got),
+                        &canon(&want),
+                    )?;
+                    return Ok(Outcome::NotYet(NotYet::Subset));
                 }
+                Some(_) => {}
             }
-            same(
-                "the preimage without handedness",
-                &canon(got),
-                &canon(&want),
-            )?;
-            return Ok(Outcome::NotYet(NotYet::Subset));
         }
         same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
