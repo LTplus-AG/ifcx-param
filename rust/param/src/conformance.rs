@@ -1563,7 +1563,7 @@ mod hashes {
         // Checked first, so a bad vector fails even when the case waits
         // (`spec/hashes-records.md`, sourceHash `context`): an element a `use` produces, which
         // the case marks with `useSite`, has an object context that states handedness, read or
-        // not; and any stated handedness is `normal`, or `mirrored` under a `mirror` op.
+        // not; and any stated handedness is `normal` or `mirrored`.
         let generated = get(case, "useSite").is_some();
         let context = get(pre, "context");
         if generated && !matches!(context, Some(Value::Object(_))) {

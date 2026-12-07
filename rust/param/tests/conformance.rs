@@ -237,6 +237,66 @@ fn an_unstated_handedness_fails_unless_generated() {
     assert!(fails(&flat, "context is not an object"));
 }
 
+/// A mirrored generated child whose definition names `handedness` waits when its evaluation
+/// fails, since the slice evaluates it as `normal`; invalid given values still fail it.
+/// (`mirrored` names no real use here: the case only drives the runner.)
+#[test]
+fn a_mirrored_child_fails_on_invalid_values() {
+    // A lever handle 9.0.0 with a property that names `handedness`.
+    let lever = "example.org/hardware/lever-handle";
+    let mut documents = carrier_documents();
+    let mut doc = documents
+        .iter()
+        .map(|t| parse(t).expect("parses"))
+        .find(
+            |d| matches!(d, Value::Object(m) if m.get("id") == Some(&Value::String(lever.into()))),
+        )
+        .expect("the lever handle");
+    let Value::Object(m) = &mut doc else {
+        unreachable!()
+    };
+    let handed = parse(r#"{"x::Handed": {"op": "ref", "args": ["handedness"]}}"#);
+    m.insert("properties".into(), handed.expect("parses"));
+    m.insert("version".into(), Value::String("9.0.0".into()));
+    documents.push(canonical_string(&doc).expect("canonical"));
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let hashes = include_str!("../../../spec/vectors/hashes.json");
+    let generated = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
+    let outcome = |hand: &str, length: Value| {
+        let mirrored = edit_child(hashes, |pre| {
+            let Some(Value::Object(c)) = pre.get_mut("context") else {
+                panic!("a context")
+            };
+            c.insert("handedness".into(), Value::String(hand.into()));
+        });
+        let mut file = parse(&mirrored).expect("parses");
+        let Some(Value::Object(given)) = child(&mut file).get_mut("given") else {
+            panic!("given")
+        };
+        given.insert("leverLength".into(), length);
+        let pin = Value::String(format!("{lever}@9.0.0"));
+        child(&mut file).insert("definition".into(), pin);
+        let text = canonical_string(&file).expect("canonical");
+        let report = run_with(Kind::Hashes, &text, &documents).expect("runs");
+        report
+            .cases
+            .into_iter()
+            .find(|c| c.id.ends_with(generated))
+            .map(|c| c.outcome)
+            .expect("the case is reported")
+    };
+    let invalid = outcome("mirrored", Value::String("long".into()));
+    assert!(
+        matches!(&invalid, Fail(w) if w.contains("leverLength")),
+        "{invalid:?}"
+    );
+    // A negative length fails evaluation, not validation: it waits mirrored, fails normal.
+    let failing = outcome("mirrored", Value::Number(-0.12));
+    assert_eq!(failing, Wait(NotYet::Subset));
+    let normal = outcome("normal", Value::Number(-0.12));
+    assert!(matches!(&normal, Fail(_)), "{normal:?}");
+}
+
 /// `hashes` with the generated child's preimage edited, its bytes and digest following, so only
 /// the runner's comparison can fail.
 fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
