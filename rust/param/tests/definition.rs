@@ -604,16 +604,13 @@ fn every_validation_error_is_reported() {
     else {
         panic!("not a validation failure");
     };
-    let keys: Vec<(&str, &str)> = errors
-        .iter()
-        .take(2)
-        .map(|e| (e.code, e.input.as_str()))
-        .collect();
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
     assert_eq!(
-        keys,
+        got,
         [
             ("undeclaredKey", "\u{1F600}"),
-            ("undeclaredKey", "\u{FF61}")
+            ("undeclaredKey", "\u{FF61}"),
+            ("missingMaterial", "mat")
         ]
     );
 }
