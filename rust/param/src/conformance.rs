@@ -1236,8 +1236,11 @@ mod hashes {
     }
 
     fn decide(file: &Value, list: &str, case: &Value) -> Result<Outcome, String> {
-        if let Some(compare) = get(case, "compare") {
-            return scenario(file, compare);
+        match (list, get(case, "compare")) {
+            ("scenarios", Some(compare)) => return scenario(file, compare),
+            ("scenarios", None) => return Err("a scenario without compare".into()),
+            (_, Some(_)) => return Err("compare outside scenarios".into()),
+            _ => {}
         }
         if get(case, "dependencies").is_some() {
             return Ok(Outcome::NotYet(NotYet::Resolution));
@@ -1406,14 +1409,17 @@ mod hashes {
         if let Some(p) = string(get(case, "path")) {
             same("path", &path, p)?;
         }
+        let stated = string(get(case, "marker"));
         if let Some(p) = string(get(case, "filePath")) {
+            // A node taken from a carrier holds its own digest as its marker.
             same("filePath", &path, p)?;
+            same("a carrier node's marker", stated.ok_or("no marker")?, &d)?;
         }
-        if let Some(m) = string(get(case, "marker")) {
-            let composed = marker(own.get("ifcxparam::baked"));
-            same("marker", composed.unwrap_or("none"), m)?;
+        match (stated, marker(own.get("ifcxparam::baked"))) {
+            (Some(m), Some(composed)) => same("marker", composed, m),
+            (Some(_), None) => Err("a marker the composed node does not hold".into()),
+            (None, _) => Ok(()),
         }
-        Ok(())
     }
 
     /// Each comparison names a list, two of its cases and `same` or `differ`.
@@ -1444,9 +1450,16 @@ mod hashes {
                     Outcome::Fail(why) => return Err(format!("{list} {name:?}: {why}")),
                     Outcome::NotYet(why) => waits = waits.or(Some(why)),
                 }
-                digests.push(string(get(case, "digest")).ok_or(format!("{name:?}: no digest"))?);
+                digests.push(string(get(case, "digest")));
             }
-            let equal = digests[0] == digests[1];
+            // A case still waiting has no checked digest to compare.
+            if waits.is_some() {
+                continue;
+            }
+            let [Some(da), Some(db)] = digests[..] else {
+                return Err(format!("{list} {a:?} or {b:?}: no digest"));
+            };
+            let equal = da == db;
             match (how, equal) {
                 ("same", true) | ("differ", false) => {}
                 ("same" | "differ", _) => return Err(format!("{list} {a:?} and {b:?}: not {how}")),

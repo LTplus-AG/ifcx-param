@@ -445,6 +445,11 @@ fn evaluation_errors_carry_their_codes() {
 /// A hash vector file with these `encoding` and `documents` cases and every other list empty. The
 /// lists are those of the runner's `Kind::Hashes` layout, which rejects a file missing one.
 fn hashes_file(encoding: &str, documents: &str) -> String {
+    hashes_file_with(encoding, documents, "")
+}
+
+/// As [`hashes_file`], with these `scenarios` cases.
+fn hashes_file_with(encoding: &str, documents: &str, scenarios: &str) -> String {
     let rest = [
         "evaluation",
         "packages",
@@ -454,11 +459,12 @@ fn hashes_file(encoding: &str, documents: &str) -> String {
         "outputDigest",
         "bodyKey",
         "dependencies",
-        "scenarios",
     ]
     .map(|l| format!(r#", "{l}": []"#))
     .concat();
-    format!(r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}}}"#)
+    format!(
+        r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}, "scenarios": [{scenarios}]}}"#
+    )
 }
 
 /// Whether `o` is a failure whose reason contains `want`.
@@ -488,10 +494,6 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
         r#"{"name": "k", "json": 1, "bytes": "1"}"#,
         r#"{"name": "l", "dependencies": {}}"#,
         r#"{"name": "m", "compare": []}"#,
-        r#"{"name": "v", "compare": [["documents", "f", "u", "same"]]}"#,
-        r#"{"name": "w", "compare": [["encoding", "a", "b", "same"]]}"#,
-        r#"{"name": "x", "compare": [["encoding", "b", "b", "same"], ["encoding", "b", "b", "differ"]]}"#,
-        r#"{"name": "y", "compare": [["encoding", "b"]]}"#,
         r#"{"name": "p", "json": "1", "byte": "1"}"#,
         r#"{"name": "q", "definition": "d"}"#,
     ]
@@ -508,7 +510,21 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
         r#"{"name": "t", "text": "[1.0]", "canonical": false, "digest": "sha256-0"}"#,
     ]
     .join(", ");
-    let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
+    let scenarios = [
+        r#"{"name": "m2", "compare": []}"#,
+        r#"{"name": "v", "compare": [["documents", "f", "u", "same"]]}"#,
+        r#"{"name": "w", "compare": [["encoding", "a", "b", "same"]]}"#,
+        r#"{"name": "x", "compare": [["encoding", "b", "b", "same"], ["encoding", "b", "b", "differ"]]}"#,
+        r#"{"name": "y", "compare": [["encoding", "b"]]}"#,
+        r#"{"name": "z", "compare": [["scenarios", "z", "z", "same"]]}"#,
+        r#"{"name": "l2", "compare": [["encoding", "l", "l", "same"]]}"#,
+        r#"{"name": "n2"}"#,
+    ]
+    .join(", ");
+    let got = outcomes(
+        Kind::Hashes,
+        &hashes_file_with(&encoding, &documents, &scenarios),
+    );
     assert!(
         matches!(
             &got[..],
@@ -523,10 +539,6 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 k,
                 Wait(NotYet::Resolution),
                 m,
-                v,
-                w,
-                x,
-                y,
                 p,
                 q,
                 Pass,
@@ -538,16 +550,27 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 Pass,
                 s,
                 t,
+                m2,
+                v,
+                w,
+                x,
+                y,
+                z,
+                Wait(NotYet::Resolution),
+                n2,
             ] if fails("gives [1], not [1.0]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
                 && fails("both", j)
                 && fails("case.json: not a string", k)
-                && fails("nothing to compare", m)
+                && fails("compare outside scenarios", m)
+                && fails("nothing to compare", m2)
                 && fails("documents \"u\": digest is", v)
-                && fails("\"a\": no digest", w)
+                && fails("no digest", w)
                 && fails("not differ", x)
                 && fails("is not [list, a, b, how]", y)
+                && fails("names a scenario", z)
+                && fails("without compare", n2)
                 && fails("unknown member \"byte\"", p)
                 && fails("nothing to check", q)
                 && fails("digest is sha256-015abd", u)

@@ -80,10 +80,11 @@ The runner relies on these members:
   `outputDigest` case's `layers` compose, each attribute the topmost opinion, to its
   `preimage` with its `inherits` (`null` for none); each layer's marker is the digest of the node
   composed up to it, `marker` is the composed node's, and `pathName`, `path` and `filePath`
-  follow from the digest. Then an `inputsHash`, `sourceHash` or `bodyKey` case is not yet
-  decidable. A scenario (`compare`, rows of list, two case names and `same` or `differ`) passes
-  when both cases of every row pass and their digests compare as stated, and waits when one of
-  them waits. A `dependencies` case is not checked; any other case with nothing to check fails.
+  follow from the digest; a case with `filePath`, a node from a carrier, states a `marker` equal
+  to its digest. Then an `inputsHash`, `sourceHash` or `bodyKey` case is not yet decidable. A
+  scenario, in `scenarios` only (`compare`, rows of list, two case names and `same` or
+  `differ`), passes when both cases of every row pass and their digests compare as stated, and
+  waits, comparing nothing, when one of them waits. A `dependencies` case is not checked; any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`; a case with none of
   `fn`, `x`, `y` and `result` is a worked example.
