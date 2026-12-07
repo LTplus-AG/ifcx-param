@@ -447,8 +447,11 @@ fn op_members_outside_the_subset() {
         .unwrap(),
         r#""mat""#
     );
+    // `clips` is 1.2: a load error in an earlier document, unsupported from 1.2.
+    let clips = op(&format!(r#""clips": {}"#, lit("true")));
+    assert_eq!(invalid_at(&clips), "/representations/0/ops/0/clips");
     assert_eq!(
-        unsupported(&op(&format!(r#""clips": {}"#, lit("true")))),
+        unsupported(&clips.replace("ifcx-param/1.0", "ifcx-param/1.2")),
         "/representations/0/ops/0/clips"
     );
     let rotate = format!(
@@ -503,8 +506,10 @@ fn members_follow_the_schema() {
     );
     let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
+    let outputs = with_body(r#""interface": {"outputs": {}}"#);
+    assert_eq!(invalid_at(&outputs), "/interface/outputs");
     assert_eq!(
-        unsupported(&with_body(r#""interface": {"outputs": {}}"#)),
+        unsupported(&outputs.replace("ifcx-param/1.0", "ifcx-param/1.1")),
         "/interface/outputs"
     );
     let envelope = format!(
@@ -767,30 +772,95 @@ fn load_rules_round_six() {
         r("nope")
     ));
     assert_eq!(invalid_at(&anchor), "/interface/anchors/a/point");
-    let port = with(&format!(
-        r#""interface": {{"ports": {{"p": {{"size": {}}}}}}}"#,
-        r("nope")
-    ));
-    assert_eq!(invalid_at(&port), "/interface/ports/p/size");
+    let anchor = |a: &str| with(&format!(r#""interface": {{"anchors": {{"a": {a}}}}}"#));
+    assert_eq!(
+        invalid_at(&anchor(&format!(r#"{{"point": {}}}"#, lit("true")))),
+        "/interface/anchors/a/point"
+    );
+    assert_eq!(invalid_at(&anchor("{}")), "/interface/anchors/a/point");
+    let port = |members: &str| {
+        with(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{}}, "flow": "SOURCE"{members}}}}}}}"#
+        ))
+    };
+    let pipe = |extra: &str| {
+        port(&format!(
+            r#", "domain": "PIPE", "size": {}{extra}"#,
+            m(0.03)
+        ))
+    };
+    assert!(Definition::load(&pipe("")).is_ok());
+    assert_eq!(
+        invalid_at(&port(r#", "size": 1"#)),
+        "/interface/ports/p/domain"
+    );
+    assert_eq!(
+        invalid_at(&port(r#", "domain": "PIPE""#)),
+        "/interface/ports/p/size"
+    );
+    assert_eq!(
+        invalid_at(&port(&format!(
+            r#", "domain": "PIPE", "size": {}"#,
+            r("nope")
+        ))),
+        "/interface/ports/p/size"
+    );
+    let volts = format!(r#", "voltage": {}"#, lit("230"));
+    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
+    let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
+    assert_eq!(
+        invalid_at(&cable(&format!(r#", "phases": {}"#, m(1.0)))),
+        "/interface/ports/p/phases"
+    );
+    let f = failure(&cable(&format!(r#", "phases": {}"#, lit("0"))), "{}");
+    assert_eq!(
+        evaluation(&f),
+        ("portPhases", "#/interface/ports/p/phases", None)
+    );
+    // A port fails before a property, and a port whose `when` is false is absent.
+    let divide = call("/", &r("w"), &lit("0"));
+    let port_and_property = |when: &str| {
+        definition(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{}}, "flow": "SOURCE", "domain": "PIPE", "size": {divide}{when}}}}}}}, "properties": {{"a::P": {{"expr": {divide}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    assert_eq!(
+        evaluation(&failure(&port_and_property(""), "{}")).1,
+        "#/interface/ports/p/size"
+    );
+    let absent = format!(r#", "when": {}"#, lit("false"));
+    assert_eq!(
+        evaluation(&failure(&port_and_property(&absent), "{}")).1,
+        "#/properties/a::P"
+    );
     // An anchor may be named `op`: only an object of exactly `op` and `args` is an expression.
     let point = format!(r#"{{"op": "list", "args": [{0}, {0}, {0}]}}"#, m(0.0));
     let named_op = with(&format!(
         r#""interface": {{"anchors": {{"op": {{"point": {point}}}}}}}"#
     ));
     assert!(Definition::load(&named_op).is_ok());
-    // A port expression typing leaves pending loads, since nothing evaluates it.
+    // An anchor point typing leaves pending loads, since nothing evaluates it; a port, which
+    // evaluates, is unsupported.
     let len = format!(
         r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
         lit("1")
     );
-    let pending = with(&format!(
-        r#""interface": {{"ports": {{"p": {{"code": {len}}}}}}}"#
-    ))
-    .replace("ifcx-param/1.0", "ifcx-param/1.1");
-    assert!(Definition::load(&pending).is_ok());
+    let to_11 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert_eq!(
+        unsupported(&to_11(pipe(&format!(r#", "code": {len}"#)))),
+        "/interface/ports/p/code"
+    );
+    let at_len = format!(
+        r#"{{"op": "at", "args": [{{"op": "list", "args": [{point}]}}, {}]}}"#,
+        lit("0")
+    );
+    let anchor_pending = to_11(with(&format!(
+        r#""interface": {{"anchors": {{"a": {{"point": {at_len}}}}}}}"#
+    )));
+    assert!(Definition::load(&anchor_pending).is_ok());
     // So does an `ifc.type` value, and a `ui` flag, which nothing evaluates either.
     let positive = format!(r#"{{"op": ">", "args": [{len}, {}]}}"#, lit("0"));
-    let to_11 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.1");
     let type_pending = to_11(with(&format!(r#""ifc": {{"type": {{"Count": {len}}}}}"#)));
     assert!(Definition::load(&type_pending).is_ok());
     let ui_pending = to_11(definition(&body(&unit_block(""))).replace(
@@ -816,13 +886,13 @@ fn load_rules_round_six() {
         r("nope")
     );
     let ghost = to_11(with(&format!(
-        r#""interface": {{"ports": {{"p": {{"code": {undeclared}}}}}}}"#
+        r#""ifc": {{"type": {{"Count": {undeclared}}}}}"#
     )));
-    assert_eq!(invalid_at(&ghost), "/interface/ports/p/code");
-    let early = with(&format!(
-        r#""interface": {{"ports": {{"p": {{"code": {len}}}}}}}"#
-    ));
-    assert_eq!(invalid_at(&early), "/interface/ports/p/code");
+    assert_eq!(invalid_at(&ghost), "/ifc/type/Count");
+    assert_eq!(
+        invalid_at(&pipe(&format!(r#", "code": {len}"#))),
+        "/interface/ports/p/code"
+    );
     let is_bound = format!(r#"{{"op": "isBound", "args": [{}]}}"#, r("w"));
     let early_check = with(&format!(
         r#""checks": {{"c": {{"expr": {is_bound}, "message": "m", "severity": "error"}}}}"#

@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::{token, Definition, Frame, Member, Op, Solid};
+use super::{token, Definition, Frame, Member, Op, Port, PortMember, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
@@ -179,8 +179,12 @@ impl Definition {
                 }
             }
         }
-        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1). Their values are
-        // not kept yet; a failure fails the instance. Ports are not evaluated.
+        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1): the ports, then the
+        // properties and `ifc.occurrence`. Their values are not kept yet; a failure fails the
+        // instance.
+        for port in &self.ports {
+            run.port(port)?;
+        }
         for (path, node) in &self.outputs {
             run.eval(node, path)?;
         }
@@ -469,6 +473,31 @@ impl Run<'_> {
             r.insert("part".into(), Value::String(m.clone()));
         }
         Ok(Some(Value::Object(r)))
+    }
+
+    /// One port: its `when`, then its members in name order. A `phases` below 1 is
+    /// `portPhases`.
+    fn port(&mut self, port: &Port) -> Result<(), Failure> {
+        if let Some(when) = &port.when {
+            if !self.boolean(when, &format!("{}/when", port.path))? {
+                return Ok(());
+            }
+        }
+        for (name, member) in &port.members {
+            let path = format!("{}/{name}", port.path);
+            match member {
+                PortMember::Frame(f) => {
+                    self.frame(f, &path)?;
+                }
+                PortMember::Value(node) => {
+                    let v = self.eval(node, &path)?;
+                    if *name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
+                        return Err(Self::fail(path, "portPhases"));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,

@@ -9,11 +9,11 @@
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc`
 //! are typed, and the properties and `ifc.occurrence` attributes evaluated after geometry, their
-//! values not kept yet. Anchor and port expressions are typed and not evaluated; a derived
-//! record is not built for a definition that declares ports. Members that never reach the
+//! values not kept yet, after the ports. Anchor points are typed and not evaluated. Members that never reach the
 //! records or stamps (metadata, catalog tables) load and are not read. Anything else
 //! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
-//! lookup tables, contexts) is [`LoadError::Unsupported`]. Value tests (`range`, `step`,
+//! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than
+//! the document's `language` is a load error. Value tests (`range`, `step`,
 //! `allowed`, `steps`) are not applied yet: they come with value resolution.
 
 mod eval;
@@ -24,8 +24,8 @@ use std::fmt;
 pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
-    builtin, input_literal, resolve_names, typecheck, ErrorCode, Lit, NameKind, Node, Scope, Type,
-    TypeEnv,
+    builtin, input_literal, resolve_names, typecheck, Dimension, ErrorCode, Lit, NameKind, Node,
+    Scope, Type, TypeEnv,
 };
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -110,8 +110,9 @@ pub struct Definition {
     /// order, then the `ifc.occurrence` attributes in name order, each with its field path.
     outputs: Vec<(String, Node)>,
     entries: Vec<Entry>,
-    /// The envelopes in id order.
-    envelopes: Vec<(String, Op)>,
+    envelopes: Envelopes,
+    /// The ports in id order, evaluated before `outputs`.
+    ports: Vec<Port>,
     reads_handedness: bool,
 }
 
@@ -158,6 +159,41 @@ struct Frame {
     origin: Option<Node>,
     axes: Option<(Node, Node)>,
 }
+
+/// The envelopes in id order.
+type Envelopes = Vec<(String, Op)>;
+
+/// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
+#[derive(Debug, Clone)]
+struct Port {
+    path: String,
+    when: Option<Node>,
+    members: Vec<(&'static str, PortMember)>,
+}
+
+#[derive(Debug, Clone)]
+enum PortMember {
+    Value(Node),
+    Frame(Frame),
+}
+
+/// The members of a port, `spec/schemas/definition-canonical-1.schema.json`.
+const PORT_MEMBERS: &[&str] = &[
+    "code",
+    "connectionTypes",
+    "crossSection",
+    "description",
+    "domain",
+    "flow",
+    "frame",
+    "label",
+    "nominalSize",
+    "phases",
+    "size",
+    "system",
+    "voltage",
+    "when",
+];
 
 #[derive(Debug, Clone)]
 enum Solid {
@@ -263,6 +299,19 @@ const OPS: &[&str] = &[
     "polyline3",
 ];
 
+/// The ops of `OPS` after 1.0, with their release (`spec/ops.md`, Later releases).
+const LATER_OPS: &[(&str, &str)] = &[
+    ("place", "1.1"),
+    ("mirror", "1.1"),
+    ("element", "1.1"),
+    ("line", "1.1"),
+    ("arc", "1.1"),
+    ("polyline", "1.1"),
+    ("sweep", "1.2"),
+    ("sweepLayers", "1.2"),
+    ("polyline3", "1.2"),
+];
+
 /// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
 /// document, summed.
 const MAX_AST_NODES: usize = 100_000;
@@ -277,8 +326,19 @@ fn count(node: &Node) -> usize {
     }
 }
 
-/// The first op of `node` that a release later than `release` adds, if any. Both are `1.x`, so
-/// they order as strings.
+/// Whether release `since` comes after `release`; both are `major.minor`.
+fn after(since: &str, release: &str) -> bool {
+    let parse = |r: &str| {
+        let (major, minor) = r.split_once('.').unwrap_or((r, "0"));
+        (
+            major.parse::<u32>().unwrap_or(0),
+            minor.parse::<u32>().unwrap_or(0),
+        )
+    };
+    parse(since) > parse(release)
+}
+
+/// An op of `node` that a release later than `release` adds, if any.
 fn later_op(node: &Node, release: &str) -> Option<&'static str> {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
@@ -301,7 +361,7 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
                 Some(*op)
             }
         };
-        if let Some(op) = op.filter(|op| op.since > release) {
+        if let Some(op) = op.filter(|op| after(op.since, release)) {
             return Some(op.name);
         }
     }
@@ -518,7 +578,7 @@ impl Loader {
         for k in top.keys() {
             let k = k.as_str();
             if ["context", "datums"].contains(&k) {
-                return Err(unsupported(&format!("/{k}"), format!("member {k:?}")));
+                return Err(self.beyond("1.1", &format!("/{k}"), format!("member {k:?}")));
             }
             if !READ.contains(&k) && !NOT_READ.contains(&k) {
                 return Err(invalid(&format!("/{}", token(k)), "unknown member"));
@@ -564,7 +624,7 @@ impl Loader {
                 entries.push(self.entry(entry, &format!("/representations/{i}"), &inputs)?);
             }
         }
-        let envelopes = self.interface(top.get("interface"), &inputs)?;
+        let (envelopes, ports) = self.interface(top.get("interface"), &inputs)?;
         Ok(Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
@@ -578,6 +638,7 @@ impl Loader {
             outputs,
             entries,
             envelopes,
+            ports,
             reads_handedness: names_handedness(doc),
         })
     }
@@ -603,29 +664,18 @@ impl Loader {
         Ok(())
     }
 
-    /// Lowers and types every expression under `v`, an object of exactly `op` and `args`, without
-    /// keeping it. An iterative walk, bounded by the document depth.
-    fn type_all(&mut self, v: &Value, path: &str) -> Result<(), LoadError> {
-        let mut stack = vec![(v, path.to_string())];
-        while let Some((v, path)) = stack.pop() {
-            match v {
-                Value::Object(m) if is_expr(m) => {
-                    self.typed(Some(v), &path, None, false)?;
-                }
-                Value::Object(m) => {
-                    stack.extend(m.iter().map(|(k, v)| (v, format!("{path}/{}", token(k)))));
-                }
-                Value::Array(a) => {
-                    stack.extend(
-                        a.iter()
-                            .enumerate()
-                            .map(|(i, v)| (v, format!("{path}/{i}"))),
-                    );
-                }
-                _ => {}
-            }
+    /// A construct of release `since` that the slice does not evaluate: a load error when the
+    /// document's `language` is earlier (the Release rule), otherwise unsupported.
+    fn beyond(&self, since: &str, path: &str, what: impl Into<String>) -> LoadError {
+        let what = what.into();
+        if after(since, self.release) {
+            invalid(
+                path,
+                format!("{what} is {since}, later than {}", self.release),
+            )
+        } else {
+            unsupported(path, what)
         }
-        Ok(())
     }
 
     /// An op's `id`: the id grammar, and unique among the definition's op ids.
@@ -786,7 +836,7 @@ impl Loader {
                 Some(Type::Slot) => return Err(unsupported(&path, "a slot input")),
                 Some(ty) => ty,
                 None if matches!(ty_json, Value::String(s) if ["path", "layerSet", "profileSet"].contains(&s.as_str())) => {
-                    return Err(unsupported(&format!("{path}/type"), "an input type"))
+                    return Err(self.beyond("1.2", &format!("{path}/type"), "an input type"))
                 }
                 None => return Err(invalid(&format!("{path}/type"), "not an input type")),
             };
@@ -963,7 +1013,8 @@ impl Loader {
         match identifier.as_str() {
             "Body" | "Clearance" => {}
             "FootPrint" | "Annotation" | "Axis" => {
-                return Err(unsupported(&format!("{path}/identifier"), identifier))
+                let since = if identifier == "Axis" { "1.2" } else { "1.1" };
+                return Err(self.beyond(since, &format!("{path}/identifier"), identifier));
             }
             _ => {
                 return Err(invalid(
@@ -1054,7 +1105,11 @@ impl Loader {
                 ))
             }
             _ if OPS.contains(&name) && !envelope => {
-                return Err(unsupported(&p("op"), format!("the op {name:?}")))
+                let since = LATER_OPS
+                    .iter()
+                    .find(|(op, _)| *op == name)
+                    .map_or("1.0", |(_, since)| since);
+                return Err(self.beyond(since, &p("op"), format!("the op {name:?}")));
             }
             _ => return Err(invalid(&p("op"), format!("{name:?} is not an op here"))),
         };
@@ -1075,7 +1130,7 @@ impl Loader {
         };
         self.op_id(m, path)?;
         if !envelope && m.contains_key("clips") {
-            return Err(unsupported(&p("clips"), "clips (1.2, Annex C item 37)"));
+            return Err(self.beyond("1.2", &p("clips"), "clips (Annex C item 37)"));
         }
         // A bare material input reference, which the subset requires, names the part, so a
         // `part` member does not apply.
@@ -1209,18 +1264,25 @@ impl Loader {
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> Result<Vec<(String, Op)>, LoadError> {
+    ) -> Result<(Envelopes, Vec<Port>), LoadError> {
         let mut envelopes = Vec::new();
+        let mut ports = Vec::new();
         let Some(v) = v else {
-            return Ok(envelopes);
+            return Ok((envelopes, ports));
         };
         let m = obj(v, "/interface")?;
         for k in ["outputs", "voids"] {
             if m.contains_key(k) {
-                return Err(unsupported(
+                return Err(self.beyond(
+                    "1.1",
                     &format!("/interface/{k}"),
-                    format!("interface {k} (1.1)"),
+                    format!("interface {k}"),
                 ));
+            }
+        }
+        if let Some(p) = m.get("ports") {
+            for (id, port) in utf16_order(obj(p, "/interface/ports")?) {
+                ports.push(self.port(port, &format!("/interface/ports/{}", token(id)))?);
             }
         }
         only(
@@ -1229,10 +1291,19 @@ impl Loader {
             "/interface",
             false,
         )?;
-        // Anchors and ports are not evaluated; their expressions are typed, as step 3 does.
-        for k in ["anchors", "ports"] {
-            if let Some(v) = m.get(k) {
-                self.type_all(v, &format!("/interface/{k}"))?;
+        // Anchors are not stored or evaluated; each `point` is typed, as step 3 does.
+        if let Some(a) = m.get("anchors") {
+            for (id, anchor) in obj(a, "/interface/anchors")? {
+                let path = format!("/interface/anchors/{}", token(id));
+                let am = obj(anchor, &path)?;
+                only(am, &["point", "label", "description"], &path, false)?;
+                let point = Type::List(vec![length(); 3].into());
+                self.typed(
+                    am.get("point"),
+                    &format!("{path}/point"),
+                    Some(&point),
+                    false,
+                )?;
             }
         }
         if let Some(e) = m.get("envelopes") {
@@ -1275,7 +1346,68 @@ impl Loader {
                 envelopes.push((id.clone(), self.op(env, &path, inputs, true)?));
             }
         }
-        Ok(envelopes)
+        Ok((envelopes, ports))
+    }
+
+    /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
+    /// the domain is `CABLE`, and the cable fields only on a `CABLE` port.
+    fn port(&mut self, v: &Value, path: &str) -> Result<Port, LoadError> {
+        let m = obj(v, path)?;
+        only(m, PORT_MEMBERS, path, false)?;
+        let p = |k: &str| format!("{path}/{k}");
+        let mut domain = None;
+        for k in ["domain", "flow", "system"] {
+            match m.get(k) {
+                Some(Value::String(s)) if structural(s) => {
+                    if k == "domain" {
+                        domain = Some(s.as_str());
+                    }
+                }
+                None if k == "system" => {}
+                None => return Err(invalid(&p(k), "missing")),
+                Some(_) => return Err(invalid(&p(k), "not a structural string")),
+            }
+        }
+        let cable = domain == Some("CABLE");
+        if !m.contains_key("frame") {
+            return Err(invalid(&p("frame"), "missing"));
+        }
+        if !cable && !m.contains_key("size") {
+            return Err(invalid(&p("size"), "missing on a port that is not CABLE"));
+        }
+        let when = self.optional(m.get("when"), &p("when"), &Type::Boolean)?;
+        let volt = Dimension::from(
+            [("A", -1), ("kg", 1), ("m", 2), ("s", -3)].map(|(u, e)| (u.to_string(), e)),
+        );
+        let area = Type::declared(&Value::String("area".into())).expect("area is a type");
+        let mut members = Vec::new();
+        for (k, v) in utf16_order(m) {
+            let (name, want) = match k.as_str() {
+                "frame" => {
+                    members.push(("frame", PortMember::Frame(self.frame(v, &p(k))?)));
+                    continue;
+                }
+                "voltage" | "phases" | "crossSection" if !cable => {
+                    return Err(invalid(&p(k), "only on a CABLE port"));
+                }
+                "code" => ("code", Some(Type::String)),
+                "nominalSize" => ("nominalSize", Some(Type::String)),
+                "size" => ("size", Some(length())),
+                "voltage" => ("voltage", Some(Type::Quantity(volt.clone()))),
+                "phases" => ("phases", Some(Type::Integer)),
+                "crossSection" => ("crossSection", Some(area.clone())),
+                // A list of URIs; typing has no list of any length, so it is typed only.
+                "connectionTypes" => ("connectionTypes", None),
+                _ => continue,
+            };
+            let node = self.typed(Some(v), &p(k), want.as_ref(), true)?;
+            members.push((name, PortMember::Value(node)));
+        }
+        Ok(Port {
+            path: format!("#{path}"),
+            when,
+            members,
+        })
     }
 }
 
