@@ -67,7 +67,8 @@ pub enum Kind {
     Limits,
 }
 
-/// What a case that this crate cannot decide yet waits for.
+/// What a case that this crate cannot decide yet waits for; a scenario waits for the reason of
+/// its first waiting case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
@@ -79,10 +80,16 @@ pub enum NotYet {
     Frames,
     /// Mesh generation.
     Geometry,
-    /// SHA-256 digests, and the scenarios comparing them.
+    /// The stamps a body key preimage is built from.
     Stamps,
-    /// Procedural records.
-    Records,
+    /// A definition document the vectors name and do not hold, or a pin two different documents
+    /// claim.
+    Definition,
+    /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
+    /// (`use`, tables, slots, `revolve` and the other ops it does not evaluate yet), a
+    /// `sourceHash` preimage with uses, packages, cuts or a base, or a generated child whose
+    /// handedness the slice cannot state.
+    Subset,
     /// Loading a whole definition document: lowering, typing and the static recurrence.
     Loader,
     /// A limit this crate does not bound yet, or reports under another code.
@@ -97,7 +104,8 @@ impl fmt::Display for NotYet {
             Self::Frames => "needs frames",
             Self::Geometry => "needs geometry",
             Self::Stamps => "needs stamps",
-            Self::Records => "needs procedural records",
+            Self::Definition => "needs a definition the vectors do not hold",
+            Self::Subset => "needs evaluation beyond the slice subset",
             Self::Loader => "needs document loading",
             Self::Limit => "needs the limit or its code",
         })
@@ -207,7 +215,20 @@ impl fmt::Display for Tally {
 /// have its kind's top-level shape: a member the kind does not know, or a case list that is
 /// missing or not an array of objects.
 pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
+    run_with(kind, source, &[])
+}
+
+/// As [`run`], with canonical definition documents, as stored bytes, that a `Hashes` or
+/// `Records` case may name by pin or digest besides those the file holds (`documents` cases
+/// marked canonical, and `evaluation` documents). A document that does not load as a canonical
+/// document is skipped.
+pub fn run_with(kind: Kind, source: &str, documents: &[&str]) -> Result<Report, String> {
     let file = parse(source).map_err(|e| e.to_string())?;
+    let docs = Docs::new(&file, documents);
+    let ctx = Ctx {
+        file: &file,
+        docs: &docs,
+    };
     let layout = layout(kind);
     let Value::Object(top) = &file else {
         return Err("not a JSON object".into());
@@ -238,13 +259,65 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
                 return Err(format!("{list}[{i}]: duplicate case id {id:?}"));
             }
             let outcome = match layout.cases {
-                Cases::Run(check) => check(&file, case),
+                Cases::Run(check) => check(&ctx, list, case),
                 Cases::NotYet(why) => Outcome::NotYet(why),
             };
             report.cases.push(CaseResult { id, outcome });
         }
     }
     Ok(report)
+}
+
+/// A vector file and the documents its cases may name.
+struct Ctx<'a> {
+    file: &'a Value,
+    docs: &'a Docs,
+}
+
+/// Canonical documents by pin (`<id>@<version>`) and by document digest.
+struct Docs(BTreeMap<String, String>);
+
+impl Docs {
+    fn new(file: &Value, extra: &[&str]) -> Self {
+        let mut texts: Vec<String> = extra.iter().map(|t| t.to_string()).collect();
+        for c in items(get(file, "documents")) {
+            if let (Some(t), Some(Value::Bool(true))) =
+                (string(get(c, "text")), get(c, "canonical"))
+            {
+                texts.push(t.to_string());
+            }
+        }
+        for c in items(get(file, "evaluation")) {
+            if let Some(Ok(t)) = get(c, "document").map(canonical_string) {
+                texts.push(t);
+            }
+        }
+        let mut map = BTreeMap::new();
+        // A pin two different documents claim names neither; their digests still do.
+        let mut ambiguous = BTreeSet::new();
+        for t in texts {
+            let Ok(v) = parse_document(&t) else { continue };
+            if canonical_string(&v).ok().as_deref() != Some(t.as_str()) {
+                continue;
+            }
+            if let (Some(id), Some(version)) = (string(get(&v, "id")), string(get(&v, "version"))) {
+                let pin = format!("{id}@{version}");
+                if map.get(&pin).is_some_and(|o| *o != t) {
+                    ambiguous.insert(pin.clone());
+                }
+                map.insert(pin, t.clone());
+            }
+            map.insert(crate::hash::digest(t.as_bytes()), t);
+        }
+        for pin in ambiguous {
+            map.remove(&pin);
+        }
+        Self(map)
+    }
+
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
+    }
 }
 
 /// A kind's top-level members, its case lists and its other members, and what becomes of its
@@ -257,9 +330,10 @@ struct Layout {
     per_list: bool,
 }
 
-/// How a kind's cases run: by a checker taking the file and the case, or not yet.
+/// How a kind's cases run: by a checker taking the file, the case's list and the case, or not
+/// yet.
 enum Cases {
-    Run(fn(&Value, &Value) -> Outcome),
+    Run(fn(&Ctx, &str, &Value) -> Outcome),
     NotYet(NotYet),
 }
 
@@ -281,12 +355,12 @@ fn layout(kind: Kind) -> Layout {
         Kind::Lowering => (
             &["cases"],
             &["description", "scope", "hosts"],
-            Cases::Run(lowering::run),
+            Cases::Run(|x, _, c| lowering::run(x.file, c)),
         ),
         Kind::Expressions => (
             &["cases"],
             &["description", "scope"],
-            Cases::Run(expressions::run),
+            Cases::Run(|x, _, c| expressions::run(x.file, c)),
         ),
         Kind::Resolution => (
             &["cases"],
@@ -313,7 +387,7 @@ fn layout(kind: Kind) -> Layout {
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
-            Cases::Run(limits::run),
+            Cases::Run(|x, _, c| limits::run(x.file, c)),
         ),
     };
     Layout {
@@ -338,6 +412,51 @@ fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
     match v {
         Some(Value::Object(m)) => m.iter().collect(),
         _ => Vec::new(),
+    }
+}
+
+/// A copy of an object's members; none for anything else.
+fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
+    match v {
+        Some(Value::Object(m)) => m.clone(),
+        _ => BTreeMap::new(),
+    }
+}
+
+/// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
+/// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
+/// slice subset, waits; so does a failed evaluation of a definition that names `handedness`,
+/// when `mirrored`, since the slice evaluates it as `normal`. Invalid values fail regardless.
+fn evaluate_case(
+    ctx: &Ctx,
+    key: &str,
+    values: Option<&Value>,
+    bake: Option<&Value>,
+    mirrored: bool,
+) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
+    use crate::definition::{Definition, Failure, LoadError};
+    // Absent values are none given; anything else but an object, `null` included, is a bad vector.
+    if values.is_some_and(|v| !matches!(v, Value::Object(_))) {
+        return Err("the values are not an object".into());
+    }
+    let Some(doc) = ctx.docs.get(key) else {
+        return Ok(Err(NotYet::Definition));
+    };
+    let def = match Definition::load(doc) {
+        Ok(d) => d,
+        Err(LoadError::Unsupported { .. }) => return Ok(Err(NotYet::Subset)),
+        Err(e) => return Err(format!("{key}: {e}")),
+    };
+    let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
+        .iter()
+        .filter_map(|r| string(Some(r)).map(str::to_string))
+        .collect();
+    match def.evaluate(&owned(values), &profile) {
+        Ok(eval) => Ok(Ok(eval)),
+        Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
+            Ok(Err(NotYet::Subset))
+        }
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -1178,10 +1297,23 @@ mod expressions {
 mod hashes {
     //! `Kind::Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text`
     //! with neither must equal its `bytes`, and a `text` must be canonical exactly when its
-    //! `canonical` flag says so; a text that is not canonical has no digest. A digest waits for
-    //! SHA-256, a scenario compares digests, and a `dependencies` case waits for value resolution.
+    //! `canonical` flag says so; a text that is not canonical has no digest. A `digest` must be
+    //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
+    //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
+    //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
+    //! its names, path and markers following. An `inputsHash` case's type and occurrence
+    //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
+    //! evaluated with its `given` values must give its preimage, unless the definition or the
+    //! preimage needs more than the slice subset. Either waits when the definition is not among
+    //! the documents. A `bodyKey` case waits for stamps once its digest is checked; a
+    //! `dependencies` case waits for value resolution. A scenario passes when each case it names
+    //! passes and their digests compare as it says, and otherwise waits for what they wait for.
 
     use super::*;
+    use crate::hash::{
+        baked_node_path, digest, evaluation_projection, identity_uuid, output_preimage,
+        package_evaluation_projection, value_digest,
+    };
 
     /// Every member a hash case may have; the ones the checks read are typed.
     const CASE: Shape = Shape::Object(
@@ -1202,35 +1334,51 @@ mod hashes {
             ("type", Shape::Any),
             ("occurrence", Shape::Any),
             ("given", Shape::Any),
-            ("layers", Shape::Any),
+            ("useSite", Shape::Str),
+            ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
             ("filePath", Shape::Str),
             ("representation", Shape::Any),
             ("dependencies", Shape::Any),
-            ("compare", Shape::Any),
+            ("compare", Shape::List(&Shape::List(&Shape::Str))),
         ],
         &[],
     );
 
-    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+    pub(super) fn run(ctx: &Ctx, list: &str, case: &Value) -> Outcome {
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }
-        if get(case, "dependencies").is_some() {
-            return Outcome::NotYet(NotYet::Resolution);
+        decide(ctx, list, case).unwrap_or_else(Outcome::Fail)
+    }
+
+    fn decide(ctx: &Ctx, list: &str, case: &Value) -> Result<Outcome, String> {
+        match (list, get(case, "compare")) {
+            ("scenarios", Some(compare)) => return scenario(ctx, compare),
+            ("scenarios", None) => return Err("a scenario without compare".into()),
+            (_, Some(_)) => return Err("compare outside scenarios".into()),
+            _ => {}
         }
-        let stated = match check(case) {
-            Ok(stated) => stated,
-            Err(why) => return Outcome::Fail(why),
-        };
-        let compares = get(case, "compare").is_some();
-        if compares || (get(case, "digest").is_some() && stated) {
-            Outcome::NotYet(NotYet::Stamps)
-        } else if stated {
-            Outcome::Pass
+        if get(case, "dependencies").is_some() {
+            return Ok(Outcome::NotYet(NotYet::Resolution));
+        }
+        let stated = check(case)?;
+        let hashed = check_digest(case)?;
+        match list {
+            "evaluation" => projects(case, evaluation_projection)?,
+            "packages" => projects(case, package_evaluation_projection)?,
+            "meshes" => node_names(case)?,
+            "outputDigest" => output(case)?,
+            "inputsHash" if stated || hashed => return inputs(ctx, case),
+            "sourceHash" if stated || hashed => return source(ctx, case),
+            "bodyKey" if stated || hashed => return Ok(Outcome::NotYet(NotYet::Stamps)),
+            _ => {}
+        }
+        if stated || hashed {
+            Ok(Outcome::Pass)
         } else {
-            Outcome::Fail("a case with nothing to check".into())
+            Err("a case with nothing to check".into())
         }
     }
 
@@ -1279,11 +1427,269 @@ mod hashes {
         }
         Ok(got.is_some() || text.is_some())
     }
+
+    /// Checks a `digest` against the SHA-256 of the case's `bytes`, or else of its `text`;
+    /// whether there was one.
+    fn check_digest(case: &Value) -> Result<bool, String> {
+        let Some(want) = string(get(case, "digest")) else {
+            return Ok(false);
+        };
+        let over = string(get(case, "bytes"))
+            .or_else(|| string(get(case, "text")))
+            .ok_or("a digest without bytes or text")?;
+        same("digest", &digest(over.as_bytes()), want)?;
+        Ok(true)
+    }
+
+    fn same(what: &str, got: &str, want: &str) -> Result<(), String> {
+        match got == want {
+            true => Ok(()),
+            false => Err(format!("{what} is {got}, not {want}")),
+        }
+    }
+
+    fn member<'a>(case: &'a Value, key: &str) -> Result<&'a Value, String> {
+        get(case, key).ok_or(format!("no {key}"))
+    }
+
+    fn text<'a>(case: &'a Value, key: &str) -> Result<&'a str, String> {
+        string(get(case, key)).ok_or(format!("no {key}"))
+    }
+
+    /// The digest an `ifcxparam::baked` marker holds, when there is one.
+    fn marker(baked: Option<&Value>) -> Result<Option<&str>, String> {
+        baked
+            .map(|m| {
+                string(get(m, "outputDigest")).ok_or("a marker without an outputDigest string")
+            })
+            .transpose()
+            .map_err(String::from)
+    }
+
+    fn projects(case: &Value, project: fn(&Value) -> Value) -> Result<(), String> {
+        let got = canon(&project(member(case, "document")?));
+        same("the projection", &got, &canon(member(case, "preimage")?))
+    }
+
+    /// An embedded supplied mesh (a `preimage`) or definition (a `text`): its child name, path
+    /// name and path from its digest.
+    fn node_names(case: &Value) -> Result<(), String> {
+        let kind = match (get(case, "preimage"), get(case, "text")) {
+            (Some(_), None) => "mesh",
+            (None, Some(_)) => "definition",
+            _ => return Err("a meshes case needs a preimage or a text".into()),
+        };
+        let d = text(case, "digest")?;
+        let hex = d
+            .strip_prefix("sha256-")
+            .ok_or("a digest without sha256-")?;
+        let path_name = format!("{kind}/{d}");
+        same(
+            "childName",
+            &format!("{kind}:{hex}"),
+            text(case, "childName")?,
+        )?;
+        same("pathName", &path_name, text(case, "pathName")?)?;
+        same("path", &identity_uuid(&path_name), text(case, "path")?)
+    }
+
+    fn output(case: &Value) -> Result<(), String> {
+        let layers = items(get(case, "layers"));
+        let inherits: BTreeMap<String, String> = match member(case, "inherits")? {
+            Value::Null => BTreeMap::new(),
+            m @ Value::Object(_) => entries(Some(m))
+                .into_iter()
+                .map(|(k, v)| Ok((k.clone(), string(Some(v)).ok_or("an inherits edge")?.into())))
+                .collect::<Result<_, String>>()?,
+            _ => return Err("inherits is neither null nor an object".into()),
+        };
+        let digest_of = |own: &BTreeMap<String, Value>| {
+            value_digest(&output_preimage(own, &inherits)).map_err(|e| e.to_string())
+        };
+        // Each attribute is the topmost opinion, whole; a layer's marker is the digest of the
+        // node as composed up to that layer.
+        let mut own = BTreeMap::new();
+        for (i, layer) in layers.iter().enumerate() {
+            own.extend(
+                entries(Some(layer))
+                    .into_iter()
+                    .map(|(k, v)| (k.clone(), v.clone())),
+            );
+            if let Some(m) = marker(get(layer, "ifcxparam::baked"))? {
+                same(&format!("layer {i}'s marker"), m, &digest_of(&own)?)?;
+            }
+        }
+        let pre = output_preimage(&own, &inherits);
+        same(
+            "the preimage",
+            &canon(&pre),
+            &canon(member(case, "preimage")?),
+        )?;
+        let d = digest_of(&own)?;
+        same("the digest", &d, text(case, "digest")?)?;
+        let path = baked_node_path(&d);
+        if let Some(name) = string(get(case, "pathName")) {
+            same("pathName", &format!("baked/{d}"), name)?;
+        }
+        if let Some(p) = string(get(case, "path")) {
+            same("path", &path, p)?;
+        }
+        let stated = string(get(case, "marker"));
+        if let Some(p) = string(get(case, "filePath")) {
+            // A node taken from a carrier holds its own digest as its marker.
+            same("filePath", &path, p)?;
+            same("a carrier node's marker", stated.ok_or("no marker")?, &d)?;
+        }
+        match (stated, marker(own.get("ifcxparam::baked"))?) {
+            (Some(m), Some(composed)) => same("marker", composed, m),
+            (Some(_), None) => Err("a marker the composed node does not hold".into()),
+            (None, _) => Ok(()),
+        }
+    }
+
+    /// The type node's attributes, then the occurrence's over them, give the composed node;
+    /// its `inputsHash` for the pinned definition must be the case's.
+    fn inputs(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let pin = text(case, "definition")?;
+        let Some(doc) = ctx.docs.get(pin) else {
+            return Ok(Outcome::NotYet(NotYet::Definition));
+        };
+        let doc = parse(doc).map_err(|e| e.to_string())?;
+        let mut composed = owned(get(case, "type"));
+        composed.extend(owned(get(case, "occurrence")));
+        let got = crate::hash::inputs_hash(&doc, &composed).map_err(|e| e.to_string())?;
+        same("inputsHash", &got, text(case, "digest")?)?;
+        Ok(Outcome::Pass)
+    }
+
+    /// The definition evaluated with the case's `given` values under the bake profile its
+    /// preimage states must give its preimage. A preimage with uses, packages, cuts or a base
+    /// is outside the subset.
+    fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let pin = text(case, "definition")?;
+        let pre = member(case, "preimage")?;
+        // Checked first, so a bad vector fails even when the case waits
+        // (`spec/hashes-records.md`, sourceHash `context`): an element a `use` produces, which
+        // the case marks with `useSite`, has an object context that states handedness, read or
+        // not; and any stated handedness is `normal` or `mirrored`.
+        let generated = get(case, "useSite").is_some();
+        let context = get(pre, "context");
+        if generated && !matches!(context, Some(Value::Object(_))) {
+            return Err("a useSite case whose preimage context is not an object".into());
+        }
+        let mirrored = match context.and_then(|c| get(c, "handedness")) {
+            None if generated => {
+                return Err("a useSite case whose preimage states no handedness".into())
+            }
+            None => false,
+            Some(Value::String(h)) if h == "normal" => false,
+            Some(Value::String(h)) if h == "mirrored" => true,
+            Some(h) => return Err(format!("handedness {h:?} is not normal or mirrored")),
+        };
+        let empty = |k: &str| match get(pre, k) {
+            Some(Value::Object(m)) => m.is_empty(),
+            Some(Value::Array(a)) => a.is_empty(),
+            _ => false,
+        };
+        if !["uses", "packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
+            return Ok(Outcome::NotYet(NotYet::Subset));
+        }
+        // A mirrored child that reads handedness, evaluated as `normal`, may fail where its
+        // use would not: it waits.
+        let bake = get(pre, "bakeProfile");
+        let eval = match evaluate_case(ctx, pin, get(case, "given"), bake, generated && mirrored)? {
+            Ok(eval) => eval,
+            Err(why) => return Ok(Outcome::NotYet(why)),
+        };
+        let got = eval.source_preimage();
+        // The slice evaluates a definition on its own: it states handedness, as `normal`, only
+        // when an expression names it. For a generated child it cannot state, the rest of the
+        // preimage must match and the digest waits. Any other case compares whole, so a
+        // handedness the evaluator misses fails.
+        let states = get(got, "context")
+            .and_then(|c| get(c, "handedness"))
+            .is_some();
+        if generated && (mirrored || !states) {
+            let without = |p: &Value| {
+                let mut p = p.clone();
+                if let Value::Object(m) = &mut p {
+                    if let Some(Value::Object(c)) = m.get_mut("context") {
+                        c.remove("handedness");
+                    }
+                }
+                canon(&p)
+            };
+            same(
+                "the preimage without handedness",
+                &without(got),
+                &without(pre),
+            )?;
+            return Ok(Outcome::NotYet(NotYet::Subset));
+        }
+        same("the preimage", &canon(got), &canon(pre))?;
+        same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
+        Ok(Outcome::Pass)
+    }
+
+    /// Each comparison names a list, two of its cases and `same` or `differ`.
+    fn scenario(ctx: &Ctx, compare: &Value) -> Result<Outcome, String> {
+        let file = ctx.file;
+        if items(Some(compare)).is_empty() {
+            return Err("a scenario with nothing to compare".into());
+        }
+        let mut waits = None;
+        for row in items(Some(compare)) {
+            let mut row_waits = None;
+            let row: Vec<&str> = items(Some(row))
+                .iter()
+                .filter_map(|v| string(Some(v)))
+                .collect();
+            let [list, a, b, how] = row[..] else {
+                return Err(format!("a comparison {row:?} is not [list, a, b, how]"));
+            };
+            if list == "scenarios" {
+                return Err("a scenario names a scenario".into());
+            }
+            // Checked before any case runs, so a malformed row fails even while a case waits.
+            let same = match how {
+                "same" => true,
+                "differ" => false,
+                _ => return Err(format!("{how:?} is not same or differ")),
+            };
+            let mut digests = Vec::new();
+            for name in [a, b] {
+                let case = items(get(file, list))
+                    .iter()
+                    .find(|c| string(get(c, "id").or_else(|| get(c, "name"))) == Some(name))
+                    .ok_or(format!("no {list} case {name:?}"))?;
+                match run(ctx, list, case) {
+                    Outcome::Pass => {}
+                    Outcome::Fail(why) => return Err(format!("{list} {name:?}: {why}")),
+                    Outcome::NotYet(why) => row_waits = row_waits.or(Some(why)),
+                }
+                digests.push(string(get(case, "digest")));
+            }
+            // A case still waiting has no checked digest to compare; other rows still are.
+            if row_waits.is_some() {
+                waits = waits.or(row_waits);
+                continue;
+            }
+            let [Some(da), Some(db)] = digests[..] else {
+                return Err(format!("{list} {a:?} or {b:?}: no digest"));
+            };
+            if (da == db) != same {
+                return Err(format!("{list} {a:?} and {b:?}: not {how}"));
+            }
+        }
+        Ok(waits.map_or(Outcome::Pass, Outcome::NotYet))
+    }
 }
 
 mod records {
-    //! `Kind::Records`: a `trig` entry must be the reference math library's value, bit for bit;
-    //! a worked example waits for procedural records.
+    //! `Kind::Records`: a `trig` entry must be the reference math library's value, bit for bit.
+    //! A worked example's definition, found by its digest, evaluated with its `values` under its
+    //! `bakeProfile`, must give its `records` and `partition`; a definition outside the slice
+    //! subset waits.
 
     use super::*;
     use crate::math;
@@ -1308,16 +1714,19 @@ mod records {
         &[],
     );
 
-    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+    pub(super) fn run(ctx: &Ctx, list: &str, case: &Value) -> Outcome {
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }
-        let Some(f) = string(get(case, "fn")) else {
-            return if ["x", "y", "result"].iter().any(|k| get(case, k).is_some()) {
-                Outcome::Fail("a trig entry without fn".into())
-            } else {
-                Outcome::NotYet(NotYet::Records)
+        let trig = ["fn", "x", "y", "result"];
+        if list == "examples" {
+            return match trig.iter().find(|k| get(case, k).is_some()) {
+                Some(k) => Outcome::Fail(format!("a worked example with the trig member {k}")),
+                None => example(ctx, case).unwrap_or_else(Outcome::Fail),
             };
+        }
+        let Some(f) = string(get(case, "fn")) else {
+            return Outcome::Fail("a trig entry without fn".into());
         };
         let num = |k: &str| -> Result<f64, String> {
             let s = string(get(case, k)).ok_or(format!("no {k}"))?;
@@ -1339,6 +1748,27 @@ mod records {
             (Ok(got), Ok(want)) => Outcome::Fail(format!("{f} gives {got:?}, not {want:?}")),
             (Err(why), _) | (_, Err(why)) => Outcome::Fail(why),
         }
+    }
+
+    fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let digest = string(get(case, "digest")).ok_or("no digest")?;
+        let eval = match evaluate_case(
+            ctx,
+            digest,
+            get(case, "values"),
+            get(case, "bakeProfile"),
+            false,
+        )? {
+            Ok(eval) => eval,
+            Err(why) => return Ok(Outcome::NotYet(why)),
+        };
+        for (what, got) in [("records", eval.records()), ("partition", eval.partition())] {
+            let want = canon(get(case, what).ok_or(format!("no {what}"))?);
+            if canon(got) != want {
+                return Err(format!("{what} are {}, not {want}", canon(got)));
+            }
+        }
+        Ok(Outcome::Pass)
     }
 }
 

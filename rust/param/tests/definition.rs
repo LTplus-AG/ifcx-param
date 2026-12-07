@@ -1,0 +1,1046 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The slice evaluator: bounded walks, evaluation errors, and record determinism pins. The pins
+//! run on every target CI tests (x86_64 and aarch64 natively, wasm32-wasip1 under wasmtime), so
+//! a platform difference in the records or their hashes fails here.
+
+use std::collections::BTreeMap;
+
+use ifcx_param::definition::{Definition, Failure, LoadError};
+use ifcx_param::hash::value_digest;
+use ifcx_param::jcs::{canonical_string, parse, Value};
+
+/// A canonical definition with a length input `w` (default 1 m), a material input `mat`, and
+/// the given extra members. Every solid takes `mat`.
+fn definition(extra: &str) -> String {
+    let base = r#"{"form": "canonical", "kind": "definition", "id": "example.org/test/box",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "inputs": {"w": {"type": "length", "default": {"q": "1", "u": "m"}},
+            "mat": {"type": "material", "default": {"uri": "urn:test:steel"}}}"#;
+    let text = format!(
+        "{base}{}{extra}}}",
+        if extra.is_empty() { "" } else { ", " }
+    );
+    canonical_string(&parse(&text).expect("test JSON")).expect("canonical")
+}
+
+fn r(name: &str) -> String {
+    format!(r#"{{"op": "ref", "args": ["{name}"]}}"#)
+}
+
+fn m(x: f64) -> String {
+    format!(r#"{{"op": "lit", "args": [{x}, {{"m": 1}}]}}"#)
+}
+
+/// A rotated frame's axis and angle.
+const AXIS: &str = r#"{"op": "list", "args": [{"op": "lit", "args": [0]}, {"op": "lit", "args": [0]}, {"op": "lit", "args": [1]}]}"#;
+const ANGLE: &str = r#"{"op": "lit", "args": [0, {"rad": 1}]}"#;
+
+fn interval(a: &str, b: &str) -> String {
+    format!(r#"{{"op": "list", "args": [{a}, {b}]}}"#)
+}
+
+fn body(ops: &str) -> String {
+    format!(r#""representations": [{{"identifier": "Body", "ops": [{ops}]}}]"#)
+}
+
+fn values(json: &str) -> BTreeMap<String, Value> {
+    match parse(json).expect("test JSON") {
+        Value::Object(m) => m.into_iter().collect(),
+        _ => panic!("values are an object"),
+    }
+}
+
+/// `json`'s values with `mat` given, since a material input's `uri` default names no node.
+fn with_mat(json: &str) -> BTreeMap<String, Value> {
+    let mut v = values(json);
+    v.entry("mat".into())
+        .or_insert_with(|| parse(r#"{"ref": "material-steel"}"#).unwrap());
+    v
+}
+
+/// The member at `path`, object keys and array indices alike.
+fn at<'a>(v: &'a Value, path: &[&str]) -> &'a Value {
+    path.iter().fold(v, |v, k| match v {
+        Value::Object(m) => &m[*k],
+        Value::Array(a) => &a[k.parse::<usize>().unwrap()],
+        _ => panic!("no {k}"),
+    })
+}
+
+fn unsupported(text: &str) -> String {
+    match Definition::load(text) {
+        Err(LoadError::Unsupported { path, .. }) => path,
+        other => panic!("not unsupported: {other:?}"),
+    }
+}
+
+/// A `use` is outside the subset and rejected at load, before any walk over nested
+/// definitions starts, so a definition that names itself cannot recurse.
+#[test]
+fn a_use_is_rejected_at_load() {
+    let ops = r#"{"op": "use", "definition": "example.org/test/box@1.0.0", "id": "self"}"#;
+    assert_eq!(
+        unsupported(&definition(&body(ops))),
+        "/representations/0/ops/0/op"
+    );
+}
+
+/// The composition walks in the slice are flat: an `inherits` edge map in an output digest is
+/// one level, and nothing in a definition names another node. A definition member the subset
+/// does not read, here a slot input that would start a walk, is rejected at load.
+#[test]
+fn a_slot_is_rejected_at_load() {
+    let text = definition(r#""derived": {}"#).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"a":{"type":{"slot":{"definition":"example.org/test/box"}}},"#,
+    );
+    assert!(unsupported(&text).starts_with("/inputs/a"));
+}
+
+/// A cycle among derived values is a load error, found by an iterative walk.
+#[test]
+fn a_derived_cycle_is_a_load_error() {
+    let text = definition(&format!(
+        r#""derived": {{"a": {{"type": "length", "expr": {}}}, "b": {{"type": "length", "expr": {}}}}}"#,
+        r("b"),
+        r("a")
+    ));
+    match Definition::load(&text) {
+        Err(LoadError::Invalid { path, .. }) => assert!(path.starts_with("/derived/")),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A chain of derived values each reading the one before is checked and evaluated without
+/// recursion: the depth of the chain is not the depth of the stack. The block reads the last
+/// link, so evaluation walks the whole chain.
+#[test]
+fn a_long_derived_chain_evaluates_iteratively() {
+    const N: usize = 5_000;
+    let mut derived = vec![format!(r#""d0": {{"type": "length", "expr": {}}}"#, r("w"))];
+    for i in 1..N {
+        derived.push(format!(
+            r#""d{i}": {{"type": "length", "expr": {}}}"#,
+            r(&format!("d{}", i - 1))
+        ));
+    }
+    let last = r(&format!("d{}", N - 1));
+    let block = format!(
+        r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, "x": {}, "y": {}, "z": {}}}"#,
+        interval(&m(0.0), &last),
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0))
+    );
+    let text = definition(&format!(
+        r#""derived": {{{}}}, {}"#,
+        derived.join(", "),
+        body(&block)
+    ));
+    let def = Definition::load(&text).expect("loads");
+    let eval = def
+        .evaluate(&with_mat(r#"{"w": 2}"#), &[])
+        .expect("evaluates");
+    let x = at(
+        eval.records(),
+        &["representations", "Body", "0", "block", "x"],
+    );
+    assert_eq!(canonical_string(x).unwrap(), "[0,2]");
+}
+
+fn failure(text: &str, values_json: &str) -> Failure {
+    let def = Definition::load(text).expect("loads");
+    def.evaluate(&with_mat(values_json), &[])
+        .expect_err("fails")
+}
+
+fn code(f: &Failure) -> &str {
+    match f {
+        Failure::Evaluation { code, .. } => code,
+        Failure::Validation(errors) => errors[0].code,
+        Failure::Check(_) => "check",
+        _ => "other",
+    }
+}
+
+#[test]
+fn evaluation_errors() {
+    let block = |x: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, "x": {x}, "y": {}, "z": {}}}"#,
+            interval(&m(0.0), &m(1.0)),
+            interval(&m(0.0), &m(1.0))
+        )))
+    };
+    assert_eq!(
+        code(&failure(&block(&interval(&r("w"), &m(0.5))), "{}")),
+        "interval"
+    );
+    let extrude = |profile: &str, depth: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "profile": {profile}, "depth": {depth}}}"#
+        )))
+    };
+    let circle = |radius: &str| format!(r#"{{"op": "circle", "radius": {radius}}}"#);
+    assert_eq!(
+        code(&failure(&extrude(&circle(&m(0.0)), &m(1.0)), "{}")),
+        "nonPositiveSize"
+    );
+    assert_eq!(
+        code(&failure(&extrude(&circle(&m(0.1)), &m(-1.0)), "{}")),
+        "nonPositiveSize"
+    );
+    let hollow = format!(
+        r#"{{"op": "circleHollow", "radius": {}, "wall": {}}}"#,
+        m(0.1),
+        r("w")
+    );
+    assert_eq!(
+        code(&failure(&extrude(&hollow, &m(1.0)), "{}")),
+        "hollowWall"
+    );
+    let v = |x: i32, y: i32, z: i32| {
+        format!(
+            r#"{{"op": "list", "args": [{{"op": "lit", "args": [{x}]}}, {{"op": "lit", "args": [{y}]}}, {{"op": "lit", "args": [{z}]}}]}}"#
+        )
+    };
+    let skew = definition(&body(&format!(
+        r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "profile": {}, "depth": {}, "at": {{"axis": {}, "refDirection": {}}}}}"#,
+        circle(&m(0.1)),
+        m(1.0),
+        v(0, 0, 1),
+        v(0, 0, 2)
+    )));
+    assert_eq!(code(&failure(&skew, "{}")), "frameAxis");
+    assert_eq!(
+        code(&failure(
+            &block(&interval(&m(0.0), &r("w"))),
+            r#"{"w": "x"}"#
+        )),
+        "valueType"
+    );
+    assert_eq!(
+        code(&failure(&block(&interval(&m(0.0), &r("w"))), r#"{"v": 1}"#)),
+        "undeclaredKey"
+    );
+}
+
+/// The basin of the example catalog, with values no vector holds, under both bake profiles.
+/// The record set, the partition and `sourceHash` are pinned by digest.
+#[test]
+fn record_determinism_pins() {
+    let carrier = parse(include_str!("../../../docs/examples/catalog-products.ifcx")).unwrap();
+    let Value::Array(data) = at(&carrier, &["data"]) else {
+        panic!("data")
+    };
+    let text = data
+        .iter()
+        .find_map(|n| match n {
+            Value::Object(m) => match m.get("attributes").map(|a| at(a, &[])) {
+                Some(Value::Object(a)) => match a.get("ifcxparam::definition") {
+                    Some(Value::String(t)) if t.contains("\"example.org/sanitary/wall-basin\"") => {
+                        Some(t.clone())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("the basin");
+    let def = Definition::load(&text).expect("loads");
+    let given = values(
+        r#"{"width": 0.55, "depth": 0.42, "tapHoleOffset": 0.07, "bowlHeight": 0.175,
+            "material": {"ref": "a243b7a1-718b-572d-82be-88907b548174"}}"#,
+    );
+    let mut got = Vec::new();
+    for profile in [vec![], vec!["Clearance".to_string()]] {
+        let eval = def.evaluate(&given, &profile).expect("evaluates");
+        got.push((
+            value_digest(eval.records()).unwrap(),
+            value_digest(eval.partition()).unwrap(),
+            eval.source_hash().to_string(),
+        ));
+    }
+    // Computed by the reference emitter, spec/tools/emit.mjs, for the same values.
+    let want = [
+        (
+            "sha256-58c5167251abaebe24b144afa599d289a263fe00f322f981b7986fb71320ed93",
+            "sha256-f61330c56d6e05688977e917b9968fab1a854ad1df33fe2d9094a32dce162a39",
+            "sha256-f08379c5441d96d03ee21f1202cc0b46b8ef805e647fda6c0e3702ddfbec809d",
+        ),
+        (
+            "sha256-a4b2ea99e2096ab9e06b9dcfab818d09c687927a78bdf46eaefaed3ce80ceec1",
+            "sha256-9468e372c4ba5adeb36b1478d2e5b52a8375c84dc188a21883df0a07f5ef5f8d",
+            "sha256-8091c0c82db229228bd657fb1a891d2d0de598d7fe5ee74b8ba56f35f5e2232d",
+        ),
+    ];
+    for ((r, p, s), (wr, wp, ws)) in got.iter().zip(want) {
+        assert_eq!((r.as_str(), p.as_str(), s.as_str()), (wr, wp, ws));
+    }
+}
+
+fn lit(x: &str) -> String {
+    format!(r#"{{"op": "lit", "args": [{x}]}}"#)
+}
+
+fn call(op: &str, a: &str, b: &str) -> String {
+    format!(r#"{{"op": "{op}", "args": [{a}, {b}]}}"#)
+}
+
+/// `w / 0`, a derived value that fails when evaluated.
+fn bad(name: &str) -> String {
+    format!(
+        r#""{name}": {{"type": "length", "expr": {}}}"#,
+        call("/", &r("w"), &lit("0"))
+    )
+}
+
+fn block_x(x: &str, when: Option<&str>) -> String {
+    let when = when.map_or(String::new(), |w| format!(r#""when": {w}, "#));
+    body(&format!(
+        r#"{{"op": "block", {when}"material": {{"op": "ref", "args": ["mat"]}}, "x": {x}, "y": {}, "z": {}}}"#,
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0))
+    ))
+}
+
+fn evaluation(f: &Failure) -> (&str, &str, Option<&str>) {
+    match f {
+        Failure::Evaluation { code, path, at } => (code, path, at.as_deref()),
+        other => panic!("not an evaluation error: {other:?}"),
+    }
+}
+
+/// A derived value's error takes effect only where an evaluated expression reads it: not in a
+/// branch `&&` or `if` skips, and at the reading member when one does read it.
+#[test]
+fn a_derived_error_takes_effect_only_where_read() {
+    let derived = format!(r#""derived": {{{}}}"#, bad("bad"));
+    let skipped = call("&&", &lit("false"), &call(">", &r("bad"), &m(0.0)));
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &m(1.0)), Some(&skipped))
+    ));
+    let def = Definition::load(&text).unwrap();
+    let eval = def
+        .evaluate(&with_mat("{}"), &[])
+        .expect("the error is never read");
+    assert_eq!(
+        canonical_string(at(eval.records(), &["representations"])).unwrap(),
+        "{}"
+    );
+
+    let branch = format!(
+        r#"{{"op": "if", "args": [{}, {}, {}]}}"#,
+        lit("false"),
+        r("bad"),
+        m(1.0)
+    );
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &branch), None)
+    ));
+    assert!(Definition::load(&text)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &r("bad")), None)
+    ));
+    let f = failure(&text, "{}");
+    let (_, path, at_) = evaluation(&f);
+    assert_eq!(
+        (path, at_),
+        ("#/derived/bad/expr", Some("#/representations/0/ops/0/x"))
+    );
+}
+
+/// Of two failing derived values, the left operand's error is reported, whatever their names.
+#[test]
+fn the_left_failing_operand_wins() {
+    let derived = format!(r#""derived": {{{}, {}}}"#, bad("a"), bad("z"));
+    let sum = call("+", &r("z"), &r("a"));
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &sum), None)
+    ));
+    assert_eq!(evaluation(&failure(&text, "{}")).1, "#/derived/z/expr");
+}
+
+/// Frame members evaluate in name order, each direction tested as it evaluates: a zero `axis`
+/// fails before `origin` and `refDirection` are evaluated.
+#[test]
+fn a_zero_axis_fails_before_later_members() {
+    let v = |x: i32, y: i32, z: i32| {
+        format!(
+            r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+            lit(&x.to_string()),
+            lit(&y.to_string()),
+            lit(&z.to_string())
+        )
+    };
+    let failing_origin = format!(
+        r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+        call("/", &r("w"), &lit("0")),
+        m(0.0),
+        m(0.0)
+    );
+    let failing_dir = format!(
+        r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+        call("/", &lit("1"), &lit("0")),
+        lit("0"),
+        lit("0")
+    );
+    let text = definition(&body(&format!(
+        r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, "at": {{"axis": {}, "origin": {failing_origin}, "refDirection": {failing_dir}}}, "x": {}, "y": {}, "z": {}}}"#,
+        v(0, 0, 0),
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0))
+    )));
+    let f = failure(&text, "{}");
+    assert_eq!(evaluation(&f).0, "frameAxis");
+    assert_eq!(evaluation(&f).1, "#/representations/0/ops/0/at/axis");
+}
+
+/// `handedness` named only in a member the subset loads unread, an input's `ui.visible`, still
+/// puts it in the context.
+#[test]
+fn handedness_in_an_unread_member_is_in_the_context() {
+    let visible = format!(
+        r#"{{"op": "==", "args": [{}, {{"op": "lit", "args": ["normal"]}}]}}"#,
+        r("handedness")
+    );
+    let text = definition(&block_x(&interval(&m(0.0), &m(1.0)), None)).replacen(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&visible).unwrap()).unwrap()
+        ),
+        1,
+    );
+    assert!(text.contains("handedness"));
+    let eval = Definition::load(&text)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .unwrap();
+    let context = at(eval.source_preimage(), &["context"]);
+    assert_eq!(
+        canonical_string(context).unwrap(),
+        r#"{"handedness":"normal"}"#
+    );
+}
+
+/// A solid's `part` loads and does not apply, since the material input names the part;
+/// `clips`, a rotated frame and a frame written as an expression are outside the subset.
+#[test]
+fn op_members_outside_the_subset() {
+    let op = |extra: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, {extra}, "x": {}, "y": {}, "z": {}}}"#,
+            interval(&m(0.0), &m(1.0)),
+            interval(&m(0.0), &m(1.0)),
+            interval(&m(0.0), &m(1.0))
+        )))
+    };
+    let eval = Definition::load(&op(r#""part": "frame""#))
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .unwrap();
+    assert_eq!(
+        canonical_string(at(
+            eval.records(),
+            &["representations", "Body", "0", "part"]
+        ))
+        .unwrap(),
+        r#""mat""#
+    );
+    // `clips` is 1.2: a load error in an earlier document, unsupported from 1.2.
+    let clips = op(&format!(r#""clips": {}"#, lit("true")));
+    assert_eq!(invalid_at(&clips), "/representations/0/ops/0/clips");
+    assert_eq!(
+        unsupported(&clips.replace("ifcx-param/1.0", "ifcx-param/1.2")),
+        "/representations/0/ops/0/clips"
+    );
+    let rotate = format!(r#""at": {{"rotate": {{"axis": {AXIS}, "angle": {ANGLE}}}}}"#);
+    // `rotate` is 1.3.
+    assert_eq!(
+        invalid_at(&op(&rotate)),
+        "/representations/0/ops/0/at/rotate"
+    );
+    assert_eq!(
+        unsupported(&op(&rotate).replace("ifcx-param/1.0", "ifcx-param/1.3")),
+        "/representations/0/ops/0/at/rotate"
+    );
+    assert_eq!(
+        unsupported(&op(&format!(r#""at": {}"#, r("w")))),
+        "/representations/0/ops/0/at"
+    );
+}
+
+fn invalid_at(text: &str) -> String {
+    match Definition::load(text) {
+        Err(LoadError::Invalid { path, .. }) => path,
+        other => panic!("not invalid: {other:?}"),
+    }
+}
+
+fn unit_block(extra: &str) -> String {
+    format!(
+        r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}{extra}, "x": {0}, "y": {0}, "z": {0}}}"#,
+        interval(&m(0.0), &m(1.0))
+    )
+}
+
+/// Metadata the schema allows on entries, profiles and the interface loads; members the
+/// subset does not evaluate are unsupported; schema violations are load errors.
+#[test]
+fn members_follow_the_schema() {
+    let label = r#""label": {"en": "x"}"#;
+    let entry = format!(
+        r#""representations": [{{"identifier": "Body", {label}, "ops": [{}]}}]"#,
+        unit_block("")
+    );
+    assert!(Definition::load(&definition(&entry)).is_ok());
+    let extrude = |extra: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "depth": {}, "profile": {{"op": "circle", "radius": {}{extra}}}}}"#,
+            m(1.0),
+            m(0.1)
+        )))
+    };
+    assert!(Definition::load(&extrude(&format!(", {label}"))).is_ok());
+    assert_eq!(
+        unsupported(&extrude(&format!(r#", "when": {}"#, lit("true")))),
+        "/representations/0/ops/0/profile/when"
+    );
+    let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
+    let outputs = with_body(r#""interface": {"outputs": {}}"#);
+    assert_eq!(invalid_at(&outputs), "/interface/outputs");
+    assert_eq!(
+        unsupported(&outputs.replace("ifcx-param/1.0", "ifcx-param/1.1")),
+        "/interface/outputs"
+    );
+    let envelope = format!(
+        r#""interface": {{"envelopes": {{"e": {}}}}}"#,
+        unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "")
+    );
+    assert_eq!(
+        invalid_at(&with_body(&envelope)),
+        "/interface/envelopes/e/kind"
+    );
+    let check = |c: &str| with_body(&format!(r#""checks": {{"c": {c}}}"#));
+    let t = lit("true");
+    assert_eq!(
+        invalid_at(&check(&format!(r#"{{"expr": {t}, "severity": "error"}}"#))),
+        "/checks/c/message"
+    );
+    assert_eq!(
+        invalid_at(&check(&format!(
+            r#"{{"expr": {t}, "severity": "error", "message": {{"en": "m"}}, "bogus": 1}}"#
+        ))),
+        "/checks/c/bogus"
+    );
+    let two = definition(&body(&format!(
+        "{}, {}",
+        unit_block(r#", "id": "a""#),
+        unit_block(r#", "id": "a""#)
+    )));
+    assert_eq!(invalid_at(&two), "/representations/0/ops/1/id");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "id": "Not""#)))),
+        "/representations/0/ops/0/id"
+    );
+}
+
+/// Properties and `ifc` attributes are typed at load, and the properties and `ifc.occurrence`
+/// attributes are evaluated after geometry: a failure there fails the instance.
+#[test]
+fn outputs_are_typed_and_evaluated() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let undeclared = with(&format!(r#""properties": {{"a::P": {}}}"#, r("nope")));
+    assert!(matches!(
+        Definition::load(&undeclared),
+        Err(LoadError::Invalid { .. })
+    ));
+    let divide = call("/", &r("w"), &lit("0"));
+    let f = failure(
+        &with(&format!(
+            r#""properties": {{"a::P": {{"expr": {divide}}}}}"#
+        )),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/properties/a::P");
+    let f = failure(
+        &with(&format!(r#""ifc": {{"occurrence": {{"Tag": {divide}}}}}"#)),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/ifc/occurrence/Tag");
+    let type_only = with(&format!(r#""ifc": {{"type": {{"Tag": {divide}}}}}"#));
+    assert!(Definition::load(&type_only)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+}
+
+/// Value resolution reports every validation error, not the first.
+#[test]
+fn every_validation_error_is_reported() {
+    let def = Definition::load(&definition(&body(&unit_block("")))).unwrap();
+    let Err(Failure::Validation(errors)) = def.evaluate(&values(r#"{"zz": 1, "w": null}"#), &[])
+    else {
+        panic!("not a validation failure");
+    };
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            ("undeclaredKey", "zz"),
+            ("missingMaterial", "mat"),
+            ("nullValue", "w")
+        ]
+    );
+    // Undeclared keys in UTF-16 order: U+1F600 (surrogate D83D) before U+FF61, the reverse of
+    // their UTF-8 byte order.
+    let Err(Failure::Validation(errors)) =
+        def.evaluate(&values("{\"\u{FF61}\": 1, \"\u{1F600}\": 1}"), &[])
+    else {
+        panic!("not a validation failure");
+    };
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            ("undeclaredKey", "\u{1F600}"),
+            ("undeclaredKey", "\u{FF61}"),
+            ("missingMaterial", "mat")
+        ]
+    );
+}
+
+/// Round three of review: structural strings, envelope kinds, the `ifc.type` read rule, the
+/// release, and invalid members that are not merely outside the subset.
+#[test]
+fn load_rules() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    assert!(Definition::load(&definition(&body(&unit_block(r#", "part": """#)))).is_ok());
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "part": "=x""#)))),
+        "/representations/0/ops/0/part"
+    );
+    let view = format!(
+        r#""representations": [{{"identifier": "Body", "targetView": "=x", "ops": [{}]}}]"#,
+        unit_block("")
+    );
+    assert_eq!(
+        invalid_at(&definition(&view)),
+        "/representations/0/targetView"
+    );
+    let plain = unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "");
+    let envelope = |kind: &str| {
+        with(&format!(
+            r#""interface": {{"envelopes": {{"e": {}}}}}"#,
+            plain.replace(
+                r#"{"op": "block","#,
+                &format!(r#"{{"kind": "{kind}", "op": "block","#)
+            )
+        ))
+    };
+    assert!(Definition::load(&envelope("functional")).is_ok());
+    assert_eq!(invalid_at(&envelope("cutOut")), "/interface/envelopes/e/op");
+    let handed = with(&format!(
+        r#""ifc": {{"type": {{"Tag": {}}}}}"#,
+        r("handedness")
+    ));
+    assert_eq!(invalid_at(&handed), "/ifc/type/Tag");
+    let instance = definition(&format!(
+        r#""derived": {{"d": {{"type": "length", "expr": {}}}}}, "ifc": {{"type": {{"Width": {}}}}}, {}"#,
+        r("w"),
+        r("d"),
+        body(&unit_block(""))
+    ))
+    .replace(
+        r#""u":"m"},"type":"length"}"#,
+        r#""u":"m"},"scope":"instance","type":"length"}"#,
+    );
+    assert_eq!(invalid_at(&instance), "/ifc/type/Width");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(""))).replace("ifcx-param/1.0", "foo")),
+        "/language"
+    );
+    assert_eq!(invalid_at(&with(r#""inputs2": {}"#)), "/inputs2");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "emit": 1"#)))),
+        "/representations/0/ops/0/emit"
+    );
+    let not_material = unit_block("").replace(r#"["mat"]"#, r#"["w"]"#);
+    assert_eq!(
+        invalid_at(&definition(&body(&not_material))),
+        "/representations/0/ops/0/material"
+    );
+    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e");
+    assert_eq!(
+        invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
+        "/representations/0/ops/0/op"
+    );
+}
+
+/// Round four of review: pending typing, tables, enum types, property paths, input flags.
+#[test]
+fn load_rules_round_four() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let sum = format!(
+        r#"{{"op": "sum", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        lit("1")
+    );
+    let pending = with(&format!(
+        r#""derived": {{"n": {{"type": "integer", "expr": {sum}}}}}"#
+    ))
+    .replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert_eq!(unsupported(&pending), "/derived/n/expr");
+    assert_eq!(
+        invalid_at(&with(r#""tables": {"w": {"catalog": "example.org/x/y"}}"#)),
+        "/inputs/w"
+    );
+    assert!(Definition::load(&with(r#""tables": {"t": {"catalog": "example.org/x/y"}}"#)).is_ok());
+    assert_eq!(
+        invalid_at(&with(
+            r#""tables": {"t": {"catalog": "example.org/x/y", "columns": {}, "rows": {}}}"#
+        )),
+        "/tables/t"
+    );
+    let enum_input = definition(&body(&unit_block(""))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"e":{"optional":true,"type":{"enum":"nope"}},"#,
+    );
+    assert_eq!(invalid_at(&enum_input), "/inputs/e/type");
+    let divide = call("/", &r("w"), &lit("0"));
+    let f = failure(
+        &with(&format!(
+            r#""properties": {{"a::P": {{"expr": {divide}}}}}"#
+        )),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/properties/a::P");
+    let flag = definition(&body(&unit_block(""))).replace(
+        r#""default":{"q":"1","u":"m"},"#,
+        r#""default":{"q":"1","u":"m"},"optional":"yes","#,
+    );
+    assert_eq!(invalid_at(&flag), "/inputs/w/optional");
+    let ui = definition(&body(&unit_block(""))).replace(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&m(1.0)).unwrap()).unwrap()
+        ),
+    );
+    assert_eq!(invalid_at(&ui), "/inputs/w/ui/visible");
+}
+
+/// Round five of review: an outline point that is not finite fails the instance, and a
+/// document over `limitAstNodes` does not load.
+#[test]
+fn outline_points_and_node_limit() {
+    let extrude = |profile: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "depth": {}, "profile": {profile}}}"#,
+            m(1.0)
+        )))
+    };
+    let origin = interval(&m(1e308), &m(0.0));
+    let rect = format!(
+        r#"{{"op": "rectangle", "origin": {origin}, "x": {}, "y": {}}}"#,
+        m(1e308),
+        m(1.0)
+    );
+    let f = failure(&extrude(&rect), "{}");
+    assert_eq!(
+        evaluation(&f),
+        ("nonFinite", "#/representations/0/ops/0/profile", None)
+    );
+    let circle = format!(
+        r#"{{"op": "circle", "origin": {origin}, "radius": {}}}"#,
+        m(1e308)
+    );
+    assert_eq!(evaluation(&failure(&extrude(&circle), "{}")).0, "nonFinite");
+    // 101 derived values of 1,000 nodes each: a `max` over 999 literals.
+    let wide = format!(
+        r#"{{"op": "max", "args": [{}]}}"#,
+        vec![lit("0"); 999].join(", ")
+    );
+    let derived: Vec<String> = (0..101)
+        .map(|i| format!(r#""d{i:03}": {{"type": "integer", "expr": {wide}}}"#))
+        .collect();
+    let with_derived = |d: &[String]| {
+        definition(&format!(
+            r#""derived": {{{}}}, {}"#,
+            d.join(", "),
+            body(&unit_block(""))
+        ))
+    };
+    // 99,000 nodes, plus the block's.
+    assert!(Definition::load(&with_derived(&derived[..99])).is_ok());
+    let text = with_derived(&derived);
+    match Definition::load(&text) {
+        Err(LoadError::Invalid { code, .. }) => assert_eq!(code, "limitAstNodes"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Round six of review: interface expressions are typed, the id and version follow their
+/// grammars, and strings are in NFC.
+#[test]
+fn load_rules_round_six() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let anchor = with(&format!(
+        r#""interface": {{"anchors": {{"a": {{"point": {}}}}}}}"#,
+        r("nope")
+    ));
+    assert_eq!(invalid_at(&anchor), "/interface/anchors/a/point");
+    let anchor = |a: &str| with(&format!(r#""interface": {{"anchors": {{"a": {a}}}}}"#));
+    assert_eq!(
+        invalid_at(&anchor(&format!(r#"{{"point": {}}}"#, lit("true")))),
+        "/interface/anchors/a/point"
+    );
+    assert_eq!(invalid_at(&anchor("{}")), "/interface/anchors/a/point");
+    let port = |members: &str| {
+        with(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{}}, "flow": "SOURCE"{members}}}}}}}"#
+        ))
+    };
+    let pipe = |extra: &str| {
+        port(&format!(
+            r#", "domain": "PIPE", "size": {}{extra}"#,
+            m(0.03)
+        ))
+    };
+    assert!(Definition::load(&pipe("")).is_ok());
+    assert_eq!(
+        invalid_at(&port(r#", "size": 1"#)),
+        "/interface/ports/p/domain"
+    );
+    assert_eq!(
+        invalid_at(&port(r#", "domain": "PIPE""#)),
+        "/interface/ports/p/size"
+    );
+    assert_eq!(
+        invalid_at(&port(&format!(
+            r#", "domain": "PIPE", "size": {}"#,
+            r("nope")
+        ))),
+        "/interface/ports/p/size"
+    );
+    let uri = lit(r#""urn:x""#);
+    let types = |t: &str| pipe(&format!(r#", "connectionTypes": {t}"#));
+    assert!(Definition::load(&types(&format!(
+        r#"{{"op": "list", "args": [{uri}, {uri}]}}"#
+    )))
+    .is_ok());
+    assert_eq!(
+        invalid_at(&types(&lit("5"))),
+        "/interface/ports/p/connectionTypes"
+    );
+    assert!(Definition::load(&types(r#"{"op": "list", "args": []}"#)).is_ok());
+    let nested = format!(r#"{{"op": "list", "args": [{{"op": "list", "args": [{uri}]}}]}}"#);
+    assert_eq!(
+        invalid_at(&types(&nested)),
+        "/interface/ports/p/connectionTypes"
+    );
+    // A port frame with `rotate` (1.3): a load error before 1.3; from 1.3 its shape is checked,
+    // then it is unsupported.
+    let rotated = |r: &str| {
+        with(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{"rotate": {r}}}, "flow": "SOURCE", "domain": "PIPE", "size": {}}}}}}}"#,
+            m(0.03)
+        ))
+    };
+    let good = format!(r#"{{"axis": {AXIS}, "angle": {ANGLE}}}"#);
+    let to_13 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.3");
+    assert_eq!(
+        invalid_at(&rotated(&good)),
+        "/interface/ports/p/frame/rotate"
+    );
+    assert_eq!(
+        unsupported(&to_13(rotated(&good))),
+        "/interface/ports/p/frame/rotate"
+    );
+    assert_eq!(
+        invalid_at(&to_13(rotated("5"))),
+        "/interface/ports/p/frame/rotate"
+    );
+    // From 1.3 the frame's own members are typed beside `rotate`.
+    let flat_origin = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"frame": {{"origin": {AXIS}, "rotate": {good}}}, "flow": "SOURCE", "domain": "PIPE", "size": {}}}}}}}"#,
+        m(0.03)
+    ));
+    assert_eq!(
+        invalid_at(&to_13(flat_origin)),
+        "/interface/ports/p/frame/origin"
+    );
+    // With `origin` and `axis` both mistyped, the loader names `origin` first. This pins the
+    // loader's provisional order: which load error comes first is open (E2).
+    let both_bad = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"frame": {{"axis": {0}, "origin": {AXIS}, "refDirection": {AXIS}, "rotate": {good}}}, "flow": "SOURCE", "domain": "PIPE", "size": {0}}}}}}}"#,
+        m(0.03)
+    ));
+    assert_eq!(
+        invalid_at(&to_13(both_bad)),
+        "/interface/ports/p/frame/origin"
+    );
+    // `rotate`'s members have no types in the spec yet: a length angle is still unsupported.
+    let long = format!(r#"{{"axis": {AXIS}, "angle": {}}}"#, m(0.03));
+    assert_eq!(
+        unsupported(&to_13(rotated(&long))),
+        "/interface/ports/p/frame/rotate"
+    );
+    let half = format!(r#"{{"axis": {AXIS}}}"#);
+    assert_eq!(
+        invalid_at(&to_13(rotated(&half))),
+        "/interface/ports/p/frame/rotate/angle"
+    );
+    let ghost = format!(r#"{{"axis": {}, "angle": {ANGLE}}}"#, r("nope"));
+    assert_eq!(
+        invalid_at(&to_13(rotated(&ghost))),
+        "/interface/ports/p/frame/rotate/axis"
+    );
+    assert_eq!(
+        unsupported(&to_13(rotated(&r("w")))),
+        "/interface/ports/p/frame/rotate"
+    );
+    // An expression in `rotate`'s place has its names resolved.
+    assert_eq!(
+        invalid_at(&to_13(rotated(&r("nope")))),
+        "/interface/ports/p/frame/rotate"
+    );
+    let volts = format!(r#", "voltage": {}"#, lit("230"));
+    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
+    let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
+    assert_eq!(
+        invalid_at(&cable(&format!(r#", "phases": {}"#, m(1.0)))),
+        "/interface/ports/p/phases"
+    );
+    let f = failure(&cable(&format!(r#", "phases": {}"#, lit("0"))), "{}");
+    assert_eq!(
+        evaluation(&f),
+        ("portPhases", "#/interface/ports/p/phases", None)
+    );
+    // A port fails before a property, and a port whose `when` is false is absent.
+    let divide = call("/", &r("w"), &lit("0"));
+    let port_and_property = |when: &str| {
+        definition(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{}}, "flow": "SOURCE", "domain": "PIPE", "size": {divide}{when}}}}}}}, "properties": {{"a::P": {{"expr": {divide}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    assert_eq!(
+        evaluation(&failure(&port_and_property(""), "{}")).1,
+        "#/interface/ports/p/size"
+    );
+    let absent = format!(r#", "when": {}"#, lit("false"));
+    assert_eq!(
+        evaluation(&failure(&port_and_property(&absent), "{}")).1,
+        "#/properties/a::P"
+    );
+    // An anchor may be named `op`: only an object of exactly `op` and `args` is an expression.
+    let point = format!(r#"{{"op": "list", "args": [{0}, {0}, {0}]}}"#, m(0.0));
+    let named_op = with(&format!(
+        r#""interface": {{"anchors": {{"op": {{"point": {point}}}}}}}"#
+    ));
+    assert!(Definition::load(&named_op).is_ok());
+    // An anchor point typing leaves pending loads, since nothing evaluates it; a port, which
+    // evaluates, is unsupported.
+    let len = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        lit("1")
+    );
+    let to_11 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert_eq!(
+        unsupported(&to_11(pipe(&format!(r#", "code": {len}"#)))),
+        "/interface/ports/p/code"
+    );
+    let at_len = format!(
+        r#"{{"op": "at", "args": [{{"op": "list", "args": [{point}]}}, {}]}}"#,
+        lit("0")
+    );
+    let anchor_pending = to_11(with(&format!(
+        r#""interface": {{"anchors": {{"a": {{"point": {at_len}}}}}}}"#
+    )));
+    assert!(Definition::load(&anchor_pending).is_ok());
+    // So does an `ifc.type` value, and a `ui` flag, which nothing evaluates either.
+    let positive = format!(r#"{{"op": ">", "args": [{len}, {}]}}"#, lit("0"));
+    let type_pending = to_11(with(&format!(r#""ifc": {{"type": {{"Count": {len}}}}}"#)));
+    assert!(Definition::load(&type_pending).is_ok());
+    let ui_pending = to_11(definition(&body(&unit_block(""))).replace(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&positive).unwrap()).unwrap()
+        ),
+    ));
+    assert!(Definition::load(&ui_pending).is_ok());
+    // A pending `ifc.type` value still may not read an instance input.
+    let handed_len = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r("handedness")
+    );
+    let handed_pending = to_11(with(&format!(
+        r#""ifc": {{"type": {{"Count": {handed_len}}}}}"#
+    )));
+    assert_eq!(invalid_at(&handed_pending), "/ifc/type/Count");
+    // Names resolve and releases hold whether typing covers the expression or not.
+    let undeclared = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r("nope")
+    );
+    let ghost = to_11(with(&format!(
+        r#""ifc": {{"type": {{"Count": {undeclared}}}}}"#
+    )));
+    assert_eq!(invalid_at(&ghost), "/ifc/type/Count");
+    assert_eq!(
+        invalid_at(&pipe(&format!(r#", "code": {len}"#))),
+        "/interface/ports/p/code"
+    );
+    let is_bound = format!(r#"{{"op": "isBound", "args": [{}]}}"#, r("w"));
+    let early_check = with(&format!(
+        r#""checks": {{"c": {{"expr": {is_bound}, "message": "m", "severity": "error"}}}}"#
+    ));
+    assert_eq!(invalid_at(&early_check), "/checks/c/expr");
+    let base = definition(&body(&unit_block("")));
+    assert_eq!(
+        invalid_at(&base.replace("example.org/test/box", "example.org/x//y")),
+        "/id"
+    );
+    assert_eq!(
+        invalid_at(&base.replace(r#""version":"1.0.0""#, r#""version":"1""#)),
+        "/version"
+    );
+    assert!(Definition::load(
+        &base.replace(r#""version":"1.0.0""#, r#""version":"1.0.0-rc.1+b5""#)
+    )
+    .is_ok());
+    let not_nfc = with(r#""label": {"en": "é"}"#);
+    assert_eq!(invalid_at(&not_nfc), "");
+}
+
+/// `limitString` caps a string read from an input, not a derived string: a derived literal of
+/// 4,097 code points reads as it would inline (`spec/limits.md`, the table).
+#[test]
+fn a_long_derived_string_is_not_capped() {
+    let long = "a".repeat(4_097);
+    let same = call("==", &r("s"), &lit(&format!("\"{long}\"")));
+    let text = definition(&format!(
+        r#""derived": {{"s": {{"type": "string", "expr": {}}}}},
+        "checks": {{"c": {{"expr": {same}, "message": "m", "severity": "error"}}}}, {}"#,
+        lit(&format!("\"{long}\"")),
+        block_x(&interval(&m(0.0), &m(1.0)), None)
+    ));
+    let def = Definition::load(&text).expect("loads");
+    def.evaluate(&with_mat("{}"), &[])
+        .expect("the check reads the derived string");
+}

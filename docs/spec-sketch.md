@@ -1077,7 +1077,7 @@ the stock schemas lack (`Elevation`, `NumberOfRiser`, `NumberOfTreads`, `RiserHe
 parenthesised name included, is `get`. `lambda` is `[variable, body]` and right-associative
 (`x => y => x` is `x => (y => x)`); its left side is one name, not a parenthesised one.
 `range` and `map` count against the
-list length limit. A frame with `rotate` is `{origin, rotate: {axis, angle}}`.
+list length limit. A frame with `rotate` is `{origin, rotate: {axis, angle}}`, and `rotate` may also be an expression.
 
 # Annex A. Worked examples (informative)
 

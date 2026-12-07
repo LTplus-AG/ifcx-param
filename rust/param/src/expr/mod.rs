@@ -47,15 +47,18 @@ use std::fmt;
 use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
 pub use ast::{Lit, Node};
+pub(crate) use builtins::builtin;
 pub use builtins::Builtin;
 pub use eval::{
     evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
 };
 pub use lower::lower;
+pub(crate) use lower::resolve_names;
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
+pub(crate) use units::{dimension, AREA, VOLTAGE};
 
 /// The AST depth limit, `limitAstDepth`, provisional in spec/limits.md: the nodes on the longest root-to-leaf
 /// path, a `lit`'s arguments adding none. Lowering enforces it, and it also bounds the parser's
