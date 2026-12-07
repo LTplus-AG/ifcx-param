@@ -510,8 +510,7 @@ A key is built from the index alone when its expression, after closing over deri
 no name but the index variable ([Annex C](#annex-c-open-items) item 26).
 When an evaluation no longer produces a key, the writer MUST delete that child in its own layer and
 report the deletion as a diagnostic. `count` is an integer, `max` an integer literal and `key` a
-string. A value of another type is a load error, for a computed `count` or `key` too, type-checked
-at load. At evaluation a computed value is checked only for range and format: a
+string. A value of another type is a load error, for a computed `count` or `key` too. At evaluation a computed value is checked only for range and format: a
 `count` outside `0..max` and a malformed key ([Annex C](#annex-c-open-items) item 58).
 
 ### `use` and slots
@@ -1355,7 +1354,7 @@ Each item names the section it belongs to.
 55. **Decided 2026-12-07 (maintainer).** A flex case's `expect.properties` maps a property key to a typed literal, and a case evaluates under the bake profile `{"representations": ["Body"]}`, as the resolution vectors do ([Flex cases](#flex-cases)).
 56. **Decided 2026-12-07 (maintainer).** `Clearance` is reserved for envelopes: a `Clearance` representation entry beside envelopes, or a part whose baked child name collides with an envelope's, is a load error ([IFCX carrier](#ifcx-carrier)).
 57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, computed or not, type-checked at load (ruled 2026-12-07, maintainer); the evaluation error covers only a `count` out of range and a malformed key ([`repeat`](#repeat)).
+58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, even when computed (ruled 2026-12-07, maintainer); the evaluation error covers only a `count` out of range and a malformed key ([`repeat`](#repeat)).
 59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)).
 60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is the evaluation error `unsetCell` at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name) ([Tables and data packages](#tables-and-data-packages)).
 61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
@@ -1413,7 +1412,7 @@ Each item names the section it belongs to.
 113. **Decided 2026-12-07 (maintainer).** The digits of a numeral or a `q` are bounded by `limitDigits`, which stays 400 ([Limits](../spec/limits.md#decisions) L3).
 114. **Decided 2026-12-07 (maintainer).** The static recurrence stands as written, a string `lit` charged by its length, with `limitRepeat` on `repeat` `max`; a bound on the walks' work follows with calibration ([Limits](../spec/limits.md#decisions) L4).
 115. **Decided 2026-12-07 (maintainer).** The limit table rows whose scope or number M0 set stand as written, with JSON nesting counted on canonical form ([Limits](../spec/limits.md#decisions) L5).
-116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form. Ruled 2026-12-07 (maintainer): it also takes the evaluation digest of each slot candidate in it, nested ones included ([Hashes and records](../spec/hashes-records.md#decisions) H6).
+116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form. Ruled 2026-12-07 (maintainer): the key also takes the evaluation digest of every candidate in the slot value, nested ones included ([Hashes and records](../spec/hashes-records.md#decisions) H6).
 117. **Decided 2026-12-07 (maintainer).** A part whose `material` is the default URI inherits no material node, and the writer reports it, as the export mapping does for `{uri}` defaults ([Hashes and records](../spec/hashes-records.md#decisions) H7).
 118. **Decided 2026-12-07 (maintainer).** A flex case that a watchdog or a boolean's work-budget trip leaves pending gives no result: it is reported as pending, and none of its `derived`, `checks`, `ports` and `properties` is compared ([Flex cases](#flex-cases)).
 119. **Decided 2026-12-07 (maintainer).** An instance whose boolean trips its work budget before an evaluation error in the [canonical order](../spec/evaluation.md#canonical-order) is pending; a tool stops at the trip ([Evaluation order](../spec/evaluation.md#decisions) E3).

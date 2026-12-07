@@ -44,8 +44,7 @@ and boundary vectors cover the limits whose cases fit in a vector file
   is the one exception: `meshUnresolved`, of kind `load` ([E2](../../spec/evaluation.md#decisions)).
   Amended 2026-12-07 (maintainer): a digest chosen by value that is not on the pin list is
   `meshUnresolved` too, checked at step 6, and only the instance that places the mesh is not
-  evaluable; a
-  literal digest not on the list is `notPinned` at load (item 51). A *per-file limit* that is exceeded leaves the remaining
+  evaluable; a literal digest not on the list is `notPinned` at load (item 51). A *per-file limit* that is exceeded leaves the remaining
   instances, the one being evaluated included, **pending**. The draft proposes a conformance
   case for each semantic counter. Which instances are pending after a per-file limit depends
   on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).

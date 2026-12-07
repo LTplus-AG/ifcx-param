@@ -89,7 +89,7 @@ occurrence's own over them ([Composition](value-resolution.md#composition)).
 So `A` sees where nothing came from: the same value inherited from the type node or held by the
 occurrence gives one `inputsHash`, and an input left at its default (no key) gives a different
 `inputsHash` from the same value written as a key, while `sourceHash` is equal for both unless a
-slot input's nested `values` are written differently, since `sourceHash` keeps them as stored, pins reduced. A
+slot input's nested `values` are written differently, since `sourceHash` keeps them as stored, with pins reduced. A
 mismatch is a recheck trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if
 it is unchanged, the writer refreshes `inputsHash` without re-meshing; otherwise the object is
 stale.
@@ -187,7 +187,7 @@ expressions hold, in every branch, closed over derived values; the `Clearance` r
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
 geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
 through `slot` enters the key with its candidate pin and stored `values`, in the form of the
-`sourceHash` `values` member, and with the evaluation digest of each slot candidate in it, nested ones included, so the key changes with
+`sourceHash` `values` member, and with the evaluation digest of every candidate in the slot value, nested ones included, so the key changes with
 the slot and two versions of one candidate that evaluate differently get different keys
 ([H6](#decisions)). The basin's `Body` key leaves out `tapHoleOffset`, so
 two basins that differ only there share a `Body` key and have different `sourceHash` values.
@@ -388,7 +388,7 @@ The maintainer decided each item on 2026-12-07. Each is in
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
-| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and the evaluation digest of each slot candidate in it, nested ones included (ruled 2026-12-07, maintainer). The reference emitter has no record for `use`, so vectors follow in M1a |
+| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and the evaluation digest of every candidate in the slot value, nested ones included (ruled 2026-12-07, maintainer). The reference emitter has no record for `use`, so vectors follow in M1a |
 | H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default. The reference emitter throws for it today, so vectors follow in M1a |
 
 H2 sets aside three alternatives. Operand chains measured from the boolean, with the kernel

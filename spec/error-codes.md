@@ -127,8 +127,9 @@ stored body is shown with a diagnostic (Annex C item 52).
 
 ### Resolution
 
-Step 2 outcomes, and `meshUnresolved` for a digest step 6 computes, that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
-of kind `load` ([E2](evaluation.md#decisions)). A slot candidate that resolves but
+The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instance-status), of kind
+`load` ([E2](evaluation.md#decisions)): the step 2 outcomes, and `meshUnresolved`, which step 6
+also checks when it computes a mesh digest. A slot candidate that resolves but
 fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
 (`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
