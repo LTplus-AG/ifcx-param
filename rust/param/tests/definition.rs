@@ -204,7 +204,8 @@ fn evaluation_errors() {
         code(&failure(&extrude(&hollow, &m(1.0)), "{}")),
         "hollowWall"
     );
-    // A wall of zero or below is `hollowWall` too, not an inner ring outside the outer one.
+    // A wall of zero or below is `hollowWall` at the wall too, not an inner ring outside the
+    // outer one; the limit is half the smaller side or the radius.
     let rect_hollow = |wall: &str| {
         let p = format!(
             r#"{{"op": "rectangleHollow", "x": {}, "y": {}, "wall": {wall}}}"#,
@@ -213,17 +214,25 @@ fn evaluation_errors() {
         );
         extrude(&p, &m(1.0))
     };
-    for wall in [-0.5, 0.0, -0.0] {
-        assert_eq!(
-            code(&failure(&rect_hollow(&m(wall)), "{}")),
-            "hollowWall",
-            "{wall}"
+    let circle_hollow = |wall: &str| {
+        let p = format!(
+            r#"{{"op": "circleHollow", "radius": {}, "wall": {wall}}}"#,
+            m(1.0)
         );
+        extrude(&p, &m(1.0))
+    };
+    for profile in [&rect_hollow as &dyn Fn(&str) -> String, &circle_hollow] {
+        for wall in [-0.5, 0.0, -0.0] {
+            let f = failure(&profile(&m(wall)), "{}");
+            let (code, path, _) = evaluation(&f);
+            assert_eq!(code, "hollowWall", "{wall}");
+            assert!(path.ends_with("/profile/wall"), "{path}");
+        }
+        Definition::load(&profile(&m(0.5)))
+            .expect("loads")
+            .evaluate(&with_mat("{}"), &[])
+            .expect("a wall of 0.5 m evaluates");
     }
-    Definition::load(&rect_hollow(&m(0.5)))
-        .expect("loads")
-        .evaluate(&with_mat("{}"), &[])
-        .expect("a wall of 0.5 m evaluates");
     let v = |x: i32, y: i32, z: i32| {
         format!(
             r#"{{"op": "list", "args": [{{"op": "lit", "args": [{x}]}}, {{"op": "lit", "args": [{y}]}}, {{"op": "lit", "args": [{z}]}}]}}"#
