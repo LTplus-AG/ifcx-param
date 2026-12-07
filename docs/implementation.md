@@ -145,9 +145,9 @@ The one union entry for both `difference` and `union` is `kernel::mesh_bridge::u
 (`csg/union.rs`), which on a trip degrades to a plain merge. The adapter reads `tripped()` after
 every `union` call, before it uses the mesh, and a trip leaves the instance pending: passed on, the
 empty mesh would come back from `subtract_operand` as `Rejected(NoOverlap)`, which means result =
-base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh from operands
-that enclose volume after the kernel's snap is a kernel failure (`kernelBoolean`); operands the snap
-flattens are untested. A non-conforming arrangement is not detected: `union` discards the bit
+base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh when either
+operand encloses volume after the kernel's snap is a kernel failure (`kernelBoolean`); operands the
+snap flattens are untested. A non-conforming arrangement is not detected: `union` discards the bit
 `union_with_conformity` returns, and `subtract_operand` can return `Cut` or `Retessellated` for one.
 
 `Profile2D` is public (re-exported from `lib.rs`), but the `profile` module is `pub(crate)`
@@ -160,8 +160,8 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
 `subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
 fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64
-hardware parity is pending that PR's CI, which had not run the test on 2026-12-07. The adapter itself
-is not written.
+hardware parity is pending a first run: that PR's CI skipped the test (2026-12-07). The adapter
+itself is not written.
 
 ### Evaluator interface and worker client
 

@@ -65,8 +65,8 @@ error; a boolean cancelled by a work budget leaves the instance pending
 existing public geometry API is in the
 [implementation plan](../implementation.md#geometry-through-the-public-api). `extrude_profile`,
 `subtract_operand`, `clip_mesh` and `union` have run natively and on wasm32 on fixed cases
-([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)), `subtract_mesh` has not, and
-no kernel adapter is written.
+([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)). `subtract_mesh` has no wasm32
+parity case there, though ifc-lite's void router calls it. No kernel adapter is written.
 
 ### Consequences
 

@@ -137,12 +137,13 @@ An empty result is not an error: a representation with no triangles is not store
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
 empty. [O6](#open-items) lists these rules as new in M0.
 
-A degraded boolean is never a success ([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)).
-When the kernel's work budget trips, nothing is baked, the stored geometry stays
+A boolean known to be degraded is never a success
+([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)). When the kernel's work budget
+trips, nothing is baked, the stored geometry stays
 ([stale](../docs/spec-sketch.md#instance-status) where its stamps no longer match) and the instance
-is evaluated again later. Any other degraded result, such as a plain merge of the operands in place
-of their union, and an empty result caused by a kernel failure are rejections. An informational note
-a kernel records on a result it keeps is not a failure.
+is evaluated again later. Any other known degradation, for example a plain merge of the operands in
+place of their union, and an empty result caused by a kernel failure are rejections. An
+informational note a kernel records on a result it keeps is not a failure.
 
 Any evaluation error fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.

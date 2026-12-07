@@ -74,8 +74,9 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   would otherwise be coplanar with a host face, checked against the host's declared thickness. The
   rule and its consequence are not yet in the sketch's
   [Hosts and cutting](../spec-sketch.md#hosts-and-cutting).
-* **Degraded booleans.** Decided on 2026-12-07: a degraded boolean never gives a silent result
-  ([Geometry calls](../../spec/ops.md#geometry-calls)).
+* **Degraded booleans.** Decided on 2026-12-07: a boolean known to be degraded never gives a silent
+  result ([Geometry calls](../../spec/ops.md#geometry-calls)). One case ifc-lite does not detect is
+  under **Union entry**.
   * A work-budget trip leaves the instance pending: the result is not baked, the stored geometry
     stays under the stale rules, and the instance is evaluated again later.
   * Any other degraded result, and an empty result caused by a kernel failure, is an evaluation
@@ -84,15 +85,15 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   * An informational audit note a kernel records on a result it keeps is not a failure.
 * **Union entry.** The ifc-lite adapter uses `kernel::mesh_bridge::union` as the one union entry
   for both `difference` and `union`. It returns a bare mesh with no failure channel, so its only
-  signals are that mesh and `budget::tripped()`. Without a trip, an empty mesh from operands that
-  enclose volume after the kernel's snap is a kernel failure, since their union cannot be empty;
+  signals are that mesh and `budget::tripped()`. Without a trip, an empty mesh when either operand
+  encloses volume after the kernel's snap is a kernel failure, since that union cannot be empty;
   operands the snap flattens are untested. A non-conforming arrangement is not detected: `union`
   discards the bit `union_with_conformity` returns.
 * **Evidence.** [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)
   (`rust/geometry/tests/wasm32_op_parity/REPORT.md`) ran `extrude_profile`, `subtract_operand`,
   `clip_mesh`, both union entries and a revolve: on the report's fixed cases, all six match aarch64
   native bit for bit on wasm32-wasip1 and wasm32-unknown-unknown. x86_64 hardware parity is pending
-  that PR's CI, which had not run the test on 2026-12-07. On a budget trip:
+  a first run: that PR's CI skipped the test (2026-12-07). On a budget trip:
   * `mesh_bridge::union` returns an empty mesh with `tripped()` true. Two empty operands also give
     an empty mesh, with `tripped()` false.
   * `ClippingProcessor::union_mesh` returns `Ok` with a plain merge that keeps the overlap and
