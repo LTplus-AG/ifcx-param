@@ -113,7 +113,8 @@ It moves earlier only if M1b shows that hand-edited rows are the bottleneck ([D7
 `@ifc-lite/flow` stores a `FlowDocument` (`packages/flow/src/document.ts`) with node positions,
 serialised as `*.flow.json`; nothing converts it to or from code. An ifcx-param graph maps AST
 nodes and ops to flow nodes, writes the definition, and reads it back. Layout cannot live in the
-definition (closed members), so it goes in a sidecar keyed by field path ([D5][decided]).
+definition (closed members), so it goes in a sidecar keyed by field path ([D5][decided]). A
+field path stops at a member, so the key for a node inside an expression is not specified yet.
 Expressions the graph cannot show well stay as text nodes (ADR 0020). Round-trip test: every
 example, read into the graph and written out, gives the same canonical digest.
 
@@ -142,7 +143,7 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, unsupported, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -219,7 +220,7 @@ ifc-lite kernel adapter and comes later.
 | Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
-| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
+| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]); none for `NoTextForm` and the evaluator's `Unsupported` | M0 |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
@@ -239,7 +240,8 @@ Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M),
 2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
    `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
    covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
-   that scope gets an explicit "unsupported" diagnostic, never a silent pass.
+   that scope is listed under `unsupported`, outside `diagnostics` since no registry code fits,
+   and `ok` is false: never a silent pass.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
    (lever handle). Full v1.0 evals at M1b.
