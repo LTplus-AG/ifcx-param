@@ -121,6 +121,8 @@ struct Derived {
 #[derive(Debug, Clone)]
 struct Input {
     ty: Type,
+    /// `scope: instance`; the default scope is `type`.
+    instance: bool,
     /// A literal default; a material's `{uri}` default is checked and not kept, since a
     /// material always has a value key.
     default: Option<Lit>,
@@ -219,6 +221,48 @@ fn only(
         )),
         Some(k) => Err(invalid(&format!("{path}/{}", token(k)), "unknown member")),
     }
+}
+
+/// The releases a `language` may name.
+const LANGUAGES: &[&str] = &[
+    "ifcx-param/1.0",
+    "ifcx-param/1.1",
+    "ifcx-param/1.2",
+    "ifcx-param/1.3",
+];
+
+/// Every op a representation entry may hold in some release; the subset evaluates `block` and
+/// `extrude`.
+const OPS: &[&str] = &[
+    "rectangle",
+    "rectangleHollow",
+    "circle",
+    "circleHollow",
+    "polygon",
+    "block",
+    "extrude",
+    "revolve",
+    "difference",
+    "union",
+    "mesh",
+    "group",
+    "switch",
+    "repeat",
+    "use",
+    "place",
+    "mirror",
+    "element",
+    "line",
+    "arc",
+    "polyline",
+    "sweep",
+    "sweepLayers",
+    "polyline3",
+];
+
+/// A structural string: one that does not start with `=`, which would be expression text.
+fn structural(s: &str) -> bool {
+    !s.starts_with('=')
 }
 
 /// The members of an input declaration.
@@ -321,6 +365,12 @@ impl Loader {
         str_member(top, "version", "")?;
         str_member(top, "id", "")?;
         let language = str_member(top, "language", "")?.to_string();
+        if !LANGUAGES.contains(&language.as_str()) {
+            return Err(invalid(
+                "/language",
+                format!("{language:?} is not a release"),
+            ));
+        }
         const READ: &[&str] = &[
             "form",
             "kind",
@@ -337,21 +387,20 @@ impl Loader {
             "properties",
             "ifc",
         ];
-        if let Some(k) = top
-            .keys()
-            .find(|k| !READ.contains(&k.as_str()) && !NOT_READ.contains(&k.as_str()))
-        {
-            return Err(unsupported(
-                &format!("/{}", token(k)),
-                format!("member {k:?}"),
-            ));
+        for k in top.keys() {
+            let k = k.as_str();
+            if ["context", "datums"].contains(&k) {
+                return Err(unsupported(&format!("/{k}"), format!("member {k:?}")));
+            }
+            if !READ.contains(&k) && !NOT_READ.contains(&k) {
+                return Err(invalid(&format!("/{}", token(k)), "unknown member"));
+            }
         }
         self.enums(top.get("enums"))?;
         self.tables(top.get("tables"))?;
         let inputs = self.inputs(top.get("inputs"))?;
         let derived = self.derived(top.get("derived"))?;
         let derived_order = acyclic(&derived)?;
-        let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut checks = Vec::new();
         if let Some(c) = top.get("checks") {
             for (name, check) in utf16_order(obj(c, "/checks")?) {
@@ -375,7 +424,8 @@ impl Loader {
                 checks.push((name.clone(), node, error));
             }
         }
-        let outputs = self.outputs(top.get("properties"), top.get("ifc"))?;
+        let outputs = self.outputs(top.get("properties"), top.get("ifc"), &inputs, &derived)?;
+        let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
         if let Some(r) = top.get("representations") {
             let Value::Array(list) = r else {
@@ -424,6 +474,8 @@ impl Loader {
         &mut self,
         properties: Option<&Value>,
         ifc: Option<&Value>,
+        inputs: &BTreeMap<String, Input>,
+        derived: &BTreeMap<String, Derived>,
     ) -> Result<Vec<(String, Node)>, LoadError> {
         let mut out = Vec::new();
         if let Some(p) = properties {
@@ -453,6 +505,13 @@ impl Loader {
                     let typed = self.typed(Some(v), &path, None)?;
                     if node == "occurrence" {
                         out.push((format!("#{path}"), typed));
+                    } else if let Some(name) = instance_read(&typed, inputs, derived) {
+                        return Err(invalid(
+                            &path,
+                            format!(
+                                "ifc.type reads {name:?}, an instance-scoped input or a context"
+                            ),
+                        ));
                     }
                 }
             }
@@ -470,9 +529,14 @@ impl Loader {
             let ids = members
                 .iter()
                 .map(|m| match m {
-                    Value::String(s) => Ok(s.clone()),
-                    Value::Object(o) => str_member(o, "id", &path).map(str::to_string),
-                    _ => Err(invalid(&path, "a member that is not a string or {id}")),
+                    Value::Object(o) => {
+                        only(o, &["id", "code", "label", "description"], &path, false)?;
+                        str_member(o, "id", &path).map(str::to_string)
+                    }
+                    _ => Err(invalid(
+                        &path,
+                        "a member that is not an object, as canonical form writes it",
+                    )),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             self.enums
@@ -514,7 +578,7 @@ impl Loader {
             let ty = match Type::declared(ty_json) {
                 Some(Type::Slot) => return Err(unsupported(&path, "a slot input")),
                 Some(ty) => ty,
-                None if matches!(ty_json, Value::String(_)) => {
+                None if matches!(ty_json, Value::String(s) if ["path", "layerSet", "profileSet"].contains(&s.as_str())) => {
                     return Err(unsupported(&format!("{path}/type"), "an input type"))
                 }
                 None => return Err(invalid(&format!("{path}/type"), "not an input type")),
@@ -538,8 +602,21 @@ impl Loader {
                     )
                 }
             }
+            let instance = match decl.get("scope") {
+                None => false,
+                Some(Value::String(s)) if s == "type" => false,
+                Some(Value::String(s)) if s == "instance" => true,
+                Some(_) => return Err(invalid(&format!("{path}/scope"), "not type or instance")),
+            };
             self.env.input(name, Some(ty.clone()));
-            out.insert(name.clone(), Input { ty, default });
+            out.insert(
+                name.clone(),
+                Input {
+                    ty,
+                    instance,
+                    default,
+                },
+            );
         }
         Ok(out)
     }
@@ -637,13 +714,27 @@ impl Loader {
     ) -> Result<Entry, LoadError> {
         let m = obj(v, path)?;
         let identifier = str_member(m, "identifier", path)?.to_string();
-        if identifier != "Body" && identifier != "Clearance" {
-            return Err(unsupported(&format!("{path}/identifier"), identifier));
+        match identifier.as_str() {
+            "Body" | "Clearance" => {}
+            "FootPrint" | "Annotation" | "Axis" => {
+                return Err(unsupported(&format!("{path}/identifier"), identifier))
+            }
+            _ => {
+                return Err(invalid(
+                    &format!("{path}/identifier"),
+                    "not a representation identifier",
+                ))
+            }
         }
         let key = match m.get("targetView") {
             None => identifier.clone(),
-            Some(Value::String(v)) => format!("{identifier}@{v}"),
-            Some(_) => return Err(invalid(&format!("{path}/targetView"), "not a string")),
+            Some(Value::String(v)) if structural(v) => format!("{identifier}@{v}"),
+            Some(_) => {
+                return Err(invalid(
+                    &format!("{path}/targetView"),
+                    "not a structural string",
+                ))
+            }
         };
         only(
             m,
@@ -710,8 +801,16 @@ impl Loader {
                 let depth = self.expr(m.get("depth"), &p("depth"), &length())?;
                 (Solid::Extrude { profile, depth }, &["profile", "depth"])
             }
-            "extrude" => return Err(unsupported(path, "a cutOut envelope")),
-            _ => return Err(unsupported(&p("op"), format!("the op {name:?}"))),
+            "extrude" => {
+                return Err(invalid(
+                    &p("op"),
+                    "an envelope extrude that is not a cutOut",
+                ))
+            }
+            _ if OPS.contains(&name) && !envelope => {
+                return Err(unsupported(&p("op"), format!("the op {name:?}")))
+            }
+            _ => return Err(invalid(&p("op"), format!("{name:?} is not an op here"))),
         };
         let common: &[&str] = if envelope {
             &["op", "id", "when", "at", "label", "description", "kind"]
@@ -734,19 +833,21 @@ impl Loader {
         }
         // A bare material input reference, which the subset requires, names the part, so a
         // `part` member does not apply.
-        if matches!(m.get("part"), Some(v) if !matches!(v, Value::String(s) if !s.is_empty())) {
+        if matches!(m.get("part"), Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             return Err(invalid(&p("part"), "not a structural string"));
         }
         only(m, &[common, members].concat(), path, false)?;
-        if matches!(m.get("emit"), Some(v) if *v != Value::Bool(true)) {
-            return Err(unsupported(&p("emit"), "emit: false"));
+        match m.get("emit") {
+            None | Some(Value::Bool(true)) => {}
+            Some(Value::Bool(false)) => return Err(unsupported(&p("emit"), "emit: false")),
+            Some(_) => return Err(invalid(&p("emit"), "not a boolean")),
         }
         let when = self.optional(m.get("when"), &p("when"), &Type::Boolean)?;
         let at = m.get("at").map(|at| self.frame(at, &p("at"))).transpose()?;
         let material = match m.get("material") {
             None => None,
-            Some(v) => match Node::from_json(v) {
-                Ok(Node::Ref(names))
+            Some(v) => match self.expr(Some(v), &p("material"), &Type::Material)? {
+                Node::Ref(names)
                     if names.len() == 1
                         && matches!(inputs.get(&names[0]), Some(i) if i.ty == Type::Material) =>
                 {
@@ -779,6 +880,12 @@ impl Loader {
         let m = obj(v.ok_or_else(|| invalid(path, "missing"))?, path)?;
         let name = str_member(m, "op", path)?;
         let Some(&(op, lengths)) = PROFILES.iter().find(|(n, _)| *n == name) else {
+            if name != "polygon" {
+                return Err(invalid(
+                    &format!("{path}/op"),
+                    format!("{name:?} is not a profile"),
+                ));
+            }
             return Err(unsupported(
                 &format!("{path}/op"),
                 format!("the profile {name:?}"),
@@ -879,7 +986,8 @@ impl Loader {
         if let Some(e) = m.get("envelopes") {
             for (id, env) in utf16_order(obj(e, "/interface/envelopes")?) {
                 let path = format!("/interface/envelopes/{}", token(id));
-                match obj(env, &path)?.get("kind") {
+                let e = obj(env, &path)?;
+                let kind = match e.get("kind") {
                     Some(Value::String(k))
                         if [
                             "installation",
@@ -888,13 +996,29 @@ impl Loader {
                             "functional",
                             "cutOut",
                         ]
-                        .contains(&k.as_str()) => {}
+                        .contains(&k.as_str()) =>
+                    {
+                        k.as_str()
+                    }
                     _ => {
                         return Err(invalid(
                             &format!("{path}/kind"),
                             "missing or not an envelope kind",
                         ))
                     }
+                };
+                // A cutOut is one extrude of a circle, any other kind one block.
+                match (kind, e.get("op")) {
+                    ("cutOut", Some(Value::String(op))) if op == "extrude" => {
+                        return Err(unsupported(&path, "a cutOut envelope"))
+                    }
+                    ("cutOut", _) => {
+                        return Err(invalid(
+                            &format!("{path}/op"),
+                            "a cutOut that is not an extrude",
+                        ))
+                    }
+                    _ => {}
                 }
                 envelopes.push((id.clone(), self.op(env, &path, inputs, true)?));
             }
@@ -933,6 +1057,33 @@ fn refs(node: &Node, out: &mut BTreeSet<String>) {
         }
         Node::Lit(_) => {}
     }
+}
+
+/// An instance-scoped input or a context (`handedness`) that `node` reads, directly or through
+/// derived values. Each derived value is visited once.
+fn instance_read(
+    node: &Node,
+    inputs: &BTreeMap<String, Input>,
+    derived: &BTreeMap<String, Derived>,
+) -> Option<String> {
+    let mut names = BTreeSet::new();
+    refs(node, &mut names);
+    let mut stack: Vec<String> = names.into_iter().collect();
+    let mut seen = BTreeSet::new();
+    while let Some(name) = stack.pop() {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        if name == "handedness" || inputs.get(&name).is_some_and(|i| i.instance) {
+            return Some(name);
+        }
+        if let Some(d) = derived.get(&name) {
+            let mut read = BTreeSet::new();
+            refs(&d.node, &mut read);
+            stack.extend(read);
+        }
+    }
+    None
 }
 
 /// Whether any expression of the document names `handedness`, outside a lambda whose variable

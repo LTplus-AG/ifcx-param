@@ -587,3 +587,70 @@ fn every_validation_error_is_reported() {
         ]
     );
 }
+
+/// Round three of review: structural strings, envelope kinds, the `ifc.type` read rule, the
+/// release, and invalid members that are not merely outside the subset.
+#[test]
+fn load_rules() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    assert!(Definition::load(&definition(&body(&unit_block(r#", "part": """#)))).is_ok());
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "part": "=x""#)))),
+        "/representations/0/ops/0/part"
+    );
+    let view = format!(
+        r#""representations": [{{"identifier": "Body", "targetView": "=x", "ops": [{}]}}]"#,
+        unit_block("")
+    );
+    assert_eq!(
+        invalid_at(&definition(&view)),
+        "/representations/0/targetView"
+    );
+    let plain = unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "");
+    let envelope = |kind: &str| {
+        with(&format!(
+            r#""interface": {{"envelopes": {{"e": {}}}}}"#,
+            plain.replace(
+                r#"{"op": "block","#,
+                &format!(r#"{{"kind": "{kind}", "op": "block","#)
+            )
+        ))
+    };
+    assert!(Definition::load(&envelope("functional")).is_ok());
+    assert_eq!(invalid_at(&envelope("cutOut")), "/interface/envelopes/e/op");
+    let handed = with(&format!(
+        r#""ifc": {{"type": {{"Tag": {}}}}}"#,
+        r("handedness")
+    ));
+    assert_eq!(invalid_at(&handed), "/ifc/type/Tag");
+    let instance = definition(&format!(
+        r#""derived": {{"d": {{"type": "length", "expr": {}}}}}, "ifc": {{"type": {{"Width": {}}}}}, {}"#,
+        r("w"),
+        r("d"),
+        body(&unit_block(""))
+    ))
+    .replace(
+        r#""u":"m"},"type":"length"}"#,
+        r#""u":"m"},"scope":"instance","type":"length"}"#,
+    );
+    assert_eq!(invalid_at(&instance), "/ifc/type/Width");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(""))).replace("ifcx-param/1.0", "foo")),
+        "/language"
+    );
+    assert_eq!(invalid_at(&with(r#""inputs2": {}"#)), "/inputs2");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "emit": 1"#)))),
+        "/representations/0/ops/0/emit"
+    );
+    let not_material = unit_block("").replace(r#"["mat"]"#, r#"["w"]"#);
+    assert_eq!(
+        invalid_at(&definition(&body(&not_material))),
+        "/representations/0/ops/0/material"
+    );
+    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e");
+    assert_eq!(
+        invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
+        "/representations/0/ops/0/op"
+    );
+}
