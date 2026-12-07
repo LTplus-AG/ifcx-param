@@ -13,7 +13,8 @@
   id order. It fails with `BakeError`: `nonFinite`,
   `LimitOutput` (1,000,000 points or 64 MiB of mesh bytes per instance), a kernel rejection or
   an empty kernel mesh (no registry code yet, provisional), `Pending` when the kernel stops
-  on a watchdog, or `Internal` for a bug in the crate. `Evaluation::derived` writes the derived record of an occurrence
+  on a watchdog, `ChildName` for a baked child name two entries share or one holding `/`
+  (Annex C item 56, provisional), or `Internal` for a bug in the crate. `Evaluation::derived` writes the derived record of an occurrence
   from a `Stamp` (the composed node's `inputsHash`, the evaluator name, the tolerance): the
   ports are now evaluated and kept, in the object frame and SI, a frame without axes written
   with the object axes and an empty label kept.

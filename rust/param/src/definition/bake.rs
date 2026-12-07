@@ -33,7 +33,8 @@ pub enum BakeError {
         path: String,
     },
     /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
-    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics).
+    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). It is metered on
+    /// each kernel mesh before the mesh is checked, so an oversized broken mesh gives this.
     LimitOutput,
     /// The kernel rejected a solid, or gave a mesh that is empty or has an index outside its
     /// points: an evaluation error of the instance with no registry code yet (provisional).
@@ -49,6 +50,13 @@ pub enum BakeError {
         /// The field path of the record.
         path: String,
     },
+    /// A baked child name that two partition entries share, or that holds `/`, which an
+    /// `outputDigest` key cannot (`record-1.schema.json`). Both are open (Annex C item 56), so
+    /// this is provisional and has no registry code.
+    ChildName {
+        /// The child name.
+        name: String,
+    },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
     Internal(String),
@@ -61,6 +69,7 @@ impl fmt::Display for BakeError {
             Self::LimitOutput => f.write_str("limitOutput"),
             Self::Rejected { path, reason } => write!(f, "the kernel rejected {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
+            Self::ChildName { name } => write!(f, "the baked child name {name} is not usable"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -115,6 +124,12 @@ impl Evaluation {
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         let records = self.records();
+        let bad_name = members(Some(self.partition()))
+            .map(|(name, _)| name)
+            .find(|name| name.contains('/'));
+        if let Some(name) = self.collision.as_ref().or(bad_name) {
+            return Err(BakeError::ChildName { name: name.clone() });
+        }
         // The partition and records are the evaluator's own: a lookup that misses is a bug,
         // reported rather than baked as nothing.
         let missing = |what: &str| {
@@ -314,7 +329,9 @@ fn baked(
         ),
     ]));
     // Every point is finite and rounded, so the mesh canonicalises.
-    let bytes = canonical_string(&geometry).map_or(usize::MAX, |s| s.len());
+    let bytes = canonical_string(&geometry)
+        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?
+        .len();
     budget.bytes = budget.bytes.saturating_add(bytes);
     if budget.bytes > LIMIT_BYTES {
         return Err(BakeError::LimitOutput);

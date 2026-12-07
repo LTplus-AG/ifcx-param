@@ -613,3 +613,68 @@ fn envelopes_run_in_utf16_id_order() {
     };
     assert!(first[1] > second[1], "{first:?} then {second:?}");
 }
+
+/// A part named like an envelope (`Clearance.functional`) and a child name with `/` are open
+/// (Annex C item 56) and do not bake.
+#[test]
+fn unusable_child_names_do_not_bake() {
+    let (_, mut given, mut profile) = case("basin B600 (catalog-products.ifcx)");
+    profile.push("Clearance".into());
+    let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
+    let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
+        panic!("inputs")
+    };
+    let functional = r#"{"type": "material", "default": {"uri": "urn:test:zone"}}"#;
+    inputs.insert("functional".into(), parse(functional).expect("parses"));
+    let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000002"}"#).expect("parses");
+    given.insert("functional".into(), node);
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let Some(Value::Array(ops)) = get(&entries[0], "ops").cloned() else {
+        panic!("ops")
+    };
+    let mut zone = ops[0].clone();
+    let Value::Object(m) = &mut zone else {
+        panic!("an op")
+    };
+    let material = parse(r#"{"op": "ref", "args": ["functional"]}"#).expect("parses");
+    m.insert("material".into(), material);
+    m.insert("id".into(), Value::String("zone".into()));
+    let mut rest = ops[0].clone();
+    if let Value::Object(m) = &mut rest {
+        m.insert("id".into(), Value::String("rest".into()));
+    }
+    let clearance = BTreeMap::from([
+        ("identifier".to_string(), Value::String("Clearance".into())),
+        ("ops".to_string(), Value::Array(vec![zone, rest])),
+    ]);
+    entries.push(Value::Object(clearance));
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(
+        eval.bake(&mut Rules),
+        Err(BakeError::ChildName {
+            name: "Clearance.functional".into()
+        })
+    );
+
+    let (_, given, profile) =
+        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
+    let Some(Value::Object(entry)) =
+        get_mut(&mut doc, &["representations"]).and_then(|e| match e {
+            Value::Array(a) => a.first_mut(),
+            _ => None,
+        })
+    else {
+        panic!("an entry")
+    };
+    entry.insert("targetView".into(), Value::String("PLAN/VIEW".into()));
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(
+        eval.bake(&mut Rules),
+        Err(BakeError::ChildName {
+            name: "Body@PLAN/VIEW".into()
+        })
+    );
+}

@@ -1,6 +1,8 @@
 pub mod ifcx_param
 pub mod ifcx_param::definition
 #[non_exhaustive] pub enum ifcx_param::definition::BakeError
+pub ifcx_param::definition::BakeError::ChildName
+pub ifcx_param::definition::BakeError::ChildName::name: alloc::string::String
 pub ifcx_param::definition::BakeError::Evaluation
 pub ifcx_param::definition::BakeError::Evaluation::code: &'static str
 pub ifcx_param::definition::BakeError::Evaluation::path: alloc::string::String

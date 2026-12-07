@@ -85,6 +85,8 @@ pub struct Evaluation {
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
+    /// The first baked child name two partition entries share (Annex C item 56).
+    pub(super) collision: Option<String>,
 }
 
 impl Evaluation {
@@ -209,7 +211,7 @@ impl Definition {
         for (path, node) in &self.outputs {
             run.eval(node, path)?;
         }
-        let partition = partition(&representations, &envelopes);
+        let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
             Value::Object(
@@ -257,6 +259,7 @@ impl Definition {
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
             entries,
+            collision,
         })
     }
 
@@ -605,10 +608,13 @@ fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bo
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
+/// Also gives the first child name that two entries share, which the spec leaves open (Annex C
+/// item 56); the later entry replaces the earlier in the partition.
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
-) -> Value {
+) -> (Value, Option<String>) {
+    let mut collision = None;
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Each part's records and the first record's material, by part name.
@@ -635,6 +641,9 @@ fn partition(
             } else {
                 key.clone()
             };
+            if children.contains_key(&name) {
+                collision.get_or_insert_with(|| name.clone());
+            }
             children.insert(
                 name,
                 obj([
@@ -647,13 +656,17 @@ fn partition(
         }
     }
     for id in envelopes.keys() {
+        let name = format!("Clearance.{id}");
+        if children.contains_key(&name) {
+            collision.get_or_insert_with(|| name.clone());
+        }
         children.insert(
-            format!("Clearance.{id}"),
+            name,
             obj([
                 ("envelope", Value::String(id.clone())),
                 ("inherits", obj([])),
             ]),
         );
     }
-    Value::Object(children)
+    (Value::Object(children), collision)
 }

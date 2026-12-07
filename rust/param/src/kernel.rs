@@ -62,6 +62,8 @@ pub trait Kernel {
     /// The solid of `outline` swept along local z from `levels[0]` to `levels[1]`, in the
     /// profile's local frame, the outline at (u, v, z). The crate places and rounds the points.
     /// The mesh must be closed, each triangle counter-clockwise seen from outside, and not
-    /// empty; the crate checks only that it is not empty and that every index names a point.
+    /// empty. The crate checks only that it is not empty, that every index names a point, that
+    /// every placed point is finite (`nonFinite`), and that the instance's meshes stay within
+    /// `limitOutput`.
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 }
