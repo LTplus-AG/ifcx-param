@@ -63,8 +63,10 @@ error; a boolean cancelled by a work budget leaves the instance pending
 ([0017](0017-resource-limits.md)). Which boolean outcomes count as rejection is in
 [0004](0004-numeric-determinism.md#decision-outcome). For ifc-lite, the per-op mapping onto the
 existing public geometry API is in the
-[implementation plan](../implementation.md#geometry-through-the-public-api); its calls have run
-natively and on wasm32, but no kernel adapter is written.
+[implementation plan](../implementation.md#geometry-through-the-public-api). `extrude_profile`,
+`subtract_operand`, `clip_mesh` and `union` have run natively and on wasm32 on fixed cases
+([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)), `subtract_mesh` has not, and
+no kernel adapter is written.
 
 ### Consequences
 

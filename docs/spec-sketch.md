@@ -775,10 +775,10 @@ which says how errors propagate and which one an instance reports.
 7. **Mesh** in a cancellable worker, under the [segment-count rule](#tessellation) and the
    [mesh rules](#meshes). Before kernel work on any representation, a supplied mesh in a
    `difference` operand of a procedural record from step 6 is an evaluation error
-   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error, and one
-   that trips its work budget leaves the instance pending
-   ([Geometry calls](../spec/ops.md#geometry-calls)); with no boolean mesh rule yet, two kernels can
-   disagree on it ([Annex C](#annex-c-open-items) item 57).
+   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error. A
+   work-budget trip is not a rejection, however the kernel reports it: it leaves the instance
+   pending ([Geometry calls](../spec/ops.md#geometry-calls)). With no boolean mesh rule yet, two
+   kernels can disagree on a rejection ([Annex C](#annex-c-open-items) item 57).
 8. **Cut** hosts (1.1; [Hosts and cutting](#hosts-and-cutting)).
 9. **Emit** atomically: baked nodes, derived record, properties, `ifcxparam::ifc` and
    generated children, for the top-level instance and all its generated children or for none.
@@ -801,7 +801,10 @@ A reader computes every status; a marker is the value of `ifcxparam::stale`. Any
 it in its own layer, such as a merge that changes the node's inputs
 ([Federation and merge](#federation-and-merge)). After a failed first evaluation (no derived record)
 a writer that saves the file MUST set it to `failed`, so a reader can tell the instance from one
-that waits; after a later failure it may. A reader takes the topmost opinion.
+that waits; after a later failure it may. A reader takes the topmost opinion. A pending outcome
+writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
+nor clears the marker, and a `failed` marker from an earlier evaluation stays. When a writer clears
+it after a successful rebake is [Annex C](#annex-c-open-items) item 41.
 
 ### Flex cases
 
@@ -835,7 +838,9 @@ when present, and a check or derived value not listed is not compared. After a v
 expectation fails the case; after a nested value rejected in step 6 the root's derived values and
 checks were computed and are compared. The form of `expect.properties`,
 which no example uses, and the bake profile a case evaluates under are open
-([Annex C](#annex-c-open-items) item 55). When a definition document is checked on its own, the
+([Annex C](#annex-c-open-items) item 55). What a case reports when a watchdog or a boolean's
+work-budget trip leaves it pending is open (item 118). When a definition document is checked on its
+own, the
 runner reports the failing case and the document still loads. In a file, a
 failing case is a validation error of the node that embeds the definition
 ([Embedded documents](#ifcx-carrier)); who runs flex cases, and when, is open
@@ -1323,3 +1328,4 @@ Each item names the section it belongs to.
 115. Rows of the limit table whose scope or number M0 sets: polygon points, list length only for lists built at evaluation, the string cap on `concat` and `format` results and on strings read from inputs, slot values and `lookup`, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements as points, baked bytes and embedded supplied meshes under the embedded-string cap; JSON nesting counted on canonical form rather than the form received; and a bound on the depth of composed `children` and `inherits` chains, which no limit sets yet ([Limits](../spec/limits.md#open-items) L5).
 116. A slot that a non-shared `use` reads through `slot`, not through an expression: whether the body key takes the slot value (its candidate and stored `values`), and if so in which form; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H6).
 117. A part whose `material` is the default URI ([V5](../spec/value-resolution.md#open-items)): which node its baked child inherits `material` from, since a URI names no node; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H7).
+118. What a flex case reports when a boolean's work-budget trip or another watchdog leaves its evaluation pending: whether the case passes, fails or gives no result, and whether its `derived`, `checks`, `ports` and `properties` are compared. A pending outcome is not an evaluation error, and [Flex cases](#flex-cases) speaks only of errors; item 64 covers per-file limits. Open, no provisional choice.
