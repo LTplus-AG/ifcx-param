@@ -1216,8 +1216,19 @@ impl Loader {
         if is_expr(m) {
             return Err(unsupported(path, "a frame written as an expression"));
         }
-        if m.contains_key("rotate") {
-            return Err(self.beyond("1.3", &format!("{path}/rotate"), "a rotated frame"));
+        if let Some(rotate) = m.get("rotate") {
+            let rp = format!("{path}/rotate");
+            // From 1.3, a rotated frame is `{origin, rotate: {axis, angle}}`; check its shape
+            // before calling it unsupported.
+            if !after("1.3", self.release) {
+                only(m, &["origin", "rotate"], path, false)?;
+                let r = obj(rotate, &rp)?;
+                only(r, &["axis", "angle"], &rp, false)?;
+                if r.len() != 2 {
+                    return Err(invalid(&rp, "not an object of axis and angle"));
+                }
+            }
+            return Err(self.beyond("1.3", &rp, "a rotated frame"));
         }
         only(m, &["origin", "axis", "refDirection"], path, false)?;
         let origin = m
@@ -1372,7 +1383,8 @@ impl Loader {
                 "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),
-                // A list of URIs, of any length: checked below.
+                // A list of URIs: every element must type as a string, checked below. Whether
+                // each is a URI is not checked (provisional).
                 "connectionTypes" => None,
                 _ => continue,
             };

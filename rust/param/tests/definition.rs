@@ -820,6 +820,34 @@ fn load_rules_round_six() {
         invalid_at(&types(&lit("5"))),
         "/interface/ports/p/connectionTypes"
     );
+    assert!(Definition::load(&types(r#"{"op": "list", "args": []}"#)).is_ok());
+    let nested = format!(r#"{{"op": "list", "args": [{{"op": "list", "args": [{uri}]}}]}}"#);
+    assert_eq!(
+        invalid_at(&types(&nested)),
+        "/interface/ports/p/connectionTypes"
+    );
+    // A port frame with `rotate` (1.3): a load error before 1.3; from 1.3 its shape is checked,
+    // then it is unsupported.
+    let rotated = |r: &str| {
+        with(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{"rotate": {r}}}, "flow": "SOURCE", "domain": "PIPE", "size": {}}}}}}}"#,
+            m(0.03)
+        ))
+    };
+    let good = format!(r#"{{"axis": {0}, "angle": {0}}}"#, lit("0"));
+    let to_13 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.3");
+    assert_eq!(
+        invalid_at(&rotated(&good)),
+        "/interface/ports/p/frame/rotate"
+    );
+    assert_eq!(
+        unsupported(&to_13(rotated(&good))),
+        "/interface/ports/p/frame/rotate"
+    );
+    assert_eq!(
+        invalid_at(&to_13(rotated("5"))),
+        "/interface/ports/p/frame/rotate"
+    );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
     assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
     let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
