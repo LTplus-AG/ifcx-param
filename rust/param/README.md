@@ -21,7 +21,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   64 hex digits), `value_digest` (of a value's RFC 8785 bytes, so a parsed canonical document's
   document digest), `evaluation_projection` and `package_evaluation_projection` (the
   definition and package with metadata removed and pins reduced to ids), `output_digest` (a
-  baked node's own attributes and `inherits`, its marker left out), and the UUIDv5 paths
+  baked node's own attributes and `inherits`, its marker left out; `output_preimage` gives the
+  preimage), and the UUIDv5 paths
   `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
   here, in integer arithmetic.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).

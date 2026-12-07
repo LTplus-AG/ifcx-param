@@ -332,6 +332,7 @@ pub fn ifcx_param::hash::digest(bytes: &[u8]) -> alloc::string::String
 pub fn ifcx_param::hash::evaluation_projection(definition: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::identity_uuid(name: &str) -> alloc::string::String
 pub fn ifcx_param::hash::output_digest(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
+pub fn ifcx_param::hash::output_preimage(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::package_evaluation_projection(package: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::value_digest(value: &ifcx_param::jcs::Value) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
 pub mod ifcx_param::jcs

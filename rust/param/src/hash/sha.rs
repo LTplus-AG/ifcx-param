@@ -124,7 +124,7 @@ mod tests {
     use super::*;
 
     fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
+        super::super::hex("", bytes)
     }
 
     /// FIPS 180-4 examples, and messages on each side of the one- and two-block padding edges.

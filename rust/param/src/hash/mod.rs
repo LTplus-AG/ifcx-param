@@ -27,25 +27,26 @@ pub fn value_digest(value: &Value) -> Result<String, JcsError> {
 /// metadata removed at the stated locations only, and every pin reduced to its id.
 pub fn evaluation_projection(definition: &Value) -> Value {
     let mut d = definition.clone();
+    remove(
+        &mut d,
+        &[
+            "version",
+            "licence",
+            "outputGrant",
+            "disclaimer",
+            "migrations",
+            "flex",
+            "label",
+            "description",
+            "manufacturer",
+            "uri",
+            "classification",
+            "frameConvention",
+        ],
+    );
     let Value::Object(top) = &mut d else {
         return d;
     };
-    for k in [
-        "version",
-        "licence",
-        "outputGrant",
-        "disclaimer",
-        "migrations",
-        "flex",
-        "label",
-        "description",
-        "manufacturer",
-        "uri",
-        "classification",
-        "frameConvention",
-    ] {
-        top.remove(k);
-    }
     for members in values_mut(top.get_mut("enums")) {
         if let Value::Array(members) = members {
             for m in members {
@@ -111,15 +112,23 @@ pub fn output_digest(
     attributes: &BTreeMap<String, Value>,
     inherits: &BTreeMap<String, String>,
 ) -> Result<String, JcsError> {
+    value_digest(&output_preimage(attributes, inherits))
+}
+
+/// The preimage [`output_digest`] hashes.
+pub fn output_preimage(
+    attributes: &BTreeMap<String, Value>,
+    inherits: &BTreeMap<String, String>,
+) -> Value {
     let mut own = attributes.clone();
     own.remove("ifcxparam::baked");
     let inherits = inherits
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect();
-    value_digest(&object([
-        ("attributes", Value::Object(own)),
-        ("inherits", Value::Object(inherits)),
+    Value::Object(BTreeMap::from([
+        ("attributes".to_string(), Value::Object(own)),
+        ("inherits".to_string(), Value::Object(inherits)),
     ]))
 }
 
@@ -164,10 +173,6 @@ fn hex(prefix: &str, bytes: &[u8]) -> String {
         let _ = write!(s, "{b:02x}");
         s
     })
-}
-
-pub(crate) fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
-    Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
 
 fn values_mut(v: Option<&mut Value>) -> impl Iterator<Item = &mut Value> {

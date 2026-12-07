@@ -1194,7 +1194,7 @@ mod hashes {
 
     use super::*;
     use crate::hash::{
-        baked_node_path, digest, evaluation_projection, identity_uuid, output_digest,
+        baked_node_path, digest, evaluation_projection, identity_uuid, output_preimage,
         package_evaluation_projection, value_digest,
     };
 
@@ -1331,6 +1331,15 @@ mod hashes {
         get(case, key).ok_or(format!("no {key}"))
     }
 
+    fn text<'a>(case: &'a Value, key: &str) -> Result<&'a str, String> {
+        string(get(case, key)).ok_or(format!("no {key}"))
+    }
+
+    /// An `ifcxparam::baked` marker's digest.
+    fn marker(attributes: Option<&Value>) -> Option<&str> {
+        string(attributes.and_then(|m| get(m, "outputDigest")))
+    }
+
     fn projects(case: &Value, project: fn(&Value) -> Value) -> Result<(), String> {
         let got = canon(&project(member(case, "document")?));
         same("the projection", &got, &canon(member(case, "preimage")?))
@@ -1343,36 +1352,18 @@ mod hashes {
             Some(_) => "mesh",
             None => "definition",
         };
-        let d = string(get(case, "digest")).ok_or("no digest")?;
+        let d = text(case, "digest")?;
         let hex = d
             .strip_prefix("sha256-")
             .ok_or("a digest without sha256-")?;
         let path_name = format!("{kind}/{d}");
-        let want = |k: &str| string(get(case, k)).ok_or(format!("no {k}"));
-        same("childName", &format!("{kind}:{hex}"), want("childName")?)?;
-        same("pathName", &path_name, want("pathName")?)?;
-        same("path", &identity_uuid(&path_name), want("path")?)
-    }
-
-    /// The own attributes `layers` compose to, each attribute the topmost opinion, whole.
-    fn compose(layers: &[Value]) -> BTreeMap<String, Value> {
-        let mut own = BTreeMap::new();
-        for layer in layers {
-            own.extend(
-                entries(Some(layer))
-                    .into_iter()
-                    .map(|(k, v)| (k.clone(), v.clone())),
-            );
-        }
-        own
-    }
-
-    fn marker(attributes: &BTreeMap<String, Value>) -> Option<&str> {
-        string(
-            attributes
-                .get("ifcxparam::baked")
-                .and_then(|m| get(m, "outputDigest")),
-        )
+        same(
+            "childName",
+            &format!("{kind}:{hex}"),
+            text(case, "childName")?,
+        )?;
+        same("pathName", &path_name, text(case, "pathName")?)?;
+        same("path", &identity_uuid(&path_name), text(case, "path")?)
     }
 
     fn output(case: &Value) -> Result<(), String> {
@@ -1384,43 +1375,30 @@ mod hashes {
                 .map(|(k, v)| Ok((k.clone(), string(Some(v)).ok_or("an inherits edge")?.into())))
                 .collect::<Result<_, String>>()?,
         };
-        let digest_of =
-            |n: usize| output_digest(&compose(&layers[..n]), &inherits).map_err(|e| e.to_string());
-        // A layer's marker is the digest of the node as composed up to that layer.
+        let digest_of = |own: &BTreeMap<String, Value>| {
+            value_digest(&output_preimage(own, &inherits)).map_err(|e| e.to_string())
+        };
+        // Each attribute is the topmost opinion, whole; a layer's marker is the digest of the
+        // node as composed up to that layer.
+        let mut own = BTreeMap::new();
         for (i, layer) in layers.iter().enumerate() {
-            if let Some(m) = marker(&compose(std::slice::from_ref(layer))) {
-                same(&format!("layer {i}'s marker"), m, &digest_of(i + 1)?)?;
+            own.extend(
+                entries(Some(layer))
+                    .into_iter()
+                    .map(|(k, v)| (k.clone(), v.clone())),
+            );
+            if let Some(m) = marker(get(layer, "ifcxparam::baked")) {
+                same(&format!("layer {i}'s marker"), m, &digest_of(&own)?)?;
             }
         }
-        let own = compose(layers);
-        let mut attributes = own.clone();
-        attributes.remove("ifcxparam::baked");
-        let inherits_value = Value::Object(
-            inherits
-                .iter()
-                .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-                .collect(),
-        );
-        let pre = crate::hash::object([
-            ("attributes", Value::Object(attributes)),
-            ("inherits", inherits_value),
-        ]);
+        let pre = output_preimage(&own, &inherits);
         same(
             "the preimage",
             &canon(&pre),
             &canon(member(case, "preimage")?),
         )?;
-        let d = digest_of(layers.len())?;
-        same(
-            "the digest",
-            &d,
-            string(get(case, "digest")).ok_or("no digest")?,
-        )?;
-        same(
-            "the value digest",
-            &value_digest(&pre).map_err(|e| e.to_string())?,
-            &d,
-        )?;
+        let d = digest_of(&own)?;
+        same("the digest", &d, text(case, "digest")?)?;
         let path = baked_node_path(&d);
         if let Some(name) = string(get(case, "pathName")) {
             same("pathName", &format!("baked/{d}"), name)?;
@@ -1432,7 +1410,8 @@ mod hashes {
             same("filePath", &path, p)?;
         }
         if let Some(m) = string(get(case, "marker")) {
-            same("marker", marker(&own).unwrap_or("none"), m)?;
+            let composed = marker(own.get("ifcxparam::baked"));
+            same("marker", composed.unwrap_or("none"), m)?;
         }
         Ok(())
     }
