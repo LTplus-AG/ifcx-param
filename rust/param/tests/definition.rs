@@ -458,8 +458,13 @@ fn op_members_outside_the_subset() {
         r#""at": {{"rotate": {{"axis": {0}, "angle": {0}}}}}"#,
         lit("0")
     );
+    // `rotate` is 1.3.
     assert_eq!(
-        unsupported(&op(&rotate)),
+        invalid_at(&op(&rotate)),
+        "/representations/0/ops/0/at/rotate"
+    );
+    assert_eq!(
+        unsupported(&op(&rotate).replace("ifcx-param/1.0", "ifcx-param/1.3")),
         "/representations/0/ops/0/at/rotate"
     );
     assert_eq!(
@@ -804,6 +809,16 @@ fn load_rules_round_six() {
             r("nope")
         ))),
         "/interface/ports/p/size"
+    );
+    let uri = lit(r#""urn:x""#);
+    let types = |t: &str| pipe(&format!(r#", "connectionTypes": {t}"#));
+    assert!(Definition::load(&types(&format!(
+        r#"{{"op": "list", "args": [{uri}, {uri}]}}"#
+    )))
+    .is_ok());
+    assert_eq!(
+        invalid_at(&types(&lit("5"))),
+        "/interface/ports/p/connectionTypes"
     );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
     assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");

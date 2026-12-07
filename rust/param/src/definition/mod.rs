@@ -1217,7 +1217,7 @@ impl Loader {
             return Err(unsupported(path, "a frame written as an expression"));
         }
         if m.contains_key("rotate") {
-            return Err(unsupported(&format!("{path}/rotate"), "a rotated frame"));
+            return Err(self.beyond("1.3", &format!("{path}/rotate"), "a rotated frame"));
         }
         only(m, &["origin", "axis", "refDirection"], path, false)?;
         let origin = m
@@ -1279,7 +1279,7 @@ impl Loader {
         )?;
         // Anchors are not stored or evaluated; each `point` is typed, as step 3 does.
         if let Some(a) = m.get("anchors") {
-            for (id, anchor) in obj(a, "/interface/anchors")? {
+            for (id, anchor) in utf16_order(obj(a, "/interface/anchors")?) {
                 let path = format!("/interface/anchors/{}", token(id));
                 let am = obj(anchor, &path)?;
                 only(am, &["point", "label", "description"], &path, false)?;
@@ -1372,11 +1372,19 @@ impl Loader {
                 "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),
-                // A list of URIs; typing has no list of any length, so it is typed only.
+                // A list of URIs, of any length: checked below.
                 "connectionTypes" => None,
                 _ => continue,
             };
             let node = self.typed(Some(v), &p(k), want.as_ref(), true)?;
+            if k == "connectionTypes" {
+                let strings = typecheck(&node, &self.env).ok().flatten().is_some_and(
+                    |t| matches!(&t.ty, Type::List(items) if items.iter().all(|i| *i == Type::String)),
+                );
+                if !strings {
+                    return Err(invalid(&p(k), "not a list of strings"));
+                }
+            }
             members.push((k.clone(), PortMember::Value(node)));
         }
         Ok(Port {
