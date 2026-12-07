@@ -437,8 +437,9 @@ function selfCheck(h, r) {
       const missing = REQUIRED[s].filter((k) => !Object.hasOwn(c, k));
       ok(!missing.length, `${s} "${c.name}": missing ${missing.join(', ')}`);
       if (c.filePath !== undefined) ok(c.marker !== undefined, `${s} "${c.name}": missing marker`);
-      // A generated child always states handedness (sourceHash `context`).
-      if (c.useSite !== undefined) ok(['normal', 'mirrored'].includes(c.preimage?.context?.handedness), `${s} "${c.name}": a useSite without normal or mirrored handedness`);
+      // A generated child always states handedness, and a stated one is normal or mirrored (sourceHash `context`).
+      const hand = c.preimage?.context?.handedness;
+      if (c.useSite !== undefined || hand !== undefined) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${c.useSite !== undefined ? 'a useSite' : 'a case'} without normal or mirrored handedness`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -556,6 +557,7 @@ const MUTATIONS = [
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
   ['a generated child whose preimage drops handedness', (h) => { const c = h.sourceHash.find((x) => x.useSite); delete c.preimage.context.handedness; Object.assign(c, vec(c.preimage)); }],
+  ['a root case whose handedness is neither normal nor mirrored', (h) => { const c = h.sourceHash.find((x) => !x.useSite && x.preimage); c.preimage.context = { ...c.preimage.context, handedness: 'Mirrored' }; Object.assign(c, vec(c.preimage)); }],
   ['a generated child whose handedness is neither normal nor mirrored', (h) => { const c = h.sourceHash.find((x) => x.useSite); c.preimage.context.handedness = 'Mirrored'; Object.assign(c, vec(c.preimage)); }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
   ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); Object.assign(c, addressed('baked', c.digest)); }],

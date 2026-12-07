@@ -422,7 +422,7 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
 /// slice subset, waits; so does a failed evaluation of a definition that names `handedness`,
-/// when `mirrored`, since the slice evaluates it as `normal`.
+/// when `mirrored`, since the slice evaluates it as `normal`. Invalid values fail regardless.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
@@ -430,7 +430,7 @@ fn evaluate_case(
     bake: Option<&Value>,
     mirrored: bool,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
-    use crate::definition::{Definition, LoadError};
+    use crate::definition::{Definition, Failure, LoadError};
     let Some(doc) = ctx.docs.get(key) else {
         return Ok(Err(NotYet::Definition));
     };
@@ -445,7 +445,9 @@ fn evaluate_case(
         .collect();
     match def.evaluate(&owned(values), &profile) {
         Ok(eval) => Ok(Ok(eval)),
-        Err(_) if mirrored && def.reads_handedness() => Ok(Err(NotYet::Subset)),
+        Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
+            Ok(Err(NotYet::Subset))
+        }
         Err(e) => Err(e.to_string()),
     }
 }
@@ -1558,11 +1560,10 @@ mod hashes {
     fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let pin = text(case, "definition")?;
         let pre = member(case, "preimage")?;
-        // An element a `use` produces, which the case marks with `useSite`, always states
-        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`): `normal`,
-        // or `mirrored` under a `mirror` op. Checked first, so a bad vector fails even when the
-        // case waits.
-        // A stated handedness is `normal` or `mirrored` in any case.
+        // Checked first, so a bad vector fails even when the case waits
+        // (`spec/hashes-records.md`, sourceHash `context`): an element a `use` produces, which
+        // the case marks with `useSite`, has an object context that states handedness, read or
+        // not; and any stated handedness is `normal`, or `mirrored` under a `mirror` op.
         let generated = get(case, "useSite").is_some();
         let context = get(pre, "context");
         if generated && !matches!(context, Some(Value::Object(_))) {
