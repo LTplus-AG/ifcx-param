@@ -85,12 +85,13 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Union entry.** The ifc-lite adapter uses `kernel::mesh_bridge::union` as the one union entry
   for both `difference` and `union`. It returns a bare mesh with no failure channel, so its only
   signals are that mesh and `budget::tripped()`. Without a trip, an empty mesh from operands that
-  have triangles is a kernel failure, since their union cannot be empty. A non-conforming
-  arrangement is not detected: `union` discards the bit `union_with_conformity` returns.
+  enclose volume after the kernel's snap is a kernel failure, since their union cannot be empty;
+  operands the snap flattens are untested. A non-conforming arrangement is not detected: `union`
+  discards the bit `union_with_conformity` returns.
 * **Evidence.** [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)
   (`rust/geometry/tests/wasm32_op_parity/REPORT.md`) ran `extrude_profile`, `subtract_operand`,
-  `clip_mesh`, both union entries and a revolve: on wasm32-wasip1 and wasm32-unknown-unknown all six
-  match aarch64 native bit for bit. x86_64 hardware parity is pending that PR's CI, which had not run the test on 2026-12-07. On a
+  `clip_mesh`, both union entries and a revolve: on the report's fixed cases, all six match aarch64
+  native bit for bit on wasm32-wasip1 and wasm32-unknown-unknown. x86_64 hardware parity is pending that PR's CI, which had not run the test on 2026-12-07. On a
   budget trip:
   * `mesh_bridge::union` returns an empty mesh with `tripped()` true. Two empty operands also give
     an empty mesh, with `tripped()` false.

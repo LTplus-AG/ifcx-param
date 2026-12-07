@@ -144,7 +144,7 @@ is evaluated again later. Any other degraded result, such as a plain merge of th
 of their union, and an empty result caused by a kernel failure are rejections. An informational note
 a kernel records on a result it keeps is not a failure.
 
-Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
+Any evaluation error fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.
 
 ### Geometry errors

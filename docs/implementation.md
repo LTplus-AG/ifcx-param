@@ -121,7 +121,7 @@ dependency:
 | `extrude`, `block` | `extrude_profile(&Profile2D, depth, Option<Matrix4<f64>>) -> Result<Mesh>` | `rust/geometry/src/extrusion.rs`, re-exported from `lib.rs` | `Err` |
 | `difference` | `ClippingProcessor::subtract_operand` (plain weld, boolean-operand path) | `csg/mod.rs` | some `GroupCut::Rejected` variants (`GroupReject` in `csg/group_cut.rs`), see below |
 | clip planes | `ClippingProcessor::clip_mesh(&Mesh, &Plane) -> Result<Mesh>`; keeps front triangles and splits straddlers, does not cap the cut | `csg/mod.rs` | `Err` |
-| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | budget trip, see below |
+| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | an unexpected empty mesh; a budget trip is pending, see below |
 | `revolve` | none; `ifcx-param` tessellates it under the [segment-count rule](spec-sketch.md#tessellation) | proposed | |
 | `mesh` | none; `ifcx-param` transforms the supplied points and appends them, with no boolean ([Supplied meshes](spec-sketch.md#supplied-meshes)) | proposed | |
 
@@ -145,10 +145,10 @@ The one union entry for both `difference` and `union` is `kernel::mesh_bridge::u
 (`csg/union.rs`), which on a trip degrades to a plain merge. The adapter reads `tripped()` after
 every `union` call, before it uses the mesh, and a trip leaves the instance pending: passed on, the
 empty mesh would come back from `subtract_operand` as `Rejected(NoOverlap)`, which means result =
-base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh from an operand
-with triangles is a kernel failure (`kernelBoolean`), as `union_pair` (`csg/union.rs`) also treats
-it. A non-conforming arrangement is not detected: `union` discards the bit `union_with_conformity`
-returns, and `subtract_operand` returns `Cut` for one that changed the base.
+base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh from operands
+that enclose volume after the kernel's snap is a kernel failure (`kernelBoolean`); operands the snap
+flattens are untested. A non-conforming arrangement is not detected: `union` discards the bit
+`union_with_conformity` returns, and `subtract_operand` can return `Cut` or `Retessellated` for one.
 
 `Profile2D` is public (re-exported from `lib.rs`), but the `profile` module is `pub(crate)`
 (`lib.rs`), so `create_rectangle` and `create_circle` (`profile.rs`) are not reachable; the adapter
@@ -158,8 +158,8 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 (`remeshHeld` in `apps/viewer/src/lib/remesh/remesh-service.ts`).
 
 [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
-`subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor:
-wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64 hardware parity is
+`subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
+fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64 hardware parity is
 pending that PR's CI, which had not run the test on 2026-12-07. The adapter itself is not written.
 
 ### Evaluator interface and worker client
