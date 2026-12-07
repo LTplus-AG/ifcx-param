@@ -55,7 +55,8 @@ pub(super) enum Shape {
     Alias(usize),
     /// Its only applicator is an `if` that picks by constants (the `if`, `then`, `else`).
     Pick(usize, Option<usize>, Option<usize>),
-    /// It applies no other schema at the instance.
+    /// It applies no other schema at the instance and has no `unevaluatedProperties`, so the
+    /// names evaluated with it need not be its own.
     #[default]
     Plain,
     /// It applies other schemas at the instance, which may probe.
@@ -86,9 +87,42 @@ pub(super) fn compile(schemas: &'static BTreeMap<&'static str, Value>) -> Compil
         .iter()
         .map(|(id, root)| (*id, c.node(id, root)))
         .collect();
+    no_cycle_at_one_instance(&c.nodes);
     Compiled {
         nodes: c.nodes,
         roots,
+    }
+}
+
+/// Panics if aliases and picked branches lead from a node back to itself, a loop at one
+/// instance that the walk would follow forever.
+fn no_cycle_at_one_instance(nodes: &[Node]) {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Seen {
+        No,
+        OnPath,
+        Done,
+    }
+    fn visit(i: usize, nodes: &[Node], seen: &mut [Seen]) {
+        match seen[i] {
+            Seen::OnPath => panic!("the schemas loop at one instance"),
+            Seen::Done => return,
+            Seen::No => {}
+        }
+        seen[i] = Seen::OnPath;
+        let next = match nodes[i].shape {
+            Shape::Alias(target) => [Some(target), None],
+            Shape::Pick(_, then, other) => [then, other],
+            Shape::Plain | Shape::Applies => [None, None],
+        };
+        for j in next.into_iter().flatten() {
+            visit(j, nodes, seen);
+        }
+        seen[i] = Seen::Done;
+    }
+    let mut seen = vec![Seen::No; nodes.len()];
+    for i in 0..nodes.len() {
+        visit(i, nodes, &mut seen);
     }
 }
 
@@ -226,7 +260,7 @@ impl Compiler {
             {
                 Shape::Pick(c, then, other)
             }
-            (None, None) if !others => Shape::Plain,
+            (None, None) if !others && n.unevaluated.is_none() => Shape::Plain,
             _ => Shape::Applies,
         }
     }

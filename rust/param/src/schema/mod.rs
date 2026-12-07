@@ -250,7 +250,6 @@ impl<'v> Walk<'v> {
                 }
                 Shape::Plain => {
                     self.own(n, v, at, &mut evaluated)?;
-                    self.unevaluated(n, v, at, &mut evaluated);
                     None
                 }
                 Shape::Applies => {
@@ -617,5 +616,36 @@ mod tests {
     #[test]
     fn the_schemas_compile() {
         assert!(compiled().nodes.len() > 100);
+    }
+
+    /// Whether `instance` passes `schema`, compiled on its own.
+    fn passes(schema: &str, instance: &str) -> bool {
+        let schemas = BTreeMap::from([("urn:t", parse(schema).expect("schema"))]);
+        let compiled: &'static Compiled =
+            Box::leak(Box::new(compile::compile(Box::leak(Box::new(schemas)))));
+        let v = parse(instance).expect("instance");
+        Walk::new(&compiled.nodes)
+            .run(compiled.roots["urn:t"], &v, false)
+            .is_ok()
+    }
+
+    /// `unevaluatedProperties` in a picked `then` sees only the names the `then` evaluated, not
+    /// those of the node that picked it.
+    #[test]
+    fn a_picked_branch_evaluates_on_its_own() {
+        let schema = r#"{"properties": {"a": true}, "if": {"properties": {"k": {"const": 1}}},
+            "then": {"properties": {"k": true}, "unevaluatedProperties": false}}"#;
+        assert!(!passes(schema, r#"{"k": 1, "a": 5}"#));
+        assert!(passes(schema, r#"{"k": 1}"#));
+        assert!(passes(schema, r#"{"k": 2, "a": 5}"#));
+    }
+
+    #[test]
+    #[should_panic(expected = "loop at one instance")]
+    fn a_ref_cycle_is_a_compile_error() {
+        passes(
+            r##"{"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}}, "$ref": "#/$defs/a"}"##,
+            "1",
+        );
     }
 }
