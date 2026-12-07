@@ -4,11 +4,18 @@
 
 //! Reference evaluator for ifcx-param parametric object definitions.
 //!
-//! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST
-//! and prints it back (`spec/grammar-and-lowering.md`); [`jcs`], the RFC 8785 canonicaliser
-//! every hash is taken over; and [`math`], the reference math library. Type rules and
-//! evaluation land in later changes.
+//! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST,
+//! types it (`spec/grammar-and-lowering.md`, `spec/types-numerics.md`, `spec/builtins.md`),
+//! evaluates it and prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over;
+//! and [`math`], the reference math library. Value resolution, definitions and geometry land in
+//! later changes.
+//!
+//! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
+//! against this crate. It is unstable: outside the API snapshot and free to change in any
+//! release.
 
+#[cfg(feature = "conformance")]
+pub mod conformance;
 pub mod expr;
 pub mod jcs;
 pub mod math;

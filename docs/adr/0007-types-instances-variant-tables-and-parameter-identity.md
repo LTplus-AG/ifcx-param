@@ -42,9 +42,10 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   lowering writes every member as an object. In IFCX an
   enum value is its member id, typed `String`; validation checks membership against the
   pinned definition.
-* **Unset inputs.** A missing value key or a `null` cell leaves an input unset. Reading an
-  unset input gives its declared default; without a default, reading it is an error except
-  inside `isSet(name)` ([Unset](../spec-sketch.md#unset)).
+* **Unset inputs.** A missing value key or a `null` cell writes no value, so the input reads its
+  declared default. An input with no value and no default is unset, and reading it is an error
+  except inside `isSet(name)`
+  ([Value resolution](../../spec/value-resolution.md#unset-and-optional-inputs)).
 * **Allowed values.** A quantity or integer input may take `range` and `step`, either or both. A `length` input may
   instead take an `allowed` list or segmented `steps`, such as 300 to 600 mm in steps of 50 mm, then 600 to 1200 mm in steps of
   100 mm ([Inputs](../spec-sketch.md#inputs)).
@@ -95,7 +96,7 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   `disclaimer` and each role field are present exactly when the definition or the row
   supplies a value. Conformant exporters keep every field through the mapping in
   [0012](0012-ifc4-export.md). Nothing prevents a third party from stripping them.
-* **Two digests** ([hashes](../spec-sketch.md#hashes)). The document digest covers every
+* **Two digests** ([hashes](../../spec/hashes-records.md)). The document digest covers every
   canonical byte and is what pins verify. The evaluation digest removes metadata at
   schema-defined locations only; `sourceHash` uses it, so a metadata-only release does not
   make instances stale.

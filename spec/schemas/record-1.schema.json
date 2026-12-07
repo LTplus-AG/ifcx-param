@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:record:1",
+  "title": "ifcx-param record schema 1",
+  "description": "Procedural records, the record set of one evaluation, and the derived record (ifcxparam::derived) by role. Canonical records are these values serialised under RFC 8785. See spec/hashes-records.md.",
+  "$defs": {
+    "digest": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
+    "number": { "type": "number" },
+    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "interval": { "$ref": "#/$defs/vec2" },
+    "fieldPath": {
+      "description": "The field path of the op that emitted the record: <use site>#<JSON Pointer to the op> (spec/evaluation.md, Field paths).",
+      "type": "string",
+      "pattern": "^[^#]*#(?:/[^/]*)+$"
+    },
+    "frame": {
+      "description": "One evaluated `at`, unnormalised, SI. Axes come together or not at all.",
+      "type": "object",
+      "required": ["origin"],
+      "additionalProperties": false,
+      "dependentRequired": { "axis": ["refDirection"], "refDirection": ["axis"] },
+      "properties": {
+        "origin": { "$ref": "#/$defs/vec3" },
+        "axis": { "$ref": "#/$defs/vec3" },
+        "refDirection": { "$ref": "#/$defs/vec3" }
+      }
+    },
+    "material": {
+      "description": "A material value: a node path, or a dictionary URI where no node is resolved (spec/value-resolution.md V5).",
+      "oneOf": [
+        { "type": "object", "required": ["ref"], "additionalProperties": false, "properties": { "ref": { "type": "string" } } },
+        { "type": "object", "required": ["uri"], "additionalProperties": false, "properties": { "uri": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/httpsUri" } } }
+      ]
+    },
+    "profile": {
+      "description": "A profile record: every member written, `origin` included; a polygon's outline in the order spec/ops.md Outlines gives.",
+      "oneOf": [
+        { "type": "object", "required": ["profile", "origin", "x", "y"], "additionalProperties": false,
+          "properties": { "profile": { "const": "rectangle" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" } } },
+        { "type": "object", "required": ["profile", "origin", "x", "y", "wall"], "additionalProperties": false,
+          "properties": { "profile": { "const": "rectangleHollow" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
+        { "type": "object", "required": ["profile", "origin", "radius"], "additionalProperties": false,
+          "properties": { "profile": { "const": "circle" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" } } },
+        { "type": "object", "required": ["profile", "origin", "radius", "wall"], "additionalProperties": false,
+          "properties": { "profile": { "const": "circleHollow" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
+        { "type": "object", "required": ["profile", "points"], "additionalProperties": false,
+          "properties": { "profile": { "const": "polygon" }, "points": { "type": "array", "items": { "$ref": "#/$defs/vec2" }, "minItems": 3 } } }
+      ]
+    },
+    "record": {
+      "description": "A procedural record.",
+      "type": "object",
+      "required": ["record", "path", "frames"],
+      "properties": {
+        "record": { "enum": ["extrude", "revolve", "boolean", "mesh"] },
+        "path": { "$ref": "#/$defs/fieldPath" },
+        "frames": { "description": "Innermost first.", "type": "array", "items": { "$ref": "#/$defs/frame" } },
+        "material": { "$ref": "#/$defs/material" },
+        "part": { "type": "string", "minLength": 1 }
+      },
+      "oneOf": [
+        { "description": "An extrude record in block form.", "required": ["block"],
+          "properties": { "record": { "const": "extrude" },
+            "block": { "type": "object", "required": ["x", "y", "z"], "additionalProperties": false,
+              "properties": { "x": { "$ref": "#/$defs/interval" }, "y": { "$ref": "#/$defs/interval" }, "z": { "$ref": "#/$defs/interval" } } } } },
+        { "description": "An extrude record of a profile.", "required": ["profile", "depth"],
+          "properties": { "record": { "const": "extrude" }, "profile": { "$ref": "#/$defs/profile" }, "depth": { "$ref": "#/$defs/number" } } },
+        { "required": ["profile", "angle"],
+          "properties": { "record": { "const": "revolve" }, "profile": { "$ref": "#/$defs/profile" }, "angle": { "$ref": "#/$defs/number" } } },
+        { "required": ["operation", "operands"],
+          "properties": { "record": { "const": "boolean" }, "operation": { "enum": ["difference", "union"] },
+            "operands": { "type": "array", "items": { "$ref": "#/$defs/record" } } } },
+        { "required": ["digest"],
+          "properties": { "record": { "const": "mesh" }, "digest": { "$ref": "#/$defs/digest" } } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "recordSet": {
+      "description": "The records of one evaluation: each representation key in assembly order, and the envelopes.",
+      "type": "object",
+      "required": ["representations"],
+      "additionalProperties": false,
+      "properties": {
+        "representations": {
+          "type": "object",
+          "propertyNames": { "pattern": "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" },
+          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/record" }, "minItems": 1 }
+        },
+        "envelopes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/record" }
+        }
+      }
+    },
+    "port": {
+      "description": "An evaluated port in the object frame, SI; an optional field the definition omits is absent.",
+      "type": "object",
+      "required": ["frame", "domain", "flow"],
+      "additionalProperties": false,
+      "properties": {
+        "frame": { "required": ["origin", "axis", "refDirection"], "$ref": "#/$defs/frame" },
+        "domain": { "type": "string" },
+        "flow": { "type": "string" },
+        "system": { "type": "string" },
+        "code": { "type": "string" },
+        "connectionTypes": { "type": "array", "items": { "type": "string" } },
+        "nominalSize": { "type": "string" },
+        "size": { "type": "number" },
+        "voltage": { "type": "number" },
+        "phases": { "type": "integer" },
+        "crossSection": { "type": "number" }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "required": ["definition", "uses", "packages"],
+      "additionalProperties": false,
+      "properties": {
+        "definition": { "$ref": "#/$defs/digest" },
+        "uses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/digest" } },
+        "packages": { "type": "object", "additionalProperties": { "$ref": "#/$defs/digest" } },
+        "meshes": { "type": "array", "items": { "$ref": "#/$defs/digest" }, "minItems": 1, "uniqueItems": true }
+      }
+    },
+    "outputDigest": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[^/]+$" },
+      "additionalProperties": { "$ref": "#/$defs/digest" }
+    },
+    "context": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": { "handedness": { "enum": ["normal", "mirrored"] } },
+      "additionalProperties": { "type": "object" }
+    },
+    "cuts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["child", "void", "digest", "transform"],
+        "additionalProperties": false,
+        "properties": {
+          "child": { "type": "string" },
+          "void": { "type": "string" },
+          "digest": { "$ref": "#/$defs/digest" },
+          "transform": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }, "minItems": 4, "maxItems": 4 }
+        }
+      }
+    },
+    "instanceMembers": {
+      "properties": {
+        "inputsHash": { "$ref": "#/$defs/digest" },
+        "sourceHash": { "$ref": "#/$defs/digest" },
+        "dependencies": { "$ref": "#/$defs/dependencies" },
+        "outputDigest": { "$ref": "#/$defs/outputDigest" },
+        "evaluator": { "type": "string" },
+        "language": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/language" },
+        "tolerance": { "type": "number" },
+        "ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/port" } },
+        "context": { "$ref": "#/$defs/context" },
+        "outputs": { "type": "object" }
+      }
+    },
+    "derived": {
+      "description": "ifcxparam::derived by role (spec/hashes-records.md, Derived record). Whether `ports` is present, and the release of each member, are validator checks.",
+      "oneOf": [
+        { "description": "Occurrence or generated child.",
+          "type": "object",
+          "$ref": "#/$defs/instanceMembers",
+          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language", "tolerance"],
+          "unevaluatedProperties": false },
+        { "description": "Cut host (1.1).",
+          "type": "object",
+          "$ref": "#/$defs/instanceMembers",
+          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language", "tolerance", "cuts", "baseKnown"],
+          "properties": { "cuts": { "$ref": "#/$defs/cuts" }, "baseKnown": { "type": "boolean" } },
+          "unevaluatedProperties": false },
+        { "description": "Plain host (1.1).",
+          "type": "object",
+          "required": ["sourceHash", "outputDigest", "cuts", "baseKnown", "evaluator"],
+          "additionalProperties": false,
+          "properties": {
+            "sourceHash": { "$ref": "#/$defs/digest" },
+            "outputDigest": { "$ref": "#/$defs/outputDigest" },
+            "cuts": { "$ref": "#/$defs/cuts" },
+            "baseKnown": { "type": "boolean" },
+            "evaluator": { "type": "string" }
+          } }
+      ]
+    }
+  }
+}

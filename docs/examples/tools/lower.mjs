@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { UNITS, VALUE_TYPES, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
+import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
 export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
@@ -108,8 +108,10 @@ class Parser {
     // lexeme decides: a decimal point gives a dimensionless quantity, none an integer.
     if (/^0[0-9]/.test(t)) throw new Error('leading zero in numeral ' + t);
     const q = (sign < 0 ? '-' : '') + t;
-    // A unit name directly after a numeral is a unit; anywhere else it is a name.
+    // A unit name directly after a numeral is a unit; anywhere else it is a name. quantity()
+    // checks a q's digits, so only a numeral without a unit is checked here.
     if (UNITS.has(this.peek())) return litQuantity({ q, u: this.pop() });
+    checkDigits(t);
     if (t.includes('.')) return ast('lit', norm(decimalToDouble(q)), {});
     const v = Number(q);
     if (!Number.isSafeInteger(v)) throw new Error('integer literal out of range: ' + q);
@@ -200,7 +202,7 @@ const TABLE_LITERAL = TEXT_MEMBERS;
 const TABLE_MEMBERS = [...TABLE_STRUCTURAL, ...TABLE_LITERAL, 'rows'];
 // Document members that are literal-only: test data, rows and free text, where a string beginning
 // with `=` is a string. Every other document member with no rule of its own is structural.
-const ROOT_LITERAL = ['flex', 'migrations', 'rows', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
+const ROOT_LITERAL = ['flex', 'migrations', 'rows', 'accessories', ...TEXT_MEMBERS, 'disclaimer', 'manufacturer', 'classification'];
 // Document members that can hold an expression: the expression walks visit these only.
 export const WALKED = [...Object.keys(ROOT), 'inputs'];
 export const isAstNode = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).sort().join() === 'args,op';
@@ -304,7 +306,9 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
 // A value type that is ordered and stepped: a quantity or an integer.
 const ordered = (t) => !!VALUE_TYPES[t]?.dim || t === 'integer';
 // The id grammar: `[a-z][A-Za-z0-9]*` other than the literals.
-const isId = (s) => /^[a-z][A-Za-z0-9]*$/.test(s) && !BOOL_LITERALS.has(s);
+const isId = (s) => typeof s === 'string' && /^[a-z][A-Za-z0-9]*$/.test(s) && !BOOL_LITERALS.has(s);
+// A localised text key: the language tag pattern of common-1.schema.json localisedText.
+const LANG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const DOC_ID = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[a-z0-9][a-z0-9-]*)+$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-((0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$/;
 // An absolute https URI without userinfo or backslashes (a URL parser reads `\` as `/`), and one a
@@ -383,7 +387,7 @@ const SINCE = {
     'licence', 'outputGrant', 'disclaimer', 'enums', 'inputs', 'tables', 'derived', 'checks', 'representations', 'interface',
     'properties', 'ifc', 'migrations', 'flex']), ...rows('1.0', TEXT_MEMBERS), context: '1.1', datums: '1.1' },
   package: { ...rows('1.0', ['form', 'kind', 'id', 'version', 'for', 'language', 'licence', 'outputGrant', 'columns', 'rows', 'keys',
-    'migrations']), ...rows('1.0', TEXT_MEMBERS) },
+    'migrations', 'accessories']), ...rows('1.0', TEXT_MEMBERS) },
   interface: { ...rows('1.0', ['anchors', 'ports', 'envelopes']), ...rows('1.0', TEXT_MEMBERS), ...rows('1.1', ['outputs', 'voids']) },
   representation: { ...rows('1.0', ['identifier', 'targetView', 'when', 'ops']), ...rows('1.0', TEXT_MEMBERS) },
   // Representation identifiers, the row of the sketch's Representations section.
@@ -505,6 +509,20 @@ function loadChecks(d, checkNames) {
     closed(c, ['system', 'code', 'version', 'uri'], `classification[${i}]`);
     if (typeof c.system !== 'string' || typeof c.code !== 'string') throw new Error(`classification[${i}] needs system and code`);
     if (Object.hasOwn(c, 'uri')) https(c.uri, `classification[${i}].uri`);
+  }
+  // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names a boolean,
+  // type-scoped input of the `for` definition needs that definition, which the loader does not
+  // have; verify.mjs checks it where it resolves the catalog package.
+  if (Object.hasOwn(d, 'accessories') && !isPlainObject(d.accessories)) throw new Error('accessories is a map of accessory id to an accessory');
+  for (const [id, a] of Object.entries(d.accessories || {})) {
+    if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);
+    closed(a, ['input', 'article', 'gtin', 'text'], `accessories.${id}`);
+    if (!isId(a.input) || typeof a.article !== 'string') throw new Error(`accessories.${id} needs an input id and an article`);
+    if (Object.hasOwn(a, 'gtin') && typeof a.gtin !== 'string') throw new Error(`accessories.${id}.gtin is a string`);
+    const t = a.text;
+    if (t !== undefined && !(isPlainObject(t) && Object.keys(t).length && Object.entries(t).every(([k, v]) => LANG.test(k) && typeof v === 'string'))) {
+      throw new Error(`accessories.${id}.text is localised text`);
+    }
   }
   if (Object.hasOwn(d, 'enums') && !isPlainObject(d.enums)) throw new Error('enums is a map of enum name to a member list');
   const enums = d.enums || {};
@@ -811,5 +829,7 @@ export function lower(doc, { checkNames = true } = {}) {
   for (const [id, c] of Object.entries(out.checks || {})) if (!['error', 'warning'].includes(c.severity)) throw new Error(`check ${id}: severity must be error or warning`);
   const warnings = loadChecks(out, checkNames);
   out.form = 'canonical';
+  // limitJsonDepth counts a source document in canonical form (spec/limits.md).
+  if (jsonDepth(out) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
   return { doc: out, count, warnings };
 }

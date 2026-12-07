@@ -47,7 +47,9 @@ implementer can run it without ifc-lite's build.
   loads every suite file, recomputes stamps and document digests, displays stored meshes and
   applies the baked-only port contract; a writer's files pass the reader checks with
   digests, paths, stamps, row expansion and catalog fields as specified; an evaluator
-  produces bit-identical canonical records and the specified error codes; an exporter meets
+  produces bit-identical canonical records and the error codes of the
+  [registry](../../spec/error-codes.md), located as
+  [Evaluation order and diagnostics](../../spec/evaluation.md) says; an exporter meets
   the [export acceptance](0012-ifc4-export.md#export-acceptance) criterion.
 * **Mesh comparison is separate.** Boolean meshes are kernel-specific; the others follow the
   [mesh rules](../../spec/ops.md#meshes). Comparing volume, area,
@@ -57,15 +59,15 @@ implementer can run it without ifc-lite's build.
 * Digests are not conformance. A matching `outputDigest` shows byte consistency: the stored
   payload is the one the record names, not that it is right. Comparing output means
   re-evaluating locally; that result is never stored
-  ([spec sketch](../spec-sketch.md#hashes)).
+  ([Hashes and records](../../spec/hashes-records.md)).
 * A boolean the kernel rejects is an evaluation error with a diagnostic; the stored body is
   kept.
 * Exceeding a deterministic limit in the [resource limits](0017-resource-limits.md) is a
-  validation, load or evaluation error as the sketch's
-  [Resource limits](../spec-sketch.md#resource-limits) says, with a specified error code, and
+  validation, load or evaluation error as
+  [Limits](../../spec/limits.md#rules) says, with a specified error code, and
   gets a case in the milestone that introduces the limited feature. A per-file limit is none of
   these: it leaves instances pending and is tested at file level only
-  ([Resource limits](../spec-sketch.md#resource-limits), [0017](0017-resource-limits.md)). An
+  ([Limits](../../spec/limits.md#watchdogs-and-per-file-limits), [0017](0017-resource-limits.md)). An
   implementation watchdog (peak memory, kernel work, wall time) leaves
   the instance pending, or stops the evaluator when it is the per-file wall time, and is not
   conformance-tested.

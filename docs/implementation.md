@@ -49,7 +49,7 @@ module.
 
 | Module | Where | Interface | Owns | Status |
 |---|---|---|---|---|
-| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (proposed) | skeleton (m0a) |
+| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (proposed) | expressions: lowering, typing, evaluation (m0a to m0f) |
 | `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | proposed |
 | [`rust/geometry`](https://github.com/LTplus-AG/ifc-lite/tree/main/rust/geometry) (`ifc-lite-geometry`) | ifc-lite | existing public decoder-free API | meshing | exists |
 | `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | proposed |
@@ -68,8 +68,8 @@ What callers learn:
   and the ifc-lite adapter is the only place that calls `rust/geometry` ([Kernel
   seam](#kernel-seam-proposed)).
 
-`ifcx-param` exists as a skeleton (PR m0a) and is first published to crates.io at the M0 exit
-([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
+`ifcx-param` is first published to crates.io as 0.1.0 after m0e, an intermediate M0 release with
+the load side of the expression language ([publishing](#publishing-the-crate)); its npm package and Python wheel, with the suite, follow in
 M1d from this repository. With the kernel-free core, only the ifc-lite adapter carries the
 dependency weight of `ifc-lite-geometry` ([below](#engineering-risks)).
 
@@ -121,7 +121,7 @@ dependency:
 | `extrude`, `block` | `extrude_profile(&Profile2D, depth, Option<Matrix4<f64>>) -> Result<Mesh>` | `rust/geometry/src/extrusion.rs`, re-exported from `lib.rs` | `Err` |
 | `difference` | `ClippingProcessor::subtract_operand` (plain weld, boolean-operand path) | `csg/mod.rs` | some `GroupCut::Rejected` variants (`GroupReject` in `csg/group_cut.rs`), see below |
 | clip planes | `ClippingProcessor::clip_mesh(&Mesh, &Plane) -> Result<Mesh>`; keeps front triangles and splits straddlers, does not cap the cut | `csg/mod.rs` | `Err` |
-| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | budget trip, see below |
+| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | an unexpected empty mesh; a budget trip is pending, see below |
 | `revolve` | none; `ifcx-param` tessellates it under the [segment-count rule](spec-sketch.md#tessellation) | proposed | |
 | `mesh` | none; `ifcx-param` transforms the supplied points and appends them, with no boolean ([Supplied meshes](spec-sketch.md#supplied-meshes)) | proposed | |
 
@@ -132,13 +132,24 @@ or one that misses the base's bounds) means result = base, and `Rejected(EmptyHo
 empty (`subtract_single` in `csg/mod.rs`): a hole that moves outside the body is a valid result.
 `Rejected(BudgetTripped)` (same function) leaves the instance pending ([ADR
 0017](adr/0017-resource-limits.md)). Only `Nonconforming`, `InvalidOutput` and `GateRejected` are
-evaluation failures. A clip plane on a solid yields an open mesh, so capping is adapter work or
-a later geometry API addition (M3 uses clips). The kernel-level `subtract` and `union` return an
+evaluation failures. The adapter decides by this variant, not by `take_failures()`: a trip records
+`OperandTooLarge`, and a kept result can carry an informational note. A clip plane on a solid yields
+an open mesh, so capping is adapter work or a later geometry API addition (M3 uses clips). The
+kernel-level `subtract` and `union` return an
 empty `Mesh` when the kernel budget trips (`kernel/mesh_bridge.rs`). `union` calls `budget::begin()`
-first, and `kernel::budget::tripped()` is public and, outside an element scope, stays set until the next `begin()`
-(`kernel/budget.rs`), so a caller can read it right after `union`. `ClippingProcessor::union_mesh`
-(`csg/union.rs`) instead degrades to a plain merge and records a `BoolFailure` readable through
-`take_failures()` (`csg/mod.rs`). M0 picks one union entry for both `difference` and `union`.
+first, and `kernel::budget::tripped()` is public and, outside an element scope, stays set until the
+next `begin()` (`kernel/budget.rs`).
+
+The one union entry for both `difference` and `union` is `kernel::mesh_bridge::union`
+([ADR 0004](adr/0004-numeric-determinism.md#decision-outcome)), not `ClippingProcessor::union_mesh`
+(`csg/union.rs`), which on a trip degrades to a plain merge. The adapter reads `tripped()` after
+every `union` call, before it uses the mesh, and a trip leaves the instance pending: passed on, the
+empty mesh would come back from `subtract_operand` as `Rejected(NoOverlap)`, which means result =
+base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh when either
+operand encloses volume after the kernel's snap is a kernel failure (`kernelBoolean`); operands the
+snap flattens are untested. A non-conforming arrangement is not detected: `union` discards the bit
+`union_with_conformity` returns, and `subtract_operand` can return `Cut` or `Retessellated` for one.
+
 `Profile2D` is public (re-exported from `lib.rs`), but the `profile` module is `pub(crate)`
 (`lib.rs`), so `create_rectangle` and `create_circle` (`profile.rs`) are not reachable; the adapter
 builds profiles itself. Mesh positions are `f32` (`Mesh::positions` in `mesh.rs`). None of these
@@ -146,8 +157,11 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 (`program/mod.rs`). There is no STEP fallback: the STEP re-mesh path refuses IFCX stores
 (`remeshHeld` in `apps/viewer/src/lib/remesh/remesh-service.ts`).
 
-None of these calls has been run for this plan, natively or on wasm32; the M0 wasm32 check
-is the first run.
+[ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
+`subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
+fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit, and x86_64
+Linux matched in that PR's CI ([M0 exit record](milestones/m0-exit.md)). The adapter itself is not
+written.
 
 ### Evaluator interface and worker client
 
@@ -305,13 +319,18 @@ node graph; the MCP tool surface; `IfcCreator` for STEP output.
 
 ## M0 specification deliverables
 
-M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) shows the shapes.
+M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) shows the shapes. How
+the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
 
-0. **ISO 16757 comparison (before any language detail is frozen).** Author the silencer
-   worked example of ISO 16757-5 and a manufacturer's VDI 3805 rectangular silencer as
-   ifcx-param definitions and measure what [the proposal](proposal.md#iso-16757-and-vdi-3805)
-   lists. Confirm the envelope mapping to the ISO 16757-2 space types in
-   [Envelopes](spec-sketch.md#envelopes).
+0. **ISO 16757 comparison (before any language detail is frozen).** Author a manufacturer's
+   VDI 3805 rectangular silencer as an ifcx-param definition and measure what
+   [the proposal](proposal.md#iso-16757-and-vdi-3805) lists. Confirm the envelope mapping to the
+   ISO 16757-2 space types in [Envelopes](spec-sketch.md#envelopes). The manufacturer's silencer
+   was transcribed and checked outside this repository, since the manufacturer's terms keep it out
+   ([research note 10](research/10-iso-16757-comparison.md)); the committed
+   [splitter-silencer.json](examples/splitter-silencer.json) is a synthetic stand-in with invented
+   names and values. The ISO texts are read from public previews only, and the ISO 16757-5
+   silencer example is dropped ([M0 exit record](milestones/m0-exit.md)).
 1. **Reference math library.** Decided: a hand port of fdlibm for `sin`, `cos`, `tan` and
    `atan2`, recorded in [ADR 0004](adr/0004-numeric-determinism.md) from the experiment in
    [research note 09](research/09-maths-library-experiment.md); pxfm 0.1.30 was rejected. Ship
@@ -380,13 +399,13 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 | M | Release | Scope | Exit criteria | Size | Main cost |
 |---|---|---|---|---|---|
-| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided. Commit cost recorded. | L | Language breadth; math library |
-| M0.5 | v1.0 | Vertical slice: one extrude definition, two length inputs, no tables, delivered as the [PR list](#m05-pull-requests). Informal engagement with the IFC5 group. | Every PR passes its gates. Determinism pins on x86_64, arm64 and wasm32 ([where compared](#m05-pull-requests)): the slice's records from b0, its geometry from b0-i. IFCX load probe numbers, before and after the change. Targets set from them. | M | wasm surface, worker, finalize refactor |
+| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner; then m0f, the Rust expression evaluator, a follow-up PR inside M0. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. The wasm32 check has run ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003), with the production revolve instead of a prototype). | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided ([ADR 0004](adr/0004-numeric-determinism.md#decision-outcome)). Commit cost recorded. | L | Language breadth; math library |
+| M0.5 | v1.0 | Vertical slice: one extrude definition, two length inputs, no tables, delivered as the [PR list](#m05-pull-requests). Informal engagement with the IFC5 group. | Every PR passes its gates. Determinism pins on x86_64, arm64 and wasm32 ([where compared](#m05-pull-requests)): the slice's records from b0, its geometry from b0-i. IFCX load probe numbers, before and after the change. A Linux commit-cost run with an A/A ([carried from M0](milestones/m0-exit.md#commit-cost-provisional)). Targets set from them. | M | wasm surface, worker, finalize refactor |
 | M1a | v1.0 | Core: definitions, typed and optional values with allowed lists and segmented steps, core and generated schemas, `use`, the `mesh` op and embedded meshes, materials, `when` and the `switch` op, geometric types, parameter ids, `ui`, classification, hashes and stamp dependencies, baked bodies, stale handling, `checkBakedNodes`, resolution and trust, resource profile with kernel weights. Revolve tessellation. Extension shape checks and duplicate-key rejection; stale detection from composed inputs, placement and stamps; root filtering of removed nodes. ifc-lite: MEP type classes as types, type-node geometry suppressed, parameter values as properties, `unverified` reader status in the viewer. | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N. Stale detection by `inputsHash` without an evaluator. Rust passes the record suite for M1a scope. Every M1a semantic limit has a case. `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors. Nothing here needs M1b. | XL + L | Breadth of the core and the record suite |
 | M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Draft host exchange contract schema. Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |
 | M1c | v1.0 | Runtime and collab: binding graph, cache, CRDT merge and scope rules, seed without mesh payloads, deletion of collab `parametric.ts` and `determinism.ts`, IFCX instancing in ingest, incremental recompose if commit cost misses. | A parameter edit merges across two peers. Equal baked nodes upload once. Commit cost meets the M0.5 target. | L | Recompose and instancing |
 | M1d | v1.0 | The draft [export mapping](export-ifc4.md) confirmed first; an expected IFC4 export of the catalog example published with its IDS; the validation rules version pinned; export applying the M0 settable-attribute allowlist, and ISO 10303-21 string encoding; IFC4 and IFC4.3 export in sibling modules beside `IfcCreator`, checked against the EN 17549-2 subset; viewer flex panel; npm package and wheel. **v1.0 is announced at this exit.** | The [export acceptance bar](#export-acceptance-bar) holds for the v1.0 reference definitions (basin, elbow, three ETIM MC classes). | L | `IfcCreator` gaps |
-| M2 | v1.1 | Hosted openings: parent hosting, `BodyBase`/`Body` cutting, cut pending detection from composed voids, placements and cut stamps, keeping the old host body until the party that wrote the host recuts, datums, voids, the ops `place`, `mirror` and `element` and the builtins `switch`, `len`, `at`, `sum` and `flatten`, with their specification (what the ops produce, the builtins' signatures, empty `sum`; [Annex C](spec-sketch.md#annex-c-open-items) items 4 and 6), keyed `repeat` producing shared-use children, authored 2D, grips. Tests datums on a set of door, window and casework products, not yet chosen. | A door in a plain IFCX wall cuts it, re-cuts on move and thickness change, and exports uncut with openings. Plan symbol from authored 2D. Datum report. | XL | Mesh-operand booleans, re-cut writer |
+| M2 | v1.1 | Hosted openings: parent hosting, `BodyBase`/`Body` cutting, cut pending detection from composed voids, placements and cut stamps, keeping the old host body until the party that wrote the host recuts, datums, voids, the ops `place`, `mirror` and `element` and the builtins `switch`, `len`, `at`, `sum` and `flatten`, with their specification (what the ops produce, the builtins' signatures, empty `sum`; [Annex C](spec-sketch.md#annex-c-open-items) items 4 and 6), keyed `repeat` producing shared-use children, authored 2D, grips, and a native and wasm32 parity case for `subtract_mesh` ([uncovered in M0](milestones/m0-exit.md)). Tests datums on a set of door, window and casework products, not yet chosen. | A door in a plain IFCX wall cuts it, re-cuts on move and thickness change, and exports uncut with openings. Plan symbol from authored 2D. Datum report. | XL | Mesh-operand booleans, re-cut writer |
 | M3 | v1.2 | Paths and path functions, `get`, lambdas with `range` and `map`, `sweep`, `sweepLayers`, `polyline3`, the `Axis` identifier, layer and profile sets, `level` and `joins` contexts, join records, IFCX-native join seam. | Wall and railing along a polyline; L joins resolve in evaluation; `sourceHash` changes when a neighbour does. | L | Sweeps, clips, joins |
 | M4 | v1.3 | `repeat` over `element`, frame datums with `in`, and `rotate`; curtain wall, stair, stud frame. Report the cases the core cannot express. | Data on a generated panel survives a count change. `param-ts` at record-level parity over the whole suite. | L | Identity rules; second evaluator |
 | M5 | after v1.0, each item with the release that needs it | Static index, yanks, upgrade tool with migrations, signing and authenticated revocation, IFC2x3 export, node graph round trip, MCP tools with publish confirmation, table editor, final host exchange contract, IFC type recovery. | A definition published, pinned, upgraded and migrated across two versions. A host exchange document loads as a definition with baked types. IFC2x3 export opens in a third-party viewer with stated losses. | XL | Index, migrations, importers |
@@ -394,14 +413,20 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 ## Publishing the crate
 
-`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`) and is not on crates.io yet
-(`publish = false` in `rust/param/Cargo.toml`). It is first published at the M0 exit, after m0e.
-That PR removes `publish = false`, packages the licence text and commits an API snapshot
-(proposed: a `cargo public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks`
-against the last published version starts with the release after, when a baseline exists. A
-maintainer does the first publish by hand, since a new crate's first publish cannot use trusted
-publishing; later releases publish from a tag through trusted publishing (proposed). While the
-version is 0.x a minor bump may break the API, and ifc-lite takes each bump in one integration PR.
+`ifcx-param` is its own Cargo workspace (the root `Cargo.toml`). It was first published as 0.1.0
+after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
+expressions and decides their load errors and literal values. The expression suite's evaluation
+cases need the Rust expression evaluator, m0f, which follows m0e as a PR inside M0. With m0f
+merged, and lowering bounding `limitDigits`, `limitUnitNames` and `limitExponent` under their own
+codes, Rust passes the expression, unit, error and expression-limit suites: every `Limits`
+expression case. The `Limits` document cases wait for document loading. m0f and the limits
+follow-up have no release of their own and ship in 0.2.0. m0e removed `publish =
+false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo
+public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks` against the last
+published version starts with the release after, when a baseline exists. A maintainer does the first
+publish by hand, since a new crate's first publish cannot use trusted publishing; later releases
+publish from a tag through trusted publishing (proposed). While the version is 0.x a minor bump may
+break the API, and ifc-lite takes each bump in one integration PR.
 
 ifc-lite depends on published versions only. A git or path dependency would break its crate
 release: `ifc-lite-wasm` is published, and a published crate's dependencies must already exist on
@@ -416,8 +441,8 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 
 | `ifcx-param` | Contents | First consumed in ifc-lite by |
 |---|---|---|
-| 0.1.0 | M0: parser, units and types, maths library, conformance runner (m0a to m0e) | nothing; ifc-lite takes no M0 dependency |
-| 0.2.0 | M0.5: the slice evaluator, hashes, the `Kernel` trait (b0) | PR b0-i |
+| 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite; an intermediate M0 release ([above](#publishing-the-crate)) | nothing; ifc-lite takes no M0 dependency |
+| 0.2.0 | m0f: the expression evaluator; M0.5: the slice evaluator on it, hashes, the `Kernel` trait (b0) | PR b0-i |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package and Python wheel (M1d) are built from this repository and carry the kernel-free
@@ -436,8 +461,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
   `clippy.toml` (FMA, platform `libm` functions, `HashMap` and `HashSet`), the wasm32 build, and
   the tests on `wasm32-wasip1` under wasmtime;
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
-  `check-settable.mjs`, the wire schema check, the mesh, frame and identity vectors, offline link
-  check;
+  `check-settable.mjs`, the wire schema check, the resolution vectors, the mesh, frame and identity
+  vectors, offline link check;
 - the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
   of the head commit, then a squash merge.
 
@@ -457,13 +482,14 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | # | PR | Lands in | Size | Gates |
 |---|---|---|---|---|
 | m0a | Crate skeleton, workspace, CI | this repository | ~250 lines | **Done.** Built in ifc-lite #12756 as `ifc-lite-param` and moved here as `ifcx-param` 0.1.0, unpublished |
-| m0b | Lexer, parser, lowering, printer; starts from `docs/examples/tools/lower.mjs` as the reference and is gated on M0 deliverable 3 | this repository | m0b to m0e: 4,000 to 6,000 lines together | CI; round trip of every v1.0 example; each dependency declared in the PR that first uses it |
+| m0b | Lexer, parser, lowering, printer; starts from `docs/examples/tools/lower.mjs` as the reference and is gated on M0 deliverable 3 | this repository | m0b to m0f: 4,000 to 6,000 lines together | CI; round trip of every v1.0 example; each dependency declared in the PR that first uses it |
 | m0c | Units, type rules, error model | this repository | | as m0b |
 | m0d | Math library: the fdlibm port from ADR 0004, `libm` `=0.2.16` as test oracle, the licence notices, conformance vectors drawn from the experiment corpus | this repository | | as m0b, plus the wasm32 test run in `ci.yml` and pins on all three targets |
-| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0 ([publishing](#publishing-the-crate)) |
+| m0e | Conformance runner | this repository | | as m0b; then the first crates.io release, 0.1.0, an intermediate M0 release; the Rust expression evaluator follows as m0f ([publishing](#publishing-the-crate)) |
+| m0f | Rust expression evaluator: a typed expression against the values in scope to a value or a registry-coded evaluation error, `sin`, `cos`, `tan` and `atan2` from the m0d maths library; `limitLookup` metered per instance; the conformance runner decides every case of `numerics.json` and `builtins.json` and the `Limits` cases of `limitString` and `limitLookup` | this repository | | as m0b; no release of its own, it ships in 0.2.0. **Done** in #21; #23 decides the five `Limits` load cases it left. The 16 document cases wait for document loading ([M0 exit record](milestones/m0-exit.md#conformance-counts)) |
 | f | IFCX load probe: an IFCX readiness rule in new sibling modules `scripts/perf/viewer-load-probe-ifcx.mjs` and `load-scoreboard-ifcx.mjs` (both named files are near the 400-line limit, not allowlisted); a plan JSON naming fixtures (the largest `ifc5/*.ifcx` in `tests/models/manifest.json` (`Tekla_House_TeklaHouse.ifcx`) and `IFC_Hero_Model_IFC_Hero_Model.ifcx`) and restricting lanes to `browser-cold` and its settled variant; ledger entry | ifc-lite | 300 to 450 lines | **Merged** as ifc-lite #12758. `pnpm check:module-size`; an A/A run on main proving the IFCX lane's noise floor; verdict in `scripts/perf/README.md` (ifc-lite guidelines, Performance) |
 | a | One async finalize in a new `packages/ifcx/src/finalize.ts`, shared by `parseIfcx`, `parseFederatedIfcx` and `addIfcxOverlay`; `return await` in the overlay path. The only behavioural change is the `return await` contract, pinned by the overlay rollback test in `georeference.test.ts` | ifc-lite | 250 to 350 lines | **Merged** as ifc-lite #12773. `pnpm check:module-size` and `pnpm lint:module-size-baseline` to lower `index.ts`'s row; oracle manifest keyed on `packages/ifcx/src/finalize.ts`, mutation removing the `await`, test `packages/ifcx/src/georeference.test.ts`; probe numbers before and after the change; changeset decision recorded (no `models.size` gate: this is a `packages/ifcx` refactor) |
-| b0 | Slice evaluator: definition subset, `extrude` lowering, `inputsHash`, `sourceHash`, the `outputDigest` function over a supplied mesh, derived record; the `Kernel` trait (proposed seam); record determinism pins on x86_64, aarch64 and wasm32 | this repository | ~900 lines | CI; bound tests for the `use` and `inherits` walks ([ADR 0017](adr/0017-resource-limits.md)); then release 0.2.0 |
+| b0 | Slice evaluator, on the M0 expression evaluator: definition subset, `extrude` lowering, `inputsHash`, `sourceHash`, the `outputDigest` function over a supplied mesh, derived record; the `Kernel` trait (proposed seam); record determinism pins on x86_64, aarch64 and wasm32 | this repository | ~900 lines | CI; bound tests for the `use` and `inherits` walks ([ADR 0017](adr/0017-resource-limits.md)); then release 0.2.0 |
 | b0-i | Adapter crate `ifc-lite-ifcx-kernel` (`rust/ifcx-kernel`) implementing `Kernel` over `rust/geometry`, on `ifcx-param` 0.2; a bake writer (test harness) that produces `param-slice.ifcx`; x86_64, arm64 and wasm32 determinism pins for its geometry and `outputDigest` values; needs W1.16 | ifc-lite | ~500 lines | workspace `members`; `publish = false` per the rule above; `pnpm check:rust-api-surface`; `cargo clippy` and `cargo machete` (`rust-tests` job in `.github/workflows/test.yml`); `module_size_ratchet` and `function_length_ratchet` (`rust/processing/tests/`); committed pins compared as ifc-lite's guidelines (Geometry & WASM) require; the adapter's perf-sensitive line in ifc-lite's guidelines and the guidelines size check; perf verdict (ifc-lite guidelines, Performance) |
 | b | `ifcx-param` and the adapter exported through `@ifc-lite/wasm` | ifc-lite | ~600 lines | `pnpm test:wasm-contract` extended to call the new export, run after `scripts/build-wasm.sh`; committed `packages/wasm/pkg/ifc-lite.d.ts` ("Verify committed wasm types are in sync" in the `build` job); wasm bundle-size delta; `.github/workflows/determinism.yml` dispatched on this PR (it runs weekly); `node scripts/retained-notices.mjs --refresh --cargo-only`, since `ifcx-param` is a registry crate joining the wasm closure (`--check` runs in the `node-guards` job); the adapter's first publish, by hand before the next wasm release: `publish = false` removed, its `CRATES` entry added ahead of `ifc-lite-wasm`, both `CRATE_FLOOR` constants raised ([publishing](#publishing-the-crate)); perf verdict; changeset |
 | c | `Evaluator` interface in `packages/ifcx`, not yet exported from `index.ts` and reached through an internal options type, not `IfcxParseOptions`; `src/param/inputs-hash.ts` on the TypeScript canonicaliser, stale check, masking of re-evaluated occurrences' baked references before `extractImportedScene` | ifc-lite | ~800 lines | test script widened from `tsx --test src/*.test.ts` to cover `src/param/`; shared hash vectors; `pnpm check:test-wiring`; `pnpm check:api-surface`; oracle manifest under `tests/evidence/` for `src/param/`; changeset |
@@ -486,7 +512,8 @@ decides the stacking plan for about 9,000 to 11,000 lines over fourteen PRs in t
 
 ## Performance
 
-No number has been measured and none is a commitment. M0.5 measures these cases end to
+No number here is a commitment; the only ones recorded so far are the provisional
+[M0 commit cost and cold open](milestones/m0-exit.md#commit-cost-provisional). M0.5 measures these cases end to
 end, before and after each change, and sets the targets. The 10k-instance cases wait for a generated
 fixture from b0-i's bake writer.
 

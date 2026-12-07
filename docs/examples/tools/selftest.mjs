@@ -78,6 +78,15 @@ const editDoc = (f, id, fn) => { const n = docNode(f, id); const d = getDoc(n); 
 // Edit the wall-basin definition, repin it and restamp both hashes.
 const narrowExpr = { op: '<', args: [{ op: 'ref', args: ['width'] }, { op: 'lit', args: [0.6, { length: 1 }] }] };
 const editBasin = (f, fn) => { editDoc(f, 'example.org/sanitary/wall-basin', fn); restamp(f, { source: true }); };
+// Give the basin a boolean `wasteSet` input with the given scope, and the catalog an accessory it selects.
+const wasteSet = (scope) => (f) => {
+  editBasin(f, (d) => { d.inputs.wasteSet = { type: 'boolean', default: false, scope }; d.version = '1.0.1'; });
+  accessory('wasteSet')(f);
+};
+// Release the basin catalog with one accessory selected by `input`.
+const accessory = (input) => (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
+  d.accessories = { waste: { input, article: 'WS-1' } }; d.version = '2026.1.1';
+});
 // Write the recomputed inputsHash (and, when asked, sourceHash) into every record.
 function restamp(f, { source = false } = {}) {
   const { expected } = verify(f);
@@ -111,6 +120,10 @@ const cases = [
   ['article change released as a new package version, repinned, field copied', 'ignored', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; });
     typeRow(f, 'B600').attributes[P + 'catalog'].articleNumber = 'WB-600-451'; }],
+  ['catalog accessory selected by a length input', 'caught', accessory('width')],
+  ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
+  ['catalog accessory selected by a boolean, type-scoped input', 'ignored', wasteSet('type')],
+  ['catalog accessory selected by a boolean, instance-scoped input', 'caught', wasteSet('instance')],
   ['article change repinned but the copied field left stale', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; }); }],
   ['label edited in the embedded definition, no repin', 'caught', (f) => {
@@ -713,6 +726,17 @@ const direct = [
     { inputs: {}, id: 'Example.org/x' }, { inputs: {}, classification: [{ system: 'ETIM', code: 'EC1', uri: 'file:///etc/passwd' }] },
     { inputs: {}, classification: [{ system: 'ETIM' }] }, { inputs: {}, uri: 'https://user@example.org/x' },
   ].every((d) => throws(() => lower(d))) && lower({ inputs: {}, id: 'example.org/a/b', version: '1.0.0-rc.1' }).doc.version === '1.0.0-rc.1'],
+  ['package accessories load rules: a map of {input id, article, gtin?, text?}; an id is a string', () => {
+    const pkg = JSON.parse(readFileSync(`${EX}/pipe-elbow-dims.json`, 'utf8'));
+    const load = (accessories) => lower({ ...pkg, accessories });
+    const bad = ['junk', { a: 5 }, { a: { article: 'A' } }, { a: { input: null, article: 'A' } }, { a: { input: ['finish'], article: 'A' } },
+      { a: { input: 'Finish-1', article: 'A' } }, { a: { input: 'finish', article: 1 } }, { a: { input: 'finish', article: 'A', gtin: 1 } },
+      { a: { input: 'finish', article: 'A', text: 5 } }, { a: { input: 'finish', article: 'A', text: {} } },
+      { a: { input: 'finish', article: 'A', text: null } }, { a: { input: 'finish', article: 'A', text: { en: 5 } } }, { a: { input: 'finish', article: 'A', text: { 'en_US!': 'x' } } }, { a: { input: 'finish', article: 'A', extra: 1 } }];
+    const opId = (id) => ({ inputs: {}, representations: [{ identifier: 'Body', ops: [{ id, op: 'block', x: [0, 1], y: [0, 1], z: [0, 1] }] }] });
+    return bad.every((x) => throws(() => load(x))) && [null, ['box']].every((id) => throws(() => lower(opId(id))))
+      && lower(opId('box')).doc.representations[0].ops[0].id === 'box'
+      && load({ a: { input: 'finish', article: 'A', gtin: '1', text: { en: 'Bracket' } } }).doc.accessories.a.article === 'A'; }],
   ['a JSON text with a duplicate member name is found; the example files have none', () =>
     duplicateKey('{"a": {"b": 1, "c": [{"d": 1}, {"d": 2}], "b": 2}}') === 'b' && duplicateKey('{"a": [{"x": 1}, {"x": 1}]}') === null
     && ['catalog-products.ifcx', 'casement-in-wall.ifcx'].every((f) => duplicateKey(readFileSync(`${EX}/${f}`, 'utf8')) === null)],

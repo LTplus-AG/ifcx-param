@@ -4,6 +4,7 @@
 
 //! The lexical grammar of `spec/grammar-and-lowering.md`.
 
+use super::units::check_digits;
 use super::{nfc, Error, ErrorCode};
 use crate::jcs::{decode_string, JcsError};
 
@@ -67,6 +68,7 @@ pub(crate) fn tokenize(text: &str, base: usize) -> Result<Vec<Token<'_>>, Error>
                     format!("leading zero in numeral {}", &text[start..i]),
                 ));
             }
+            check_digits(int, frac).map_err(|e| e.located(at))?;
             Tok::Numeral { int, frac }
         } else if b.is_ascii_alphabetic() || b == b'_' {
             i = scan(bytes, i, |b| b.is_ascii_alphanumeric() || *b == b'_');

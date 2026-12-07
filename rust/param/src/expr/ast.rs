@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::builtins::{builtin, check_args, Builtin};
-use super::units::{self, norm, Decimal, Dimension, Unit, MAX_INTEGER};
+use super::units::{self, norm, Dimension, MAX_INTEGER};
 use super::{is_id, is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -68,6 +68,20 @@ fn node(op: &str, args: Vec<Value>) -> Value {
 }
 
 impl Node {
+    /// Whether the node reads the declared name `name`: a ref to it outside a lambda whose
+    /// variable shadows it, or a literal of the enum it names.
+    #[cfg(feature = "conformance")]
+    pub(crate) fn reads(&self, name: &str) -> bool {
+        match self {
+            Node::Lit(Lit::Enum { name: e, .. }) => e == name,
+            Node::Lit(_) => false,
+            Node::Ref(path) => path.first().is_some_and(|n| n == name),
+            Node::Lambda(var, body) => var != name && body.reads(name),
+            Node::Get(value, _) => value.reads(name),
+            Node::List(args) | Node::Call { args, .. } => args.iter().any(|a| a.reads(name)),
+        }
+    }
+
     /// The wire form. Its RFC 8785 bytes are the node's canonical bytes. It recurses once per
     /// level, so a node built by hand far past [`MAX_AST_DEPTH`] can exhaust the stack; nodes
     /// from [`super::lower`] and [`Node::from_json`] are within the limit.
@@ -108,14 +122,7 @@ impl Lit {
                 ("enum".to_string(), Value::String(name.clone())),
                 ("member".to_string(), Value::String(member.clone())),
             ]))],
-            Lit::Quantity { value, dim } => vec![
-                Value::Number(*value),
-                Value::Object(
-                    dim.iter()
-                        .map(|(k, &e)| (k.clone(), Value::Number(f64::from(e))))
-                        .collect(),
-                ),
-            ],
+            Lit::Quantity { value, dim } => vec![Value::Number(*value), dimension_json(dim)],
         }
     }
 
@@ -135,15 +142,6 @@ impl Lit {
                 value: v,
                 dim: Dimension::new(),
             }
-        })
-    }
-
-    /// A decimal in a unit (rules 1 and 2); `None` when it rounds past the largest finite
-    /// binary64.
-    pub(crate) fn quantity(decimal: &Decimal<'_>, unit: &Unit) -> Option<Lit> {
-        Some(Lit::Quantity {
-            value: unit.to_si(decimal)?,
-            dim: unit.dimension(),
         })
     }
 
@@ -220,7 +218,7 @@ pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Resu
         ("lit", [v]) => Node::Lit(lit1(v).ok_or_else(|| malformed("lit", value))?),
         ("lit", [Value::Number(v), dim]) if v.is_finite() => Node::Lit(Lit::Quantity {
             value: norm(*v),
-            dim: dimension(dim).ok_or_else(|| malformed("lit", value))?,
+            dim: dimension(dim)?.ok_or_else(|| malformed("lit", value))?,
         }),
         ("lit", _) => return Err(malformed("lit", value)),
         ("ref", [_, ..]) => Node::Ref(
@@ -264,22 +262,55 @@ fn lit1(v: &Value) -> Option<Lit> {
     }
 }
 
-/// A dimension: an object of non-zero integer exponents of base units.
-fn dimension(v: &Value) -> Option<Dimension> {
-    let Value::Object(map) = v else { return None };
-    map.iter()
-        .map(|(k, e)| match e {
-            Value::Number(e)
-                if units::BASE_UNITS.contains(&k.as_str())
-                    && e.fract() == 0.0
-                    && *e != 0.0
-                    // An implementation limit: the schema allows any non-zero integer, and no
-                    // unit comes near this.
-                    && e.abs() <= f64::from(i32::MAX) =>
-            {
-                Some((k.clone(), *e as i32))
-            }
-            _ => None,
-        })
-        .collect()
+/// A dimension's wire form: an object of its exponents.
+pub(crate) fn dimension_json(dim: &Dimension) -> Value {
+    Value::Object(
+        dim.iter()
+            .map(|(k, &e)| (k.clone(), Value::Number(f64::from(e))))
+            .collect(),
+    )
+}
+
+/// A dimension: an object of non-zero integer exponents of base units, `None` when it is not
+/// one. An exponent outside ±(2^31 − 1) is [`ErrorCode::ExponentLimit`] (`limitExponent`), as
+/// for typing's results (`typecheck`); the schema allows any non-zero integer.
+fn dimension(v: &Value) -> Result<Option<Dimension>, Error> {
+    let Value::Object(map) = v else {
+        return Ok(None);
+    };
+    // The shape first, so a malformed object is malformed whatever its exponents.
+    let mut dim = Dimension::new();
+    let mut over = false;
+    for (k, e) in map {
+        let Value::Number(e) = e else { return Ok(None) };
+        if !units::BASE_UNITS.contains(&k.as_str()) || e.fract() != 0.0 || *e == 0.0 {
+            return Ok(None);
+        }
+        over |= e.abs() > f64::from(i32::MAX);
+        dim.insert(k.clone(), *e as i32);
+    }
+    if over {
+        return Err(Error::exponent_limit());
+    }
+    Ok(Some(dim))
+}
+
+#[cfg(all(test, feature = "conformance"))]
+mod tests {
+    use super::*;
+    use crate::expr::{lower, NameKind, Scope};
+
+    #[test]
+    fn reads_names_outside_lambdas_that_shadow_them() {
+        let mut scope = Scope::new();
+        scope.declare("a", NameKind::Input).unwrap();
+        scope.declare("v", NameKind::Input).unwrap();
+        scope.declare_enum("DN", ["dn15"]).unwrap();
+        let node = |t: &str| lower(&Value::String(t.into()), &scope).unwrap();
+        let shadowed = node("= map([a], v => v)");
+        assert!(shadowed.reads("a") && !shadowed.reads("v"));
+        assert!(node("= map([a], w => v)").reads("v"));
+        assert!(node("= DN.dn15 == DN.dn15").reads("DN"));
+        assert!(!node("= 1 + 2").reads("a"));
+    }
 }

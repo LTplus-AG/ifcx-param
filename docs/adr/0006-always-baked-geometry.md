@@ -30,8 +30,8 @@ representation is a child node of the occurrence, marked `ifcxparam::baked: {out
 The occurrence carries an `ifcxparam::derived` record with `inputsHash`, `sourceHash`, a
 per-representation `outputDigest` map, `dependencies`, evaluator id, language version and a
 `tolerance` whose meaning is open ([Annex C](../spec-sketch.md#annex-c-open-items)); resolved
-context and ports only when the [role table](../spec-sketch.md#ifcx-carrier) requires them. Preimages are in the [spec
-sketch](../spec-sketch.md#hashes); all are SHA-256 over RFC 8785, written `sha256-<hex>`.
+context and ports only when the [role table](../../spec/hashes-records.md#derived-record) requires them. Preimages are in
+[Hashes and records](../../spec/hashes-records.md); all are SHA-256 over RFC 8785, written `sha256-<hex>`.
 
 * **Output digest.** Computed over the baked node's own attributes in layer-composed form,
   marker excluded, and its own `inherits` (`{}` when absent). Writing and verification use
@@ -57,8 +57,8 @@ sketch](../spec-sketch.md#hashes); all are SHA-256 over RFC 8785, written `sha25
   that the bake is correct.
 * **Recheck rule.** An `inputsHash` mismatch is a recheck trigger, not an error. An
   evaluating writer recomputes `sourceHash`; if it is unchanged it refreshes the stamp
-  without re-meshing. What `inputsHash` covers is stated in the sketch's
-  [Hashes](../spec-sketch.md#hashes) section.
+  without re-meshing. What `inputsHash` covers is stated in
+  [Hashes and records](../../spec/hashes-records.md).
 * **Reader status.** A reader reports `current` only after evaluating locally against its
   pin list. A reader that only checks stamps and digests, or skips the digest check,
   reports `unverified`. An instance that is never evaluated, for example because its definition

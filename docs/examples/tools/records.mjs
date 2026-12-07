@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
-import { digestOf, uuidv5, ID_NS, own } from './canon.mjs';
+import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
 import { propExpr } from './lower.mjs';
 
@@ -55,7 +55,14 @@ export function inputSchema(input) {
   if (t?.slot !== undefined) return ['slot', { value: obj({ definition: str, digest: str, values: opt({ dataType: 'Object' }) }) }];
   throw new Error('no encoding for ' + JSON.stringify(t));
 }
-export const INPUT_KEY_PREFIXES = ['value', 'slot', 'bind'].map((k) => `${PARAM}${k}::`);
+const INPUT_KINDS = ['value', 'slot', 'bind'];
+export const INPUT_KEY_PREFIXES = INPUT_KINDS.map((k) => `${PARAM}${k}::`);
+const INPUT_KEY = new RegExp(`^${PARAM}(${INPUT_KINDS.join('|')})::(.+)::([^:]+)$`);
+// An input key's kind, definition key and id; null for any other key.
+export function parseInputKey(k) {
+  const m = INPUT_KEY.exec(k);
+  return m && { kind: m[1], key: m[2], id: m[3] };
+}
 // Catalog column role to its field in ifcxparam::catalog.
 export const ROLE_FIELD = { article: 'articleNumber', gtin: 'gtin', gln: 'gln', status: 'status', successor: 'successor', validFrom: 'validFrom', validTo: 'validTo', text: 'text' };
 export const CATALOG_MEMBERS = Object.keys(CORE_SCHEMAS[PARAM + 'catalog'].value.objectRestrictions.values);
@@ -108,18 +115,27 @@ export function evaluationProjection(doc) {
 export const evaluationDigest = (doc) => digestOf(evaluationProjection(doc));
 export function packageEvaluationProjection(pkg) {
   const d = structuredClone(pkg);
-  for (const k of ['version', 'licence', 'outputGrant', 'migrations', 'label', 'description']) delete d[k];
+  for (const k of ['version', 'licence', 'outputGrant', 'migrations', 'label', 'description', 'accessories']) delete d[k];
   stripColumns(d);
   return d;
 }
 
-export function inputsHash(attrs) {
-  const A = {};
+// inputsHash's A (spec/hashes-records.md): from the composed node, ref, row, and the keys of the
+// pinned definition that name a declared input (a slot key a slot input, a value key any other)
+// or, for bind keys, a declared context.
+export function inputsAttributes(attrs, doc) {
+  const key = definitionKey(doc.id); const inputs = doc.inputs || {}; const A = {};
+  const names = (kind, id) => (kind === 'bind'
+    ? Object.hasOwn(doc.context || {}, id)
+    : Object.hasOwn(inputs, id) && (kind === 'slot') === !!inputs[id].type?.slot);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === PARAM + 'ref' || k === PARAM + 'row' || INPUT_KEY_PREFIXES.some((p) => k.startsWith(p))) A[k] = v;
+    const p = parseInputKey(k);
+    const declared = p && p.key === key && names(p.kind, p.id);
+    if (k === PARAM + 'ref' || k === PARAM + 'row' || declared) A[k] = v;
   }
-  return digestOf({ v: 'ifcx-param-inputs/1', attributes: A });
+  return A;
 }
+export const inputsHash = (attrs, doc) => digestOf({ v: 'ifcx-param-inputs/1', attributes: inputsAttributes(attrs, doc) });
 // outputDigest: the node's own attributes (layer-composed, nothing inherited) without the
 // marker, plus its own inherits map, {} when absent.
 export const outputPreimage = (ownAttributes, inherits) => ({ attributes: ownAttributes, inherits: inherits || {} });
@@ -143,9 +159,11 @@ export function normValues(doc, given) {
   return out;
 }
 // sourceHash preimage; values are the given input values before normalisation.
-export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [] }) => ({
+// A cut host adds `base`, its BodyBase digest.
+export const sourcePreimage = (doc, { values, context = {}, uses = {}, packages = {}, profile, cuts = [], base }) => ({
   v: 'ifcx-param-source/1', language: doc.language, definition: evaluationDigest(doc), uses, packages,
   bakeProfile: effectiveProfile(doc, profile), values: normValues(doc, values), context, cuts,
+  ...(base !== undefined && { base }),
 });
 // Effective bake profile: Body plus each listed identifier the definition declares, sorted.
 // Envelopes declare Clearance.

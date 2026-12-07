@@ -10,7 +10,7 @@ this file does not repeat it. Done: W0.1 and W0.2 (ifc-lite #12625), W1.10 (#127
 
 Every work package (WP) below is one pull request against `main` of the repository its PR lands in
 ([M0.5 list](implementation.md#m05-pull-requests)): this one, or ifc-lite for integration work.
-A WP that names several PRs (W1.15: m0b to m0e) runs each through the steps below.
+A WP that names several PRs (W1.15: m0b to m0f) runs each through the steps below.
 
 1. **Brief.** The maintainer writes a brief: the WP, the spec sections it implements, the gates
    from the implementation plan, the files it may touch.
@@ -69,10 +69,11 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 | W1.12 | PR m0a: `rust/param` skeleton (done) | routine | none |
 | W1.13 | PR f: IFCX load probe (done) | routine | none |
 | W1.14 | PR a: shared async finalize in `packages/ifcx` (done) | routine | W1.13 (for before numbers) |
-| W1.15 | PRs m0b to m0e: parser, units and types, maths library, conformance runner | core | W1.4, W1.5, W1.2, W1.12 |
+| W1.15 | PRs m0b to m0f: parser, units and types, maths library, conformance runner, expression evaluator | core | W1.4, W1.5, W1.2, W1.12 |
 | W1.16 | ifc-lite cleanup: `docs/architecture/parametric-objects` becomes a pointer to this repository; `rust/param` leaves ifc-lite's workspace, `Cargo.lock`, its perf-sensitive line and the Rust API page | routine | none |
 
-M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded.
+M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded
+([record](milestones/m0-exit.md)).
 
 ### Wave 2: M0.5, vertical slice
 

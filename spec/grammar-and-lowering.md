@@ -9,7 +9,8 @@ records the decisions.
 
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. Every failure in this file is a *load error* ([Error kinds](../docs/spec-sketch.md#error-kinds)).
-Error codes are open ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 8). Undecided
+Error codes are in the [registry](error-codes.md); a load error that no registry row names carries
+the provisional code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Undecided
 points are listed under [Open items](#open-items) with the provisional choice this file and its
 vectors make.
 
@@ -172,7 +173,9 @@ the result.
    times the unit's exact rational factor, rounded once to the nearest binary64 with ties to
    even, subnormals included. A result that rounds past the largest finite binary64 is an error
    ([open item G2](#open-items)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
-   `0.008199999999999999`.
+   `0.008199999999999999`. An exact midpoint between two subnormals cannot be written within
+   [`limitDigits`](limits.md#units-exponents-and-digits), so only ties among normal numbers have
+   vectors.
 2. **Degrees.** `deg` is the one exception: the signed decimal is rounded to binary64, then
    multiplied once by the fixed double `0.017453292519943295` in binary64, ties to even; the
    dimension is `{"rad": 1}`. `90 deg` is `1.5707963267948966`.
@@ -226,7 +229,7 @@ the result.
    `2 * m` reads the input. A literal takes one unit and no compound: `1 l/s` is `1 l` divided by
    the name `s`, an error unless `s` is declared; write `5 l / 1 s` for 5 l/s.
 7. **`pow`.** `pow(x, n)` takes an integer literal `n` from 0 to the exponent limit
-   ([Resource limits](../docs/spec-sketch.md#resource-limits)); v1.0 has no `pow` with a real
+   ([Limits](limits.md#the-table)); v1.0 has no `pow` with a real
    exponent. Its multiplication order is in [Types and numerics](types-numerics.md#pow).
 8. **`format`.** `format(x, pattern)` takes a pattern string literal (`"0"`, `"00"`, `"0.000"`); the
    [builtin catalogue](builtins.md#format) gives the pattern grammar and the result. Rules 7 and 8
@@ -282,7 +285,9 @@ value in a check's `expr`. A case with `host` names an entry of the file's `host
 one `Body` representation, with the value in place of the string `"$value"`. The vectors do not
 test typing. A conforming lowering produces each `ast`
 byte for byte under RFC 8785 and rejects each error case. An error case does not pin which rule
-rejects it until error codes exist (Annex C item 8); its `why` names the rule it targets.
+rejects it or which code it has: its `error` member holds only the error kind, `load`. The code
+follows from the rule that rejects it, by the [registry](error-codes.md): `limitPow` when the `pow`
+limit of rule 7 does; its `why` names the rule it targets.
 
 The CI job "Docs and examples" runs `docs/examples/tools/check-lowering.mjs`, which checks the
 example lowering against every vector and round-trips every expression in `docs/examples`: each

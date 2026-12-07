@@ -117,7 +117,7 @@ pub(crate) fn builtin(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.name == name)
 }
 
-/// The `pow` exponent limit of the spec sketch's Resource limits (rule 7).
+/// The `pow` exponent limit, `limitPow` (lowering rule 7), provisional in spec/limits.md.
 pub(crate) const POW_MAX: i64 = 16;
 
 /// The load-time rules of a call or operator node over its arguments: arity, and the arguments
@@ -137,23 +137,36 @@ pub(crate) fn check_args(b: &Builtin, args: &[Node]) -> Result<(), Error> {
         }
     }
     let name = |n: &Node| matches!(n, Node::Ref(path) if path.len() == 1);
+    let literal = |why: String| (ErrorCode::LiteralArgument, why);
     let wrong = match b.name {
-        "pow" => (!matches!(args[1], Node::Lit(Lit::Integer(n)) if (0..=POW_MAX).contains(&n)))
-            .then(|| format!("pow takes an integer literal exponent from 0 to {POW_MAX}")),
+        "pow" => match args[1] {
+            Node::Lit(Lit::Integer(n)) if n > POW_MAX => Some((
+                ErrorCode::PowLimit,
+                format!("a pow exponent of {n} is above the limit {POW_MAX}"),
+            )),
+            Node::Lit(Lit::Integer(n)) if n >= 0 => None,
+            _ => Some(literal(format!(
+                "pow takes an integer literal exponent from 0 to {POW_MAX}"
+            ))),
+        },
         "format" => (!string(&args[1]).is_some_and(is_format_pattern))
-            .then(|| "format takes a pattern literal matching 0+(\\.0+)?".to_string()),
-        "isSet" | "isBound" => (!name(&args[0])).then(|| format!("{} takes a name", b.name)),
+            .then(|| "format takes a pattern literal matching 0+(\\.0+)?".to_string())
+            .map(literal),
+        "isSet" | "isBound" => (!name(&args[0]))
+            .then(|| format!("{} takes a name", b.name))
+            .map(literal),
         "lookup" => (!(name(&args[0])
             && matches!(args[1], Node::List(_))
             && string(&args[2]).is_some()
             && string(&args[3]).is_some_and(|m| matches!(m, "exact" | "nearest" | "range"))))
         .then(|| {
             "lookup takes a table name, a list, a column literal and a mode literal".to_string()
-        }),
+        })
+        .map(literal),
         _ => None,
     };
     match wrong {
-        Some(why) => Err(Error::new(ErrorCode::LiteralArgument, why)),
+        Some((code, why)) => Err(Error::new(code, why)),
         None => Ok(()),
     }
 }

@@ -179,7 +179,7 @@ say('\n== catalog-products.ifcx (v1.0)');
   function record(c, attrs, vals, baked, ports, tag, pk = { dependencies: {}, source: {} }) {
     const children = Object.fromEntries(Object.entries(baked).map(([k, b]) => [k, b.path]));
     return { children, derived: {
-      inputsHash: inputsHash(attrs),
+      inputsHash: inputsHash(attrs, c.doc),
       sourceHash: sourceHash(c, { values: vals, profile, packages: pk.source }, tag),
       dependencies: dependencies(c, {}, pk.dependencies),
       outputDigest: Object.fromEntries(Object.entries(baked).map(([k, b]) => [k, b.outputDigest])),
@@ -344,7 +344,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
       'usd::xformop': { transform: [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [x, y, z, 1]] },
     };
     attrs['ifcxparam::derived'] = {
-      inputsHash: inputsHash(attrs),
+      inputsHash: inputsHash(attrs, handle.doc),
       sourceHash: sourceHash(handle, { values: hVals, context: { handedness: 'normal' }, profile }, `handle:${keyName}`),
       dependencies: dependencies(handle),
       outputDigest: { Body: bHandle.outputDigest }, context: { handedness: 'normal' },
@@ -363,7 +363,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
   const uses = { 'handle:sash1': handle.evalDigest, 'handle:sash2': handle.evalDigest };
   const wVals = { ...wGiven, frameMaterial: { ref: P.wood }, glazingMaterial: { ref: P.glass }, handleModel: slot };
   occAttrs['ifcxparam::derived'] = {
-    inputsHash: inputsHash(composedOcc),
+    inputsHash: inputsHash(composedOcc, window_.doc),
     sourceHash: sourceHash(window_, { values: wVals, context: { host: { thickness: th } }, uses, profile }, 'window occurrence'),
     dependencies: dependencies(window_, { 'handle:sash1': handle.digest, 'handle:sash2': handle.digest }),
     outputDigest: { 'Body.frameMaterial': bFrame.outputDigest, 'Body.glazingMaterial': bGlass.outputDigest, Void: bVoid.outputDigest },

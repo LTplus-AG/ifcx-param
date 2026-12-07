@@ -27,14 +27,18 @@ export function canonicalSchema(source) {
   return s;
 }
 
-// The validator for any document, and the parsed core schema and generated-schema projection.
+// The validator for any document, the record validators, and the parsed core schema and
+// generated-schema projection.
 export function load() {
   const source = read('definition-source-1.schema.json');
   const canonical = read('definition-canonical-1.schema.json');
   const ajv = new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors: true });
-  ajv.addSchema([read('common-1.schema.json'), source, canonical, read('package-1.schema.json')]);
+  ajv.addSchema([read('common-1.schema.json'), source, canonical, read('package-1.schema.json'), read('record-1.schema.json')]);
+  const record = (def) => ajv.getSchema(`urn:ifcx-param:schema:record:1#/$defs/${def}`);
   return {
     validate: ajv.compile(read('document-1.schema.json')),
+    validateDerived: record('derived'),
+    validateRecordSet: record('recordSet'),
     canonicalCurrent: format(canonical) === format(canonicalSchema(source)),
     core: read('core-1.ifcx').schemas,
     generated: read('generated-1.json'),

@@ -105,8 +105,8 @@ are ASCII and neither contains `/`, `:` or `~`.
 
 **Use site.** The steps joined by `/`, each step written as its op id then `:` and a key for each of
 its keys, outermost first: `handle:sash1`, `post:r1:c2`, `leaf:left/handle:h1`. The use site is
-relative to the parent node; the use-site keys of `sourceHash` and `dependencies` are M0
-deliverable 10.
+relative to the parent node; which use sites `sourceHash` and `dependencies` list is in
+[Hashes and records](hashes-records.md#sourcehash).
 
 **Child name.** The use site with each `/` replaced by `~`, so it never contains `/`:
 `leaf:left~handle:h1`. The child sits under this name in its parent node's `children`.
@@ -144,7 +144,7 @@ GlobalId `37dHyDXJ5Q0wnRjmzEAHHu`.
 gets two paths and two GlobalIds. Two equal keys within one `repeat` are an evaluation error, and so
 is placing one `use` twice (1.1), which gives a duplicate address. The paths of embedded documents
 and baked nodes are in the sketch's [IFCX carrier](../docs/spec-sketch.md#ifcx-carrier) and
-[Hashes](../docs/spec-sketch.md#hashes).
+[Hashes](hashes-records.md).
 
 ## Vectors
 
@@ -154,4 +154,6 @@ points they give, frames composed innermost first, stored placements (a signed z
 [vectors/identity.json](vectors/identity.json) holds the namespace, use sites, child names, path
 preimages, paths and GlobalIds, malformed keys, and GlobalIds of edge paths. Numbers whose binary64
 value matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and
-checks both; [README.md](README.md#checks) says how.
+checks both; [README.md](README.md#checks) says how. `tools/check-resolution.mjs` checks two
+more in [vectors/resolution.json](vectors/resolution.json): `frame-axis-underflow` and
+`frame-axis-subnormal`, evaluated axes whose sum of squares underflows to 0 or is subnormal.

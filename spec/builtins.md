@@ -49,7 +49,7 @@ integer, promoted to dimensionless, so `sqrt(2)` and `pow(2, 3)` type.
 | `roundTo(x, step)` | 1.0 | two numbers that unify | the unified type | [Rounding](#rounding) |
 | `approx(a, b, tol)` | 1.0 | three numbers that unify | `boolean` | `abs(a - b) <= tol` at the unified type, with the errors of `-` (an integer range check only when all three are integers), so a range error in `a - b` wins over a negative `tol`; a negative `tol` gives `false` |
 | `sqrt(x)` | 1.0 | a number whose exponents are all even | exponents halved; an integer `x` gives `Q({})` | the IEEE 754 square root; a negative `x` is an evaluation error |
-| `pow(x, n)` | 1.0 | a number; `n` an integer literal from 0 to the `pow` exponent limit ([Resource limits](../docs/spec-sketch.md#resource-limits)) | exponents times `n`; an integer `x` gives `Q({})` | [`pow`](types-numerics.md#pow) |
+| `pow(x, n)` | 1.0 | a number; `n` an integer literal from 0 to the `pow` exponent limit ([Limits](limits.md#the-table)) | exponents times `n`; an integer `x` gives `Q({})` | [`pow`](types-numerics.md#pow) |
 | `div(a, b)`, `mod(a, b)` | 1.0 | two integers | `integer` | [Floor division](types-numerics.md#floor-division) |
 | `sin(x)`, `cos(x)`, `tan(x)` | 1.0 | one `Q({rad: 1})` | `Q({})` | [Elementary functions](types-numerics.md#elementary-functions) |
 | `atan2(y, x)` | 1.0 | two numbers that unify | `Q({rad: 1})` | [Elementary functions](types-numerics.md#elementary-functions) |
@@ -87,7 +87,7 @@ give 6755399441055750), and `roundTo(9007199254740991, 2)` is an integer overflo
 
 `isSet(name)` takes the bare name of an input, as one `ref` with one segment; any other argument
 is a load error. It does not read the value, so it raises no error. It is `false` exactly when the
-input is unset and has no default ([Unset](../docs/spec-sketch.md#unset)), and `true` otherwise: an
+input is unset and has no default ([Unset and optional inputs](value-resolution.md#unset-and-optional-inputs)), and `true` otherwise: an
 input with a default, optional or not, is always set. `isSet(opt) && opt > 0 m` reads `opt` only
 when it is set.
 
@@ -128,7 +128,7 @@ so each mode below selects at most one row, and the order of `rows` never change
 A `nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error,
 as an `exact` miss is ([open item B1](#open-items)). The result is the selected row's cell in
 `column`. What a `null` cell there gives is open ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
-item 60). Lookup work is metered ([Resource limits](../docs/spec-sketch.md#resource-limits)).
+item 60). Lookup work is metered ([Limits](limits.md#the-table)).
 
 ## Strings
 
@@ -136,7 +136,7 @@ Strings compare and count by code point. `concat` joins its arguments in order a
 result to NFC ([open item B2](#open-items)), so `concat("e", "́")` is `"é"` (U+00E9), one
 code point. Lowering writes every string literal in NFC
 ([Lowering](../docs/spec-sketch.md#lowering)), so that result is `==` to the literal `"é"`. A result longer than the string cap
-([Resource limits](../docs/spec-sketch.md#resource-limits)) is an evaluation error.
+([Limits](limits.md#the-table)) is an evaluation error.
 
 ## `format`
 

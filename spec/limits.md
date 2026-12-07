@@ -1,0 +1,238 @@
+# Expression and structure limits
+
+M0 deliverable 12 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
+Normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives Part 1. This file
+holds the resource profile of [ADR 0017](../docs/adr/0017-resource-limits.md): the counting rule of
+every limit, the static recurrence that bounds a definition's work, and boundary vectors generated
+from the table. Every number is provisional until it is calibrated on real content (Annex C item
+16). Kernel weights and watchdog values follow in M1a. Undecided points are listed under
+[Open items](#open-items) with the provisional choice this file and its vectors follow.
+
+## Contents
+
+* [Rules](#rules)
+* [The table](#the-table)
+* [Watchdogs and per-file limits](#watchdogs-and-per-file-limits)
+* [The static recurrence](#the-static-recurrence)
+* [Units, exponents and digits](#units-exponents-and-digits)
+* [Vectors](#vectors)
+* [Open items](#open-items)
+
+## Rules
+
+* A limit of N allows N and is exceeded at N + 1. Counts are exact integers; a counter may stop
+  as soon as it passes the limit.
+* The Checked column says when a limit is checked and what exceeding it is:
+  * **intake**: before parsing materialises anything ([step 1](../docs/spec-sketch.md#steps)); a
+    validation error of the file, which is not rendered;
+  * **load**: while the document loads ([step 3](../docs/spec-sketch.md#steps)); a load error of
+    the document;
+  * **evaluation, step 4**: the same count again with the slot candidates the instance's values
+    select ([step 4](../docs/spec-sketch.md#steps)); an evaluation error of the instance, charged in
+    the order `limitUseDepth`, `limitUseCount`, `limitCost`
+    ([canonical order](evaluation.md#canonical-order) item 1);
+  * **evaluation**: while the instance evaluates; an evaluation error of the instance. A meter
+    "per instance" sums over everything the instance evaluates, its checks and expanded nested
+    uses included. Which failure an instance reports when a meter trips is provisional
+    ([E1](evaluation.md#open-items)).
+* JSON nesting is found while parsing, before any other rule; the nesting a source document gains
+  in canonical form is found once it is lowered. Which of several other load errors a loader
+  reports is not fixed ([E2](evaluation.md#open-items)).
+* Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
+  found while a type node is expanded is a validation error of that node with the same code; an
+  intake or load limit stays an error of the file or document.
+
+## The table
+
+| Limit | Code | Checked | Number | Counting rule |
+|---|---|---|---|---|
+| File bytes | `limitFileBytes` | intake | 536,870,912 bytes (512 MiB) | The bytes of the IFCX file as read, before any decoding. |
+| Embedded document | `limitEmbedded` | intake | 4,194,304 bytes (4 MiB) each; 67,108,864 (64 MiB) per file | The UTF-8 bytes of each document or supplied mesh a node embeds as a string ([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)), after JSON unescaping, counted before the string is allocated; the per-file number sums them. |
+| Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
+| IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file as read, a scalar 0 and an array or object one more than its deepest element or member value. |
+| JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document in canonical form, a source document counted after lowering, and each embedded supplied mesh: a scalar has depth 0, an array or object one more than its deepest element or member value. Lowering adds nesting and removes none, so a loader may reject a source document deeper than the limit while parsing it. |
+| AST depth | `limitAstDepth` | load | 256 | Each expression after lowering: the nodes on its longest root-to-leaf path, the root counting 1. A `lit`'s arguments add none, nor do the strings that `ref`, `lambda` and `get` take. Lowering stops at 257, so expression text, where parentheses add no node, and JSON reach the same verdict. |
+| AST nodes | `limitAstNodes` | load | 100,000 | Each definition document: the nodes of all its expressions after lowering, summed; a `lit` is one node. A nested definition counts in its own document. |
+| `pow` exponent | `limitPow` | load | 16 | The integer literal `n` of each `pow(x, n)` ([lowering rule 7](grammar-and-lowering.md#lowering)). |
+| Digits | `limitDigits` | load | 400 | Each numeral in expression text and each `q` of a quantity literal: its decimal digits before and after the point, leading and trailing zeros included. The sign and the point do not count. A JSON number is not counted: the JSON parser reads it as the nearest binary64 with no unit factor, and the document limits bound its length. |
+| Unit names | `limitUnitNames` | load | 64 | Each unit string, the `u` of a quantity literal or a `displayUnit`: the unit names it holds, on both sides of the `/` ([Compound units](types-numerics.md#compound-units)). A named unit has one. |
+| Dimension exponent | `limitExponent` | load | 2,147,483,647 | The magnitude of every exponent of every dimension the load step reads or computes: a unit's dimension, a `lit` node's dimension object, and the dimension typing gives each expression and subexpression ([Types](types-numerics.md#types)). |
+| Polygon points | `limitPoints` | load | 10,000 | The points of each `polygon` op: the length of its `points` list ([Profiles](ops.md#profiles)), fixed at load since a list's length is part of its type. |
+| `repeat` max | `limitRepeat` | load | 10,000 | The `max` of each `repeat` op. |
+| Table size | `limitTable` | load | 10,000 rows; 1,000,000 cells | Each table, inline or in a data package, when the document that holds it loads. Rows: the members of `rows`. Cells: rows times the members of `columns`. |
+| `use` depth | `limitUseDepth` | load; evaluation, step 4 | 8 | Depth of the root definition ([recurrence](#the-static-recurrence)). |
+| `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). |
+| Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)); the op weights come with the kernel weights in M1a. |
+| String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
+| `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
+| List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
+| List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
+| Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. |
+| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. |
+
+A table that breaks `limitTable` is split into several data packages
+([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). Which ops a record count includes
+depends on whether an op named in an `of` is also drawn ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
+item 4).
+
+## Watchdogs and per-file limits
+
+These have no code and are not errors. A watchdog is an implementation limit and is not
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. When
+a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
+diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
+partial results and, like the remaining ones, keeps its stored geometry and is
+[pending](../docs/spec-sketch.md#instance-status). Which instances remain depends on evaluation
+order, which is not fixed ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
+charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
+
+| Kind | Limit | Placeholder | On exceed |
+|---|---|---|---|
+| Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
+| Watchdog | Kernel steps, cancellable | 10,000,000 steps per instance | the instance is pending |
+| Watchdog | Wall time per file | 120 s | evaluation stops (above) |
+| Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
+| Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
+
+## The static recurrence
+
+Three functions of a definition document d bound its expansion before anything is evaluated:
+Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its expansion can reach;
+and Cost(d), the weighted work. Each walks every representation entry of d (Cost also its
+envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
+adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
+its ops.
+
+| Op o | Uses(o) | Cost(o) |
+|---|---|---|
+| `use` with `ref` naming d′ | 1 + Uses(d′) | w(o) + N(o) + Cost(d′) |
+| `use` with `slot`, at load | 0 | w(o) + N(o) |
+| `use` with `slot`, in step 4, candidate c | 1 + Uses(c) | w(o) + N(o) + Cost(c) |
+| `repeat` | `max` × Uses(`body`) | w(o) + N(o) + `max` × (N(`key`) + Cost(`body`)) |
+| `switch` | the greatest Uses(case) | w(o) + N(o) + the greatest Cost(case) |
+| `group` | Uses(`ops`) | w(o) + N(o) + Cost(`ops`) |
+| `extrude`, `revolve` | 0 | w(o) + N(o) + Cost(`profile`) |
+| any other op | 0 | w(o) + N(o) |
+
+* Uses(d) is Uses(L) over the op lists of d's representation entries.
+* Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
+  depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches. A slot use
+  adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
+* Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
+  (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
+  envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
+  its ops.
+* In Cost, a string `lit` of n code points counts 1 + ⌊n / 64⌋ nodes, so string comparison and
+  scanning work stays bounded; `limitAstNodes` still counts it as one. The divisor is provisional
+  (L4).
+* N(o) is the AST nodes of the op's own expression members: `when`, `at`, a `repeat`'s `count`, a
+  `switch`'s `on`, a `use`'s `values` and every other member that is not `body`, `ops`, `cases`,
+  `profile` or a `repeat`'s `key`, which the `repeat` row counts per iteration. An operand an `of` names is
+  counted where it is defined, not again.
+* w(o) is the weight of the op's kind. The weights are published with the kernel weights in M1a
+  ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then `limitCost` has no
+  conformance case.
+
+In step 4 every slot use, at any depth, counts as the step 4 row with the candidate its use site
+resolves by [value resolution](value-resolution.md#slots-and-nested-values): the instance's value, a
+slot value's `values`, a binding or the slot input's `default`, resolved for the walk though step 6
+resolves them again. An unset slot counts as at load.
+
+The walks run in the canonical order over the nodes the expansion reaches, a node being a document
+at load and in step 4 a document with the slot candidates in effect, since one document can count
+differently at two use sites. First a cycle check: a chain of uses that reaches a definition already
+on it is a cycle, whatever candidates are in effect at each. A cycle of `ref` uses alone is a load
+error; in step 4 one with a slot use is `slotCycle` ([Acyclic](evaluation.md#the-graph),
+[registry](error-codes.md)). The check expands each node once, a finished node keeping the
+definitions it reaches, which are tested against any chain that reaches the node again. Then Depth,
+Uses and Cost, each stored per node and stopping once it passes its limit; an implementation may
+fuse the walks if it reports in this order. So the work is bounded by the use sites reached times the
+definitions, not by paths; no limit yet bounds the use sites the walks reach and, in step 4, the
+nodes they expand (L4).
+
+Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
+of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
+
+## Units, exponents and digits
+
+Three limits close gaps the reference evaluator `rust/param` meets
+([Open items](#open-items) L1 to L3):
+
+* **Exponents.** The grammar and the wire schemas allow any non-zero integer exponent, and nested
+  `pow` multiplies exponents by up to 16 at each level, so `pow` nested eight deep reaches 16^8.
+  The limit is the crate's own bound, the 32-bit signed range, which no unit comes near.
+* **Unit names.** A compound unit may hold any number of names. Only the names whose factor is not
+  a power of ten grow the exact factor, but this file counts every name: the count does not
+  depend on which units in the table have such a factor, and it still bounds the factor.
+* **Digits.** A numeral or a `q` is converted exactly, at a cost that grows with its digits. The
+  shortest decimal of any finite binary64, written without an exponent as both forms require, has at
+  most 325 digits (one integer digit and 324 fraction digits near the smallest normal number), so
+  the table's number leaves room for a unit with a larger factor. An exact midpoint between two
+  subnormals, an odd multiple of 2^-1075, needs more than 1,000 digits in a unit whose factor is 1
+  and several hundred in the other units of the table, always more than 400, so no numeral or `q`
+  within the limit reaches one, and subnormal tie rounding has no vector.
+
+## Vectors
+
+[vectors/limits.json](vectors/limits.json) holds the boundary vectors, in strict JSON with one case
+per line. `tools/limits.mjs` generates it from the table above and, in CI, checks that the file is
+what it generates, that every code has a [registry](error-codes.md) row of the right kind, and that
+each case recounts to its `count`. It validates each document against the
+[wire schemas](wire-schemas.md) and runs each case through the example tools, lowering every
+document and evaluating every expression case: a case of a limit those tools enforce must give its
+outcome, and any other case must pass there, which shows it breaks none of the rules those tools
+check. Document cases are load vectors; the example tools do not evaluate them. An `ok` case is not
+checked against the limits those tools do not enforce, `limitCost` among them, whose weights come
+in M1a.
+
+The file holds `format`, `description`, `limits` (each tested code to its number) and `cases`. A case has an
+`id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
+
+* `text` or `value`: an expression, with an optional `scope`, evaluated as the
+  [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
+* `document`: a source definition, loaded, with `bundle` when its uses name other definitions, a
+  map from `<id>@<version>` to those definitions. Every digest is `sha256-` and 64 zeros; step 2 is outside these
+  vectors. `canonical: true` marks a case whose `count` is the JSON nesting of the document's
+  canonical form.
+
+The json-depth cases nest the file four levels deeper than `limitJsonDepth`; a parser whose
+default depth bound is lower, such as serde_json's 128, needs it raised.
+
+`outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
+`"ok"`, except `json-depth-600`, whose arrays also break other load rules (AST depth, the derived
+value's type): its outcome is `{kind}` alone, a load error with any code but its own. A case past
+the limit raises its own code. The `json-depth-canonical` cases are shallow source definitions
+whose canonical forms reach the limit and pass it. `typing: true` marks a load error that only typechecking finds. The two
+`exponent-pow` cases nest `pow` seven deep with exponent 16 and close with 7 or 8, reaching
+7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
+
+No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
+
+* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
+* `limitTable` cells, whose smallest case is a table of over 6 MB;
+* `limitCost`, whose weights are M1a's;
+* `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry, where the order
+  of evaluation is provisional ([E1](evaluation.md#open-items)) and the record count depends on
+  Annex C item 4;
+* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
+* `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
+  not yet enforce.
+
+From this directory, after `npm ci --ignore-scripts`:
+
+```sh
+node tools/limits.mjs           # checks
+node tools/limits.mjs --write   # regenerates vectors/limits.json
+```
+
+## Open items
+
+Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
+
+| Id | Annex C | Open point | Provisional choice |
+|---|---|---|---|
+| L1 | 111 | A bound on dimension exponents | `limitExponent`, as [above](#units-exponents-and-digits) |
+| L2 | 112 | A bound on the names in one compound unit | `limitUnitNames`, as [above](#units-exponents-and-digits) |
+| L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits`, as [above](#units-exponents-and-digits) |
+| L4 | 114 | The shape of the static recurrence, a bound on `repeat` `max`, and a bound on the use sites the walks reach and, in step 4, the nodes they expand | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`; no use-site or node bound yet; one that fires before the cycle check finishes can hide a `slotCycle` behind a limit error |
+| L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; a bound on the depth of composed `children` and `inherits` chains is not an intake limit and stays open; `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep (the crate counts the form it parses and adopts this later); this gives one verdict whatever form a loader receives, and the alternative, counting the form received, would let a definition load as text and fail once embedded; `limitEmbedded` covering embedded supplied meshes |

@@ -96,8 +96,16 @@ function ratToDouble(n, d) {
   const k = Number(lsb); const h = Math.trunc(k / 2);
   return Number(q) * 2 ** h * 2 ** (k - h);
 }
+// limitDigits (spec/limits.md): a numeral or a q holds at most 400 digits, the sign and the
+// point not counted.
+const MAX_DIGITS = 400;
+export function checkDigits(q) {
+  const n = q.length > MAX_DIGITS ? q.replace(/[^0-9]/g, '').length : 0;
+  if (n > MAX_DIGITS) throw Object.assign(new Error(`a number of ${n} digits, past limitDigits (${MAX_DIGITS})`), { code: 'limitDigits' });
+}
 // A quantity literal {q, u} to its SI double and dimension.
 export function quantity(lit) {
+  if (typeof lit.q === 'string') checkDigits(lit.q);
   const u = unitOf(lit.u);
   if (!u) throw new Error('unknown unit ' + lit.u);
   if (lit.u === 'deg') return { value: norm(decimalToDouble(lit.q) * DEG), dim: u[2] };
@@ -123,8 +131,15 @@ export function onStep(v, step, base) {
   const x = step.u === 'deg' ? signedToDouble(n, d) * DEG : signedToDouble(n * s[0], d * s[1]);
   return norm(x) === v;
 }
-// Why a stored SI value is rejected by an input's range (inclusive) or step: 'range', 'step' or null.
+// Why a stored SI value is rejected by an input's range (inclusive) or step, its `allowed` list or its
+// `steps` segments: 'range', 'step', 'allowed' or null. With `steps`, a value in no segment is 'range'.
 export const rangeStepError = (inp, v) => {
+  if (inp.allowed) return inp.allowed.some((a) => si(a) === v) ? null : 'allowed';
+  if (inp.steps) {
+    const segs = inp.steps.filter((s) => v >= si(s.range[0]) && v <= si(s.range[1]));
+    if (!segs.length) return 'range';
+    return segs.some((s) => onStep(v, s.step, s.range[0])) ? null : 'step';
+  }
   const range = Array.isArray(inp.range) ? inp.range : null;
   if (range && (v < si(range[0]) || v > si(range[1]))) return 'range';
   return inp.step !== undefined && !onStep(v, inp.step, range ? range[0] : null) ? 'step' : null;

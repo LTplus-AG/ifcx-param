@@ -368,13 +368,22 @@ fn nesting_limit_matches_typescript() {
 
 fn nesting_limit_matches_typescript_body() {
     assert_eq!(canon(&nested_text(MAX_DEPTH)).len(), 2 * MAX_DEPTH + 1);
-    assert_eq!(fails(&nested_text(MAX_DEPTH + 1)), JcsError::TooDeep);
+    assert_eq!(
+        fails(&nested_text(MAX_DEPTH + 1)),
+        JcsError::TooDeep { limit: MAX_DEPTH }
+    );
     // Object nesting counts the same way.
     let obj = |n: usize| format!("{}1{}", "{\"a\":".repeat(n), "}".repeat(n));
     assert_eq!(canon(&obj(MAX_DEPTH)).len(), 6 * MAX_DEPTH + 1);
-    assert_eq!(fails(&obj(MAX_DEPTH + 1)), JcsError::TooDeep);
+    assert_eq!(
+        fails(&obj(MAX_DEPTH + 1)),
+        JcsError::TooDeep { limit: MAX_DEPTH }
+    );
     // The parser stops at the limit before recursing further.
-    assert_eq!(fails(&"[".repeat(1_000_000)), JcsError::TooDeep);
+    assert_eq!(
+        fails(&"[".repeat(1_000_000)),
+        JcsError::TooDeep { limit: MAX_DEPTH }
+    );
 }
 
 #[test]
@@ -387,7 +396,7 @@ fn nesting_limit_applies_to_built_values_body() {
     assert!(canonical_string(&build(MAX_DEPTH)).is_ok());
     assert_eq!(
         canonical_string(&build(MAX_DEPTH + 1)).unwrap_err(),
-        JcsError::TooDeep
+        JcsError::TooDeep { limit: MAX_DEPTH }
     );
 }
 

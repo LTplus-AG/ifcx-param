@@ -24,8 +24,8 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `id` | an op id, `[a-z][A-Za-z0-9]*` | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). Whether an error in `when` fails the instance is Annex C item 53. |
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. Whether an op named in an `of` is also drawn on its own, and whether an `emit: false` operand takes part, is Annex C item 4. |
-| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)) |
-| `label`, `description` | localised text, literal-only | none | metadata ([Hashes](../docs/spec-sketch.md#hashes) says which locations the evaluation digest drops) |
+| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it provisionally places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), provisionally, H2) |
+| `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | an expression of type `material` | none | solids and `mesh` only; a solid without one is Annex C item 47 |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; meaning pending (Annex C item 37) |
@@ -39,7 +39,7 @@ Lengths are SI doubles after evaluation. A length interval is a `list` of two le
 a `list` of two lengths. A member of the wrong type or dimension is a load error (typechecking,
 [step 3](../docs/spec-sketch.md#steps)). The conditions in the Fails columns are evaluation errors of
 the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel's rejection, at
-[step 7](../docs/spec-sketch.md#steps); their codes are Annex C item 8.
+[step 7](../docs/spec-sketch.md#steps); their codes are in the [registry](error-codes.md).
 
 ### Profiles
 
@@ -70,11 +70,11 @@ A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecti
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
 
-The record schema, and so the bytes of each record, is M0 deliverable 10. A block-form `extrude`
+The record schema, and so the bytes of each record, is in [Hashes and records](hashes-records.md#procedural-records). A block-form `extrude`
 record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable from an `extrude` of a
 `rectangle`, since its mesh is built from the bounds, not from an origin and a size (the case
 "block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
-the record vectors of deliverable 10 will test the record itself).
+a block-form record has `block` and no `profile`, which the [record schema](schemas/record-1.schema.json) checks).
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
 [O2](#open-items).
 
@@ -125,17 +125,28 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items), an evaluation error); baked output over its limit ([Resource limits](../docs/spec-sketch.md#resource-limits), an evaluation error); a watchdog: pending |
-| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
+| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
-| `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested failure is an evaluation error of the top-level instance |
+| `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
 | an op whose `at` is not a valid frame | | | an evaluation error ([Frames](transforms-identity.md#frames)) |
 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
-empty. [O6](#open-items) lists these rules as new in M0. Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
+empty. [O6](#open-items) lists these rules as new in M0.
+
+A boolean known to be degraded is never a success
+([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)). When the kernel's work budget
+trips, nothing is baked, the stored geometry stays
+([stale](../docs/spec-sketch.md#instance-status) where its stamps no longer match) and the instance
+is evaluated again later. Any other known degradation, for example a plain merge of the operands in
+place of their union, and an empty result caused by a kernel failure are rejections. An
+informational note a kernel records on a result it keeps is not a failure. Which outcome applies when
+a trip comes before an evaluation error is open ([E3](evaluation.md#open-items)).
+
+Any evaluation error fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.
 
 ### Geometry errors
@@ -166,7 +177,7 @@ Each point is computed in the op's local frame, taken to object coordinates thro
 frame ([Frames](transforms-identity.md#frames)), and only then rounded, once: `round(v × 10^6) /
 10^6`, each operation in binary64, `round` giving the nearest integer with halves towards +∞, and
 `-0` written as `0`. A coordinate that is not finite, before or after `× 10^6`, is the evaluation
-error the sketch's [Error model](../docs/spec-sketch.md#error-model) gives for a non-finite result,
+error `nonFinite` of the [registry](error-codes.md#expressions),
 and so is an outline point that is not finite. Record values, ports included, are not rounded: the
 basin's waste port sits at z `-0.45999999999999996`, its tail mesh ends at `-0.46`.
 
@@ -283,8 +294,10 @@ cap's ear clipping reads those coordinates, in triangle order.
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
 their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
-condition, its reason follows the reference tool's order ([O7](#open-items)). Meshes that need `sin`
-or `cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
+condition, its reason follows the reference tool's order ([O7](#open-items)) for an `extrude` or
+`revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
+mesh coordinate that is not finite aside, [E1](evaluation.md#open-items)). Meshes that need `sin` or
+`cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
 extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
@@ -304,14 +317,16 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
   `switch` case or a `repeat` body.
 * **O6.** Rules M0 adds with no earlier decision behind them, for confirmation: the polygon errors
   (fewer than 3 points, two points equal, zero signed area, no ear), dropping a last point equal to
-  the first, the empty-operand rules of `difference` and `union`, and a composed frame and its
-  stored placement ([Composed frames](transforms-identity.md#frames): no renormalisation, ŷ
-  carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles that rounding
-  collapses or turns over.
-* **O7.** Which error an op reports when it trips more than one condition, and whether an
-  orientation or signed area that overflows while every point is finite is an error. The reference
-  tool checks an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's
-  points checked as finite and its area for overflow after the count and equality tests and before
-  the zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then
-  `angle`, then x < 0; rounding comes last. Ear clipping on an overflowing orientation runs as it
-  falls.
+  the first, the empty-operand rules of `difference` and `union`, O7's scoping (item 99), and a
+  composed frame and its stored placement ([Composed frames](transforms-identity.md#frames): no
+  renormalisation, ŷ carried, the row layout, unrounded, `-0` written as `0`); and keeping triangles
+  that rounding collapses or turns over.
+* **O7.** Which error an `extrude` or `revolve` with its profile, or a profile op on its own (in its
+  order as a profile; whether it may stand alone is O5), reports when it trips more than one
+  condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh
+  coordinate that is not finite aside, [E1](evaluation.md#open-items)), and whether an orientation
+  or signed area that overflows while every point is finite is an error. The reference tool checks
+  an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's points
+  checked as finite and its area for overflow after the count and equality tests and before the
+  zero-area test, then outline points, then ear clipping), and a `revolve`'s profile, then `angle`,
+  then x < 0; rounding comes last. Ear clipping on an overflowing orientation runs as it falls.

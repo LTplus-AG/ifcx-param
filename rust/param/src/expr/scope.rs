@@ -10,6 +10,7 @@ use super::{is_id, is_identifier, Error, ErrorCode};
 
 /// What a declared name is. It decides whether a field path may follow it (rule 5.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NameKind {
     /// An input of any value type other than `layerSet` and `profileSet`.
     Input,
@@ -39,6 +40,11 @@ impl NameKind {
         }
     }
 
+    /// Whether the name is an input.
+    pub fn is_input(self) -> bool {
+        matches!(self, Self::Input | Self::SetInput)
+    }
+
     /// Whether a field path may follow the name (rule 5.4).
     pub fn takes_fields(self) -> bool {
         matches!(self, Self::Context | Self::SetInput)
@@ -62,10 +68,17 @@ impl Scope {
         Self::default()
     }
 
-    /// Declares a name of the shared namespace. A name declared twice, `handedness`, and a name
-    /// text cannot write are errors.
+    /// Declares a name of the shared namespace. A name declared twice, `handedness`, a name text
+    /// cannot write, and an input id outside the id grammar `[a-z][A-Za-z0-9]*` are errors. The
+    /// patterns of the other names are open (Annex C item 46); any name text can write is taken.
     pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
         self.check_new(name)?;
+        if kind.is_input() && !is_id(name) {
+            return Err(Error::new(
+                ErrorCode::InvalidId,
+                format!("input id {name:?} is outside the id grammar"),
+            ));
+        }
         self.names.insert(name.to_string(), kind);
         Ok(())
     }

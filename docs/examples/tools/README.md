@@ -15,7 +15,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `units.mjs` | Named units and compound units, value-type table (dimension, IFCX dataType and quantity kind), exact decimal and quantity conversion. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
-| `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
+| `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port or property as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
 | `lib.mjs` | Re-exports the six files above; the scripts import from it. |
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
@@ -130,11 +130,14 @@ returns beside the document. A document with no `language` gets no release check
 keeps the releases of derived record members in its own short table, `RECORD_SINCE`, and applies
 the same comparison.
 
-The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `steps`, catalog
-`accessories` or the cable port fields; lowering rejects each of them.
+The tools do not implement the `mesh` op, `cutOut` envelopes, `allowed` and `steps` or the cable
+port fields; lowering rejects each of them. Lowering checks the shape of a package's `accessories`,
+and no tool writes them into `ifcxparam::catalog`.
 
-Lowering does not check: a missing `form`, `kind`, `id` or `version`, since the self-test lowers
-document fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
+Lowering does not check: whether an accessory's `input` names a boolean, type-scoped input of the
+package's `for` definition (`verify.mjs` checks it per package and definition pair a type node
+pins); a missing `form`, `kind`, `id` or `version`, since the self-test lowers document
+fragments; a package without `columns` or `rows`; the shape of a non-null `default` of a
 material, slot or later-release input; the member list and `role` of a table or package column, or that
 `rows` and `columns` are maps; that a
 derived value, check or interface output has `expr`, an anchor `point`, or a datum one of its
@@ -165,7 +168,7 @@ nothing else.
 ### What `verify.mjs` checks
 
 It first rejects a file that is not JSON, then one with a duplicate member name anywhere. It then
-recomputes, with the preimages in the [sketch](../../spec-sketch.md#hashes): embedded document
+recomputes, with the preimages in [Hashes and records](../../../spec/hashes-records.md): embedded document
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
