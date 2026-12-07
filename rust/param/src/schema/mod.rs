@@ -21,15 +21,15 @@ pub(crate) mod pattern;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
+use std::future::{poll_fn, Future};
 use std::mem::ManuallyDrop;
-use std::pin::Pin;
+use std::pin::{pin, Pin};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
 
 use crate::definition::token;
 use crate::jcs::{parse, Value};
-use compile::{Compiled, Node, Pick};
+use compile::{Compiled, Node, Pick, Shape};
 
 const COMMON: &str = include_str!("common-1.schema.json");
 const COMMON_ID: &str = "urn:ifcx-param:schema:common:1";
@@ -100,14 +100,19 @@ impl Loc {
         }
     }
 
+    /// The value's entry in the walk's arena.
+    fn place(self) -> Option<usize> {
+        match self {
+            Loc::Root => None,
+            Loc::Placed(i, _) => Some(i),
+        }
+    }
+
     /// The JSON Pointer of the value, or of its member `member`, its tokens escaped, the
     /// entries of a placed value read from `arena`.
     fn pointer(self, member: Option<&str>, arena: &[Place]) -> String {
         let mut tokens: Vec<String> = member.map(token).into_iter().collect();
-        let mut placed = match self {
-            Loc::Root => None,
-            Loc::Placed(i, _) => Some(i),
-        };
+        let mut placed = self.place();
         while let Some(i) = placed {
             let place = &arena[i];
             tokens.push(match place.token {
@@ -142,13 +147,6 @@ struct Miss {
 
 type Checked<'v> = Result<Evaluated<'v>, Miss>;
 
-/// A selector with the `then` and `else` it picks between.
-type Picker = (
-    &'static [(&'static str, Pick)],
-    Option<usize>,
-    Option<usize>,
-);
-
 /// A check on the walk's task stack.
 type Task<'v> = Pin<Box<dyn Future<Output = ()> + 'v>>;
 
@@ -175,19 +173,6 @@ struct Unused;
 
 impl Wake for Unused {
     fn wake(self: Arc<Self>) {}
-}
-
-/// Pending once, then ready: where a check waits for the task it called.
-struct Yield(bool);
-
-impl Future for Yield {
-    type Output = ();
-    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {
-        match std::mem::replace(&mut self.0, true) {
-            true => Poll::Ready(()),
-            false => Poll::Pending,
-        }
-    }
 }
 
 fn type_matches(name: &str, v: &Value) -> bool {
@@ -219,22 +204,31 @@ impl<'v> Walk<'v> {
     /// Checks `v` at the root against `node` in a scope of its own, quietly when `quiet`. The
     /// tasks wait on each other only last in, first out, so the stack's top is the one to poll.
     fn run(&'v self, node: usize, v: &'v Value, quiet: bool) -> Checked<'v> {
+        static WAKER: OnceLock<Waker> = OnceLock::new();
+        let mut cx = Context::from_waker(WAKER.get_or_init(|| Waker::from(Arc::new(Unused))));
         self.quiet.set(quiet);
-        let waker = Waker::from(Arc::new(Unused));
-        let mut cx = Context::from_waker(&waker);
-        let mut stack: Vec<Task<'v>> = vec![Box::pin(async move {
-            let answer = self.scoped(node, v, Loc::Root).await;
-            self.answer.set(Some(answer));
-        })];
-        while let Some(top) = stack.last_mut() {
-            match top.as_mut().poll(&mut cx) {
-                Poll::Ready(()) => drop(stack.pop()),
+        let mut root = pin!(self.answering(self.scoped(node, v, Loc::Root)));
+        let mut stack: Vec<Task<'v>> = Vec::new();
+        loop {
+            let top: Pin<&mut dyn Future<Output = ()>> = match stack.last_mut() {
+                Some(task) => task.as_mut(),
+                None => root.as_mut(),
+            };
+            match top.poll(&mut cx) {
+                Poll::Ready(()) if stack.pop().is_none() => break,
+                Poll::Ready(()) => {}
                 Poll::Pending => stack.push(ManuallyDrop::into_inner(
                     self.called.take().expect("a waiting check called a task"),
                 )),
             }
         }
         self.answer.take().expect("the walk answers")
+    }
+
+    /// Runs `check` and leaves its answer for the check that waits on it.
+    async fn answering(&self, check: impl Future<Output = Checked<'v>>) {
+        let answer = check.await;
+        self.answer.set(Some(answer));
     }
 
     /// Whether `v` at `at` passes the schema `node`, and the member names it evaluated; the
@@ -247,46 +241,34 @@ impl<'v> Walk<'v> {
         let mut next = Some(node);
         while let Some(node) = next {
             let n = &self.nodes[node];
-            next = None;
-            if n.alias {
-                next = n.reference;
-            } else if let Some((picks, then, other)) = self.picker(n) {
-                self.own(n, v, at, &mut evaluated)?;
-                next = match selects(picks, v) {
-                    Some(e) => {
-                        evaluated.extend(e);
-                        then
-                    }
-                    None => other,
-                };
-            } else if !n.applies() {
-                self.own(n, v, at, &mut evaluated)?;
-                self.unevaluated(n, v, at, &mut evaluated);
-            } else {
-                let task: Task<'v> = Box::pin(async move {
-                    let answer = self.check(node, v, at).await;
-                    self.answer.set(Some(answer));
-                });
-                self.called.set(Some(ManuallyDrop::new(task)));
-                Yield(false).await;
-                evaluated.extend(self.answer.take().expect("a called task answers")?);
-            }
+            next = match n.shape {
+                Shape::Alias(target) => Some(target),
+                Shape::Pick(cond, then, other) => {
+                    self.own(n, v, at, &mut evaluated)?;
+                    let picks = self.nodes[cond].selector.as_deref().expect("a picking if");
+                    branch(selects(picks, v), then, other, &mut evaluated)
+                }
+                Shape::Plain => {
+                    self.own(n, v, at, &mut evaluated)?;
+                    self.unevaluated(n, v, at, &mut evaluated);
+                    None
+                }
+                Shape::Applies => {
+                    let task: Task<'v> = Box::pin(self.answering(self.check(node, v, at)));
+                    self.called.set(Some(ManuallyDrop::new(task)));
+                    // Pending once, so `run` polls the task; ready when polled again after it.
+                    let mut waited = false;
+                    poll_fn(|_| match std::mem::replace(&mut waited, true) {
+                        true => Poll::Ready(()),
+                        false => Poll::Pending,
+                    })
+                    .await;
+                    evaluated.extend(self.answer.take().expect("a called task answers")?);
+                    None
+                }
+            };
         }
         Ok(evaluated)
-    }
-
-    /// For a node whose only applicator is an `if` that picks by constants: its selector and
-    /// the `then` and `else` it picks between.
-    fn picker(&self, n: &Node) -> Option<Picker> {
-        let (cond, then, other) = n.cond?;
-        let alone = n.reference.is_none()
-            && n.all_of.is_empty()
-            && n.any_of.is_empty()
-            && n.one_of.is_empty()
-            && n.not.is_none()
-            && n.unevaluated.is_none();
-        let picks = self.nodes[cond].selector.as_deref()?;
-        alone.then_some((picks, then, other))
     }
 
     fn miss(&self, at: Loc, message: impl Into<Cow<'static, str>>) -> Miss {
@@ -341,7 +323,7 @@ impl<'v> Walk<'v> {
         let place = match self.quiet.get() {
             true => 0,
             false => {
-                let up = self.place(at);
+                let up = at.place();
                 let mut arena = self.arena.borrow_mut();
                 arena.push(Place { up, token });
                 arena.len() - 1
@@ -353,14 +335,6 @@ impl<'v> Walk<'v> {
             place,
             depth: at.depth() + 1,
         });
-    }
-
-    /// The arena entry of `at`.
-    fn place(&self, at: Loc) -> Option<usize> {
-        match at {
-            Loc::Root => None,
-            Loc::Placed(i, _) => Some(i),
-        }
     }
 
     /// [`Walk::call`] for a schema that applies others at `v`.
@@ -519,14 +493,7 @@ impl<'v> Walk<'v> {
                 Some(picks) => selects(picks, v),
                 None => self.probe(cond, v, at).await,
             };
-            let next = match passed {
-                Some(e) => {
-                    evaluated.extend(e);
-                    then
-                }
-                None => other,
-            };
-            if let Some(next) = next {
+            if let Some(next) = branch(passed, then, other, evaluated) {
                 evaluated.extend(self.call(next, v, at).await?);
             }
         }
@@ -598,6 +565,23 @@ impl<'v> Walk<'v> {
                 .reduce(|a, b| if b.depth > a.depth { b } else { a }),
         };
         Err(deepest.unwrap_or_else(|| self.miss(at, "matches none of the alternatives")))
+    }
+}
+
+/// The branch of an `if` to check given its verdict, `then` or `else`; the names the `if`
+/// evaluated count when it passed.
+fn branch<'v>(
+    passed: Option<Evaluated<'v>>,
+    then: Option<usize>,
+    other: Option<usize>,
+    evaluated: &mut Evaluated<'v>,
+) -> Option<usize> {
+    match passed {
+        Some(e) => {
+            evaluated.extend(e);
+            then
+        }
+        None => other,
     }
 }
 

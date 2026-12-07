@@ -44,20 +44,22 @@ pub(super) struct Node {
     /// For a node that only picks by members' constants, as the `if`s that pick an op do: each
     /// member with the values it must have (`const`) or must not have (`not` of `enum`).
     pub(super) selector: Option<Vec<(&'static str, Pick)>>,
-    /// Only a `$ref`: the node stands for its target.
-    pub(super) alias: bool,
+    pub(super) shape: Shape,
 }
 
-impl Node {
-    /// Whether the node applies other schemas at the instance itself, not at its members.
-    pub(super) fn applies(&self) -> bool {
-        self.reference.is_some()
-            || !self.all_of.is_empty()
-            || !self.any_of.is_empty()
-            || !self.one_of.is_empty()
-            || self.not.is_some()
-            || self.cond.is_some()
-    }
+/// How a node acts on the instance itself, which decides whether the walk can check it
+/// without waiting on another check.
+#[derive(Default, Clone, Copy)]
+pub(super) enum Shape {
+    /// Only a `$ref`: the node stands for its target.
+    Alias(usize),
+    /// Its only applicator is an `if` that picks by constants (the `if`, `then`, `else`).
+    Pick(usize, Option<usize>, Option<usize>),
+    /// It applies no other schema at the instance.
+    #[default]
+    Plain,
+    /// It applies other schemas at the instance, which may probe.
+    Applies,
 }
 
 /// What a selector asks of one member.
@@ -203,11 +205,30 @@ impl Compiler {
             }
         }
         n.selector = selector(s);
-        n.alias = n.reference.is_some()
-            && s.keys()
-                .all(|k| matches!(k.as_str(), "$ref" | "title" | "description"));
+        n.shape = self.shape(&n, s);
         self.nodes[i] = n;
         i
+    }
+
+    /// The [`Shape`] of `n`, compiled from the schema object `s`.
+    fn shape(&self, n: &Node, s: &BTreeMap<String, Value>) -> Shape {
+        let others =
+            !n.all_of.is_empty() || !n.any_of.is_empty() || !n.one_of.is_empty() || n.not.is_some();
+        match (n.reference, n.cond) {
+            (Some(r), _)
+                if s.keys()
+                    .all(|k| matches!(k.as_str(), "$ref" | "title" | "description")) =>
+            {
+                Shape::Alias(r)
+            }
+            (None, Some((c, then, other)))
+                if !others && n.unevaluated.is_none() && self.nodes[c].selector.is_some() =>
+            {
+                Shape::Pick(c, then, other)
+            }
+            (None, None) if !others => Shape::Plain,
+            _ => Shape::Applies,
+        }
     }
 
     /// The schema `reference` names from the document `base`, and that schema's `$id`.

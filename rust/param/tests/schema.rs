@@ -256,17 +256,15 @@ fn alternatives_nested_to_the_depth_limit_walk() {
 
 /// Runs `f` on a 1 MB stack, a Windows main thread's size, natively. wasm32-wasip1 has no
 /// threads, so there `f` runs on the engine's default stack.
-fn on_a_small_stack(f: impl FnOnce() + Send + 'static) {
+fn on_a_small_stack(f: impl FnOnce() + Send) {
     if cfg!(target_family = "wasm") {
-        f();
-    } else {
-        std::thread::Builder::new()
-            .stack_size(1 << 20)
-            .spawn(f)
-            .expect("a thread")
-            .join()
-            .expect("no panic");
+        return f();
     }
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 20);
+        let joined = t.spawn_scoped(s, f).expect("a thread").join();
+        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
 }
 
 /// `repeat` nests the densest: its body is an `anyOf` directly under the op, so each JSON level
