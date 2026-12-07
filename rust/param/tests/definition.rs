@@ -18,7 +18,7 @@ fn definition(extra: &str) -> String {
     let base = r#"{"form": "canonical", "kind": "definition", "id": "example.org/test/box",
         "version": "1.0.0", "language": "ifcx-param/1.0",
         "inputs": {"w": {"type": "length", "default": {"q": "1", "u": "m"}},
-            "mat": {"type": "material", "default": {"uri": "urn:test:steel"}}}"#;
+            "mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}}"#;
     let text = format!(
         "{base}{}{extra}}}",
         if extra.is_empty() { "" } else { ", " }
@@ -81,9 +81,12 @@ fn unsupported(text: &str) -> String {
 /// definitions starts, so a definition that names itself cannot recurse.
 #[test]
 fn a_use_is_rejected_at_load() {
-    let ops = r#"{"op": "use", "definition": "example.org/test/box@1.0.0", "id": "self"}"#;
+    let ops = format!(
+        r#"{{"op": "use", "ref": {{"definition": "example.org/test/box@1.0.0", "digest": "sha256-{}"}}, "id": "self"}}"#,
+        "0".repeat(64)
+    );
     assert_eq!(
-        unsupported(&definition(&body(ops))),
+        unsupported(&definition(&body(&ops))),
         "/representations/0/ops/0/op"
     );
 }
@@ -95,7 +98,7 @@ fn a_use_is_rejected_at_load() {
 fn a_slot_is_rejected_at_load() {
     let text = definition(r#""derived": {}"#).replace(
         r#""inputs":{"#,
-        r#""inputs":{"a":{"type":{"slot":{"definition":"example.org/test/box"}}},"#,
+        r#""inputs":{"a":{"optional":true,"type":{"slot":{"class":"IfcWindow","requires":{}}}},"#,
     );
     assert!(unsupported(&text).starts_with("/inputs/a"));
 }
@@ -578,11 +581,15 @@ fn outputs_are_typed_and_evaluated() {
     );
     assert_eq!(evaluation(&f).1, "#/properties/a::P");
     let f = failure(
-        &with(&format!(r#""ifc": {{"occurrence": {{"Tag": {divide}}}}}"#)),
+        &with(&format!(
+            r#""class": "IfcMechanicalFastener", "ifc": {{"occurrence": {{"Tag": {divide}}}}}"#
+        )),
         "{}",
     );
     assert_eq!(evaluation(&f).1, "#/ifc/occurrence/Tag");
-    let type_only = with(&format!(r#""ifc": {{"type": {{"Tag": {divide}}}}}"#));
+    let type_only = with(&format!(
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"ElementType": {divide}}}}}"#
+    ));
     assert!(Definition::load(&type_only)
         .unwrap()
         .evaluate(&with_mat("{}"), &[])
@@ -653,14 +660,17 @@ fn load_rules() {
         ))
     };
     assert!(Definition::load(&envelope("functional")).is_ok());
-    assert_eq!(invalid_at(&envelope("cutOut")), "/interface/envelopes/e/op");
+    assert_eq!(
+        invalid_at(&envelope("cutOut")),
+        "/interface/envelopes/e/profile"
+    );
     let handed = with(&format!(
-        r#""ifc": {{"type": {{"Tag": {}}}}}"#,
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"ElementType": {}}}}}"#,
         r("handedness")
     ));
-    assert_eq!(invalid_at(&handed), "/ifc/type/Tag");
+    assert_eq!(invalid_at(&handed), "/ifc/type/ElementType");
     let instance = definition(&format!(
-        r#""derived": {{"d": {{"type": "length", "expr": {}}}}}, "ifc": {{"type": {{"Width": {}}}}}, {}"#,
+        r#""derived": {{"d": {{"type": "length", "expr": {}}}}}, "class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {}}}}}, {}"#,
         r("w"),
         r("d"),
         body(&unit_block(""))
@@ -669,7 +679,7 @@ fn load_rules() {
         r#""u":"m"},"type":"length"}"#,
         r#""u":"m"},"scope":"instance","type":"length"}"#,
     );
-    assert_eq!(invalid_at(&instance), "/ifc/type/Width");
+    assert_eq!(invalid_at(&instance), "/ifc/type/NominalLength");
     assert_eq!(
         invalid_at(&definition(&body(&unit_block(""))).replace("ifcx-param/1.0", "foo")),
         "/language"
@@ -684,7 +694,7 @@ fn load_rules() {
         invalid_at(&definition(&body(&not_material))),
         "/representations/0/ops/0/material"
     );
-    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e");
+    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e/0");
     assert_eq!(
         invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
         "/representations/0/ops/0/op"
@@ -713,7 +723,7 @@ fn load_rules_round_four() {
         invalid_at(&with(
             r#""tables": {"t": {"catalog": "example.org/x/y", "columns": {}, "rows": {}}}"#
         )),
-        "/tables/t"
+        "/tables/t/package"
     );
     let enum_input = definition(&body(&unit_block(""))).replace(
         r#""inputs":{"#,
@@ -919,7 +929,7 @@ fn load_rules_round_six() {
         "/interface/ports/p/frame/rotate"
     );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
-    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
+    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p");
     let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
     assert_eq!(
         invalid_at(&cable(&format!(r#", "phases": {}"#, m(1.0)))),
@@ -974,7 +984,9 @@ fn load_rules_round_six() {
     assert!(Definition::load(&anchor_pending).is_ok());
     // So does an `ifc.type` value, and a `ui` flag, which nothing evaluates either.
     let positive = format!(r#"{{"op": ">", "args": [{len}, {}]}}"#, lit("0"));
-    let type_pending = to_11(with(&format!(r#""ifc": {{"type": {{"Count": {len}}}}}"#)));
+    let type_pending = to_11(with(&format!(
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {len}}}}}"#
+    )));
     assert!(Definition::load(&type_pending).is_ok());
     let ui_pending = to_11(definition(&body(&unit_block(""))).replace(
         r#""type":"length"}"#,
@@ -990,25 +1002,25 @@ fn load_rules_round_six() {
         r("handedness")
     );
     let handed_pending = to_11(with(&format!(
-        r#""ifc": {{"type": {{"Count": {handed_len}}}}}"#
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {handed_len}}}}}"#
     )));
-    assert_eq!(invalid_at(&handed_pending), "/ifc/type/Count");
+    assert_eq!(invalid_at(&handed_pending), "/ifc/type/NominalLength");
     // Names resolve and releases hold whether typing covers the expression or not.
     let undeclared = format!(
         r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
         r("nope")
     );
     let ghost = to_11(with(&format!(
-        r#""ifc": {{"type": {{"Count": {undeclared}}}}}"#
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {undeclared}}}}}"#
     )));
-    assert_eq!(invalid_at(&ghost), "/ifc/type/Count");
+    assert_eq!(invalid_at(&ghost), "/ifc/type/NominalLength");
     assert_eq!(
         invalid_at(&pipe(&format!(r#", "code": {len}"#))),
         "/interface/ports/p/code"
     );
     let is_bound = format!(r#"{{"op": "isBound", "args": [{}]}}"#, r("w"));
     let early_check = with(&format!(
-        r#""checks": {{"c": {{"expr": {is_bound}, "message": "m", "severity": "error"}}}}"#
+        r#""checks": {{"c": {{"expr": {is_bound}, "message": {{"en": "m"}}, "severity": "error"}}}}"#
     ));
     assert_eq!(invalid_at(&early_check), "/checks/c/expr");
     let base = definition(&body(&unit_block("")));
@@ -1036,7 +1048,7 @@ fn a_long_derived_string_is_not_capped() {
     let same = call("==", &r("s"), &lit(&format!("\"{long}\"")));
     let text = definition(&format!(
         r#""derived": {{"s": {{"type": "string", "expr": {}}}}},
-        "checks": {{"c": {{"expr": {same}, "message": "m", "severity": "error"}}}}, {}"#,
+        "checks": {{"c": {{"expr": {same}, "message": {{"en": "m"}}, "severity": "error"}}}}, {}"#,
         lit(&format!("\"{long}\"")),
         block_x(&interval(&m(0.0), &m(1.0)), None)
     ));

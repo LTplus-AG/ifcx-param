@@ -21,6 +21,7 @@ pub mod expr;
 pub mod hash;
 pub mod jcs;
 pub mod math;
+mod schema;
 
 /// Version of this crate, equal to the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
