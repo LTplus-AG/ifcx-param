@@ -86,8 +86,8 @@ partial results and, like the remaining ones, keeps its stored geometry and is
 their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
 which instances remain is fixed. Within a top-level instance, generated children keep their evaluation
 order, index order for a `repeat`. A shared child's generated children are evaluated in index
-order at its first use site in definition order; a later use site in the same top-level instance
-reuses them only when its resolved values are identical, and otherwise evaluates its own. Reuse
+order at its first use site in definition order within each top-level instance; a later use site there
+reuses them only when its resolved values are identical to the first site's, and otherwise evaluates its own. Reuse
 never crosses top-level instances. Generated children count towards the per-file instance limit
 at every use site, reused or not, and a flex
 case that a per-file limit interrupts gives no result
