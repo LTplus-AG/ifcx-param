@@ -62,8 +62,8 @@ What an author sees: the JSON document, with
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
   diagnostic with its code (none for a failed check) and, where the spec gives one, its field
-  path (`check` for a failed check), plus, for an expression error, the byte offset inside the string. The crate returns each diagnostic's byte span in the
-  source ([D12][decided]).
+  path (`check` for a failed check), plus, for an expression error, the byte offset inside the
+  string. The crate returns each diagnostic's byte span in the source ([D12][decided]).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
