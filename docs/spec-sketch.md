@@ -551,8 +551,8 @@ lists connection type URIs (ETIM CT classes in bSDD). `nominalSize` is the trade
 width of a rectangular port when the optional `height` is set ([Annex C](#annex-c-open-items) item 78).
 The derived record repeats the evaluated ports in the object frame (SI values), so a reader can
 connect objects without an evaluator. A reader that reads an object only as baked checks the shape
-of each port and that the derived record's port digest matches its stamp
-([Annex C](#annex-c-open-items) item 10).
+of each port and that the derived record's port digest matches its stamp; the port digest is not
+defined yet ([Annex C](#annex-c-open-items) item 10).
 
 **Optionality.** A port without `frame`, `domain` or `flow`, or without `size` when `domain` is not
 `CABLE`, is a load error. The other fields are optional; an optional field the definition omits is
