@@ -175,8 +175,7 @@ share the normative maths library, so it would not count as an external implemen
 
 Every key uses the neutral prefix `ifcxparam::`. If buildingSMART takes up the work, I would ask
 it to decide who controls the namespace, schema registration, compatibility and migration
-([ADR 0001](adr/0001-ifcx-extension-namespace.md)). Until that submission (M6), LTplus-AG controls the
-namespace and its migrations (Annex C item 11).
+([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 
 Licences ([ADR 0018](adr/0018-licence-and-output-grant.md)): the specification text is CC BY 4.0
 and reference code MPL-2.0, subject to dependency review. A separate optional output-grant clause
