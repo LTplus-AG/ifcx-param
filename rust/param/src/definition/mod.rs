@@ -11,18 +11,19 @@
 //! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
-//! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog tables) load and are not read. Anything else
-//! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
-//! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than the
-//! document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
+//! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
+//! tables) load and are not read. Anything else (`use`, `group`, `switch`, `repeat`, `revolve`,
+//! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
+//! construct of a release later than the document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
 //! not applied yet: they come with value resolution.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
 //! it holds. [`LoadError::Unsupported`] says nothing about the other load rules: loading stops at
 //! the first member the slice cannot evaluate, so a document that also breaks such a rule
-//! elsewhere, even inside that member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
-//! load error in an earlier document and unsupported from 1.3, whether on an op or a port.
+//! elsewhere, even inside that member, may report Unsupported rather than the load error. A
+//! frame with `rotate` (1.3) is a load error in an earlier document and unsupported from 1.3,
+//! whether on an op or a port.
 //!
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
