@@ -43,6 +43,7 @@ expression.
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
+| `unsetCell` | evaluation | any | using the result of a `lookup` that found its row and read a `null` cell in its column (Annex C item 60) | [Builtin catalogue](builtins.md#lookup) |
 | `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
@@ -146,8 +147,9 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 
 ### Marker reasons
 
-A code an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status) marker's `reason` holds that
-is not an error code (Annex C item 41).
+Registry codes that name no error: an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status)
+marker's `reason` holds one of these or an error code. They have no kind, so a flex case's `error`
+never names one (Annex C item 41).
 
 | Code | Condition |
 |---|---|

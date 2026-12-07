@@ -49,7 +49,7 @@ generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`,
 A definition requires `form`, `kind`, `id`, `version` and `language`. A data package requires
 `form`, `kind`, `id`, `version`, `for`, `language`, `licence`, `outputGrant`, `columns` and
 `rows`. Every other document member is optional, `class`, `inputs`, `representations` and every
-frame member included, though an `at` gives `axis` and `refDirection` together or neither, which the loader checks and the schemas do not (Annex C item 72).
+frame member included, though every frame, an `at` or a port `frame`, gives `axis` and `refDirection` together or neither, which the loader checks and the schemas do not (Annex C item 72).
 
 Within a part, the schemas follow the sketch's notation: in a shape written with `?` marks, such
 as `{system, code, version?, uri?}`, the unmarked members are required. Where the sketch says a
