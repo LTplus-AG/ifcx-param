@@ -127,10 +127,10 @@ open; "specified" means normative text under `spec/`, provisional items in Annex
 
 | Feature | ifcx-param today | ISO 16757 / VDI 3805 |
 |---|---|---|
-| Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, provisional (Annex C item 100) | Yes, dictionary properties with IFC units |
+| Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, decided (Annex C item 100) | Yes, dictionary properties with IFC units |
 | Catalog tables with article rows | Sketched, in the examples | Yes |
 | Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified, provisional; no conforming evaluator | No: JavaScript functions (Part 5), script functions (VDI 3805) |
-| Geometry operations | v1.0 ops sketched; record schema provisional | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
+| Geometry operations | v1.0 ops sketched; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
 | Stored mesh beside the parameters | In the examples | Not evidenced |
 | Typed ports | Sketched, in the examples | Yes: media, fastening, control |
 | Clearance envelopes | Sketched, in the examples | Yes, five space types |
@@ -163,12 +163,12 @@ self-testing, not buildingSMART certification.
 
 | Role | Passes when |
 |---|---|
-| Reader | It loads every suite file, recomputes stamps and document digests, displays stored meshes and applies the baked-only port contract (how ports are read without an evaluator, still open). |
+| Reader | It loads every suite file, recomputes stamps and document digests, displays stored meshes and applies the baked-only port contract (Annex C item 10; the port digest is not defined yet). |
 | Writer | Its files pass the reader checks, with digests, paths, stamps, row expansion (a catalog row written as one value key per input column) and catalog fields as the sketch specifies. |
-| Evaluator | It produces bit-identical canonical records and the specified error codes for every case. |
+| Evaluator | It produces bit-identical canonical records, bit-identical meshes for representations without a boolean (Annex C item 96), and the specified error codes for every case. |
 | Exporter | Its exports meet the [export acceptance](adr/0012-ifc4-export.md#export-acceptance) criterion. |
 
-Mesh comparison within a tolerance is a separate diagnostic. A planned second evaluator would
+Comparing a boolean's mesh is a separate diagnostic. A planned second evaluator would
 share the normative maths library, so it would not count as an external implementation.
 
 ## Governance, namespace, licence and IPR
@@ -237,8 +237,8 @@ group has published no statement of them. The third is ifcx-param's own choice:
 * **Publisher keys.** A property that `prop@v5a` lacks, such as a pipe elbow's nominal diameter,
   takes a publisher key (`org.example::prop::NominalDiameter`), never a `bsi::` key. How such a
   property later enters the stock schemas is open.
-* **Extension prefix.** Every key uses the neutral prefix `ifcxparam::`. Who controls the
-  namespace is to be decided with buildingSMART.
+* **Extension prefix.** Every key uses the neutral prefix `ifcxparam::`. LTplus-AG controls the
+  namespace and its migrations until the submission to buildingSMART in M6 (Annex C item 11).
 
 ## Before a formal submission
 

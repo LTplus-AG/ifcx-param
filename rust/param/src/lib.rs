@@ -13,8 +13,8 @@
 //! op catalogue land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
-//! against this crate and gives the `block` and `extrude` mesh rules. It is unstable: outside the API snapshot and free to change in any
-//! release.
+//! against this crate and gives the `block` and `extrude` mesh rules. It is unstable: outside
+//! the API snapshot and free to change in any release.
 
 #[cfg(feature = "conformance")]
 pub mod conformance;
@@ -24,6 +24,7 @@ pub mod hash;
 pub mod jcs;
 pub mod kernel;
 pub mod math;
+mod schema;
 
 /// Version of this crate, equal to the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

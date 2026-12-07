@@ -122,8 +122,8 @@ has a date.
    Digests, the elbow's 45° setback and the meshes will change. Meshes are rounded to 1 µm
    with the [segment-count rule](../../spec/ops.md#tessellation)'s 16 and 8 × 16 counts; the
    [mesh rules](../../spec/ops.md#status-of-the-meshes) say which example meshes follow them.
-4. **2D bake carrier.** How one child carries several styled curve sets is open, so the
-   v1.1 preview bakes `Body` only; `FootPrint@PLAN_VIEW` is not in the file.
+4. **2D bake carrier.** Curves of several styles go into one child per style (Annex C item 28);
+   the carrier is written in M2, so the v1.1 preview bakes `Body` only; `FootPrint@PLAN_VIEW` is not in the file.
 5. **Properties `prop@v5a` lacks.** The elbow's nominal diameter uses the publisher key
    `org.example::prop::NominalDiameter`, declared inline (Real, Length), until a standard key
    exists. `Elevation`, `NumberOfRiser`, `NumberOfTreads`, `RiserHeight` and `TreadLength` in

@@ -48,8 +48,8 @@ not a decision of the IFCX group, and the group has published no statement of ei
 in a federation inline different schemas for one key, the last layer wins; and a property that the
 stock schemas (those buildingSMART publishes, such as `prop@v5a`, with `bsi::` keys) lack takes a
 publisher key, such as `org.example::prop::NominalDiameter`. Separately, as ifcx-param's own choice,
-every key uses the neutral prefix `ifcxparam::`; who controls that namespace is still to be decided
-with buildingSMART.
+every key uses the neutral prefix `ifcxparam::`; LTplus-AG controls that namespace until its
+submission to buildingSMART in M6 ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 
 Nothing else is asked yet. Open, with no one asked: which buildingSMART group, if any, would
 host this work, and who would pick the first product classes (ETIM International or another
@@ -67,7 +67,7 @@ specification, but it governs where documents differ; terms in its
 [glossary](spec-sketch.md#glossary)), the [examples](examples/README.md) and the
 [export mapping](export-ifc4.md). Background: the [decision records](adr/README.md),
 [what was run](review-log.md), the [implementation plan for ifc-lite](implementation.md), the
-[delivery plan](delivery-plan.md) and
+[delivery plan](delivery-plan.md), the [authoring surfaces plan](authoring-plan.md) (draft) and
 research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-pythonparts.md),
 [BricsCAD](research/03-bricscad-autocad.md), [CATIA](research/04-catia-mcad-codecad.md),
 [IFC5](research/05-ifcx-ifc-parametrics.md), [ifc-lite](research/06-ifclite-seams.md),

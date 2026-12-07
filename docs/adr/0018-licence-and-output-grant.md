@@ -43,7 +43,10 @@ listing". The grant is recommended on a definition and required on a data packag
   catalog columns such as article numbers, GTINs or texts.
 * A data package without `licence` or `outputGrant`, or a document in which either is `null`, is a
   load error
-  ([Definition documents](../spec-sketch.md#definition-documents)). For a definition the grant is
+  ([Definition documents](../spec-sketch.md#definition-documents)). Amended 2026-12-07
+  (maintainer): after the M1b legal review, the `licence` and `outputGrant` value set moves into
+  the normative spec as a closed set ([Annex C](../spec-sketch.md#annex-c-open-items) item 27).
+  For a definition the grant is
   not a condition of format conformance: a definition without it is valid. A future reference
   index could adopt a listing policy that lists a definition only if it and everything it
   reaches through `use`, slots and `lookup` carry the grant.

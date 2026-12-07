@@ -3,7 +3,8 @@
 Part of M0 deliverable 7 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)),
 with [Evaluation order and diagnostics](evaluation.md). Normative for v1.0 in the sense the
 [spec sketch](../docs/spec-sketch.md) gives Part 1. This registry settles Annex C item 8: the codes
-a flex case's `error` names, the codes of the resource limits and the codes of the error model.
+a flex case's `error` names, the codes of the resource limits, and the codes of the error model. It
+also lists the marker reasons of Annex C item 41.
 
 ## Rules
 
@@ -16,8 +17,8 @@ a flex case's `error` names, the codes of the resource limits and the codes of t
   beside it and follows the sketch. The Kind column gives the kind on an instance. The same
   condition on a type node, during [expansion](../docs/spec-sketch.md#expanding-a-type-node), or
   reported by a validator that evaluates, is a validation error with the same code.
-* A load error carries the code `load` unless a row below names it, provisionally
-  ([E2](evaluation.md#open-items)).
+* A load error carries the code `load` unless a row below names it
+  ([E2](evaluation.md#decisions)).
 * A flex case's `error` names a code of kind evaluation.
 
 ## Registry
@@ -37,18 +38,19 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#open-items) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and a polygon's signed area that overflows ([O7](ops.md#decisions)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
-| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#open-items)) | [Builtin catalogue](builtins.md#lookup) |
+| `unsetCell` | evaluation | any | using the result of a `lookup` that found its row and read a `null` cell in its column (Annex C item 60) | [Builtin catalogue](builtins.md#lookup) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
 | `meshDigest` | evaluation | any | a `mesh` op `digest` that is not a mesh digest | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
-| `portPhases` | evaluation | any | a port `phases` below 1 | [Ports](../docs/spec-sketch.md#ports) |
+| `portPhases` | evaluation | any | a port `phases` outside 1 to 3 | [Ports](../docs/spec-sketch.md#ports) |
 
 ### Structure and geometry
 
@@ -59,11 +61,12 @@ expression.
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
-| `hollowWall` | evaluation | 6 | a hollow profile's `wall` not below its `radius` or half its smaller side | same |
+| `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
 | `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 | same |
-| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, or one where ear clipping finds no ear | same |
+| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
+| `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
@@ -71,8 +74,8 @@ expression.
 ### Resource limits
 
 One code per row of [Expression and structure limits](limits.md#the-table), which gives each
-counting rule and its provisional number. The kind follows that row's Checked column. Watchdogs and
-per-file limits are not errors and have no code.
+counting rule and its number, provisional until calibrated (Annex C item 22). The kind follows
+that row's Checked column. Watchdogs and per-file limits are not errors and have no code.
 
 | Code | Kind | Limit |
 |---|---|---|
@@ -102,8 +105,8 @@ per-file limits are not errors and have no code.
 
 ### Value resolution
 
-Validation errors of a node, found while resolving values; each leaves the instance not evaluable,
-provisionally (Annex C item 52).
+Validation errors of a node, found while resolving values; each leaves the instance not evaluable: its
+stored body is shown with a diagnostic (Annex C item 52).
 
 | Code | Condition | Defined at |
 |---|---|---|
@@ -125,16 +128,16 @@ provisionally (Annex C item 52).
 ### Resolution
 
 Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
-provisionally of kind `load` ([E2](evaluation.md#open-items)). A slot candidate that resolves but
-fails to load reports its own load error's code, provisionally of kind `load` too. The members that locate
+of kind `load` ([E2](evaluation.md#decisions)). A slot candidate that resolves but
+fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
 (`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
-([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load, provisionally (E2).
+([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load (E2).
 
 | Code | Condition | Defined at |
 |---|---|---|
 | `unresolved` | a pinned definition, package or slot candidate found neither in the file bundle nor in the cache | [Steps](../docs/spec-sketch.md#steps) step 2 |
-| `notPinned` | a digest that is not on the locally provisioned pin list (Annex C item 23) | same |
+| `notPinned` | a digest that is not on the locally provisioned pin list, a file in the user's configuration; a definition embedded in a file the user opens with explicit trust counts as provisioned (Annex C item 23) | same |
 | `pinMismatch` | a resolved document whose id and version differ from the reference | same |
 | `meshUnresolved` | a supplied mesh the instance places that is unresolved | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 
@@ -142,4 +145,14 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 
 | Code | Kind | Condition |
 |---|---|---|
-| `load` | load | any load error no other row names, provisionally ([E2](evaluation.md#open-items)) |
+| `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
+
+### Marker reasons
+
+Registry codes that name no error: an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status)
+marker's `reason` holds one of these or an error code; that of a `failed` marker whose failure raises no code is open (item 41). They have no kind, so a flex case's `error`
+never names one (Annex C item 41).
+
+| Code | Condition |
+|---|---|
+| `stale` | the node's inputs or its effective bake profile changed and it has not been re-evaluated |

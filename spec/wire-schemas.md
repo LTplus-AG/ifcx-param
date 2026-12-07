@@ -3,8 +3,9 @@
 M0 deliverable 2 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)).
 This file and the schemas in [schemas/](schemas/) are normative for v1.0 in the sense the
 [spec sketch](../docs/spec-sketch.md) gives Part 1. Rows for later releases follow the status of
-the sketch's Parts 2 and 3: they fix member names and kinds, not meaning. Undecided points are
-in [Annex C](../docs/spec-sketch.md#annex-c-open-items); this file names their numbers. MUST and
+the sketch's Parts 2 and 3: they fix member names and kinds, not meaning. Points this file
+relies on are in [Annex C](../docs/spec-sketch.md#annex-c-open-items), decided or open; this file
+names their numbers. MUST and
 MUST NOT are used as in the sketch's conventions.
 
 ## Files
@@ -32,8 +33,9 @@ failure is a load error. Passing the schema is necessary, not sufficient: the ru
 **Versions.** These schemas are version 1. Version 1 covers the documents of every release,
 `ifcx-param/1.0` to `ifcx-param/1.3`; a construct's release is checked by the release rule
 ([Release](../docs/spec-sketch.md#definition-documents)), not by the schema, so a document that
-declares `ifcx-param/1.0` and uses `datums` passes the schema and is a load error. Whether a
-later release takes a new schema version is open (Annex C item 77).
+declares `ifcx-param/1.0` and uses `datums` passes the schema and is a load error. A later
+release takes a new schema version only when it makes a breaking change; an additive release stays
+on version 1 (Annex C item 77).
 
 **Source and canonical.** The two definition schemas differ only in what an expression position
 and an enum member hold ([Expression positions](#expression-positions)). The canonical one is
@@ -46,7 +48,8 @@ generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`,
 
 A definition requires `form`, `kind`, `id`, `version` and `language`. A data package requires
 `form`, `kind`, `id`, `version`, `for`, `language`, `licence`, `outputGrant`, `columns` and
-`rows`. Every other document member is optional, `class` included (Annex C item 72).
+`rows`. Every other document member is optional, `class`, `inputs`, `representations` and every
+frame member included, though every frame (an `at`, a port `frame` or a datum `frame` (1.3)) gives `axis` and `refDirection` together or neither, which the loader checks and the schemas do not (Annex C item 72).
 
 Within a part, the schemas follow the sketch's notation: in a shape written with `?` marks, such
 as `{system, code, version?, uri?}`, the unmarked members are required. Where the sketch says a
@@ -79,21 +82,29 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Context declaration (1.1) | exactly one of `from` and `kind` |
 
 The ops of later releases (`place`, `mirror`, the 2D ops, `sweep`, `sweepLayers`, `polyline3`)
-require nothing beyond `op`, since their members' meaning is pending (Annex C items 4, 37, 39).
+require nothing beyond `op`, since their members' meaning is specified with the milestone that
+adds them: M2 for `place`, `mirror` and the 2D ops, M3 for the sweeps and `polyline3` (Annex C
+items 4, 37, 39).
 
 ### Unknown members
 
 Every member list is closed ([Release](../docs/spec-sketch.md#definition-documents)): an unknown
 member is a load error in every part, and so is one listed for another part. The exceptions,
-each tied to an open item, accept in their place any JSON value but an AST node: `ui` members
-other than `enabled` and `visible` (item 24), the entries of `migrations` (item 18), a `use` op's
-`context` (item 37), a flex case's `context` values and `expect.properties` (item 55), and the
-`default` of a `path`, `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
+each tied to an Annex C item whose schema is not yet written, accept in their place any JSON
+value but an AST node: `group` and `order` in `ui` (item 24: `ui` holds `enabled`, `visible`,
+`group` and `order` and no other member, but the schema does not list the last two yet), the entries of
+`migrations` (item 18: `rename`, `renameRow` and `removeRow` with `mapTo`, schema in M5), a `use`
+op's `context` (item 37), a flex case's `context` values and `expect.properties` (item 55: a
+property key mapped to a typed literal, schema not yet written), and the `default` of a `path`,
+`layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 
-Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
-a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The patterns of the other
-names are Annex C item 46.
+Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `values`. Every id
+(inputs, ops, enum members, derived values, tables, enums, checks, ports, envelopes, anchors,
+datums, contexts and table rows), and those keys, follow the id grammar `[A-Za-z][A-Za-z0-9_]*`
+other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
+`repeat` index may not equal an enclosing repeat's (Annex C item 46). The schemas still enforce the old pattern `[a-z][A-Za-z0-9]*`, so they reject
+ids this rule allows until they are regenerated. They also lack a port's `height` (Annex C item 78).
 
 ### Identifiers and literals
 
@@ -107,7 +118,7 @@ names are Annex C item 46.
 | `language` | `ifcx-param/1.0` to `ifcx-param/1.3` |
 | Quantity | `{q, u}`; `q` an exact decimal, `u` a named or compound [unit](types-numerics.md#units); in an input's `default`, `range`, `step`, `allowed` and `steps`, a named unit of the input's dimension; a `step` positive |
 | Integer | within ±(2^53 − 1); an integer `step` positive |
-| Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts (item 74) |
+| Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts everywhere (item 74, decided) |
 | `displayUnit` | a named or compound unit |
 
 The unit pattern, the units of each declared type and the base units of a dimension follow
@@ -144,7 +155,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
 | Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
 | `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
-| Port | 1.0 | `frame`, `size`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
+| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |
 | `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |
@@ -165,8 +176,8 @@ typed literals of its position.
 
 **Source form** (`sourceExpr`): a string (expression text when it begins with `=`, otherwise a
 string literal), a JSON number, a boolean, a quantity, an enum member literal, a list of these,
-or an AST node. Whether a source document may hold an AST node is open; the schema accepts one,
-as the example lowering does (item 73).
+or an AST node. A source document may hold an AST node in an expression position, as the
+example lowering does (item 73).
 
 **Canonical form** (`astNode`): an object whose only members are `op` and `args`.
 
@@ -223,7 +234,8 @@ Since an input's type is fixed for its id and enum membership is checked against
 definition, every version of a definition gives the same descriptor for a key. Changing an
 input's type needs a new id and a `rename` migration. `path`, `layerSet` and `profileSet` (1.2)
 have no stored form yet, so no descriptor ([Values, types and
-units](../docs/spec-sketch.md#values-types-and-units)); nor has a `bind` key (1.1, item 76).
+units](../docs/spec-sketch.md#values-types-and-units)); nor has a `bind` key (1.1, item 76,
+specified in M2).
 
 ## What the schemas do not check
 

@@ -532,7 +532,8 @@ fn accented_handle() -> (Value, BTreeMap<String, Value>, Vec<String>) {
     let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
         panic!("inputs")
     };
-    let accent = r#"{"type": "material", "default": {"uri": "urn:test:brass"}}"#;
+    let accent =
+        r#"{"type": "material", "default": {"uri": "https://example.org/materials/brass"}}"#;
     inputs.insert("accent".into(), parse(accent).expect("parses"));
     let lever = op_mut(&mut doc, 2);
     let accent = parse(r#"{"op": "ref", "args": ["accent"]}"#).expect("parses");
@@ -639,7 +640,8 @@ fn unusable_child_names_do_not_bake() {
     let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
         panic!("inputs")
     };
-    let functional = r#"{"type": "material", "default": {"uri": "urn:test:zone"}}"#;
+    let functional =
+        r#"{"type": "material", "default": {"uri": "https://example.org/materials/zone"}}"#;
     inputs.insert("functional".into(), parse(functional).expect("parses"));
     let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000002"}"#).expect("parses");
     given.insert("functional".into(), node);

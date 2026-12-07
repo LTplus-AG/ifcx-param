@@ -17,19 +17,21 @@
 //! document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
 //! not applied yet: they come with value resolution.
 //!
-//! [`LoadError::Unsupported`] says nothing about validity. Loading stops at the first member the
-//! slice cannot evaluate, so a document that also breaks a load rule elsewhere, even inside that
-//! member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
+//! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
+//! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
+//! it holds. [`LoadError::Unsupported`] says nothing about the other load rules: loading stops at
+//! the first member the slice cannot evaluate, so a document that also breaks such a rule
+//! elsewhere, even inside that member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
 //! load error in an earlier document and unsupported from 1.3, whether on an op or a port.
 //!
-//! Known limit: member shapes are checked by the loader's rules, not validated against
-//! `spec/schemas/definition-canonical-1.schema.json`, so a document the schema rejects may load.
-//! A JSON Schema check lands before 0.2.0. Nor are `ifc` attributes checked against the
-//! settable-attribute allowlist, or literal enumeration values against their IFC enumeration
-//! (`spec/settable-attributes.md`); the spec makes both load errors.
+//! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
+//! error, and so is a literal enumeration value that is not a member in a schema that covers the
+//! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
+//! 7).
 
 mod bake;
 mod eval;
+mod settable;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -43,6 +45,8 @@ use crate::expr::{
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
+use crate::schema::check_definition;
+use crate::schema::pattern::structural;
 
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -377,48 +381,6 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
     None
 }
 
-/// The `docId` grammar: lowercase DNS labels, then one or more path segments.
-fn is_doc_id(s: &str) -> bool {
-    let mut parts = s.split('/');
-    let dns = parts.next().unwrap_or("");
-    let label = |l: &str| {
-        !l.is_empty()
-            && l.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
-    let segment = |p: &str| {
-        p.bytes()
-            .next()
-            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-            && label(p)
-    };
-    let path: Vec<&str> = parts.collect();
-    dns.split('.').all(label) && !path.is_empty() && path.into_iter().all(segment)
-}
-
-/// Semantic Versioning 2.0.0, as the `semver` pattern of the common schema.
-fn is_semver(s: &str) -> bool {
-    let number = |n: &str| {
-        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && (n == "0" || !n.starts_with('0'))
-    };
-    let ident =
-        |i: &str| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    let pre_ident = |i: &str| ident(i) && (!i.bytes().all(|b| b.is_ascii_digit()) || number(i));
-    let (rest, build) = match s.split_once('+') {
-        Some((r, b)) => (r, Some(b)),
-        None => (s, None),
-    };
-    let (core, pre) = match rest.split_once('-') {
-        Some((c, p)) => (c, Some(p)),
-        None => (rest, None),
-    };
-    let core: Vec<&str> = core.split('.').collect();
-    core.len() == 3
-        && core.into_iter().all(number)
-        && pre.is_none_or(|p| p.split('.').all(pre_ident))
-        && build.is_none_or(|b| b.split('.').all(ident))
-}
-
 /// Whether every string and member name of the document is in NFC, as lowering writes them.
 fn all_nfc(doc: &Value) -> bool {
     let is_nfc = |s: &str| crate::expr::nfc(s) == s;
@@ -443,11 +405,6 @@ fn all_nfc(doc: &Value) -> bool {
 /// `isAstNode` reads it. Any other object is data, whatever its keys.
 fn is_expr(m: &BTreeMap<String, Value>) -> bool {
     m.len() == 2 && m.contains_key("op") && m.contains_key("args")
-}
-
-/// A structural string: one that does not start with `=`, which would be expression text.
-fn structural(s: &str) -> bool {
-    !s.starts_with('=')
 }
 
 /// The members of an input declaration.
@@ -498,7 +455,7 @@ fn str_member<'a>(
 }
 
 /// RFC 6901 escaping of one pointer token.
-fn token(s: &str) -> String {
+pub(crate) fn token(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
 }
 
@@ -510,8 +467,8 @@ impl Definition {
     }
 
     /// Loads a canonical definition document from its stored bytes: parsed with the document
-    /// depth cap, rejected unless the bytes are canonical, then typed. Member shapes are not yet
-    /// validated against the definition schema (see the module docs).
+    /// depth cap, rejected unless the bytes are canonical, checked against the definition schema
+    /// (`spec/wire-schemas.md`, Use), then typed.
     pub fn load(bytes: &str) -> Result<Self, LoadError> {
         let document = parse_document(bytes).map_err(|e| LoadError::Invalid {
             code: e.registry_code(),
@@ -521,6 +478,7 @@ impl Definition {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(invalid("", "the bytes are not in canonical form"));
         }
+        check_definition(&document).map_err(|f| invalid(&f.path, f.message))?;
         Loader::default().load(&document, digest(bytes.as_bytes()))
     }
 
@@ -552,18 +510,6 @@ struct Loader {
 impl Loader {
     fn load(mut self, doc: &Value, document_digest: String) -> Result<Definition, LoadError> {
         let top = obj(doc, "")?;
-        if str_member(top, "form", "")? != "canonical" {
-            return Err(invalid("/form", "not a canonical document"));
-        }
-        if str_member(top, "kind", "")? != "definition" {
-            return Err(invalid("/kind", "not a definition"));
-        }
-        if !is_semver(str_member(top, "version", "")?) {
-            return Err(invalid("/version", "not a semantic version"));
-        }
-        if !is_doc_id(str_member(top, "id", "")?) {
-            return Err(invalid("/id", "not a document id"));
-        }
         if !all_nfc(doc) {
             return Err(invalid("", "a string or member name not in NFC"));
         }
@@ -629,7 +575,12 @@ impl Loader {
                 checks.push((name.clone(), node, error));
             }
         }
-        let outputs = self.outputs(top.get("properties"), top.get("ifc"), &inputs, &derived)?;
+        let class = match top.get("class") {
+            Some(Value::String(c)) => Some(c.as_str()),
+            _ => None,
+        };
+        let ifc = top.get("ifc");
+        let outputs = self.outputs(top.get("properties"), ifc, class, &inputs, &derived)?;
         let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
         if let Some(r) = top.get("representations") {
@@ -720,6 +671,7 @@ impl Loader {
         &mut self,
         properties: Option<&Value>,
         ifc: Option<&Value>,
+        class: Option<&str>,
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
     ) -> Result<Vec<(String, Node)>, LoadError> {
@@ -748,6 +700,7 @@ impl Loader {
                         continue;
                     }
                     let path = format!("/ifc/{node}/{}", token(name));
+                    settable::check(class, node, name, v, &path)?;
                     let typed = self.typed(Some(v), &path, None, node == "occurrence")?;
                     if node == "occurrence" {
                         out.push((format!("#{path}"), typed));

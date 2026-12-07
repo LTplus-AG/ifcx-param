@@ -6,8 +6,7 @@ Part 1. It says where each input value of an instance comes from, which carrier 
 resolution checks, and what each failure is. MUST and MUST NOT are used as in the sketch's
 conventions. The error codes are in the [registry](error-codes.md); the order in which failures
 are reported and the diagnostic format are in [Evaluation order and diagnostics](evaluation.md).
-Undecided points are under [Open items](#open-items), each with the provisional choice this file
-and its vectors make.
+Points the maintainer decided on 2026-12-07 are under [Decisions](#decisions).
 
 Value resolution is the first part of [step 4](../docs/spec-sketch.md#steps): it runs after the
 definition has loaded and before the reserved `handedness` context and, from v1.1, the declared
@@ -51,7 +50,7 @@ value, so a material input that no key in its occurrence's [resolution table](#r
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI, provisionally ([V5](#open-items)): a flex case and a non-shared use site have no node, and
+reads its `default` URI ([V5](#decisions)): a flex case and a non-shared use site have no node, and
 resolution never reads a [generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
@@ -62,9 +61,10 @@ package's rows never override a type node's keys; with `mustMatchRow` they are c
 ([Rows](#rows)).
 
 An occurrence's own `ifcxparam::ref` that differs from its type node's well-formed one is
-`typeOverride` on that key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped
-override rule needs a type node. An occurrence that holds `ifcxparam::ref` but inherits no type node
-is open ([V3](#open-items)).
+`typeOverride` on that key ([V4](#decisions)); an equal one is not. The type-scoped
+override rule needs a type node. An occurrence that holds `ifcxparam::ref` but inherits no type node,
+and is not a type node either, resolves every input from its own keys, whatever its scope
+([V3](#decisions)).
 
 ## Composition
 
@@ -123,12 +123,12 @@ composed `ref` resolves nothing else ([Composition](#composition)). A key left b
 later version removed is `undeclaredKey`; value resolution never migrates ([Migrations](#migrations)).
 
 Each of these, and every other diagnostic this file names that is neither an evaluation error nor
-a load error (the step 2 outcomes and a slot candidate's load errors are load errors, provisionally:
+a load error (the step 2 outcomes and a slot candidate's load errors are load errors:
 [registry](error-codes.md#resolution)), is a validation error of the node that holds the key
 ([Error kinds](../docs/spec-sketch.md#error-kinds)).
 The sketch says an invalid type node and a type-scoped override leave the instance
-[not evaluable](../docs/spec-sketch.md#instance-status); provisionally every other one does too
-(Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
+[not evaluable](../docs/spec-sketch.md#instance-status); every other one does too, and a reader shows
+the stored body with a diagnostic (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
 
 ## Range, step and allowed
 
@@ -166,7 +166,7 @@ on a node, which is `nullValue`.
 ## Rows
 
 `ifcxparam::row` names the row a writer expanded into a type node. It changes no resolved value.
-Value resolution uses it to check the type node, by rules that are provisional ([V1](#open-items))
+Value resolution uses it to check the type node, by these rules ([V1](#decisions))
 where the sketch is silent:
 
 1. **Which table.** The row is found in the catalog package the type node pins in
@@ -185,6 +185,13 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`.
 Occurrences are never compared with a row, since they may override instance-scoped inputs. A
 `rowUnknown`, `rowAmbiguous` or `rowMismatch` makes the type node invalid, so its occurrences are
 not evaluable.
+
+A table with `input` columns also rejects a combination of input values that matches none of its
+rows: that is a validation error, whether or not the type node names a row (Annex C item 83).
+Rule 3 above concerns the comparison with one named row only; a type node without a row is still
+checked against the table's rows. Its
+code and vectors follow in M1b. Whether the check covers an occurrence's own instance-scoped
+overrides, which rows never see, is open.
 
 ## Slots and nested values
 
@@ -220,8 +227,9 @@ A generated child carries output, not overrides
 ([`use` and slots](../docs/spec-sketch.md#use-and-slots)). Value resolution never reads the value or
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
-validation error `childValue` of the child, which only an evaluating validator finds (how it
-compares a material whose resolved value is a default URI is open: [V5](#open-items)). An evaluating
+validation error `childValue` of the child, which only an evaluating validator finds (a
+material whose resolved value is a default URI compares that URI with the URI of the material node
+the child stores: [V5](#decisions)). An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
 
 ## Migrations
@@ -232,7 +240,7 @@ which writes its result as a new IFCX layer
 ([ADR 0011](../docs/adr/0011-versioning-distribution-and-resolution.md)); the upgraded node then
 resolves under its new pin as this file says. A key that an upgrade did not migrate, such as one for
 a renamed input id, is `undeclaredKey` under the new pin. The migration format is Annex C item 18;
-the order in which an upgrade applies migrations is open ([V2](#open-items)).
+the order in which an upgrade applies migrations is [V2](#decisions).
 
 ## Flex cases
 
@@ -242,17 +250,18 @@ Flex cases run without the carrier: no node, no type node and no row, so no chec
 and values are tested as [Range, step and allowed](#range-step-and-allowed) says
 ([Flex cases](../docs/spec-sketch.md#flex-cases)).
 
-## Open items
+## Decisions
 
-Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
+The maintainer decided each item on 2026-12-07. Each is in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 
-| Id | Annex C | Open point | Provisional choice |
+| Id | Annex C | Point | Decision |
 |---|---|---|---|
 | V1 | 88 | Rows: which table `ifcxparam::row` names when several tables have rows; a row id found in none; a type node without `row` under `mustMatchRow`; what a `null` cell matches; comparing material and slot cells | the [Rows](#rows) rules |
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; the `childValue` comparison is open |
+| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; `childValue` compares that URI with the URI of the material node the generated child stores; vectors for that comparison follow in M1a |
 
 ## Vectors
 

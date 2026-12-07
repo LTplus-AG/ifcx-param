@@ -10,9 +10,8 @@ records the decisions.
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. Every failure in this file is a *load error* ([Error kinds](../docs/spec-sketch.md#error-kinds)).
 Error codes are in the [registry](error-codes.md); a load error that no registry row names carries
-the provisional code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Undecided
-points are listed under [Open items](#open-items) with the provisional choice this file and its
-vectors make.
+the code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Points the
+maintainer decided on 2026-12-07 are listed under [Decisions](#decisions).
 
 **Out of scope.** Which members are expression positions (the sketch's
 [Member kinds](../docs/spec-sketch.md#member-kinds)), operand types
@@ -32,7 +31,7 @@ lowers may still fail typing, as `a < b < c` does.
 - [Lowering](#lowering)
 - [JSON values](#json-values)
 - [Test vectors](#test-vectors)
-- [Open items](#open-items)
+- [Decisions](#decisions)
 
 ## Expression values
 
@@ -172,7 +171,7 @@ the result.
    [unit table](types-numerics.md#units). The double is the exact decimal, signed by rule 4,
    times the unit's exact rational factor, rounded once to the nearest binary64 with ties to
    even, subnormals included. A result that rounds past the largest finite binary64 is an error
-   ([open item G2](#open-items)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
+   ([G2](#decisions)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
    `0.008199999999999999`. An exact midpoint between two subnormals cannot be written within
    [`limitDigits`](limits.md#units-exponents-and-digits), so only ties among normal numbers have
    vectors.
@@ -205,14 +204,16 @@ the result.
       lambda, is an error, whether it is undeclared, an op id, or a repeat index outside its
       repeat's `key` and `body`. A repeat index equal to a name of the
       [shared namespace](../docs/spec-sketch.md#definition-documents), `handedness` included, is
-      an error. Two repeats that are not nested may use the same index name; whether a nested
-      repeat may reuse an outer index is open (Annex C item 46).
+      an error. Two repeats that are not nested may use the same index name; a nested repeat whose
+      index equals an enclosing repeat's is an error (Annex C item 46). Vectors for it follow in
+      M1a.
    4. Such a name followed by `.` and fields is a field path, which lowers to one `ref` whose args
       are the name and then each field: `host.thickness` is
       `{"op": "ref", "args": ["host", "thickness"]}`. A field path is allowed only on a context
       name; on a datum, a table, a derived value, `handedness`, a `repeat` index or an input of
       any type other than `layerSet` and `profileSet` it is an error, and on a `layerSet` or
-      `profileSet` input or a lambda variable it is pending (Annex C item 37) and lowers as above.
+      `profileSet` input or a lambda variable its meaning is specified with the release that adds it (Annex C item 37), and
+      it lowers as above.
    5. A field after a `Primary` that is not a `Name` (a parenthesised expression, a call, a list,
       a literal, an enum member) lowers to `{"op": "get", "args": [<node>, "<field>"]}`, one
       `get` per field: `(a).x.y` is `get(get(a, "x"), "y")` and `at(l, 0).t` is
@@ -240,13 +241,13 @@ the result.
 10. **Calls.** A `Call` lowers to `{"op": <name>, "args": [...]}`. A call to a name that is not a
     [builtin](builtins.md#catalogue) is an error, and so is a call to a name that is
     only an AST node: `lit`, `ref`, `list`, `neg`, `lambda`, and `get`
-    ([open item G1](#open-items)). Builtin arity, literal-only arguments and argument types are
-    checked at load, in untaken branches too. For a builtin whose signature is pending, only its
+    ([G1](#decisions)). Builtin arity, literal-only arguments and argument types are
+    checked at load, in untaken branches too. For a builtin whose signature a later milestone specifies (M2 or M3), only its
     name, its release and the constraints in its Builtins row are checked at load, and an
     expression containing the call is not typechecked further (Annex C items 6 and 37).
 11. **Operators.** A binary operator lowers to its symbol with the left and right operand nodes; a
     lambda lowers to `{"op": "lambda", "args": ["<variable>", <body>]}` (1.2), allowed only as a
-    direct argument of `map` (a lambda as a lambda's body is pending, Annex C item 37).
+    direct argument of `map` (a lambda as a lambda's body is specified with the release that adds it, Annex C item 37).
 
 A construct marked 1.1 or 1.2 above lowers as shown in every document; the
 [release rule](../docs/spec-sketch.md#definition-documents) then rejects it in a document that
@@ -266,7 +267,8 @@ as follows. In a canonical document every expression position holds an AST node 
 | `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` ([Expression forms](../docs/spec-sketch.md#expression-forms)) and `u` is a unit, otherwise an error |
 | `{"enum": <name>, "member": <id>}` | `lit` with that object; a member the enum does not declare is an error |
 | an array | `list` of its elements, each lowered as an expression value (text or JSON) |
-| `null` | an error ([open item G3](#open-items)) |
+| `null` | an error ([G3](#decisions)) |
+| an AST node, an object with `op` and `args` | that node, as in a canonical document ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 73) |
 | any other object | an error, except the object shapes [Member kinds](../docs/spec-sketch.md#member-kinds) allows in that position (a frame, its `rotate`, a mirror plane) |
 
 ## Test vectors
@@ -294,16 +296,17 @@ example lowering against every vector and round-trips every expression in `docs/
 AST, from source text or from a canonical document, is printed as text and parsed back to the
 same AST. The printer is a test aid. This file does not fix one text form for a given AST.
 
-## Open items
+## Decisions
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 84 to 87. The
-vectors follow each provisional choice.
+The maintainer decided each item on 2026-12-07. They are in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 84 to 87, and the vectors follow
+each decision.
 
-* **G1.** Whether `get` has a call form in text. Provisional: no; a field after a value that is
+* **G1.** Whether `get` has a call form in text. Decided: no; a field after a value that is
   not a name is the only text form, and `get(...)` is an error (rule 10).
 * **G2.** A quantity or dimensionless literal whose exact value rounds past the largest finite
-  binary64. Provisional: an error at load, as for a JSON number ([JSON values](#json-values)).
-* **G3.** `null` in an expression position. Provisional: an error at load.
+  binary64. Decided: an error at load, as for a JSON number ([JSON values](#json-values)).
+* **G3.** `null` in an expression position. Decided: an error at load.
 * **G4.** A record literal. The text grammar has no record syntax; record values reach
   expressions only through the object shapes of Member kinds and through context values.
-  Whether a later release adds one is open.
+  Decided: no later release adds one.

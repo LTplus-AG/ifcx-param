@@ -28,10 +28,11 @@ NISTIR 7433; USD procedurals without baked fallbacks show nothing
 Chosen option: "always baked": every successfully evaluated instance stores its geometry. Each baked
 representation is a child node of the occurrence, marked `ifcxparam::baked: {outputDigest}`.
 The occurrence carries an `ifcxparam::derived` record with `inputsHash`, `sourceHash`, a
-per-representation `outputDigest` map, `dependencies`, evaluator id, language version and a
-`tolerance` whose meaning is open ([Annex C](../spec-sketch.md#annex-c-open-items)); resolved
+per-representation `outputDigest` map, `dependencies`, evaluator id and language version; resolved
 context and ports only when the [role table](../../spec/hashes-records.md#derived-record) requires them. Preimages are in
 [Hashes and records](../../spec/hashes-records.md); all are SHA-256 over RFC 8785, written `sha256-<hex>`.
+Amended 2026-12-07 (maintainer): v1.0 records carry no `tolerance`, and the evaluator id is
+`<name>@<semver>` ([Annex C](../spec-sketch.md#annex-c-open-items) items 20 and 21).
 
 * **Output digest.** Computed over the baked node's own attributes in layer-composed form,
   marker excluded, and its own `inherits` (`{}` when absent). Writing and verification use

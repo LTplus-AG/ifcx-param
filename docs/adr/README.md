@@ -26,7 +26,7 @@ gives each one's release and binds no other implementation.
 
 | ADR | Title | Release | Status | Main choices |
 |---|---|---|---|---|
-| [0001](0001-ifcx-extension-namespace.md) | Optional IFCX extension "ifcx-param" under the neutral prefix `ifcxparam::` | v1.0 | draft | neutral prefix `ifcxparam::`, namespace control open; inlined schemas and empty imports; last layer wins; enums typed `String`; publisher keys for properties the stock schemas lack |
+| [0001](0001-ifcx-extension-namespace.md) | Optional IFCX extension "ifcx-param" under the neutral prefix `ifcxparam::` | v1.0 | draft | neutral prefix `ifcxparam::`, LTplus-AG controls the namespace until M6; inlined schemas and empty imports; last layer wins; enums typed `String`; publisher keys for properties the stock schemas lack |
 | [0002](0002-declarative-core-and-datums.md) | Declarative core, no constraint solver, datums for authoring | v1.0; datums v1.1; frame datums v1.3 | draft | no solver; datums as the authoring answer (v1.1); Wasm only a future investigation |
 | [0003](0003-expression-language-units-and-geometric-types.md) | Typed expression language with units, load-time cost checks and geometric types | v1.0; paths v1.2 | draft | source and canonical forms, lowering, radian base, geometric types, division keeps dimensions |
 | [0004](0004-numeric-determinism.md) | Bit-identical scalars from one pinned math library, tolerant geometry | v1.0 | draft | one pinned math library (fdlibm) for bit-identical scalars |
@@ -50,5 +50,5 @@ gives each one's release and binds no other implementation.
 | ADR | Title | Release | Status | Main choices |
 |---|---|---|---|---|
 | [0019](implementation/0019-ifcx-native-authoring-in-ifc-lite.md) | IFCX-native authoring in ifc-lite | v1.0; hosted edits v1.1; joins v1.2 | draft | public geometry API only, no STEP fallback; failure keeps the stored body |
-| [0020](implementation/0020-authoring-surfaces.md) | Authoring surfaces round-trip through the stored form | v1.0; grips v1.1; node graph and MCP M5 | draft | text and AST forms; grips from datums; MCP publish needs a person |
+| [0020](implementation/0020-authoring-surfaces.md) | Authoring surfaces round-trip through the stored form | v1.0; grips v1.1; node graph, table editor and MCP publish M5 | draft | text and AST forms, JSON source as the text form; read-only MCP tools by M1a; grips from datums; MCP publish needs a person |
 | [0021](implementation/0021-runtime-ownership-and-performance.md) | param-runtime owns bindings, order, cache and dispatch; performance budget | v1.0 | draft | param-runtime owns bindings, order, cache and worker dispatch; `rust/param` stays a pure evaluator |

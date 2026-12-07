@@ -50,6 +50,15 @@ schema. Identity, owner history, names, type
 `Tag`, placement, representation and relationship attributes stay with the evaluator and the
 exporter, so a definition cannot contradict the mapping.
 
+Amended 2026-12-07 (maintainer): the allowlist rules are confirmed (a value of the
+wrong kind is a load error, a non-positive `IfcPositiveLengthMeasure` is an evaluation or load
+error, `ApplicableOccurrence` and spatial and IFC4 `ElementedCase` classes are left out), and a
+value loads when it is a member of the enumeration in any schema covering the class, with an
+export error per target ([Annex C](../spec-sketch.md#annex-c-open-items) items 7 and 29). The
+IFC4.3 rows are diffed against the published ADD2 file, and every IFC4.3 export fact rechecked
+against ADD2, before or at the start of M1d; an IFC4.3 export declares the IFC4.3 Reference View
+([export mapping](../export-ifc4.md)).
+
 Library reference attribute names are those of `IfcLibraryReference` and its supertype
 `IfcExternalReference` in the published EXPRESS schemas IFC2X3 TC1, IFC4 ADD2 TC1 and
 IFC4X3 ADD2; that does not establish exchange semantics or import behaviour.
