@@ -113,7 +113,8 @@ The instance's failure ends its evaluation. A tool MAY evaluate past it, but it 
 failure as the instance's error and MUST NOT let anything evaluated after it change the outcome. A boolean that trips its work budget
 leaves the instance pending, and a tool stops at the trip: an evaluation error later in the
 canonical order is not reported ([E3](#decisions)).
-In a flex case, `expect.error` is the code of that failure; a failed check has no code, so the case
+In a flex case, `expect.error` is the code of that failure, or `meshUnresolved`, which a case may
+name although its kind is load (Annex C item 51); a failed check has no code, so the case
 expects `error` absent unless a `limitLookup` or `limitListBytes` took the check's place
 ([E1](#decisions); [Canonical order](#canonical-order) items 2 and 3;
 [Flex cases](../docs/spec-sketch.md#flex-cases)).
