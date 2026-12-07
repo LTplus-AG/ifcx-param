@@ -268,6 +268,7 @@ as follows. In a canonical document every expression position holds an AST node 
 | `{"enum": <name>, "member": <id>}` | `lit` with that object; a member the enum does not declare is an error |
 | an array | `list` of its elements, each lowered as an expression value (text or JSON) |
 | `null` | an error ([G3](#decisions)) |
+| an AST node, an object with `op` and `args` | that node, as in a canonical document ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 73) |
 | any other object | an error, except the object shapes [Member kinds](../docs/spec-sketch.md#member-kinds) allows in that position (a frame, its `rotate`, a mirror plane) |
 
 ## Test vectors

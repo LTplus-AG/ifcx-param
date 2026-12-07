@@ -187,7 +187,9 @@ Occurrences are never compared with a row, since they may override instance-scop
 not evaluable.
 
 A table with `input` columns also rejects a combination of input values that matches none of its
-rows: that is a validation error, whether or not the type node names a row (Annex C item 83). Its
+rows: that is a validation error, whether or not the type node names a row (Annex C item 83).
+Rule 3 above concerns the comparison with one named row only; a type node without a row is still
+checked against the table's rows. Its
 code and vectors follow in M1b. Whether the check covers an occurrence's own instance-scoped
 overrides, which rows never see, is open.
 

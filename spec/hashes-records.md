@@ -55,13 +55,14 @@ locations only:
 * `message` of each check;
 * in an inline table, each column whose role is not `input` or `lookup`, with its cells (a
   property column's `displayUnit` with them);
-* every other `label` and `description`, wherever it stands (Annex C item 45).
+* every other `label` and `description` member, wherever it stands; a map key that is an id, such
+  as an input id in a `use` op's `values`, is not such a member and stays (Annex C item 45).
 
 Pins reduce to ids, the pin's `<id>` with its `@<version>` dropped: a `use` op's `ref` becomes
 `{definition: "<id>"}`, a slot default keeps `definition` as the id and drops `digest`, and a
 lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
-metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description` are
-metadata everywhere (Annex C item 45). The vector "every metadata location" still keeps an op's
+metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description` members are
+metadata everywhere, an id-keyed map's keys excepted (Annex C item 45). The vector "every metadata location" still keeps an op's
 `label` and a derived value's `label`; it is regenerated under this rule in M0.5.
 
 **Package evaluation digest.** The projection is the canonical package without `version`,

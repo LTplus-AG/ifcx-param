@@ -98,7 +98,8 @@ error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per
 
 One failure has one kind. A load error never depends on a node's values, except `meshUnresolved`
 for a supplied mesh whose digest is computed from values
-([E2](../spec/evaluation.md#decisions)). A validator that
+([E2](../spec/evaluation.md#decisions)), which leaves only the instance that places the mesh not
+evaluable ([Supplied meshes](#supplied-meshes)). A validator that
 evaluates reports an evaluation error of a node as a validation error of that node. An evaluation
 error or a rejected value while expanding a type node is a validation error of that type node
 ([step 7](#expanding-a-type-node)). A file that breaks a writer MUST is a validation error unless
