@@ -145,8 +145,8 @@ impl Evaluation {
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
             let list = items(representations.and_then(|r| r.get_member(key)));
-            let entry = list.get(range.clone()).ok_or_else(|| missing(key))?;
-            for (i, record) in range.clone().zip(entry) {
+            for i in range.clone() {
+                let record = list.get(i).ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
                 solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
             }

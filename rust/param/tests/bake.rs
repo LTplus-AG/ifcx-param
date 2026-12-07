@@ -435,14 +435,14 @@ fn ports_follow_the_definition() {
     let basin = "basin B600 (catalog-products.ifcx)";
     let (_, given, profile) = case(basin);
     let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
-    let Some(Value::Object(supply)) = get_mut(&mut doc, &["interface", "ports", "supply"]) else {
+    let Some(Value::Object(ports)) = get_mut(&mut doc, &["interface", "ports"]) else {
+        panic!("the ports")
+    };
+    let Some(Value::Object(supply)) = ports.get_mut("supply") else {
         panic!("the supply port")
     };
     let never = parse(r#"{"op": "lit", "args": [false]}"#).expect("parses");
     supply.insert("when".into(), never);
-    let Some(Value::Object(ports)) = get_mut(&mut doc, &["interface", "ports"]) else {
-        panic!("the ports")
-    };
     let Some(Value::Object(waste)) = ports.get_mut("waste") else {
         panic!("the waste port")
     };
@@ -479,14 +479,23 @@ fn get_mut<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Value> {
     })
 }
 
-/// A kernel that meshes by the rules and records the levels of each call.
-struct Recording(Vec<[f64; 2]>);
+/// A kernel that meshes by the rules and records each call's levels and first outline point;
+/// with `pend_first` its first call stops as pending.
+#[derive(Default)]
+struct Recording {
+    pend_first: bool,
+    levels: Vec<[f64; 2]>,
+    corners: Vec<[f64; 2]>,
+}
 
 impl Kernel for Recording {
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        self.0.push(levels);
-        if self.0.len() == 1 {
+        if std::mem::take(&mut self.pend_first) {
             return Err(KernelFailure::Pending);
+        }
+        self.levels.push(levels);
+        if let Outline::Polygon(o) = outline {
+            self.corners.push(o[0]);
         }
         Rules.extrude(outline, levels)
     }
@@ -525,31 +534,21 @@ fn the_kernel_runs_in_record_order() {
     given.insert("accent".into(), node);
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
 
-    let mut first_pends = Recording(Vec::new());
+    let mut first_pends = Recording {
+        pend_first: true,
+        ..Recording::default()
+    };
     assert_eq!(
         eval.bake(&mut first_pends),
         Err(BakeError::Pending {
             path: "#/representations/0/ops/0".into()
         })
     );
-    let mut kernel = Recording(vec![[0.0; 2]]);
+    let mut kernel = Recording::default();
     let bake = eval.bake(&mut kernel).expect("bakes");
     let names: Vec<&String> = bake.children().keys().collect();
     assert_eq!(names, ["Body.accent", "Body.material"]);
-    let z: Vec<[f64; 2]> = kernel.0[1..].to_vec();
-    assert_eq!(z, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
-}
-
-/// A kernel that meshes by the rules and records each outline's first point.
-struct Corners(Vec<[f64; 2]>);
-
-impl Kernel for Corners {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        if let Outline::Polygon(o) = outline {
-            self.0.push(o[0]);
-        }
-        Rules.extrude(outline, levels)
-    }
+    assert_eq!(kernel.levels, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
 }
 
 /// Entries that share a key run in definition order: the handle split into `Body`, `Body` at
@@ -581,11 +580,11 @@ fn entries_sharing_a_key_run_in_definition_order() {
         entry(&ops[2], None),
     ];
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let mut kernel = Recording(vec![[0.0; 2]]);
+    let mut kernel = Recording::default();
     let bake = eval.bake(&mut kernel).expect("bakes");
     let names: Vec<&String> = bake.children().keys().collect();
     assert_eq!(names, ["Body", "Body@PLAN_VIEW"]);
-    assert_eq!(kernel.0[1..], [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
+    assert_eq!(kernel.levels, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
 }
 
 /// Envelopes bake in id order by UTF-16 code units: U+10000 (a surrogate pair, 0xD800) before
@@ -606,10 +605,10 @@ fn envelopes_run_in_utf16_id_order() {
         profile.push("Clearance".into());
     }
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let mut kernel = Corners(Vec::new());
+    let mut kernel = Recording::default();
     eval.bake(&mut kernel).expect("bakes");
     // The installation zone starts at y = -depth, the functional one 0.55 m further out.
-    let [.., first, second] = kernel.0[..] else {
+    let [.., first, second] = kernel.corners[..] else {
         panic!("two envelopes")
     };
     assert!(first[1] > second[1], "{first:?} then {second:?}");
