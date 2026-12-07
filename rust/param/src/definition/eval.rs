@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::{token, Definition, Frame, Member, Op, Port, PortMember, Solid};
+use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
@@ -245,10 +245,11 @@ impl Definition {
             code,
             input: input.to_string(),
         };
-        let mut errors: Vec<ValidationError> = given
-            .keys()
-            .filter(|k| !self.inputs.contains_key(*k))
-            .map(|k| error("undeclaredKey", k))
+        // Given keys are free text, so they take UTF-16 order; input ids are ASCII.
+        let mut errors: Vec<ValidationError> = utf16_order(given)
+            .into_iter()
+            .filter(|(k, _)| !self.inputs.contains_key(*k))
+            .map(|(k, _)| error("undeclaredKey", k))
             .collect();
         let mut values = Values::new();
         let mut source = BTreeMap::new();

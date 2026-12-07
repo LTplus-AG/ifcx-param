@@ -1217,8 +1217,8 @@ impl Loader {
 
     /// A frame (an op's `at`, a port's `frame`): `origin` alone, or with `axis` and
     /// `refDirection` both (Annex C item 72, provisionally). `rotate` is 1.3: a load error in an
-    /// earlier document; from 1.3 the frame is checked and typed, as the schema's member set
-    /// gives it, then unsupported.
+    /// earlier document. From 1.3 the frame's own members are typed (the schema's member set),
+    /// `rotate`'s get name and release checks only, then the frame is unsupported.
     fn frame(&mut self, v: &Value, path: &str) -> Result<Frame, LoadError> {
         let m = obj(v, path)?;
         if is_expr(m) {
@@ -1236,9 +1236,10 @@ impl Loader {
         )?;
         if let Some(r) = rotate {
             let triple = |t: Type| Type::List(vec![t; 3].into());
+            // The unrotated frame's order: origin, then the axes.
             for (k, t) in [
-                ("axis", Type::dimensionless()),
                 ("origin", length()),
+                ("axis", Type::dimensionless()),
                 ("refDirection", Type::dimensionless()),
             ] {
                 if let Some(v) = m.get(k) {
