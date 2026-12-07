@@ -121,7 +121,7 @@ dependency:
 | `extrude`, `block` | `extrude_profile(&Profile2D, depth, Option<Matrix4<f64>>) -> Result<Mesh>` | `rust/geometry/src/extrusion.rs`, re-exported from `lib.rs` | `Err` |
 | `difference` | `ClippingProcessor::subtract_operand` (plain weld, boolean-operand path) | `csg/mod.rs` | some `GroupCut::Rejected` variants (`GroupReject` in `csg/group_cut.rs`), see below |
 | clip planes | `ClippingProcessor::clip_mesh(&Mesh, &Plane) -> Result<Mesh>`; keeps front triangles and splits straddlers, does not cap the cut | `csg/mod.rs` | `Err` |
-| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | budget trip, see below |
+| `union` | `kernel::mesh_bridge::union` | `kernel/mesh_bridge.rs` | an unexpected empty mesh; a budget trip is pending, see below |
 | `revolve` | none; `ifcx-param` tessellates it under the [segment-count rule](spec-sketch.md#tessellation) | proposed | |
 | `mesh` | none; `ifcx-param` transforms the supplied points and appends them, with no boolean ([Supplied meshes](spec-sketch.md#supplied-meshes)) | proposed | |
 
@@ -132,13 +132,24 @@ or one that misses the base's bounds) means result = base, and `Rejected(EmptyHo
 empty (`subtract_single` in `csg/mod.rs`): a hole that moves outside the body is a valid result.
 `Rejected(BudgetTripped)` (same function) leaves the instance pending ([ADR
 0017](adr/0017-resource-limits.md)). Only `Nonconforming`, `InvalidOutput` and `GateRejected` are
-evaluation failures. A clip plane on a solid yields an open mesh, so capping is adapter work or
-a later geometry API addition (M3 uses clips). The kernel-level `subtract` and `union` return an
+evaluation failures. The adapter decides by this variant, not by `take_failures()`: a trip records
+`OperandTooLarge`, and a kept result can carry an informational note. A clip plane on a solid yields
+an open mesh, so capping is adapter work or a later geometry API addition (M3 uses clips). The
+kernel-level `subtract` and `union` return an
 empty `Mesh` when the kernel budget trips (`kernel/mesh_bridge.rs`). `union` calls `budget::begin()`
-first, and `kernel::budget::tripped()` is public and, outside an element scope, stays set until the next `begin()`
-(`kernel/budget.rs`), so a caller can read it right after `union`. `ClippingProcessor::union_mesh`
-(`csg/union.rs`) instead degrades to a plain merge and records a `BoolFailure` readable through
-`take_failures()` (`csg/mod.rs`). M0 picks one union entry for both `difference` and `union`.
+first, and `kernel::budget::tripped()` is public and, outside an element scope, stays set until the
+next `begin()` (`kernel/budget.rs`).
+
+The one union entry for both `difference` and `union` is `kernel::mesh_bridge::union`
+([ADR 0004](adr/0004-numeric-determinism.md#decision-outcome)), not `ClippingProcessor::union_mesh`
+(`csg/union.rs`), which on a trip degrades to a plain merge. The adapter reads `tripped()` after
+every `union` call, before it uses the mesh, and a trip leaves the instance pending: passed on, the
+empty mesh would come back from `subtract_operand` as `Rejected(NoOverlap)`, which means result =
+base. Without a trip, two empty operands give a valid empty mesh, and an empty mesh when either
+operand encloses volume after the kernel's snap is a kernel failure (`kernelBoolean`); operands the
+snap flattens are untested. A non-conforming arrangement is not detected: `union` discards the bit
+`union_with_conformity` returns, and `subtract_operand` can return `Cut` or `Retessellated` for one.
+
 `Profile2D` is public (re-exported from `lib.rs`), but the `profile` module is `pub(crate)`
 (`lib.rs`), so `create_rectangle` and `create_circle` (`profile.rs`) are not reachable; the adapter
 builds profiles itself. Mesh positions are `f32` (`Mesh::positions` in `mesh.rs`). None of these
@@ -146,8 +157,11 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 (`program/mod.rs`). There is no STEP fallback: the STEP re-mesh path refuses IFCX stores
 (`remeshHeld` in `apps/viewer/src/lib/remesh/remesh-service.ts`).
 
-None of these calls has been run for this plan, natively or on wasm32; the M0 wasm32 check
-is the first run.
+[ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
+`subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
+fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64
+hardware parity is pending a first run: that PR's CI skipped the test (2026-12-07). The adapter
+itself is not written.
 
 ### Evaluator interface and worker client
 
@@ -380,7 +394,7 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 
 | M | Release | Scope | Exit criteria | Size | Main cost |
 |---|---|---|---|---|---|
-| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner; then m0f, the Rust expression evaluator, a follow-up PR inside M0. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided. Commit cost recorded. | L | Language breadth; math library |
+| M0 | v1.0 | The [M0 deliverables](#m0-specification-deliverables), starting with the ISO 16757 comparison; PRs m0a to m0e in this repository building `ifcx-param` for expressions, units and errors with the reference math library; conformance runner; then m0f, the Rust expression evaluator, a follow-up PR inside M0. Risk reducers, in ifc-lite: commit cost through `addIfcxOverlays` on an existing IFCX stack; a wasm32 check of `extrude_profile`, `subtract_operand`, `clip_mesh`, `union` and a prototype revolve against native; a TS test that two payloads at one body key get different baked paths. The wasm32 check has run ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003), with the production revolve instead of a prototype). | ISO 16757 comparison reported. Math library chosen and recorded, licence checked. Crate on crates.io with an API snapshot. Rust passes the expression, unit, error and expression-limit suite. Grammar round-trips every v1.0 example. The wasm32 report says which ops the API serves; uncovered ops move to the release that needs them. Degraded-boolean policy decided ([ADR 0004](adr/0004-numeric-determinism.md#decision-outcome)). Commit cost recorded. | L | Language breadth; math library |
 | M0.5 | v1.0 | Vertical slice: one extrude definition, two length inputs, no tables, delivered as the [PR list](#m05-pull-requests). Informal engagement with the IFC5 group. | Every PR passes its gates. Determinism pins on x86_64, arm64 and wasm32 ([where compared](#m05-pull-requests)): the slice's records from b0, its geometry from b0-i. IFCX load probe numbers, before and after the change. Targets set from them. | M | wasm surface, worker, finalize refactor |
 | M1a | v1.0 | Core: definitions, typed and optional values with allowed lists and segmented steps, core and generated schemas, `use`, the `mesh` op and embedded meshes, materials, `when` and the `switch` op, geometric types, parameter ids, `ui`, classification, hashes and stamp dependencies, baked bodies, stale handling, `checkBakedNodes`, resolution and trust, resource profile with kernel weights. Revolve tessellation. Extension shape checks and duplicate-key rejection; stale detection from composed inputs, placement and stamps; root filtering of removed nodes. ifc-lite: MEP type classes as types, type-node geometry suppressed, parameter values as properties, `unverified` reader status in the viewer. | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N. Stale detection by `inputsHash` without an evaluator. Rust passes the record suite for M1a scope. Every M1a semantic limit has a case. `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors. Nothing here needs M1b. | XL + L | Breadth of the core and the record suite |
 | M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Draft host exchange contract schema. Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |

@@ -775,8 +775,11 @@ which says how errors propagate and which one an instance reports.
 7. **Mesh** in a cancellable worker, under the [segment-count rule](#tessellation) and the
    [mesh rules](#meshes). Before kernel work on any representation, a supplied mesh in a
    `difference` operand of a procedural record from step 6 is an evaluation error
-   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error; with no
-   boolean mesh rule yet, two kernels can disagree on it ([Annex C](#annex-c-open-items) item 57).
+   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error. A
+   work-budget trip is not a rejection, however the kernel reports it: it leaves the instance
+   pending ([Geometry calls](../spec/ops.md#geometry-calls)), save for the case item 119 leaves open,
+   a trip before an evaluation error. With no boolean mesh rule yet, two kernels can disagree on a
+   rejection ([Annex C](#annex-c-open-items) item 57).
 8. **Cut** hosts (1.1; [Hosts and cutting](#hosts-and-cutting)).
 9. **Emit** atomically: baked nodes, derived record, properties, `ifcxparam::ifc` and
    generated children, for the top-level instance and all its generated children or for none.
@@ -791,7 +794,7 @@ which says how errors propagate and which one an instance reports.
 |---|---|---|
 | stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
-| pending | none | An instance that a watchdog or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
+| pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
 | not evaluable | none | Never evaluated: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input, or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
@@ -799,7 +802,10 @@ A reader computes every status; a marker is the value of `ifcxparam::stale`. Any
 it in its own layer, such as a merge that changes the node's inputs
 ([Federation and merge](#federation-and-merge)). After a failed first evaluation (no derived record)
 a writer that saves the file MUST set it to `failed`, so a reader can tell the instance from one
-that waits; after a later failure it may. A reader takes the topmost opinion.
+that waits; after a later failure it may. A reader takes the topmost opinion. A pending outcome
+writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
+nor clears the marker, and a `failed` marker from an earlier evaluation stays. When a writer clears
+it after a successful rebake is [Annex C](#annex-c-open-items) item 41.
 
 ### Flex cases
 
@@ -833,7 +839,9 @@ when present, and a check or derived value not listed is not compared. After a v
 expectation fails the case; after a nested value rejected in step 6 the root's derived values and
 checks were computed and are compared. The form of `expect.properties`,
 which no example uses, and the bake profile a case evaluates under are open
-([Annex C](#annex-c-open-items) item 55). When a definition document is checked on its own, the
+([Annex C](#annex-c-open-items) item 55). What a case reports when a watchdog or a boolean's
+work-budget trip leaves it pending is open (item 118). When a definition document is checked on its
+own, the
 runner reports the failing case and the document still loads. In a file, a
 failing case is a validation error of the node that embeds the definition
 ([Embedded documents](#ifcx-carrier)); who runs flex cases, and when, is open
@@ -1321,3 +1329,5 @@ Each item names the section it belongs to.
 115. Rows of the limit table whose scope or number M0 sets: polygon points, list length only for lists built at evaluation, the string cap on `concat` and `format` results and on strings read from inputs, slot values and `lookup`, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements as points, baked bytes and embedded supplied meshes under the embedded-string cap; JSON nesting counted on canonical form rather than the form received; and a bound on the depth of composed `children` and `inherits` chains, which no limit sets yet ([Limits](../spec/limits.md#open-items) L5).
 116. A slot that a non-shared `use` reads through `slot`, not through an expression: whether the body key takes the slot value (its candidate and stored `values`), and if so in which form; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H6).
 117. A part whose `material` is the default URI ([V5](../spec/value-resolution.md#open-items)): which node its baked child inherits `material` from, since a URI names no node; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H7).
+118. What a flex case reports when a watchdog or a boolean's work-budget trip leaves its evaluation pending: whether the case passes, fails or gives no result, and whether its `derived`, `checks`, `ports` and `properties` are compared. A pending outcome is not an evaluation error, and [Flex cases](#flex-cases) speaks only of errors; item 64 covers per-file limits. Open, no provisional choice.
+119. Which outcome an instance has when a boolean trips its work budget and an evaluation error, such as a rejected boolean, comes after it in the [canonical order](../spec/evaluation.md#canonical-order): pending is not a failure, so that order does not rank it, and a tool that stops at the trip reports pending where one that goes on could report the error. An error before the trip is the instance's failure, and nothing evaluated after it changes the outcome, as far as that order is itself settled (items 53 and 91). Open, no provisional choice ([Evaluation order](../spec/evaluation.md#open-items) E3).

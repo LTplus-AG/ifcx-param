@@ -73,10 +73,35 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Booleans.** From v1.1, voids are proposed to overshoot the host by at least 1 mm per face that
   would otherwise be coplanar with a host face, checked against the host's declared thickness. The
   rule and its consequence are not yet in the sketch's
-  [Hosts and cutting](../spec-sketch.md#hosts-and-cutting). A boolean failure is
-  an evaluation error with a diagnostic. Whether the kernel's degraded fallbacks count as failure
-  will be settled in M0 by the wasm32 determinism check of the public geometry API
-  ([0005](0005-geometry-ops-emit-procedural-tier.md)).
+  [Hosts and cutting](../spec-sketch.md#hosts-and-cutting).
+* **Degraded booleans.** Decided on 2026-12-07: a boolean known to be degraded never gives a silent
+  result ([Geometry calls](../../spec/ops.md#geometry-calls)). One case ifc-lite does not detect is
+  under **Union entry**.
+  * A work-budget trip leaves the instance pending: the result is not baked, the stored geometry
+    stays under the stale rules, and the instance is evaluated again later.
+  * Any other known degradation, and an empty result caused by a kernel failure, is an evaluation
+    error with a diagnostic (`kernelBoolean`).
+  * An empty result with no failure is valid, such as the union of two empty operands.
+  * An informational audit note a kernel records on a result it keeps is not a failure.
+* **Union entry.** The ifc-lite adapter uses `kernel::mesh_bridge::union` as the one union entry
+  for both `difference` and `union`. It returns a bare mesh with no failure channel, so its only
+  signals are that mesh and `budget::tripped()`. Without a trip, an empty mesh when either operand
+  encloses volume after the kernel's snap is a kernel failure, since that union cannot be empty;
+  operands the snap flattens are untested. A non-conforming arrangement is not detected: `union`
+  discards the bit `union_with_conformity` returns.
+* **Evidence.** [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)
+  (`rust/geometry/tests/wasm32_op_parity/REPORT.md`) ran `extrude_profile`, `subtract_operand`,
+  `clip_mesh`, both union entries and a revolve: on the report's fixed cases, all six match aarch64
+  native bit for bit on wasm32-wasip1 and wasm32-unknown-unknown. x86_64 hardware parity is pending
+  a first run: that PR's CI skipped the test (2026-12-07). On a budget trip:
+  * `mesh_bridge::union` returns an empty mesh with `tripped()` true. Two empty operands also give
+    an empty mesh, with `tripped()` false.
+  * `ClippingProcessor::union_mesh` returns `Ok` with a plain merge that keeps the overlap and
+    records only `KernelOutputInvalid`, which does not name the budget. It was not chosen.
+  * `subtract_operand` returns `Rejected(BudgetTripped)` and records `OperandTooLarge`.
+
+  Both `subtract_operand` and `union_mesh` also record an informational open-topology `KernelError`
+  on results they keep.
 
 ### Consequences
 
@@ -86,6 +111,8 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * A defect in the specified algorithm is a defect in the standard until a new language
   version fixes it.
 * Exact angles such as `sin(180 deg) == 0` are not promised.
+* A pending boolean may stay pending: ifc-lite's budget counts work, not time, so the same operands
+  trip again under the same kernel and cap.
 * fdlibm is not correctly rounded: the experiment saw up to 0.75 ulp for `sin`, `cos` and
   `tan` and 1.2 ulp for `atan2`. These are maxima over the inputs tested, not proven bounds.
 * pxfm was rejected: its FMA and non-FMA builds round three `tan` inputs differently, so

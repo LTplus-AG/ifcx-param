@@ -60,10 +60,13 @@ file bundle or the content-addressed cache by digest, and the stamp lists the di
 and the [mesh rules](../../spec/ops.md#meshes) ([0004](0004-numeric-determinism.md)), which fix
 every mesh but a boolean's. A boolean the kernel rejects is an evaluation
 error; a boolean cancelled by a work budget leaves the instance pending
-([0017](0017-resource-limits.md)). For ifc-lite, M0 will determine what the existing public
-geometry API can support, including budget-failure reporting; the per-op mapping is in the
-[implementation plan](../implementation.md#geometry-through-the-public-api). None of this
-has run.
+([0017](0017-resource-limits.md)). Which boolean outcomes count as rejection is in
+[0004](0004-numeric-determinism.md#decision-outcome). For ifc-lite, the per-op mapping onto the
+existing public geometry API is in the
+[implementation plan](../implementation.md#geometry-through-the-public-api). `extrude_profile`,
+`subtract_operand`, `clip_mesh` and `union` have run natively and on wasm32 on fixed cases
+([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)). `subtract_mesh` has no wasm32
+parity case there, though ifc-lite's void router calls it. No kernel adapter is written.
 
 ### Consequences
 

@@ -35,7 +35,9 @@ The code and outputs of these runs are not published, and none is an outside rev
 ## Not run
 
 - No conforming evaluator or conformance suite exists, so nothing has been checked against one.
-- wasm32: only the reference math library has run on wasm32: the M0 experiment
-  ([research note 09](research/09-maths-library-experiment.md)) and its tests in CI.
+- wasm32: no geometry bake has run there. The reference math library has (the M0 experiment,
+  [research note 09](research/09-maths-library-experiment.md), and its tests in CI), and ifc-lite's
+  geometry calls ran on fixed cases in
+  [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003).
 - The casement example has not been exported to IFC.
 - The buildingSMART validation service has not been run on any export.

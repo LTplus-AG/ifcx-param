@@ -42,11 +42,12 @@ Chosen option: "IFCX-native".
   `kernel::mesh_bridge::union`, and `ClippingProcessor::subtract_mesh` for M2 openings
   only). Proposed: an ifc-lite adapter behind the `ifcx-param` `Kernel` trait makes these
   calls ([implementation plan](../../implementation.md#kernel-seam-proposed)). The
-  crate-private program constructors stay closed. M0 will determine what the existing public API
-  can support on wasm32 and native, including budget-failure
-  reporting, and publish one per-op mapping. `rust/param` will tessellate `revolve` itself,
-  unproven until M0. There is no STEP fallback; an op the API cannot serve moves to the release
-  that needs it ([0005](../0005-geometry-ops-emit-procedural-tier.md)).
+  crate-private program constructors stay closed. What the existing public API can support on
+  wasm32 and native, budget-failure reporting included, is in that plan's
+  [per-op mapping](../../implementation.md#geometry-through-the-public-api); `subtract_mesh` has no
+  wasm32 parity case yet, though the void router calls it. `rust/param` will tessellate `revolve`
+  itself, unproven until M0. There is no STEP fallback; an op the API cannot serve moves to the
+  release that needs it ([0005](../0005-geometry-ops-emit-procedural-tier.md)).
 * `packages/ifcx` declares an async `Evaluator` interface. Loaders inject an
   implementation from `packages/param-runtime`
   ([0021](0021-runtime-ownership-and-performance.md)). Without one, readers show baked
