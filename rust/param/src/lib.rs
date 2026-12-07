@@ -9,12 +9,13 @@
 //! evaluates it and prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over;
 //! [`hash`], the digests and paths of `spec/hashes-records.md`; [`math`], the reference math
 //! library; [`definition`], the slice evaluator, which loads and evaluates a definition of its
-//! subset and bakes it through a [`kernel::Kernel`]. Value resolution, `use` and the rest of the
+//! subset and bakes it through a [`kernel::Kernel`], checking each mesh against
+//! [`kernel::spec_mesh`]. Value resolution, `use` and the rest of the
 //! op catalogue land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
-//! against this crate and gives the `block` and `extrude` mesh rules. It is unstable: outside
-//! the API snapshot and free to change in any release.
+//! against this crate. It is unstable: outside the API snapshot and free to change in any
+//! release.
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

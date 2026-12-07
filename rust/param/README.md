@@ -42,6 +42,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `kernel`, the seam to a mesher (proposed): the `Kernel` trait, one method per kernel op
   (`extrude` only so far), with `Outline`, `Mesh` and `KernelFailure`. `spec/ops.md` fixes the
   `block` and `extrude` mesh, points and triangles in order, so bake rejects any other.
+  `kernel::spec_mesh` gives that mesh, so a kernel can return it unchanged.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any

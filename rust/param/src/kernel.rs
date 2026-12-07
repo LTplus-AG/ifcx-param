@@ -12,6 +12,8 @@
 //! the crate rejects any other mesh, since the outputDigest hashes both lists. Meshes decide no
 //! conformance pass (ADR 0013), so another kernel still passes the record suite.
 //!
+//! [`spec_mesh`] gives that mesh, so a kernel can return it in place of its own.
+//!
 //! Provisional: the trait has one method, [`Kernel::extrude`], the only kernel op the slice
 //! subset emits. `difference`, `union` and clip planes join it with the boolean records, with
 //! default bodies so an existing kernel keeps compiling.
@@ -72,10 +74,39 @@ pub trait Kernel {
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 }
 
+/// The mesh [`Kernel::extrude`] must return for `outline` and `levels`: the `block` and
+/// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
+/// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
+/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel.
+///
+/// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
+/// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
+///
+/// ```
+/// use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
+///
+/// struct Rules;
+///
+/// impl Kernel for Rules {
+///     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+///         spec_mesh(outline, levels)
+///     }
+/// }
+///
+/// let square = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+/// let mesh = Rules.extrude(&square, [0.0, 1.0]).unwrap();
+/// assert_eq!((mesh.points.len(), mesh.triangles.len()), (8, 12));
+/// ```
+pub fn spec_mesh(outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+    rules(outline, levels).ok_or_else(|| {
+        KernelFailure::Rejected("a cap with no ear (spec/ops.md, Cap triangulation)".into())
+    })
+}
+
 /// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
 /// cap has no ear (Cap triangulation). Outline point counts are bounded far below u32::MAX
 /// (`limitPoints`, `spec/limits.md`).
-pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
+fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     let mut m = Mesh::default();
     match outline {
         Outline::Polygon(o) => {

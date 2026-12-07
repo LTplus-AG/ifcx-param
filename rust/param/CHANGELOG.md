@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-12-07)
+
+An additive API change: the `block` and `extrude` mesh that bake checks is now stable.
+
+- `kernel`, new: `spec_mesh`, the mesh `Kernel::extrude` must return for its arguments, or
+  `KernelFailure::Rejected` for a cap with no ear. Bake compares each kernel mesh with exactly
+  this, so a kernel can return it unchanged.
+- `conformance`: `mesh_rules` is deprecated in favour of `kernel::spec_mesh`.
+
 ## 0.2.0 (2026-12-07)
 
 This release adds expression evaluation, hashes and the slice evaluator: a definition in the

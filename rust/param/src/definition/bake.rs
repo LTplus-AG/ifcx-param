@@ -11,7 +11,7 @@ use super::eval::Evaluation;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest};
 use crate::jcs::{write_number, JcsError, Value};
-use crate::kernel::{rules, Kernel, KernelFailure, Mesh, Outline};
+use crate::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -264,13 +264,13 @@ fn solid(
     };
     let (outline, levels) = outline(record)
         .ok_or_else(|| BakeError::Internal(format!("{path}: not a block or extrude record")))?;
-    // A cap with no ear fails the record whatever the kernel would do.
-    let want = rules(&outline, levels)
-        .ok_or_else(|| rejected("a cap with no ear (spec/ops.md, Cap triangulation)"))?;
-    let local = kernel.extrude(&outline, levels).map_err(|f| match f {
+    let failed = |f| match f {
         KernelFailure::Rejected(reason) => rejected(&reason),
         KernelFailure::Pending => BakeError::Pending { path: path.clone() },
-    })?;
+    };
+    // A cap with no ear fails the record whatever the kernel would do.
+    let want = spec_mesh(&outline, levels).map_err(failed)?;
+    let local = kernel.extrude(&outline, levels).map_err(failed)?;
     let n = local.points.len();
     budget.vertices = budget.vertices.saturating_add(n);
     let floor = n
