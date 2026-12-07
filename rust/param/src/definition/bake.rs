@@ -50,12 +50,15 @@ pub enum BakeError {
         /// The field path of the record.
         path: String,
     },
-    /// A baked child name that two partition entries share, or that holds `/`, which an
-    /// `outputDigest` key cannot (`record-1.schema.json`). Both are open (Annex C item 56), so
-    /// this is provisional and has no registry code.
+    /// A baked child name that collides (two partition entries share it, or a `Clearance`
+    /// representation sits beside envelopes), or that holds `/`, which an `outputDigest` key
+    /// cannot (`record-1.schema.json`). Both are open (Annex C item 56), so this is
+    /// provisional and has no registry code.
     ChildName {
         /// The child name.
         name: String,
+        /// Which of the cases it is.
+        reason: &'static str,
     },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
@@ -69,7 +72,7 @@ impl fmt::Display for BakeError {
             Self::LimitOutput => f.write_str("limitOutput"),
             Self::Rejected { path, reason } => write!(f, "the kernel rejected {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
-            Self::ChildName { name } => write!(f, "the baked child name {name} is not usable"),
+            Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -124,11 +127,11 @@ impl Evaluation {
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         let records = self.records();
-        let bad_name = members(Some(self.partition()))
-            .map(|(name, _)| name)
-            .find(|name| name.contains('/'));
-        if let Some(name) = self.collision.as_ref().or(bad_name) {
-            return Err(BakeError::ChildName { name: name.clone() });
+        let slash = members(Some(self.partition()))
+            .map(|(name, _)| (name.clone(), "it holds '/'"))
+            .find(|(name, _)| name.contains('/'));
+        if let Some((name, reason)) = self.collision.clone().or(slash) {
+            return Err(BakeError::ChildName { name, reason });
         }
         // The partition and records are the evaluator's own: a lookup that misses is a bug,
         // reported rather than baked as nothing.

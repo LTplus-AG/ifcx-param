@@ -501,37 +501,37 @@ impl Kernel for Recording {
     }
 }
 
-/// The kernel runs in record order, not in child-name order: the handle with its lever in a
-/// second material, `accent`, which names the part `Body.accent` before `Body.material`.
-#[test]
-fn the_kernel_runs_in_record_order() {
+/// The handle with its lever in a second material, `accent`: its document, values and profile.
+fn accented_handle() -> (Value, BTreeMap<String, Value>, Vec<String>) {
     let (_, mut given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
-    let Value::Object(top) = &mut doc else {
-        panic!("an object")
-    };
-    let Some(Value::Object(inputs)) = top.get_mut("inputs") else {
+    let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
         panic!("inputs")
     };
     let accent = r#"{"type": "material", "default": {"uri": "urn:test:brass"}}"#;
     inputs.insert("accent".into(), parse(accent).expect("parses"));
-    let Some(Value::Array(entries)) = top.get_mut("representations") else {
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
         panic!("representations")
     };
-    let Some(Value::Object(entry)) = entries.first_mut() else {
-        panic!("an entry")
-    };
-    let Some(Value::Array(ops)) = entry.get_mut("ops") else {
-        panic!("ops")
-    };
-    let Some(Value::Object(lever)) = ops.get_mut(2) else {
+    let Some(Value::Object(lever)) = get_mut(&mut entries[0], &["ops"]).and_then(|ops| match ops {
+        Value::Array(a) => a.get_mut(2),
+        _ => None,
+    }) else {
         panic!("the lever")
     };
     let accent = parse(r#"{"op": "ref", "args": ["accent"]}"#).expect("parses");
     lever.insert("material".into(), accent);
     let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000001"}"#).expect("parses");
     given.insert("accent".into(), node);
+    (doc, given, profile)
+}
+
+/// The kernel runs in record order, not in child-name order: the accented handle names the
+/// part `Body.accent` before `Body.material`.
+#[test]
+fn the_kernel_runs_in_record_order() {
+    let (doc, given, profile) = accented_handle();
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
 
     let mut first_pends = Recording {
@@ -654,7 +654,8 @@ fn unusable_child_names_do_not_bake() {
     assert_eq!(
         eval.bake(&mut Rules),
         Err(BakeError::ChildName {
-            name: "Clearance.functional".into()
+            name: "Clearance.functional".into(),
+            reason: "two partition entries share it"
         })
     );
 
@@ -674,7 +675,72 @@ fn unusable_child_names_do_not_bake() {
     assert_eq!(
         eval.bake(&mut Rules),
         Err(BakeError::ChildName {
-            name: "Body@PLAN/VIEW".into()
+            name: "Body@PLAN/VIEW".into(),
+            reason: "it holds '/'"
+        })
+    );
+}
+
+/// Two representation entries that give one child name, and a `Clearance` entry beside
+/// envelopes, are the other collisions of Annex C item 56.
+#[test]
+fn colliding_representations_do_not_bake() {
+    // `Body@v` splits into `Body@v.accent` and `Body@v.material`; `Body@v.material` is a
+    // second entry's own name.
+    let (mut doc, given, profile) = accented_handle();
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let mut second = entries[0].clone();
+    if let (Value::Object(a), Value::Object(b)) = (&mut entries[0], &mut second) {
+        a.insert("targetView".into(), Value::String("v".into()));
+        b.insert("targetView".into(), Value::String("v.material".into()));
+        let rose = match b.get("ops") {
+            Some(Value::Array(ops)) => ops.first().cloned(),
+            _ => None,
+        };
+        let mut rose = rose.expect("the rose");
+        if let Value::Object(r) = &mut rose {
+            r.insert("id".into(), Value::String("rose2".into()));
+        }
+        b.insert("ops".into(), Value::Array(vec![rose]));
+    }
+    entries.push(second);
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(
+        eval.bake(&mut Rules),
+        Err(BakeError::ChildName {
+            name: "Body@v.material".into(),
+            reason: "two partition entries share it"
+        })
+    );
+
+    let (_, given, mut profile) = case("basin B600 (catalog-products.ifcx)");
+    profile.push("Clearance".into());
+    let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let mut clearance = entries[0].clone();
+    if let Value::Object(c) = &mut clearance {
+        c.insert("identifier".into(), Value::String("Clearance".into()));
+        let ops = match c.get("ops") {
+            Some(Value::Array(ops)) => ops[..1].to_vec(),
+            _ => panic!("ops"),
+        };
+        let mut op = ops[0].clone();
+        if let Value::Object(o) = &mut op {
+            o.insert("id".into(), Value::String("zone".into()));
+        }
+        c.insert("ops".into(), Value::Array(vec![op]));
+    }
+    entries.push(clearance);
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(
+        eval.bake(&mut Rules),
+        Err(BakeError::ChildName {
+            name: "Clearance".into(),
+            reason: "a Clearance representation beside envelopes"
         })
     );
 }

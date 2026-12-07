@@ -85,8 +85,8 @@ pub struct Evaluation {
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
-    /// The first baked child name two partition entries share (Annex C item 56).
-    pub(super) collision: Option<String>,
+    /// The first baked child name that collides, and why (Annex C item 56).
+    pub(super) collision: Option<(String, &'static str)>,
 }
 
 impl Evaluation {
@@ -97,7 +97,8 @@ impl Evaluation {
 
     /// The material partition: each baked child name to its `representation`, `part`,
     /// `records` (indices into that representation's list) and `inherits`, or for an envelope
-    /// its `envelope` and empty `inherits`.
+    /// its `envelope` and empty `inherits`. Where two entries share a name the later replaces
+    /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
     pub fn partition(&self) -> &Value {
         &self.partition
     }
@@ -608,12 +609,13 @@ fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bo
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
-/// Also gives the first child name that two entries share, which the spec leaves open (Annex C
-/// item 56); the later entry replaces the earlier in the partition.
+/// Also gives the first child name that collides, which the spec leaves open (Annex C item
+/// 56): one two entries share, where the later replaces the earlier in the partition, or a
+/// `Clearance` representation beside envelopes.
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
-) -> (Value, Option<String>) {
+) -> (Value, Option<(String, &'static str)>) {
     let mut collision = None;
     let mut children = BTreeMap::new();
     for (key, list) in representations {
@@ -642,7 +644,7 @@ fn partition(
                 key.clone()
             };
             if children.contains_key(&name) {
-                collision.get_or_insert_with(|| name.clone());
+                collision.get_or_insert_with(|| (name.clone(), SHARED));
             }
             children.insert(
                 name,
@@ -658,7 +660,7 @@ fn partition(
     for id in envelopes.keys() {
         let name = format!("Clearance.{id}");
         if children.contains_key(&name) {
-            collision.get_or_insert_with(|| name.clone());
+            collision.get_or_insert_with(|| (name.clone(), SHARED));
         }
         children.insert(
             name,
@@ -668,5 +670,18 @@ fn partition(
             ]),
         );
     }
+    if !envelopes.is_empty() {
+        let clearance = representations
+            .keys()
+            .find(|k| *k == "Clearance" || k.starts_with("Clearance@"));
+        if let Some(key) = clearance {
+            collision.get_or_insert_with(|| {
+                (key.clone(), "a Clearance representation beside envelopes")
+            });
+        }
+    }
     (Value::Object(children), collision)
 }
+
+/// The reason a child name two partition entries share is unusable.
+const SHARED: &str = "two partition entries share it";
