@@ -1,0 +1,277 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The ifcx-param digests of `spec/hashes-records.md`: SHA-256 over the RFC 8785 bytes of a stated
+//! preimage, written `sha256-` and 64 lowercase hex digits, and the UUIDv5 paths derived from
+//! them.
+
+mod sha;
+
+use std::collections::BTreeMap;
+
+use crate::jcs::{canonical_bytes, JcsError, Value};
+
+/// `sha256-` and the 64 lowercase hex digits of the SHA-256 of `bytes`.
+pub fn digest(bytes: &[u8]) -> String {
+    hex("sha256-", &sha::sha256(bytes))
+}
+
+/// The digest of a value's RFC 8785 bytes: the document digest of a parsed canonical document,
+/// or the digest of any preimage. An error for a number that is not finite.
+pub fn value_digest(value: &Value) -> Result<String, JcsError> {
+    canonical_bytes(value).map(|b| digest(&b))
+}
+
+/// The evaluation projection of a canonical definition (Evaluation digest): the definition with
+/// metadata removed at the stated locations only, and every pin reduced to its id.
+pub fn evaluation_projection(definition: &Value) -> Value {
+    let mut d = definition.clone();
+    let Value::Object(top) = &mut d else {
+        return d;
+    };
+    for k in [
+        "version",
+        "licence",
+        "outputGrant",
+        "disclaimer",
+        "migrations",
+        "flex",
+        "label",
+        "description",
+        "manufacturer",
+        "uri",
+        "classification",
+        "frameConvention",
+    ] {
+        top.remove(k);
+    }
+    for members in values_mut(top.get_mut("enums")) {
+        if let Value::Array(members) = members {
+            for m in members {
+                remove(m, &["label", "code"]);
+            }
+        }
+    }
+    if let Some(Value::Object(props)) = top.get_mut("properties") {
+        bare_properties(props);
+    }
+    for input in values_mut(top.get_mut("inputs")) {
+        remove(input, &["label", "description", "ui", "displayUnit"]);
+        let Value::Object(input) = input else {
+            continue;
+        };
+        let slot = matches!(input.get("type"), Some(Value::Object(t)) if t.contains_key("slot"));
+        if let (true, Some(Value::Object(default))) = (slot, input.get_mut("default")) {
+            default.remove("digest");
+            unpin(default.get_mut("definition"));
+        }
+    }
+    for check in values_mut(top.get_mut("checks")) {
+        remove(check, &["message"]);
+    }
+    for table in values_mut(top.get_mut("tables")) {
+        if let Value::Object(t) = table {
+            if t.contains_key("package") {
+                t.remove("digest");
+                unpin(t.get_mut("package"));
+            }
+        }
+        strip_columns(table);
+    }
+    if let Some(reps) = top.get_mut("representations") {
+        project_ops(reps);
+    }
+    d
+}
+
+/// The package evaluation projection of a canonical data package.
+pub fn package_evaluation_projection(package: &Value) -> Value {
+    let mut d = package.clone();
+    remove(
+        &mut d,
+        &[
+            "version",
+            "licence",
+            "outputGrant",
+            "migrations",
+            "label",
+            "description",
+            "accessories",
+        ],
+    );
+    strip_columns(&mut d);
+    d
+}
+
+/// The outputDigest of a baked node: the digest of `{"attributes": own, "inherits": inherits}`,
+/// `own` being its layer-composed own attributes, here without its `ifcxparam::baked` marker,
+/// and `inherits` its own `inherits` map, empty when it has none.
+pub fn output_digest(
+    attributes: &BTreeMap<String, Value>,
+    inherits: &BTreeMap<String, String>,
+) -> Result<String, JcsError> {
+    let mut own = attributes.clone();
+    own.remove("ifcxparam::baked");
+    let inherits = inherits
+        .iter()
+        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .collect();
+    value_digest(&object([
+        ("attributes", Value::Object(own)),
+        ("inherits", Value::Object(inherits)),
+    ]))
+}
+
+/// The baked node path of an outputDigest: UUIDv5(identity namespace, `baked/` + the digest).
+pub fn baked_node_path(output_digest: &str) -> String {
+    identity_uuid(&format!("baked/{output_digest}"))
+}
+
+/// UUIDv5 (RFC 9562) of `name`'s UTF-8 bytes in the identity namespace of
+/// `spec/transforms-identity.md`, itself UUIDv5(URL namespace, `urn:ifcx-param:identity:1`),
+/// lowercase and hyphenated.
+pub fn identity_uuid(name: &str) -> String {
+    uuid_v5(&IDENTITY_NAMESPACE, name)
+}
+
+/// 6694cf7f-4e93-5e1a-b699-8a6a365d411b.
+const IDENTITY_NAMESPACE: [u8; 16] = [
+    0x66, 0x94, 0xcf, 0x7f, 0x4e, 0x93, 0x5e, 0x1a, 0xb6, 0x99, 0x8a, 0x6a, 0x36, 0x5d, 0x41, 0x1b,
+];
+
+fn uuid_v5(namespace: &[u8; 16], name: &str) -> String {
+    let mut message = namespace.to_vec();
+    message.extend_from_slice(name.as_bytes());
+    let mut u = [0u8; 16];
+    u.copy_from_slice(&sha::sha1(&message)[..16]);
+    u[6] = (u[6] & 0x0f) | 0x50;
+    u[8] = (u[8] & 0x3f) | 0x80;
+    let h = hex("", &u);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
+}
+
+fn hex(prefix: &str, bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(prefix.to_string(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+pub(crate) fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
+}
+
+fn values_mut(v: Option<&mut Value>) -> impl Iterator<Item = &mut Value> {
+    let map = match v {
+        Some(Value::Object(m)) => Some(m.values_mut()),
+        _ => None,
+    };
+    map.into_iter().flatten()
+}
+
+fn remove(v: &mut Value, keys: &[&str]) {
+    if let Value::Object(m) = v {
+        for k in keys {
+            m.remove(*k);
+        }
+    }
+}
+
+/// A pin `<id>@<version>` reduced to its id.
+fn unpin(pin: Option<&mut Value>) {
+    if let Some(Value::String(p)) = pin {
+        if let Some(at) = p.find('@') {
+            p.truncate(at);
+        }
+    }
+}
+
+/// A property written `{expr, displayUnit}` becomes its bare expression.
+fn bare_properties(props: &mut BTreeMap<String, Value>) {
+    for p in props.values_mut() {
+        if let Value::Object(m) = p {
+            if let Some(expr) = m.remove("expr") {
+                *p = expr;
+            }
+        }
+    }
+}
+
+/// Removes every column whose role is not `input` or `lookup`, with its cells; a row keeps its id.
+fn strip_columns(table: &mut Value) {
+    let Value::Object(t) = table else {
+        return;
+    };
+    let mut gone = Vec::new();
+    if let Some(Value::Object(columns)) = t.get_mut("columns") {
+        columns.retain(|id, c| {
+            let role = match c {
+                Value::Object(c) => c.get("role"),
+                _ => None,
+            };
+            let keep = matches!(role, Some(Value::String(r)) if r == "input" || r == "lookup");
+            if !keep {
+                gone.push(id.clone());
+            }
+            keep
+        });
+    }
+    for row in values_mut(t.get_mut("rows")) {
+        remove(row, &gone.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+}
+
+/// Reduces a `use` op's `ref` to `{definition: <id>}` and bares an op's `properties`, at any
+/// depth under the representations. Only an op has a string `op` with `ref` or `properties`; an
+/// AST node has `op` and `args` alone. The depth is that of a parsed document, which
+/// `jcs::parse_document` caps.
+fn project_ops(v: &mut Value) {
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(project_ops),
+        Value::Object(m) => {
+            if matches!(m.get("op"), Some(Value::String(op)) if op == "use") {
+                if let Some(Value::Object(r)) = m.get_mut("ref") {
+                    r.remove("digest");
+                    unpin(r.get_mut("definition"));
+                }
+            }
+            if matches!(m.get("op"), Some(Value::String(_))) {
+                if let Some(Value::Object(props)) = m.get_mut("properties") {
+                    bare_properties(props);
+                }
+            }
+            m.values_mut().for_each(project_ops);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_namespace_is_derived_from_its_name() {
+        let url = [
+            0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4,
+            0x30, 0xc8,
+        ];
+        assert_eq!(
+            uuid_v5(&url, "urn:ifcx-param:identity:1"),
+            "6694cf7f-4e93-5e1a-b699-8a6a365d411b"
+        );
+        assert_eq!(
+            hex("", &IDENTITY_NAMESPACE),
+            "6694cf7f4e935e1ab6998a6a365d411b"
+        );
+    }
+}

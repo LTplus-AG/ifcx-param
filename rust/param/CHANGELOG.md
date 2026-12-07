@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `hash`, new: the digests of `spec/hashes-records.md`. `digest` is SHA-256 over bytes, written
+  `sha256-` and 64 lowercase hex digits; `value_digest` takes a value's RFC 8785 bytes, so a
+  parsed canonical document's document digest. `evaluation_projection` and
+  `package_evaluation_projection` remove metadata at the stated locations and reduce pins to
+  ids; `output_digest` hashes a baked node's own attributes, its `ifcxparam::baked` marker left
+  out, with its `inherits` map. `identity_uuid` is UUIDv5 in the identity namespace and
+  `baked_node_path` the baked node path of an outputDigest. SHA-256 and SHA-1 (UUIDv5 only) are
+  written here in integer arithmetic; no dependency is added.
+- `conformance`: the runner checks every digest of `hashes.json` and computes the evaluation and
+  package projections, embedded node names and paths, and outputDigest preimages, paths and
+  markers from each case's inputs. 36 cases pass, up from 1. A scenario passes when the cases it
+  names pass and compare as stated; the `inputsHash`, `sourceHash` and body key cases wait for
+  stamps.
+
 - `expr`: `evaluate`, the expression evaluator. It takes a `Typed` tree and `Values`, the values
   of the names in scope (inputs, unset ones included, other names and tables), and gives a `Val`
   or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,

@@ -326,6 +326,14 @@ pub fn ifcx_param::expr::to_text(node: &ifcx_param::expr::Node) -> core::result:
 pub fn ifcx_param::expr::typecheck<'n>(node: &'n ifcx_param::expr::Node, env: &ifcx_param::expr::TypeEnv) -> core::result::Result<core::option::Option<ifcx_param::expr::Typed<'n>>, ifcx_param::expr::Error>
 pub type ifcx_param::expr::Dimension = alloc::collections::btree::map::BTreeMap<alloc::string::String, i32>
 pub type ifcx_param::expr::Row = alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::expr::Val>
+pub mod ifcx_param::hash
+pub fn ifcx_param::hash::baked_node_path(output_digest: &str) -> alloc::string::String
+pub fn ifcx_param::hash::digest(bytes: &[u8]) -> alloc::string::String
+pub fn ifcx_param::hash::evaluation_projection(definition: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
+pub fn ifcx_param::hash::identity_uuid(name: &str) -> alloc::string::String
+pub fn ifcx_param::hash::output_digest(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
+pub fn ifcx_param::hash::package_evaluation_projection(package: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
+pub fn ifcx_param::hash::value_digest(value: &ifcx_param::jcs::Value) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
 pub mod ifcx_param::jcs
 #[non_exhaustive] pub enum ifcx_param::jcs::JcsError
 pub ifcx_param::jcs::JcsError::DuplicateKey

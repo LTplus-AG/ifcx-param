@@ -17,6 +17,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `jcs`, the RFC 8785 canonicaliser that every ifcx-param hash is taken over. `parse_document`
   applies the spec's JSON nesting limit of 600, and `JcsError::registry_code` gives
   `limitJsonDepth` for nesting and `load` otherwise.
+- `hash`, the digests of `spec/hashes-records.md`: `digest` (SHA-256 of bytes, `sha256-` and
+  64 hex digits), `value_digest` (of a value's RFC 8785 bytes, so a parsed canonical document's
+  document digest), `evaluation_projection` and `package_evaluation_projection` (the
+  definition and package with metadata removed and pins reduced to ids), `output_digest` (a
+  baked node's own attributes and `inherits`, its marker left out), and the UUIDv5 paths
+  `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
+  here, in integer arithmetic.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -51,7 +58,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes and the `canonical` flag; digests need stamps |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers. `inputsHash`, `sourceHash` and body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
@@ -65,9 +72,17 @@ The runner relies on these members:
   `src/conformance.rs`, each of its type.
 - `Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text` with neither
   must equal its `bytes` (a stored document's bytes are its text), and a `text` must be canonical
-  exactly when its `canonical` says so; then a case with
-  a `digest`, or a scenario (`compare`), is not yet decidable. A `dependencies` case is not
-  checked; any other case with nothing to check fails.
+  exactly when its `canonical` says so, and a `digest` must be the SHA-256 of its `bytes`, else
+  of its `text`. An `evaluation` or `packages` case's `document` must project to its `preimage`.
+  A `meshes` case's `childName`, `pathName` and `path` follow from its digest (`mesh:` for a
+  supplied mesh, its `preimage`; `definition:` for an embedded definition, its `text`). An
+  `outputDigest` case's `layers` compose, each attribute the topmost opinion, to its
+  `preimage` with its `inherits` (`null` for none); each layer's marker is the digest of the node
+  composed up to it, `marker` is the composed node's, and `pathName`, `path` and `filePath`
+  follow from the digest. Then an `inputsHash`, `sourceHash` or `bodyKey` case is not yet
+  decidable. A scenario (`compare`, rows of list, two case names and `same` or `differ`) passes
+  when both cases of every row pass and their digests compare as stated, and waits when one of
+  them waits. A `dependencies` case is not checked; any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`; a case with none of
   `fn`, `x`, `y` and `result` is a worked example.
@@ -108,8 +123,8 @@ Not yet decidable, by reason:
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
-- **needs stamps**: a `Hashes` case with a digest, once its bytes check, and every scenario; the
-  crate has no SHA-256 yet.
+- **needs stamps**: an `inputsHash`, `sourceHash` or `bodyKey` case once its bytes and digest
+  check, since its preimage is built from a definition; and a scenario naming one.
 - **needs procedural records**: every `Records` worked example.
 - **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
   limit, whose outcome is any other load error.
