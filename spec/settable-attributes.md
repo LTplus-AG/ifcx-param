@@ -10,7 +10,7 @@ the JSON is fixed. [ADR 0012](../docs/adr/0012-ifc4-export.md) records the decis
 [export mapping](../docs/export-ifc4.md#types-and-occurrences) applies it.
 
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
-capitals. Undecided points are listed under [Open items](#open-items) with the provisional choice
+capitals. Undecided points are listed under [Decisions](#decisions) with the provisional choice
 this file and the JSON make.
 
 ## Contents
@@ -25,14 +25,14 @@ this file and the JSON make.
 - [Regenerating](#regenerating)
 - [Examples](#examples)
 - [What was run](#what-was-run)
-- [Open items](#open-items)
+- [Decisions](#decisions)
 
 ## Schemas
 
 | Schema | `FILE_SCHEMA` | Source read |
 |---|---|---|
 | IFC4 ADD2 TC1 (ISO 16739-1:2018) | `IFC4` | buildingSMART's `IFC4_ADD2_TC1.exp`, as published in the `reference_schemas` folder of buildingSMART/IFC4.3.x-development |
-| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | a copy of the `IFC4X3_ADD2` EXPRESS in ThatOpen/engine_web-ifc, used as downloaded (it has no buildingSMART header comment); it gives the same rows and enumerations as the schema compiled into IfcOpenShell 0.8.2; unconfirmed against the published file ([open item 1](#open-items)) |
+| IFC4.3 ADD2 (ISO 16739-1:2024) | `IFC4X3_ADD2` | a copy of the `IFC4X3_ADD2` EXPRESS in ThatOpen/engine_web-ifc, used as downloaded (it has no buildingSMART header comment); it gives the same rows and enumerations as the schema compiled into IfcOpenShell 0.8.2; unconfirmed against the published file ([open item 1](#decisions)) |
 
 [Regenerating](#regenerating) pins both files by URL and SHA-256. Attribute names, the entity that
 declares them, their types and the enumeration members are as written in those schemas.
@@ -70,9 +70,9 @@ declares them, their types and the enumeration members are as written in those s
    | `IfcAreaMeasure` | `area` | JSON number, square metres |
 
    The members of each enumeration, per schema, are in the JSON's `enumerations`. A value is a
-   member when it is one in a schema that covers the class ([open item 7](#open-items)); the
+   member when it is one in a schema that covers the class ([open item 7](#decisions)); the
    consequence of a non-member is the sketch's. What a value of the wrong kind, or a
-   non-positive `IfcPositiveLengthMeasure`, is: [open items](#open-items) 2 and 3.
+   non-positive `IfcPositiveLengthMeasure`, is: [open items](#decisions) 2 and 3.
 
 ## Classes
 
@@ -119,7 +119,7 @@ Not covered, so no attribute is settable:
 |---|---|
 | `IfcDistributionControlElement`, `IfcDistributionFlowElement`, `IfcEnergyConversionDevice`, `IfcFlowController`, `IfcFlowFitting`, `IfcFlowMovingDevice`, `IfcFlowSegment`, `IfcFlowStorageDevice`, `IfcFlowTerminal`, `IfcFlowTreatmentDevice` | their type entity is abstract in both schemas |
 | `IfcOpeningElement`, `IfcOpeningStandardCase` (IFC4), `IfcProjectionElement`, `IfcSurfaceFeature`, `IfcVoidingFeature`, `IfcVirtualElement`, `IfcSlabElementedCase` and `IfcWallElementedCase` (IFC4); `IfcBorehole`, `IfcEarthworksCut`, `IfcEarthworksElement`, `IfcEarthworksFill`, `IfcGeomodel`, `IfcGeoslice`, `IfcGeotechnicalStratum`, `IfcReinforcedSoil` (IFC4.3) | no type entity |
-| Spatial elements (`IfcSpace`, `IfcSite`, ...), `IfcProject`, anything not under `IfcElement` | not products a definition describes in v1.0 ([open item 6](#open-items)) |
+| Spatial elements (`IfcSpace`, `IfcSite`, ...), `IfcProject`, anything not under `IfcElement` | not products a definition describes in v1.0 ([open item 6](#decisions)) |
 
 ## Attributes every class has
 
@@ -188,16 +188,16 @@ no value kind for them.
 | both | `OwnerHistory` | `IfcOwnerHistory` | exporter; written `$` ([File, project and spatial structure](../docs/export-ifc4.md#file-project-and-spatial-structure)) |
 | type entity | `Name` | `IfcLabel` | exporter: `TypeName`, the row or the definition id (Type `Name` row of the [export mapping](../docs/export-ifc4.md#types-and-occurrences)) |
 | type entity | `Tag` | `IfcLabel` | exporter: the catalog `articleNumber` (Type `Tag` row) |
-| type entity | `ApplicableOccurrence` | `IfcIdentifier` | exporter: the occurrence class follows from the definition's `class` ([open item 5](#open-items)) |
+| type entity | `ApplicableOccurrence` | `IfcIdentifier` | exporter: the occurrence class follows from the definition's `class` ([open item 5](#decisions)) |
 | type entity | `HasPropertySets` | `SET [1:?] OF IfcPropertySetDefinition` | relationship: property sets come from values, properties and catalog fields ([Values and properties](../docs/export-ifc4.md#values-and-properties)) |
 | type entity | `RepresentationMaps` | `LIST [1:?] OF IfcRepresentationMap` | representation: baked geometry ([Placement and geometry](../docs/export-ifc4.md#placement-and-geometry)) |
 | occurrence | `Name` | `IfcLabel` | exporter: the child name (Occurrence `Name` row) |
 | occurrence | `ObjectPlacement` | `IfcObjectPlacement` | placement: `usd::xformop` |
 | occurrence | `Representation` | `IfcProductRepresentation` | representation: baked geometry |
-| `IfcReinforcingBarType`, `IfcReinforcingMeshType` | `BendingParameters` | `LIST [1:?] OF IfcBendingParameterSelect` | no list value kind for an attribute in v1.0 ([open item 4](#open-items)) |
-| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [open item 4](#open-items)) |
-| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type (item 65, [open item 4](#open-items)) |
-| `IfcTendon` | `TensionForce` | `IfcForceMeasure` | force is not a value type ([open item 4](#open-items)) |
+| `IfcReinforcingBarType`, `IfcReinforcingMeshType` | `BendingParameters` | `LIST [1:?] OF IfcBendingParameterSelect` | no list value kind for an attribute in v1.0 ([open item 4](#decisions)) |
+| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [open item 4](#decisions)) |
+| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type (item 65, [open item 4](#decisions)) |
+| `IfcTendon` | `TensionForce` | `IfcForceMeasure` | force is not a value type ([open item 4](#decisions)) |
 
 Inverse and derived attributes are not explicit, so they are never settable; relationships such as
 `IfcRelDefinesByType` are entities of their own, written by the exporter.
@@ -275,7 +275,7 @@ evaluate expressions, so it does not see those.
 The published IFC4.3 ADD2 EXPRESS and HTML documentation on standards.buildingsmart.org refused
 scripted downloads (HTTP 403) when this was written.
 
-## Open items
+## Decisions
 
 1. **IFC4.3 source.** The IFC4.3 rows come from the web-ifc copy of the `IFC4X3_ADD2` EXPRESS and
    agree with IfcOpenShell 0.8.2's compiled schema and the `IFC4X3_DEV_923b0514` snapshot; none is

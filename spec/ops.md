@@ -5,7 +5,7 @@ This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sket
 rows for later releases name members only. Frames, reflection and generated identity are in
 [Transforms and generated identity](transforms-identity.md); member kinds and member shapes are in
 the [wire schemas](wire-schemas.md). Points this file leaves open are under
-[Open items](#open-items) and in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
+[Decisions](#decisions) and in [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the
 error kinds are used as in the sketch's conventions.
 
 Arithmetic is binary64 as [Types and numerics](types-numerics.md#binary64-arithmetic) says, each
@@ -45,7 +45,7 @@ the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel'
 
 A profile op is the `profile` of an `extrude` or `revolve`, or of a `cutOut` envelope, and lies in
 the local xy plane of the op that holds it ([Frames](transforms-identity.md#frames)). A profile op
-anywhere else is [O5](#open-items).
+anywhere else is [O5](#decisions).
 `origin` defaults to `[0 m, 0 m]`.
 
 | Op | Members | Fails when | Outline ([Meshes](#outlines)) |
@@ -57,7 +57,7 @@ anywhere else is [O5](#open-items).
 | `polygon` | `points`, a `list` of 2D points | fewer than 3 points; two points equal; zero signed area; [ear clipping](#cap-triangulation) finds no ear, each tested on the outline (below) | the points, counter-clockwise |
 
 A hollow profile's `wall` of zero or below is Annex C item 67. A self-intersecting polygon is
-[O3](#open-items).
+[O3](#decisions).
 
 ### Solids
 
@@ -76,7 +76,7 @@ record MUST carry x0, x1, y0, y1, z0 and z1 exactly and stay distinguishable fro
 "block bounds kept" in [meshes.json](vectors/meshes.json) bakes differently from the rectangle;
 a block-form record has `block` and no `profile`, which the [record schema](schemas/record-1.schema.json) checks).
 An `of` that names an op that does not exist is a load error; which ops an `of` may name is
-[O2](#open-items).
+[O2](#decisions).
 
 #### Revolve orientation
 
@@ -125,7 +125,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
@@ -135,7 +135,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
-empty. [O6](#open-items) lists these rules as new in M0.
+empty. [O6](#decisions) lists these rules as new in M0.
 
 A boolean known to be degraded is never a success
 ([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)). When the kernel's work budget
@@ -144,7 +144,7 @@ trips, nothing is baked, the stored geometry stays
 is evaluated again later. Any other known degradation, for example a plain merge of the operands in
 place of their union, and an empty result caused by a kernel failure are rejections. An
 informational note a kernel records on a result it keeps is not a failure. Which outcome applies when
-a trip comes before an evaluation error is open ([E3](evaluation.md#open-items)).
+a trip comes before an evaluation error is open ([E3](evaluation.md#decisions)).
 
 Any evaluation error fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.
@@ -197,7 +197,7 @@ Each profile gives one or two outlines in the profile plane, as lists of points 
 **Polygon orientation.** With n points, the doubled signed area is
 A = Σ (ui × vi+1 − ui+1 × vi) for i = 0 to n − 1, indices mod n, accumulated from 0 left to right.
 A > 0 keeps the order; A < 0 takes the points as p0, pn−1, …, p1; A = 0 is an evaluation error;
-an A that is not finite is provisionally an evaluation error too ([O7](#open-items)).
+an A that is not finite is provisionally an evaluation error too ([O7](#decisions)).
 
 #### Cap triangulation
 
@@ -275,7 +275,7 @@ triangle is kept, as on the revolve axis. A supplied mesh keeps the winding it w
 
 The rules make each mesh but a boolean's a function of its records. Coordinates that use `sin`
 or `cos` take the pinned functions ([top of this file](#op-catalogue)). Whether meshes become conformance
-values at all is [O4](#open-items): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
+values at all is [O4](#decisions): [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)
 says mesh comparison decides no pass.
 
 The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
@@ -294,15 +294,15 @@ cap's ear clipping reads those coordinates, in triangle order.
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
 their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
-condition, its reason follows the reference tool's order ([O7](#open-items)) for an `extrude` or
+condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
-mesh coordinate that is not finite aside, [E1](evaluation.md#open-items)). Meshes that need `sin` or
+mesh coordinate that is not finite aside, [E1](evaluation.md#decisions)). Meshes that need `sin` or
 `cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
 extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
 
-## Open items
+## Decisions
 
 Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
 
@@ -324,7 +324,7 @@ Each is also an [Annex C](../docs/spec-sketch.md#annex-c-open-items) item.
 * **O7.** Which error an `extrude` or `revolve` with its profile, or a profile op on its own (in its
   order as a profile; whether it may stand alone is O5), reports when it trips more than one
   condition (other ops follow the [canonical order](evaluation.md#canonical-order), a mesh
-  coordinate that is not finite aside, [E1](evaluation.md#open-items)), and whether an orientation
+  coordinate that is not finite aside, [E1](evaluation.md#decisions)), and whether an orientation
   or signed area that overflows while every point is finite is an error. The reference tool checks
   an `extrude`'s `depth`, then its profile (the profile's Fails column, with a polygon's points
   checked as finite and its area for overflow after the count and equality tests and before the

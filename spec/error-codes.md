@@ -17,7 +17,7 @@ a flex case's `error` names, the codes of the resource limits and the codes of t
   condition on a type node, during [expansion](../docs/spec-sketch.md#expanding-a-type-node), or
   reported by a validator that evaluates, is a validation error with the same code.
 * A load error carries the code `load` unless a row below names it, provisionally
-  ([E2](evaluation.md#open-items)).
+  ([E2](evaluation.md#decisions)).
 * A flex case's `error` names a code of kind evaluation.
 
 ## Registry
@@ -37,13 +37,13 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#open-items) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#open-items)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#decisions)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
-| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#open-items)) | [Builtin catalogue](builtins.md#lookup) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
@@ -125,7 +125,7 @@ provisionally (Annex C item 52).
 ### Resolution
 
 Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
-provisionally of kind `load` ([E2](evaluation.md#open-items)). A slot candidate that resolves but
+provisionally of kind `load` ([E2](evaluation.md#decisions)). A slot candidate that resolves but
 fails to load reports its own load error's code, provisionally of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
 (`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
@@ -142,4 +142,4 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 
 | Code | Kind | Condition |
 |---|---|---|
-| `load` | load | any load error no other row names, provisionally ([E2](evaluation.md#open-items)) |
+| `load` | load | any load error no other row names, provisionally ([E2](evaluation.md#decisions)) |

@@ -11,7 +11,7 @@ MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when
 capitals. Every failure in this file is a *load error* ([Error kinds](../docs/spec-sketch.md#error-kinds)).
 Error codes are in the [registry](error-codes.md); a load error that no registry row names carries
 the provisional code `load` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 92). Undecided
-points are listed under [Open items](#open-items) with the provisional choice this file and its
+points are listed under [Decisions](#decisions) with the provisional choice this file and its
 vectors make.
 
 **Out of scope.** Which members are expression positions (the sketch's
@@ -32,7 +32,7 @@ lowers may still fail typing, as `a < b < c` does.
 - [Lowering](#lowering)
 - [JSON values](#json-values)
 - [Test vectors](#test-vectors)
-- [Open items](#open-items)
+- [Decisions](#decisions)
 
 ## Expression values
 
@@ -172,7 +172,7 @@ the result.
    [unit table](types-numerics.md#units). The double is the exact decimal, signed by rule 4,
    times the unit's exact rational factor, rounded once to the nearest binary64 with ties to
    even, subnormals included. A result that rounds past the largest finite binary64 is an error
-   ([open item G2](#open-items)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
+   ([open item G2](#decisions)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
    `0.008199999999999999`. An exact midpoint between two subnormals cannot be written within
    [`limitDigits`](limits.md#units-exponents-and-digits), so only ties among normal numbers have
    vectors.
@@ -240,7 +240,7 @@ the result.
 10. **Calls.** A `Call` lowers to `{"op": <name>, "args": [...]}`. A call to a name that is not a
     [builtin](builtins.md#catalogue) is an error, and so is a call to a name that is
     only an AST node: `lit`, `ref`, `list`, `neg`, `lambda`, and `get`
-    ([open item G1](#open-items)). Builtin arity, literal-only arguments and argument types are
+    ([open item G1](#decisions)). Builtin arity, literal-only arguments and argument types are
     checked at load, in untaken branches too. For a builtin whose signature is pending, only its
     name, its release and the constraints in its Builtins row are checked at load, and an
     expression containing the call is not typechecked further (Annex C items 6 and 37).
@@ -266,7 +266,7 @@ as follows. In a canonical document every expression position holds an AST node 
 | `{"q": <decimal>, "u": <unit>}` | rules 1 and 2; `q` matches `-?[0-9]+(\.[0-9]+)?` ([Expression forms](../docs/spec-sketch.md#expression-forms)) and `u` is a unit, otherwise an error |
 | `{"enum": <name>, "member": <id>}` | `lit` with that object; a member the enum does not declare is an error |
 | an array | `list` of its elements, each lowered as an expression value (text or JSON) |
-| `null` | an error ([open item G3](#open-items)) |
+| `null` | an error ([open item G3](#decisions)) |
 | any other object | an error, except the object shapes [Member kinds](../docs/spec-sketch.md#member-kinds) allows in that position (a frame, its `rotate`, a mirror plane) |
 
 ## Test vectors
@@ -294,7 +294,7 @@ example lowering against every vector and round-trips every expression in `docs/
 AST, from source text or from a canonical document, is printed as text and parsed back to the
 same AST. The printer is a test aid. This file does not fix one text form for a given AST.
 
-## Open items
+## Decisions
 
 These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 84 to 87. The
 vectors follow each provisional choice.

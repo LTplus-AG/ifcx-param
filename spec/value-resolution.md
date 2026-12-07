@@ -6,7 +6,7 @@ Part 1. It says where each input value of an instance comes from, which carrier 
 resolution checks, and what each failure is. MUST and MUST NOT are used as in the sketch's
 conventions. The error codes are in the [registry](error-codes.md); the order in which failures
 are reported and the diagnostic format are in [Evaluation order and diagnostics](evaluation.md).
-Undecided points are under [Open items](#open-items), each with the provisional choice this file
+Undecided points are under [Decisions](#decisions), each with the provisional choice this file
 and its vectors make.
 
 Value resolution is the first part of [step 4](../docs/spec-sketch.md#steps): it runs after the
@@ -51,7 +51,7 @@ value, so a material input that no key in its occurrence's [resolution table](#r
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI, provisionally ([V5](#open-items)): a flex case and a non-shared use site have no node, and
+reads its `default` URI, provisionally ([V5](#decisions)): a flex case and a non-shared use site have no node, and
 resolution never reads a [generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
@@ -62,9 +62,9 @@ package's rows never override a type node's keys; with `mustMatchRow` they are c
 ([Rows](#rows)).
 
 An occurrence's own `ifcxparam::ref` that differs from its type node's well-formed one is
-`typeOverride` on that key, provisionally ([V4](#open-items)); an equal one is not. The type-scoped
+`typeOverride` on that key, provisionally ([V4](#decisions)); an equal one is not. The type-scoped
 override rule needs a type node. An occurrence that holds `ifcxparam::ref` but inherits no type node
-is open ([V3](#open-items)).
+is open ([V3](#decisions)).
 
 ## Composition
 
@@ -166,7 +166,7 @@ on a node, which is `nullValue`.
 ## Rows
 
 `ifcxparam::row` names the row a writer expanded into a type node. It changes no resolved value.
-Value resolution uses it to check the type node, by rules that are provisional ([V1](#open-items))
+Value resolution uses it to check the type node, by rules that are provisional ([V1](#decisions))
 where the sketch is silent:
 
 1. **Which table.** The row is found in the catalog package the type node pins in
@@ -221,7 +221,7 @@ A generated child carries output, not overrides
 slot keys stored on a generated child: the child's values are those its use site resolves. A child
 whose stored keys differ from the values its use site resolves breaks the writer's MUST, a
 validation error `childValue` of the child, which only an evaluating validator finds (how it
-compares a material whose resolved value is a default URI is open: [V5](#open-items)). An evaluating
+compares a material whose resolved value is a default URI is open: [V5](#decisions)). An evaluating
 writer rewrites them with the child's other outputs ([no partial writes](evaluation.md#no-partial-writes)).
 
 ## Migrations
@@ -232,7 +232,7 @@ which writes its result as a new IFCX layer
 ([ADR 0011](../docs/adr/0011-versioning-distribution-and-resolution.md)); the upgraded node then
 resolves under its new pin as this file says. A key that an upgrade did not migrate, such as one for
 a renamed input id, is `undeclaredKey` under the new pin. The migration format is Annex C item 18;
-the order in which an upgrade applies migrations is open ([V2](#open-items)).
+the order in which an upgrade applies migrations is open ([V2](#decisions)).
 
 ## Flex cases
 
@@ -242,7 +242,7 @@ Flex cases run without the carrier: no node, no type node and no row, so no chec
 and values are tested as [Range, step and allowed](#range-step-and-allowed) says
 ([Flex cases](../docs/spec-sketch.md#flex-cases)).
 
-## Open items
+## Decisions
 
 Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 

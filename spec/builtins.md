@@ -12,7 +12,7 @@ decisions.
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. Types, promotion, unification and arithmetic are those of
 [Types and numerics](types-numerics.md); its notation is used here (`Q(D)`, `integer`, a
-*number*). Undecided points are listed under [Open items](#open-items) with the provisional
+*number*). Undecided points are listed under [Decisions](#decisions) with the provisional
 choice this file and its vectors make.
 
 ## Contents
@@ -25,7 +25,7 @@ choice this file and its vectors make.
 - [Strings](#strings)
 - [`format`](#format)
 - [Vectors](#vectors)
-- [Open items](#open-items)
+- [Decisions](#decisions)
 
 ## Calls
 
@@ -78,7 +78,7 @@ the result is computed exactly, like every integer result: the exact quotient `x
 to the nearest integer with ties to even, times `step`, then range-checked. Otherwise, in binary64:
 the quotient `x / step` (both promoted), rounded to an integral double with ties to even, times
 `step`. The integral quotient is not an integer result and is not range-checked
-([open item B1](#open-items)): `roundTo(far, 1 mm)` with `far` = 1e20 m is 1e20 m though the
+([open item B1](#decisions)): `roundTo(far, 1 mm)` with `far` = 1e20 m is 1e20 m though the
 quotient is 1e23. With integers, `roundTo(7, 2)` is 8, `roundTo(5, 2)` is 4,
 `roundTo(6755399441055748, 3)` is 6755399441055747 (a binary64 quotient would round to a tie and
 give 6755399441055750), and `roundTo(9007199254740991, 2)` is an integer overflow.
@@ -97,7 +97,7 @@ when it is set.
 
 **At load.** `table` is the bare name of a table declared inline or with a lookup `package`; a
 name that is not a table, or names a catalog table, is a load error. `keys` is a `list` node with
-one element per entry of the table's `keys`, in that order ([open item T2](types-numerics.md#open-items)).
+one element per entry of the table's `keys`, in that order ([open item T2](types-numerics.md#decisions)).
 Each element's type MUST unify with its key column's declared type, so
 `lookup(valve, [16, DN.dn25], ...)` on a table keyed `[dn, pn]` is a load error. `column` is a
 string literal naming a column whose `role` is `lookup`, a key column included; another role is a
@@ -119,21 +119,21 @@ so each mode below selects at most one row, and the order of `rows` never change
   with no integer range check. An infinite distance is larger than every finite one and is not an
   error. Two rows at the same rounded distance, two infinite distances included, tie even when
   their exact distances differ, and the one with the smaller key cell is selected
-  ([open item B1](#open-items)). With cells 300, 600 and 900 mm, 750 mm selects 600 mm (both distances are
+  ([open item B1](#decisions)). With cells 300, 600 and 900 mm, 750 mm selects 600 mm (both distances are
   0.15000000000000002), and 450 mm selects 600 mm too (0.14999999999999997 against
   0.15000000000000002).
 * **`range`** selects the row with the greatest key cell `<= k`. No such row is an evaluation
   error.
 
 A `nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error,
-as an `exact` miss is ([open item B1](#open-items)). The result is the selected row's cell in
+as an `exact` miss is ([open item B1](#decisions)). The result is the selected row's cell in
 `column`. What a `null` cell there gives is open ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
 item 60). Lookup work is metered ([Limits](limits.md#the-table)).
 
 ## Strings
 
 Strings compare and count by code point. `concat` joins its arguments in order and normalises the
-result to NFC ([open item B2](#open-items)), so `concat("e", "́")` is `"é"` (U+00E9), one
+result to NFC ([open item B2](#decisions)), so `concat("e", "́")` is `"é"` (U+00E9), one
 code point. Lowering writes every string literal in NFC
 ([Lowering](../docs/spec-sketch.md#lowering)), so that result is `==` to the literal `"é"`. A result longer than the string cap
 ([Limits](limits.md#the-table)) is an evaluation error.
@@ -179,7 +179,7 @@ a result longer than the string cap is an evaluation error, metered before alloc
 the format of [Types and numerics](types-numerics.md#vectors). The values of `sin`, `cos`, `tan` and `atan2` are in
 [the maths vectors](types-numerics.md#elementary-functions).
 
-## Open items
+## Decisions
 
 These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 103 and 104.
 The vectors follow each provisional choice.

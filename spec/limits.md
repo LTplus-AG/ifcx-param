@@ -6,7 +6,7 @@ holds the resource profile of [ADR 0017](../docs/adr/0017-resource-limits.md): t
 every limit, the static recurrence that bounds a definition's work, and boundary vectors generated
 from the table. Every number is provisional until it is calibrated on real content (Annex C item
 16). Kernel weights and watchdog values follow in M1a. Undecided points are listed under
-[Open items](#open-items) with the provisional choice this file and its vectors follow.
+[Decisions](#decisions) with the provisional choice this file and its vectors follow.
 
 ## Contents
 
@@ -16,7 +16,7 @@ from the table. Every number is provisional until it is calibrated on real conte
 * [The static recurrence](#the-static-recurrence)
 * [Units, exponents and digits](#units-exponents-and-digits)
 * [Vectors](#vectors)
-* [Open items](#open-items)
+* [Decisions](#decisions)
 
 ## Rules
 
@@ -34,10 +34,10 @@ from the table. Every number is provisional until it is calibrated on real conte
   * **evaluation**: while the instance evaluates; an evaluation error of the instance. A meter
     "per instance" sums over everything the instance evaluates, its checks and expanded nested
     uses included. Which failure an instance reports when a meter trips is provisional
-    ([E1](evaluation.md#open-items)).
+    ([E1](evaluation.md#decisions)).
 * JSON nesting is found while parsing, before any other rule; the nesting a source document gains
   in canonical form is found once it is lowered. Which of several other load errors a loader
-  reports is not fixed ([E2](evaluation.md#open-items)).
+  reports is not fixed ([E2](evaluation.md#decisions)).
 * Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
   found while a type node is expanded is a validation error of that node with the same code; an
   intake or load limit stays an error of the file or document.
@@ -156,7 +156,7 @@ of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 ## Units, exponents and digits
 
 Three limits close gaps the reference evaluator `rust/param` meets
-([Open items](#open-items) L1 to L3):
+([Decisions](#decisions) L1 to L3):
 
 * **Exponents.** The grammar and the wire schemas allow any non-zero integer exponent, and nested
   `pow` multiplies exponents by up to 16 at each level, so `pow` nested eight deep reaches 16^8.
@@ -212,7 +212,7 @@ No vectors exist yet for the limits below; their cases follow in M1a unless the 
 * `limitTable` cells, whose smallest case is a table of over 6 MB;
 * `limitCost`, whose weights are M1a's;
 * `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry, where the order
-  of evaluation is provisional ([E1](evaluation.md#open-items)) and the record count depends on
+  of evaluation is provisional ([E1](evaluation.md#decisions)) and the record count depends on
   Annex C item 4;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
 * `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
@@ -225,7 +225,7 @@ node tools/limits.mjs           # checks
 node tools/limits.mjs --write   # regenerates vectors/limits.json
 ```
 
-## Open items
+## Decisions
 
 Each item is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 

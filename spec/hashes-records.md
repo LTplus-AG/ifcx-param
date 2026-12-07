@@ -6,7 +6,7 @@ rows for later releases name members only, and Part 2 of the sketch defines the 
 fixes the bytes behind every ifcx-param hash, the stamp in the derived record, the baked node and
 embedded document paths, the procedural record schema and the material partition, and gives worked
 records for the basin and the elbow. The schema is [schemas/record-1.schema.json](schemas/record-1.schema.json).
-Points this file leaves open are under [Open items](#open-items) and in
+Points this file leaves open are under [Decisions](#decisions) and in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the error kinds are used as in the
 sketch's conventions.
 
@@ -17,7 +17,7 @@ Every ifcx-param hash is SHA-256 over the RFC 8785 bytes of a stated preimage, w
 
 * **Numbers** are binary64 values written as RFC 8785 writes them, which is ECMAScript's shortest
   round trip: `1.0` is `1`, `1E2` is `100`, `-0` is `0`. A stored `-0` therefore hashes as `+0`,
-  as it reads ([Types and numerics](types-numerics.md#open-items) T3). A preimage never holds a
+  as it reads ([Types and numerics](types-numerics.md#decisions) T3). A preimage never holds a
   value that is not finite: every place one could arise is an earlier error.
 * **Strings** are written as they are held, with RFC 8785's escapes; nothing is normalised at
   hashing time. Documents are NFC from lowering, and node paths and keys are taken as the file
@@ -105,7 +105,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 |---|---|
 | `language` | the root definition's `language` value, such as `ifcx-param/1.0` |
 | `definition` | the root definition's evaluation digest |
-| `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated; which sites is [H3](#open-items) |
+| `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated; which sites is [H3](#decisions) |
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48, provisionally) |
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
@@ -115,7 +115,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
-except where [V5](value-resolution.md#open-items) writes the default URI string; a slot's
+except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
 `{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored (`{}` when it
 has none); and `null` for an unset input without a default. A generated child's own stamp has its
 use site's resolved values: the `use` op's bindings and the child's defaults.
@@ -149,7 +149,7 @@ to its digest; there is no aggregate. An opinion addressed through a child path
 (`<occurrence>/Body`) changes that use of a baked node only, so the digest is recomputed on the
 composed node at each use; where such an opinion changes an attribute, the digest no longer equals
 the marker and the check fails at that use. What a layer that removes an attribute contributes is
-[H5](#open-items).
+[H5](#decisions).
 
 **Baked node path.** UUIDv5(identity namespace, `"baked/" + outputDigest`), the digest with its
 `sha256-` prefix, so equal content gives one node. UUIDv5 and the identity namespace are those of
@@ -180,8 +180,8 @@ replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, 
 host's `base`, which the other members determine. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
-geometry to cache. The restriction is [H4](#open-items); a slot that a non-shared `use` reads
-through `slot` is open ([H6](#open-items)). The basin's `Body` key leaves out `tapHoleOffset`, so
+geometry to cache. The restriction is [H4](#decisions); a slot that a non-shared `use` reads
+through `slot` is open ([H6](#decisions)). The basin's `Body` key leaves out `tapHoleOffset`, so
 two basins that differ only there share a `Body` key and have different `sourceHash` values.
 
 ## Derived record
@@ -216,7 +216,7 @@ A procedural record is what an op emits for a kernel to mesh
 8785 bytes. An evaluator passes on bit-identical canonical records
 ([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). Records are internal to
 the evaluator: files store meshes, never records. [record-1.schema.json](schemas/record-1.schema.json)
-`#/$defs/record` is the schema; its layout is provisional ([H1](#open-items)).
+`#/$defs/record` is the schema; its layout is provisional ([H1](#decisions)).
 
 Every record has these members:
 
@@ -235,7 +235,7 @@ And by kind:
 | `block` | `extrude` in block form | `block`: `{x, y, z}`, each the evaluated interval [lower, upper] |
 | `extrude` | `extrude` | `profile`, `depth` |
 | `revolve` | `revolve` | `profile`, `angle` in radians |
-| `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order ([H2](#open-items)) |
+| `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order ([H2](#decisions)) |
 | `mesh` | `mesh` | `digest`, the mesh digest |
 
 A block-form record carries the six bounds exactly as evaluated and is told from an extrude of a
@@ -276,7 +276,7 @@ as `<key>.<part>`, holding that part's records in their order. Each part's baked
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
 Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part`, a part
 whose records name different materials, and names that collide are open (Annex C items 47 and 56);
-so is a part whose `material` is the default URI, which names no node ([H7](#open-items)).
+so is a part whose `material` is the default URI, which names no node ([H7](#decisions)).
 
 ## Worked examples
 
@@ -317,7 +317,7 @@ the numbers are strings in JavaScript's `String(number)` form, the shortest that
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
 in the derived record, not in a record set. No mesh is a vector: a circle's ring and a revolve's
-sweep need `sin` and `cos`, and meshes are not conformance values ([O4](ops.md#open-items), Annex C
+sweep need `sin` and `cos`, and meshes are not conformance values ([O4](ops.md#decisions), Annex C
 item 96). The basin `Body` mesh in the carrier predates the mesh rules
 ([Status of the meshes](ops.md#status-of-the-meshes)); its `outputDigest` in `hashes.json` is a byte
 vector of the stored node, not a claim about the mesh.
@@ -362,14 +362,14 @@ independent implementation does. The check reuses the generator's UUIDv5 paths,
 and cargo checks no paths. The carriers, built by the same tools, are no independent check of that
 shared code. A second implementation (ADR 0013) is that check.
 
-## Open items
+## Decisions
 
 Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 
 | Id | Annex C | Open point | Provisional choice |
 |---|---|---|---|
 | H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it. | as [Procedural records](#procedural-records) says |
-| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#open-items)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result (whether they should is the open part). No vector holds a boolean |
+| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#decisions)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result (whether they should is the open part). No vector holds a boolean |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |

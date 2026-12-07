@@ -11,7 +11,7 @@ those on arithmetic and the maths library. The builtin functions are in
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. A *load error* and an *evaluation error* are the [error kinds](../docs/spec-sketch.md#error-kinds)
 of the sketch. Typing is a load step: every v1.0 type is known at load, and a typing failure is a
-load error in untaken branches too. Undecided points are listed under [Open items](#open-items)
+load error in untaken branches too. Undecided points are listed under [Decisions](#decisions)
 with the provisional choice this file and its vectors make.
 
 ## Contents
@@ -24,7 +24,7 @@ with the provisional choice this file and its vectors make.
 - [Binary64 arithmetic](#binary64-arithmetic)
 - [Elementary functions](#elementary-functions)
 - [Vectors](#vectors)
-- [Open items](#open-items)
+- [Decisions](#decisions)
 
 ## Types
 
@@ -58,7 +58,7 @@ A **declared type** (of an input, a derived value or a table column) is a row of
 quantities of the dimensions that table gives, and `integer`, `boolean`, `string` and
 `{"enum": E}` are the types of the same names. A derived value whose expression type does not
 unify with its declared type, or unifies to another type, is a load error; so a derived
-`integer` rejects a dimensionless expression ([open item T4](#open-items)).
+`integer` rejects a dimensionless expression ([open item T4](#decisions)).
 
 ## Units
 
@@ -94,7 +94,7 @@ Every factor but `deg`'s is an exact rational. Every named unit is a `Name` of t
 a numeral (`2.5 kPa`). `min` is also a builtin name: after a numeral it is the unit
 ([grammar rule 3](grammar-and-lowering.md#syntactic-grammar)), and followed by `(` it is the call, so
 `min(5 min, 1 h)` is 300 s. `2 min(1, 2)` is a load error under either reading, since tokens are
-left over. The set is provisional ([open item T1](#open-items)).
+left over. The set is provisional ([open item T1](#decisions)).
 
 ### Compound units
 
@@ -117,7 +117,7 @@ A compound unit is written where a JSON string names a unit: the `u` of a quanti
 takes one `Name` as its unit ([lowering rule 6](grammar-and-lowering.md#lowering)): `1 kg/m3` is
 `1 kg` divided by the name `m3`. Write `7850 kg / 1 m3`. In an input's `default`, `range`,
 `step`, `allowed` and `steps`, `u` is a named unit of the input's dimension; a compound unit there
-is a load error ([open item T1](#open-items)).
+is a load error ([open item T1](#decisions)).
 
 ### Temperatures
 
@@ -145,7 +145,7 @@ in range is a binary64.
 * Two equal types unify to that type.
 * `integer` and `Q({})` unify to `Q({})`.
 * Two lists of the same length unify element by element, to the list of the unified element
-  types ([open item T2](#open-items)).
+  types ([open item T2](#decisions)).
 * Any other pair does not unify; that is a load error where unification is required. In
   particular `integer` and `Q(D)` with D not empty do not unify, nor do two different enums, two lists of
   different lengths, or a list and a value that is not one.
@@ -223,7 +223,7 @@ overflow, as in `huge * 10` or `huge + huge`. Underflow to a subnormal or to zer
 
 No value is `-0`. A literal is never `-0` ([Canonical AST](grammar-and-lowering.md#canonical-ast)),
 every result that would be `-0` is `+0`, and a `-0` anywhere in a stored value, a table cell or a context
-binding (1.1) reads as `+0` ([open item T3](#open-items)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
+binding (1.1) reads as `+0` ([open item T3](#decisions)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
 `atan2(0 m * -1, -1 m)` is π and never −π, and `1 m / (-tiny * 0.000000000000000000001)`, whose
 divisor underflows, is a division by zero.
 
@@ -307,7 +307,7 @@ places each case in a check's `expr`, since the example tools do not typecheck, 
 example lowering and evaluator against both files. It does not check `type`, and it
 only checks that the cases marked `typing` lower, since the example tools have no type checker.
 
-## Open items
+## Decisions
 
 These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105. The
 vectors follow each provisional choice.
