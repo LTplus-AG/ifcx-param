@@ -67,7 +67,7 @@ specification, but it governs where documents differ; terms in its
 [glossary](spec-sketch.md#glossary)), the [examples](examples/README.md) and the
 [export mapping](export-ifc4.md). Background: the [decision records](adr/README.md),
 [what was run](review-log.md), the [implementation plan for ifc-lite](implementation.md), the
-[delivery plan](delivery-plan.md) and
+[delivery plan](delivery-plan.md), the [authoring surfaces plan](authoring-plan.md) (draft) and
 research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-pythonparts.md),
 [BricsCAD](research/03-bricscad-autocad.md), [CATIA](research/04-catia-mcad-codecad.md),
 [IFC5](research/05-ifcx-ifc-parametrics.md), [ifc-lite](research/06-ifclite-seams.md),
