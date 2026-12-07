@@ -325,9 +325,12 @@ the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
 0. **ISO 16757 comparison (before any language detail is frozen).** Author a manufacturer's
    VDI 3805 rectangular silencer as an ifcx-param definition and measure what
    [the proposal](proposal.md#iso-16757-and-vdi-3805) lists. Confirm the envelope mapping to the
-   ISO 16757-2 space types in [Envelopes](spec-sketch.md#envelopes). The ISO texts are read from
-   public previews only, and the ISO 16757-5 silencer example is dropped
-   ([M0 exit record](milestones/m0-exit.md)).
+   ISO 16757-2 space types in [Envelopes](spec-sketch.md#envelopes). The manufacturer's silencer
+   was transcribed and checked outside this repository, since the manufacturer's terms keep it out
+   ([research note 10](research/10-iso-16757-comparison.md)); the committed
+   [splitter-silencer.json](examples/splitter-silencer.json) is a synthetic stand-in with invented
+   names and values. The ISO texts are read from public previews only, and the ISO 16757-5
+   silencer example is dropped ([M0 exit record](milestones/m0-exit.md)).
 1. **Reference math library.** Decided: a hand port of fdlibm for `sin`, `cos`, `tan` and
    `atan2`, recorded in [ADR 0004](adr/0004-numeric-determinism.md) from the experiment in
    [research note 09](research/09-maths-library-experiment.md); pxfm 0.1.30 was rejected. Ship
