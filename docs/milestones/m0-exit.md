@@ -35,8 +35,8 @@ vector files belong to later scope.
 ## Commit cost (provisional)
 
 One `addIfcxOverlays` commit on a loaded IFCX stack, ifc-lite product code at
-`7ca2cba0dc2b3205647f0c8e55bf224bf01642d0`. Numbers are taken from ifc-lite#13030, not re-run for
-this record.
+`7ca2cba0dc2b3205647f0c8e55bf224bf01642d0`. Numbers are taken from the description of ifc-lite#13030
+(head `89b14398abea76f529e98243539c912b4f8090dc`), not re-run for this record.
 
 | Fixture | Cold open, median (n=5) | Commit, median (min to max, n=25) |
 |---|---|---|
@@ -60,4 +60,5 @@ Open into M0.5: a Linux run with an A/A, moved by the maintainer to M0.5 target 
 
 ifc-lite [#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) and
 [#12963](https://github.com/LTplus-AG/ifc-lite/pull/12963) were in the merge queue;
-[#13030](https://github.com/LTplus-AG/ifc-lite/pull/13030) was open and not queued.
+[#13030](https://github.com/LTplus-AG/ifc-lite/pull/13030) was open and not queued. Their work
+packages are done only once merged ([how work is done](../delivery-plan.md#how-work-is-done)).
