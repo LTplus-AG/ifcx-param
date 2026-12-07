@@ -203,7 +203,7 @@ ifc-lite kernel adapter and comes later.
   input, derived and check ids. It passes when `param_check` is clean, `param_preview` bounds match
   the target's at the defaults and at hidden other input sets, and hidden flex cases written by a
   person from the spec sheet pass. Explaining a failing case passes when the answer names the
-  expected code and field path. Record tool calls, tokens and wall time per task, and the edit a person makes
+  expected code and field path, or for a failed check its `check` path. Record tool calls, tokens and wall time per task, and the edit a person makes
   afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
   working from MC data.
 
@@ -231,7 +231,7 @@ ifc-lite kernel adapter and comes later.
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], #25) | M0.5 |
 | Text form for every AST that loads | print, formatting, graph to text | compound units in grammar, lowering, vectors and printer ([D15][decided], #25) | M0.5 |
-| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation | none |
+| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation (#25) | M0.5 |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
@@ -249,10 +249,10 @@ Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M),
    Enough for `param_explain`, `param_examples` and a syntax lint of expression strings; checking
    names needs the loader's scope.
 2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator;
-   `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`, and
-   whole-document lint, each covering what the loader and evaluator cover (the slice at M0.5, v1.0
-   at M1b). A member past that scope is refused as [unsupported](#mcp-tools), never passed
-   silently.
+   `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`,
+   `param_pin`, and whole-document lint, each covering what the loader and evaluator cover (the
+   slice at M0.5, v1.0 at M1b). A member past that scope is refused as
+   [unsupported](#mcp-tools), never passed silently.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
    (lever handle). Full v1.0 evals at M1b.
