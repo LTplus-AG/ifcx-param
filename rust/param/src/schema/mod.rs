@@ -19,7 +19,7 @@ mod compile;
 pub(crate) mod pattern;
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -149,6 +149,9 @@ struct Walk<'s, 'v> {
     nodes: &'s [Node],
     /// Probing: failures carry no detail and no location is kept.
     quiet: bool,
+    /// Rerunning a failed value for detail: alternatives below are checked with detail at once,
+    /// not probed first, so the rerun walks each value once.
+    rerun: Cell<bool>,
     /// The current scope's work list.
     pending: RefCell<Vec<Pending<'v>>>,
     /// The locations of the values put on work lists.
@@ -173,6 +176,7 @@ impl<'s, 'v> Walk<'s, 'v> {
         Walk {
             nodes,
             quiet,
+            rerun: Cell::new(false),
             pending: RefCell::new(Vec::new()),
             arena: RefCell::new(Vec::new()),
         }
@@ -416,27 +420,50 @@ impl<'s, 'v> Walk<'s, 'v> {
         evaluated.extend(m.keys().map(String::as_str));
     }
 
-    /// `anyOf`, or `oneOf` when `one`. Every branch is tried quietly, so each passing branch of
-    /// an `anyOf` adds its evaluated names; a `oneOf` stops at a second passing branch. When none passes they are tried again for detail,
-    /// and the failure deepest in the document stands for them, if it lies below `at`.
+    /// `anyOf`, or `oneOf` when `one`. Every branch is tried, so each passing branch of an
+    /// `anyOf` adds its evaluated names; a `oneOf` stops at a second passing branch. Branches are
+    /// probed quietly, and when none passes they are tried again with detail, the rerun checking
+    /// every alternative below with detail at once; the failure deepest in the document stands
+    /// for them, if it lies below `at`.
     fn alternatives(&self, subs: &[usize], v: &'v Value, at: &Loc, one: bool) -> Checked<'v> {
-        let passing = subs.iter().filter_map(|&s| self.probe(s, v, at));
-        let passed: Vec<Evaluated<'v>> = match one {
-            true => passing.take(2).collect(),
-            false => passing.collect(),
-        };
+        let direct = self.rerun.get();
+        let mut passed = Vec::new();
+        let mut misses = Vec::new();
+        for &s in subs {
+            if one && passed.len() > 1 {
+                break;
+            }
+            let tried = match direct {
+                true => self.scoped(s, v, at),
+                false => self.probe(s, v, at).ok_or(Miss {
+                    depth: 0,
+                    detail: None,
+                }),
+            };
+            match tried {
+                Ok(e) => passed.push(e),
+                Err(m) => misses.push(m),
+            }
+        }
         if one && passed.len() > 1 {
             return Err(self.miss(at, "matches more than one alternative"));
         }
         if !passed.is_empty() {
             return Ok(passed.into_iter().flatten().collect());
         }
+        if !self.quiet && !direct {
+            self.rerun.set(true);
+            misses = subs
+                .iter()
+                .filter_map(|&s| self.scoped(s, v, at).err())
+                .collect();
+            self.rerun.set(false);
+        }
         let here = at.depth();
         let deepest = match self.quiet {
             true => None,
-            false => subs
-                .iter()
-                .filter_map(|&s| self.scoped(s, v, at).err())
+            false => misses
+                .into_iter()
                 .filter(|m| m.depth > here)
                 .reduce(|a, b| if b.depth > a.depth { b } else { a }),
         };

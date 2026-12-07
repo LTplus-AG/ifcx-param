@@ -248,3 +248,29 @@ fn alternatives_nested_to_the_depth_limit_walk() {
     // The schema passes it, so the loader answers: `switch` is outside the slice.
     assert!(matches!(load(&doc), Err(LoadError::Unsupported { .. })));
 }
+
+/// A document that fails deep inside nested alternatives is rejected in one detail pass over
+/// it: the rerun for detail does not probe each level's subtree again, which made the time grow
+/// with depth times size.
+#[test]
+fn a_failure_deep_in_alternatives_is_found_once() {
+    let on = r#"{"op": "lit", "args": ["a"]}"#;
+    let group = r#"{"op": "group", "id": "g", "ops": []}"#;
+    let many = vec![group; 4000].join(", ");
+    let mut op = format!(
+        r#"{{"op": "group", "id": "x", "ops": [{many}, {{"op": "group", "id": "bad", "ops": 5}}]}}"#
+    );
+    for i in 0..200 {
+        op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
+    }
+    let doc = with(
+        &["representations"],
+        &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
+    );
+    let started = std::time::Instant::now();
+    let path = rejected_at(&doc);
+    assert!(path.ends_with("/ops/4000/ops"), "{path}");
+    // About 0.2 s unoptimised once; the walk that re-probed each level took 17 s.
+    let took = started.elapsed();
+    assert!(took.as_secs() < 4, "{took:?}");
+}
