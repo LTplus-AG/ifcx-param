@@ -59,11 +59,11 @@ expression.
 | `malformedKey` | evaluation | 6 | a `repeat` key outside `[A-Za-z0-9_.-]{1,64}` | [Generated identity](transforms-identity.md#generated-identity) |
 | `interval` | evaluation | 6 | an interval whose first bound is not below its second | [Op catalogue](ops.md#ops) |
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
-| `hollowWall` | evaluation | 6 | a hollow profile's `wall` not below its `radius` or half its smaller side | same |
+| `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
 | `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
 | `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 | same |
-| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, or one where ear clipping finds no ear | same |
+| `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 | `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a known degraded result or a failure that leaves it empty included; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |

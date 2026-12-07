@@ -91,8 +91,8 @@ items 4, 37, 39).
 Every member list is closed ([Release](../docs/spec-sketch.md#definition-documents)): an unknown
 member is a load error in every part, and so is one listed for another part. The exceptions,
 each tied to an Annex C item whose schema is not yet written, accept in their place any JSON
-value but an AST node: `ui` members other than `enabled` and `visible` (item 24: the decided
-members are `group` and `order` only, and the schema does not list them yet), the entries of
+value but an AST node: `group` and `order` in `ui` (item 24: `ui` holds `enabled`, `visible`,
+`group` and `order` and no other member, but the schema does not list the last two yet), the entries of
 `migrations` (item 18: `rename`, `renameRow` and `removeRow` with `mapTo`, schema in M5), a `use`
 op's `context` (item 37), a flex case's `context` values and `expect.properties` (item 55: a
 property key mapped to a typed literal, schema not yet written), and the `default` of a `path`,

@@ -127,10 +127,10 @@ open; "specified" means normative text under `spec/`, provisional items in Annex
 
 | Feature | ifcx-param today | ISO 16757 / VDI 3805 |
 |---|---|---|
-| Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, provisional (Annex C item 100) | Yes, dictionary properties with IFC units |
+| Typed, unit-aware inputs | [Unit table](../spec/types-numerics.md#units) specified, decided (Annex C item 100) | Yes, dictionary properties with IFC units |
 | Catalog tables with article rows | Sketched, in the examples | Yes |
 | Evaluation without executable code | [Types, numerics](../spec/types-numerics.md) and [builtins](../spec/builtins.md) specified, provisional; no conforming evaluator | No: JavaScript functions (Part 5), script functions (VDI 3805) |
-| Geometry operations | v1.0 ops sketched; record schema provisional | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
+| Geometry operations | v1.0 ops sketched; record schema decided (Annex C item 106) | Partly: CSG primitives, booleans, 22 building-services primitives; general sweep unverified |
 | Stored mesh beside the parameters | In the examples | Not evidenced |
 | Typed ports | Sketched, in the examples | Yes: media, fastening, control |
 | Clearance envelopes | Sketched, in the examples | Yes, five space types |

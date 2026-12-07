@@ -90,7 +90,8 @@ error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per
   generates it. The [error code registry](../spec/error-codes.md) lists the evaluation errors, and
   [Evaluation order and diagnostics](../spec/evaluation.md) says how they propagate.
 * A *validation error* means a file or a node breaks a carrier rule, and a validator reports it
-  against that file or node. An instance whose node fails validation is not evaluable: a reader
+  against that file or node. An instance whose node fails a validation rule that value resolution
+  or evaluation checks is not evaluable: a reader
   shows its stored body with a diagnostic, and the file is not rejected
   ([Annex C](#annex-c-open-items) item 52).
 * A *lint warning* is reported; nothing fails.
@@ -385,6 +386,8 @@ what reads it:
 A change to an `input` cell under `mustMatchRow` needs new type values, and so new hashes. A table
 with `input` columns enforces itself: a type node whose input values match no row of it is a
 validation error, whether or not the node names a row ([Annex C](#annex-c-open-items) item 83).
+Which rows that check reads for a catalog split across packages, and for a type node that pins no
+package, is open.
 
 **Accessories.** An optional accessory, such as a basin's waste set, carries its own article
 number and GTIN. A catalog package may declare `accessories`, a map from an accessory id to
@@ -560,7 +563,7 @@ quantity in `V`; `phases`, the number of phases, an integer; and `crossSection`,
 cross-section, an area usually written in `mm2`. Each is optional. On a port of another domain
 each is a load error, and so is a `voltage` or `crossSection` of another dimension or a `phases`
 that is not an integer. A `phases` outside 1 to 3 is an evaluation error. `voltage` is nominal and
-may be AC or DC; a further port field says which. The derived record stores them in SI (V, m²).
+may be AC or DC; a port field added in M1b says which, and no v1.0 document writes it yet. The derived record stores them in SI (V, m²).
 These fields align with ETIM's voltage, phase and cross-section features
 ([Annex C](#annex-c-open-items) item 70).
 
@@ -860,7 +863,8 @@ that waits; after a later failure it may. A reader takes the topmost opinion. A 
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
 nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
 marker on any successful emit in its own layer. Its `reason` is a code of the
-[error code registry](../spec/error-codes.md) ([Annex C](#annex-c-open-items) item 41).
+[error code registry](../spec/error-codes.md); which code a merge that marks a node `stale` writes
+is open ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
 
@@ -1320,13 +1324,13 @@ Each item names the section it belongs to.
 38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) has no tie rule: a value whose quotient (v − base) / step lies exactly midway between two integers is not on its step. Open: whether the round-once comparison stays; accepting only an integer quotient would reject 1.4 m at step 0.2 m, which the step test accepts today ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).
-41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md) ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
+41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md). Open: which code a merge that marks a node `stale` writes, since the registry names only errors ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
 42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets are listed with the M1b port schema ([Ports](#ports), [`repeat`](#repeat)).
 43. **Decided 2026-12-07 (maintainer).** A table's `columns` maps a column id to `{role, type?, property?, uri?, displayUnit?}`, and an `input` column is named by its input's id, as the [wire schemas](../spec/wire-schemas.md) take it ([Tables and data packages](#tables-and-data-packages)).
 44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
 45. **Decided 2026-12-07 (maintainer).** Every `label` and `description` is metadata, wherever it stands, and none enters the evaluation digest; the hash vectors follow in M0.5 ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
 46. **Decided 2026-12-07 (maintainer).** The ids of derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows match `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600`; a `repeat` index may not equal an enclosing repeat's. Open: input, enum member and op ids keep `[a-z][A-Za-z0-9]*` until a single pattern for all ids is settled ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
-47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid without `material` takes the object's material; a representation that mixes split and unsplit solids is a load error ([IFCX carrier](#ifcx-carrier)).
+47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid without `material` takes the object's material; a representation that mixes split and unsplit solids is a load error. Open: a part whose solids name different materials ([IFCX carrier](#ifcx-carrier)).
 48. **Decided 2026-12-07 (maintainer).** A nested lookup package is keyed in `dependencies.packages` and `sourceHash` `packages` by its use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
 49. **Decided 2026-12-07 (maintainer).** A file without `ifcxparam::bakeProfile` has the profile `{"representations": ["Body"]}` ([IFCX carrier](#ifcx-carrier)).
 50. **Decided 2026-12-07 (maintainer).** A publisher runs every flex case before publishing and tools run them on demand; a loader may skip them, as for definitions a file pins but does not embed ([Flex cases](#flex-cases)).
@@ -1349,7 +1353,7 @@ Each item names the section it belongs to.
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
 68. **Decided 2026-12-07 (maintainer).** A v1.1 definition declares a void instead of a `cutOut` envelope: `cutOut` becomes a void in 1.1 ([Envelopes](#envelopes)).
 69. **Decided 2026-12-07 (maintainer).** An accessory's article number and GTIN are table columns, so they may differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an `IfcRelAggregates` child with its own type information. Open: selecting an accessory by an instance-scoped input or an enum member, which the decision does not address ([Tables and data packages](#tables-and-data-packages)).
-70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)).
+70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)).
 71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)).
 72. **Decided 2026-12-07 (maintainer).** Every document member beyond `form`, `kind`, `id`, `version` and `language` (and a data package's required members) is optional, `class`, `inputs` and `representations` included, and so is every frame member, as the [wire schemas](../spec/wire-schemas.md#required-members) take them; this can be tightened before v1.0 ([Definition documents](#definition-documents)).
 73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
@@ -1362,7 +1366,7 @@ Each item names the section it belongs to.
 80. **Decided 2026-12-07 (maintainer).** Only an `article` column reaches `ifcxparam::catalog` `articleNumber`; a computed article number is held in generated rows, not set by an expression ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
 81. **Decided 2026-12-07 (maintainer).** Each envelope kind takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; the examples are fixed to match in M1b, among them the basin's `installation` envelope, which today holds the product's own extent, and its `functional` envelope, which holds the user's space in front and so is access space under those definitions ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
 82. **Decided 2026-12-07 (maintainer).** The ISO 16757-2 overall space is derived on export, and v1.0 adds no envelope kinds, so placement and transportation has none ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
-83. **Decided 2026-12-07 (maintainer).** A table with `input` columns enforces itself: input values that match no row are a validation error, without a check repeating the table (M1b). Open: whether this covers an occurrence's own instance-scoped overrides, which are not compared with a row today ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
+83. **Decided 2026-12-07 (maintainer).** A table with `input` columns enforces itself: input values that match no row are a validation error, without a check repeating the table (M1b). Open: whether this covers an occurrence's own instance-scoped overrides, which are not compared with a row today, and which rows the check reads for a split catalog or a type node that pins no package ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
 84. **Decided 2026-12-07 (maintainer).** `get` has no call form in expression text; `get(...)` is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G1).
 85. **Decided 2026-12-07 (maintainer).** A literal whose exact value rounds past the largest finite binary64 is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G2).
 86. **Decided 2026-12-07 (maintainer).** `null` in an expression position is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G3).
