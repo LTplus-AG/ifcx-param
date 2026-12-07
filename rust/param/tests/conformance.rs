@@ -183,6 +183,29 @@ fn an_unstated_handedness_fails_unless_generated() {
         Wait(NotYet::Subset)
     );
     assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
+    // The handedness is checked before a case waits for its uses.
+    let waiting = |h: Option<Value>| {
+        let text = handed(h, 0.12);
+        edit_child(&text, |pre| {
+            pre.insert(
+                "uses".into(),
+                Value::Object(BTreeMap::from([(
+                    "x".into(),
+                    Value::String("sha256-0".into()),
+                )])),
+            );
+        })
+    };
+    assert_eq!(
+        outcome(&waiting(s("normal")), generated),
+        Wait(NotYet::Subset)
+    );
+    assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
+    assert!(fails(&waiting(None), "no handedness"));
+    let flat = edit_child(hashes, |pre| {
+        pre.insert("context".into(), Value::String("mirrored".into()));
+    });
+    assert!(fails(&flat, "context is not an object"));
 }
 
 /// `hashes` with the generated child's preimage edited, its bytes and digest following, so only

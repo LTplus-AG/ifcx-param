@@ -421,12 +421,13 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
-/// slice subset, waits.
+/// slice subset, waits; so does an evaluation that fails, when `failure_waits`.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
     values: Option<&Value>,
     bake: Option<&Value>,
+    failure_waits: bool,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, LoadError};
     let Some(doc) = ctx.docs.get(key) else {
@@ -441,9 +442,11 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    def.evaluate(&owned(values), &profile)
-        .map(Ok)
-        .map_err(|e| e.to_string())
+    match def.evaluate(&owned(values), &profile) {
+        Ok(eval) => Ok(Ok(eval)),
+        Err(_) if failure_waits => Ok(Err(NotYet::Subset)),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn items(v: Option<&Value>) -> &[Value] {
@@ -1559,12 +1562,15 @@ mod hashes {
         // or `mirrored` under a `mirror` op. Checked first, so a bad vector fails even when the
         // case waits.
         let generated = get(case, "useSite").is_some();
-        let mirrored = match get(pre, "context").and_then(|c| get(c, "handedness")) {
+        let mirrored = match get(pre, "context") {
             _ if !generated => false,
-            None => return Err("a useSite case whose preimage states no handedness".into()),
-            Some(Value::String(h)) if h == "normal" => false,
-            Some(Value::String(h)) if h == "mirrored" => true,
-            Some(h) => return Err(format!("handedness {h:?} is not normal or mirrored")),
+            Some(Value::Object(c)) => match c.get("handedness") {
+                None => return Err("a useSite case whose preimage states no handedness".into()),
+                Some(Value::String(h)) if h == "normal" => false,
+                Some(Value::String(h)) if h == "mirrored" => true,
+                Some(h) => return Err(format!("handedness {h:?} is not normal or mirrored")),
+            },
+            _ => return Err("a useSite case whose preimage context is not an object".into()),
         };
         let empty = |k: &str| match get(pre, k) {
             Some(Value::Object(m)) => m.is_empty(),
@@ -1574,7 +1580,9 @@ mod hashes {
         if !["uses", "packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
-        let eval = match evaluate_case(ctx, pin, get(case, "given"), get(pre, "bakeProfile"))? {
+        // A mirrored child evaluated as `normal` may fail where its use would not: it waits.
+        let bake = get(pre, "bakeProfile");
+        let eval = match evaluate_case(ctx, pin, get(case, "given"), bake, mirrored)? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
@@ -1729,8 +1737,13 @@ mod records {
 
     fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let digest = string(get(case, "digest")).ok_or("no digest")?;
-        let eval = match evaluate_case(ctx, digest, get(case, "values"), get(case, "bakeProfile"))?
-        {
+        let eval = match evaluate_case(
+            ctx,
+            digest,
+            get(case, "values"),
+            get(case, "bakeProfile"),
+            false,
+        )? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
