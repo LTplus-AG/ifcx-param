@@ -206,29 +206,22 @@ fn evaluation_errors() {
     );
     // A wall of zero or below is `hollowWall` at the wall too, not an inner ring outside the
     // outer one; the limit is half the smaller side or the radius.
-    let rect_hollow = |wall: &str| {
-        let p = format!(
-            r#"{{"op": "rectangleHollow", "x": {}, "y": {}, "wall": {wall}}}"#,
-            m(2.0),
-            m(2.0)
-        );
-        extrude(&p, &m(1.0))
-    };
-    let circle_hollow = |wall: &str| {
-        let p = format!(
-            r#"{{"op": "circleHollow", "radius": {}, "wall": {wall}}}"#,
-            m(1.0)
-        );
-        extrude(&p, &m(1.0))
-    };
-    for profile in [&rect_hollow as &dyn Fn(&str) -> String, &circle_hollow] {
+    let walled =
+        |head: &str, wall: f64| extrude(&format!(r#"{{{head}, "wall": {}}}"#, m(wall)), &m(1.0));
+    let rect_head = format!(
+        r#""op": "rectangleHollow", "x": {}, "y": {}"#,
+        m(2.0),
+        m(2.0)
+    );
+    let circle_head = format!(r#""op": "circleHollow", "radius": {}"#, m(1.0));
+    for head in [&rect_head, &circle_head] {
         for wall in [-0.5, 0.0, -0.0] {
-            let f = failure(&profile(&m(wall)), "{}");
+            let f = failure(&walled(head, wall), "{}");
             let (code, path, _) = evaluation(&f);
             assert_eq!(code, "hollowWall", "{wall}");
             assert!(path.ends_with("/profile/wall"), "{path}");
         }
-        Definition::load(&profile(&m(0.5)))
+        Definition::load(&walled(head, 0.5))
             .expect("loads")
             .evaluate(&with_mat("{}"), &[])
             .expect("a wall of 0.5 m evaluates");
