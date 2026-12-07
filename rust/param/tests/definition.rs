@@ -778,6 +778,38 @@ fn load_rules_round_six() {
         r#""interface": {{"anchors": {{"op": {{"point": {point}}}}}}}"#
     ));
     assert!(Definition::load(&named_op).is_ok());
+    // A port expression typing leaves pending loads, since nothing evaluates it.
+    let len = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        lit("1")
+    );
+    let pending = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"code": {len}}}}}}}"#
+    ))
+    .replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert!(Definition::load(&pending).is_ok());
+    // So does an `ifc.type` value, and a `ui` flag, which nothing evaluates either.
+    let positive = format!(r#"{{"op": ">", "args": [{len}, {}]}}"#, lit("0"));
+    let to_11 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.1");
+    let type_pending = to_11(with(&format!(r#""ifc": {{"type": {{"Count": {len}}}}}"#)));
+    assert!(Definition::load(&type_pending).is_ok());
+    let ui_pending = to_11(definition(&body(&unit_block(""))).replace(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&positive).unwrap()).unwrap()
+        ),
+    ));
+    assert!(Definition::load(&ui_pending).is_ok());
+    // A pending `ifc.type` value still may not read an instance input.
+    let handed_len = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r("handedness")
+    );
+    let handed_pending = to_11(with(&format!(
+        r#""ifc": {{"type": {{"Count": {handed_len}}}}}"#
+    )));
+    assert_eq!(invalid_at(&handed_pending), "/ifc/type/Count");
     let base = definition(&body(&unit_block("")));
     assert_eq!(
         invalid_at(&base.replace("example.org/test/box", "example.org/x//y")),

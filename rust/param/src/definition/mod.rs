@@ -9,9 +9,9 @@
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc`
 //! are typed, and the properties and `ifc.occurrence` attributes evaluated after geometry, their
-//! values not kept yet. Members that never reach the records or stamps (metadata, anchors,
-//! catalog tables) load and are not read; declared ports load unevaluated, and a derived record
-//! is not built for them. Anything else
+//! values not kept yet. Anchor and port expressions are typed and not evaluated; a derived
+//! record is not built for a definition that declares ports. Members that never reach the
+//! records or stamps (metadata, catalog tables) load and are not read. Anything else
 //! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
 //! lookup tables, contexts) is [`LoadError::Unsupported`]. Value tests (`range`, `step`,
 //! `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -559,7 +559,7 @@ impl Loader {
             let ui = obj(ui, &path)?;
             for k in ["enabled", "visible"] {
                 if let Some(e) = ui.get(k) {
-                    self.expr(Some(e), &format!("{path}/{k}"), &Type::Boolean)?;
+                    self.typed(Some(e), &format!("{path}/{k}"), Some(&Type::Boolean), false)?;
                 }
             }
         }
@@ -573,7 +573,7 @@ impl Loader {
         while let Some((v, path)) = stack.pop() {
             match v {
                 Value::Object(m) if is_expr(m) => {
-                    self.typed(Some(v), &path, None)?;
+                    self.typed(Some(v), &path, None, false)?;
                 }
                 Value::Object(m) => {
                     stack.extend(m.iter().map(|(k, v)| (v, format!("{path}/{}", token(k)))));
@@ -627,7 +627,7 @@ impl Loader {
                     }
                     v => Some(v),
                 };
-                out.push((format!("#{path}"), self.typed(expr, &path, None)?));
+                out.push((format!("#{path}"), self.typed(expr, &path, None, true)?));
             }
         }
         if let Some(ifc) = ifc {
@@ -640,7 +640,7 @@ impl Loader {
                         continue;
                     }
                     let path = format!("/ifc/{node}/{}", token(name));
-                    let typed = self.typed(Some(v), &path, None)?;
+                    let typed = self.typed(Some(v), &path, None, node == "occurrence")?;
                     if node == "occurrence" {
                         out.push((format!("#{path}"), typed));
                     } else if let Some(name) = instance_read(&typed, inputs, derived) {
@@ -850,15 +850,18 @@ impl Loader {
 
     /// Lowers and types one expression member, which must fit `want`.
     fn expr(&mut self, v: Option<&Value>, path: &str, want: &Type) -> Result<Node, LoadError> {
-        self.typed(v, path, Some(want))
+        self.typed(v, path, Some(want), true)
     }
 
-    /// Lowers and types one expression member, which must fit `want` when given.
+    /// Lowers and types one expression member, which must fit `want` when given. Typing that
+    /// stays pending (a 1.1 builtin, a field path) is unsupported for a member the slice
+    /// evaluates, and no obstacle for one it only types (`evaluated` false).
     fn typed(
         &mut self,
         v: Option<&Value>,
         path: &str,
         want: Option<&Type>,
+        evaluated: bool,
     ) -> Result<Node, LoadError> {
         let v = v.ok_or_else(|| invalid(path, "missing"))?;
         let node = Node::from_json(v).map_err(|e| expr_error(path, e))?;
@@ -874,6 +877,7 @@ impl Loader {
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
+            (None, _) if !evaluated => {}
             (None, _) => return Err(unsupported(path, "an expression typing does not cover yet")),
             _ => {
                 return Err(LoadError::Invalid {
