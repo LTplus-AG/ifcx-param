@@ -864,8 +864,8 @@ that waits; after a later failure it may. A reader takes the topmost opinion. A 
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
 nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
 marker on any successful emit in its own layer. Its `reason` is a code of the
-[error code registry](../spec/error-codes.md): on a `failed` marker the code of the error, and on a
-marker a merge sets because the node's inputs changed the marker reason `stale`, which names no error ([Annex C](#annex-c-open-items) item 41).
+[error code registry](../spec/error-codes.md): a `failed` marker carries the code of the error, and a
+marker a merge sets because the node's inputs changed carries the marker reason `stale`, which names no error ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
 
@@ -1348,7 +1348,7 @@ Each item names the section it belongs to.
 57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
 58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error where load can see it, and an evaluation error for a computed `count` or `key` ([`repeat`](#repeat)).
 59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)).
-60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is an evaluation error at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name). Ruled 2026-12-07 (maintainer): its code is `unsetCell` ([Tables and data packages](#tables-and-data-packages)).
+60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is the evaluation error `unsetCell` at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name) ([Tables and data packages](#tables-and-data-packages)).
 61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
 62. **Decided 2026-12-07 (maintainer).** From v1.1 a void overshoots its host by at least 1 mm at each face that would otherwise be coplanar with a host face, checked as a load-time lint and as an evaluation error, as [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) proposed ([Hosts and cutting](#hosts-and-cutting)).
 63. **Decided 2026-12-07 (maintainer).** `ifc.type` may not read an instance-scoped input through a datum, as for direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
