@@ -190,8 +190,8 @@ ifc-lite kernel adapter and comes later.
   - explain a failing case.
 
   A task's target is held out of the corpus and of `param_examples`. Its spec sheet fixes the
-  input, derived and check ids. It passes when `param_check` is clean, hidden flex cases, written
-  by a person from the spec sheet, pass, and `param_preview` bounds match the target's. Record tool calls, tokens and wall time per task, and the edit a person makes
+  input, derived and check ids. It passes when `param_check` is clean, `param_preview` bounds match
+  the target's, and hidden flex cases written by a person from the spec sheet pass. Record tool calls, tokens and wall time per task, and the edit a person makes
   afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
   working from MC data.
 
