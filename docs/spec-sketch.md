@@ -864,7 +864,7 @@ that waits; after a later failure it may. A reader takes the topmost opinion. A 
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
 nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
 marker on any successful emit in its own layer. Its `reason` is a code of the
-[error code registry](../spec/error-codes.md): a `failed` marker carries the code of the error (with no code, open: item 41), and a
+[error code registry](../spec/error-codes.md): a `failed` marker carries the code of the error (when the failure raises none, its reason is open: item 41), and a
 marker a merge sets because the node's inputs changed carries the marker reason `stale`, which names no error ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
