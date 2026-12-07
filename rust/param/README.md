@@ -52,7 +52,10 @@ wins when several could, and what a mismatch between `Values` and the types give
 `tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
 partition and `sourceHash` digests the reference emitter computed, on every CI target;
 `tests/bake.rs` bakes the example carriers' handle and basin through a kernel that follows the
-mesh rules and compares meshes, outputDigests and derived records with the stored ones;
+mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash` and `context`)
+match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
+digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
+rounding, ports and the kernel call order;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner

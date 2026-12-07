@@ -1411,15 +1411,14 @@ impl Loader {
         only(m, PORT_MEMBERS, path, false)?;
         let p = |k: &str| format!("{path}/{k}");
         let label = |k: &str, required: bool| match m.get(k) {
-            Some(Value::String(s)) if structural(s) => Ok(s.as_str()),
-            None if !required => Ok(""),
+            Some(Value::String(s)) if structural(s) => Ok(Some(s.as_str())),
+            None if !required => Ok(None),
             None => Err(invalid(&p(k), "missing")),
             Some(_) => Err(invalid(&p(k), "not a structural string")),
         };
         let mut labels = Vec::new();
         for (k, required) in [("domain", true), ("flow", true), ("system", false)] {
-            let l = label(k, required)?;
-            if !l.is_empty() {
+            if let Some(l) = label(k, required)? {
                 labels.push((k.to_string(), l.to_string()));
             }
         }

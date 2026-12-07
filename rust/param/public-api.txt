@@ -4,6 +4,7 @@ pub mod ifcx_param::definition
 pub ifcx_param::definition::BakeError::Evaluation
 pub ifcx_param::definition::BakeError::Evaluation::code: &'static str
 pub ifcx_param::definition::BakeError::Evaluation::path: alloc::string::String
+pub ifcx_param::definition::BakeError::Internal(alloc::string::String)
 pub ifcx_param::definition::BakeError::LimitOutput
 pub ifcx_param::definition::BakeError::Pending
 pub ifcx_param::definition::BakeError::Pending::path: alloc::string::String

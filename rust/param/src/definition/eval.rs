@@ -8,6 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::Range;
 
 use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
@@ -81,8 +82,9 @@ pub struct Evaluation {
     pub(super) ports: Option<Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
-    /// The representation keys of the records in the definition's order.
-    pub(super) keys: Vec<String>,
+    /// Each representation entry that wrote records, in the definition's order: its key and
+    /// the range of its records in that key's list. Entries may share a key.
+    pub(super) entries: Vec<(String, Range<usize>)>,
 }
 
 impl Evaluation {
@@ -162,7 +164,7 @@ impl Definition {
         run.checks()?;
         let profile = self.effective_profile(profile);
         let mut representations = BTreeMap::new();
-        let mut keys = Vec::new();
+        let mut entries = Vec::new();
         for entry in self
             .entries
             .iter()
@@ -180,13 +182,11 @@ impl Definition {
                 }
             }
             if !list.is_empty() {
-                if !keys.contains(&entry.key) {
-                    keys.push(entry.key.clone());
-                }
-                representations
-                    .entry(entry.key.clone())
-                    .or_insert_with(Vec::new)
-                    .extend(list);
+                let records: &mut Vec<Value> =
+                    representations.entry(entry.key.clone()).or_default();
+                let start = records.len();
+                records.extend(list);
+                entries.push((entry.key.clone(), start..records.len()));
             }
         }
         let mut envelopes = BTreeMap::new();
@@ -256,7 +256,7 @@ impl Definition {
             ports: self.declares_ports.then_some(Value::Object(ports)),
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
-            keys,
+            entries,
         })
     }
 
@@ -501,10 +501,11 @@ impl Run<'_> {
         Ok(Some(Value::Object(r)))
     }
 
-    /// One port: its `when`, then its members in name order. A `phases` below 1 is
+    /// A port's evaluated form, in the object frame: its `when`, then its members in name order.
+    /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
+    /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
+    /// quantity in SI, unrounded. None when its `when` is false; a `phases` below 1 is
     /// `portPhases`.
-    /// A port's evaluated form, in the object frame: its frame as the record writes it, its
-    /// labels, and each quantity in SI, unrounded. None when its `when` is false.
     fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
             if !self.boolean(when, &format!("{}/when", port.path))? {
@@ -519,7 +520,17 @@ impl Run<'_> {
         for (name, member) in &port.members {
             let path = format!("{}/{name}", port.path);
             let value = match member {
-                PortMember::Frame(f) => self.frame(f, &path)?,
+                PortMember::Frame(f) => {
+                    let mut frame = self.frame(f, &path)?;
+                    if let Value::Object(m) = &mut frame {
+                        let vector = |v: [f64; 3]| Value::Array(v.map(Value::Number).to_vec());
+                        m.entry("axis".into())
+                            .or_insert_with(|| vector([0.0, 0.0, 1.0]));
+                        m.entry("refDirection".into())
+                            .or_insert_with(|| vector([1.0, 0.0, 0.0]));
+                    }
+                    frame
+                }
                 PortMember::Value(node) => {
                     let v = self.eval(node, &path)?;
                     if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {

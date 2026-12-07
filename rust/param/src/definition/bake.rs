@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::eval::Evaluation;
-use super::Member;
+use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest};
 use crate::jcs::{canonical_string, Value};
 use crate::kernel::{Kernel, KernelFailure, Mesh, Outline};
@@ -49,6 +49,9 @@ pub enum BakeError {
         /// The field path of the record.
         path: String,
     },
+    /// The evaluation's own records and partition disagree, or a record is one bake cannot
+    /// read: a bug in this crate, never a property of the definition.
+    Internal(String),
 }
 
 impl fmt::Display for BakeError {
@@ -58,6 +61,7 @@ impl fmt::Display for BakeError {
             Self::LimitOutput => f.write_str("limitOutput"),
             Self::Rejected { path, reason } => write!(f, "the kernel rejected {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
+            Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
 }
@@ -107,15 +111,16 @@ impl Evaluation {
     /// Bakes the records through `kernel`: one child per entry of the material partition, its
     /// solids concatenated in record order (`spec/ops.md`, Assembly), each point placed through
     /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
-    /// in the canonical order (`spec/evaluation.md`, step 6): the representations in the
-    /// definition's order, each record in op order, then the envelopes in id order.
+    /// in the canonical order (`spec/evaluation.md`, step 6): the representation entries in the
+    /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         let records = self.records();
         // The partition and records are the evaluator's own: a lookup that misses is a bug,
         // reported rather than baked as nothing.
-        let missing = |what: &str| BakeError::Rejected {
-            path: what.to_string(),
-            reason: "a record the partition does not place, or the reverse".into(),
+        let missing = |what: &str| {
+            BakeError::Internal(format!(
+                "{what}: a record the partition does not place, or the reverse"
+            ))
         };
         let mut placed: BTreeMap<(&str, usize), &str> = BTreeMap::new();
         let mut envelope_of: BTreeMap<&str, &str> = BTreeMap::new();
@@ -138,14 +143,19 @@ impl Evaluation {
         let mut budget = Budget::default();
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
-        for key in &self.keys {
+        for (key, range) in &self.entries {
             let list = items(representations.and_then(|r| r.get_member(key)));
-            for (i, record) in list.iter().enumerate() {
+            let entry = list.get(range.clone()).ok_or_else(|| missing(key))?;
+            for (i, record) in range.clone().zip(entry) {
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
                 solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
             }
         }
-        for (id, record) in members(records.get_member("envelopes")) {
+        let envelopes = match records.get_member("envelopes") {
+            Some(Value::Object(m)) => utf16_order(m),
+            _ => Vec::new(),
+        };
+        for (id, record) in envelopes {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
             solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
         }
@@ -227,7 +237,8 @@ fn solid(
         path: path.clone(),
         reason: reason.to_string(),
     };
-    let (outline, levels) = outline(record).ok_or_else(|| rejected("not an extrude record"))?;
+    let (outline, levels) = outline(record)
+        .ok_or_else(|| BakeError::Internal(format!("{path}: not a block or extrude record")))?;
     let local = kernel.extrude(&outline, levels).map_err(|f| match f {
         KernelFailure::Rejected(reason) => rejected(&reason),
         KernelFailure::Pending => BakeError::Pending { path: path.clone() },
@@ -253,7 +264,9 @@ fn solid(
         .iter()
         .map(Placement::of)
         .collect();
-    let offset = u32::try_from(mesh.points.len()).map_err(|_| rejected("too many points"))?;
+    // limitOutput bounds the points far below u32::MAX.
+    let offset = u32::try_from(mesh.points.len())
+        .map_err(|_| BakeError::Internal(format!("{path}: too many points")))?;
     for p in &local.points {
         let placed = frames.iter().fold(*p, |p, f| f.apply(p));
         let mut point = [0.0; 3];
@@ -312,10 +325,8 @@ fn baked(
             BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
         attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
     }
-    let digest = output_digest(&attributes, &inherits).map_err(|e| BakeError::Rejected {
-        path: name.to_string(),
-        reason: e.to_string(),
-    })?;
+    let digest = output_digest(&attributes, &inherits)
+        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
     let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
     attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
     Ok(BakedChild {

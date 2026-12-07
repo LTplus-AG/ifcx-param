@@ -419,7 +419,8 @@ fn points_round_once_halves_up() {
 }
 
 /// A definition without `interface.ports` writes no `ports`; one whose port `when` is false
-/// writes `ports` without that port.
+/// writes `ports` without that port. A frame without axes is written with the object axes, and
+/// an empty label is kept.
 #[test]
 fn ports_follow_the_definition() {
     let eval = handle();
@@ -434,17 +435,23 @@ fn ports_follow_the_definition() {
     let basin = "basin B600 (catalog-products.ifcx)";
     let (_, given, profile) = case(basin);
     let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
-    let supply = ["interface", "ports", "supply"]
-        .iter()
-        .try_fold(&mut doc, |v, k| match v {
-            Value::Object(m) => m.get_mut(*k),
-            _ => None,
-        });
-    let Some(Value::Object(supply)) = supply else {
+    let Some(Value::Object(supply)) = get_mut(&mut doc, &["interface", "ports", "supply"]) else {
         panic!("the supply port")
     };
     let never = parse(r#"{"op": "lit", "args": [false]}"#).expect("parses");
     supply.insert("when".into(), never);
+    let Some(Value::Object(ports)) = get_mut(&mut doc, &["interface", "ports"]) else {
+        panic!("the ports")
+    };
+    let Some(Value::Object(waste)) = ports.get_mut("waste") else {
+        panic!("the waste port")
+    };
+    waste.insert("system".into(), Value::String(String::new()));
+    let Some(Value::Object(frame)) = waste.get_mut("frame") else {
+        panic!("the waste frame")
+    };
+    frame.remove("axis");
+    frame.remove("refDirection");
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     let bake = eval.bake(&mut Rules).expect("bakes");
     let ports = get(&eval.derived(&bake, stamp), "ports").map(canon);
@@ -454,6 +461,22 @@ fn ports_follow_the_definition() {
         _ => panic!("an object"),
     };
     assert_eq!(ids, ["waste"]);
+    let waste = get(&ports, "waste").expect("waste");
+    let frame = get(waste, "frame").map(canon).expect("frame");
+    assert!(
+        frame.starts_with(r#"{"axis":[0,0,1],"origin":"#)
+            && frame.ends_with(r#""refDirection":[1,0,0]}"#),
+        "{frame}"
+    );
+    assert_eq!(get(waste, "system").map(canon).as_deref(), Some(r#""""#));
+}
+
+/// The member of `v` at `path`.
+fn get_mut<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Value> {
+    path.iter().try_fold(v, |v, k| match v {
+        Value::Object(m) => m.get_mut(*k),
+        _ => None,
+    })
 }
 
 /// A kernel that meshes by the rules and records the levels of each call.
@@ -515,4 +538,79 @@ fn the_kernel_runs_in_record_order() {
     assert_eq!(names, ["Body.accent", "Body.material"]);
     let z: Vec<[f64; 2]> = kernel.0[1..].to_vec();
     assert_eq!(z, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
+}
+
+/// A kernel that meshes by the rules and records each outline's first point.
+struct Corners(Vec<[f64; 2]>);
+
+impl Kernel for Corners {
+    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        if let Outline::Polygon(o) = outline {
+            self.0.push(o[0]);
+        }
+        Rules.extrude(outline, levels)
+    }
+}
+
+/// Entries that share a key run in definition order: the handle split into `Body`, `Body` at
+/// a target view and `Body` again calls the kernel rose, neck, lever.
+#[test]
+fn entries_sharing_a_key_run_in_definition_order() {
+    let (_, given, profile) =
+        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let Some(Value::Array(ops)) = get(&entries[0], "ops").cloned() else {
+        panic!("ops")
+    };
+    let entry = |op: &Value, view: Option<&str>| {
+        let mut m = BTreeMap::from([
+            ("identifier".to_string(), Value::String("Body".into())),
+            ("ops".to_string(), Value::Array(vec![op.clone()])),
+        ]);
+        if let Some(v) = view {
+            m.insert("targetView".into(), Value::String(v.into()));
+        }
+        Value::Object(m)
+    };
+    *entries = vec![
+        entry(&ops[0], None),
+        entry(&ops[1], Some("PLAN_VIEW")),
+        entry(&ops[2], None),
+    ];
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    let mut kernel = Recording(vec![[0.0; 2]]);
+    let bake = eval.bake(&mut kernel).expect("bakes");
+    let names: Vec<&String> = bake.children().keys().collect();
+    assert_eq!(names, ["Body", "Body@PLAN_VIEW"]);
+    assert_eq!(kernel.0[1..], [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
+}
+
+/// Envelopes bake in id order by UTF-16 code units: U+10000 (a surrogate pair, 0xD800) before
+/// U+FF61, though UTF-8 orders them the other way.
+#[test]
+fn envelopes_run_in_utf16_id_order() {
+    let (_, given, profile) = case("basin B600 (catalog-products.ifcx)");
+    let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
+    let Some(Value::Object(envelopes)) = get_mut(&mut doc, &["interface", "envelopes"]) else {
+        panic!("envelopes")
+    };
+    let functional = envelopes.remove("functional").expect("functional");
+    let installation = envelopes.remove("installation").expect("installation");
+    envelopes.insert("\u{FF61}".into(), functional);
+    envelopes.insert("\u{10000}".into(), installation);
+    let mut profile = profile;
+    if !profile.iter().any(|p| p == "Clearance") {
+        profile.push("Clearance".into());
+    }
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    let mut kernel = Corners(Vec::new());
+    eval.bake(&mut kernel).expect("bakes");
+    // The installation zone starts at y = -depth, the functional one 0.55 m further out.
+    let [.., first, second] = kernel.0[..] else {
+        panic!("two envelopes")
+    };
+    assert!(first[1] > second[1], "{first:?} then {second:?}");
 }
