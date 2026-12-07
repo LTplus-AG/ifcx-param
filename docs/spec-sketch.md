@@ -775,8 +775,10 @@ which says how errors propagate and which one an instance reports.
 7. **Mesh** in a cancellable worker, under the [segment-count rule](#tessellation) and the
    [mesh rules](#meshes). Before kernel work on any representation, a supplied mesh in a
    `difference` operand of a procedural record from step 6 is an evaluation error
-   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error; with no
-   boolean mesh rule yet, two kernels can disagree on it ([Annex C](#annex-c-open-items) item 57).
+   ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error, and one
+   that trips its work budget leaves the instance pending
+   ([Geometry calls](../spec/ops.md#geometry-calls)); with no boolean mesh rule yet, two kernels can
+   disagree on it ([Annex C](#annex-c-open-items) item 57).
 8. **Cut** hosts (1.1; [Hosts and cutting](#hosts-and-cutting)).
 9. **Emit** atomically: baked nodes, derived record, properties, `ifcxparam::ifc` and
    generated children, for the top-level instance and all its generated children or for none.

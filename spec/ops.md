@@ -126,7 +126,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
 | a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); provisionally, a polygon whose doubled signed area overflows ([O7](#open-items), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
-| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
+| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested failure is an evaluation error of the top-level instance |
@@ -135,7 +135,16 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
 empty is empty; an empty operand after the first changes nothing. A `union` of empty operands is
-empty. [O6](#open-items) lists these rules as new in M0. Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
+empty. [O6](#open-items) lists these rules as new in M0.
+
+A degraded boolean is never a success ([ADR 0004](../docs/adr/0004-numeric-determinism.md#decision-outcome)).
+When the kernel's work budget trips, nothing is baked, the stored geometry stays
+([stale](../docs/spec-sketch.md#instance-status) where its stamps no longer match) and the instance
+is evaluated again later. Any other degraded result, such as a plain merge of the operands in place
+of their union, and an empty result caused by a kernel failure are rejections. An informational note
+a kernel records on a result it keeps is not a failure.
+
+Any failure fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.
 
 ### Geometry errors

@@ -66,7 +66,7 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, or one where ear clipping finds no ear | same |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6 | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
-| `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects | [Steps](../docs/spec-sketch.md#steps) |
+| `kernelBoolean` | evaluation | 7 | a boolean the kernel rejects, a degraded result or a failure that leaves it empty included; not a work-budget trip | [Op catalogue](ops.md#geometry-calls) |
 
 ### Resource limits
 
