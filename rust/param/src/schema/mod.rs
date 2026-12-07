@@ -433,16 +433,14 @@ impl<'s, 'v> Walk<'s, 'v> {
             if one && passed.len() > 1 {
                 break;
             }
+            // A quiet probe's failure carries nothing the rerun would keep.
             let tried = match direct {
-                true => self.scoped(s, v, at),
-                false => self.probe(s, v, at).ok_or(Miss {
-                    depth: 0,
-                    detail: None,
-                }),
+                true => self.scoped(s, v, at).map_err(Some),
+                false => self.probe(s, v, at).ok_or(None),
             };
             match tried {
                 Ok(e) => passed.push(e),
-                Err(m) => misses.push(m),
+                Err(m) => misses.extend(m),
             }
         }
         if one && passed.len() > 1 {
