@@ -349,6 +349,11 @@ fn lit(v: f64) -> String {
 /// The handle with its rose, the first block, which has no frame, at the bounds `x`, `y` and
 /// `z` in metres.
 fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
+    rose_at(None, x, y, z)
+}
+
+/// [`rose`], with `at` as the rose's frame when given.
+fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
@@ -364,7 +369,43 @@ fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
     rose.insert("x".into(), bounds(x));
     rose.insert("y".into(), bounds(y));
     rose.insert("z".into(), bounds(z));
+    if let Some(at) = at {
+        rose.insert("at".into(), parse(at).expect("parses"));
+    }
     load(&doc).evaluate(&given, &profile).expect("evaluates")
+}
+
+/// A frame's axes are normalised before points are placed (`spec/transforms-identity.md`,
+/// Frames): axis [0, 0, 2] and refDirection [3, 4, 0] give x̂ = (0.6, 0.8, 0), ŷ = (-0.8,
+/// 0.6, 0) and ẑ = (0, 0, 1). The vectors' axes are unit already, so only this checks it.
+#[test]
+fn frame_axes_are_normalised() {
+    let list = |v: [i32; 3]| {
+        let lit = |x: i32| format!(r#"{{"op": "lit", "args": [{x}]}}"#);
+        format!(
+            r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+            lit(v[0]),
+            lit(v[1]),
+            lit(v[2])
+        )
+    };
+    let at = format!(
+        r#"{{"axis": {}, "refDirection": {}}}"#,
+        list([0, 0, 2]),
+        list([3, 4, 0])
+    );
+    let eval = rose_at(Some(&at), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]);
+    let bake = eval.bake(&mut Rules).expect("bakes");
+    let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
+    let points = get(mesh, "points").map(canon).expect("points");
+    // The rose's corners (0,0), (1,0), (1,2), (0,2) at z = 0, then at z = 3.
+    assert!(
+        points.starts_with(
+            "[[0,0,0],[0.6,0.8,0],[-1,2,0],[-1.6,1.2,0],\
+             [0,0,3],[0.6,0.8,3],[-1,2,3],[-1.6,1.2,3],"
+        ),
+        "{points}"
+    );
 }
 
 /// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`.

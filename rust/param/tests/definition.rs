@@ -204,6 +204,26 @@ fn evaluation_errors() {
         code(&failure(&extrude(&hollow, &m(1.0)), "{}")),
         "hollowWall"
     );
+    // A wall of zero or below is `hollowWall` too, not an inner ring outside the outer one.
+    let rect_hollow = |wall: &str| {
+        let p = format!(
+            r#"{{"op": "rectangleHollow", "x": {}, "y": {}, "wall": {wall}}}"#,
+            m(2.0),
+            m(2.0)
+        );
+        extrude(&p, &m(1.0))
+    };
+    for wall in [-0.5, 0.0, -0.0] {
+        assert_eq!(
+            code(&failure(&rect_hollow(&m(wall)), "{}")),
+            "hollowWall",
+            "{wall}"
+        );
+    }
+    Definition::load(&rect_hollow(&m(0.5)))
+        .expect("loads")
+        .evaluate(&with_mat("{}"), &[])
+        .expect("a wall of 0.5 m evaluates");
     let v = |x: i32, y: i32, z: i32| {
         format!(
             r#"{{"op": "list", "args": [{{"op": "lit", "args": [{x}]}}, {{"op": "lit", "args": [{y}]}}, {{"op": "lit", "args": [{z}]}}]}}"#
