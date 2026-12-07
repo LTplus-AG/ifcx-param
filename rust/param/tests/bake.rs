@@ -13,105 +13,19 @@ use std::sync::OnceLock;
 
 use common::{canon, get};
 
+use ifcx_param::conformance::mesh_rules;
 use ifcx_param::definition::{BakeError, Definition, Evaluation, Stamp};
 use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
 
-/// An outline's points at local z.
-fn level(o: &[[f64; 2]], z: f64) -> impl Iterator<Item = [f64; 3]> + '_ {
-    o.iter().map(move |&[u, v]| [u, v, z])
-}
-
-/// The mesh rules of `spec/ops.md` for `block` and `extrude`.
+/// A kernel that gives the mesh rules of `spec/ops.md` for `block` and `extrude`, which
+/// `rules_give_the_vector_triangles` pins to the reference tool.
 struct Rules;
 
 impl Kernel for Rules {
-    fn extrude(&mut self, outline: &Outline, [z0, z1]: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        let mut m = Mesh::default();
-        match outline {
-            Outline::Polygon(o) => {
-                let n = o.len() as u32;
-                m.points.extend(level(o, z0).chain(level(o, z1)));
-                let caps = ears(o).ok_or_else(|| KernelFailure::Rejected("no ear".into()))?;
-                m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
-                m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
-                for k in 0..n {
-                    let k1 = (k + 1) % n;
-                    m.triangles.extend([[k, k1, n + k1], [k, n + k1, n + k]]);
-                }
-            }
-            Outline::Circle { ring, centre } => {
-                let n = ring.len() as u32;
-                m.points.extend(level(ring, z0).chain(level(ring, z1)));
-                m.points
-                    .extend([[centre[0], centre[1], z0], [centre[0], centre[1], z1]]);
-                let (c0, c1) = (2 * n, 2 * n + 1);
-                for k in 0..n {
-                    let k1 = (k + 1) % n;
-                    m.triangles.extend([
-                        [k, k1, n + k1],
-                        [k, n + k1, n + k],
-                        [c0, k1, k],
-                        [c1, n + k, n + k1],
-                    ]);
-                }
-            }
-            Outline::Hollow { outer, inner } => {
-                let n = outer.len() as u32;
-                m.points.extend(level(outer, z0).chain(level(outer, z1)));
-                m.points.extend(level(inner, z0).chain(level(inner, z1)));
-                let o = |j: u32, k: u32| j * n + k % n;
-                let i = |j: u32, k: u32| 2 * n + j * n + k % n;
-                for k in 0..n {
-                    m.triangles.extend([
-                        [o(0, k), o(0, k + 1), o(1, k + 1)],
-                        [o(0, k), o(1, k + 1), o(1, k)],
-                        [i(0, k), i(1, k + 1), i(0, k + 1)],
-                        [i(0, k), i(1, k), i(1, k + 1)],
-                        [o(0, k), i(0, k + 1), o(0, k + 1)],
-                        [o(0, k), i(0, k), i(0, k + 1)],
-                        [o(1, k), o(1, k + 1), i(1, k + 1)],
-                        [o(1, k), i(1, k + 1), i(1, k)],
-                    ]);
-                }
-            }
-            _ => {
-                return Err(KernelFailure::Rejected(
-                    "an outline these rules do not mesh".into(),
-                ))
-            }
-        }
-        Ok(m)
+    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        mesh_rules(outline, levels).ok_or_else(|| KernelFailure::Rejected("no ear".into()))
     }
-}
-
-/// Cap triangulation by ear clipping (`spec/ops.md`, Cap triangulation).
-fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
-    let orient = |a: usize, b: usize, c: usize| {
-        let (a, b, c) = (o[a], o[b], o[c]);
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    };
-    let mut r: Vec<usize> = (0..o.len()).collect();
-    let mut out = Vec::new();
-    while r.len() >= 3 {
-        let m = r.len();
-        let ear = (1..=m).find(|&s| {
-            let (a, b, c) = (r[(s - 1) % m], r[s % m], r[(s + 1) % m]);
-            orient(a, b, c) > 0.0
-                && !r.iter().any(|&q| {
-                    q != a
-                        && q != b
-                        && q != c
-                        && orient(a, b, q) >= 0.0
-                        && orient(b, c, q) >= 0.0
-                        && orient(c, a, q) >= 0.0
-                })
-        })?;
-        let (a, b, c) = (r[(ear - 1) % m], r[ear % m], r[(ear + 1) % m]);
-        out.push([a as u32, b as u32, c as u32]);
-        r.remove(ear % m);
-    }
-    Some(out)
 }
 
 const CARRIERS: &[&str] = &[
@@ -840,4 +754,132 @@ fn colliding_representations_do_not_bake() {
             reason: "a Clearance representation beside envelopes"
         })
     );
+}
+
+fn number(v: &Value) -> f64 {
+    match v {
+        Value::String(s) => s.parse().expect("a number"),
+        _ => panic!("a number string"),
+    }
+}
+
+fn pair(v: Option<&Value>) -> [f64; 2] {
+    match common::items(v) {
+        [a, b] => [number(a), number(b)],
+        _ => panic!("a pair"),
+    }
+}
+
+fn member(v: &Value, key: &str) -> f64 {
+    number(get(v, key).expect(key))
+}
+
+/// The rectangle (x0, y0), (x1, y0), (x1, y1), (x0, y1).
+fn corners(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<[f64; 2]> {
+    vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+}
+
+/// The triangles of the crate's mesh rules are the reference tool's in
+/// `spec/vectors/meshes.json`, for every case. Polygons are first taken as `spec/ops.md`
+/// Outlines says: a last point equal to the first dropped, a clockwise one reversed. Triangles
+/// depend only on the outline, so the frame and depth are left out.
+#[test]
+fn rules_give_the_vector_triangles() {
+    let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
+    let cases = common::items(get(&vectors, "cases"));
+    for case in cases {
+        let op = get(case, "op").expect("op");
+        let outline = match get(op, "profile") {
+            None => {
+                let ([x0, x1], [y0, y1]) = (pair(get(op, "x")), pair(get(op, "y")));
+                Outline::Polygon(corners(x0, y0, x1, y1))
+            }
+            Some(p) => match get(p, "op") {
+                Some(Value::String(k)) if k == "rectangle" => {
+                    let [ou, ov] = pair(get(p, "origin"));
+                    let (x, y) = (member(p, "x"), member(p, "y"));
+                    Outline::Polygon(corners(ou, ov, ou + x, ov + y))
+                }
+                Some(Value::String(k)) if k == "rectangleHollow" => {
+                    let (x, y, w) = (member(p, "x"), member(p, "y"), member(p, "wall"));
+                    Outline::Hollow {
+                        outer: corners(0.0, 0.0, x, y),
+                        inner: corners(w, w, x - w, y - w),
+                    }
+                }
+                Some(Value::String(k)) if k == "polygon" => {
+                    let mut points: Vec<[f64; 2]> = common::items(get(p, "points"))
+                        .iter()
+                        .map(|q| pair(Some(q)))
+                        .collect();
+                    if points.len() > 1 && points.first() == points.last() {
+                        points.pop();
+                    }
+                    let n = points.len();
+                    let area: f64 = (0..n)
+                        .map(|i| {
+                            let (a, b) = (points[i], points[(i + 1) % n]);
+                            a[0] * b[1] - b[0] * a[1]
+                        })
+                        .sum();
+                    if area < 0.0 {
+                        // p0, pn−1, …, p1
+                        points[1..].reverse();
+                    }
+                    Outline::Polygon(points)
+                }
+                other => panic!("a profile the vectors do not use: {other:?}"),
+            },
+        };
+        let mesh = mesh_rules(&outline, [0.0, 1.0]).expect("an ear");
+        let want: Vec<u32> = common::items(get(case, "faceVertexIndices"))
+            .iter()
+            .map(|i| match i {
+                Value::Number(i) => *i as u32,
+                _ => panic!("an index"),
+            })
+            .collect();
+        let got: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+        assert_eq!(got, want, "{:?}", get(case, "name"));
+    }
+    assert!(!cases.is_empty());
+}
+
+/// `limitOutput` on bytes is per instance: 13,500 `circleHollow` extrudes, 9,900 in
+/// `Body.accent` and 3,600 in `Body.material`. Neither part's mesh is over 64 MiB, their sum is,
+/// and it is found before either part's mesh tree is built, so a memory-capped wasm instance
+/// returns the error instead of trapping. Their 864,000 points are within the point bound.
+#[test]
+fn the_byte_limit_sums_the_parts() {
+    let (mut doc, given, profile) = accented_handle();
+    let lit = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
+    let (h, r, w) = (
+        1.2345678901234568e30,
+        4.234567890123457e27,
+        1.2345678901234568e27,
+    );
+    let ops: Vec<String> = (0..13_500)
+        .map(|i| {
+            let material = if i < 9_900 { "accent" } else { "material" };
+            format!(
+                r#"{{"id": "s{i}", "op": "extrude", "depth": {d},
+                    "material": {{"op": "ref", "args": ["{material}"]}},
+                    "profile": {{"op": "circleHollow", "radius": {r}, "wall": {w},
+                    "origin": {{"op": "list", "args": [{d}, {d}]}}}}}}"#,
+                d = lit(h),
+                r = lit(r),
+                w = lit(w),
+            )
+        })
+        .collect();
+    let ops = parse(&format!("[{}]", ops.join(","))).expect("parses");
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let Value::Object(body) = &mut entries[0] else {
+        panic!("the Body entry")
+    };
+    body.insert("ops".into(), ops);
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(eval.bake(&mut Rules), Err(BakeError::LimitOutput));
 }

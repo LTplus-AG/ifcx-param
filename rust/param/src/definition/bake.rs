@@ -179,6 +179,9 @@ impl Evaluation {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
             solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
         }
+        // Every child's bytes are counted before any child is built, so an instance over the
+        // limit stops before it allocates a mesh tree.
+        within_bytes(meshes.values(), LIMIT_BYTES)?;
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
             let Some(mesh) = meshes.remove(name.as_str()) else {
@@ -188,7 +191,7 @@ impl Evaluation {
                 .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
                 .collect();
             let envelope = part.get_member("envelope").is_some();
-            let child = baked(mesh, envelope, inherits, &mut budget, name)?;
+            let child = baked(mesh, envelope, inherits, name)?;
             children.insert(name.clone(), child);
         }
         Ok(Bake { children })
@@ -238,10 +241,8 @@ impl Evaluation {
 struct Budget {
     vertices: usize,
     /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
-    /// and 2 per index, `0,`), so a huge kernel mesh stops before it is serialised.
+    /// and 2 per index, `0,`), so a huge kernel mesh stops before it is checked.
     floor: usize,
-    /// The exact mesh bytes of the children written so far.
-    bytes: usize,
 }
 
 /// Appends one record's solid to `mesh`: its outline through the kernel, then each point
@@ -310,15 +311,8 @@ fn baked(
     mesh: Mesh,
     envelope: bool,
     inherits: BTreeMap<String, String>,
-    budget: &mut Budget,
     name: &str,
 ) -> Result<BakedChild, BakeError> {
-    // Counted before the mesh is built, so an oversized one stops before it is allocated.
-    let bytes = mesh_bytes(&mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
-    budget.bytes = budget.bytes.saturating_add(bytes);
-    if budget.bytes > LIMIT_BYTES {
-        return Err(BakeError::LimitOutput);
-    }
     let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
     if envelope {
         let invisible =
@@ -361,6 +355,23 @@ fn geometry(mesh: &Mesh) -> Value {
             ),
         ),
     ]))
+}
+
+/// `limitOutput` on bytes: the meshes of one instance, as [`geometry`] stores them, in at most
+/// `limit` bytes, counted without building any of them.
+fn within_bytes<'a>(
+    meshes: impl IntoIterator<Item = &'a Mesh>,
+    limit: usize,
+) -> Result<(), BakeError> {
+    let mut bytes = 0usize;
+    for mesh in meshes {
+        let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("a mesh: {e}")))?;
+        bytes = bytes.saturating_add(n);
+        if bytes > limit {
+            return Err(BakeError::LimitOutput);
+        }
+    }
+    Ok(())
 }
 
 /// The RFC 8785 bytes of [`geometry`],
@@ -559,6 +570,23 @@ fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
 mod tests {
     use super::*;
     use crate::jcs::canonical_string;
+
+    /// The limit is on the instance: meshes that each fit can exceed it together, and that is
+    /// found before any of them is built.
+    #[test]
+    fn the_byte_limit_sums_the_instance() {
+        let mesh = Mesh {
+            points: vec![[0.5; 3]; 3],
+            triangles: vec![[0, 1, 2]],
+        };
+        let one = mesh_bytes(&mesh).expect("finite");
+        assert_eq!(within_bytes([&mesh], one), Ok(()));
+        assert_eq!(within_bytes([&mesh, &mesh], 2 * one), Ok(()));
+        assert_eq!(
+            within_bytes([&mesh, &mesh], 2 * one - 1),
+            Err(BakeError::LimitOutput)
+        );
+    }
 
     /// The counted bytes are the bytes the baked node stores.
     #[test]

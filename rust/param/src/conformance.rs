@@ -37,6 +37,14 @@ use crate::expr::{
     EvalError, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
+use crate::kernel::{Mesh, Outline};
+
+/// The mesh `spec/ops.md` (Solids) gives for a `block` or `extrude` of `outline` from
+/// `levels[0]` to `levels[1]`, in the profile's local frame; None when a polygonal cap has no
+/// ear. A [`crate::kernel::Kernel`] must give exactly this mesh, and bake rejects any other.
+pub fn mesh_rules(outline: &Outline, levels: [f64; 2]) -> Option<Mesh> {
+    crate::kernel::rules(outline, levels)
+}
 
 /// The format of a vector file. Each file of `spec/vectors` is registered with one kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
