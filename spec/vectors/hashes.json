@@ -5338,6 +5338,7 @@
     {
       "name": "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)",
       "definition": "example.org/hardware/lever-handle@1.0.0",
+      "useSite": "handle:sash1",
       "given": {
         "projection": 0.065,
         "roseDiameter": 0.052,

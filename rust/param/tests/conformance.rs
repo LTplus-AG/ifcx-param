@@ -116,8 +116,8 @@ fn conformance_vectors() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Only the vectors' generated child waits for a handedness the evaluator does not state; the
-/// same case under another name fails, so a missed handedness cannot hide as not-yet.
+/// Only a case with a `useSite`, a generated child, waits for a handedness the evaluator does
+/// not state; the same case without it fails, so a missed handedness cannot hide as not-yet.
 #[test]
 fn an_unstated_handedness_fails_unless_generated() {
     let documents = carrier_documents();
@@ -134,8 +134,9 @@ fn an_unstated_handedness_fails_unless_generated() {
             .expect("the case is reported")
     };
     assert_eq!(outcome(hashes, generated), Wait(NotYet::Subset));
-    let renamed = hashes.replace(generated, "renamed handle");
-    assert!(matches!(outcome(&renamed, "renamed handle"), Fail(_)));
+    let plain = hashes.replace(r#""useSite": "handle:sash1","#, "");
+    assert_ne!(plain, hashes, "the generated child has a useSite");
+    assert!(matches!(outcome(&plain, generated), Fail(_)));
 }
 
 #[cfg(not(target_os = "wasi"))]

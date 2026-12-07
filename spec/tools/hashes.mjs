@@ -233,7 +233,8 @@ const B5 = storedValues(attrs(catalog, P.b500), bk);
 const E = storedValues(attrs(catalog, P.elbowType), ek);
 const profile = { representations: ['Body', 'Clearance'] };
 const dimsEval = digestOf(packageEvaluationProjection(dims));
-const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
+// `useSite` names the use that produced a generated child, whose context always states handedness.
+const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), ...(opts.useSite ? { useSite: opts.useSite } : {}), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
@@ -264,7 +265,7 @@ const source = [
   sourceCase('handle pair, a slot value with its own values', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle110) }, { ...ref(handle110), values: { projection: 0.07 } })),
   sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
-    { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' } }),
+    { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
 
 // outputDigest: the composed own attributes without the marker, and the node's own inherits.

@@ -1320,6 +1320,7 @@ mod hashes {
             ("type", Shape::Any),
             ("occurrence", Shape::Any),
             ("given", Shape::Any),
+            ("useSite", Shape::Str),
             ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
@@ -1565,11 +1566,11 @@ mod hashes {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        // An element a `use` produces always states handedness, read or not
-        // (`spec/hashes-records.md`, sourceHash `context`); the slice evaluates a definition on
-        // its own, so that element waits. The vectors mark it only by its name. Any other case
-        // compares, so a handedness the evaluator misses fails.
-        let generated = text(case, "name").is_ok_and(|n| n.starts_with("generated child "));
+        // An element a `use` produces, which the case marks with `useSite`, always states
+        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`); the slice
+        // evaluates a definition on its own, so that element waits. Any other case compares, so
+        // a handedness the evaluator misses fails.
+        let generated = get(case, "useSite").is_some();
         if generated && entries(get(eval.source_preimage(), "context")).is_empty() {
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
