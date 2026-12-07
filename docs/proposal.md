@@ -163,7 +163,7 @@ self-testing, not buildingSMART certification.
 
 | Role | Passes when |
 |---|---|
-| Reader | It loads every suite file, recomputes stamps and document digests, displays stored meshes and applies the baked-only port contract (Annex C item 10). |
+| Reader | It loads every suite file, recomputes stamps and document digests, displays stored meshes and applies the baked-only port contract (Annex C item 10; the port digest is not defined yet). |
 | Writer | Its files pass the reader checks, with digests, paths, stamps, row expansion (a catalog row written as one value key per input column) and catalog fields as the sketch specifies. |
 | Evaluator | It produces bit-identical canonical records, bit-identical meshes for representations without a boolean (Annex C item 96), and the specified error codes for every case. |
 | Exporter | Its exports meet the [export acceptance](adr/0012-ifc4-export.md#export-acceptance) criterion. |
