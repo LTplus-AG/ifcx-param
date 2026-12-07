@@ -287,7 +287,8 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
 2. **Wrong value kind.** An expression whose type is not the attribute's value kind is a load
    error, like other type errors ([Types and numerics](types-numerics.md#promotion-and-unification)).
 3. **Positive measures.** An `IfcPositiveLengthMeasure` value of zero or below is an evaluation
-   error when computed and a load error when a literal, as for an enumeration value.
+   error when computed and a load error when a literal, as for an enumeration value; both carry the
+   code `ifcBound` (ruled 2026-12-07, maintainer).
 4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`
    are excluded until v1.0 has list attributes and value types for dimensionless numbers, pressure
    and force. Adding them later relaxes the list; no definition that loads today stops loading.
@@ -296,7 +297,7 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
    from `excluded` to `classes` in [settable-attributes.json](settable-attributes.json).
    `FrictionCoefficient` keeps the 0..1 bound of `IfcNormalisedRatioMeasure`, checked on the value
    as decision 3 checks a positive measure: outside 0..1 is an evaluation error when computed and a
-   load error when a literal (ruled 2026-12-07, maintainer).
+   load error when a literal, both `ifcBound` (ruled 2026-12-07, maintainer).
 5. **`ApplicableOccurrence`.** Excluded, since the exporter knows the occurrence class.
 6. **Class set.** Spatial elements with a type (`IfcSpace` and `IfcSpaceType`, `IfcSpatialZone`
    and `IfcSpatialZoneType`) are not covered. IFC4 `IfcWallElementedCase` and

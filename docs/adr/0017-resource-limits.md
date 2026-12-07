@@ -51,8 +51,9 @@ and boundary vectors cover the limits whose cases fit in a vector file
   Amended 2026-12-07 (maintainer): top-level instances evaluate in node path order, so the pending
   set is reproducible; generated children keep their evaluation order, index order for a `repeat`, and count towards the per-file instance limit; a shared child's
   generated children are evaluated in index order at its first use site in definition order within each top-level
-  instance, and a later site there reuses them only when its resolved values are identical to
-  the first site's; every site counts towards the per-file instance limit, reused or not; a flex case a per-file
+  instance, and a later site there reuses them only when everything the child reads (values, slot
+  values, context bindings such as `handedness`) is identical to the first site's; every site
+  that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case a per-file
   limit interrupts gives no result (item 64).
 * **Watchdogs** cover peak memory, kernel work and wall time. They are implementation
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
