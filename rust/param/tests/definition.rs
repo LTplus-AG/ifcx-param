@@ -556,7 +556,7 @@ fn outputs_are_typed_and_evaluated() {
         )),
         "{}",
     );
-    assert_eq!(evaluation(&f).1, "#/properties/a::P/expr");
+    assert_eq!(evaluation(&f).1, "#/properties/a::P");
     let f = failure(
         &with(&format!(r#""ifc": {{"occurrence": {{"Tag": {divide}}}}}"#)),
         "{}",
@@ -653,4 +653,56 @@ fn load_rules() {
         invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
         "/representations/0/ops/0/op"
     );
+}
+
+/// Round four of review: pending typing, tables, enum types, property paths, input flags.
+#[test]
+fn load_rules_round_four() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let sum = format!(
+        r#"{{"op": "sum", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        lit("1")
+    );
+    let pending = with(&format!(
+        r#""derived": {{"n": {{"type": "integer", "expr": {sum}}}}}"#
+    ))
+    .replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert_eq!(unsupported(&pending), "/derived/n/expr");
+    assert_eq!(
+        invalid_at(&with(r#""tables": {"w": {"catalog": "example.org/x/y"}}"#)),
+        "/inputs/w"
+    );
+    assert!(Definition::load(&with(r#""tables": {"t": {"catalog": "example.org/x/y"}}"#)).is_ok());
+    assert_eq!(
+        invalid_at(&with(
+            r#""tables": {"t": {"catalog": "example.org/x/y", "columns": {}, "rows": {}}}"#
+        )),
+        "/tables/t"
+    );
+    let enum_input = definition(&body(&unit_block(""))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"e":{"optional":true,"type":{"enum":"nope"}},"#,
+    );
+    assert_eq!(invalid_at(&enum_input), "/inputs/e/type");
+    let divide = call("/", &r("w"), &lit("0"));
+    let f = failure(
+        &with(&format!(
+            r#""properties": {{"a::P": {{"expr": {divide}}}}}"#
+        )),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/properties/a::P");
+    let flag = definition(&body(&unit_block(""))).replace(
+        r#""default":{"q":"1","u":"m"},"#,
+        r#""default":{"q":"1","u":"m"},"optional":"yes","#,
+    );
+    assert_eq!(invalid_at(&flag), "/inputs/w/optional");
+    let ui = definition(&body(&unit_block(""))).replace(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&m(1.0)).unwrap()).unwrap()
+        ),
+    );
+    assert_eq!(invalid_at(&ui), "/inputs/w/ui/visible");
 }

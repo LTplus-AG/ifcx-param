@@ -401,6 +401,7 @@ impl Loader {
         let inputs = self.inputs(top.get("inputs"))?;
         let derived = self.derived(top.get("derived"))?;
         let derived_order = acyclic(&derived)?;
+        self.ui(top.get("inputs"))?;
         let mut checks = Vec::new();
         if let Some(c) = top.get("checks") {
             for (name, check) in utf16_order(obj(c, "/checks")?) {
@@ -453,6 +454,27 @@ impl Loader {
         })
     }
 
+    /// Each input's `ui.enabled` and `ui.visible`, typed as booleans and not evaluated: they
+    /// steer an editor, not the records.
+    fn ui(&mut self, inputs: Option<&Value>) -> Result<(), LoadError> {
+        let Some(Value::Object(inputs)) = inputs else {
+            return Ok(());
+        };
+        for (name, decl) in inputs {
+            let Some(ui) = decl.get_member("ui") else {
+                continue;
+            };
+            let path = format!("/inputs/{}/ui", token(name));
+            let ui = obj(ui, &path)?;
+            for k in ["enabled", "visible"] {
+                if let Some(e) = ui.get(k) {
+                    self.expr(Some(e), &format!("{path}/{k}"), &Type::Boolean)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// An op's `id`: the id grammar, and unique among the definition's op ids.
     fn op_id(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Result<(), LoadError> {
         let Some(id) = m.get("id") else { return Ok(()) };
@@ -480,11 +502,11 @@ impl Loader {
         let mut out = Vec::new();
         if let Some(p) = properties {
             for (key, v) in utf16_order(obj(p, "/properties")?) {
-                let mut path = format!("/properties/{}", token(key));
+                // One field path for either form (`spec/evaluation.md`, Field paths).
+                let path = format!("/properties/{}", token(key));
                 let expr = match v {
                     Value::Object(m) if !m.contains_key("op") => {
                         only(m, &["expr", "displayUnit"], &path, false)?;
-                        path.push_str("/expr");
                         m.get("expr")
                     }
                     v => Some(v),
@@ -553,9 +575,40 @@ impl Loader {
         let Some(tables) = tables else { return Ok(()) };
         for (name, t) in obj(tables, "/tables")? {
             let path = format!("/tables/{}", token(name));
-            if !obj(t, &path)?.contains_key("catalog") {
+            let t = obj(t, &path)?;
+            only(
+                t,
+                &[
+                    "catalog",
+                    "package",
+                    "digest",
+                    "mustMatchRow",
+                    "keys",
+                    "columns",
+                    "rows",
+                    "label",
+                    "description",
+                ],
+                &path,
+                false,
+            )?;
+            let has = |ks: &[&str]| ks.iter().any(|k| t.contains_key(*k));
+            let all = |ks: &[&str]| ks.iter().all(|k| t.contains_key(*k));
+            // The three exclusive forms: catalog, inline, pinned package.
+            if t.contains_key("catalog") && !has(&["package", "digest", "columns", "rows", "keys"])
+            {
+                // Not read by records or stamps.
+            } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"])
+                || all(&["package", "digest"])
+                    && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
+            {
                 return Err(unsupported(&path, "a lookup table"));
+            } else {
+                return Err(invalid(&path, "not a catalog, inline or package table"));
             }
+            self.scope
+                .declare(name, NameKind::Table)
+                .map_err(|e| expr_error(&path, e))?;
         }
         Ok(())
     }
@@ -583,7 +636,23 @@ impl Loader {
                 }
                 None => return Err(invalid(&format!("{path}/type"), "not an input type")),
             };
-            let optional = matches!(decl.get("optional"), Some(Value::Bool(true)));
+            let flag = |k: &str| match decl.get(k) {
+                None => Ok(false),
+                Some(Value::Bool(b)) => Ok(*b),
+                Some(_) => Err(invalid(&format!("{path}/{k}"), "not a boolean")),
+            };
+            let optional = flag("optional")?;
+            if flag("schedulable")? && !decl.contains_key("uri") {
+                return Err(invalid(
+                    &format!("{path}/uri"),
+                    "a schedulable input without a uri",
+                ));
+            }
+            if let Type::Enum(e) = &ty {
+                if !self.enums.contains_key(e) {
+                    return Err(invalid(&format!("{path}/type"), format!("no enum {e:?}")));
+                }
+            }
             let mut default = None;
             match (decl.get("default"), &ty) {
                 (None, _) if optional => {}
@@ -681,6 +750,7 @@ impl Loader {
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
+            (None, _) => return Err(unsupported(path, "an expression typing does not cover yet")),
             _ => {
                 return Err(LoadError::Invalid {
                     code: ErrorCode::Type.registry_code().unwrap_or("load"),
