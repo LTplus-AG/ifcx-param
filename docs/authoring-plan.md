@@ -23,8 +23,8 @@ editor and publish stay in M5.
   crate code (`leadingZero`, finer than the registry's, which here is `load`). Lexing and parsing
   errors also carry a byte offset into the expression string (`Error` in
   `rust/param/src/expr/mod.rs`); type and evaluation errors carry none. The printer writes SI:
-  `= depth - 2mm` prints as `= depth - 0.002 m`. Loading a definition and evaluating it are b0
-  (M0.5).
+  `= depth - 2mm` prints as `= depth - 0.002 m`. The crate also loads and evaluates the slice
+  subset of a canonical definition (b0, #27).
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
   package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
   need the npm package, since this repository must not depend on ifc-lite. The document API is
@@ -158,7 +158,8 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 
 A tool given a definition with a member past what it covers returns `ok: false` and the members
 under `unsupported`, in place of its result. The registry code `unsupported`, not yet added, names
-this ([D15][decided]). It is not an error, so these members are not `diagnostics`.
+this ([D15][decided]). It is not reported as a document failure, so these members are not
+`diagnostics`; its registry kind is settled in #25.
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
@@ -179,7 +180,7 @@ ifc-lite kernel adapter and comes later.
 | Small grammar, no statements; iteration only through the `repeat` op | Defaults and ranges are typed literals (`{"q": "900", "u": "mm"}`), not expression text, so two notations for one quantity | Skill states the rule; the check names the member ([D13][decided]) |
 | Stable codes and field paths | Op pointers use array indices (`/representations/0/ops/3`), which shift when an op is inserted; a diagnostic inside a used definition (`handle:sash1#/inputs/projection`) names a member of another document | `param_edit` applies a batch in order; the agent re-reads paths after a check and edits the used definition or the binding a nested diagnostic names ([D6][decided]) |
 | Flex cases as built-in tests | Digests and pins cannot be written by hand | `param_pin` computes them |
-| Closed member lists: a typo is an error, not ignored | Id grammar `[a-z][A-Za-z0-9]*` rejects `frame_width` | The hint for that member names the grammar |
+| Closed member lists: a typo is an error, not ignored | The id grammar rejects `frame-width` | The hint for that member names the grammar |
 | Error messages are free text, so tools may add hints | Free text differs between tools | Evals score on code and path, not message |
 
 ### Corpus, skill and evals
