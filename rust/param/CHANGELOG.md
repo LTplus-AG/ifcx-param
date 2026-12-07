@@ -22,7 +22,9 @@
   `material` must be a material input (Annex C item 47), and an `at` states `axis` and
   `refDirection` together (item 72). Known gap: the value tests (`range`, `step`, `allowed`,
   `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the
-  spec makes such an instance not evaluable.
+  spec makes such an instance not evaluable. Known limit: `Definition::load` checks member
+  shapes with its own rules, not against the canonical definition JSON Schema, so a document the schema
+  rejects may load; a schema check lands before 0.2.0.
 - `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes
   `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of

@@ -20,6 +20,10 @@
 //! slice cannot evaluate, so a document that also breaks a load rule elsewhere, even inside that
 //! member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
 //! load error in an earlier document and unsupported from 1.3, whether on an op or a port.
+//!
+//! Known limit: member shapes are checked by the loader's rules, not validated against
+//! `spec/schemas/definition-canonical-1.schema.json`, so a document the schema rejects may load.
+//! A JSON Schema check lands before 0.2.0.
 
 mod eval;
 
@@ -493,7 +497,8 @@ impl Definition {
     }
 
     /// Loads a canonical definition document from its stored bytes: parsed with the document
-    /// depth cap, rejected unless the bytes are canonical, then typed.
+    /// depth cap, rejected unless the bytes are canonical, then typed. Member shapes are not yet
+    /// validated against the definition schema (see the module docs).
     pub fn load(bytes: &str) -> Result<Self, LoadError> {
         let document = parse_document(bytes).map_err(|e| LoadError::Invalid {
             code: e.registry_code(),

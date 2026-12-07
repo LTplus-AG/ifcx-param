@@ -67,7 +67,8 @@ pub enum Kind {
     Limits,
 }
 
-/// What a case that this crate cannot decide yet waits for.
+/// What a case that this crate cannot decide yet waits for; a scenario waits for the reason of
+/// its first waiting case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
@@ -79,12 +80,15 @@ pub enum NotYet {
     Frames,
     /// Mesh generation.
     Geometry,
-    /// SHA-256 digests, and the scenarios comparing them.
+    /// The stamps a body key preimage is built from.
     Stamps,
-    /// A definition document the vectors name and do not hold.
+    /// A definition document the vectors name and do not hold, or a pin two different documents
+    /// claim.
     Definition,
-    /// A definition or a stamp member outside the slice evaluator's subset (`use`, tables,
-    /// slots, `revolve` and the other ops it does not evaluate yet).
+    /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
+    /// (`use`, tables, slots, `revolve` and the other ops it does not evaluate yet), a
+    /// `sourceHash` preimage with uses, packages, cuts or a base, or a generated child whose
+    /// handedness the slice cannot state.
     Subset,
     /// Loading a whole definition document: lowering, typing and the static recurrence.
     Loader,
