@@ -40,8 +40,8 @@ and boundary vectors cover the limits whose cases fit in a vector file
   The table's Checked column gives each limit's kind of error; an evaluation error leaves
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
-  ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is the one
-  exception, a load error of kind `load` ([E2](../../spec/evaluation.md#decisions)). A *per-file limit* that is exceeded leaves the remaining
+  ([step 4](../spec-sketch.md#steps)). A supplied mesh whose digest, computed from values, is unresolved
+  is the one exception: `meshUnresolved`, of kind `load` ([E2](../../spec/evaluation.md#decisions)). A *per-file limit* that is exceeded leaves the remaining
   instances, the one being evaluated included, **pending**. The draft proposes a conformance
   case for each semantic counter. Which instances are pending after a per-file limit depends
   on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).

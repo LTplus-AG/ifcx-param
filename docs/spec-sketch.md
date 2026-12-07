@@ -294,7 +294,9 @@ is a load error.
 value base + k × step, rounded once to binary64, equals v. Base is the range's lower bound, or 0
 without a range; k is the integer nearest to (v − base) / step, that quotient computed in binary64
 from the SI doubles of v, base and step. When that quotient lies exactly midway between two
-integers, v is not on its step. The binary64 quotient is rounded once to the nearest integer k,
+integers, or v − base or the quotient is not finite, v is not on its step. Each binary64
+operation is correctly rounded, so every implementation finds the same k; far from base in step
+units, that rounding can make an exact multiple fail. The binary64 quotient is rounded once to the nearest integer k,
 and the exact base + k × step once to binary64 ([Annex C](#annex-c-open-items) item 38). Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
@@ -1382,7 +1384,7 @@ Each item names the section it belongs to.
 91. **Decided 2026-12-07 (maintainer).** E1 of [Evaluation order and diagnostics](../spec/evaluation.md#decisions) stands; a shared child's outputs evaluate after its geometry; a mesh coordinate that is not finite is reported at its op in step 7; other gaps follow the step order. Open: how O7 meets an expression error, which member a non-finite coordinate names and whether step 7 moves the coordinates O7 orders in step 6, and what `expect.checks` records for a root check a `limitLookup` or `limitListBytes` reaches ([Steps](#steps)).
 92. **Decided 2026-12-07 (maintainer).** E2 of [Evaluation order and diagnostics](../spec/evaluation.md#decisions) stands as written: code `load`, kind `load`, a candidate over its own bound fails to load; a loader reports every load error of a document, sorted by field path ([Error kinds](#error-kinds)).
 93. **Decided 2026-12-07 (maintainer).** An `extrude` or `revolve` whose profile's `when` is false gives an empty result, like any op whose `when` is false ([Op catalogue](../spec/ops.md#decisions) O1).
-94. **Decided 2026-12-07 (maintainer).** An `of` names ops in its own representation entry and scope only; one in another entry, a `repeat` body, a `switch` case or a profile is a load error, and so is an empty `of` ([Op catalogue](../spec/ops.md#decisions) O2).
+94. **Decided 2026-12-07 (maintainer).** An `of` names ops in its own representation entry and scope only; one in another entry, one inside a `repeat` body or a `switch` case named from outside it, or a profile is a load error, and so is an empty `of` ([Op catalogue](../spec/ops.md#decisions) O2).
 95. **Decided 2026-12-07 (maintainer).** A self-intersecting polygon is an evaluation error, found by an O(n²) segment test that `limitPoints` bounds ([Op catalogue](../spec/ops.md#decisions) O3).
 96. **Decided 2026-12-07 (maintainer).** Meshes made under the mesh rules for representations without a boolean are conformance values, as records are; this amends [ADR 0013](adr/0013-conformance-and-second-implementation.md) ([Op catalogue](../spec/ops.md#decisions) O4).
 97. **Decided 2026-12-07 (maintainer).** A profile op outside a `profile` member is a load error ([Op catalogue](../spec/ops.md#decisions) O5).
