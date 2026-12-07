@@ -69,8 +69,10 @@ in parallel. Three rules fix what it observes:
    ([Diagnostics](#diagnostics)).
    A failed `warning` check is a lint warning.
 3. **Step 6, geometry.** The representation entries whose identifier the effective profile lists,
-   in the order of `representations`; an entry's `when` first, then its ops in list order, then
-   `mixedPartition` once its last op is done, at the entry's `ops`. Within an op, `when` first;
+   in the order of `representations`; an entry's `when` first, then its ops in list order. Entries
+   with one identifier and view share a record-set key ([Record set](hashes-records.md#procedural-records)), and
+   `mixedPartition` for a key is tested right after the ops of the last entry sharing it, so an op
+   error in any of them comes first. Within an op, `when` first;
    then
    * `repeat`: `count`; then for each index from 0, its `key`, then its `body`;
    * `switch`: `on`, then the case it selects;
@@ -160,7 +162,7 @@ free text and is not compared.
 |---|---|---|
 | `kind` | always | `load`, `evaluation` or `validation` ([Error kinds](../docs/spec-sketch.md#error-kinds)) |
 | `code` | always, except for a failed check | a [registry](error-codes.md) code |
-| `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`); for `mixedPartition`, the representation entry's `ops`; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
+| `path` | an evaluation error other than a failed check or a limit metered per instance (below), or than a per-instance charge or `slotCycle` ([E2](#decisions)); a validation error found by evaluating a type node's properties or `ifc.type`, other than a limit metered per instance; a load error, where the rule below gives one ([E2](#decisions)) | the field path of the member where the failure arose: the input of a value test, the derived value whose own expression raised it, or else the member whose expression raised it or whose condition failed; for a condition on an op's operands rather than one member, the member that holds them (`of` for `kernelBoolean` and `meshDifference`); for `mixedPartition`, the `ops` of the first entry, in the order of `representations`, whose records make its key mixed; for a load error, the member that breaks the rule, or for a step 2 outcome the member that holds the pin |
 | `at` | an evaluation error that arose in a derived value, other than a limit metered per instance; a value test of a nested value from a binding or a slot `default` | the field path of the member where the failure took effect: the vertex that read the derived value, or the binding or `default` member that supplied the value |
 | `check` | a failed check | the check's field path |
 | `node`, `attribute` | a validation error of a node (`node` alone for a limit metered per instance on a type node); a value test of a value a node holds; a load error, where the rule below gives them; a per-instance charge or `slotCycle` of a slot value, where one slot key selects the candidate ([E2](#decisions)) | the node's path and the key |
