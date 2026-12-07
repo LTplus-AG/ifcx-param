@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The conformance runner: runs the vector files of `spec/vectors` against this crate.
+//! The conformance runner: runs the vector files of `spec/vectors` against this crate. Also
+//! [`mesh_rules`], the mesh a [`crate::kernel::Kernel`] must give.
 //!
 //! Unstable: behind the `conformance` feature, off by default, outside the API snapshot, and
 //! free to change in any release as the evaluator grows.
@@ -37,6 +38,14 @@ use crate::expr::{
     EvalError, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
+use crate::kernel::{Mesh, Outline};
+
+/// The mesh `spec/ops.md` (Solids) gives for a `block` or `extrude` of `outline` from
+/// `levels[0]` to `levels[1]`, in the profile's local frame; None when a polygonal cap has no
+/// ear. A [`crate::kernel::Kernel`] must give exactly this mesh, and bake rejects any other.
+pub fn mesh_rules(outline: &Outline, levels: [f64; 2]) -> Option<Mesh> {
+    crate::kernel::rules(outline, levels)
+}
 
 /// The format of a vector file. Each file of `spec/vectors` is registered with one kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

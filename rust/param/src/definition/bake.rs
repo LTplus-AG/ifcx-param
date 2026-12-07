@@ -1,0 +1,612 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Baking an evaluation through a [`Kernel`] and writing its derived record.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use super::eval::Evaluation;
+use super::{utf16_order, Member};
+use crate::hash::{baked_node_path, output_digest};
+use crate::jcs::{write_number, JcsError, Value};
+use crate::kernel::{rules, Kernel, KernelFailure, Mesh, Outline};
+use crate::math;
+
+/// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
+const LIMIT_VERTICES: usize = 1_000_000;
+/// `limitOutput`: the RFC 8785 bytes of every mesh of one instance, as the baked nodes store
+/// them.
+const LIMIT_BYTES: usize = 64 << 20;
+
+/// Why an evaluation did not bake.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BakeError {
+    /// An evaluation error of the instance: `nonFinite` for a placed point that is not finite
+    /// before or after the scaling for rounding.
+    Evaluation {
+        /// The registry code.
+        code: &'static str,
+        /// The field path of the record whose solid raised it.
+        path: String,
+    },
+    /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
+    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). It is metered on
+    /// each kernel mesh before the mesh is checked, so an oversized broken mesh gives this.
+    LimitOutput,
+    /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
+    /// fixes, points and triangles in their order: an evaluation error of the instance with no
+    /// registry code yet (provisional). A cap with no ear is one too, found before the kernel
+    /// runs.
+    Rejected {
+        /// The field path of the record.
+        path: String,
+        /// The kernel's reason, or the rule the mesh breaks.
+        reason: String,
+    },
+    /// The kernel stopped on a watchdog or work budget: the instance stays pending and nothing
+    /// is baked.
+    Pending {
+        /// The field path of the record.
+        path: String,
+    },
+    /// A baked child name that two partition entries share, or that holds `/`, which an
+    /// `outputDigest` key cannot (`record-1.schema.json`). Annex C item 56 settles only the
+    /// envelope names (a load error), so this is provisional and has no registry code.
+    ChildName {
+        /// The child name.
+        name: String,
+        /// Which of the cases it is.
+        reason: &'static str,
+    },
+    /// The evaluation's own records and partition disagree, or a record is one bake cannot
+    /// read: a bug in this crate, never a property of the definition.
+    Internal(String),
+}
+
+impl fmt::Display for BakeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Evaluation { code, path } => write!(f, "{code} at {path}"),
+            Self::LimitOutput => f.write_str("limitOutput"),
+            Self::Rejected { path, reason } => write!(f, "{path} did not mesh: {reason}"),
+            Self::Pending { path } => write!(f, "pending at {path}"),
+            Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
+            Self::Internal(what) => write!(f, "internal error: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for BakeError {}
+
+/// One baked child of an occurrence (spec sketch, Baked children).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct BakedChild {
+    /// Its own attributes: `usd::usdgeom::mesh`, `usd::usdgeom::visibility` on an envelope,
+    /// and the `ifcxparam::baked` marker.
+    pub attributes: BTreeMap<String, Value>,
+    /// Its `inherits`: `material` to the material node, empty for an envelope.
+    pub inherits: BTreeMap<String, String>,
+    /// Its outputDigest.
+    pub output_digest: String,
+    /// Its node path, UUIDv5 of `baked/` and the digest.
+    pub path: String,
+}
+
+/// The baked children of one evaluation, by child name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bake {
+    children: BTreeMap<String, BakedChild>,
+}
+
+impl Bake {
+    /// Each baked child by name; a representation or part with no triangles has none.
+    pub fn children(&self) -> &BTreeMap<String, BakedChild> {
+        &self.children
+    }
+}
+
+/// What the derived record takes from outside the evaluation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stamp<'a> {
+    /// The composed node's `inputsHash` ([`crate::hash::inputs_hash`]).
+    pub inputs_hash: &'a str,
+    /// The evaluator, `<name>@<semver>` as `ifcx-param@0.2.0` (Annex C item 21).
+    pub evaluator: &'a str,
+    /// The record's `tolerance`. Annex C item 20 drops it from v1.0 records; it stays until
+    /// the record schema and the example records are regenerated without it (#25).
+    pub tolerance: f64,
+}
+
+impl Evaluation {
+    /// Bakes the records through `kernel`: one child per entry of the material partition, its
+    /// solids concatenated in record order (`spec/ops.md`, Assembly), each point placed through
+    /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
+    /// in the canonical order (`spec/evaluation.md`, step 6): the representation entries in the
+    /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
+    pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
+        let records = self.records();
+        let slash = members(Some(self.partition()))
+            .map(|(name, _)| (name.clone(), "it holds '/'"))
+            .find(|(name, _)| name.contains('/'));
+        let shared = self
+            .collision
+            .clone()
+            .map(|name| (name, "two partition entries share it"));
+        if let Some((name, reason)) = shared.or(slash) {
+            return Err(BakeError::ChildName { name, reason });
+        }
+        // The partition and records are the evaluator's own: a lookup that misses is a bug,
+        // reported rather than baked as nothing.
+        let missing = |what: &str| {
+            BakeError::Internal(format!(
+                "{what}: a record the partition does not place, or the reverse"
+            ))
+        };
+        let mut placed: BTreeMap<(&str, usize), &str> = BTreeMap::new();
+        let mut envelope_of: BTreeMap<&str, &str> = BTreeMap::new();
+        for (name, part) in members(Some(self.partition())) {
+            match part.get_member("envelope") {
+                Some(Value::String(id)) => {
+                    envelope_of.insert(id, name);
+                }
+                _ => {
+                    let key = text(part.get_member("representation"));
+                    for i in items(part.get_member("records")) {
+                        let Value::Number(i) = i else {
+                            return Err(missing(name));
+                        };
+                        placed.insert((key, *i as usize), name);
+                    }
+                }
+            }
+        }
+        let mut budget = Budget::default();
+        let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
+        let representations = records.get_member("representations");
+        for (key, range) in &self.entries {
+            let list = items(representations.and_then(|r| r.get_member(key)));
+            for i in range.clone() {
+                let record = list.get(i).ok_or_else(|| missing(key))?;
+                let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
+                solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+            }
+        }
+        let envelopes = match records.get_member("envelopes") {
+            Some(Value::Object(m)) => utf16_order(m),
+            _ => Vec::new(),
+        };
+        for (id, record) in envelopes {
+            let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
+            solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+        }
+        // Every child's bytes are counted before any child is built, so an instance over the
+        // limit stops before it allocates a mesh tree.
+        within_bytes(meshes.iter().map(|(k, m)| (*k, m)), LIMIT_BYTES)?;
+        let mut children = BTreeMap::new();
+        for (name, part) in members(Some(self.partition())) {
+            let Some(mesh) = meshes.remove(name.as_str()) else {
+                continue;
+            };
+            let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
+                .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
+                .collect();
+            let envelope = part.get_member("envelope").is_some();
+            let child = baked(mesh, envelope, inherits, name)?;
+            children.insert(name.clone(), child);
+        }
+        Ok(Bake { children })
+    }
+
+    /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
+    /// (`spec/hashes-records.md`, Derived record). In the slice `uses` and `packages` are
+    /// empty and no supplied mesh is placed. `bake` must come from this evaluation, and
+    /// `stamp.tolerance` must be finite for the record to canonicalise.
+    pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
+        let string = |s: &str| Value::String(s.to_string());
+        let output = bake
+            .children
+            .iter()
+            .map(|(k, c)| (k.clone(), string(&c.output_digest)))
+            .collect();
+        let mut record = BTreeMap::from([
+            ("inputsHash".to_string(), string(stamp.inputs_hash)),
+            ("sourceHash".into(), string(self.source_hash())),
+            (
+                "dependencies".into(),
+                Value::Object(BTreeMap::from([
+                    ("definition".to_string(), string(&self.document_digest)),
+                    ("uses".into(), Value::Object(BTreeMap::new())),
+                    ("packages".into(), Value::Object(BTreeMap::new())),
+                ])),
+            ),
+            ("outputDigest".into(), Value::Object(output)),
+            ("evaluator".into(), string(stamp.evaluator)),
+            ("language".into(), string(&self.language)),
+            ("tolerance".into(), Value::Number(stamp.tolerance)),
+        ]);
+        if let Some(ports) = &self.ports {
+            record.insert("ports".into(), ports.clone());
+        }
+        if let Some(context) = self.source_preimage().get_member("context") {
+            if members(Some(context)).next().is_some() {
+                record.insert("context".into(), context.clone());
+            }
+        }
+        Value::Object(record)
+    }
+}
+
+/// What one instance has baked so far, against `limitOutput`.
+#[derive(Default)]
+struct Budget {
+    vertices: usize,
+    /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
+    /// and 2 per index, `0,`), so a huge kernel mesh stops before it is checked.
+    floor: usize,
+}
+
+/// Appends one record's solid to `mesh`: its outline through the kernel, then each point
+/// placed and rounded, the indices offset by the points before them.
+fn solid(
+    record: &Value,
+    kernel: &mut dyn Kernel,
+    mesh: &mut Mesh,
+    budget: &mut Budget,
+) -> Result<(), BakeError> {
+    let path = text(record.get_member("path")).to_string();
+    let rejected = |reason: &str| BakeError::Rejected {
+        path: path.clone(),
+        reason: reason.to_string(),
+    };
+    let (outline, levels) = outline(record)
+        .ok_or_else(|| BakeError::Internal(format!("{path}: not a block or extrude record")))?;
+    // A cap with no ear fails the record whatever the kernel would do.
+    let want = rules(&outline, levels)
+        .ok_or_else(|| rejected("a cap with no ear (spec/ops.md, Cap triangulation)"))?;
+    let local = kernel.extrude(&outline, levels).map_err(|f| match f {
+        KernelFailure::Rejected(reason) => rejected(&reason),
+        KernelFailure::Pending => BakeError::Pending { path: path.clone() },
+    })?;
+    let n = local.points.len();
+    budget.vertices = budget.vertices.saturating_add(n);
+    let floor = n
+        .saturating_mul(8)
+        .saturating_add(local.triangles.len().saturating_mul(6));
+    budget.floor = budget.floor.saturating_add(floor);
+    if budget.vertices > LIMIT_VERTICES || budget.floor > LIMIT_BYTES {
+        return Err(BakeError::LimitOutput);
+    }
+    // The outputDigest hashes the points and triangles in order, so a kernel that permutes
+    // either would bake another child (`spec/ops.md`, Solids).
+    if local != want {
+        return Err(rejected(
+            "not the mesh of spec/ops.md, Solids, in its order",
+        ));
+    }
+    let frames: Vec<Placement> = items(record.get_member("frames"))
+        .iter()
+        .map(Placement::of)
+        .collect();
+    // limitOutput bounds the points far below u32::MAX.
+    let offset = u32::try_from(mesh.points.len())
+        .map_err(|_| BakeError::Internal(format!("{path}: too many points")))?;
+    for p in &local.points {
+        let placed = frames.iter().fold(*p, |p, f| f.apply(p));
+        let mut point = [0.0; 3];
+        for (out, v) in point.iter_mut().zip(placed) {
+            *out = round(v).ok_or_else(|| BakeError::Evaluation {
+                code: "nonFinite",
+                path: path.clone(),
+            })?;
+        }
+        mesh.points.push(point);
+    }
+    mesh.triangles
+        .extend(local.triangles.iter().map(|t| t.map(|i| i + offset)));
+    Ok(())
+}
+
+/// The baked child of a finished mesh: its attributes, digest and path.
+fn baked(
+    mesh: Mesh,
+    envelope: bool,
+    inherits: BTreeMap<String, String>,
+    name: &str,
+) -> Result<BakedChild, BakeError> {
+    let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
+    if envelope {
+        let invisible =
+            BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
+        attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
+    }
+    let digest = output_digest(&attributes, &inherits)
+        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
+    let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
+    attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
+    Ok(BakedChild {
+        attributes,
+        inherits,
+        path: baked_node_path(&digest),
+        output_digest: digest,
+    })
+}
+
+/// A mesh as `usd::usdgeom::mesh` stores it.
+fn geometry(mesh: &Mesh) -> Value {
+    let number = |v: f64| Value::Number(v);
+    Value::Object(BTreeMap::from([
+        (
+            "faceVertexIndices".to_string(),
+            Value::Array(
+                mesh.triangles
+                    .iter()
+                    .flatten()
+                    .map(|&i| number(f64::from(i)))
+                    .collect(),
+            ),
+        ),
+        (
+            "points".to_string(),
+            Value::Array(
+                mesh.points
+                    .iter()
+                    .map(|p| Value::Array(p.iter().map(|&v| number(v)).collect()))
+                    .collect(),
+            ),
+        ),
+    ]))
+}
+
+/// `limitOutput` on bytes: the meshes of one instance, as [`geometry`] stores them, in at most
+/// `limit` bytes, counted without building any of them.
+fn within_bytes<'a>(
+    meshes: impl IntoIterator<Item = (&'a str, &'a Mesh)>,
+    limit: usize,
+) -> Result<(), BakeError> {
+    let mut bytes = 0usize;
+    for (name, mesh) in meshes {
+        let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
+        bytes = bytes.saturating_add(n);
+        if bytes > limit {
+            return Err(BakeError::LimitOutput);
+        }
+    }
+    Ok(())
+}
+
+/// The RFC 8785 bytes of [`geometry`],
+/// `{"faceVertexIndices":[..],"points":[[x,y,z],..]}`, counted without building it. Every
+/// point is finite and rounded, so only a bug makes it fail.
+fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
+    let indices = mesh.triangles.len() * 3;
+    let mut bytes = r#"{"faceVertexIndices":[],"points":[]}"#.len()
+        + indices.saturating_sub(1)
+        + mesh.points.len().saturating_sub(1);
+    for &i in mesh.triangles.iter().flatten() {
+        bytes += i.checked_ilog10().map_or(1, |d| d as usize + 1);
+    }
+    let mut digits = String::new();
+    for p in &mesh.points {
+        // `[x,y,z]`
+        bytes += 4;
+        for &v in p {
+            digits.clear();
+            write_number(&mut digits, v)?;
+            bytes += digits.len();
+        }
+    }
+    Ok(bytes)
+}
+
+/// A record's outline and levels (`spec/ops.md`, Outlines and Solids): a block's corners at
+/// z0 and z1, or an extrude's profile at 0 and `depth`. None for any other record.
+fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
+    if let Some(block) = record.get_member("block") {
+        let [x0, x1] = pair(block.get_member("x"))?;
+        let [y0, y1] = pair(block.get_member("y"))?;
+        let z = pair(block.get_member("z"))?;
+        return Some((
+            Outline::Polygon(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
+            z,
+        ));
+    }
+    let profile = record.get_member("profile")?;
+    let depth = num(record.get_member("depth"))?;
+    let [ou, ov] = pair(profile.get_member("origin"))?;
+    let get = |k: &str| num(profile.get_member(k));
+    let inset = |x: f64, y: f64, w: f64| {
+        vec![
+            [ou + w, ov + w],
+            [ou + x - w, ov + w],
+            [ou + x - w, ov + y - w],
+            [ou + w, ov + y - w],
+        ]
+    };
+    let ring = |r: f64| {
+        (0..16)
+            .map(|k| {
+                let phi = ((2.0 * std::f64::consts::PI) * f64::from(k)) / 16.0;
+                [ou + r * math::cos(phi), ov + r * math::sin(phi)]
+            })
+            .collect::<Vec<_>>()
+    };
+    let outline = match text(profile.get_member("profile")) {
+        "rectangle" => Outline::Polygon(rect(ou, ov, get("x")?, get("y")?)),
+        "rectangleHollow" => {
+            let (x, y) = (get("x")?, get("y")?);
+            Outline::Hollow {
+                outer: rect(ou, ov, x, y),
+                inner: inset(x, y, get("wall")?),
+            }
+        }
+        "circle" => Outline::Circle {
+            ring: ring(get("radius")?),
+            centre: [ou, ov],
+        },
+        "circleHollow" => {
+            let r = get("radius")?;
+            Outline::Hollow {
+                outer: ring(r),
+                inner: ring(r - get("wall")?),
+            }
+        }
+        _ => return None,
+    };
+    Some((outline, [0.0, depth]))
+}
+
+/// A `rectangle`'s outline: (ou, ov), (ou + x, ov), (ou + x, ov + y), (ou, ov + y).
+fn rect(ou: f64, ov: f64, x: f64, y: f64) -> Vec<[f64; 2]> {
+    vec![[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]]
+}
+
+/// One frame of a record as a placement (`spec/transforms-identity.md`, Frames): the origin
+/// and the unit axes x̂ = r̂, ẑ = â, ŷ = ẑ × x̂; an `at` with only `origin` keeps the object axes.
+struct Placement {
+    origin: [f64; 3],
+    axes: Option<[[f64; 3]; 3]>,
+}
+
+impl Placement {
+    fn of(frame: &Value) -> Self {
+        let origin = triple(frame.get_member("origin")).unwrap_or([0.0; 3]);
+        let unit = |v: [f64; 3]| {
+            let n = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
+            [v[0] / n, v[1] / n, v[2] / n]
+        };
+        let axes = match (
+            triple(frame.get_member("axis")),
+            triple(frame.get_member("refDirection")),
+        ) {
+            (Some(a), Some(r)) => {
+                let (z, x) = (unit(a), unit(r));
+                let y = [
+                    z[1] * x[2] - z[2] * x[1],
+                    z[2] * x[0] - z[0] * x[2],
+                    z[0] * x[1] - z[1] * x[0],
+                ];
+                Some([x, y, z])
+            }
+            _ => None,
+        };
+        Placement { origin, axes }
+    }
+
+    /// p′i = ((oi + p0 × x̂i) + p1 × ŷi) + p2 × ẑi, coordinate by coordinate.
+    fn apply(&self, p: [f64; 3]) -> [f64; 3] {
+        let o = self.origin;
+        match &self.axes {
+            Some([x, y, z]) => {
+                [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
+            }
+            None => [0, 1, 2].map(|i| o[i] + p[i]),
+        }
+    }
+}
+
+/// `round(v × 10^6) / 10^6`, halves towards +∞, `-0` as `0`; None when v is not finite before
+/// or after the scaling.
+fn round(v: f64) -> Option<f64> {
+    let scaled = v * 1e6;
+    if !v.is_finite() || !scaled.is_finite() {
+        return None;
+    }
+    let floor = scaled.floor();
+    // The difference is exact except for a negative `scaled` above -1, and even there a true
+    // difference below 0.5 is exact, so the comparison picks the nearest integer, halves up.
+    let whole = if scaled - floor >= 0.5 {
+        floor + 1.0
+    } else {
+        floor
+    };
+    let out = whole / 1e6;
+    Some(if out == 0.0 { 0.0 } else { out })
+}
+
+fn members(v: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
+    let map = match v {
+        Some(Value::Object(m)) => Some(m),
+        _ => None,
+    };
+    map.into_iter().flatten()
+}
+
+fn items(v: Option<&Value>) -> &[Value] {
+    match v {
+        Some(Value::Array(a)) => a,
+        _ => &[],
+    }
+}
+
+fn text(v: Option<&Value>) -> &str {
+    match v {
+        Some(Value::String(s)) => s,
+        _ => "",
+    }
+}
+
+fn num(v: Option<&Value>) -> Option<f64> {
+    match v {
+        Some(Value::Number(x)) => Some(*x),
+        _ => None,
+    }
+}
+
+fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
+    match items(v) {
+        [a, b] => Some([num(Some(a))?, num(Some(b))?]),
+        _ => None,
+    }
+}
+
+fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
+    match items(v) {
+        [a, b, c] => Some([num(Some(a))?, num(Some(b))?, num(Some(c))?]),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jcs::canonical_string;
+
+    /// The limit is on the instance: meshes that each fit can exceed it together, and that is
+    /// found before any of them is built.
+    #[test]
+    fn the_byte_limit_sums_the_instance() {
+        let mesh = Mesh {
+            points: vec![[0.5; 3]; 3],
+            triangles: vec![[0, 1, 2]],
+        };
+        let one = mesh_bytes(&mesh).expect("finite");
+        let (a, b) = (("a", &mesh), ("b", &mesh));
+        assert_eq!(within_bytes([a], one), Ok(()));
+        assert_eq!(within_bytes([a, b], 2 * one), Ok(()));
+        assert_eq!(
+            within_bytes([a, b], 2 * one - 1),
+            Err(BakeError::LimitOutput)
+        );
+    }
+
+    /// The counted bytes are the bytes the baked node stores.
+    #[test]
+    fn mesh_bytes_count_the_canonical_mesh() {
+        let mut mesh = Mesh::default();
+        for (p, t) in [
+            ([0.0, -0.000001, 1.234567], [0, 9, 10]),
+            ([1e21, 123456.5, -7.0], [99, 100, 4_294_967_295]),
+        ] {
+            let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
+            assert_eq!(mesh_bytes(&mesh), Ok(want));
+            mesh.points.push(p);
+            mesh.triangles.push(t);
+        }
+        let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
+        assert_eq!(mesh_bytes(&mesh), Ok(want));
+    }
+}

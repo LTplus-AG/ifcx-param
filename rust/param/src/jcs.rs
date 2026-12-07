@@ -238,7 +238,7 @@ fn write_string(out: &mut String, s: &str) {
 /// only where the nearest digits fall outside the narrower rounding interval below a power of
 /// two; then the shortest output is the only candidate and is kept. `tests/jcs.rs` checks the
 /// result against V8.
-fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
+pub(crate) fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
     if !x.is_finite() {
         return Err(JcsError::NonFiniteNumber);
     }

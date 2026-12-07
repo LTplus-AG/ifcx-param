@@ -204,6 +204,28 @@ fn evaluation_errors() {
         code(&failure(&extrude(&hollow, &m(1.0)), "{}")),
         "hollowWall"
     );
+    // A wall of zero or below is `hollowWall` at the wall too, not an inner ring outside the
+    // outer one; the limit is half the smaller side or the radius.
+    let walled =
+        |head: &str, wall: f64| extrude(&format!(r#"{{{head}, "wall": {}}}"#, m(wall)), &m(1.0));
+    let rect_head = format!(
+        r#""op": "rectangleHollow", "x": {}, "y": {}"#,
+        m(2.0),
+        m(2.0)
+    );
+    let circle_head = format!(r#""op": "circleHollow", "radius": {}"#, m(1.0));
+    for head in [&rect_head, &circle_head] {
+        for wall in [-0.5, 0.0, -0.0] {
+            let f = failure(&walled(head, wall), "{}");
+            let (code, path, _) = evaluation(&f);
+            assert_eq!(code, "hollowWall", "{wall}");
+            assert!(path.ends_with("/profile/wall"), "{path}");
+        }
+        Definition::load(&walled(head, 0.5))
+            .expect("loads")
+            .evaluate(&with_mat("{}"), &[])
+            .expect("a wall of 0.5 m evaluates");
+    }
     let v = |x: i32, y: i32, z: i32| {
         format!(
             r#"{{"op": "list", "args": [{{"op": "lit", "args": [{x}]}}, {{"op": "lit", "args": [{y}]}}, {{"op": "lit", "args": [{z}]}}]}}"#

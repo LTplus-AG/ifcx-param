@@ -37,6 +37,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         if: matrix.os == 'ubuntu-latest'
+      # The library alone, without the dev-dependency that turns `conformance` on: code used
+      # only by that feature must be gated or it is dead here.
+      - run: cargo clippy -p ifcx-param --lib --locked -- -D warnings
+        if: matrix.os == 'ubuntu-latest'
       - run: cargo test --workspace --locked
       # Per-file counts of the spec's vector cases: run, pass, fail and not yet decidable. The
       # step above already ran them; this prints the counts.

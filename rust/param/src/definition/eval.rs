@@ -8,6 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::Range;
 
 use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
@@ -77,6 +78,15 @@ pub struct Evaluation {
     partition: Value,
     source_preimage: Value,
     source_hash: String,
+    /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
+    pub(super) ports: Option<Value>,
+    pub(super) language: String,
+    pub(super) document_digest: String,
+    /// Each representation entry that wrote records, in the definition's order: its key and
+    /// the range of its records in that key's list. Entries may share a key.
+    pub(super) entries: Vec<(String, Range<usize>)>,
+    /// The first baked child name two partition entries share, and why (provisional).
+    pub(super) collision: Option<String>,
 }
 
 impl Evaluation {
@@ -87,7 +97,8 @@ impl Evaluation {
 
     /// The material partition: each baked child name to its `representation`, `part`,
     /// `records` (indices into that representation's list) and `inherits`, or for an envelope
-    /// its `envelope` and empty `inherits`.
+    /// its `envelope` and empty `inherits`. Where two entries share a name the later replaces
+    /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
     pub fn partition(&self) -> &Value {
         &self.partition
     }
@@ -156,6 +167,7 @@ impl Definition {
         run.checks()?;
         let profile = self.effective_profile(profile);
         let mut representations = BTreeMap::new();
+        let mut entries = Vec::new();
         for entry in self
             .entries
             .iter()
@@ -173,10 +185,11 @@ impl Definition {
                 }
             }
             if !list.is_empty() {
-                representations
-                    .entry(entry.key.clone())
-                    .or_insert_with(Vec::new)
-                    .extend(list);
+                let records: &mut Vec<Value> =
+                    representations.entry(entry.key.clone()).or_default();
+                let start = records.len();
+                records.extend(list);
+                entries.push((entry.key.clone(), start..records.len()));
             }
         }
         let mut envelopes = BTreeMap::new();
@@ -187,16 +200,19 @@ impl Definition {
                 }
             }
         }
-        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1): the ports, then the
-        // properties and `ifc.occurrence`. Their values are not kept yet; a failure fails the
-        // instance.
+        // Outputs, after geometry (`spec/evaluation.md`, step 4, E1): the ports, then the
+        // properties and `ifc.occurrence`. The ports are kept for the derived record; the
+        // properties and attributes are not yet. A failure fails the instance.
+        let mut ports = BTreeMap::new();
         for port in &self.ports {
-            run.port(port)?;
+            if let Some(p) = run.port(port)? {
+                ports.insert(port.id.clone(), p);
+            }
         }
         for (path, node) in &self.outputs {
             run.eval(node, path)?;
         }
-        let partition = partition(&representations, &envelopes);
+        let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
             Value::Object(
@@ -240,6 +256,11 @@ impl Definition {
             partition,
             source_preimage,
             source_hash,
+            ports: self.declares_ports.then_some(Value::Object(ports)),
+            language: self.language.clone(),
+            document_digest: self.document_digest.clone(),
+            entries,
+            collision,
         })
     }
 
@@ -465,7 +486,8 @@ impl Run<'_> {
                         Some(&r) => r,
                         None => got["x"].min(got["y"]) / 2.0,
                     };
-                    if wall.partial_cmp(&limit) != Some(Ordering::Less) {
+                    // A NaN wall fails both comparisons.
+                    if !(wall > 0.0 && wall < limit) {
                         return Err(Self::fail(pp("wall"), "hollowWall"));
                     }
                 }
@@ -484,29 +506,47 @@ impl Run<'_> {
         Ok(Some(Value::Object(r)))
     }
 
-    /// One port: its `when`, then its members in name order. A `phases` below 1 is
+    /// A port's evaluated form, in the object frame: its `when`, then its members in name order.
+    /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
+    /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
+    /// quantity in SI, unrounded. None when its `when` is false; a `phases` below 1 is
     /// `portPhases`.
-    fn port(&mut self, port: &Port) -> Result<(), Failure> {
+    fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
             if !self.boolean(when, &format!("{}/when", port.path))? {
-                return Ok(());
+                return Ok(None);
             }
         }
+        let mut out: BTreeMap<String, Value> = port
+            .labels
+            .iter()
+            .map(|(k, l)| (k.clone(), Value::String(l.clone())))
+            .collect();
         for (name, member) in &port.members {
             let path = format!("{}/{name}", port.path);
-            match member {
+            let value = match member {
                 PortMember::Frame(f) => {
-                    self.frame(f, &path)?;
+                    let mut frame = self.frame(f, &path)?;
+                    if let Value::Object(m) = &mut frame {
+                        let vector = |v: [f64; 3]| Value::Array(v.map(Value::Number).to_vec());
+                        m.entry("axis".into())
+                            .or_insert_with(|| vector([0.0, 0.0, 1.0]));
+                        m.entry("refDirection".into())
+                            .or_insert_with(|| vector([1.0, 0.0, 0.0]));
+                    }
+                    frame
                 }
                 PortMember::Value(node) => {
                     let v = self.eval(node, &path)?;
                     if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
                         return Err(Self::fail(path, "portPhases"));
                     }
+                    json(&v)
                 }
-            }
+            };
+            out.insert(name.clone(), value);
         }
-        Ok(())
+        Ok(Some(Value::Object(out)))
     }
 
     /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
@@ -570,10 +610,14 @@ fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bo
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
+/// Also gives the first child name two entries share, where the later replaces the earlier in
+/// the partition. Load rejects a `Clearance` entry beside envelopes (Annex C item 56), so an
+/// envelope's name is never shared.
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
-) -> Value {
+) -> (Value, Option<String>) {
+    let mut collision = None;
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Each part's records and the first record's material, by part name.
@@ -600,6 +644,9 @@ fn partition(
             } else {
                 key.clone()
             };
+            if children.contains_key(&name) {
+                collision.get_or_insert_with(|| name.clone());
+            }
             children.insert(
                 name,
                 obj([
@@ -612,13 +659,18 @@ fn partition(
         }
     }
     for id in envelopes.keys() {
+        let name = format!("Clearance.{id}");
+        debug_assert!(
+            !children.contains_key(&name),
+            "load rejects {name} beside envelopes"
+        );
         children.insert(
-            format!("Clearance.{id}"),
+            name,
             obj([
                 ("envelope", Value::String(id.clone())),
                 ("inherits", obj([])),
             ]),
         );
     }
-    Value::Object(children)
+    (Value::Object(children), collision)
 }

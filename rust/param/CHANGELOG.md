@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- `kernel`, new: the `Kernel` trait, the proposed seam to a mesher, with `Outline`, `Mesh` and
+  `KernelFailure`. Provisional: it has one method, `extrude`, the only kernel op the slice emits;
+  `difference`, `union` and clip planes join it with boolean records.
+- `definition`: `Definition::load` rejects a `Clearance` representation entry in a definition
+  that declares envelopes, at its `identifier` (Annex C item 56).
+- `conformance`: `mesh_rules` gives the mesh `spec/ops.md` (Solids) fixes for a `block` or
+  `extrude`, the mesh a `Kernel` must return.
+- `definition`: `Evaluation::bake` gives the baked children of an evaluation through a `Kernel`:
+  one per material partition entry, the solids concatenated in record order, each point placed
+  through the record's frames and rounded to 10^-6, with `usd::usdgeom::mesh`, an envelope's
+  invisibility, the `material` edge (none for an envelope), the outputDigest and the baked node path. The kernel runs
+  in the canonical order: representation entries in definition order, then envelopes in UTF-16
+  id order. It fails with `BakeError`: `nonFinite`,
+  `LimitOutput` (1,000,000 points or 64 MiB of mesh bytes per instance, the bytes of
+  every mesh counted before any is built), a kernel rejection or a kernel mesh other than the one `spec/ops.md`
+  (Solids) fixes, points and triangles in that order (no registry code yet, provisional), `Pending` when the kernel stops
+  on a watchdog, `ChildName` for a baked child name two partition entries share or a name
+  holding `/` (provisional), or `Internal` for a bug in the crate. `Evaluation::derived` writes the derived record of an occurrence
+  from a `Stamp` (the composed node's `inputsHash`, the evaluator name, the tolerance): the
+  ports are now evaluated and kept, in the object frame and SI, a frame without axes written
+  with the object axes and an empty label kept.
+
 - `definition`, new: the slice evaluator. `Definition::load` takes a canonical definition
   document's bytes and types the subset the slice evaluates: inputs other than slots, enums,
   derived values, checks, Body and Clearance entries with `block` and `extrude` ops (rectangle,
@@ -18,7 +40,8 @@
   `frameAxis`, `portPhases`, or the code an expression raises, `evaluation` when it has none),
   in the spec's canonical order: a derived value's error takes effect only
   where an evaluated expression reads it. The ports, the properties and the `ifc.occurrence`
-  attributes are evaluated after geometry, their values not kept yet. Provisional: a solid's
+  attributes are evaluated after geometry; the ports are kept for the derived record, the
+  others not yet. Provisional: a solid's
   `material` must be a material input (Annex C item 47), and an `at` states `axis` and
   `refDirection` together (item 72). Known gap: the value tests (`range`, `step`, `allowed`,
   `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the

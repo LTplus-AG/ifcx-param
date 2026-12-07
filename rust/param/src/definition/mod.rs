@@ -3,44 +3,48 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Canonical definition documents, in the subset the M0.5 slice evaluates, and their evaluation
-//! to procedural records (`spec/hashes-records.md`, Procedural records) and stamps.
+//! to procedural records (`spec/hashes-records.md`, Procedural records) and stamps, then baked
+//! through a [`crate::kernel::Kernel`] into baked children and a derived record.
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc` are
-//! typed, and the properties and `ifc.occurrence` attributes evaluated after geometry and the
-//! ports, their values not kept yet. Anchor points are typed and not evaluated. Members that never
-//! reach the records or stamps (metadata, catalog tables) load and are not read. Anything else
-//! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
-//! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than the
-//! document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
-//! not applied yet: they come with value resolution.
+//! typed; the ports are evaluated after geometry and kept for the derived record, then the
+//! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
+//! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
+//! tables) load and are not read. Anything else (`use`, `group`, `switch`, `repeat`, `revolve`,
+//! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
+//! construct of a release later than the document's `language` is a load error. Value tests
+//! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
 //! it holds. [`LoadError::Unsupported`] says nothing about the other load rules: loading stops at
 //! the first member the slice cannot evaluate, so a document that also breaks such a rule
-//! elsewhere, even inside that member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
-//! load error in an earlier document and unsupported from 1.3, whether on an op or a port.
+//! elsewhere, even inside that member, may report Unsupported rather than the load error. A
+//! frame with `rotate` (1.3) is a load error in an earlier document and unsupported from 1.3,
+//! whether on an op or a port.
 //!
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
 //! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
 //! 7).
 
+mod bake;
 mod eval;
 mod settable;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+pub use bake::{Bake, BakeError, BakedChild, Stamp};
 pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
     builtin, dimension, input_literal, resolve_names, typecheck, Error, ErrorCode, Lit, NameKind,
     Node, Scope, Type, TypeEnv, AREA, VOLTAGE,
 };
-use crate::hash::{evaluation_projection, value_digest};
+use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_definition;
 use crate::schema::pattern::structural;
@@ -112,6 +116,8 @@ fn expr_error(path: &str, e: crate::expr::Error) -> LoadError {
 pub struct Definition {
     /// The digest of the evaluation projection, the `sourceHash` `definition`.
     evaluation_digest: String,
+    /// The document digest, the derived record's `dependencies.definition`.
+    document_digest: String,
     language: String,
     env: TypeEnv,
     /// Each enum's member ids.
@@ -129,6 +135,8 @@ pub struct Definition {
     envelopes: Envelopes,
     /// The ports in id order, evaluated before `outputs`.
     ports: Vec<Port>,
+    /// Whether the document declares `interface.ports`, so the derived record holds `ports`.
+    declares_ports: bool,
     reads_handedness: bool,
 }
 
@@ -182,8 +190,11 @@ type Envelopes = Vec<(String, Op)>;
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
 #[derive(Debug, Clone)]
 struct Port {
+    id: String,
     path: String,
     when: Option<Node>,
+    /// `domain`, `flow` and `system` when stated, written to the derived record as they stand.
+    labels: Vec<(String, String)>,
     members: Vec<(String, PortMember)>,
 }
 
@@ -451,6 +462,7 @@ pub(crate) fn token(s: &str) -> String {
 
 impl Definition {
     /// Whether an expression names `handedness`, so its evaluation depends on it.
+    #[cfg(feature = "conformance")]
     pub(crate) fn reads_handedness(&self) -> bool {
         self.reads_handedness
     }
@@ -468,7 +480,7 @@ impl Definition {
             return Err(invalid("", "the bytes are not in canonical form"));
         }
         check_definition(&document).map_err(|f| invalid(&f.path, f.message))?;
-        Loader::default().load(&document)
+        Loader::default().load(&document, digest(bytes.as_bytes()))
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
@@ -497,7 +509,7 @@ struct Loader {
 }
 
 impl Loader {
-    fn load(mut self, doc: &Value) -> Result<Definition, LoadError> {
+    fn load(mut self, doc: &Value, document_digest: String) -> Result<Definition, LoadError> {
         let top = obj(doc, "")?;
         if !all_nfc(doc) {
             return Err(invalid("", "a string or member name not in NFC"));
@@ -580,10 +592,23 @@ impl Loader {
                 entries.push(self.entry(entry, &format!("/representations/{i}"), &inputs)?);
             }
         }
-        let (envelopes, ports) = self.interface(top.get("interface"), &inputs)?;
+        let interface = top.get("interface");
+        let declares_ports = interface.and_then(|i| i.get_member("ports")).is_some();
+        let (envelopes, ports) = self.interface(interface, &inputs)?;
+        // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
+        // only a `Clearance` entry can give a child name an envelope's could collide with.
+        if !envelopes.is_empty() {
+            if let Some(i) = entries.iter().position(|e| e.identifier == "Clearance") {
+                return Err(invalid(
+                    &format!("/representations/{i}/identifier"),
+                    "Clearance is reserved for the envelopes this definition declares",
+                ));
+            }
+        }
         Ok(Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
+            document_digest,
             language,
             env: self.env,
             enums: self.enums,
@@ -595,6 +620,7 @@ impl Loader {
             entries,
             envelopes,
             ports,
+            declares_ports,
             reads_handedness: names_handedness(doc),
         })
     }
@@ -1274,7 +1300,8 @@ impl Loader {
         }
         if let Some(p) = m.get("ports") {
             for (id, port) in utf16_order(obj(p, "/interface/ports")?) {
-                ports.push(self.port(port, &format!("/interface/ports/{}", token(id)))?);
+                let path = format!("/interface/ports/{}", token(id));
+                ports.push(self.port(id, port, &path)?);
             }
         }
         only(
@@ -1343,19 +1370,23 @@ impl Loader {
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
     /// the domain is `CABLE`, and the cable fields only on a `CABLE` port.
-    fn port(&mut self, v: &Value, path: &str) -> Result<Port, LoadError> {
+    fn port(&mut self, id: &str, v: &Value, path: &str) -> Result<Port, LoadError> {
         let m = obj(v, path)?;
         only(m, PORT_MEMBERS, path, false)?;
         let p = |k: &str| format!("{path}/{k}");
         let label = |k: &str, required: bool| match m.get(k) {
-            Some(Value::String(s)) if structural(s) => Ok(s.as_str()),
-            None if !required => Ok(""),
+            Some(Value::String(s)) if structural(s) => Ok(Some(s.as_str())),
+            None if !required => Ok(None),
             None => Err(invalid(&p(k), "missing")),
             Some(_) => Err(invalid(&p(k), "not a structural string")),
         };
-        let cable = label("domain", true)? == "CABLE";
-        label("flow", true)?;
-        label("system", false)?;
+        let mut labels = Vec::new();
+        for (k, required) in [("domain", true), ("flow", true), ("system", false)] {
+            if let Some(l) = label(k, required)? {
+                labels.push((k.to_string(), l.to_string()));
+            }
+        }
+        let cable = m.get("domain") == Some(&Value::String("CABLE".into()));
         if !m.contains_key("frame") {
             return Err(invalid(&p("frame"), "missing"));
         }
@@ -1396,8 +1427,10 @@ impl Loader {
             members.push((k.clone(), PortMember::Value(node)));
         }
         Ok(Port {
+            id: id.to_string(),
             path: format!("#{path}"),
             when,
+            labels,
             members,
         })
     }

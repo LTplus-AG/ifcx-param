@@ -25,13 +25,13 @@ include = ["src/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 [dependencies]
 unicode-normalization = { version = "=0.1.25", default-features = false }
 
-# `conformance`, the runner for spec/vectors: unstable, off by default, and outside the API
-# snapshot. tests/conformance.rs needs it.
+# `conformance`, the runner for spec/vectors and the mesh rules oracle: unstable, off by default,
+# and outside the API snapshot. tests/conformance.rs and tests/bake.rs need it.
 [features]
 conformance = []
 
 # Test oracle only (ADR 0004): the reference library is the port in src/math. The crate itself
-# with `conformance` on, for tests/conformance.rs.
+# with `conformance` on, for tests/conformance.rs and tests/bake.rs.
 [dev-dependencies]
 libm = "=0.2.16"
 ifcx-param = { path = ".", features = ["conformance"] }
