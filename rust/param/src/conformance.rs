@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The conformance runner: runs the vector files of `spec/vectors` against this crate.
+//! The conformance runner: runs the vector files of `spec/vectors` against this crate. Also
+//! [`mesh_rules`], the mesh a [`crate::kernel::Kernel`] must give.
 //!
 //! Unstable: behind the `conformance` feature, off by default, outside the API snapshot, and
 //! free to change in any release as the evaluator grows.

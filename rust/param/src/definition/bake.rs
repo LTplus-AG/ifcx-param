@@ -181,7 +181,7 @@ impl Evaluation {
         }
         // Every child's bytes are counted before any child is built, so an instance over the
         // limit stops before it allocates a mesh tree.
-        within_bytes(meshes.values(), LIMIT_BYTES)?;
+        within_bytes(meshes.iter().map(|(k, m)| (*k, m)), LIMIT_BYTES)?;
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
             let Some(mesh) = meshes.remove(name.as_str()) else {
@@ -360,12 +360,12 @@ fn geometry(mesh: &Mesh) -> Value {
 /// `limitOutput` on bytes: the meshes of one instance, as [`geometry`] stores them, in at most
 /// `limit` bytes, counted without building any of them.
 fn within_bytes<'a>(
-    meshes: impl IntoIterator<Item = &'a Mesh>,
+    meshes: impl IntoIterator<Item = (&'a str, &'a Mesh)>,
     limit: usize,
 ) -> Result<(), BakeError> {
     let mut bytes = 0usize;
-    for mesh in meshes {
-        let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("a mesh: {e}")))?;
+    for (name, mesh) in meshes {
+        let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
         bytes = bytes.saturating_add(n);
         if bytes > limit {
             return Err(BakeError::LimitOutput);
@@ -580,10 +580,11 @@ mod tests {
             triangles: vec![[0, 1, 2]],
         };
         let one = mesh_bytes(&mesh).expect("finite");
-        assert_eq!(within_bytes([&mesh], one), Ok(()));
-        assert_eq!(within_bytes([&mesh, &mesh], 2 * one), Ok(()));
+        let (a, b) = (("a", &mesh), ("b", &mesh));
+        assert_eq!(within_bytes([a], one), Ok(()));
+        assert_eq!(within_bytes([a, b], 2 * one), Ok(()));
         assert_eq!(
-            within_bytes([&mesh, &mesh], 2 * one - 1),
+            within_bytes([a, b], 2 * one - 1),
             Err(BakeError::LimitOutput)
         );
     }

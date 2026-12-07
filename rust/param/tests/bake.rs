@@ -341,6 +341,11 @@ fn baked_output_is_limited() {
     );
 }
 
+/// A length literal of `v` metres.
+fn lit(v: f64) -> String {
+    format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#)
+}
+
 /// The handle with its rose, the first block, which has no frame, at the bounds `x`, `y` and
 /// `z` in metres.
 fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
@@ -349,7 +354,6 @@ fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
     let rose = op_mut(&mut doc, 0);
     let bounds = |[a, b]: [f64; 2]| {
-        let lit = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
         parse(&format!(
             r#"{{"op": "list", "args": [{}, {}]}}"#,
             lit(a),
@@ -757,10 +761,7 @@ fn colliding_representations_do_not_bake() {
 }
 
 fn number(v: &Value) -> f64 {
-    match v {
-        Value::String(s) => s.parse().expect("a number"),
-        _ => panic!("a number string"),
-    }
+    common::text(v).parse().expect("a number")
 }
 
 fn pair(v: Option<&Value>) -> [f64; 2] {
@@ -852,7 +853,6 @@ fn rules_give_the_vector_triangles() {
 #[test]
 fn the_byte_limit_sums_the_parts() {
     let (mut doc, given, profile) = accented_handle();
-    let lit = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
     let (h, r, w) = (
         1.2345678901234568e30,
         4.234567890123457e27,

@@ -13,7 +13,7 @@
 //! op catalogue land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
-//! against this crate. It is unstable: outside the API snapshot and free to change in any
+//! against this crate and gives the `block` and `extrude` mesh rules. It is unstable: outside the API snapshot and free to change in any
 //! release.
 
 #[cfg(feature = "conformance")]
