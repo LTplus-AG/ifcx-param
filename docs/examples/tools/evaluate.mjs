@@ -198,7 +198,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // The quotient rounds to an integral double and is not range-checked; the result is when both
       // arguments are integers (open item builtins.md B1).
       case 'roundTo': {
-        // A null cell reads as 0 here; Annex C item 60 makes using it an evaluation error (#25). An illegal integer operand is a tool error.
+        // A null cell reads as 0 here; Annex C item 60 makes using it an evaluation error. An illegal integer operand is a tool error.
         const [x, st] = a.map((e) => ev(e) ?? 0); const intOp = isInt(n);
         if (intOp && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
         if (!(st > 0)) fail('roundTo step must be positive', 'roundToStep');
