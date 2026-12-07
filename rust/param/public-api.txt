@@ -389,11 +389,26 @@ pub fn ifcx_param::expr::typecheck<'n>(node: &'n ifcx_param::expr::Node, env: &i
 pub type ifcx_param::expr::Dimension = alloc::collections::btree::map::BTreeMap<alloc::string::String, i32>
 pub type ifcx_param::expr::Row = alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::expr::Val>
 pub mod ifcx_param::hash
+#[non_exhaustive] pub enum ifcx_param::hash::InputsHashError
+pub ifcx_param::hash::InputsHashError::NoId
+pub ifcx_param::hash::InputsHashError::NotFinite
+pub ifcx_param::hash::InputsHashError::UndeclaredKey(alloc::string::String)
+impl core::clone::Clone for ifcx_param::hash::InputsHashError
+pub fn ifcx_param::hash::InputsHashError::clone(&self) -> ifcx_param::hash::InputsHashError
+impl core::cmp::Eq for ifcx_param::hash::InputsHashError
+impl core::cmp::PartialEq for ifcx_param::hash::InputsHashError
+pub fn ifcx_param::hash::InputsHashError::eq(&self, other: &ifcx_param::hash::InputsHashError) -> bool
+impl core::error::Error for ifcx_param::hash::InputsHashError
+impl core::fmt::Debug for ifcx_param::hash::InputsHashError
+pub fn ifcx_param::hash::InputsHashError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::hash::InputsHashError
+pub fn ifcx_param::hash::InputsHashError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::hash::InputsHashError
 pub fn ifcx_param::hash::baked_node_path(output_digest: &str) -> alloc::string::String
 pub fn ifcx_param::hash::digest(bytes: &[u8]) -> alloc::string::String
 pub fn ifcx_param::hash::evaluation_projection(definition: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::identity_uuid(name: &str) -> alloc::string::String
-pub fn ifcx_param::hash::inputs_hash(definition: &ifcx_param::jcs::Value, composed: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub fn ifcx_param::hash::inputs_hash(definition: &ifcx_param::jcs::Value, composed: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>) -> core::result::Result<alloc::string::String, ifcx_param::hash::InputsHashError>
 pub fn ifcx_param::hash::output_digest(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
 pub fn ifcx_param::hash::output_preimage(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::package_evaluation_projection(package: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value

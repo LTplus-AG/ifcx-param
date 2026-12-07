@@ -70,6 +70,7 @@ fn node(op: &str, args: Vec<Value>) -> Value {
 impl Node {
     /// Whether the node reads the declared name `name`: a ref to it outside a lambda whose
     /// variable shadows it, or a literal of the enum it names.
+    #[cfg(feature = "conformance")]
     pub(crate) fn reads(&self, name: &str) -> bool {
         match self {
             Node::Lit(Lit::Enum { name: e, .. }) => e == name,

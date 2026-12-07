@@ -289,15 +289,24 @@ impl Docs {
             }
         }
         let mut map = BTreeMap::new();
+        // A pin two different documents claim names neither; their digests still do.
+        let mut ambiguous = BTreeSet::new();
         for t in texts {
             let Ok(v) = parse_document(&t) else { continue };
             if canonical_string(&v).ok().as_deref() != Some(t.as_str()) {
                 continue;
             }
             if let (Some(id), Some(version)) = (string(get(&v, "id")), string(get(&v, "version"))) {
-                map.insert(format!("{id}@{version}"), t.clone());
+                let pin = format!("{id}@{version}");
+                if map.get(&pin).is_some_and(|o| *o != t) {
+                    ambiguous.insert(pin.clone());
+                }
+                map.insert(pin, t.clone());
             }
             map.insert(crate::hash::digest(t.as_bytes()), t);
+        }
+        for pin in ambiguous {
+            map.remove(&pin);
         }
         Self(map)
     }
@@ -370,11 +379,7 @@ fn layout(kind: Kind) -> Layout {
             Cases::NotYet(NotYet::Geometry),
         ),
         Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
-        Kind::Records => (
-            &["trig", "examples"],
-            &["spec"],
-            Cases::Run(|x, _, c| records::run(x, c)),
-        ),
+        Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
@@ -1537,8 +1542,7 @@ mod hashes {
         let doc = parse(doc).map_err(|e| e.to_string())?;
         let mut composed = owned(get(case, "type"));
         composed.extend(owned(get(case, "occurrence")));
-        let got = crate::hash::inputs_hash(&doc, &composed)
-            .map_err(|k| format!("a validation error on {k}"))?;
+        let got = crate::hash::inputs_hash(&doc, &composed).map_err(|e| e.to_string())?;
         same("inputsHash", &got, text(case, "digest")?)?;
         Ok(Outcome::Pass)
     }
@@ -1660,16 +1664,19 @@ mod records {
         &[],
     );
 
-    pub(super) fn run(ctx: &Ctx, case: &Value) -> Outcome {
+    pub(super) fn run(ctx: &Ctx, list: &str, case: &Value) -> Outcome {
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }
-        let Some(f) = string(get(case, "fn")) else {
-            return if ["x", "y", "result"].iter().any(|k| get(case, k).is_some()) {
-                Outcome::Fail("a trig entry without fn".into())
-            } else {
-                example(ctx, case).unwrap_or_else(Outcome::Fail)
+        let trig = ["fn", "x", "y", "result"];
+        if list == "examples" {
+            return match trig.iter().find(|k| get(case, k).is_some()) {
+                Some(k) => Outcome::Fail(format!("a worked example with the trig member {k}")),
+                None => example(ctx, case).unwrap_or_else(Outcome::Fail),
             };
+        }
+        let Some(f) = string(get(case, "fn")) else {
+            return Outcome::Fail("a trig entry without fn".into());
         };
         let num = |k: &str| -> Result<f64, String> {
             let s = string(get(case, k)).ok_or(format!("no {k}"))?;

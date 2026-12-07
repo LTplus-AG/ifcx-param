@@ -96,17 +96,18 @@ pub struct Definition {
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
     inputs: BTreeMap<String, Input>,
-    derived: BTreeMap<String, Derived>,
+    derived: BTreeMap<String, Node>,
+    /// The derived values, each after those it reads.
+    derived_order: Vec<String>,
     checks: BTreeMap<String, (Node, bool)>,
     entries: Vec<Entry>,
     envelopes: BTreeMap<String, Op>,
     reads_handedness: bool,
 }
 
-#[derive(Debug, Clone)]
 struct Derived {
     node: Node,
-    /// The derived values the expression reads.
+    /// The derived values the expression reads, in any branch.
     reads: Vec<String>,
 }
 
@@ -264,7 +265,6 @@ struct Loader {
     scope: Scope,
     env: TypeEnv,
     enums: BTreeMap<String, BTreeSet<String>>,
-    handedness: bool,
 }
 
 impl Loader {
@@ -306,6 +306,8 @@ impl Loader {
         self.tables(top.get("tables"))?;
         let inputs = self.inputs(top.get("inputs"))?;
         let derived = self.derived(top.get("derived"))?;
+        let derived_order = acyclic(&derived)?;
+        let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut checks = BTreeMap::new();
         if let Some(c) = top.get("checks") {
             for (name, check) in obj(c, "/checks")? {
@@ -338,10 +340,11 @@ impl Loader {
             enums: self.enums,
             inputs,
             derived,
+            derived_order,
             checks,
             entries,
             envelopes,
-            reads_handedness: self.handedness,
+            reads_handedness: names_handedness(doc),
         })
     }
 
@@ -465,7 +468,6 @@ impl Loader {
                 .collect();
             out.insert(name.clone(), Derived { node, reads });
         }
-        acyclic(&out)?;
         Ok(out)
     }
 
@@ -484,7 +486,6 @@ impl Loader {
                 })
             }
         }
-        self.handedness |= node.reads("handedness");
         Ok(node)
     }
 
@@ -583,8 +584,17 @@ impl Loader {
                 "label",
                 "description",
                 "material",
+                "part",
             ]
         };
+        if !envelope && m.contains_key("clips") {
+            return Err(unsupported(&p("clips"), "clips (1.2, Annex C item 37)"));
+        }
+        // A bare material input reference, which the subset requires, names the part, so a
+        // `part` member does not apply.
+        if matches!(m.get("part"), Some(v) if !matches!(v, Value::String(s) if !s.is_empty())) {
+            return Err(invalid(&p("part"), "not a structural string"));
+        }
         only(m, &[common, members].concat(), path, false)?;
         if matches!(m.get("emit"), Some(v) if *v != Value::Bool(true)) {
             return Err(unsupported(&p("emit"), "emit: false"));
@@ -653,6 +663,12 @@ impl Loader {
     /// provisionally).
     fn frame(&mut self, v: &Value, path: &str) -> Result<Frame, LoadError> {
         let m = obj(v, path)?;
+        if m.contains_key("op") {
+            return Err(unsupported(path, "a frame written as an expression"));
+        }
+        if m.contains_key("rotate") {
+            return Err(unsupported(&format!("{path}/rotate"), "a rotated frame"));
+        }
         only(m, &["origin", "axis", "refDirection"], path, false)?;
         let origin = m
             .get("origin")
@@ -733,10 +749,39 @@ fn refs(node: &Node, out: &mut BTreeSet<String>) {
     }
 }
 
-/// A cycle among derived values is a load error (step 3). An iterative depth-first walk with
-/// a visited set: it visits each derived value once, so it ends on any input.
-fn acyclic(derived: &BTreeMap<String, Derived>) -> Result<(), LoadError> {
+/// Whether any expression of the document names `handedness`, outside a lambda whose variable
+/// shadows it: those the subset reads and those it loads unread (`properties`, `ifc`, `ui`,
+/// ports, anchors) alike, since each puts `handedness` in the `sourceHash` context. An
+/// iterative walk over the canonical JSON, where an expression is `{"op", "args"}`.
+fn names_handedness(doc: &Value) -> bool {
+    let mut stack = vec![doc];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Array(items) => stack.extend(items),
+            Value::Object(m) => {
+                let args = match m.get("args") {
+                    Some(Value::Array(a)) => a.as_slice(),
+                    _ => &[],
+                };
+                let first = matches!(args.first(), Some(Value::String(s)) if s == "handedness");
+                match m.get("op") {
+                    Some(Value::String(op)) if op == "ref" && first => return true,
+                    Some(Value::String(op)) if op == "lambda" && first => {}
+                    _ => stack.extend(m.values()),
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A cycle among derived values is a load error (step 3); otherwise the derived values, each
+/// after those it reads. An iterative depth-first walk with a visited set: it visits each
+/// derived value once, so it ends on any input.
+fn acyclic(derived: &BTreeMap<String, Derived>) -> Result<Vec<String>, LoadError> {
     let mut done = BTreeSet::new();
+    let mut order = Vec::new();
     for start in derived.keys() {
         // (name, next edge) on the current chain, and the chain's names.
         let mut stack: Vec<(&str, usize)> = vec![(start.as_str(), 0)];
@@ -760,11 +805,12 @@ fn acyclic(derived: &BTreeMap<String, Derived>) -> Result<(), LoadError> {
                 }
                 None => {
                     done.insert(name);
+                    order.push(name.to_string());
                     stack.pop();
                     chain.remove(name);
                 }
             }
         }
     }
-    Ok(())
+    Ok(order)
 }

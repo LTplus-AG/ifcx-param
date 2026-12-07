@@ -6,10 +6,10 @@
 //! partition and `sourceHash`, in the canonical order of `spec/evaluation.md`.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
-use super::{refs, token, Definition, Frame, Member, Op, Solid};
+use super::{token, Definition, Frame, Member, Op, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
@@ -132,8 +132,8 @@ impl Definition {
             def: self,
             values: resolved,
             stored: &source_values,
-            derived: BTreeMap::new(),
         };
+        run.derive();
         run.checks()?;
         let profile = self.effective_profile(profile);
         let mut representations = BTreeMap::new();
@@ -270,11 +270,10 @@ fn stored(v: &Value, ty: &Type) -> Option<Val> {
 
 struct Run<'d> {
     def: &'d Definition,
+    /// The inputs, then every derived value or the error it raised.
     values: Values,
     /// The inputs' `sourceHash` forms; a material's is its node path.
     stored: &'d BTreeMap<String, Value>,
-    /// Derived values computed so far, or the error each raised.
-    derived: BTreeMap<String, Result<Val, (String, &'static str)>>,
 }
 
 fn code(e: &EvalError) -> &'static str {
@@ -282,7 +281,7 @@ fn code(e: &EvalError) -> &'static str {
 }
 
 impl Run<'_> {
-    /// Evaluates a node typed at load, its derived values already computed.
+    /// Evaluates a node typed at load.
     fn value(&self, node: &Node) -> Result<Val, EvalError> {
         let typed = typecheck(node, &self.def.env)
             .ok()
@@ -291,68 +290,42 @@ impl Run<'_> {
         evaluate(&typed, &self.values)
     }
 
-    /// Evaluates the expression at field path `path`, computing first the derived values it
-    /// reads; an error in one takes effect here.
-    fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
-        let mut needed = BTreeSet::new();
-        refs(node, &mut needed);
-        for name in needed {
-            if self.def.derived.contains_key(&name) {
-                if let Err((p, c)) = self.derive(&name) {
-                    return Err(Failure::Evaluation {
-                        code: c,
-                        path: p,
-                        at: Some(path.to_string()),
-                    });
+    /// Computes every derived value in the order load fixed, each after those it reads. A
+    /// value whose expression fails is stored as failed, with its field path, and raises only
+    /// where an evaluated expression reads it.
+    fn derive(&mut self) {
+        for name in &self.def.derived_order {
+            match self.value(&self.def.derived[name]) {
+                Ok(v) => self.values.value(name, v),
+                Err(e) => {
+                    let e = match e.path {
+                        Some(_) => e,
+                        None => e.with_path(format!("#/derived/{}/expr", token(name))),
+                    };
+                    self.values.failed(name, e);
                 }
             }
         }
-        self.value(node).map_err(|e| Failure::Evaluation {
-            code: code(&e),
-            path: path.to_string(),
-            at: None,
-        })
     }
 
-    /// Computes a derived value and those it reads, in an order the edges allow: an iterative
-    /// walk, since load rejected cycles; each value is computed once.
-    fn derive(&mut self, name: &str) -> Result<(), (String, &'static str)> {
-        let mut stack = vec![(name.to_string(), false)];
-        while let Some((n, ready)) = stack.pop() {
-            if self.derived.contains_key(&n) {
-                continue;
+    /// Evaluates the expression at field path `path`. An error from a derived value it reads
+    /// keeps that value's path and takes effect here.
+    fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
+        self.value(node).map_err(|e| {
+            let code = code(&e);
+            match e.path {
+                Some(p) => Failure::Evaluation {
+                    code,
+                    path: p,
+                    at: Some(path.to_string()),
+                },
+                None => Failure::Evaluation {
+                    code,
+                    path: path.to_string(),
+                    at: None,
+                },
             }
-            let d = &self.def.derived[&n];
-            let pending: Vec<String> = d
-                .reads
-                .iter()
-                .filter(|r| !self.derived.contains_key(*r))
-                .cloned()
-                .collect();
-            if !ready && !pending.is_empty() {
-                stack.push((n, true));
-                stack.extend(pending.into_iter().map(|p| (p, false)));
-                continue;
-            }
-            let path = format!("#/derived/{}/expr", token(&n));
-            // An error in a value this one reads is this one's error too.
-            let failed = d
-                .reads
-                .iter()
-                .find_map(|r| self.derived[r].as_ref().err().cloned());
-            let result = match failed {
-                Some(e) => Err(e),
-                None => self.value(&d.node).map_err(|e| (path, code(&e))),
-            };
-            if let Ok(v) = &result {
-                self.values.value(&n, v.clone());
-            }
-            self.derived.insert(n, result);
-        }
-        self.derived[name]
-            .as_ref()
-            .map(|_| ())
-            .map_err(Clone::clone)
+        })
     }
 
     fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
@@ -461,30 +434,36 @@ impl Run<'_> {
         Ok(Some(Value::Object(r)))
     }
 
-    /// An `at` as the record writes it, unnormalised, after the frame tests.
+    /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
+    /// `origin`, `refDirection`), each direction tested as it evaluates, then the two together.
     fn frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
-        let mut f = BTreeMap::new();
-        if let Some((axis, ref_direction)) = &at.axes {
-            let a = self.eval(axis, &format!("{path}/axis"))?;
-            let r = self.eval(ref_direction, &format!("{path}/refDirection"))?;
-            let (av, rv) = (numbers(&a), numbers(&r));
-            for (v, m) in [(&av, "axis"), (&rv, "refDirection")] {
-                let sum = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
-                if !sum.is_normal() {
-                    return Err(Self::fail(format!("{path}/{m}"), "frameAxis"));
-                }
+        let direction = |run: &mut Self, node: &Node, m: &str| {
+            let p = format!("{path}/{m}");
+            let v = run.eval(node, &p)?;
+            let n = numbers(&v);
+            if !((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).is_normal() {
+                return Err(Self::fail(p, "frameAxis"));
             }
+            Ok((v, n))
+        };
+        let mut f = BTreeMap::new();
+        let axis = match &at.axes {
+            Some((axis, _)) => Some(direction(self, axis, "axis")?),
+            None => None,
+        };
+        let origin = match &at.origin {
+            Some(o) => json(&self.eval(o, &format!("{path}/origin"))?),
+            None => Value::Array(vec![Value::Number(0.0); 3]),
+        };
+        f.insert("origin".to_string(), origin);
+        if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
+            let (r, rv) = direction(self, ref_direction, "refDirection")?;
             if (av[0] * rv[0] + av[1] * rv[1]) + av[2] * rv[2] != 0.0 {
                 return Err(Self::fail(format!("{path}/refDirection"), "frameAxis"));
             }
             f.insert("axis".to_string(), json(&a));
             f.insert("refDirection".to_string(), json(&r));
         }
-        let origin = match &at.origin {
-            Some(o) => json(&self.eval(o, &format!("{path}/origin"))?),
-            None => Value::Array(vec![Value::Number(0.0); 3]),
-        };
-        f.insert("origin".to_string(), origin);
         Ok(Value::Object(f))
     }
 }

@@ -276,3 +276,190 @@ fn record_determinism_pins() {
         assert_eq!((r.as_str(), p.as_str(), s.as_str()), (wr, wp, ws));
     }
 }
+
+fn lit(x: &str) -> String {
+    format!(r#"{{"op": "lit", "args": [{x}]}}"#)
+}
+
+fn call(op: &str, a: &str, b: &str) -> String {
+    format!(r#"{{"op": "{op}", "args": [{a}, {b}]}}"#)
+}
+
+/// `w / 0`, a derived value that fails when evaluated.
+fn bad(name: &str) -> String {
+    format!(
+        r#""{name}": {{"type": "length", "expr": {}}}"#,
+        call("/", &r("w"), &lit("0"))
+    )
+}
+
+fn block_x(x: &str, when: Option<&str>) -> String {
+    let when = when.map_or(String::new(), |w| format!(r#""when": {w}, "#));
+    body(&format!(
+        r#"{{"op": "block", {when}"material": {{"op": "ref", "args": ["mat"]}}, "x": {x}, "y": {}, "z": {}}}"#,
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0))
+    ))
+}
+
+fn evaluation(f: &Failure) -> (&str, &str, Option<&str>) {
+    match f {
+        Failure::Evaluation { code, path, at } => (code, path, at.as_deref()),
+        other => panic!("not an evaluation error: {other:?}"),
+    }
+}
+
+/// A derived value's error takes effect only where an evaluated expression reads it: not in a
+/// branch `&&` or `if` skips, and at the reading member when one does read it.
+#[test]
+fn a_derived_error_takes_effect_only_where_read() {
+    let derived = format!(r#""derived": {{{}}}"#, bad("bad"));
+    let skipped = call("&&", &lit("false"), &call(">", &r("bad"), &m(0.0)));
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &m(1.0)), Some(&skipped))
+    ));
+    let def = Definition::load(&text).unwrap();
+    let eval = def
+        .evaluate(&with_mat("{}"), &[])
+        .expect("the error is never read");
+    assert_eq!(
+        canonical_string(at(eval.records(), &["representations"])).unwrap(),
+        "{}"
+    );
+
+    let branch = format!(
+        r#"{{"op": "if", "args": [{}, {}, {}]}}"#,
+        lit("false"),
+        r("bad"),
+        m(1.0)
+    );
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &branch), None)
+    ));
+    assert!(Definition::load(&text)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &r("bad")), None)
+    ));
+    let f = failure(&text, "{}");
+    let (_, path, at_) = evaluation(&f);
+    assert_eq!(
+        (path, at_),
+        ("#/derived/bad/expr", Some("#/representations/0/ops/0/x"))
+    );
+}
+
+/// Of two failing derived values, the left operand's error is reported, whatever their names.
+#[test]
+fn the_left_failing_operand_wins() {
+    let derived = format!(r#""derived": {{{}, {}}}"#, bad("a"), bad("z"));
+    let sum = call("+", &r("z"), &r("a"));
+    let text = definition(&format!(
+        "{derived}, {}",
+        block_x(&interval(&m(0.0), &sum), None)
+    ));
+    assert_eq!(evaluation(&failure(&text, "{}")).1, "#/derived/z/expr");
+}
+
+/// Frame members evaluate in name order, each direction tested as it evaluates: a zero `axis`
+/// fails before `origin` and `refDirection` are evaluated.
+#[test]
+fn a_zero_axis_fails_before_later_members() {
+    let v = |x: i32, y: i32, z: i32| {
+        format!(
+            r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+            lit(&x.to_string()),
+            lit(&y.to_string()),
+            lit(&z.to_string())
+        )
+    };
+    let failing_origin = format!(
+        r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+        call("/", &r("w"), &lit("0")),
+        m(0.0),
+        m(0.0)
+    );
+    let failing_dir = format!(
+        r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
+        call("/", &lit("1"), &lit("0")),
+        lit("0"),
+        lit("0")
+    );
+    let text = definition(&body(&format!(
+        r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, "at": {{"axis": {}, "origin": {failing_origin}, "refDirection": {failing_dir}}}, "x": {}, "y": {}, "z": {}}}"#,
+        v(0, 0, 0),
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0)),
+        interval(&m(0.0), &m(1.0))
+    )));
+    let f = failure(&text, "{}");
+    assert_eq!(evaluation(&f).0, "frameAxis");
+    assert_eq!(evaluation(&f).1, "#/representations/0/ops/0/at/axis");
+}
+
+/// `handedness` named only in a member the subset loads unread still puts it in the context.
+#[test]
+fn handedness_in_an_unread_member_is_in_the_context() {
+    let text = definition(&format!(
+        r#""properties": {{"x::Handed": {}}}, {}"#,
+        r("handedness"),
+        block_x(&interval(&m(0.0), &m(1.0)), None)
+    ));
+    let eval = Definition::load(&text)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .unwrap();
+    let context = at(eval.source_preimage(), &["context"]);
+    assert_eq!(
+        canonical_string(context).unwrap(),
+        r#"{"handedness":"normal"}"#
+    );
+}
+
+/// A solid's `part` loads and does not apply, since the material input names the part;
+/// `clips`, a rotated frame and a frame written as an expression are outside the subset.
+#[test]
+fn op_members_outside_the_subset() {
+    let op = |extra: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}, {extra}, "x": {}, "y": {}, "z": {}}}"#,
+            interval(&m(0.0), &m(1.0)),
+            interval(&m(0.0), &m(1.0)),
+            interval(&m(0.0), &m(1.0))
+        )))
+    };
+    let eval = Definition::load(&op(r#""part": "frame""#))
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .unwrap();
+    assert_eq!(
+        canonical_string(at(
+            eval.records(),
+            &["representations", "Body", "0", "part"]
+        ))
+        .unwrap(),
+        r#""mat""#
+    );
+    assert_eq!(
+        unsupported(&op(&format!(r#""clips": {}"#, lit("true")))),
+        "/representations/0/ops/0/clips"
+    );
+    let rotate = format!(
+        r#""at": {{"rotate": {{"axis": {0}, "angle": {0}}}}}"#,
+        lit("0")
+    );
+    assert_eq!(
+        unsupported(&op(&rotate)),
+        "/representations/0/ops/0/at/rotate"
+    );
+    assert_eq!(
+        unsupported(&op(&format!(r#""at": {}"#, r("w")))),
+        "/representations/0/ops/0/at"
+    );
+}

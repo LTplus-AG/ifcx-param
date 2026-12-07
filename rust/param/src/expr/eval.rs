@@ -174,6 +174,8 @@ struct TableRows {
 pub struct Values {
     /// Each name's value; `None` for an input that is unset and has no default.
     names: BTreeMap<String, Option<Val>>,
+    /// Derived values whose own evaluation failed: reading one raises its error.
+    failed: BTreeMap<String, EvalError>,
     tables: BTreeMap<String, TableRows>,
 }
 
@@ -190,6 +192,7 @@ impl Values {
             BTreeMap::from([("handedness".to_string(), Some(Val::String("normal".into())))]);
         Self {
             names,
+            failed: BTreeMap::new(),
             tables: BTreeMap::new(),
         }
     }
@@ -207,6 +210,14 @@ impl Values {
         self.input(name, Some(value));
     }
 
+    /// A derived value whose evaluation raised `error`. An expression that reads it raises the
+    /// same error, path included; one that does not, such as a branch not taken, is unaffected
+    /// (`spec/evaluation.md`, rules 1 and 3).
+    pub(crate) fn failed(&mut self, name: &str, error: EvalError) {
+        self.names.remove(name);
+        self.failed.insert(name.to_string(), error);
+    }
+
     /// A table `lookup` reads: the table as typing sees it, whose `keys` give the key columns,
     /// and its rows.
     pub fn table(&mut self, name: &str, table: &Table, rows: Vec<Row>) {
@@ -220,6 +231,9 @@ impl Values {
     }
 
     fn read(&self, name: &str) -> Result<Val, EvalError> {
+        if let Some(e) = self.failed.get(name) {
+            return Err(e.clone());
+        }
         match self.names.get(name) {
             Some(Some(v)) => v.read(),
             Some(None) => Err(EvalError::new(

@@ -143,16 +143,41 @@ fn definition_key(id: &str) -> String {
     format!("{}::{}", host.join("."), path.join("."))
 }
 
+/// Why [`inputs_hash`] gave no digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InputsHashError {
+    /// A value, slot or bind key of the definition's family that names no declared input or
+    /// context of its kind: a validation error, carrying the key.
+    UndeclaredKey(String),
+    /// The definition has no string `id`.
+    NoId,
+    /// A composed value is not finite, so it has no canonical bytes.
+    NotFinite,
+}
+
+impl std::fmt::Display for InputsHashError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UndeclaredKey(k) => write!(f, "{k} names no declared input or context"),
+            Self::NoId => f.write_str("the definition has no id"),
+            Self::NotFinite => f.write_str("a composed value is not finite"),
+        }
+    }
+}
+
+impl std::error::Error for InputsHashError {}
+
 /// `inputsHash` of a composed node (`spec/hashes-records.md`, inputsHash) for the canonical
 /// definition its `ifcxparam::ref` pins. The preimage's attributes are `ifcxparam::ref`,
 /// `ifcxparam::row`, and each value or slot key of the definition's `definitionKey` that names a
 /// declared input of its family (a slot key a slot input, a value key any other), or each bind
-/// key naming a declared context. Any other key with the value, slot or bind prefix is the
-/// error, carrying that key: a validation error.
+/// key naming a declared context. Any other key with the value, slot or bind prefix is
+/// [`InputsHashError::UndeclaredKey`].
 pub fn inputs_hash(
     definition: &Value,
     composed: &BTreeMap<String, Value>,
-) -> Result<String, String> {
+) -> Result<String, InputsHashError> {
     fn member<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
         match v {
             Some(Value::Object(m)) => m.get(k),
@@ -160,7 +185,7 @@ pub fn inputs_hash(
         }
     }
     let Some(Value::String(id)) = member(Some(definition), "id") else {
-        return Err("ifcxparam::ref".into());
+        return Err(InputsHashError::NoId);
     };
     let key = definition_key(id);
     let inputs = member(Some(definition), "inputs");
@@ -187,7 +212,7 @@ pub fn inputs_hash(
                 _ => false,
             };
             if !named {
-                return Err(k.clone());
+                return Err(InputsHashError::UndeclaredKey(k.clone()));
             }
         }
         attributes.insert(k.clone(), v.clone());
@@ -196,7 +221,7 @@ pub fn inputs_hash(
         ("v".to_string(), Value::String("ifcx-param-inputs/1".into())),
         ("attributes".to_string(), Value::Object(attributes)),
     ]));
-    value_digest(&preimage).map_err(|_| "a value that is not finite".into())
+    value_digest(&preimage).map_err(|_| InputsHashError::NotFinite)
 }
 
 /// The baked node path of an outputDigest: UUIDv5(identity namespace, `baked/` + the digest).
