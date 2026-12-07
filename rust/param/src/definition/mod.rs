@@ -24,8 +24,8 @@ use std::fmt;
 pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
-    builtin, input_literal, resolve_names, typecheck, Dimension, ErrorCode, Lit, NameKind, Node,
-    Scope, Type, TypeEnv,
+    builtin, dimension, input_literal, resolve_names, typecheck, Error, ErrorCode, Lit, NameKind,
+    Node, Scope, Type, TypeEnv, AREA, VOLTAGE,
 };
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -168,7 +168,7 @@ type Envelopes = Vec<(String, Op)>;
 struct Port {
     path: String,
     when: Option<Node>,
-    members: Vec<(&'static str, PortMember)>,
+    members: Vec<(String, PortMember)>,
 }
 
 #[derive(Debug, Clone)]
@@ -270,37 +270,24 @@ const LANGUAGES: &[&str] = &[
     "ifcx-param/1.3",
 ];
 
-/// Every op a representation entry may hold in some release; the subset evaluates `block` and
-/// `extrude`.
-const OPS: &[&str] = &[
-    "rectangle",
-    "rectangleHollow",
-    "circle",
-    "circleHollow",
-    "polygon",
-    "block",
-    "extrude",
-    "revolve",
-    "difference",
-    "union",
-    "mesh",
-    "group",
-    "switch",
-    "repeat",
-    "use",
-    "place",
-    "mirror",
-    "element",
-    "line",
-    "arc",
-    "polyline",
-    "sweep",
-    "sweepLayers",
-    "polyline3",
-];
-
-/// The ops of `OPS` after 1.0, with their release (`spec/ops.md`, Later releases).
-const LATER_OPS: &[(&str, &str)] = &[
+/// Every op a representation entry may hold in some release, with that release
+/// (`spec/ops.md`); the subset evaluates `block` and `extrude`.
+const OPS: &[(&str, &str)] = &[
+    ("rectangle", "1.0"),
+    ("rectangleHollow", "1.0"),
+    ("circle", "1.0"),
+    ("circleHollow", "1.0"),
+    ("polygon", "1.0"),
+    ("block", "1.0"),
+    ("extrude", "1.0"),
+    ("revolve", "1.0"),
+    ("difference", "1.0"),
+    ("union", "1.0"),
+    ("mesh", "1.0"),
+    ("group", "1.0"),
+    ("switch", "1.0"),
+    ("repeat", "1.0"),
+    ("use", "1.0"),
     ("place", "1.1"),
     ("mirror", "1.1"),
     ("element", "1.1"),
@@ -957,11 +944,11 @@ impl Loader {
         // rules 5 and 10).
         resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e))?;
         if let Some(op) = later_op(&node, self.release) {
-            return Err(LoadError::Invalid {
-                code: ErrorCode::UnknownFunction.registry_code().unwrap_or("load"),
-                path: path.to_string(),
-                message: format!("{op} is not in release {}", self.release),
-            });
+            let message = format!("{op} is not in release {}", self.release);
+            return Err(expr_error(
+                path,
+                Error::new(ErrorCode::UnknownFunction, message),
+            ));
         }
         self.nodes += count(&node);
         if self.nodes > MAX_AST_NODES {
@@ -1104,14 +1091,13 @@ impl Loader {
                     "an envelope extrude that is not a cutOut",
                 ))
             }
-            _ if OPS.contains(&name) && !envelope => {
-                let since = LATER_OPS
-                    .iter()
-                    .find(|(op, _)| *op == name)
-                    .map_or("1.0", |(_, since)| since);
-                return Err(self.beyond(since, &p("op"), format!("the op {name:?}")));
+            _ => {
+                let known = OPS.iter().find(|(op, _)| *op == name).filter(|_| !envelope);
+                return Err(match known {
+                    Some((_, since)) => self.beyond(since, &p("op"), format!("the op {name:?}")),
+                    None => invalid(&p("op"), format!("{name:?} is not an op here")),
+                });
             }
-            _ => return Err(invalid(&p("op"), format!("{name:?} is not an op here"))),
         };
         let common: &[&str] = if envelope {
             &["op", "id", "when", "at", "label", "description", "kind"]
@@ -1355,20 +1341,15 @@ impl Loader {
         let m = obj(v, path)?;
         only(m, PORT_MEMBERS, path, false)?;
         let p = |k: &str| format!("{path}/{k}");
-        let mut domain = None;
-        for k in ["domain", "flow", "system"] {
-            match m.get(k) {
-                Some(Value::String(s)) if structural(s) => {
-                    if k == "domain" {
-                        domain = Some(s.as_str());
-                    }
-                }
-                None if k == "system" => {}
-                None => return Err(invalid(&p(k), "missing")),
-                Some(_) => return Err(invalid(&p(k), "not a structural string")),
-            }
-        }
-        let cable = domain == Some("CABLE");
+        let label = |k: &str, required: bool| match m.get(k) {
+            Some(Value::String(s)) if structural(s) => Ok(s.as_str()),
+            None if !required => Ok(""),
+            None => Err(invalid(&p(k), "missing")),
+            Some(_) => Err(invalid(&p(k), "not a structural string")),
+        };
+        let cable = label("domain", true)? == "CABLE";
+        label("flow", true)?;
+        label("system", false)?;
         if !m.contains_key("frame") {
             return Err(invalid(&p("frame"), "missing"));
         }
@@ -1376,32 +1357,27 @@ impl Loader {
             return Err(invalid(&p("size"), "missing on a port that is not CABLE"));
         }
         let when = self.optional(m.get("when"), &p("when"), &Type::Boolean)?;
-        let volt = Dimension::from(
-            [("A", -1), ("kg", 1), ("m", 2), ("s", -3)].map(|(u, e)| (u.to_string(), e)),
-        );
-        let area = Type::declared(&Value::String("area".into())).expect("area is a type");
         let mut members = Vec::new();
         for (k, v) in utf16_order(m) {
-            let (name, want) = match k.as_str() {
+            let want = match k.as_str() {
                 "frame" => {
-                    members.push(("frame", PortMember::Frame(self.frame(v, &p(k))?)));
+                    members.push((k.clone(), PortMember::Frame(self.frame(v, &p(k))?)));
                     continue;
                 }
                 "voltage" | "phases" | "crossSection" if !cable => {
                     return Err(invalid(&p(k), "only on a CABLE port"));
                 }
-                "code" => ("code", Some(Type::String)),
-                "nominalSize" => ("nominalSize", Some(Type::String)),
-                "size" => ("size", Some(length())),
-                "voltage" => ("voltage", Some(Type::Quantity(volt.clone()))),
-                "phases" => ("phases", Some(Type::Integer)),
-                "crossSection" => ("crossSection", Some(area.clone())),
+                "code" | "nominalSize" => Some(Type::String),
+                "size" => Some(length()),
+                "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
+                "phases" => Some(Type::Integer),
+                "crossSection" => Some(Type::Quantity(dimension(AREA))),
                 // A list of URIs; typing has no list of any length, so it is typed only.
-                "connectionTypes" => ("connectionTypes", None),
+                "connectionTypes" => None,
                 _ => continue,
             };
             let node = self.typed(Some(v), &p(k), want.as_ref(), true)?;
-            members.push((name, PortMember::Value(node)));
+            members.push((k.clone(), PortMember::Value(node)));
         }
         Ok(Port {
             path: format!("#{path}"),

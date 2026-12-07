@@ -491,7 +491,7 @@ impl Run<'_> {
                 }
                 PortMember::Value(node) => {
                     let v = self.eval(node, &path)?;
-                    if *name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
+                    if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
                         return Err(Self::fail(path, "portPhases"));
                     }
                 }
