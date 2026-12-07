@@ -96,7 +96,9 @@ error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per
   ([Annex C](#annex-c-open-items) item 52).
 * A *lint warning* is reported; nothing fails.
 
-One failure has one kind. A load error never depends on a node's values. A validator that
+One failure has one kind. A load error never depends on a node's values, except `meshUnresolved`
+for a supplied mesh whose digest is computed from values
+([E2](../spec/evaluation.md#decisions)). A validator that
 evaluates reports an evaluation error of a node as a validation error of that node. An evaluation
 error or a rejected value while expanding a type node is a validation error of that type node
 ([step 7](#expanding-a-type-node)). A file that breaks a writer MUST is a validation error unless
@@ -708,7 +710,7 @@ MUST NOT trust its inline generated schema.
 reference to a material input belongs to the part named after that input; any other `material`
 expression needs an explicit `part` on the op, and a missing one is a load error. A solid without
 `material` or `part` takes the object's material; one with a `part` and no `material` is a load error. A representation whose own solids mix split and unsplit is a
-load error; a mix that arises only through a child that a non-shared slot `use` selects by value is the evaluation error `mixedPartition` at that occurrence ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
+load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
 part is stored unsplit. Each part's node inherits its material node through an `inherits` edge named
 `material`. `Clearance` is reserved for envelopes: a `Clearance` representation entry in a
 definition with envelopes, or a part whose baked child name collides with an envelope's, is a load error
@@ -852,7 +854,7 @@ which says how errors propagate and which one an instance reports.
 
 | Status | Stored marker | Meaning |
 |---|---|---|
-| stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
+| stale | `stale` | An instance whose stamps no longer match its inputs or its effective bake profile ([Annex C](#annex-c-open-items) items 41 and 71); its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
 | pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
 | not evaluable | none | Never evaluated to a result: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input or fails another validation rule that value resolution checks ([Annex C](#annex-c-open-items) item 52), or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved, also when step 6 computes the digest ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
@@ -1337,7 +1339,7 @@ Each item names the section it belongs to.
 44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
 45. **Decided 2026-12-07 (maintainer).** Every `label` and `description` is metadata, wherever it stands, and none enters the evaluation digest; the hash vectors follow in M0.5 ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
 46. **Decided 2026-12-07 (maintainer).** Every id matches `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600`; a `repeat` index may not equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
-47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid with neither `material` nor `part` takes the object's material; a representation whose own solids mix split and unsplit is a load error. Ruled 2026-12-07 (maintainer): a solid with a `part` and no `material` is a load error (code `load`). Ruled 2026-12-07 (maintainer): the load check covers the definition's own solids; a mix that arises only through a child that a non-shared slot `use` selects by value is the evaluation error `mixedPartition` at that occurrence. Open: a part whose solids name different materials ([IFCX carrier](#ifcx-carrier)).
+47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid with neither `material` nor `part` takes the object's material; a representation whose own solids mix split and unsplit is a load error. Ruled 2026-12-07 (maintainer): a solid with a `part` and no `material` is a load error (code `load`). Ruled 2026-12-07 (maintainer): the load check covers the definition's own solids; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence. Open: a part whose solids name different materials ([IFCX carrier](#ifcx-carrier)).
 48. **Decided 2026-12-07 (maintainer).** A nested lookup package is keyed in `dependencies.packages` and `sourceHash` `packages` by its use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
 49. **Decided 2026-12-07 (maintainer).** A file without `ifcxparam::bakeProfile` has the profile `{"representations": ["Body"]}` ([IFCX carrier](#ifcx-carrier)).
 50. **Decided 2026-12-07 (maintainer).** A publisher runs every flex case before publishing and tools run them on demand; a loader may skip them, as for definitions a file pins but does not embed ([Flex cases](#flex-cases)).

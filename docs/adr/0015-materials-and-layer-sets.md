@@ -39,7 +39,7 @@ Chosen option: "material inputs and set types".
   Each part inherits its material node. Amended 2026-12-07 (maintainer): any other `material`
   without a `part` is a load error, a solid with neither `material` nor `part` takes the object's, one
   with a `part` and no `material` is a load error, and a representation whose own solids mix split and unsplit is a load error, while a mix that
-  arises only through a child a non-shared slot `use` selects by value is the evaluation error
+  arises only through the records a non-shared `use` merges in, pinned or slot-selected, is the evaluation error
   `mixedPartition`; a part whose material is a
   default URI inherits no material node, and the omission is reported
   ([Annex C](../spec-sketch.md#annex-c-open-items) items 47 and 117).

@@ -282,7 +282,7 @@ material node through an `inherits` edge named `material`, the path in the part'
 Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
 from a solid with neither `material` nor `part`: a key whose records all lack `part` is stored unsplit with no
 `material` edge, so its baked node takes the object's material. A representation whose own
-solids mix split and unsplit is a load error; a mix that arises only through a child that a non-shared slot `use` selects by value is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
+solids mix split and unsplit is a load error; a mix that arises only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot, is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
