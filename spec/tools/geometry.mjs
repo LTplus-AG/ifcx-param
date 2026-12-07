@@ -30,7 +30,7 @@ const norm = (a) => {
 
 // An evaluated frame {origin?, axis?, refDirection?}, numbers in SI, to {o, x, y, z}.
 export function frame(f) {
-  // Provisional, Annex C item 72: a missing origin is [0, 0, 0], and axis without refDirection fails.
+  // Annex C item 72: a missing origin is [0, 0, 0]; axis without refDirection, still open, fails.
   const o = f.origin ?? [0, 0, 0];
   if ((f.axis === undefined) !== (f.refDirection === undefined)) fail('axis without refDirection, or the reverse');
   if (f.axis === undefined) return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };

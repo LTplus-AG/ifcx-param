@@ -365,8 +365,7 @@ returns the row with the greatest key `<= k`, an evaluation error if none. A row
 `null` is skipped by every mode and takes no part in the check for duplicate key tuples. A
 `nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error
 ([Builtin catalogue](../spec/builtins.md#lookup), [Annex C](#annex-c-open-items) item 103). A
-`lookup` that reads a `null` cell in its column returns unset. `isSet` takes only an input name, so
-an expression cannot test a lookup result in v1.0 ([Annex C](#annex-c-open-items) item 60).
+`lookup` that reads a `null` cell in its column returns unset, which v1.0 cannot test ([Annex C](#annex-c-open-items) item 60).
 
 **Data packages.** A data package is a canonical document with `form: "canonical"`,
 `kind: "package"`, `id`, `version`,
@@ -705,7 +704,7 @@ MUST NOT trust its inline generated schema.
 `.<part>` when the representation is split. Solids split by part: an op whose `material` is a bare
 reference to a material input belongs to the part named after that input; any other `material`
 expression needs an explicit `part` on the op, and a missing one is a load error. A solid without
-`material` takes the object's material. A representation that mixes split and unsplit solids is a
+`material` or `part` takes the object's material; one with a `part` and no `material` is open. A representation that mixes split and unsplit solids is a
 load error ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
 part is stored unsplit. Each part's node inherits its material node through an `inherits` edge named
 `material`. `Clearance` is reserved for envelopes: a `Clearance` representation entry in a
