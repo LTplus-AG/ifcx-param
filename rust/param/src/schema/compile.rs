@@ -20,20 +20,17 @@ pub(super) struct Node {
     pub(super) types: Vec<&'static str>,
     pub(super) constant: Option<&'static Value>,
     pub(super) allowed: Option<&'static [Value]>,
-    pub(super) min_length: Option<usize>,
     pub(super) pattern: Option<fn(&str) -> bool>,
     pub(super) minimum: Option<f64>,
     pub(super) exclusive_minimum: Option<f64>,
     pub(super) maximum: Option<f64>,
     pub(super) min_items: Option<usize>,
     pub(super) max_items: Option<usize>,
-    pub(super) unique: bool,
     pub(super) prefix: Vec<usize>,
     pub(super) items: Option<usize>,
     pub(super) required: Vec<&'static str>,
     pub(super) min_properties: Option<usize>,
     pub(super) max_properties: Option<usize>,
-    pub(super) dependent: Vec<(&'static str, Vec<&'static str>)>,
     pub(super) names: Option<usize>,
     pub(super) properties: BTreeMap<&'static str, usize>,
     pub(super) additional: Option<usize>,
@@ -86,7 +83,7 @@ struct Compiler {
     seen: BTreeMap<usize, usize>,
 }
 
-fn strings(v: Option<&'static Value>) -> Vec<&'static str> {
+fn strings(v: &'static Value) -> Vec<&'static str> {
     list(v)
         .iter()
         .filter_map(|x| match x {
@@ -96,21 +93,21 @@ fn strings(v: Option<&'static Value>) -> Vec<&'static str> {
         .collect()
 }
 
-fn list(v: Option<&'static Value>) -> &'static [Value] {
+fn list(v: &'static Value) -> &'static [Value] {
     match v {
-        Some(Value::Array(a)) => a,
+        Value::Array(a) => a,
         _ => &[],
     }
 }
 
-fn number(v: Option<&Value>) -> Option<f64> {
+fn number(v: &Value) -> Option<f64> {
     match v {
-        Some(Value::Number(n)) => Some(*n),
+        Value::Number(n) => Some(*n),
         _ => None,
     }
 }
 
-fn count(v: Option<&Value>) -> Option<usize> {
+fn count(v: &Value) -> Option<usize> {
     number(v).map(|n| n as usize)
 }
 
@@ -147,12 +144,11 @@ impl Compiler {
                 "type" => {
                     n.types = match v {
                         Value::String(t) => vec![t.as_str()],
-                        _ => strings(Some(v)),
+                        _ => strings(v),
                     }
                 }
                 "const" => n.constant = Some(v),
-                "enum" => n.allowed = Some(list(Some(v))),
-                "minLength" => n.min_length = count(Some(v)),
+                "enum" => n.allowed = Some(list(v)),
                 "pattern" => {
                     let Value::String(p) = v else {
                         panic!("pattern is a string")
@@ -160,26 +156,16 @@ impl Compiler {
                     let m = pattern::matcher(p).unwrap_or_else(|| panic!("a matcher for {p}"));
                     n.pattern = Some(m);
                 }
-                "minimum" => n.minimum = number(Some(v)),
-                "exclusiveMinimum" => n.exclusive_minimum = number(Some(v)),
-                "maximum" => n.maximum = number(Some(v)),
-                "minItems" => n.min_items = count(Some(v)),
-                "maxItems" => n.max_items = count(Some(v)),
-                "uniqueItems" => n.unique = v == &Value::Bool(true),
-                "prefixItems" => n.prefix = list(Some(v)).iter().map(|x| sub(self, x)).collect(),
+                "minimum" => n.minimum = number(v),
+                "exclusiveMinimum" => n.exclusive_minimum = number(v),
+                "maximum" => n.maximum = number(v),
+                "minItems" => n.min_items = count(v),
+                "maxItems" => n.max_items = count(v),
+                "prefixItems" => n.prefix = list(v).iter().map(|x| sub(self, x)).collect(),
                 "items" => n.items = Some(sub(self, v)),
-                "required" => n.required = strings(Some(v)),
-                "minProperties" => n.min_properties = count(Some(v)),
-                "maxProperties" => n.max_properties = count(Some(v)),
-                "dependentRequired" => {
-                    let Value::Object(d) = v else {
-                        panic!("dependentRequired is an object")
-                    };
-                    n.dependent = d
-                        .iter()
-                        .map(|(k, x)| (k.as_str(), strings(Some(x))))
-                        .collect();
-                }
+                "required" => n.required = strings(v),
+                "minProperties" => n.min_properties = count(v),
+                "maxProperties" => n.max_properties = count(v),
                 "propertyNames" => n.names = Some(sub(self, v)),
                 "properties" => {
                     let Value::Object(p) = v else {
@@ -188,9 +174,9 @@ impl Compiler {
                     n.properties = p.iter().map(|(k, x)| (k.as_str(), sub(self, x))).collect();
                 }
                 "additionalProperties" => n.additional = Some(sub(self, v)),
-                "allOf" => n.all_of = list(Some(v)).iter().map(|x| sub(self, x)).collect(),
-                "anyOf" => n.any_of = list(Some(v)).iter().map(|x| sub(self, x)).collect(),
-                "oneOf" => n.one_of = list(Some(v)).iter().map(|x| sub(self, x)).collect(),
+                "allOf" => n.all_of = list(v).iter().map(|x| sub(self, x)).collect(),
+                "anyOf" => n.any_of = list(v).iter().map(|x| sub(self, x)).collect(),
+                "oneOf" => n.one_of = list(v).iter().map(|x| sub(self, x)).collect(),
                 "not" => n.not = Some(sub(self, v)),
                 "if" => {
                     let then = s.get("then").map(|x| sub(self, x));

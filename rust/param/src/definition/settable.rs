@@ -19,15 +19,12 @@ fn list() -> &'static Value {
 }
 
 fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
-    path.iter().try_fold(v, |v, k| match v {
-        Value::Object(m) => m.get(*k),
-        _ => None,
-    })
+    path.iter().try_fold(v, |v, k| v.get_member(k))
 }
 
-fn text(v: Option<&Value>) -> Option<&str> {
+fn text(v: &Value) -> Option<&str> {
     match v {
-        Some(Value::String(s)) => Some(s),
+        Value::String(s) => Some(s),
         _ => None,
     }
 }
@@ -53,26 +50,30 @@ pub(super) fn check(
             format!("{class} does not allow ifc.{node}.{name}"),
         ));
     };
-    if text(attribute.get_member("value")) != Some("enum") {
+    if attribute.get_member("value").and_then(text) != Some("enum") {
         return Ok(());
     }
-    let literal = match (expr.get_member("op"), expr.get_member("args")) {
-        (Some(Value::String(op)), Some(Value::Array(args))) if op == "lit" => match args.as_slice()
-        {
-            [Value::String(s)] => s.as_str(),
-            _ => return Ok(()),
-        },
-        _ => return Ok(()),
+    let (Some("lit"), Some(Value::Array(args))) = (
+        expr.get_member("op").and_then(text),
+        expr.get_member("args"),
+    ) else {
+        return Ok(());
     };
-    let enumeration = text(attribute.get_member("ifc")).unwrap_or_default();
+    let [Value::String(literal)] = args.as_slice() else {
+        return Ok(());
+    };
+    let enumeration = attribute
+        .get_member("ifc")
+        .and_then(text)
+        .unwrap_or_default();
     let covering = match entry.and_then(|e| e.get_member("schemas")) {
         Some(Value::Array(s)) => s.as_slice(),
         _ => &[],
     };
-    let member = covering.iter().filter_map(|s| text(Some(s))).any(|schema| {
+    let member = covering.iter().filter_map(text).any(|schema| {
         matches!(
             get(list, &["enumerations", enumeration, schema]),
-            Some(Value::Array(members)) if members.iter().any(|m| text(Some(m)) == Some(literal))
+            Some(Value::Array(members)) if members.iter().any(|m| text(m) == Some(literal))
         )
     });
     match member {

@@ -194,7 +194,7 @@ fn digest(s: &str) -> bool {
 }
 
 /// The `docId` grammar: lowercase DNS labels, then one or more path segments.
-pub(crate) fn is_doc_id(s: &str) -> bool {
+fn is_doc_id(s: &str) -> bool {
     let mut parts = s.split('/');
     let dns = parts.next().unwrap_or("");
     let label = |l: &str| {
@@ -213,7 +213,7 @@ pub(crate) fn is_doc_id(s: &str) -> bool {
 }
 
 /// Semantic Versioning 2.0.0, as the `semver` pattern of the common schema.
-pub(crate) fn is_semver(s: &str) -> bool {
+fn is_semver(s: &str) -> bool {
     let number = |n: &str| digits(n) && (n == "0" || !n.starts_with('0'));
     let ident =
         |i: &str| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');

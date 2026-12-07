@@ -43,7 +43,7 @@ use crate::expr::{
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_definition;
-use crate::schema::pattern::{is_doc_id, is_semver, structural};
+use crate::schema::pattern::structural;
 
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -445,7 +445,7 @@ fn str_member<'a>(
 }
 
 /// RFC 6901 escaping of one pointer token.
-fn token(s: &str) -> String {
+pub(crate) fn token(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
 }
 
@@ -499,18 +499,6 @@ struct Loader {
 impl Loader {
     fn load(mut self, doc: &Value) -> Result<Definition, LoadError> {
         let top = obj(doc, "")?;
-        if str_member(top, "form", "")? != "canonical" {
-            return Err(invalid("/form", "not a canonical document"));
-        }
-        if str_member(top, "kind", "")? != "definition" {
-            return Err(invalid("/kind", "not a definition"));
-        }
-        if !is_semver(str_member(top, "version", "")?) {
-            return Err(invalid("/version", "not a semantic version"));
-        }
-        if !is_doc_id(str_member(top, "id", "")?) {
-            return Err(invalid("/id", "not a document id"));
-        }
         if !all_nfc(doc) {
             return Err(invalid("", "a string or member name not in NFC"));
         }

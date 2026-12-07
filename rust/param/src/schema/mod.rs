@@ -23,6 +23,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use crate::definition::token;
 use crate::jcs::{parse, Value};
 use compile::{Compiled, Node, Pick};
 
@@ -67,12 +68,11 @@ fn compiled() -> &'static Compiled {
 }
 
 /// A location in the document, written out only on failure: the root, a value taken from a
-/// work list (its entry in the walk's arena, and its depth), or a member or item below one.
+/// work list (its entry in the walk's arena, and its depth), or a member of one.
 enum Loc<'a> {
     Root,
     Placed(usize, usize),
     Member(&'a Loc<'a>, &'a str),
-    Item(&'a Loc<'a>, usize),
 }
 
 /// One step from a value to a member or item of it.
@@ -88,16 +88,12 @@ struct Place<'v> {
     token: Token<'v>,
 }
 
-fn escape(k: &str) -> String {
-    k.replace('~', "~0").replace('/', "~1")
-}
-
 impl Loc<'_> {
     fn depth(&self) -> usize {
         match self {
             Loc::Root => 0,
             Loc::Placed(_, depth) => *depth,
-            Loc::Member(up, _) | Loc::Item(up, _) => up.depth() + 1,
+            Loc::Member(up, _) => up.depth() + 1,
         }
     }
 
@@ -110,11 +106,7 @@ impl Loc<'_> {
                 Loc::Root => break None,
                 Loc::Placed(i, _) => break Some(*i),
                 Loc::Member(up, k) => {
-                    tokens.push(escape(k));
-                    at = up;
-                }
-                Loc::Item(up, i) => {
-                    tokens.push(i.to_string());
+                    tokens.push(token(k));
                     at = up;
                 }
             }
@@ -122,7 +114,7 @@ impl Loc<'_> {
         while let Some(i) = placed {
             let place = &arena[i];
             tokens.push(match place.token {
-                Token::Member(k) => escape(k),
+                Token::Member(k) => token(k),
                 Token::Item(i) => i.to_string(),
             });
             placed = place.up;
@@ -238,13 +230,13 @@ impl<'s, 'v> Walk<'s, 'v> {
     }
 
     /// The arena entry of `at`. Work is put off only from a value [`Walk::check`] was given,
-    /// which is the root or a placed value: a member or item location names a missing member
-    /// or a member name, neither of which has members.
+    /// which is the root or a placed value: a member location names a missing member or a
+    /// member name, neither of which has members.
     fn place(&self, at: &Loc) -> Option<usize> {
         match at {
             Loc::Root => None,
             Loc::Placed(i, _) => Some(*i),
-            Loc::Member(..) | Loc::Item(..) => panic!("work put off below a member location"),
+            Loc::Member(..) => panic!("work put off below a member location"),
         }
     }
 
@@ -275,7 +267,11 @@ impl<'s, 'v> Walk<'s, 'v> {
     /// arrays and objects that do not descend.
     fn assertions(&self, n: &Node, v: &Value, at: &Loc) -> Result<(), Miss> {
         if !n.types.is_empty() && !n.types.iter().any(|t| type_matches(t, v)) {
-            return Err(self.miss(at, format!("not of type {}", n.types.join(" or "))));
+            let message = match self.quiet {
+                true => Cow::Borrowed(""),
+                false => format!("not of type {}", n.types.join(" or ")).into(),
+            };
+            return Err(self.miss(at, message));
         }
         if n.constant.is_some_and(|c| c != v) {
             return Err(self.miss(at, "not the required constant"));
@@ -285,9 +281,6 @@ impl<'s, 'v> Walk<'s, 'v> {
         }
         match v {
             Value::String(text) => {
-                if n.min_length.is_some_and(|l| text.chars().count() < l) {
-                    return Err(self.miss(at, "too short"));
-                }
                 if let Some(matches) = n.pattern {
                     if !matches(text) {
                         return Err(self.miss(at, "does not match its pattern"));
@@ -309,13 +302,6 @@ impl<'s, 'v> Walk<'s, 'v> {
                 if n.max_items.is_some_and(|l| items.len() > l) {
                     return Err(self.miss(at, "too many items"));
                 }
-                if n.unique {
-                    for (i, a) in items.iter().enumerate() {
-                        if items[..i].contains(a) {
-                            return Err(self.miss(&Loc::Item(at, i), "a repeated item"));
-                        }
-                    }
-                }
             }
             Value::Object(m) => {
                 if let Some(r) = n.required.iter().find(|r| !m.contains_key(**r)) {
@@ -326,13 +312,6 @@ impl<'s, 'v> Walk<'s, 'v> {
                 }
                 if n.max_properties.is_some_and(|l| m.len() > l) {
                     return Err(self.miss(at, "too many members"));
-                }
-                for (k, needs) in &n.dependent {
-                    if m.contains_key(*k) && needs.iter().any(|x| !m.contains_key(*x)) {
-                        return Err(
-                            self.miss(at, format!("{k} comes with members that are missing"))
-                        );
-                    }
                 }
             }
             _ => {}
@@ -438,11 +417,14 @@ impl<'s, 'v> Walk<'s, 'v> {
     }
 
     /// `anyOf`, or `oneOf` when `one`. Every branch is tried quietly, so each passing branch of
-    /// an `anyOf` adds its evaluated names. When none passes they are tried again for detail,
+    /// an `anyOf` adds its evaluated names; a `oneOf` stops at a second passing branch. When none passes they are tried again for detail,
     /// and the failure deepest in the document stands for them, if it lies below `at`.
     fn alternatives(&self, subs: &[usize], v: &'v Value, at: &Loc, one: bool) -> Checked<'v> {
-        let passed: Vec<Evaluated<'v>> =
-            subs.iter().filter_map(|&s| self.probe(s, v, at)).collect();
+        let passing = subs.iter().filter_map(|&s| self.probe(s, v, at));
+        let passed: Vec<Evaluated<'v>> = match one {
+            true => passing.take(2).collect(),
+            false => passing.collect(),
+        };
         if one && passed.len() > 1 {
             return Err(self.miss(at, "matches more than one alternative"));
         }
