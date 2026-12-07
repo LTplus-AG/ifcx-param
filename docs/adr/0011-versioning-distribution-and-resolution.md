@@ -47,7 +47,9 @@ Chosen option: "pin, resolve offline, upgrade explicitly".
   Amended 2026-12-07 (maintainer): every `label` and `description` is metadata and stays out of
   the evaluation digest (item 45). A metadata-only release changes the document
   digest and `inputsHash`, not `sourceHash`; an evaluating writer then refreshes the stamp
-  without re-meshing ([0006](0006-always-baked-geometry.md)).
+  without re-meshing ([0006](0006-always-baked-geometry.md)). Amended 2026-12-07 (maintainer):
+  this holds at any depth, since a pin inside a slot value's `values` reduces to its id like a
+  slot's own pin.
 * **Data packages.** A definition pins only packages its evaluation reads (lookup packages).
   A catalog package (article numbers, GTIN, status, texts) is pinned by the type node in
   `ifcxparam::catalog`. A change to its commercial cells only leaves the definition pin

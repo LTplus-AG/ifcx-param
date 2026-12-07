@@ -99,8 +99,8 @@ closes the solid. The profile's winding does not matter: every outline is taken 
 
 `group`, `switch` and `repeat` emit no record of their own; the ops they expand emit theirs, placed
 through every enclosing frame. A `repeat` whose body contains a `use` or `element` and has no `key`
-is a load error. A `count`, `max` or `key` of another type is a load error where it is static and
-an evaluation error for a computed `count` or `key` (Annex C item 58); `keyKind` takes a closed set
+is a load error. A `count`, `max` or `key` of another type is a load error, computed or not
+(Annex C item 58); `keyKind` takes a closed set
 of values and any other is a load error (Annex C item 42). The other `repeat` rules are in the
 sketch's [`repeat`](../docs/spec-sketch.md#repeat) section. Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
 
@@ -131,7 +131,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | any op whose `when` is false | | yes | |
 | a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
-| `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
+| `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
 | an op whose `at` is not a valid frame | | | an evaluation error ([Frames](transforms-identity.md#frames)) |

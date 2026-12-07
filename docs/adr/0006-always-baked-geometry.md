@@ -66,7 +66,9 @@ Amended 2026-12-07 (maintainer): v1.0 records carry no `tolerance`, and the eval
   cannot be loaded, resolved or pinned, is `not evaluable`; a reader computes that status and
   never stores it ([instance status](../spec-sketch.md#instance-status)).
 * **Stale state** is the marker `ifcxparam::stale: {status: stale | failed, reason}`; who
-  sets it, and when a writer must, is the [marker rule](../spec-sketch.md#instance-status). A
+  sets it, and when a writer must, is the [marker rule](../spec-sketch.md#instance-status).
+  Amended 2026-12-07 (maintainer): `reason` is a registry code; a `failed` marker for a failure
+  that raises no code, such as a failed `error` check, carries `checkFailed` (item 41). A
   failure keeps the stored body and is reported as a diagnostic. Re-evaluation masks the occurrence's
   reference to a stale shared baked node. No per-layer operation removes a shared baked
   node; removal is a compaction over the composed stack.

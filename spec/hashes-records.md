@@ -58,10 +58,11 @@ locations only:
 * every other `label` and `description` member, wherever it stands; a map key that is an id, such
   as an input id in a `use` op's `values`, is not such a member and stays (Annex C item 45).
 
-Pins reduce to ids, the pin's `<id>` with its `@<version>` dropped: a `use` op's `ref` becomes
-`{definition: "<id>"}`, a slot default keeps `definition` as the id and drops `digest`, and a
-lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
-metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description` members are
+Every pin, at any depth, reduces to its id, the pin's `<id>` with its `@<version>` dropped: a
+`use` op's `ref` becomes `{definition: "<id>"}`, a slot default or a slot value, also one inside
+another slot value's `values` (ruled 2026-12-07, maintainer), keeps `definition` as the id and
+drops `digest`, and a lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
+metadata-only repin never changes `sourceHash`. `label` and `description` members are
 metadata everywhere, an id-keyed map's keys excepted (Annex C item 45). The vector "every metadata location" still keeps an op's
 `label` and a derived value's `label`; it is regenerated under this rule in M0.5.
 
@@ -88,7 +89,7 @@ occurrence's own over them ([Composition](value-resolution.md#composition)).
 So `A` sees where nothing came from: the same value inherited from the type node or held by the
 occurrence gives one `inputsHash`, and an input left at its default (no key) gives a different
 `inputsHash` from the same value written as a key, while `sourceHash` is equal for both unless a
-slot input's nested `values` are written differently, since `sourceHash` keeps them as stored. A
+slot input's nested `values` are written differently, since `sourceHash` keeps them as stored, with pins reduced. A
 mismatch is a recheck trigger, not an error: an evaluating writer MUST recompute `sourceHash`; if
 it is unchanged, the writer refreshes `inputsHash` without re-meshing; otherwise the object is
 stale.
@@ -120,7 +121,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
-`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored (`{}` when it
+`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored, pins reduced as above (`{}` when it
 has none); and `null` for an unset input without a default. A generated child's own stamp has its
 use site's resolved values: the `use` op's bindings and the child's defaults.
 
@@ -178,7 +179,7 @@ never compared between tools, so a cache MAY use a key that covers more, such as
 preimage plus `representation`; the bytes below are the reference evaluator's.
 
 The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "packages",
-"representation", "values", "context", "cuts"}`: the `sourceHash` members with `bakeProfile`
+"representation", "values", "context", "cuts"}`, plus `slots` when present (below): the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
 host's `base`, which the other members determine. A representation reads every name its entries'
@@ -186,7 +187,18 @@ expressions hold, in every branch, closed over derived values; the `Clearance` r
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
 geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
 through `slot` enters the key with its candidate pin and stored `values`, in the form of the
-`sourceHash` `values` member, so the key changes with the slot ([H6](#decisions)). The basin's `Body` key leaves out `tapHoleOffset`, so
+`sourceHash` `values` member. The preimage then also holds `slots`, an object that maps each slot
+path to its candidate's evaluation digest, for every such slot and every slot value nested in its
+`values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
+slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as
+`frame.bracket`; for a slot read inside a non-shared `use`, its use site and `/` come first, as
+`packages` keys a nested table, as `leaf:left/frame.bracket`. Ids contain neither `.` nor `/`, so
+the part after the last `/` is the slot path. Members are sorted by code units, as every preimage object
+is ([Preimages](#preimages)). `slots` is absent when the representation reads no slot through `slot`,
+so the bytes of a key without one are unchanged. The key then changes with the slot, and two
+versions of one candidate that evaluate differently get different keys ([H6](#decisions)).
+Repinning a nested slot from `bracket@1` to `bracket@2` changes `slots` even when the slot sits in
+an untaken branch and `values` and `uses` are unchanged. The basin's `Body` key leaves out `tapHoleOffset`, so
 two basins that differ only there share a `Body` key and have different `sourceHash` values.
 
 ## Derived record
@@ -385,7 +397,7 @@ The maintainer decided each item on 2026-12-07. Each is in
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
-| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form. The reference emitter has no record for `use`, so vectors follow in M1a |
+| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and, in the `slots` member, the evaluation digest of every candidate in the slot value, nested ones included, keyed by slot path (ruled 2026-12-07, maintainer). The reference emitter has no record for `use`, so vectors follow in M1a |
 | H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default. The reference emitter throws for it today, so vectors follow in M1a |
 
 H2 sets aside three alternatives. Operand chains measured from the boolean, with the kernel

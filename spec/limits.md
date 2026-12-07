@@ -82,9 +82,18 @@ conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
 partial results and, like the remaining ones, keeps its stored geometry and is
-[pending](../docs/spec-sketch.md#instance-status). Instances evaluate in the order of their node
-paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so which
-instances remain is fixed. Generated children count towards the per-file instance limit, and a flex
+[pending](../docs/spec-sketch.md#instance-status). Top-level instances evaluate in the order of
+their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
+which instances remain is fixed. Within a top-level instance, generated children keep their evaluation
+order, index order for a `repeat`. A shared child's generated children are evaluated in index
+order at its first use site in definition order within each top-level instance; a later use site there
+reuses them only when everything the child reads is identical to the first site's: values, slot
+values and context bindings, such as the `handedness` from `mirror`; otherwise it evaluates its
+own. Reuse covers the evaluation result only: at each use site the shared child takes its path from
+its own parent node, and its generated children take theirs from it
+([Generated identity](transforms-identity.md#generated-identity)), so two use sites get distinct
+identities. Reuse never crosses top-level instances. Generated children count towards the per-file
+instances-evaluated and vertices-baked limits at every use site that places them, reused or not, and a flex
 case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.

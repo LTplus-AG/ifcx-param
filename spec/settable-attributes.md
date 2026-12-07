@@ -276,7 +276,7 @@ scripted downloads (HTTP 403) when this was written.
 
 ## Decisions
 
-The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07: items 2, 3, 5, 6 and 7 are
+The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4 the same day. Items 2, 3, 5, 6 and 7 are
 [Annex C](../docs/spec-sketch.md#annex-c-open-items) items 7 and 29, and item 1 is decided here; item 4 is an exclusion this file states.
 
 1. **IFC4.3 source.** The IFC4.3 rows come from the web-ifc copy of the `IFC4X3_ADD2` EXPRESS and
@@ -287,10 +287,17 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07: items 2, 3, 5, 6 a
 2. **Wrong value kind.** An expression whose type is not the attribute's value kind is a load
    error, like other type errors ([Types and numerics](types-numerics.md#promotion-and-unification)).
 3. **Positive measures.** An `IfcPositiveLengthMeasure` value of zero or below is an evaluation
-   error when computed and a load error when a literal, as for an enumeration value.
+   error when computed and a load error when a literal, as for an enumeration value. The evaluation and
+   the load error both carry the code `ifcBound` (ruled 2026-12-07, maintainer).
 4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`
    are excluded until v1.0 has list attributes and value types for dimensionless numbers, pressure
    and force. Adding them later relaxes the list; no definition that loads today stops loading.
+   Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become
+   settable in M1b, once the dimensionless and pressure types exist (Annex C item 65); they then move
+   from `excluded` to `classes` in [settable-attributes.json](settable-attributes.json).
+   `FrictionCoefficient` keeps the 0..1 bound of `IfcNormalisedRatioMeasure`, checked on the value
+   as decision 3 checks a positive measure: outside 0..1 is an evaluation error when computed and a
+   load error when a literal, both `ifcBound` (ruled 2026-12-07, maintainer).
 5. **`ApplicableOccurrence`.** Excluded, since the exporter knows the occurrence class.
 6. **Class set.** Spatial elements with a type (`IfcSpace` and `IfcSpaceType`, `IfcSpatialZone`
    and `IfcSpatialZoneType`) are not covered. IFC4 `IfcWallElementedCase` and
