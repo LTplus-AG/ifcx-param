@@ -19,7 +19,7 @@ also lists the marker reasons of Annex C item 41.
   reported by a validator that evaluates, is a validation error with the same code.
 * A load error carries the code `load` unless a row below names it
   ([E2](evaluation.md#decisions)).
-* A flex case's `error` names a code of kind evaluation.
+* A flex case's `error` names a code of kind evaluation, or `meshUnresolved` (Annex C item 51).
 
 ## Registry
 

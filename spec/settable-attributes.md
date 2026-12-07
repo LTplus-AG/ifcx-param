@@ -294,6 +294,8 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
    Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become
    settable in M1b, once the dimensionless and pressure types exist (Annex C item 65); they then move
    from `excluded` to `classes` in [settable-attributes.json](settable-attributes.json).
+   `FrictionCoefficient` gets no 0..1 range rule; an author who wants one puts a `range` on the
+   input (ruled 2026-12-07, maintainer).
 5. **`ApplicableOccurrence`.** Excluded, since the exporter knows the occurrence class.
 6. **Class set.** Spatial elements with a type (`IfcSpace` and `IfcSpaceType`, `IfcSpatialZone`
    and `IfcSpatialZoneType`) are not covered. IFC4 `IfcWallElementedCase` and
