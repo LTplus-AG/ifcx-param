@@ -82,9 +82,10 @@ conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
 partial results and, like the remaining ones, keeps its stored geometry and is
-[pending](../docs/spec-sketch.md#instance-status). Instances evaluate in the order of their node
-paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so which
-instances remain is fixed. Generated children count towards the per-file instance limit, and a flex
+[pending](../docs/spec-sketch.md#instance-status). Top-level instances evaluate in the order of
+their node paths, sorted by code units as [preimage members](hashes-records.md#preimages) are, so
+which instances remain is fixed. Generated children keep their evaluation order within their
+top-level instance: a `repeat`'s in index order. Generated children count towards the per-file instance limit, and a flex
 case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.

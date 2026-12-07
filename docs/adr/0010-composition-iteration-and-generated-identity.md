@@ -52,8 +52,9 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
 * **`repeat`** takes a `count` expression, a literal `max`, an `index` binding and a `key`
   expression. `key` is required when the body contains a `use` or an `element`, shared or not, so
   every expansion has its own use-site address; a keyless repeat holds plain geometry only. A
-  `count`, `max` or `key` of another type is a load error where static and an evaluation error
-  for a computed `count` or `key`; a key expression that reads no name but the index variable,
+  `count`, `max` or `key` of another type is a load error, computed or not (amended 2026-12-07,
+  maintainer: load types every expression; evaluation checks a computed one only for its range and
+  key format); a key expression that reads no name but the index variable,
   after closing over derived values, is not a stable key ([Annex C](../spec-sketch.md#annex-c-open-items) items 58 and 26, specified in M2); `count` outside `0..max`, and two
   iterations with the same key, are evaluation errors. `range` and `map` (v1.2; signatures pending,
   [Annex C](../spec-sketch.md#annex-c-open-items) item 37) are the expression-level counterparts. Every expansion counts against

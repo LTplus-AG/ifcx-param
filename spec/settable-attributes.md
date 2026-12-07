@@ -194,8 +194,8 @@ no value kind for them.
 | occurrence | `ObjectPlacement` | `IfcObjectPlacement` | placement: `usd::xformop` |
 | occurrence | `Representation` | `IfcProductRepresentation` | representation: baked geometry |
 | `IfcReinforcingBarType`, `IfcReinforcingMeshType` | `BendingParameters` | `LIST [1:?] OF IfcBendingParameterSelect` | no list value kind for an attribute in v1.0 ([decision 4](#decisions)) |
-| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [decision 4](#decisions)) |
-| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type (item 65, [decision 4](#decisions)) |
+| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type; settable in M1b, once it exists ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [decision 4](#decisions)) |
+| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type; settable in M1b, once it is (item 65, [decision 4](#decisions)) |
 | `IfcTendon` | `TensionForce` | `IfcForceMeasure` | force is not a value type ([decision 4](#decisions)) |
 
 Inverse and derived attributes are not explicit, so they are never settable; relationships such as
@@ -291,6 +291,9 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07: items 2, 3, 5, 6 a
 4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`
    are excluded until v1.0 has list attributes and value types for dimensionless numbers, pressure
    and force. Adding them later relaxes the list; no definition that loads today stops loading.
+   Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become
+   settable in M1b, once the dimensionless and pressure types exist (Annex C item 65); the JSON
+   list gains them then.
 5. **`ApplicableOccurrence`.** Excluded, since the exporter knows the occurrence class.
 6. **Class set.** Spatial elements with a type (`IfcSpace` and `IfcSpaceType`, `IfcSpatialZone`
    and `IfcSpatialZoneType`) are not covered. IFC4 `IfcWallElementedCase` and

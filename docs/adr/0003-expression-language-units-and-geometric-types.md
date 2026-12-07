@@ -102,7 +102,8 @@ signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) ar
 `sum` is zero of the list's element type, taken from its declaration; with none it is a type
 error (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
-volumetric flow and voltage (Annex C item 65).
+volumetric flow and voltage (Annex C item 65); `IfcTendon` `FrictionCoefficient` and `PreStress`
+become settable then.
 
 ### Consequences
 

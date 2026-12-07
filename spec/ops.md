@@ -99,8 +99,9 @@ closes the solid. The profile's winding does not matter: every outline is taken 
 
 `group`, `switch` and `repeat` emit no record of their own; the ops they expand emit theirs, placed
 through every enclosing frame. A `repeat` whose body contains a `use` or `element` and has no `key`
-is a load error. A `count`, `max` or `key` of another type is a load error where it is static and
-an evaluation error for a computed `count` or `key` (Annex C item 58); `keyKind` takes a closed set
+is a load error. A `count`, `max` or `key` of another type is a load error, computed or not, since
+typing is a load step; at evaluation a computed `count` or `key` is checked only for its range and
+key format (Annex C item 58); `keyKind` takes a closed set
 of values and any other is a load error (Annex C item 42). The other `repeat` rules are in the
 sketch's [`repeat`](../docs/spec-sketch.md#repeat) section. Slots, value precedence and mirroring are in [`use` and slots](../docs/spec-sketch.md#use-and-slots).
 
