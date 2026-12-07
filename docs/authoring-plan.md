@@ -203,9 +203,9 @@ ifc-lite kernel adapter and comes later.
   input, derived and check ids. It passes when `param_check` is clean, `param_preview` bounds match
   the target's at the defaults and at hidden other input sets, and hidden flex cases written by a
   person from the spec sheet pass. Explaining a failing case passes when the answer names the
-  expected code and field path, or for a failed check its `check` path. Record tool calls, tokens and wall time per task, and the edit a person makes
-  afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
-  working from MC data.
+  expected code and field path, or for a failed check its `check` path. Record tool calls, tokens
+  and wall time per task, and the edit a person makes afterwards. This measures agent cost only;
+  proposal criterion 6 needs external human authors working from MC data.
 
 ### Safety
 
