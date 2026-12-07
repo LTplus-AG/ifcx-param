@@ -16,7 +16,7 @@ a flex case's `error` names, the codes of the resource limits and the codes of t
   beside it and follows the sketch. The Kind column gives the kind on an instance. The same
   condition on a type node, during [expansion](../docs/spec-sketch.md#expanding-a-type-node), or
   reported by a validator that evaluates, is a validation error with the same code.
-* A load error carries the code `load` unless a row below names it, provisionally
+* A load error carries the code `load` unless a row below names it
   ([E2](evaluation.md#decisions)).
 * A flex case's `error` names a code of kind evaluation.
 
@@ -37,13 +37,13 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and provisionally a polygon's signed area that overflows ([O7](ops.md#decisions)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, and a polygon's signed area that overflows ([O7](ops.md#decisions)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
 | `roundToStep` | evaluation | any | `roundTo` with a `step` that is not positive | [Builtin catalogue](builtins.md#rounding) |
 | `unsetInput` | evaluation | any | reading an unset input outside `isSet`; expanding a `use` of an unset slot input | [Unset and optional inputs](value-resolution.md#unset-and-optional-inputs) |
-| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key, provisionally ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
+| `lookupMiss` | evaluation | any | an exact `lookup` miss; a `range` lookup with no key at or below the value; a `nearest` or `range` lookup on a table with no set key ([B1](builtins.md#decisions)) | [Builtin catalogue](builtins.md#lookup) |
 | `contextField` | evaluation | any | a missing context field (1.1) | [Context](../docs/spec-sketch.md#context) |
 | `contextUnbound` | evaluation | any | a read of an unbound optional context (1.1) | same |
 | `ifcEnumeration` | evaluation | any | a computed `ifc` enumeration value that is not a member | [Properties and IFC attributes](../docs/spec-sketch.md#properties-and-ifc-attributes) |
@@ -71,8 +71,8 @@ expression.
 ### Resource limits
 
 One code per row of [Expression and structure limits](limits.md#the-table), which gives each
-counting rule and its provisional number. The kind follows that row's Checked column. Watchdogs and
-per-file limits are not errors and have no code.
+counting rule and its number, provisional until calibrated (Annex C item 22). The kind follows
+that row's Checked column. Watchdogs and per-file limits are not errors and have no code.
 
 | Code | Kind | Limit |
 |---|---|---|
@@ -102,8 +102,8 @@ per-file limits are not errors and have no code.
 
 ### Value resolution
 
-Validation errors of a node, found while resolving values; each leaves the instance not evaluable,
-provisionally (Annex C item 52).
+Validation errors of a node, found while resolving values; each leaves the instance not evaluable: its
+stored body is shown with a diagnostic (Annex C item 52).
 
 | Code | Condition | Defined at |
 |---|---|---|
@@ -125,16 +125,16 @@ provisionally (Annex C item 52).
 ### Resolution
 
 Step 2 outcomes that leave the instance [not evaluable](../docs/spec-sketch.md#instance-status),
-provisionally of kind `load` ([E2](evaluation.md#decisions)). A slot candidate that resolves but
-fails to load reports its own load error's code, provisionally of kind `load` too. The members that locate
+of kind `load` ([E2](evaluation.md#decisions)). A slot candidate that resolves but
+fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
 (`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
-([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load, provisionally (E2).
+([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load (E2).
 
 | Code | Condition | Defined at |
 |---|---|---|
 | `unresolved` | a pinned definition, package or slot candidate found neither in the file bundle nor in the cache | [Steps](../docs/spec-sketch.md#steps) step 2 |
-| `notPinned` | a digest that is not on the locally provisioned pin list (Annex C item 23) | same |
+| `notPinned` | a digest that is not on the locally provisioned pin list, a file in the user's configuration; a definition embedded in a file the user opens with explicit trust counts as provisioned (Annex C item 23) | same |
 | `pinMismatch` | a resolved document whose id and version differ from the reference | same |
 | `meshUnresolved` | a supplied mesh the instance places that is unresolved | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 
@@ -142,4 +142,4 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 
 | Code | Kind | Condition |
 |---|---|---|
-| `load` | load | any load error no other row names, provisionally ([E2](evaluation.md#decisions)) |
+| `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |

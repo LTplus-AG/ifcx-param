@@ -11,8 +11,8 @@ those on arithmetic and the maths library. The builtin functions are in
 MUST and MUST NOT are used as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in
 capitals. A *load error* and an *evaluation error* are the [error kinds](../docs/spec-sketch.md#error-kinds)
 of the sketch. Typing is a load step: every v1.0 type is known at load, and a typing failure is a
-load error in untaken branches too. Undecided points are listed under [Decisions](#decisions)
-with the provisional choice this file and its vectors make.
+load error in untaken branches too. Points the maintainer decided on 2026-12-07 are listed under
+[Decisions](#decisions).
 
 ## Contents
 
@@ -43,7 +43,7 @@ A *number* is an integer or a quantity. A material or slot input read by name ha
 type; no operator or builtin takes one, except `isSet`, and the members that accept one are in
 [Member kinds](wire-schemas.md#member-kinds). `point`, `vector`, `frame` and `record` values are
 lists or member shapes in v1.0 ([lowering rule 9](grammar-and-lowering.md#lowering)); none is
-declarable (Annex C item 37).
+declarable; each is specified with the release that adds it (Annex C item 37).
 
 A **dimension** is a map from base units to non-zero integer exponents. The base units are `m`,
 `kg`, `s`, `A`, `K`, `mol`, `cd` and `rad`. The radian is a base unit of its own, so an angle is
@@ -56,9 +56,10 @@ A **declared type** (of an input, a derived value or a table column) is a row of
 [value-type table](../docs/spec-sketch.md#values-types-and-units): `length` is `Q({m: 1})`,
 `angle` is `Q({rad: 1})`, `area`, `volume`, `mass`, `power` and `temperatureDifference` are the
 quantities of the dimensions that table gives, and `integer`, `boolean`, `string` and
-`{"enum": E}` are the types of the same names. A derived value whose expression type does not
+`{"enum": E}` are the types of the same names. M1b adds declarable types for a dimensionless
+number, pressure, time, volumetric flow and voltage, each with a typed literal (Annex C item 65). A derived value whose expression type does not
 unify with its declared type, or unifies to another type, is a load error; so a derived
-`integer` rejects a dimensionless expression ([open item T4](#decisions)).
+`integer` rejects a dimensionless expression ([T4](#decisions)).
 
 ## Units
 
@@ -94,7 +95,7 @@ Every factor but `deg`'s is an exact rational. Every named unit is a `Name` of t
 a numeral (`2.5 kPa`). `min` is also a builtin name: after a numeral it is the unit
 ([grammar rule 3](grammar-and-lowering.md#syntactic-grammar)), and followed by `(` it is the call, so
 `min(5 min, 1 h)` is 300 s. `2 min(1, 2)` is a load error under either reading, since tokens are
-left over. The set is provisional ([open item T1](#decisions)).
+left over. The set is decided ([T1](#decisions)).
 
 ### Compound units
 
@@ -117,7 +118,7 @@ A compound unit is written where a JSON string names a unit: the `u` of a quanti
 takes one `Name` as its unit ([lowering rule 6](grammar-and-lowering.md#lowering)): `1 kg/m3` is
 `1 kg` divided by the name `m3`. Write `7850 kg / 1 m3`. In an input's `default`, `range`,
 `step`, `allowed` and `steps`, `u` is a named unit of the input's dimension; a compound unit there
-is a load error ([open item T1](#decisions)).
+is a load error ([T1](#decisions)).
 
 ### Temperatures
 
@@ -145,7 +146,7 @@ in range is a binary64.
 * Two equal types unify to that type.
 * `integer` and `Q({})` unify to `Q({})`.
 * Two lists of the same length unify element by element, to the list of the unified element
-  types ([open item T2](#decisions)).
+  types ([T2](#decisions)).
 * Any other pair does not unify; that is a load error where unification is required. In
   particular `integer` and `Q(D)` with D not empty do not unify, nor do two different enums, two lists of
   different lengths, or a list and a value that is not one.
@@ -223,7 +224,7 @@ overflow, as in `huge * 10` or `huge + huge`. Underflow to a subnormal or to zer
 
 No value is `-0`. A literal is never `-0` ([Canonical AST](grammar-and-lowering.md#canonical-ast)),
 every result that would be `-0` is `+0`, and a `-0` anywhere in a stored value, a table cell or a context
-binding (1.1) reads as `+0` ([open item T3](#decisions)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
+binding (1.1) reads as `+0` ([T3](#decisions)). So `0.0 * -1.0` is `0`, `ceil(-0.5)` is the integer 0,
 `atan2(0 m * -1, -1 m)` is π and never −π, and `1 m / (-tiny * 0.000000000000000000001)`, whose
 divisor underflows, is a division by zero.
 
@@ -309,16 +310,17 @@ only checks that the cases marked `typing` lower, since the example tools have n
 
 ## Decisions
 
-These are listed in [Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105. The
-vectors follow each provisional choice.
+The maintainer decided each item on 2026-12-07. They are in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105, and the vectors
+follow each decision.
 
-* **T1.** The named unit set and the compound-unit grammar. Provisional: the table under
+* **T1.** The named unit set and the compound-unit grammar. Decided: the table under
   [Named units](#named-units), `min` included although it is also a builtin name; compounds with at most one `/`, a parenthesised denominator of
   several units, no exponents, and no `deg`; named units only in an input's `default`, `range`,
   `step`, `allowed` and `steps`, where the [wire schemas](wire-schemas.md#identifiers-and-literals)
   list the units of each declared type.
-* **T2.** List types. Provisional: a list's type is the sequence of its element types, so two lists
+* **T2.** List types. Decided: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node.
-* **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Provisional: it reads as `+0`.
+* **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Decided: it reads as `+0`.
 * **T4.** A derived value whose expression type unifies to a type other than its declared type,
-  as a dimensionless expression for a derived `integer` does. Provisional: a load error.
+  as a dimensionless expression for a derived `integer` does. Decided: a load error.

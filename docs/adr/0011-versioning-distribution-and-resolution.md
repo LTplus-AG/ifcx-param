@@ -43,14 +43,19 @@ Chosen option: "pin, resolve offline, upgrade explicitly".
 * **Two digests.** `sourceHash` uses the evaluation digest, which leaves out the metadata the
   sketch lists (top-level, input and enum member labels, `ui`, check messages, licence fields,
   migrations, flex cases); labels elsewhere stay in it
-  ([Hashes and records](../../spec/hashes-records.md#document-digests), [Annex C](../spec-sketch.md#annex-c-open-items) item 45). A metadata-only release changes the document
+  ([Hashes and records](../../spec/hashes-records.md#document-digests), [Annex C](../spec-sketch.md#annex-c-open-items) item 45).
+  Amended 2026-12-07 (maintainer): every `label` and `description` is metadata and stays out of
+  the evaluation digest (item 45). A metadata-only release changes the document
   digest and `inputsHash`, not `sourceHash`; an evaluating writer then refreshes the stamp
   without re-meshing ([0006](0006-always-baked-geometry.md)).
 * **Data packages.** A definition pins only packages its evaluation reads (lookup packages).
   A catalog package (article numbers, GTIN, status, texts) is pinned by the type node in
   `ifcxparam::catalog`. A change to its commercial cells only leaves the definition pin
   and `sourceHash` unchanged; the package gets a new document digest
-  ([spec sketch](../spec-sketch.md#tables-and-data-packages)).
+  ([spec sketch](../spec-sketch.md#tables-and-data-packages)). Amended 2026-12-07 (maintainer):
+  a definition's `catalog` names a package family (an id prefix); any package of the family may
+  hold rows and the type node's pin picks one, so adding a package repins no definition
+  (Annex C item 9).
 * **Resolution.** The file bundle first, then a content-addressed cache. A loader fetches a missing
   document only when the deployment's policy allows network access, as a separate step, from a
   location built from local policy, never taken from model data: https only, no private or
@@ -62,11 +67,16 @@ Chosen option: "pin, resolve offline, upgrade explicitly".
   An administrator provisions it by hand or from an index the administrator chose; nothing
   in a file selects it. Every evaluator defaults to stored geometry only for unpinned
   digests. Pinning is an authorisation policy; it does not verify identity, rights, safety
-  or freshness.
+  or freshness. Amended 2026-12-07 (maintainer): the pin list is a file in the user's
+  configuration; a definition embedded in a file evaluates only when the user opens that file
+  with explicit trust; the yank index ships in M5 (Annex C item 23).
 * **Upgrades.** Releases are immutable as index policy. A change to output geometry for an
   existing flex case is a major version. Upgrading runs declarative migrations (rename, map
   value, default, drop, `renameRow`, `removeRow` with `mapTo`) and is written as a new IFCX
-  layer.
+  layer. Amended 2026-12-07 (maintainer): v1 of the migration format has three operations,
+  `rename` for inputs and `renameRow` and `removeRow` with `mapTo` for rows, each an ordered list
+  per version; value transforms (map value, default, drop) may be added later without breaking
+  files. An upgrade applies the definition's chain, then the package's (Annex C items 18 and 89).
 * **Distribution** is a static HTTPS index (M5); definitions also travel embedded in IFCX
   files. The standard defines no telemetry.
 

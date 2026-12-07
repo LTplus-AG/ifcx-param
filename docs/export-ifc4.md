@@ -21,15 +21,21 @@ anchored on the building. The
 [casement example](examples/casement-in-wall.ifcx) was not exported. The buildingSMART validation
 service was not run. Neither the script nor its output is published ([what was run](review-log.md)).
 
-Status: settled: another document in this folder states the rule; draft: proposed here. "Type
+Status: settled: another document in this folder states the rule; draft: proposed here. Every
+draft row, and every unconfirmed fact, is confirmed at the start of M1d against the
+[export acceptance bar](implementation.md#export-acceptance-bar) (IDS and IfcOpenShell checks), and
+stays draft until then; opening placement is confirmed in M2 (Annex C item 32, decided by the
+maintainer on 2026-12-07). "Type
 node", "occurrence" and "instance" are as in the [glossary](spec-sketch.md#glossary). An
 *export error* belongs to this mapping only and is not one of the sketch's
 [error kinds](spec-sketch.md#error-kinds): the exporter writes nothing for the entity or
 occurrence named and reports it. An export error on a type also drops and reports its
 occurrences. Schema facts stated here were
 read in `IFC4_ADD2_TC1.exp` and, for IFC4.3, in `IFC4X3.exp` (the development snapshot
-`IFC4X3_DEV_923b0514`, not ADD2), both in `packages/codegen/schemas`. *Unconfirmed* marks a
-schema or property-set fact not yet checked against the published documentation.
+`IFC4X3_DEV_923b0514`, not ADD2), both in `packages/codegen/schemas`. At the start of M1d every
+IFC4.3 cell is rechecked against the published ADD2 schema, which replaces the snapshot there.
+*Unconfirmed* marks a schema or property-set fact not yet checked against the published
+documentation.
 
 ## Identity
 
@@ -70,7 +76,7 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 
 | Item | Rule | Status |
 |---|---|---|
-| Header | `FILE_SCHEMA(('IFC4'))` or `(('IFC4X3_ADD2'))`; in IFC4, `FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1')`, or the Design Transfer View with [openings](#hosted-openings-v11-direction) (both unconfirmed); in IFC4.3 open; `FILE_NAME` name `<header id>.ifc` and time stamp the IFCX header `timestamp`; the other `FILE_NAME` fields are the exporter's | draft |
+| Header | `FILE_SCHEMA(('IFC4'))` or `(('IFC4X3_ADD2'))`; in IFC4, `FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1')`, or the Design Transfer View with [openings](#hosted-openings-v11-direction) (both unconfirmed); in IFC4.3 the IFC4.3 Reference View, the same choice as IFC4 (decided 2026-12-07, its exact string unconfirmed); `FILE_NAME` name `<header id>.ifc` and time stamp the IFCX header `timestamp`; the other `FILE_NAME` fields are the exporter's | draft |
 | `IfcOwnerHistory` | `$` on every rooted entity (optional in both schemas) | draft |
 | Units | SI `IfcUnitAssignment`: metre, radian, square metre, cubic metre, plus kilogram `(MASSUNIT, .KILO., .GRAM.)`, watt, kelvin, pascal, second or m3/s when a property of that measure is written | settled for SI ([ADR 0012](adr/0012-ifc4-export.md)); unit set draft |
 | Contexts | one `IfcGeometricRepresentationContext` (`Model`, dimension 3, precision 1e-5, world origin); one subcontext per identifier and view, `ContextIdentifier` the identifier, `TargetView` the baked name's `@<view>` or `MODEL_VIEW`; a view not in `IfcGeometricProjectionEnum` is `USERDEFINED` with `UserDefinedTargetView` the view name (rule `UserTargetProvided`) | draft |
@@ -146,12 +152,13 @@ there.
 | `successor` | `Successor`, the successor as stored: a row id, or `<package id>#<row id>` | `IfcLabel` | `IfcLabel` |
 | `validFrom`, `validTo` | `ValidFrom`, `ValidTo` | `IfcDate` | `IfcDate` |
 | `text`, `disclaimer` | `CatalogText`, `Disclaimer` | localised text, below | same |
-| `accessories` | not exported yet: how their `articleNumber` and `gtin` are written is open ([open question 69](spec-sketch.md#annex-c-open-items)); exporters report the omission | n/a | n/a |
+| `accessories` | each accessory an `IfcRelAggregates` child of the occurrence with its own type information, its `articleNumber` and `gtin` from the accessory's table columns ([Annex C item 69](spec-sketch.md#annex-c-open-items), decided 2026-12-07); the rows are written in M1b, and until then exporters report the omission | n/a | n/a |
 | `package`, `digest` | not exported: together they are the package pin | n/a | n/a |
 | `ifcxparam::row` | not exported, except as type `Name` and `ModelLabel` | n/a | n/a |
 
 The type also gets `Pset_ManufacturerTypeInformation` (set and property names unconfirmed:
-the `.exp` files hold no property sets): `Manufacturer`, `ArticleNumber`,
+the `.exp` files hold no property sets; they are confirmed against the published IFC4 and IFC4.3
+property set definitions before M1d): `Manufacturer`, `ArticleNumber`,
 `GlobalTradeItemNumber` from `gtin`, `ModelLabel` from `ifcxparam::row`. An absent field
 writes no property, and the set is not written when it would be empty (draft).
 
@@ -170,7 +177,7 @@ sorted, `DefinedValues` the texts as `IfcText` (draft).
 | Body | each baked child an `IfcTriangulatedFaceSet` (indices + 1, `Closed` `$`, no normals); split parts (`Body.<part>`) are items of one representation, sorted by child name | settled for the face set; the rest draft |
 | Representation type | `Tessellation` for a representation of face sets (on a map, or on an occurrence without one); `MappedRepresentation` for an occurrence representation that holds an `IfcMappedItem` | draft |
 | Maps | decided once per type for all identifiers: when every occurrence of the type uses the same baked node paths for every identifier and none is mirrored, one `IfcRepresentationMap` per identifier and view on the type, `MappingOrigin` the object origin, used through `IfcMappedItem` with an identity operator; otherwise every identifier per occurrence | settled for the shared-body criterion ([ADR 0012](adr/0012-ifc4-export.md)); the rest draft |
-| Clearance | one `Clearance` representation with one closed face set per envelope (`Closed` `.T.`); per envelope an `IfcShapeAspect` with its own `IfcShapeRepresentation` (`Clearance`, `Tessellation`, that one face set), `Name` the envelope id, `Description` its kind from the pinned definition (else `$`), `ProductDefinitional` FALSE, `PartOfProductDefinitionShape` the map or the occurrence shape | draft |
+| Clearance | one `Clearance` representation with one closed face set per envelope (`Closed` `.T.`); per envelope an `IfcShapeAspect` with its own `IfcShapeRepresentation` (`Clearance`, `Tessellation`, that one face set), `Name` the envelope id, `Description` its kind from the pinned definition (else `$`), `ProductDefinitional` FALSE, `PartOfProductDefinitionShape` the map or the occurrence shape; ISO 16757-2's overall space is derived on export from the other envelopes, with no envelope kind of its own (Annex C item 82, decided 2026-12-07) | draft |
 | Body parts | an `IfcShapeAspect` per `Body.<part>`, `Name` the part name, `ProductDefinitional` TRUE, holding that part's items; IFC4 links a constituent to its aspect by equal names (unconfirmed) | draft |
 | Clearance in IFC2x3 | dropped and reported | settled |
 
@@ -184,7 +191,7 @@ sorted, `DefinedValues` the texts as `IfcText` (draft).
 | On each instance | always, so instances can be connected; `PlacementRelTo` the instance placement | draft |
 | Type ports to instance ports | `IfcRelDefinesByObject` from each type port to the instance ports with the same port id (unconfirmed) | draft |
 | Placement | `Location` frame `origin`, `Axis` frame `axis`, `RefDirection` frame `refDirection`; on a mirrored occurrence or mirrored generated child (after the negation in [Mirrored](#placement-and-geometry)), the z of all three negated | draft |
-| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure` | draft |
+| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; the cable fields `voltage` (nominal, with an AC or DC field), `phases` (1 to 3) and `crossSection` are written aligned with their ETIM features, in rows added in M1b (Annex C item 70, decided 2026-12-07) | draft |
 
 ## Materials, classification, library reference
 
@@ -215,7 +222,8 @@ representation items and representation types may differ.
 ## Hosted openings (v1.1, direction)
 
 Hosts and openings are [Part 2](spec-sketch.md#hosts-and-cutting) of the sketch. Every row here is
-draft, and none was exported.
+draft, and none was exported. A window or door's operation type follows IFC handing, the export
+target's convention, so no hinge mapping step applies (Annex C item 40, decided 2026-12-07).
 
 | Item | Rule |
 |---|---|

@@ -40,11 +40,15 @@ and boundary vectors cover the limits whose cases fit in a vector file
   The table's Checked column gives each limit's kind of error; an evaluation error leaves
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
-  ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is an open
-  exception ([E2](../../spec/evaluation.md#decisions)). A *per-file limit* that is exceeded leaves the remaining
+  ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is the one
+  exception, a load error of kind `load` ([E2](../../spec/evaluation.md#decisions), decided
+  2026-12-07). A *per-file limit* that is exceeded leaves the remaining
   instances, the one being evaluated included, **pending**. The draft proposes a conformance
   case for each semantic counter. Which instances are pending after a per-file limit depends
-  on evaluation order, which is not fixed, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).
+  on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).
+  Amended 2026-12-07 (maintainer): instances evaluate in node path order, so the pending set is
+  reproducible; generated children count towards the instance limit; a flex case a per-file
+  limit interrupts gives no result (item 64).
 * **Watchdogs** cover peak memory, kernel work and wall time. They are implementation
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.
@@ -53,7 +57,11 @@ All numbers are provisional. Expression and structure limits have counting rules
 numbers from M0 and are calibrated on real content before they freeze; kernel weights and watchdog
 values follow in M1a. M0 adds four load limits the first table lacked: digits of a numeral or a `q`,
 names in one unit string, the magnitude of a dimension exponent, and a `repeat`'s `max`
-([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114).
+([Annex C](../spec-sketch.md#annex-c-open-items) items 111 to 114). Amended 2026-12-07
+(maintainer): those four limits and the M0 table rows are decided as
+[Limits](../../spec/limits.md#decisions) states (`limitDigits` stays 400; items 111 to 115);
+per-op cost weights are calibrated from the kernel bench in M1a and stay provisional until v1.0
+(item 22).
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
@@ -64,7 +72,7 @@ cancellable meshing and tested memory and time controls; none exists yet.
 Nested definition walks use a chain check with a memo of finished nodes, the depth cap and
 an expansion charge for every `use` occurrence
 ([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the walks' work is
-open ([L4](../../spec/limits.md#decisions)). When a per-file limit is
+added later, with calibration ([L4](../../spec/limits.md#decisions), decided 2026-12-07). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.
@@ -91,4 +99,4 @@ Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
 [spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
-limits](../../spec/limits.md) (open items L1 to L5, Annex C items 111 to 115).
+limits](../../spec/limits.md) (decisions L1 to L5, Annex C items 111 to 115).

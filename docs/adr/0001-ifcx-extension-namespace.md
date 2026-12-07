@@ -51,6 +51,11 @@ two publishers' or two versions' claims on one key are resolved beyond "the last
 owns a key migration; and how a property the stock schemas lack, keyed under a publisher prefix
 (the elbow's nominal diameter), would enter the stock schemas.
 
+Amended 2026-12-07 (maintainer): until the buildingSMART submission (M6), LTplus-AG, through this
+repository, controls the `ifcxparam::` prefix and its migrations; a key rename migration ships with
+the M6 proposal ([Annex C](../spec-sketch.md#annex-c-open-items) item 11). The questions above stay
+open for the submission.
+
 Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
 
 * A definition id is `<dns-name>/<path>`. Its `definitionKey` is derived, never chosen:

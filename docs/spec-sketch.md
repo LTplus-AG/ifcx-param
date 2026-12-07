@@ -90,7 +90,8 @@ error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per
   generates it. The [error code registry](../spec/error-codes.md) lists the evaluation errors, and
   [Evaluation order and diagnostics](../spec/evaluation.md) says how they propagate.
 * A *validation error* means a file or a node breaks a carrier rule, and a validator reports it
-  against that file or node. What a reader or evaluator then does with a failed node is open
+  against that file or node. An instance whose node fails validation is not evaluable: a reader
+  shows its stored body with a diagnostic, and the file is not rejected
   ([Annex C](#annex-c-open-items) item 52).
 * A *lint warning* is reported; nothing fails.
 
@@ -111,6 +112,8 @@ Every document declares `form` (`"source"` or `"canonical"`), `kind` (`"definiti
 `"package"`) and `language` ([Release](#definition-documents)), and is identified by `id` and
 `version`. A `form` or `kind` outside these values is a load error. A definition's members fall
 into layers. [Hashes](../spec/hashes-records.md) lists the metadata the evaluation digest leaves out.
+Every member but these five is optional, `class`, `inputs` and `representations` included
+([Annex C](#annex-c-open-items) item 72).
 
 | Layer | Members | Release |
 |---|---|---|
@@ -125,7 +128,9 @@ The id is `<dns-name>/<path>` (lowercase; DNS labels `[a-z0-9-]`, path segments
 `[a-z0-9][a-z0-9-]*`), and `version` follows Semantic Versioning 2.0.0; any other id or version is a
 load error. `licence` and `outputGrant` are optional on a definition and required on a data package
 ([Data packages](#tables-and-data-packages)); a data package that lacks either, or a document in which either
-is `null`, is a load error.
+is `null`, is a load error. Their values are defined in
+[ADR 0018](adr/0018-licence-and-output-grant.md) and move into this text as a closed set after the
+M1b legal review ([Annex C](#annex-c-open-items) item 27).
 `manufacturer` names the publisher as it should appear on schedules. `uri` is a URL at which this
 version can be fetched. Both are expected for publication, and a definition without them
 gets a lint warning; they travel to every type node and export, and writing a type node from a
@@ -134,7 +139,10 @@ definition that lacks either is a validation error. `classification` is a list o
 `IfcRelAssociatesClassification`; ETIM product classes (EC) and modelling classes (MC) are different
 systems (`ETIM`, `ETIM MC`). `disclaimer` is a localised text shown with the product; a localised
 text is an object keyed by BCP 47 language tags. Input, enum member and op ids match
-`[a-z][A-Za-z0-9]*` and are not `true` or `false`; any other id is a load error. Inputs, derived values, tables, enums, datum
+`[a-z][A-Za-z0-9]*` and are not `true` or `false`; any other id is a load error. The ids of derived
+values, tables, enums, checks, ports, envelopes, anchors, datums (1.1), contexts (1.1) and table rows
+match `[A-Za-z][A-Za-z0-9_]*`, so the elbow's `DN` enum and the basin's `B600` row are valid
+([Annex C](#annex-c-open-items) item 46). Inputs, derived values, tables, enums, datum
 names (1.1) and context names (1.1) share one namespace, the shared namespace; a duplicate is a load
 error. Op ids live in their own namespace; a duplicate op id is a load error.
 
@@ -220,7 +228,10 @@ part are expression positions, structural or literal-only. The schemas there enc
 | `{"enum": "<name>"}` | none | `String` holding the member id | 1.0 |
 | `material` | none | `Object` `{ref: String}` holding a material node path ([Inputs](#inputs)) | 1.0 |
 | `{"slot": {class, requires}}` | none | `Object` `{definition, digest, values?}` ([`use` and slots](#use-and-slots)) | 1.0 |
-| `path`, `layerSet`, `profileSet` | none | pending ([Annex C](#annex-c-open-items)) | 1.2 |
+| `path`, `layerSet`, `profileSet` | none | specified in M3 ([Annex C](#annex-c-open-items) item 37) | 1.2 |
+
+Value types for a dimensionless number, pressure, time, volumetric flow and voltage, each with a
+typed literal, are added in M1b ([Annex C](#annex-c-open-items) item 65).
 
 Inputs take these types; derived values and table columns take all but `material`, slots, `path`,
 `layerSet` and `profileSet`. `point`, `vector`, `frame`, `list` and `record` are types of
@@ -264,7 +275,8 @@ id.
 
 An input has `type`, and optionally `default`, `range`, `step`, `allowed`, `steps`, `optional`, `scope` (`type` or
 `instance`, default `type`), `schedulable`, `uri`, `portCode`, `displayUnit`, `label` (localised),
-`description` and `ui`. Values are stored in SI ([Stored values](#stored-values)); `displayUnit`
+`description` and `ui`. `ui` holds `enabled` and `visible`, and `group` and `order` for grouping and
+ordering inputs in an editor; no other member ([Annex C](#annex-c-open-items) item 24). Values are stored in SI ([Stored values](#stored-values)); `displayUnit`
 only sets how an editor shows them. A
 `step` is positive; zero or a negative step is a load error. A `default`, `range` bound or `step`
 that is not a literal of the input's type is a load error. Only quantity and integer inputs take
@@ -280,7 +292,8 @@ is a load error.
 **Step test.** Range bounds are compared in SI. A stored SI value v is on its step when the exact
 value base + k × step, rounded once to binary64, equals v. Base is the range's lower bound, or 0
 without a range; k is the integer nearest to (v − base) / step, that quotient computed in binary64
-from the SI doubles of v, base and step, with a half rounded towards +∞. Base and step enter the
+from the SI doubles of v, base and step. When that quotient lies exactly midway between two
+integers, v is not on its step; there is no tie rule ([Annex C](#annex-c-open-items) item 38). Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
 [lowering rule 2](../spec/grammar-and-lowering.md#lowering). Integer inputs compare integers. [Step 4](#steps) applies this test
@@ -348,9 +361,9 @@ with `==`, an evaluation error if no row matches. A `nearest` or `range` lookup 
 error. `nearest` returns the row with the least `abs(key - k)`, the smaller key on a tie; `range`
 returns the row with the greatest key `<= k`, an evaluation error if none. A row whose key cell is
 `null` is skipped by every mode and takes no part in the check for duplicate key tuples. A
-`nearest` or `range` lookup on a table with no row whose key cell is set is provisionally an
-evaluation error ([Builtin catalogue](../spec/builtins.md#lookup), [Annex C](#annex-c-open-items)
-item 103). What `lookup` returns for a `null` cell in the column it reads is open
+`nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error
+([Builtin catalogue](../spec/builtins.md#lookup), [Annex C](#annex-c-open-items) item 103). A
+`lookup` that reads a `null` cell in its column returns unset, which `isSet` tests
 ([Annex C](#annex-c-open-items) item 60).
 
 **Data packages.** A data package is a canonical document with `form: "canonical"`,
@@ -369,7 +382,9 @@ what reads it:
   named row of the pinned package is a validation error. Occurrences are not compared, since they
   may override instance-scoped inputs. Without `mustMatchRow` the type node's values stand.
 
-A change to an `input` cell under `mustMatchRow` needs new type values, and so new hashes.
+A change to an `input` cell under `mustMatchRow` needs new type values, and so new hashes. A table
+with `input` columns enforces itself: a type node whose input values match no row of it is a
+validation error, whether or not the node names a row ([Annex C](#annex-c-open-items) item 83).
 
 **Accessories.** An optional accessory, such as a basin's waste set, carries its own article
 number and GTIN. A catalog package may declare `accessories`, a map from an accessory id to
@@ -379,13 +394,18 @@ number and `text` a localised description. An `input` that names no such input i
 A writer that expands a type node whose value for that input, its default included, is true writes the accessory into
 `ifcxparam::catalog` `accessories`, a map from accessory id to `{articleNumber, gtin?, text?}`.
 Evaluation never reads `accessories`; the accessory's geometry, if it has any, comes from ops whose
-`when` reads the same input.
+`when` reads the same input. An accessory's article number and GTIN are table columns, so they may
+differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an
+`IfcRelAggregates` child with its own type information. The member shape that ties an accessory to
+those columns follows in M1b; selecting an accessory by an instance-scoped input or an enum member
+is open ([Annex C](#annex-c-open-items) item 69).
 
 **Splitting.** A catalog larger than the table limits ([Limits](../spec/limits.md#the-table)) is
 published as several packages with the same `for`, split along a column the publisher chooses, such
-as a product series. A type node pins the one package that holds its row. How the definition's
-`catalog` member, which names one package id, names the packages of a split catalog is open
-([Annex C](#annex-c-open-items) item 9).
+as a product series. A type node pins the one package that holds its row. The definition's
+`catalog` member names the package family, an id that every package of the split catalog shares
+as its prefix; any package in the family may hold rows, and the type node's pin picks the one, so
+adding a package changes no definition pin ([Annex C](#annex-c-open-items) item 9).
 
 ### Derived values and checks
 
@@ -399,14 +419,17 @@ expression that is not boolean is a load error.
 `"frameConvention": "etim-mc"` declares the ETIM MC frame: X to the right, Y away from the viewer, Z
 up; a surface-mounted object has its origin at the mounting surface, and an object with several
 connectors at the intersection of their centrelines. Evaluated defaults that do not match it get a
-lint warning.
+lint warning. `etim-mc` is the only value in v1.0; any other value is a load error
+([Annex C](#annex-c-open-items) item 44).
 
 ## Geometry
 
 ### Representations
 
 `representations` is a list of `{identifier, targetView?, when?, ops}`; entries with the same
-identifier and view merge in list order. An `identifier` is one of these; any other is in no
+identifier and view merge in list order. When two layers each give an entry with one identifier
+and view, the last layer's entry replaces the whole entry, as IFCX layers compose
+([Annex C](#annex-c-open-items) item 25). An `identifier` is one of these; any other is in no
 release:
 
 | Identifier | Release |
@@ -439,9 +462,12 @@ choose the mesh through an `input` column.
   `of`, at any depth, in every representation of the definition being loaded, and counts every
   `switch` case, every `repeat` body and every op regardless of `when`; it does not follow a `use`.
   A supplied mesh that still reaches a `difference` operand through a `use` step 6 expands is an
-  evaluation error of the instance ([step 7](#steps)). Whether some of those cases should be load
-  errors, and a v1.1 host cut of a body that holds a supplied mesh, are open
-  ([Annex C](#annex-c-open-items) item 51). In a `union` a supplied mesh skips the kernel's
+  evaluation error of the instance ([step 7](#steps)). A reach that load can see, as through a
+  `use` with `ref`, is a load error instead; only a reach that depends on a slot value or other
+  values stays the step 7 error ([Annex C](#annex-c-open-items) item 51). Which representations
+  count for that load rule, what an unresolved or unloadable child means there, a v1.1 host cut of
+  a body that holds a supplied mesh, and a shared `use` as a `difference` operand, are open. In a
+  `union` a supplied mesh skips the kernel's
   boolean: its triangles are appended to the result of the other operands.
 * **Bytes.** A supplied mesh is the object `{"points": [[x, y, z], …], "faceVertexIndices": […]}`,
   points in metres in the op's local frame and three indices per triangle. Its mesh digest is
@@ -450,7 +476,11 @@ choose the mesh through an `input` column.
   as [step 2](#steps) resolves documents. Bytes that are not canonical, do not match the digest,
   or hold a point that is not finite or an index that is not an integer within the points count as
   unresolved. An instance that places an unresolved mesh is [not evaluable](#instance-status), and
-  its stored body stays shown.
+  its stored body stays shown; this holds also when step 6 computes the digest. A mesh digest MUST
+  be on the locally provisioned pin list, as a document's digest is, and a data package may carry
+  mesh bytes. A supplied mesh carries no normals and takes one material. Whether it must be closed,
+  its exact schema, what `mirror` (1.1) does to it and how the export mapping writes it are open
+  ([Annex C](#annex-c-open-items) item 51).
 * **Stamp.** The digest string reaches `sourceHash` like any other value: through the evaluation
   digest when it is a literal, through `values` when an input carries it, and through `packages`
   when a lookup reads it. The record's `dependencies` lists it under `meshes` ([Hashes](../spec/hashes-records.md)).
@@ -465,9 +495,12 @@ keyless repeat is for plain geometry only. A `count` outside `0..max` is an eval
 so every expanded use site and generated child has its own address. A validator MUST identify
 generated children from the definition's `use` and `element` op ids, not from the form of the name.
 A key built from the index alone gets a lint warning unless the repeat says `"keyKind": "ordinal"`.
+A key is built from the index alone when its expression, after closing over derived values, reads
+no name but the index variable ([Annex C](#annex-c-open-items) item 26).
 When an evaluation no longer produces a key, the writer MUST delete that child in its own layer and
-report the deletion as a diagnostic. The types of `count`, `max` and `key` are open
-([Annex C](#annex-c-open-items) item 58).
+report the deletion as a diagnostic. `count` is an integer, `max` an integer literal and `key` a
+string. A value of another type is a load error where load can see it, as for `max`, and an
+evaluation error for a computed `count` or `key` ([Annex C](#annex-c-open-items) item 58).
 
 ### `use` and slots
 
@@ -505,14 +538,18 @@ authoring tools.
 ### Ports
 
 `interface.ports` maps a port id to
-`{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, voltage?, phases?, crossSection?, when?}`. A port whose
+`{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, height?, voltage?, phases?, crossSection?, when?}`. A port whose
 `when` is false is absent. By convention the frame's `axis` points out of the object. `domain` maps
 to `IfcDistributionPort.PredefinedType` (`PIPE`, `DUCT`, `CABLE`, ...), `flow` to `FlowDirection`,
-`system` to `SystemType`. `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
+`system` to `SystemType`. `domain`, `flow` and `system` each take a closed set of values, as does a
+`repeat`'s `keyKind`; any other value is a load error ([Annex C](#annex-c-open-items) item 42). `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
 lists connection type URIs (ETIM CT classes in bSDD). `nominalSize` is the trade size as a string
-(`"1 1/4 inch"`, `"DN 50"`, or the elbow's `"= sizeLabel"`); `size` is the evaluated diameter. The
-derived record repeats the evaluated ports in the object frame (SI values), so a reader can connect
-objects without an evaluator.
+(`"1 1/4 inch"`, `"DN 50"`, or the elbow's `"= sizeLabel"`); `size` is the evaluated diameter, or the
+width of a rectangular port when the optional `height` is set ([Annex C](#annex-c-open-items) item 78).
+The derived record repeats the evaluated ports in the object frame (SI values), so a reader can
+connect objects without an evaluator. A reader that reads an object only as baked checks the shape
+of each port and that the derived record's port digest matches its stamp
+([Annex C](#annex-c-open-items) item 10).
 
 **Optionality.** A port without `frame`, `domain` or `flow`, or without `size` when `domain` is not
 `CABLE`, is a load error. The other fields are optional; an optional field the definition omits is
@@ -522,9 +559,10 @@ absent from the evaluated port.
 quantity in `V`; `phases`, the number of phases, an integer; and `crossSection`, the conductor
 cross-section, an area usually written in `mm2`. Each is optional. On a port of another domain
 each is a load error, and so is a `voltage` or `crossSection` of another dimension or a `phases`
-that is not an integer. A `phases` below 1 is an evaluation error. The derived record stores them
-in SI (V, m²). These fields are meant to line up with ETIM's voltage, phase and cross-section
-features; that alignment has not been checked ([Annex C](#annex-c-open-items) item 70).
+that is not an integer. A `phases` outside 1 to 3 is an evaluation error. `voltage` is nominal and
+may be AC or DC; a further port field says which. The derived record stores them in SI (V, m²).
+These fields align with ETIM's voltage, phase and cross-section features
+([Annex C](#annex-c-open-items) item 70).
 
 ### Envelopes
 
@@ -537,10 +575,14 @@ error. Besides `kind` and the op's own members (a block's `x`, `y` and `z`; an e
 and `depth`), an envelope takes the common op members `id`, `when`, `at`, `label` and
 `description`, and no other. Each is baked as `Clearance.<id>` ([Bake profile](#ifcx-carrier)).
 v1.0 cuts no host: a `cutOut` is stored and exported like the other envelopes, and the host is
-unchanged. From v1.1 a void cuts the host ([Hosts and cutting](#hosts-and-cutting)). Proposed
-mapping to the ISO 16757-2 space types: `installation` to installation, `functional` to minimum
-operation, `operation` and `maintenance` to access; placement and transportation has no kind;
-overall is the union of the others; `cutOut` is not mapped.
+unchanged. From v1.1 a void cuts the host ([Hosts and cutting](#hosts-and-cutting)), and a v1.1
+definition declares a void instead of a `cutOut` envelope, not beside it
+([Annex C](#annex-c-open-items) item 68). Each kind takes the ISO 16757-2 clause 5.3 definition of
+the space type it maps to: `installation` to installation, `functional` to minimum operation,
+`operation` and `maintenance` to access ([Annex C](#annex-c-open-items) item 81). Placement and
+transportation has no kind in v1.0. The ISO overall space, one primitive that encloses the product
+and every other space, is derived on export, not declared ([Annex C](#annex-c-open-items) item 82).
+`cutOut` is not mapped.
 
 ### Properties and IFC attributes
 
@@ -555,15 +597,20 @@ occurrence, each value an expression. Only attributes on the closed per-class
 [allowlist](../spec/settable-attributes.md) are settable: identity, placement, representation and
 relationship attributes never are. Any other attribute is a load error. An enumeration value that is not a member
 of the schema enumeration is a load error when it is a literal and an evaluation error when it is
-computed. An exporter skips an allowlisted attribute the target schema lacks, with a diagnostic.
+computed; a value that is a member in any schema covering the class loads, and an export to a
+target schema that lacks it is an export error ([Annex C](#annex-c-open-items) item 29). An
+exporter skips an allowlisted attribute the target schema lacks, with a diagnostic.
 
 A writer MUST store the evaluated attributes in `ifcxparam::ifc` with the value `{"type":
 {<attribute>: <value>}}` on a type node (`ifc.type`, evaluated with the type node's values) and
 `{"occurrence": {<attribute>: <value>}}` on an instance (`ifc.occurrence`, or for a child an
 `element` op (1.1) produces, that op's `ifc`), leaving out `label` and `description`. The key is present
 exactly when the definition declares that member ([Layering](#ifcx-carrier)); a missing, extra or different key is a validation error; on any
-other node the key is a validation error. An `ifc.type` expression that reads an instance-scoped
-input or a context, directly or through derived values, is a load error. An exporter MUST read IFC
+other node the key is a validation error. A shared `use` child has no type node, so it holds its
+definition's `ifc.type` itself, as the `type` member of its own `ifcxparam::ifc`
+([Annex C](#annex-c-open-items) item 33). An `ifc.type` expression that reads an instance-scoped
+input or a context, directly, through derived values or through a datum (1.1), is a load error
+([Annex C](#annex-c-open-items) item 63). An exporter MUST read IFC
 attributes only from this key.
 
 ## Generated identity
@@ -575,8 +622,9 @@ generated child's address, use site, child name, path and GlobalId, with their e
 
 Files use the header of the TypeSpec model (`ifcxVersion`, `dataVersion`) and UUID paths.
 
-Keys use the neutral prefix `ifcxparam::`; who controls its namespace is to be decided with
-buildingSMART ([ADR 0001](adr/0001-ifcx-extension-namespace.md)). Value keys, the `definitionKey` and the forms of stored values are defined
+Keys use the neutral prefix `ifcxparam::`. LTplus-AG controls its namespace and migrations until
+the submission to buildingSMART in M6, which ships a key rename migration
+([ADR 0001](adr/0001-ifcx-extension-namespace.md), [Annex C](#annex-c-open-items) item 11). Value keys, the `definitionKey` and the forms of stored values are defined
 in [Stored values](#stored-values).
 
 | Key | Schema | Release | Meaning |
@@ -652,11 +700,13 @@ MUST NOT trust its inline generated schema.
 **Baked children.** Names are `<identifier>`, plus `@<targetView>` when the entry has one, plus
 `.<part>` when the representation is split. Solids split by part: an op whose `material` is a bare
 reference to a material input belongs to the part named after that input; any other `material`
-expression needs an explicit `part` on the op; the consequence of a missing one is open
-([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one part is
-stored unsplit. Each part's node inherits its material node through an `inherits` edge named
-`material`. Names that collide, such as a `Clearance` entry beside envelopes or a part named like an
-envelope, are open ([Annex C](#annex-c-open-items) item 56).
+expression needs an explicit `part` on the op, and a missing one is a load error. A solid without
+`material` takes the object's material. A representation that mixes split and unsplit solids is a
+load error ([Annex C](#annex-c-open-items) item 47). A representation whose solids resolve to one
+part is stored unsplit. Each part's node inherits its material node through an `inherits` edge named
+`material`. `Clearance` is reserved for envelopes: a `Clearance` representation entry in a
+definition with envelopes, or a part named like an envelope, is a load error
+([Annex C](#annex-c-open-items) item 56).
 
 **What is stored.** `Body` is stored when the definition's `Body` representation yields geometry. A
 definition whose output is only child elements stores no `Body`. A pinned node other than a type
@@ -671,8 +721,8 @@ supplied mesh carries `ifcxparam::mesh`. Their names and paths are in
 **Bake profile.** `{"representations": [<identifier>, …]}` on the project node, for example
 `{"representations": ["Body", "Clearance"]}`. Each listed identifier is a row of the identifier
 table in [Representations](#representations); any other is a validation error. In v1.0 a bake
-profile lists only `Body` and `Clearance`. A file without a bake profile is open
-([Annex C](#annex-c-open-items) item 49). The effective profile of a definition has the same
+profile lists only `Body` and `Clearance`. A file without a bake profile has the profile
+`{"representations": ["Body"]}` ([Annex C](#annex-c-open-items) item 49). The effective profile of a definition has the same
 shape, the object `{"representations": [...]}`: `Body` plus the listed identifiers it declares,
 sorted. A definition with at least one envelope declares `Clearance`. When the effective profile
 includes `Clearance`, each envelope is stored as `Clearance.<envelope id>`, a closed mesh whose
@@ -745,12 +795,14 @@ which says how errors propagate and which one an instance reports.
 2. **Resolve** each pinned definition and package from the file bundle, then the content-addressed
    cache; a network fetch only as an explicit policy-gated step. A reader MUST NOT evaluate a digest
    that is not on its locally provisioned pin list, or whose document's id and version differ from
-   the reference (whether an embedded document counts as provisioned is open,
-   [Annex C](#annex-c-open-items) item 23); the instance is [not evaluable](#instance-status).
+   the reference; the instance is [not evaluable](#instance-status). The pin list is a file in the
+   user's configuration, and a definition embedded in the file counts as provisioned only when the
+   user opens the file with explicit trust ([Annex C](#annex-c-open-items) item 23).
 3. **Load.** Check the digest on the raw bytes, parse with the document depth cap, reject bytes that
    are not in canonical form, typecheck ([Lowering](../spec/grammar-and-lowering.md#lowering) rule 10), reject cycles in `derived`, op references and `use` value
-   bindings within the document (a load error; what a binding cycle is, given that `values` binds in
-   the parent scope, is open, [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
+   bindings within the document (a load error; `values` bindings count as edges of the evaluation
+   graph, none can close a cycle in v1.0, and M2 specifies them with datums and context,
+   [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the
    [static recurrence](../spec/limits.md#the-static-recurrence) bounds (`use` depth, `use` occurrences, cost).
    Then apply the [union-only](#supplied-meshes) containment check.
@@ -766,8 +818,8 @@ which says how errors propagate and which one an instance reports.
    evaluation error, so step 9 applies; a failed `warning` check is a lint warning. An error in a
    check's expression fails that check with severity `error`; the other checks are still evaluated.
    A `limitLookup` or `limitListBytes` that reaches the check that is the failure
-   ([canonical order](../spec/evaluation.md#canonical-order) item 2) is reported in its place,
-   provisionally ([Diagnostics](../spec/evaluation.md#diagnostics)).
+   ([canonical order](../spec/evaluation.md#canonical-order) item 2) is reported in its place
+   ([Diagnostics](../spec/evaluation.md#diagnostics)).
 6. **Geometry** per representation in the effective profile. Expanding a `use` tests the nested
    definition's resolved values as step 4 says and evaluates its checks as step 5 says. Only
    expanded uses are checked: those inside the effective profile and in taken `when` and `switch`
@@ -777,9 +829,11 @@ which says how errors propagate and which one an instance reports.
    `difference` operand of a procedural record from step 6 is an evaluation error
    ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error. A
    work-budget trip is not a rejection, however the kernel reports it: it leaves the instance
-   pending ([Geometry calls](../spec/ops.md#geometry-calls)), save for the case item 119 leaves open,
-   a trip before an evaluation error. With no boolean mesh rule yet, two kernels can disagree on a
-   rejection ([Annex C](#annex-c-open-items) item 57).
+   pending ([Geometry calls](../spec/ops.md#geometry-calls)), also when an evaluation error would
+   come after it in the canonical order, since a tool stops at the trip
+   ([Annex C](#annex-c-open-items) item 119). v1.0 has no boolean mesh rule: two kernels may disagree
+   on a rejection, and a boolean's result decides no conformance pass
+   ([Annex C](#annex-c-open-items) item 57).
 8. **Cut** hosts (1.1; [Hosts and cutting](#hosts-and-cutting)).
 9. **Emit** atomically: baked nodes, derived record, properties, `ifcxparam::ifc` and
    generated children, for the top-level instance and all its generated children or for none.
@@ -795,7 +849,7 @@ which says how errors propagate and which one an instance reports.
 | stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
 | pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
-| not evaluable | none | Never evaluated: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input, or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
+| not evaluable | none | Never evaluated to a result: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input or fails another validation rule that value resolution checks ([Annex C](#annex-c-open-items) item 52), or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved, also when step 6 computes the digest ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
 A reader computes every status; a marker is the value of `ifcxparam::stale`. Any party may set
@@ -804,8 +858,9 @@ it in its own layer, such as a merge that changes the node's inputs
 a writer that saves the file MUST set it to `failed`, so a reader can tell the instance from one
 that waits; after a later failure it may. A reader takes the topmost opinion. A pending outcome
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
-nor clears the marker, and a `failed` marker from an earlier evaluation stays. When a writer clears
-it after a successful rebake is [Annex C](#annex-c-open-items) item 41.
+nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
+marker on any successful emit in its own layer. Its `reason` is a code of the
+[error code registry](../spec/error-codes.md) ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
 
@@ -828,7 +883,7 @@ raise: `range`, `step` or `allowed` for a rejected value, or another evaluation 
 `error` check, or an evaluation error that reaches a check and so fails it, raises no code, so a
 case that expects one writes `checks: {<id>: "fail"}` and `geometry: "none"` without `error`.
 `expect.checks` names the root definition's checks only; a failed check of a nested definition is
-expected with `geometry: "none"` alone. Two provisional exceptions
+expected with `geometry: "none"` alone. Two exceptions
 ([E1](../spec/evaluation.md#decisions)): when a `limitLookup` or `limitListBytes` takes the failing
 check's place ([steps](#steps) 5 and 6), a failed check's "raises no code" and "alone" do not apply,
 and the case writes `error` with the limit's code and `geometry: "none"`; and the `checks` entry of a
@@ -837,14 +892,16 @@ root check that either limit reaches is open, whatever the rule above says.
 when present, and a check or derived value not listed is not compared. After a value rejected in
 [step 4](#steps) no derived value or check is computed, so a non-empty `derived` or `checks`
 expectation fails the case; after a nested value rejected in step 6 the root's derived values and
-checks were computed and are compared. The form of `expect.properties`,
-which no example uses, and the bake profile a case evaluates under are open
-([Annex C](#annex-c-open-items) item 55). What a case reports when a watchdog or a boolean's
-work-budget trip leaves it pending is open (item 118). When a definition document is checked on its
-own, the
+checks were computed and are compared. `expect.properties` maps a property key to a typed literal,
+and a case evaluates under the bake profile `{"representations": ["Body"]}`
+([Annex C](#annex-c-open-items) item 55). A case that a watchdog, a boolean's work-budget trip or a
+per-file limit leaves pending gives no result: it is reported as pending and none of its
+expectations is compared ([Annex C](#annex-c-open-items) items 64 and 118). When a definition
+document is checked on its own, the
 runner reports the failing case and the document still loads. In a file, a
 failing case is a validation error of the node that embeds the definition
-([Embedded documents](#ifcx-carrier)); who runs flex cases, and when, is open
+([Embedded documents](#ifcx-carrier)). A publisher runs every case before publishing, and tools run
+them on demand; a loader may skip them, as for the definitions a file pins but does not embed
 ([Annex C](#annex-c-open-items) item 50).
 
 ### Tessellation
@@ -955,8 +1012,9 @@ geometry is uncut. Otherwise the host's record carries `baseKnown: false`: remov
 an opening is refused with a diagnostic, and export uses the baked-only route
 ([ADR 0012](adr/0012-ifc4-export.md)).
 
-**Overshoot.** Whether a void must overshoot its host, and by how much, is open
-([Annex C](#annex-c-open-items) item 62).
+**Overshoot.** A void overshoots its host by at least 1 mm at each face that would otherwise be
+coplanar with a host face. A loader lints it where it can see it, and a void that falls short when
+evaluated is an evaluation error ([Annex C](#annex-c-open-items) item 62).
 
 **Placement.** Hosted placements are restricted to upright hosts and openings (rotation
 about Z only). IFC export writes the uncut `BodyBase` with `IfcOpeningElement`,
@@ -972,8 +1030,11 @@ The bake profile's `cutHeight` is measured from the occurrence's storey. A `view
 context's `height` is `cutHeight` minus the elevation of the occurrence origin above that
 storey, so it is a local plane in the object frame. Authored 2D ops (`line`, `arc`,
 `polyline`) carry `class: cut | projection` and a `style` role
-([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` are named but
-pending ([Annex C](#annex-c-open-items)).
+([ADR 0016](adr/0016-2d-symbols-and-representations.md)); `fill` and `textAnchor` are named and
+specified in M2 ([Annex C](#annex-c-open-items) item 37). The members of the 2D ops are specified
+in M2 against the 2D shapes of IFC5 draft PR #93 ([Annex C](#annex-c-open-items) item 39). A child
+holds curves of one style; curves of several styles go into one child per style
+([Annex C](#annex-c-open-items) item 28).
 
 Additions to Part 1: the effective profile adds the bake profile's `cutHeight`, when it has one, if
 the definition declares a view cut. The `at` of a 2D op, or of a group of them, has an `origin` of two lengths.
@@ -986,12 +1047,17 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
   a list of ops.
 - [Ops](#ops) and [Builtins](../spec/builtins.md#catalogue): the ops `place`, `mirror` and `element` and the builtins
   `switch`, `len`, `at`, `sum` and `flatten`. Their rows are in the Part 1 tables and the [Op catalogue](../spec/ops.md#later-releases); their rules are
-  open ([Annex C](#annex-c-open-items) items 4 and 6).
+  specified in M2. `place`, `mirror` and `element` reuse the reflection and winding rules of
+  [Transforms and generated identity](../spec/transforms-identity.md), and an `element` child takes
+  the generated-identity path rule ([Annex C](#annex-c-open-items) item 4). An empty `sum` is the
+  zero of the list's declared element type ([Annex C](#annex-c-open-items) item 6).
 
 # Part 3. v1.2 and v1.3 (design direction)
 
 These sections record direction only. Findings against their draft examples are open points in
-[examples/README.md](examples/README.md).
+[examples/README.md](examples/README.md). The join seam, the material partition of a layered body
+and branch-to-interior joins are specified in M3 with the wall and railing examples
+([Annex C](#annex-c-open-items) item 31).
 
 A path input is a start point and line or arc segments. A join record is
 `{end, plane: {point, normal}, mode: butt | miter}`, applied as `clips` on solids
@@ -1205,129 +1271,130 @@ baked nodes that no record lists. The rules in Part 1 do not depend on any of th
 It accepts a small illustrative `ifc` attribute list; `check-settable.mjs` checks the examples
 against the [allowlist](../spec/settable-attributes.md).
 
-**Window handing.** The casement window's hinge convention is its own, to be checked against
-IFC handing and EN 12519 ([Annex C](#annex-c-open-items) item 40).
+**Window handing.** The casement window's hinge convention is its own. The v1.1 window follows IFC
+handing, the convention of the export target; the example moves to it in M2
+([Annex C](#annex-c-open-items) item 40).
 
 # Annex C. Open items
 
 Each item names the section it belongs to.
 
 1. Status: the M0 deliverables not yet under [spec/](../spec/README.md) are open and not yet dated ([front matter](#ifcx-param-spec-sketch), [milestones](implementation.md#milestones)).
-2. Settled by [Hashes and records](../spec/hashes-records.md) and [record-1.schema.json](../spec/schemas/record-1.schema.json): the procedural record schema, the derived record by role and the hash preimages; the provisional choices are items 106 to 110, and items 116 and 117 are open with no provisional choice ([Glossary](#glossary), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
+2. Settled by [Hashes and records](../spec/hashes-records.md) and [record-1.schema.json](../spec/schemas/record-1.schema.json): the procedural record schema, the derived record by role and the hash preimages; the choices that were open are items 106 to 110, 116 and 117, all decided ([Glossary](#glossary), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
-4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). Open: what `place`, `mirror` and `element` produce (the frame `place` composes, the plane through which origin `mirror` reflects, what a reflection does to procedural records and port frames, and an `element` child's record, values and identity) (M2); whether an op named in a `difference`, `union`, `place` or `mirror` `of` is also drawn on its own, and whether an `emit: false` operand takes part ([Ops](#ops), [Member kinds](#member-kinds)).
-5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; the provisional choices are item 100.
-6. Signatures of `switch`, `len`, `at`, `sum`, `flatten`, and the result of an empty `sum` (M2); the branches of `switch` unify as those of `if` do ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
-7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md), except that file's [open items](../spec/settable-attributes.md#decisions) ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). **Decided 2026-12-07 (maintainer).** An op named in a `difference`, `union`, `place` or `mirror` `of` is consumed: it is not drawn on its own; `emit: false` hides only ops that no `of` names, and an `emit: false` operand still takes part (M1a). What `place`, `mirror` and `element` produce is specified in M2 from [Transforms and generated identity](../spec/transforms-identity.md), reusing its reflection and winding rules, with the generated-identity path rule for an `element` child ([Ops](#ops), [Member kinds](#member-kinds)).
+5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; item 100 records the decision.
+6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; an empty `sum` is the zero of the list's declared element type, so `sum([])` of lengths is `0 m`; the branches of `switch` unify as those of `if` do ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
+7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md). **Decided 2026-12-07 (maintainer).** That file's items 2, 3, 5 and 6 stand as written: a wrong value kind is a load error, an `IfcPositiveLengthMeasure` of zero or below is an evaluation error when computed and a load error when literal, `ApplicableOccurrence` is excluded, and spatial element types and IFC4 `ElementedCase` classes are not covered ([Decisions](../spec/settable-attributes.md#decisions), [Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
-9. How a definition names the packages of a split catalog: its `catalog` member names one package id, while a type node pins the package that holds its row ([Tables and data packages](#tables-and-data-packages)).
-10. A validation contract for ports on objects read as baked only, an M1b item ([Ports](#ports)).
-11. Schema authority, version collisions, and who controls the namespace and its migrations, for the key prefix ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
+9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)).
+10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp; record-1 gains that digest in M1b ([Ports](#ports)).
+11. **Decided 2026-12-07 (maintainer).** LTplus-AG controls the `ifcxparam::` namespace and its migrations until the submission to buildingSMART in M6, which ships a key rename migration ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 16 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)).
 15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for most; the rest get cases in M1a, and `limitListLength` with the 1.2 builtins ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the provisional choices are items 111 to 115.
+16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); every number stays provisional until calibrated on real content, and kernel weights and watchdog values follow in M1a; the counting choices are items 111 to 115, decided.
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
-18. Migration format: `migrations`, `rename`, and package migrations `renameRow` and `removeRow → mapTo` ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
-19. `language` values after `ifcx-param/1.3` ([Definition documents](#definition-documents)).
-20. Record `tolerance`: meaning, unit and who sets it; how geometry is compared within a tolerance ([IFCX carrier](#ifcx-carrier)).
-21. Record `evaluator` string format ([IFCX carrier](#ifcx-carrier)).
-22. Per-op cost weights for the static cost bound ([Limits](../spec/limits.md#the-static-recurrence)).
-23. Format and location of the locally provisioned pin list, whether a definition embedded in the file counts as provisioned, and the index that will carry yanks ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
-24. `ui` members beyond `enabled` and `visible` ([Inputs](#inputs)).
-25. What merging two representation entries with one identifier and view means ([Representations](#representations)).
-26. When a `repeat` key counts as built from the index alone ([`repeat`](#repeat)).
-27. `licence` and `outputGrant` values, defined only in [ADR 0018](adr/0018-licence-and-output-grant.md) ([Definition documents](#definition-documents)).
-28. The 2D carrier for several styled curves per child ([View cut and authored 2D](#view-cut-and-authored-2d)).
-29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list); which schema a load checks against is that file's open item 7 ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+18. **Decided 2026-12-07 (maintainer).** Migrations are `rename` for inputs in a definition's `migrations`, and `renameRow` and `removeRow` with `mapTo` for package rows, each an ordered list per version; value transforms may be added later. Specified with the M5 upgrade tool ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
+19. **Decided 2026-12-07 (maintainer).** `language` values after `ifcx-param/1.3` stay open until the 1.3 release ([Definition documents](#definition-documents)).
+20. **Decided 2026-12-07 (maintainer).** v1.0 records have no `tolerance`: records compare bit-exact and a boolean's mesh decides no pass ([IFCX carrier](#ifcx-carrier), [Derived record](../spec/hashes-records.md#derived-record), [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+21. **Decided 2026-12-07 (maintainer).** A record's `evaluator` is `<name>@<semver>`, such as `ifcx-param@0.2.0`; it is informational and in no hash ([IFCX carrier](#ifcx-carrier), [Derived record](../spec/hashes-records.md#derived-record)).
+22. **Decided 2026-12-07 (maintainer).** Per-op cost weights are measured with the kernel bench on real content in M1a and stay provisional until v1.0 ([Limits](../spec/limits.md#the-static-recurrence)).
+23. **Decided 2026-12-07 (maintainer).** The locally provisioned pin list is a file in the user's configuration; a definition embedded in the file counts as provisioned only when the user opens the file with explicit trust; the index that carries yanks comes in M5 ([Evaluation and errors](#evaluation-and-errors), [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
+24. **Decided 2026-12-07 (maintainer).** `ui` holds `enabled`, `visible`, `group` and `order`, and no other member ([Inputs](#inputs)).
+25. **Decided 2026-12-07 (maintainer).** When two layers each give a representation entry with one identifier and view, the last layer's entry replaces the whole entry ([Representations](#representations)).
+26. **Decided 2026-12-07 (maintainer).** A `repeat` key counts as built from the index alone when its expression, after closing over derived values, reads no name but the index variable; the test is syntactic (M2) ([`repeat`](#repeat)).
+27. **Decided 2026-12-07 (maintainer).** The `licence` and `outputGrant` values move into the normative text as a closed set after the M1b legal review; until then [ADR 0018](adr/0018-licence-and-output-grant.md) defines them ([Definition documents](#definition-documents)).
+28. **Decided 2026-12-07 (maintainer).** A 2D child holds curves of one style; curves of several styles go into one child per style (M2) ([View cut and authored 2D](#view-cut-and-authored-2d)).
+29. Enumeration membership tables for `ifc` values per target schema: published in [Settable IFC attributes](../spec/settable-attributes.md#the-json-list). **Decided 2026-12-07 (maintainer).** A value that is a member of the enumeration in any schema covering the class loads; an export to a target schema that lacks it is an export error ([Properties and IFC attributes](#properties-and-ifc-attributes)).
 30. Settled by the [Op catalogue](../spec/ops.md#meshes) and [Transforms and generated identity](../spec/transforms-identity.md#reflection-and-winding): point rounding, the point and triangle order of each solid in its local frame (a tilted extrusion included), the full-turn revolve seam, assembly without union, the revolve direction, the order of arithmetic in a transform, and the two indices a mirrored triangle swaps. A boolean's mesh stays kernel-specific (item 57) ([Meshes](#meshes), [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
-31. The join seam, the material partition of a layered body and branch-to-interior joins ([Part 3](#part-3-v12-and-v13-design-direction)).
-32. The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares ([Generated identity](#generated-identity)).
-33. Where a shared `use` child, which has no type node, stores its definition's `ifc.type` ([Properties and IFC attributes](#properties-and-ifc-attributes)).
-34. The choices in steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) are provisional.
-35. Whether a tolerance should replace the exact orthogonality test that [Transforms and generated identity](../spec/transforms-identity.md#frames) computes on the evaluated axes ([Representations](#representations)).
+31. **Decided 2026-12-07 (maintainer).** The join seam, the material partition of a layered body and branch-to-interior joins are specified in M3 with the wall and railing examples; branch joins may be cut if M3 runs long ([Part 3](#part-3-v12-and-v13-design-direction)).
+32. **Decided 2026-12-07 (maintainer).** The rows marked draft in the [export mapping](export-ifc4.md), including GlobalIds for entities with no IFCX node and the model view a file with openings declares, are confirmed at the start of M1d against the export acceptance bar, with the IDS and IfcOpenShell checks; until then they stay draft ([Generated identity](#generated-identity)).
+33. **Decided 2026-12-07 (maintainer).** A shared `use` child, which has no type node, holds its definition's `ifc.type` itself, as the `type` member of its own `ifcxparam::ifc` ([Properties and IFC attributes](#properties-and-ifc-attributes)).
+34. **Decided 2026-12-07 (maintainer).** Steps 2, 6 and 7 of [Expanding a type node](#expanding-a-type-node) stand as written.
+35. **Decided 2026-12-07 (maintainer).** The orthogonality test on evaluated frame axes accepts axes orthogonal within a fixed bound in ulps instead of exactly. Open: the bound and what it counts against, set in M1a with vectors ([Representations](#representations), [Frames](../spec/transforms-identity.md#frames)).
 36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
-37. Named, not yet specified. These constructs of releases after 1.0 are named in this sketch or the ADRs but have no row, so no release allows them, or a row whose members are only named, so a document using them loads but their meaning is not fixed: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
-38. Whether the [step test](#inputs) keeps its tie rule, taken from the example tools, for (v − base) / step exactly midway between two integers ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
-39. What the members of the 1.1 2D ops mean: `from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed` ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
-40. The window's hinge convention against IFC handing and EN 12519 ([Annex B](#annex-b-observations-about-other-implementations-informative)).
-41. When a writer clears `ifcxparam::stale` after a successful rebake, and the format of its `reason` ([IFCX carrier](#ifcx-carrier)).
-42. Closed value sets for port `domain`, `flow` and `system` and for `keyKind`, and the consequence of another value ([Ports](#ports), [`repeat`](#repeat)).
-43. The shape of a table's `columns` and how an `input` column names its input; the [wire schemas](../spec/wire-schemas.md) take the examples' shape provisionally: a column id to `{role, type?, property?, uri?, displayUnit?}`, an `input` column named by its input's id ([Tables and data packages](#tables-and-data-packages)).
-44. Values of `frameConvention` other than `etim-mc`, and their consequence ([Frame convention](#frame-convention)).
-45. Whether `label` and `description` outside the locations [Hashes](../spec/hashes-records.md) lists (on ops, representation entries, envelopes, anchors, ports, derived values, checks, datums, context declarations, tables, `interface`, interface outputs, `ifc`, and an enum member's `description`) are metadata; today they enter the evaluation digest ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
-46. Id patterns for derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows, which must keep the elbow's `DN` enum and the basin's `B600` row valid, and whether a `repeat` index may equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
-47. A solid whose `material` is not a bare input reference and whose op has no `part`, a solid without `material`, and a representation that mixes split and unsplit solids ([IFCX carrier](#ifcx-carrier)).
-48. The key of a nested lookup package in `dependencies.packages` and in `sourceHash` `packages`: how the use site prefixes the table name; provisionally the use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
-49. What a file without `ifcxparam::bakeProfile` means; the example verifier rejects it ([IFCX carrier](#ifcx-carrier)).
-50. Who runs flex cases and when, including those of definitions a file pins but does not embed ([Flex cases](#flex-cases)).
-51. Supplied meshes: whether a mesh digest must be on the locally provisioned pin list; whether a data package can carry mesh bytes; the status of an instance whose mesh digest is computed in step 6 and found unresolved, since `not evaluable` means never evaluated; whether a supplied mesh must be closed, and whether it carries normals or more than one material; what `mirror` (1.1) does to one; how the export mapping writes one; the exact schema of the mesh object; which cases of a supplied mesh reaching a `difference` operand through a `use` (with `ref` or `slot`, shared or not, in a branch taken or not, inside the effective profile or not, which today decides whether step 7 sees it) should be load errors rather than the step 7 evaluation error, and for those, which representations count and what an unresolved or unloadable child means; whether a host cut (1.1) may subtract from a body that holds a supplied mesh; and what a shared `use` means as a `difference` operand at all ([Supplied meshes](#supplied-meshes)).
-52. What failing a node means to a reader or evaluator (the node skipped, shown baked only, or the file rejected), and what an evaluator does with an instance whose node breaks a carrier rule found during evaluation: a slot value of another class or lacking a required input or port, a slot value that sets an input the `use` binds; provisionally, every validation error that [value resolution](../spec/value-resolution.md#stored-values) finds leaves the instance not evaluable ([Error kinds](#error-kinds), [Steps](#steps), [`use` and slots](#use-and-slots)).
-53. Which operands are geometry arguments, so that an error reaching them stops evaluation (`when`, the op member `material`, an op's `at`, `part`), whether an error that reaches only `ui.enabled` or `ui.visible` fails the instance, and whether an error that reaches only an envelope fails the instance when the effective profile leaves out `Clearance` ([Evaluation order](../spec/evaluation.md#evaluation-order)).
-54. How frames compose is settled by [Transforms and generated identity](../spec/transforms-identity.md#frames) (in turn, innermost first, through `group`, `switch`, `repeat` and a non-shared `use`). Open: a profile op's own `at` inside an `extrude` or `revolve` ([Representations](#representations)).
-55. Flex cases: the form of `expect.properties`, and which bake profile a case evaluates under ([Flex cases](#flex-cases); see item 53).
-56. Baked child names that collide: a `Clearance` representation entry beside envelopes, and a part named like an envelope (`Clearance.material` against an envelope `material`) ([IFCX carrier](#ifcx-carrier)).
-57. With no boolean mesh rule, two kernels can disagree on whether a boolean fails, and so on whether an instance fails and on a flex `geometry: "none"` ([Steps](#steps), item 30).
-58. The types of a `repeat`'s `count` (an integer), `max` (an integer literal) and `key` (a string), and whether a value of another type is a load or an evaluation error; the [wire schemas](../spec/wire-schemas.md) reject a `max` that is not a non-negative integer, provisionally ([`repeat`](#repeat)).
-59. What a cycle in `use` value bindings is, given that `values` binds in the parent scope; in v1.0 none can close through `values` ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), so the item is open from v1.1 ([Steps](#steps), [`use` and slots](#use-and-slots)).
-60. What `lookup` returns for a `null` cell in the column it reads ([Tables and data packages](#tables-and-data-packages)).
-61. Whether `sourceHash` `context` holds the contexts and fields evaluation reads, or every one an expression names, untaken branches included ([Hashes](../spec/hashes-records.md)).
-62. Void overshoot: [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) propose that from v1.1 a void overshoots its host by at least 1 mm per face that would otherwise be coplanar with a host face; the rule and its consequence are not in this sketch ([Hosts and cutting](#hosts-and-cutting)).
-63. Whether `ifc.type` may read an instance-scoped input through a datum; the rule names only direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
-64. Instance evaluation order is not fixed, so which instances are pending after a per-file limit is not fixed either; whether generated children count towards the per-file instance limit; and what a flex case interrupted by a per-file limit reports ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
-65. Value types for a dimensionless number and for the dimensions the unit table offers beyond the declarable types (`Pa`, `bar`, `s`, `l/s`), and a typed literal for a dimensionless value; today none can be declared or written in `expect.derived` ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)).
+37. **Decided 2026-12-07 (maintainer).** Each construct below is specified by the milestone that adds it: M2 for 2D and hosts, M3 for paths and sweeps; until then no release allows them, or their meaning is not fixed. They are: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
+38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) has no tie rule: a value whose quotient (v − base) / step lies exactly midway between two integers is not on its step. Open: the decision accepts a value only when that quotient is an integer, which would reject 1.4 m at step 0.2 m, a value the step test accepts today through its round-once comparison; whether that comparison stays is not settled ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
+39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
+40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).
+41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md) ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
+42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets are listed with the M1b port schema ([Ports](#ports), [`repeat`](#repeat)).
+43. **Decided 2026-12-07 (maintainer).** A table's `columns` maps a column id to `{role, type?, property?, uri?, displayUnit?}`, and an `input` column is named by its input's id, as the [wire schemas](../spec/wire-schemas.md) take it ([Tables and data packages](#tables-and-data-packages)).
+44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
+45. **Decided 2026-12-07 (maintainer).** Every `label` and `description` is metadata, wherever it stands, and none enters the evaluation digest; the hash vectors follow in M0.5 ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
+46. **Decided 2026-12-07 (maintainer).** The ids of derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows match `[A-Za-z][A-Za-z0-9_]*`, which keeps the elbow's `DN` and the basin's `B600`; a `repeat` index may not equal an enclosing repeat's. Open: the decision says one pattern for all ids, but input, enum member and op ids keep their own pattern `[a-z][A-Za-z0-9]*` until that is settled ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
+47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid without `material` takes the object's material; a representation that mixes split and unsplit solids is a load error ([IFCX carrier](#ifcx-carrier)).
+48. **Decided 2026-12-07 (maintainer).** A nested lookup package is keyed in `dependencies.packages` and `sourceHash` `packages` by its use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
+49. **Decided 2026-12-07 (maintainer).** A file without `ifcxparam::bakeProfile` has the profile `{"representations": ["Body"]}` ([IFCX carrier](#ifcx-carrier)).
+50. **Decided 2026-12-07 (maintainer).** A publisher runs every flex case before publishing and tools run them on demand; a loader may skip them, as for definitions a file pins but does not embed ([Flex cases](#flex-cases)).
+51. Supplied meshes. **Decided 2026-12-07 (maintainer).** A mesh digest MUST be on the locally provisioned pin list; a data package may carry mesh bytes; an instance whose mesh digest step 6 computes and finds unresolved is not evaluable; a supplied mesh takes one material and carries no normals; a supplied mesh reaching a `difference` operand is a load error where load can see it and the step 7 evaluation error otherwise. Open: whether a supplied mesh must be closed; what `mirror` (1.1) does to one; how the export mapping writes one; the exact schema of the mesh object; for the load rule, which representations count and what an unresolved or unloadable child means; whether a host cut (1.1) may subtract from a body that holds a supplied mesh; and what a shared `use` means as a `difference` operand ([Supplied meshes](#supplied-meshes)).
+52. **Decided 2026-12-07 (maintainer).** An instance whose node fails a validation rule that value resolution or evaluation finds is not evaluable: a reader shows its stored body with a diagnostic, and neither skips the node nor rejects the file ([Error kinds](#error-kinds), [Steps](#steps), [`use` and slots](#use-and-slots)).
+53. **Decided 2026-12-07 (maintainer).** `when`, the op member `material`, an op's `at` and `part` are geometry arguments, so an error reaching them stops evaluation; an error that reaches only `ui.enabled` or `ui.visible`, or only an envelope the effective profile leaves out, does not fail the instance ([Evaluation order](../spec/evaluation.md#evaluation-order)).
+54. How frames compose is settled by [Transforms and generated identity](../spec/transforms-identity.md#frames). **Decided 2026-12-07 (maintainer).** A profile op's own `at` applies first, in the profile plane, before the `extrude` or `revolve` frame, innermost first as other frames ([Representations](#representations)).
+55. **Decided 2026-12-07 (maintainer).** A flex case's `expect.properties` maps a property key to a typed literal, and a case evaluates under the bake profile `{"representations": ["Body"]}`, as the resolution vectors do ([Flex cases](#flex-cases)).
+56. **Decided 2026-12-07 (maintainer).** `Clearance` is reserved for envelopes: a `Clearance` representation entry beside envelopes, or a part named like an envelope, is a load error ([IFCX carrier](#ifcx-carrier)).
+57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
+58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error where load can see it, and an evaluation error for a computed `count` or `key` ([`repeat`](#repeat)).
+59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)).
+60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset, which `isSet` tests ([Tables and data packages](#tables-and-data-packages)).
+61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
+62. **Decided 2026-12-07 (maintainer).** From v1.1 a void overshoots its host by at least 1 mm at each face that would otherwise be coplanar with a host face, checked as a load-time lint and as an evaluation error, as [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) proposed ([Hosts and cutting](#hosts-and-cutting)).
+63. **Decided 2026-12-07 (maintainer).** `ifc.type` may not read an instance-scoped input through a datum, as for direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
+64. **Decided 2026-12-07 (maintainer).** Instances evaluate in node-path order, so the instances left pending after a per-file limit are fixed; generated children count towards the per-file instance limit; a flex case interrupted by a per-file limit gives no result ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
+65. **Decided 2026-12-07 (maintainer).** M1b adds value types for a dimensionless number, pressure, time, volumetric flow and voltage, each with a typed literal ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
-67. Whether a hollow profile's `wall` of zero or below is an evaluation error; only its upper bound is stated ([Ops](#ops)).
-68. Whether a v1.1 definition declares a void beside a `cutOut` envelope or instead of it ([Envelopes](#envelopes)).
-69. Accessories: an accessory selected by an instance-scoped input or an enum member, an article number or GTIN that differs per row, and how the [export mapping](export-ifc4.md#catalog-fields) writes `accessories` ([Tables and data packages](#tables-and-data-packages)).
-70. Cable port fields: the alignment of `voltage`, `phases` and `crossSection` with ETIM features (unverified), whether `voltage` means AC RMS or allows DC, an upper bound for `phases`, the export of each field, and a declarable `voltage` value type, so that an input can carry a voltage ([Ports](#ports), item 65).
-71. How a reader without an evaluator detects a bake profile change that arrives in another layer, and how a writer flags objects in layers it has no write authority over after changing the profile, since `inputsHash` does not cover the profile ([Hashes](../spec/hashes-records.md)).
-72. Required document members beyond `form`, `kind`, `id`, `version` and `language` (and a data package's): whether a definition requires `class`, `inputs` or `representations`, and which frame members are required; the [wire schemas](../spec/wire-schemas.md#required-members) take them as optional, provisionally ([Definition documents](#definition-documents)).
-73. Whether a source document may hold an AST node in an expression position; the [wire schemas](../spec/wire-schemas.md#expression-positions) accept one, as the example lowering does, provisionally ([Expression forms](#expression-forms)).
-74. Whether `label`, `description` and `message` are localised texts everywhere, as `disclaimer` and an input's `label` are; the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) take them so, provisionally ([Member kinds](#member-kinds)).
-75. Whether the three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and whether an inline table takes `mustMatchRow`, as the window's does; the [wire schemas](../spec/wire-schemas.md#required-members) take the forms as exclusive and allow `mustMatchRow` on an inline table, provisionally ([Tables and data packages](#tables-and-data-packages)).
-76. The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor` ([IFCX carrier](#ifcx-carrier), [Context](#context)).
-77. Whether a later release takes a new wire schema version, and what the version of a schema changes on; version 1 covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
-78. A port's `size` is one length, so a rectangular duct port (VDI 3805 record 970.01 stores width and height) has no height outside the `nominalSize` text ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)).
-79. Operating-point properties: pressure drop, flow noise and octave-band levels depend on an airflow that is neither an input nor context, and need a logarithm, per-band values and interpolation; VDI 3805 computes them in script functions and ISO 16757-4 calls them dynamic properties ([Values, types and units](#values-types-and-units), [Builtin catalogue](../spec/builtins.md#lookup), item 65, [research note 10](research/10-iso-16757-comparison.md)).
-80. Article numbers computed from input values (VDI 3805 `TGA_810`, ISO 16757-5 clause 6.10): a derived string can hold one, but only an `article` column reaches `ifcxparam::catalog` `articleNumber`; an enum member's `code` cannot be read in an expression, so a computed article number repeats the codes in `if` branches ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
-81. The envelope kinds have no definitions. Whether each takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; under those definitions the basin's `installation` envelope reads as the product's own extent and its `functional` envelope as access space ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
-82. The ISO 16757-2 overall space is one primitive enclosing the product shape and every other space, not the union of the others as [Envelopes](#envelopes) says; placement and transportation has no kind; ISO spaces may combine several primitives, an envelope is one box. Whether to add kinds or derive the overall space on export ([research note 10](research/10-iso-16757-comparison.md)).
-83. A table with `input` columns (catalog or inline; inline `mustMatchRow` is item 75) is enforced only through `mustMatchRow` on a type node that names a row; values off it load and evaluate unless a check repeats the table, while ISO 16757-5 restricts variants with tables of valid combinations. `lookup` cannot read `input` columns. A second table whose `lookup`-role key columns copy the combinations gives an exact `lookup` an evaluation error off-table, which fails a check it reaches and stops evaluation where it reaches geometry, a port, or an `ifc` or property value; nothing happens where its result is not read, as on a type node unless it feeds a property or `ifc.type`, and rows with an unset (null) input cannot be copied, since a lookup skips them. A catalog's copy cannot live in the catalog (`lookup` on a catalog is a load error). Whether an input table should reject off-table values itself ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
-84. Whether `get` has a call form in expression text; provisionally it has none, and `get(...)` is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G1).
-85. A literal whose exact value rounds past the largest finite binary64; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G2).
-86. `null` in an expression position; provisionally a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G3).
-87. A record literal in expression text; the grammar has none ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G4).
-88. Rows in value resolution: which table `ifcxparam::row` names when several tables have rows, a row id found in none, a type node without `row` under `mustMatchRow`, what a `null` cell matches, and comparing material and slot cells; provisional choices in [Value resolution](../spec/value-resolution.md#decisions) V1 ([Tables and data packages](#tables-and-data-packages)).
-89. The order in which an upgrade applies migrations; provisional choice in [Value resolution](../spec/value-resolution.md#decisions) V2; the format is item 18 ([ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
-90. Edge cases of the value resolution table: an occurrence that holds `ifcxparam::ref`, inherits no type node and is not a type node (provisional choice V3); an occurrence whose own `ifcxparam::ref` differs from its type node's (provisionally `typeOverride`, V4); and the value of a material input that a flex case does not set, or that a use site neither binds nor sets (provisionally its default URI, V5), and how `childValue` compares that URI, or one a binding passes on, with the material node path a shared use's generated child stores (open) ([Value resolution](../spec/value-resolution.md#decisions), [IFCX carrier](#ifcx-carrier), [Inputs](#inputs), [Flex cases](#flex-cases)).
-91. Where ports, properties and `ifc` attributes fall in the canonical evaluation order, when a shared child's outputs evaluate, how the [Op catalogue](../spec/ops.md#decisions)'s O7 order meets an expression error raised in an `extrude` or `revolve` or its profile, or in a profile op on its own, and where a mesh coordinate that is not finite, a placed supplied-mesh point included, falls (in step 6 or 7) against those of its op's own conditions O7 does not order, against other ops and against the outputs, and which member it names, and which failure an instance or type node reports when a limit metered per instance trips, the members of its diagnostic, what a type node's meter counts over, and, in a flex case, what `expect.checks` records for a root check a `limitLookup` or `limitListBytes` reaches (no provisional choice for the O7 interaction, the mesh coordinate or the `expect.checks` record); provisional choices in [Evaluation order and diagnostics](../spec/evaluation.md#decisions) E1 ([Steps](#steps)).
-92. Diagnostics not otherwise defined: which of several load errors of one document a loader reports (JSON nesting is found first, [Limits](../spec/limits.md#rules)), the code of a load error that no registry row other than `load` names, the members that locate a load error, the kind of the step 2 outcomes and of a slot candidate that fails to load (provisionally `load`; the failure belongs to the document), whether a mesh whose placement or digest depends on values is a load error, an exception to the [Error kinds](#error-kinds) rule (item 51), whether a slot candidate whose own bound exceeds `limitCost`, `limitUseDepth` or `limitUseCount` fails to load, and the members of a step 4 charge or `slotCycle`; provisional choices in [Evaluation order and diagnostics](../spec/evaluation.md#decisions) E2 ([Error kinds](#error-kinds)).
-93. An `extrude` or `revolve` whose profile's `when` is false: an empty result or an error ([Op catalogue](../spec/ops.md#decisions) O1).
-94. Which ops a `difference` or `union` `of` may name (one in another representation entry, inside a `repeat` body, in a `switch` case not taken, a profile), and an empty `of` ([Op catalogue](../spec/ops.md#decisions) O2).
-95. Whether a self-intersecting polygon is an evaluation error, and by which bounded test, since today ear clipping fixes its mesh whenever it completes ([Op catalogue](../spec/ops.md#decisions) O3).
-96. Whether meshes made under the mesh rules, for representations without a boolean, become conformance values; [ADR 0013](adr/0013-conformance-and-second-implementation.md) says mesh comparison decides no pass ([Op catalogue](../spec/ops.md#decisions) O4).
-97. A profile op outside a `profile` member: in a representation entry's `ops`, a `group`, a `switch` case or a `repeat` body ([Op catalogue](../spec/ops.md#decisions) O5).
-98. Rules M0 adds with no earlier decision behind them, for confirmation ([Op catalogue](../spec/ops.md#decisions) O6), among them how a generated child's composed frame is carried and stored; the order in which frames apply to points is in item 54.
-99. Which error an `extrude` or `revolve` with its profile, or a profile op on its own, reports when it trips more than one condition, and whether an orientation or signed area that overflows while every point is finite is an error ([Op catalogue](../spec/ops.md#decisions) O7).
-100. The named unit set and the compound-unit grammar; provisionally the table and grammar of [Types and numerics](../spec/types-numerics.md#units), `min` included although it is also a builtin name (so `l/min` is a unit), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#decisions) T1).
-101. List types; provisionally a list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#decisions) T2).
-102. A `-0` anywhere in a stored value, a table cell or a context binding; provisionally it reads as `+0` ([Types and numerics](../spec/types-numerics.md#decisions) T3).
-103. `roundTo` and `lookup` edge cases; provisionally `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked, a `nearest` lookup compares rounded distances with rounded ties to the smaller key, and a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#decisions) B1).
-104. Whether `concat` normalises its result to NFC; provisionally it does, so a `concat` result is NFC like every string literal; the alternative keeps the joined code points, so `concat("e", "́") == "é"` is `false` ([Builtin catalogue](../spec/builtins.md#decisions) B2).
-105. A derived value whose expression type unifies to a type other than its declared type (a dimensionless expression for a derived `integer`); provisionally a load error ([Types and numerics](../spec/types-numerics.md#decisions) T4).
-106. The procedural record layout: member names, frames as evaluated `at` values innermost first, defaults written out, the polygon outline normalised, `path` as the locator, `material` in its stored form, the record set's keys, a shared `use` emitting no record into its parent, and alignment with the 2D profile shapes of IFC5 draft PR #93, not yet compared; provisionally as [Hashes and records](../spec/hashes-records.md#decisions) H1 says ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
-107. Boolean records: which frames place each operand and whether a `difference` or `union`'s own frames apply to its result; provisionally every operand record carries its full chain to the object frame, the kernel combines the operands there and applies no further frame, so neither a boolean's own `at` nor a frame enclosing it but no operand moves the result ([Hashes and records](../spec/hashes-records.md#decisions) H2, item 4).
-108. Which use sites `sourceHash` `uses` and `dependencies.uses` list; provisionally every expanded `use` whose address runs from the instance through non-shared uses only, shared ones included, and none inside a shared child ([Hashes and records](../spec/hashes-records.md#decisions) H3).
-109. What the body key restricts to; provisionally the names a representation's expressions hold in every branch, closed over derived values, for `Clearance` also its envelopes' expressions, checks left out ([Hashes and records](../spec/hashes-records.md#decisions) H4).
-110. The layer-composed form of a baked node when a later layer removes one of its attributes, since the alpha removal encoding is unsettled (item 12); provisionally the attribute is absent from the `outputDigest` preimage ([Hashes and records](../spec/hashes-records.md#decisions) H5).
-111. A bound on dimension exponents; provisionally `limitExponent`, the crate's 32-bit bound, on every dimension load reads or typing computes ([Limits](../spec/limits.md#decisions) L1).
-112. A bound on the names in one compound unit; provisionally `limitUnitNames`, counting every name ([Limits](../spec/limits.md#decisions) L2).
-113. A bound on the digits of a numeral or a `q`; provisionally `limitDigits` ([Limits](../spec/limits.md#decisions) L3).
-114. The shape of the static recurrence (every representation entry whatever the bake profile, each envelope charged as an op, a string `lit` charged by its length, `when` ignored, a `switch` charged its costliest case, a slot use counting no uses and no nested cost at load, and in step 4 every slot use counting with the candidate its use site resolves; a cycle check first, a chain of uses reaching a definition already on it being `slotCycle` when it holds a slot use) and a bound on `repeat` `max`, provisionally `limitRepeat`; and a bound on the walks' work ([Limits](../spec/limits.md#decisions) L4).
-115. Rows of the limit table whose scope or number M0 sets: polygon points, list length only for lists built at evaluation, the string cap on `concat` and `format` results and on strings read from inputs, slot values and `lookup`, the `lookup` and list-byte charges, the IFCX nesting depth, mesh elements as points, baked bytes and embedded supplied meshes under the embedded-string cap; JSON nesting counted on canonical form rather than the form received; and a bound on the depth of composed `children` and `inherits` chains, which no limit sets yet ([Limits](../spec/limits.md#decisions) L5).
-116. A slot that a non-shared `use` reads through `slot`, not through an expression: whether the body key takes the slot value (its candidate and stored `values`), and if so in which form; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#decisions) H6).
-117. A part whose `material` is the default URI ([V5](../spec/value-resolution.md#decisions)): which node its baked child inherits `material` from, since a URI names no node; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#decisions) H7).
-118. What a flex case reports when a watchdog or a boolean's work-budget trip leaves its evaluation pending: whether the case passes, fails or gives no result, and whether its `derived`, `checks`, `ports` and `properties` are compared. A pending outcome is not an evaluation error, and [Flex cases](#flex-cases) speaks only of errors; item 64 covers per-file limits. Open, no provisional choice.
-119. Which outcome an instance has when a boolean trips its work budget and an evaluation error, such as a rejected boolean, comes after it in the [canonical order](../spec/evaluation.md#canonical-order): pending is not a failure, so that order does not rank it, and a tool that stops at the trip reports pending where one that goes on could report the error. An error before the trip is the instance's failure, and nothing evaluated after it changes the outcome, as far as that order is itself settled (items 53 and 91). Open, no provisional choice ([Evaluation order](../spec/evaluation.md#decisions) E3).
+67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
+68. **Decided 2026-12-07 (maintainer).** A v1.1 definition declares a void instead of a `cutOut` envelope: `cutOut` becomes a void in 1.1 ([Envelopes](#envelopes)).
+69. **Decided 2026-12-07 (maintainer).** An accessory's article number and GTIN are table columns, so they may differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an `IfcRelAggregates` child with its own type information. Open: selecting an accessory by an instance-scoped input or an enum member, which the decision does not address ([Tables and data packages](#tables-and-data-packages)).
+70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)).
+71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)).
+72. **Decided 2026-12-07 (maintainer).** Every document member beyond `form`, `kind`, `id`, `version` and `language` (and a data package's required members) is optional, `class`, `inputs` and `representations` included, and so is every frame member, as the [wire schemas](../spec/wire-schemas.md#required-members) take them; this can be tightened before v1.0 ([Definition documents](#definition-documents)).
+73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
+74. **Decided 2026-12-07 (maintainer).** `label`, `description` and `message` are localised texts everywhere, as the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) take them ([Member kinds](#member-kinds)).
+75. **Decided 2026-12-07 (maintainer).** The three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and an inline table may take `mustMatchRow`, as the [wire schemas](../spec/wire-schemas.md#required-members) take them ([Tables and data packages](#tables-and-data-packages)).
+76. **Decided 2026-12-07 (maintainer).** The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor`, is specified in M2 with datums and context ([IFCX carrier](#ifcx-carrier), [Context](#context)).
+77. **Decided 2026-12-07 (maintainer).** A wire schema takes a new version only on a breaking change; additive releases stay on version 1, which covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
+78. **Decided 2026-12-07 (maintainer).** A port gains an optional `height`; when it is set, `size` is the width, which covers rectangular ducts ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)).
+79. **Decided 2026-12-07 (maintainer).** Operating-point properties (pressure drop, flow noise, octave-band levels) are out of v1.0, to be revisited after the ISO 16757 comparison ([Values, types and units](#values-types-and-units), [Builtin catalogue](../spec/builtins.md#lookup), item 65, [research note 10](research/10-iso-16757-comparison.md)).
+80. **Decided 2026-12-07 (maintainer).** Only an `article` column reaches `ifcxparam::catalog` `articleNumber`; a computed article number is held in generated rows, not set by an expression ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
+81. **Decided 2026-12-07 (maintainer).** Each envelope kind takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; the examples are fixed to match in M1b, so the basin's `installation` envelope becomes the product's own extent and its `functional` envelope access space ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
+82. **Decided 2026-12-07 (maintainer).** The ISO 16757-2 overall space is derived on export, and v1.0 adds no envelope kinds, so placement and transportation has none ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).
+83. **Decided 2026-12-07 (maintainer).** A table with `input` columns enforces itself: input values that match no row are a validation error, without a check repeating the table (M1b). Open: whether this covers an occurrence's own instance-scoped overrides, which are not compared with a row today ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
+84. **Decided 2026-12-07 (maintainer).** `get` has no call form in expression text; `get(...)` is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G1).
+85. **Decided 2026-12-07 (maintainer).** A literal whose exact value rounds past the largest finite binary64 is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G2).
+86. **Decided 2026-12-07 (maintainer).** `null` in an expression position is a load error ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G3).
+87. **Decided 2026-12-07 (maintainer).** No release adds a record literal to expression text; records come from member shapes and contexts ([Text grammar and lowering](../spec/grammar-and-lowering.md#decisions) G4).
+88. **Decided 2026-12-07 (maintainer).** Rows in value resolution follow the [Rows](../spec/value-resolution.md#rows) rules ([Value resolution](../spec/value-resolution.md#decisions) V1, [Tables and data packages](#tables-and-data-packages)).
+89. **Decided 2026-12-07 (maintainer).** An upgrade applies the definition's input migrations, version by version in ascending order, then the package's row migrations, each list in its order ([Value resolution](../spec/value-resolution.md#decisions) V2; the format is item 18; [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
+90. **Decided 2026-12-07 (maintainer).** V3, V4 and V5 of [Value resolution](../spec/value-resolution.md#decisions) stand as written, and `childValue` compares a default URI with the URI of the shared child's material node ([IFCX carrier](#ifcx-carrier), [Inputs](#inputs), [Flex cases](#flex-cases)).
+91. **Decided 2026-12-07 (maintainer).** E1 of [Evaluation order and diagnostics](../spec/evaluation.md#decisions) stands; a shared child's outputs evaluate after its geometry; a mesh coordinate that is not finite is reported at its op in step 7; other gaps follow the step order. Open: how O7 meets an expression error, which member a non-finite coordinate names and whether step 7 moves the coordinates O7 orders in step 6, and what `expect.checks` records for a root check a `limitLookup` or `limitListBytes` reaches ([Steps](#steps)).
+92. **Decided 2026-12-07 (maintainer).** E2 of [Evaluation order and diagnostics](../spec/evaluation.md#decisions) stands as written: code `load`, kind `load`, a candidate over its own bound fails to load; a loader reports every load error of a document, sorted by field path ([Error kinds](#error-kinds)).
+93. **Decided 2026-12-07 (maintainer).** An `extrude` or `revolve` whose profile's `when` is false gives an empty result, like any op whose `when` is false ([Op catalogue](../spec/ops.md#decisions) O1).
+94. **Decided 2026-12-07 (maintainer).** An `of` names ops in its own representation entry and scope only; one in another entry, a `repeat` body, a `switch` case or a profile is a load error, and so is an empty `of` ([Op catalogue](../spec/ops.md#decisions) O2).
+95. **Decided 2026-12-07 (maintainer).** A self-intersecting polygon is an evaluation error, found by an O(n²) segment test that `limitPoints` bounds ([Op catalogue](../spec/ops.md#decisions) O3).
+96. **Decided 2026-12-07 (maintainer).** Meshes made under the mesh rules for representations without a boolean are conformance values, as records are; this amends [ADR 0013](adr/0013-conformance-and-second-implementation.md) ([Op catalogue](../spec/ops.md#decisions) O4).
+97. **Decided 2026-12-07 (maintainer).** A profile op outside a `profile` member is a load error ([Op catalogue](../spec/ops.md#decisions) O5).
+98. **Decided 2026-12-07 (maintainer).** The rules M0 added stand: the polygon errors, dropping a closing point, the empty-operand rules, O7's scoping, the composed frame storage, and keeping collapsed triangles ([Op catalogue](../spec/ops.md#decisions) O6); the order in which frames apply to points is in item 54.
+99. **Decided 2026-12-07 (maintainer).** An `extrude` or `revolve` reports its errors in the reference tool's order (depth, profile, outline, ear clipping, rounding last), and an orientation or signed area that overflows while every point is finite is an error ([Op catalogue](../spec/ops.md#decisions) O7).
+100. **Decided 2026-12-07 (maintainer).** The named unit set and compound-unit grammar of [Types and numerics](../spec/types-numerics.md#units) stand, `min` included (so `l/min` is a unit), with named units only in an input's `default`, `range`, `step`, `allowed` and `steps` ([Types and numerics](../spec/types-numerics.md#decisions) T1).
+101. **Decided 2026-12-07 (maintainer).** A list's type is the sequence of its element types, so two lists unify only at equal length, and `lookup`'s keys argument is a `list` node ([Types and numerics](../spec/types-numerics.md#decisions) T2).
+102. **Decided 2026-12-07 (maintainer).** A `-0` in a stored value, a table cell or a context binding reads as `+0` ([Types and numerics](../spec/types-numerics.md#decisions) T3).
+103. **Decided 2026-12-07 (maintainer).** `roundTo` of two integers is exact and its binary64 integral quotient otherwise is not range-checked; a `nearest` lookup compares rounded distances, a rounded tie picking the smaller key; a `nearest` or `range` lookup on a table with no set key is an evaluation error ([Builtin catalogue](../spec/builtins.md#decisions) B1).
+104. **Decided 2026-12-07 (maintainer).** `concat` normalises its result to NFC, so a `concat` result is NFC like every string literal ([Builtin catalogue](../spec/builtins.md#decisions) B2).
+105. **Decided 2026-12-07 (maintainer).** A derived value whose expression type unifies to a type other than its declared type is a load error ([Types and numerics](../spec/types-numerics.md#decisions) T4).
+106. **Decided 2026-12-07 (maintainer).** The procedural record layout stands as [Hashes and records](../spec/hashes-records.md#decisions) H1 says; records are versioned (`record-1`), so aligning with the 2D profile shapes of IFC5 draft PR #93 later can bump the schema ([ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md)).
+107. **Decided 2026-12-07 (maintainer).** Every operand record carries its full chain to the object frame and no frame moves a boolean's result, neither its own `at` nor one enclosing it but no operand; the variant that applies the boolean's own `at` is not taken ([Hashes and records](../spec/hashes-records.md#decisions) H2, item 4).
+108. **Decided 2026-12-07 (maintainer).** `sourceHash` `uses` and `dependencies.uses` list every expanded `use` whose address runs from the instance through non-shared uses only, shared ones included, and none inside a shared child ([Hashes and records](../spec/hashes-records.md#decisions) H3).
+109. **Decided 2026-12-07 (maintainer).** The body key restricts to the names a representation's expressions hold in every branch, closed over derived values, for `Clearance` also its envelopes' expressions, checks left out ([Hashes and records](../spec/hashes-records.md#decisions) H4).
+110. **Decided 2026-12-07 (maintainer).** An attribute that a later layer removes from a baked node is absent from the `outputDigest` preimage ([Hashes and records](../spec/hashes-records.md#decisions) H5).
+111. **Decided 2026-12-07 (maintainer).** Dimension exponents are bounded by `limitExponent`, the crate's 32-bit bound, on every dimension load reads or typing computes ([Limits](../spec/limits.md#decisions) L1).
+112. **Decided 2026-12-07 (maintainer).** The names in one compound unit are bounded by `limitUnitNames`, counting every name ([Limits](../spec/limits.md#decisions) L2).
+113. **Decided 2026-12-07 (maintainer).** The digits of a numeral or a `q` are bounded by `limitDigits`, which stays 400 ([Limits](../spec/limits.md#decisions) L3).
+114. **Decided 2026-12-07 (maintainer).** The static recurrence stands as written, a string `lit` charged by its length, with `limitRepeat` on `repeat` `max`; a bound on the walks' work follows with calibration ([Limits](../spec/limits.md#decisions) L4).
+115. **Decided 2026-12-07 (maintainer).** The limit table rows whose scope or number M0 set stand as written, with JSON nesting counted on canonical form ([Limits](../spec/limits.md#decisions) L5).
+116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form ([Hashes and records](../spec/hashes-records.md#decisions) H6).
+117. **Decided 2026-12-07 (maintainer).** A part whose `material` is the default URI inherits no material node, and the writer reports it, as the export mapping does for `{uri}` defaults ([Hashes and records](../spec/hashes-records.md#decisions) H7).
+118. **Decided 2026-12-07 (maintainer).** A flex case that a watchdog or a boolean's work-budget trip leaves pending gives no result: it is reported as pending, and none of its `derived`, `checks`, `ports` and `properties` is compared ([Flex cases](#flex-cases)).
+119. **Decided 2026-12-07 (maintainer).** An instance whose boolean trips its work budget before an evaluation error in the [canonical order](../spec/evaluation.md#canonical-order) is pending; a tool stops at the trip ([Evaluation order](../spec/evaluation.md#decisions) E3).

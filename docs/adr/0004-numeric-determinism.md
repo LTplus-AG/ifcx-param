@@ -65,6 +65,9 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   `tolerance` is open, and so is whether the meshes the rules fix become conformance values
   ([Annex C](../spec-sketch.md#annex-c-open-items)); until then a `Body` `outputDigest` verifies
   the stored mesh and is not a cross-implementation conformance value.
+  Amended 2026-12-07 (maintainer): the stored `tolerance` is dropped from v1.0 (Annex C item 20),
+  and meshes the rules fix, for representations without a boolean, are conformance values
+  (item 96, [0013](0013-conformance-and-second-implementation.md)); boolean meshes are not.
 * **Three claims, kept apart** ([hashes](../../spec/hashes-records.md)): byte consistency
   (digests match payloads), input match (stamps match current inputs) and local output
   comparison (this reader re-evaluated and matched within its own tolerance). The third is
@@ -74,6 +77,8 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   would otherwise be coplanar with a host face, checked against the host's declared thickness. The
   rule and its consequence are not yet in the sketch's
   [Hosts and cutting](../spec-sketch.md#hosts-and-cutting).
+  Amended 2026-12-07 (maintainer): the 1 mm rule is adopted from v1.1 as a load-time lint plus an
+  evaluation error (Annex C item 62), specified in M2.
 * **Degraded booleans.** Decided on 2026-12-07: a boolean known to be degraded never gives a silent
   result ([Geometry calls](../../spec/ops.md#geometry-calls)). One case ifc-lite does not detect is
   under **Union entry**.

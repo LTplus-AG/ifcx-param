@@ -6,7 +6,7 @@ rows for later releases name members only, and Part 2 of the sketch defines the 
 fixes the bytes behind every ifcx-param hash, the stamp in the derived record, the baked node and
 embedded document paths, the procedural record schema and the material partition, and gives worked
 records for the basin and the elbow. The schema is [schemas/record-1.schema.json](schemas/record-1.schema.json).
-Points this file leaves open are under [Decisions](#decisions) and in
+Points decided after the first draft are under [Decisions](#decisions); points still open are in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items). MUST and the error kinds are used as in the
 sketch's conventions.
 
@@ -54,14 +54,15 @@ locations only:
   property written `{expr, displayUnit}` becoming its bare expression;
 * `message` of each check;
 * in an inline table, each column whose role is not `input` or `lookup`, with its cells (a
-  property column's `displayUnit` with them).
+  property column's `displayUnit` with them);
+* every other `label` and `description`, wherever it stands (Annex C item 45).
 
 Pins reduce to ids, the pin's `<id>` with its `@<version>` dropped: a `use` op's `ref` becomes
 `{definition: "<id>"}`, a slot default keeps `definition` as the id and drops `digest`, and a
 lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
-metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description`
-anywhere else stay in the projection (Annex C item 45): the vector "every metadata location" keeps
-an op's `label` and a derived value's `label`.
+metadata-only repin of a nested definition leaves `sourceHash` unchanged. `label` and `description` are
+metadata everywhere (Annex C item 45). The vector "every metadata location" still keeps an op's
+`label` and a derived value's `label`; it is regenerated under this rule in M0.5.
 
 **Package evaluation digest.** The projection is the canonical package without `version`,
 `licence`, `outputGrant`, `migrations`, `label`, `description` and `accessories`, and without every
@@ -93,8 +94,10 @@ stale.
 
 `A` does not cover the project's bake profile, and `sourceHash` does, so a writer that changes the
 composed bake profile MUST rebake, or mark stale, every object in a layer it has write authority
-over whose effective profile changes. How the other objects are flagged, and how a reader without
-an evaluator detects a profile change that arrives in another layer, is open (Annex C item 71).
+over whose effective profile changes. The stamp records the digest of the effective bake profile, and a reader compares it on read, so
+a reader without an evaluator detects a profile change that arrives in another layer, and objects
+in layers the writer cannot write are flagged when read (Annex C item 71). The member and its
+preimage are added to the stamp in M1c.
 
 ### sourceHash
 
@@ -106,10 +109,10 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `language` | the root definition's `language` value, such as `ifcx-param/1.0` |
 | `definition` | the root definition's evaluation digest |
 | `uses` | each expanded `use` site to the evaluation digest resolved there, not deduplicated; which sites is [H3](#decisions) |
-| `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48, provisionally) |
+| `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48) |
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](../docs/spec-sketch.md#context) evaluation reads (which reads count is Annex C item 61) |
+| `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch, taken or not, so the set does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
@@ -180,8 +183,9 @@ replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, 
 host's `base`, which the other members determine. A representation reads every name its entries'
 expressions hold, in every branch, closed over derived values; the `Clearance` representation also
 reads its envelopes' expressions. Checks do not enter: an instance whose check fails has no
-geometry to cache. The restriction is [H4](#decisions); a slot that a non-shared `use` reads
-through `slot` is open ([H6](#decisions)). The basin's `Body` key leaves out `tapHoleOffset`, so
+geometry to cache. The restriction is [H4](#decisions). A slot that a non-shared `use` reads
+through `slot` enters the key with its candidate pin and stored `values`, in the form of the
+`sourceHash` `values` member, so the key changes with the slot ([H6](#decisions)). The basin's `Body` key leaves out `tapHoleOffset`, so
 two basins that differ only there share a `Body` key and have different `sourceHash` values.
 
 ## Derived record
@@ -190,10 +194,12 @@ two basins that differ only there share a `Body` key and have different `sourceH
 ([Wire schemas](wire-schemas.md#core-schema)); the role table fixes the members, and
 [record-1.schema.json](schemas/record-1.schema.json) `#/$defs/derived` encodes it. A record that
 lacks a member its role requires, or holds one its role does not list, is a validation error.
+v1.0 records have no `tolerance` (Annex C item 20); record-1.schema.json still requires one until
+it is regenerated in M0.5.
 
 | Role | Release | Required | Optional |
 |---|---|---|---|
-| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`, `tolerance`; `ports` exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
+| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`; `ports` exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
 | Cut host ([Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting)) | 1.1 | as an occurrence, plus `cuts`, `baseKnown` | as an occurrence |
 | Plain host | 1.1 | `sourceHash`, `outputDigest`, `cuts`, `baseKnown`, `evaluator` | none |
 
@@ -202,9 +208,8 @@ lacks a member its role requires, or holds one its role does not list, is a vali
 | `inputsHash`, `sourceHash` | digests ([Stamp](#stamp)) |
 | `dependencies` | `{definition, uses, packages, meshes?}` ([dependencies](#dependencies)) |
 | `outputDigest` | each stored child name to its outputDigest |
-| `evaluator` | a string naming the evaluator; its format is Annex C item 21 |
+| `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
-| `tolerance` | a number; its meaning is Annex C item 20 |
 | `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; an optional field the definition omits is absent |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
@@ -216,7 +221,7 @@ A procedural record is what an op emits for a kernel to mesh
 8785 bytes. An evaluator passes on bit-identical canonical records
 ([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). Records are internal to
 the evaluator: files store meshes, never records. [record-1.schema.json](schemas/record-1.schema.json)
-`#/$defs/record` is the schema; its layout is provisional ([H1](#decisions)).
+`#/$defs/record` is the schema; its layout is as [H1](#decisions) decides, and a later alignment with IFC5 draft PR #93 takes a new record schema version.
 
 Every record has these members:
 
@@ -224,9 +229,9 @@ Every record has these members:
 |---|---|
 | `record` | `extrude`, `revolve`, `boolean` or `mesh` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
-| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2, provisionally). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72, provisionally). An op or enclosing op without `at` adds no frame. |
+| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72). An op or enclosing op without `at` adds no frame. |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
-| `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent when neither gives one (Annex C item 47) |
+| `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent on a solid without `material`, which takes the object's material. A `material` that is not a bare input reference on an op without `part` is a load error (Annex C item 47) |
 
 And by kind:
 
@@ -252,8 +257,8 @@ Values are the binary64 results of evaluation, never rounded; only baked mesh po
 sign, since rounding writes `-0` as `0` and no comparison in them tells the two apart.
 
 An op whose `when` is false emits no record. An op with `emit: false` emits no record where it
-stands; whether one that a `difference` or `union` names in `of` still enters its `operands` is
-Annex C item 4. `group`, `switch` and `repeat`
+stands. An op that a `difference` or `union` names in `of` is consumed: it emits no record where it
+stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
 emit none of their own; their ops' records carry their frames. A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
 A shared `use` emits no record into its parent: its generated child is evaluated as its own
@@ -274,9 +279,14 @@ A representation's records split into baked children by part
 whose records all have one part is stored unsplit under the key; otherwise each part is stored
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
-Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part`, a part
-whose records name different materials, and names that collide are open (Annex C items 47 and 56);
-so is a part whose `material` is the default URI, which names no node ([H7](#decisions)).
+Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
+from a solid without `material`: a key whose records all lack `part` is stored unsplit with no
+`material` edge, so its baked node takes the object's material, and a representation that mixes
+records with and without `part` is a load error (Annex C item 47). `Clearance` is reserved for
+envelopes: a representation entry with that identifier, and a part whose child name collides with
+an envelope's, are load errors (Annex C item 56). A part whose `material` is the default URI, which
+names no node, gets no `material` edge, and the writer reports it with a diagnostic
+([H7](#decisions)). A part whose records name different materials is open (Annex C item 47).
 
 ## Worked examples
 
@@ -316,9 +326,9 @@ the numbers are strings in JavaScript's `String(number)` form, the shortest that
 `"-0"` for negative zero. The Rust conformance runner checks each against the reference library
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
-in the derived record, not in a record set. No mesh is a vector: a circle's ring and a revolve's
-sweep need `sin` and `cos`, and meshes are not conformance values ([O4](ops.md#decisions), Annex C
-item 96). The basin `Body` mesh in the carrier predates the mesh rules
+in the derived record, not in a record set. No mesh is a vector here yet: a circle's ring and a revolve's
+sweep need `sin` and `cos`. Meshes of representations without a boolean are conformance values
+([O4](ops.md#decisions), Annex C item 96), and their vectors follow in M0.5. The basin `Body` mesh in the carrier predates the mesh rules
 ([Status of the meshes](ops.md#status-of-the-meshes)); its `outputDigest` in `hashes.json` is a byte
 vector of the stored node, not a claim about the mesh.
 
@@ -364,23 +374,23 @@ shared code. A second implementation (ADR 0013) is that check.
 
 ## Decisions
 
-Each is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
+The maintainer decided each item on 2026-12-07. Each is in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 
-| Id | Annex C | Open point | Provisional choice |
+| Id | Annex C | Point | Decision |
 |---|---|---|---|
-| H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it. | as [Procedural records](#procedural-records) says |
-| H2 | 107 | Boolean records: which frames place each operand, whether a `difference` or `union`'s own `at` and enclosing frames apply to its result, and an operand that the boolean's `of` names in another branch (Annex C item 4, [O2](ops.md#decisions)) | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result (whether they should is the open part). No vector holds a boolean |
+| H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent | as [Procedural records](#procedural-records) says. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it, and an alignment takes a new record schema version |
+| H2 | 107 | Boolean records: which frames place each operand, and whether a `difference` or `union`'s own `at` and enclosing frames apply to its result | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result. An `of` names only ops in the boolean's own entry and scope ([O2](ops.md#decisions)). No vector holds a boolean yet |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
-| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names: whether the body key takes the slot value, and in which form | none; the reference emitter has no record for `use`, so no vector holds one |
-| H7 | 117 | A part whose `material` is the default URI: which node its baked child inherits `material` from | none; the reference emitter throws for it, so no vector holds one |
+| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form. The reference emitter has no record for `use`, so vectors follow in M1a |
+| H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default. The reference emitter throws for it today, so vectors follow in M1a |
 
-H2 sets aside two alternatives. Operand chains measured from the boolean, with the kernel applying
-the boolean's chain to the result, fail when `of` names an operand that the frames enclosing the
-boolean do not also enclose, since no chain then runs from the boolean to it. Applying the
-boolean's chain on top of full operand chains applies the shared enclosing frames twice. A third
-variant stays open: full operand chains with only the boolean's own `at` applied to the result,
-conjugated by the boolean's enclosing chain, since that `at` is in the boolean's parent frame. It
-applies no frame twice; H2 leaves it out only because no example needs a boolean's `at` to move
-anything.
+H2 sets aside three alternatives. Operand chains measured from the boolean, with the kernel
+applying the boolean's chain to the result, fail when `of` names an operand that the frames
+enclosing the boolean do not also enclose, since no chain then runs from the boolean to it.
+Applying the boolean's chain on top of full operand chains applies the shared enclosing frames
+twice. The third, full operand chains with only the boolean's own `at` applied to the result,
+conjugated by the boolean's enclosing chain, applies no frame twice; it is not taken, since no
+example needs a boolean's `at` to move anything.

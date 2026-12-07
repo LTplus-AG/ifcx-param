@@ -56,6 +56,14 @@ implementer can run it without ifc-lite's build.
   bounding box and Hausdorff distance within a tolerance is a local diagnostic; it decides
   no pass. From v1.1, voids are proposed to overshoot the host
   ([0004](0004-numeric-determinism.md)); the rule is not yet in the sketch.
+* **Amended 2026-12-07 (maintainer).** The previous point no longer holds for every mesh.
+  Meshes made under the [mesh rules](../../spec/ops.md#meshes) for a representation without a
+  boolean are conformance values, compared bit for bit like records (Annex C item 96). Boolean
+  meshes stay kernel-specific and decide no pass; two kernels may disagree on whether a boolean
+  fails (item 57). The record `tolerance` member is dropped from v1.0, since records compare
+  exactly (item 20). From v1.1 a void overshoots its host by at least 1 mm per face that would
+  otherwise be coplanar, as a load-time lint plus an evaluation error (item 62). See
+  [Annex C](../spec-sketch.md#annex-c-open-items).
 * Digests are not conformance. A matching `outputDigest` shows byte consistency: the stored
   payload is the one the record names, not that it is right. Comparing output means
   re-evaluating locally; that result is never stored

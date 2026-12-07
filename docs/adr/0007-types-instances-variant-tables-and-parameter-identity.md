@@ -57,10 +57,10 @@ sketch](../spec-sketch.md#tables-and-data-packages).
 * **Labels and UI.** `label` maps BCP 47 language tags to text, for inputs, enum members
   and catalog text. `displayUnit`, on inputs, property columns and properties, keeps a
   curated presentation unit over SI storage. `ui` holds expression-valued `enabled` and
-  `visible`; literal `group`, `order`, `tooltip`, `hidden` and `readOnly` are proposed and
-  open ([Annex C](../spec-sketch.md#annex-c-open-items)). None of these affect evaluation
-  results; whether an error that reaches only `ui.enabled` or `ui.visible` fails the instance
-  is open ([Annex C](../spec-sketch.md#annex-c-open-items) item 53).
+  `visible`. Amended 2026-12-07 (maintainer): `ui` adds literal `group` and `order` only;
+  `tooltip`, `hidden` and `readOnly` wait ([Annex C](../spec-sketch.md#annex-c-open-items) item
+  24). None of these affect evaluation results; an error that reaches only `ui.enabled` or
+  `ui.visible` does not fail the instance (item 53).
 * **Schedule identity.** An input marked `schedulable: true` requires a `uri`; schedules
   group by `(uri, portCode?)`, where `portCode` names the port a per-connection feature
   belongs to. A bSDD URI is preferred; otherwise any https URL with dimension and unit per
@@ -89,6 +89,12 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   validator checks the type node's input values against the named row; without it, the
   type node's values stand. A package-splitting rule bounds package size; its limits are
   placeholders until M0.
+* **Amended 2026-12-07 (maintainer)** ([Annex C](../spec-sketch.md#annex-c-open-items) items 9,
+  69, 80, 83, all M1b): a definition's `catalog` names a package family (an id prefix), any package
+  of which may hold rows, the type node's pin picking one; accessories are table columns, so their
+  article number and GTIN vary per row, and they export as `IfcRelAggregates` children with their
+  own type information; only an `article` column sets the article number, not a derived string;
+  an input table rejects an off-table combination of input values as a validation error.
 * **Rows are authoring sugar.** Writing a row expands `input` columns to value keys and the
   commercial roles to fields of `ifcxparam::catalog`, and records
   `ifcxparam::row`.

@@ -4,7 +4,7 @@ M0 deliverable 9 ([implementation plan](../docs/implementation.md#m0-specificati
 This file is normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives Part 1.
 It fixes how frames place geometry, what a reflection does to each record kind, and the bytes
 behind a generated child's name, path and GlobalId. The ops are in the
-[Op catalogue](ops.md). Undecided points are in
+[Op catalogue](ops.md). Points still open are in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items). Arithmetic is binary64 as
 [Types and numerics](types-numerics.md#binary64-arithmetic) says, each operation in the order written.
 
@@ -16,14 +16,17 @@ dimensionless quantities); any other dimension is a load error. The 2D `at` of a
 in the sketch's [View cut and authored 2D](../docs/spec-sketch.md#view-cut-and-authored-2d).
 
 **Defaults.** An op without `at` is placed in its parent frame. An `at` with only `origin` keeps the
-parent frame's axes. Which other members a frame may omit is Annex C item 72.
+parent frame's axes. Every member of a frame is optional (Annex C item 72); what an `at` that
+gives only one of `axis` and `refDirection` means is open.
 
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
 evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or
-v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r ≠ 0, computed on the evaluated
-vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2. The test has no tolerance, and is
-exact for integer axes whose products and partial sums stay within ±2^53; whether a tolerance should
-replace it is Annex C item 35.
+v = r, that is not a normal finite binary64 (zero, subnormal or infinite); and a · r, computed on the
+evaluated vectors, before normalisation, as (a0 × r0 + a1 × r1) + a2 × r2, outside a fixed bound in
+ulps, so that frames built with `sin` and `cos` pass (Annex C item 35). The bound, and what its ulps
+are counted against, are open and are set in M1a with vectors. Until then the vectors hold the
+exact test, a · r ≠ 0, which is exact for integer axes whose products and partial sums stay within
+±2^53.
 
 **Axes.** |v| = sqrt((v0 × v0 + v1 × v1) + v2 × v2), and v̂ is (v0 / |v|, v1 / |v|, v2 / |v|).
 Local z is ẑ = â, local x is x̂ = r̂, and local y is
@@ -46,7 +49,8 @@ zeros, so p′i is that coordinate plus oi in one rounding.
 `at` of each enclosing `group`, `switch` and `repeat`, then, for the ops of a nested definition that
 is not shared, the `use` op's `at` and the frames around it, out to the object frame. A profile
 point (u, v) is the point (u, v, 0) of the frame of the `extrude` or `revolve` that holds it. A
-profile op's own `at` is Annex C item 54.
+profile op's own `at` applies first, in the profile plane, before the frame of the `extrude` or
+`revolve` and those around it (Annex C item 54).
 
 **Composed frames.** Where a whole frame is carried outwards, as for a generated child's placement,
 the frame (o, x̂, ŷ, ẑ) is taken through each enclosing frame F in turn, innermost first, with no
@@ -69,7 +73,7 @@ group origin (0.06, 0.11499999999999999, 0.06) around the `use` frame with origi
 `[[1,0,0,0],[0,0,-1,0],[0,1,0,0],[0.6699999999999999,0.175,0.6000000000000001,1]]`; the first case of
 `placements` in [vectors/transforms.json](vectors/transforms.json) holds it. The example draws the
 handle through `place` (1.1); the stored transform holds only the `use` frame and the group around
-it, and what `place` adds is Annex C item 4.
+it, and what `place` adds is specified in M2 (Annex C item 4).
 
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.
@@ -78,16 +82,16 @@ it, and what `place` adds is Annex C item 4.
 
 Winding is the order of a triangle's indices. Only meshes have one; a profile's point order never
 matters ([Outlines](ops.md#outlines)). A reflection arises only from `mirror` (1.1). The plane a
-`mirror` reflects through, and what it produces, are Annex C item 4; given a reflection, each record
-kind changes as below.
+`mirror` reflects through, and what it produces, are specified in M2 from the rules here (Annex C
+item 4); given a reflection, each record kind changes as below.
 
 | Record kind | Winding and handedness in v1.0 | Under a reflection (1.1) |
 |---|---|---|
 | Baked mesh of procedural records | counter-clockwise seen from outside ([Assembly](ops.md#assembly)) | each point reflected before rounding; each triangle (a, b, c) written (a, c, b) |
-| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). A supplied mesh in it follows Annex C item 51. |
-| Supplied mesh | as published, kept | Annex C item 51 |
-| Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | Annex C item 4 |
-| Port frame in the derived record | as evaluated, in the object frame | Annex C item 4 |
+| Generated child of a mirrored `use` | placed by its composed frame, a rigid one | `handedness` is `mirrored`. The child is placed at the reflected frame with local x negated, so its placement stays rigid. Its mesh from procedural records is baked mirrored: in its own object frame each point's x is negated before rounding, and each triangle (a, b, c) is written (a, c, b). What a reflection does to a supplied mesh in it is open (Annex C item 51). |
+| Supplied mesh | as published, kept | open (Annex C item 51) |
+| Procedural record (profile, solid, boolean) | right-handed frames; outline order normalised | specified in M2 (Annex C item 4) |
+| Port frame in the derived record | as evaluated, in the object frame | specified in M2 (Annex C item 4) |
 
 ## Generated identity
 
@@ -99,7 +103,7 @@ step for each enclosing `use` that is not shared, outermost first, then one for 
 step is an op id and the keys of the `repeat`s that enclose that op within the definition holding
 it, outermost first.
 
-**Keys.** A key is the evaluated `key` of a `repeat`, a string (provisionally; Annex C item 58). A
+**Keys.** A key is the evaluated `key` of a `repeat`, a string (Annex C item 58). A
 key outside `[A-Za-z0-9_.-]{1,64}` is an evaluation error. Op ids follow `[a-z][A-Za-z0-9]*`. Both
 are ASCII and neither contains `/`, `:` or `~`.
 
