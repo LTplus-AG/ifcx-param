@@ -86,8 +86,8 @@ has no PR yet.
 M1a is the largest milestone (XL + L). Split into about eight PRs, each with its slice of the
 record suite: definitions and values; schemas and generated schemas; `use` and materials; `when`
 and `switch`; hashes and stamp dependencies; baked bodies and stale handling; resolution, trust and
-resource profile; ifc-lite viewer integration (`unverified` status, type classes). The authoring tools of
-[M1a](implementation.md#milestones) are outside that count and have no PR yet.
+resource profile; ifc-lite viewer integration (`unverified` status, type classes). The
+[M1a](implementation.md#milestones) authoring tools have no PR yet.
 
 ### Wave 4: M1b and M1c in parallel, then M1d
 

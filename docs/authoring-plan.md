@@ -132,8 +132,9 @@ example, read into the graph and written out, gives the same canonical digest.
 
 The tool functions and a standalone server are in this repository's npm package, and ifc-lite
 `packages/mcp` registers the same functions ([D2][decided]). Pattern from the IDS authoring tools
-in `packages/mcp/src/tools/ids-authoring.ts`: the document travels in the call ([D14][decided]), a batch of edits applies all or nothing, a refusal returns each problem with
-a path, and no tool is `mutate`. Tools that return a pass or fail verdict (`param_check`,
+in `packages/mcp/src/tools/ids-authoring.ts`: the document travels in the call ([D14][decided]), a
+batch of edits applies all or nothing, a refusal returns each problem with a path, and no tool is
+`mutate`. Tools that return a pass or fail verdict (`param_check`,
 `param_cases`) take scope `validate`, as `ids_lint` does; the rest take `read`. These tools touch no model and no network.
 
 | Tool | Input | Output |
