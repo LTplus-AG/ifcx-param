@@ -30,8 +30,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   entries of `block` and `extrude` ops, block envelopes) and rejects anything else as
   `LoadError::Unsupported`. `Definition::evaluate` resolves stored values, runs the checks and
   gives an `Evaluation`: the procedural records, the material partition and the `sourceHash`
-  preimage and digest. `hash::inputs_hash` and `hash::definition_key` give the `inputsHash` of
-  a composed node. Derived values, their cycle check and the record walk are iterative.
+  preimage and digest. `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle check and the record walk are iterative.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any

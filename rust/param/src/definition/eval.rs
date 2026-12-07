@@ -11,7 +11,7 @@ use std::fmt;
 
 use super::{refs, token, Definition, Frame, Member, Op, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
-use crate::hash::{evaluation_projection, value_digest};
+use crate::hash::value_digest;
 use crate::jcs::Value;
 
 /// Why an instance did not evaluate.
@@ -131,6 +131,7 @@ impl Definition {
         let mut run = Run {
             def: self,
             values: resolved,
+            stored: &source_values,
             derived: BTreeMap::new(),
         };
         run.checks()?;
@@ -148,7 +149,7 @@ impl Definition {
             }
             let mut list = Vec::new();
             for op in &entry.ops {
-                if let Some(r) = run.record(op, false)? {
+                if let Some(r) = run.record(op)? {
                     list.push(r);
                 }
             }
@@ -162,7 +163,7 @@ impl Definition {
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {
-                if let Some(r) = run.record(op, true)? {
+                if let Some(r) = run.record(op)? {
                     envelopes.insert(id.clone(), r);
                 }
             }
@@ -187,7 +188,7 @@ impl Definition {
         let source_preimage = obj([
             ("v", Value::String("ifcx-param-source/1".into())),
             ("language", Value::String(self.language.clone())),
-            ("definition", Value::String(self.evaluation_digest())),
+            ("definition", Value::String(self.evaluation_digest.clone())),
             ("uses", obj([])),
             ("packages", obj([])),
             (
@@ -212,11 +213,6 @@ impl Definition {
             source_preimage,
             source_hash,
         })
-    }
-
-    /// The evaluation digest of this definition.
-    pub fn evaluation_digest(&self) -> String {
-        value_digest(&evaluation_projection(&self.document)).expect("a parsed document is finite")
     }
 
     /// Each input's expression value, and its `sourceHash` form.
@@ -245,8 +241,8 @@ impl Definition {
                 (Some(v), ty) => Some(stored(v, ty).ok_or_else(|| fail("valueType", id))?),
                 (None, _) => input.default.as_ref().map(Val::from_lit),
             };
-            if let (Some(Val::Enum(m)), Type::Enum(_)) = (&v, &input.ty) {
-                if !self.enum_member(&input.ty, m) {
+            if let (Some(Val::Enum(m)), Type::Enum(e)) = (&v, &input.ty) {
+                if !self.enums.get(e).is_some_and(|ids| ids.contains(m)) {
                     return Err(fail("enumMember", id));
                 }
             }
@@ -254,22 +250,6 @@ impl Definition {
             values.input(id, v);
         }
         Ok((values, source))
-    }
-
-    fn enum_member(&self, ty: &Type, member: &str) -> bool {
-        let Type::Enum(name) = ty else { return false };
-        let members = match self
-            .document
-            .get_member("enums")
-            .and_then(|e| e.get_member(name))
-        {
-            Some(Value::Array(m)) => m,
-            _ => return false,
-        };
-        members.iter().any(|m| match m {
-            Value::String(s) => s == member,
-            o => matches!(o.get_member("id"), Some(Value::String(s)) if s == member),
-        })
     }
 }
 
@@ -291,6 +271,8 @@ fn stored(v: &Value, ty: &Type) -> Option<Val> {
 struct Run<'d> {
     def: &'d Definition,
     values: Values,
+    /// The inputs' `sourceHash` forms; a material's is its node path.
+    stored: &'d BTreeMap<String, Value>,
     /// Derived values computed so far, or the error each raised.
     derived: BTreeMap<String, Result<Val, (String, &'static str)>>,
 }
@@ -300,6 +282,15 @@ fn code(e: &EvalError) -> &'static str {
 }
 
 impl Run<'_> {
+    /// Evaluates a node typed at load, its derived values already computed.
+    fn value(&self, node: &Node) -> Result<Val, EvalError> {
+        let typed = typecheck(node, &self.def.env)
+            .ok()
+            .flatten()
+            .expect("typed at load");
+        evaluate(&typed, &self.values)
+    }
+
     /// Evaluates the expression at field path `path`, computing first the derived values it
     /// reads; an error in one takes effect here.
     fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
@@ -316,11 +307,7 @@ impl Run<'_> {
                 }
             }
         }
-        let typed = typecheck(node, &self.def.env)
-            .ok()
-            .flatten()
-            .expect("typed at load");
-        evaluate(&typed, &self.values).map_err(|e| Failure::Evaluation {
+        self.value(node).map_err(|e| Failure::Evaluation {
             code: code(&e),
             path: path.to_string(),
             at: None,
@@ -335,12 +322,12 @@ impl Run<'_> {
             if self.derived.contains_key(&n) {
                 continue;
             }
-            let (_, node) = &self.def.derived[&n];
-            let mut reads = BTreeSet::new();
-            refs(node, &mut reads);
-            let pending: Vec<String> = reads
-                .into_iter()
-                .filter(|r| self.def.derived.contains_key(r) && !self.derived.contains_key(r))
+            let d = &self.def.derived[&n];
+            let pending: Vec<String> = d
+                .reads
+                .iter()
+                .filter(|r| !self.derived.contains_key(*r))
+                .cloned()
                 .collect();
             if !ready && !pending.is_empty() {
                 stack.push((n, true));
@@ -349,23 +336,23 @@ impl Run<'_> {
             }
             let path = format!("#/derived/{}/expr", token(&n));
             // An error in a value this one reads is this one's error too.
-            let failed = node_reads_failed(node, &self.derived);
+            let failed = d
+                .reads
+                .iter()
+                .find_map(|r| self.derived[r].as_ref().err().cloned());
             let result = match failed {
                 Some(e) => Err(e),
-                None => {
-                    let typed = typecheck(node, &self.def.env)
-                        .ok()
-                        .flatten()
-                        .expect("typed at load");
-                    evaluate(&typed, &self.values).map_err(|e| (path, code(&e)))
-                }
+                None => self.value(&d.node).map_err(|e| (path, code(&e))),
             };
             if let Ok(v) = &result {
                 self.values.value(&n, v.clone());
             }
             self.derived.insert(n, result);
         }
-        self.derived[name].clone().map(|_| ())
+        self.derived[name]
+            .as_ref()
+            .map(|_| ())
+            .map_err(Clone::clone)
     }
 
     fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
@@ -374,7 +361,6 @@ impl Run<'_> {
 
     /// Step 5: every root check in id order; the first that fails with severity `error`.
     fn checks(&mut self) -> Result<(), Failure> {
-        let mut first = None;
         for (id, (node, error)) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
             let fails_as_error = match self.eval(node, &path) {
@@ -382,11 +368,11 @@ impl Run<'_> {
                 Ok(_) => *error,
                 Err(_) => true,
             };
-            if fails_as_error && first.is_none() {
-                first = Some(id.clone());
+            if fails_as_error {
+                return Err(Failure::Check(id.clone()));
             }
         }
-        first.map_or(Ok(()), |id| Err(Failure::Check(id)))
+        Ok(())
     }
 
     fn fail(path: String, code: &'static str) -> Failure {
@@ -398,7 +384,7 @@ impl Run<'_> {
     }
 
     /// One op's record, or none when its `when` is false. Members evaluate in name order.
-    fn record(&mut self, op: &Op, envelope: bool) -> Result<Option<Value>, Failure> {
+    fn record(&mut self, op: &Op) -> Result<Option<Value>, Failure> {
         let p = |m: &str| format!("{}/{m}", op.path);
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
@@ -441,10 +427,8 @@ impl Run<'_> {
                     None => Value::Array(vec![Value::Number(0.0), Value::Number(0.0)]),
                 };
                 prof.insert("origin".into(), origin);
-                let mut sorted: Vec<_> = profile.members.iter().collect();
-                sorted.sort_by_key(|(k, _)| *k);
                 let mut got = BTreeMap::new();
-                for (k, node) in sorted {
+                for (k, node) in &profile.members {
                     let v = self.eval(node, &pp(k))?;
                     let x = match v {
                         Val::Number(x) => x,
@@ -468,26 +452,13 @@ impl Run<'_> {
                 r.insert("profile".into(), Value::Object(prof));
             }
         }
-        if !envelope {
-            if let Some(m) = &op.material {
-                r.insert("material".into(), obj([("ref", self.material(m))]));
-                r.insert("part".into(), Value::String(m.clone()));
-            }
+        // An envelope has no material; a solid's input always holds a value, since resolve()
+        // rejects a missing one.
+        if let Some(m) = &op.material {
+            r.insert("material".into(), obj([("ref", self.stored[m].clone())]));
+            r.insert("part".into(), Value::String(m.clone()));
         }
         Ok(Some(Value::Object(r)))
-    }
-
-    fn material(&self, input: &str) -> Value {
-        // A material input always holds `{ref}` here: resolve() rejects a missing one.
-        let node = Node::Ref(vec![input.to_string()]);
-        let typed = typecheck(&node, &self.def.env)
-            .ok()
-            .flatten()
-            .expect("typed at load");
-        match evaluate(&typed, &self.values) {
-            Ok(Val::String(s)) => Value::String(s),
-            _ => Value::Null,
-        }
     }
 
     /// An `at` as the record writes it, unnormalised, after the frame tests.
@@ -496,14 +467,13 @@ impl Run<'_> {
         if let Some((axis, ref_direction)) = &at.axes {
             let a = self.eval(axis, &format!("{path}/axis"))?;
             let r = self.eval(ref_direction, &format!("{path}/refDirection"))?;
-            for (v, m) in [(&a, "axis"), (&r, "refDirection")] {
-                let v = numbers(v);
+            let (av, rv) = (numbers(&a), numbers(&r));
+            for (v, m) in [(&av, "axis"), (&rv, "refDirection")] {
                 let sum = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
                 if !sum.is_normal() {
                     return Err(Self::fail(format!("{path}/{m}"), "frameAxis"));
                 }
             }
-            let (av, rv) = (numbers(&a), numbers(&r));
             if (av[0] * rv[0] + av[1] * rv[1]) + av[2] * rv[2] != 0.0 {
                 return Err(Self::fail(format!("{path}/refDirection"), "frameAxis"));
             }
@@ -517,18 +487,6 @@ impl Run<'_> {
         f.insert("origin".to_string(), origin);
         Ok(Value::Object(f))
     }
-}
-
-/// The first error among the derived values `node` reads, if any.
-fn node_reads_failed(
-    node: &Node,
-    derived: &BTreeMap<String, Result<Val, (String, &'static str)>>,
-) -> Option<(String, &'static str)> {
-    let mut reads = BTreeSet::new();
-    refs(node, &mut reads);
-    reads
-        .iter()
-        .find_map(|r| derived.get(r).and_then(|d| d.clone().err()))
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).

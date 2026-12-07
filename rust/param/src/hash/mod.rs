@@ -10,6 +10,7 @@ mod sha;
 
 use std::collections::BTreeMap;
 
+use crate::expr::Type;
 use crate::jcs::{canonical_bytes, JcsError, Value};
 
 /// `sha256-` and the 64 lowercase hex digits of the SHA-256 of `bytes`.
@@ -135,7 +136,7 @@ pub fn output_preimage(
 /// The `definitionKey` of a definition id: its reversed DNS labels joined by `.`, `::`, then its
 /// path segments joined by `.`. `example.org/sanitary/wall-basin` gives
 /// `org.example::sanitary.wall-basin`.
-pub fn definition_key(id: &str) -> String {
+fn definition_key(id: &str) -> String {
     let (host, path) = id.split_once('/').unwrap_or((id, ""));
     let host: Vec<&str> = host.rsplit('.').collect();
     let path: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -152,47 +153,44 @@ pub fn inputs_hash(
     definition: &Value,
     composed: &BTreeMap<String, Value>,
 ) -> Result<String, String> {
-    let member = |v: &Value, k: &str| match v {
-        Value::Object(m) => m.get(k).cloned(),
-        _ => None,
+    fn member<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+        match v {
+            Some(Value::Object(m)) => m.get(k),
+            _ => None,
+        }
+    }
+    let Some(Value::String(id)) = member(Some(definition), "id") else {
+        return Err("ifcxparam::ref".into());
     };
-    let id = match member(definition, "id") {
-        Some(Value::String(id)) => id,
-        _ => return Err("ifcxparam::ref".into()),
-    };
-    let key = definition_key(&id);
-    let inputs = member(definition, "inputs").unwrap_or(Value::Null);
-    let contexts = member(definition, "context").unwrap_or(Value::Null);
+    let key = definition_key(id);
+    let inputs = member(Some(definition), "inputs");
+    let contexts = member(Some(definition), "context");
     let mut attributes = BTreeMap::new();
     for (k, v) in composed {
-        let declared = match k.as_str() {
-            "ifcxparam::ref" | "ifcxparam::row" => true,
-            _ => {
-                let Some((kind, rest)) = ["value", "slot", "bind"].into_iter().find_map(|kind| {
-                    Some((kind, k.strip_prefix(&format!("ifcxparam::{kind}::"))?))
-                }) else {
-                    continue;
-                };
-                let named = match rest.rsplit_once("::") {
-                    Some((def, name)) if def == key => match kind {
-                        "bind" => member(&contexts, name).is_some(),
-                        _ => member(&inputs, name).is_some_and(|i| {
-                            let slot =
-                                member(&i, "type").is_some_and(|t| member(&t, "slot").is_some());
-                            slot == (kind == "slot")
-                        }),
-                    },
-                    _ => false,
-                };
-                if !named {
-                    return Err(k.clone());
-                }
-                true
+        if k != "ifcxparam::ref" && k != "ifcxparam::row" {
+            let Some((kind, rest)) = k
+                .strip_prefix("ifcxparam::")
+                .and_then(|r| r.split_once("::"))
+                .filter(|(kind, _)| ["value", "slot", "bind"].contains(kind))
+            else {
+                continue;
+            };
+            let named = match rest.rsplit_once("::") {
+                Some((def, name)) if def == key => match kind {
+                    "bind" => member(contexts, name).is_some(),
+                    _ => member(inputs, name).is_some_and(|i| {
+                        let slot = member(Some(i), "type")
+                            .is_some_and(|t| Type::declared(t) == Some(Type::Slot));
+                        slot == (kind == "slot")
+                    }),
+                },
+                _ => false,
+            };
+            if !named {
+                return Err(k.clone());
             }
-        };
-        if declared {
-            attributes.insert(k.clone(), v.clone());
         }
+        attributes.insert(k.clone(), v.clone());
     }
     let preimage = Value::Object(BTreeMap::from([
         ("v".to_string(), Value::String("ifcx-param-inputs/1".into())),

@@ -22,7 +22,7 @@ use std::fmt;
 pub use eval::{Evaluation, Failure};
 
 use crate::expr::{input_literal, typecheck, ErrorCode, Lit, NameKind, Node, Scope, Type, TypeEnv};
-use crate::hash::digest;
+use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 
 /// Why a document did not load.
@@ -89,18 +89,25 @@ fn expr_error(path: &str, e: crate::expr::Error) -> LoadError {
 /// A canonical definition document of the subset, loaded and typed.
 #[derive(Debug, Clone)]
 pub struct Definition {
-    document: Value,
-    digest: String,
-    id: String,
+    /// The digest of the evaluation projection, the `sourceHash` `definition`.
+    evaluation_digest: String,
     language: String,
     env: TypeEnv,
+    /// Each enum's member ids.
+    enums: BTreeMap<String, BTreeSet<String>>,
     inputs: BTreeMap<String, Input>,
-    derived: BTreeMap<String, (Type, Node)>,
+    derived: BTreeMap<String, Derived>,
     checks: BTreeMap<String, (Node, bool)>,
     entries: Vec<Entry>,
     envelopes: BTreeMap<String, Op>,
     reads_handedness: bool,
-    declares_ports: bool,
+}
+
+#[derive(Debug, Clone)]
+struct Derived {
+    node: Node,
+    /// The derived values the expression reads.
+    reads: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -149,11 +156,11 @@ enum Solid {
 struct Profile {
     op: &'static str,
     origin: Option<Node>,
-    /// The members in record order.
+    /// The members in name order.
     members: Vec<(&'static str, Node)>,
 }
 
-/// Profile ops and their length members, in record order.
+/// Profile ops and their length members.
 const PROFILES: [(&str, &[&str]); 4] = [
     ("rectangle", &["x", "y"]),
     ("rectangleHollow", &["x", "y", "wall"]),
@@ -190,6 +197,24 @@ fn obj<'a>(v: &'a Value, path: &str) -> Result<&'a BTreeMap<String, Value>, Load
     }
 }
 
+/// Fails on a member of `m` outside `allowed`: unsupported when `unsupported`, otherwise
+/// invalid.
+fn only(
+    m: &BTreeMap<String, Value>,
+    allowed: &[&str],
+    path: &str,
+    unsupported_member: bool,
+) -> Result<(), LoadError> {
+    match m.keys().find(|k| !allowed.contains(&k.as_str())) {
+        None => Ok(()),
+        Some(k) if unsupported_member => Err(unsupported(
+            &format!("{path}/{}", token(k)),
+            format!("member {k:?}"),
+        )),
+        Some(k) => Err(invalid(&format!("{path}/{}", token(k)), "unknown member")),
+    }
+}
+
 fn str_member<'a>(
     m: &'a BTreeMap<String, Value>,
     key: &str,
@@ -208,8 +233,7 @@ fn token(s: &str) -> String {
 
 impl Definition {
     /// Loads a canonical definition document from its stored bytes: parsed with the document
-    /// depth cap, rejected unless the bytes are canonical, then typed. Its document digest is
-    /// the SHA-256 of the bytes.
+    /// depth cap, rejected unless the bytes are canonical, then typed.
     pub fn load(bytes: &str) -> Result<Self, LoadError> {
         let document = parse_document(bytes).map_err(|e| LoadError::Invalid {
             code: e.registry_code(),
@@ -219,41 +243,12 @@ impl Definition {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(invalid("", "the bytes are not in canonical form"));
         }
-        let mut d = Loader::default().load(&document)?;
-        d.digest = digest(bytes.as_bytes());
-        d.document = document;
-        Ok(d)
-    }
-
-    /// The definition id.
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// The `language` member, such as `ifcx-param/1.0`.
-    pub fn language(&self) -> &str {
-        &self.language
-    }
-
-    /// The document digest.
-    pub fn digest(&self) -> &str {
-        &self.digest
-    }
-
-    /// The parsed canonical document.
-    pub fn document(&self) -> &Value {
-        &self.document
-    }
-
-    /// Whether the definition declares `interface.ports`, which a derived record must then
-    /// hold; this evaluator does not evaluate ports yet.
-    pub fn declares_ports(&self) -> bool {
-        self.declares_ports
+        Loader::default().load(&document)
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
     /// the definition declares (`Clearance` when it has envelopes), sorted.
-    pub fn effective_profile(&self, requested: &[String]) -> Vec<String> {
+    fn effective_profile(&self, requested: &[String]) -> Vec<String> {
         let declared = |r: &str| {
             self.entries.iter().any(|e| e.identifier == r)
                 || (r == "Clearance" && !self.envelopes.is_empty())
@@ -268,6 +263,7 @@ impl Definition {
 struct Loader {
     scope: Scope,
     env: TypeEnv,
+    enums: BTreeMap<String, BTreeSet<String>>,
     handedness: bool,
 }
 
@@ -281,7 +277,7 @@ impl Loader {
             return Err(invalid("/kind", "not a definition"));
         }
         str_member(top, "version", "")?;
-        let id = str_member(top, "id", "")?.to_string();
+        str_member(top, "id", "")?;
         let language = str_member(top, "language", "")?.to_string();
         const READ: &[&str] = &[
             "form",
@@ -333,20 +329,19 @@ impl Loader {
                 entries.push(self.entry(entry, &format!("/representations/{i}"), &inputs)?);
             }
         }
-        let (envelopes, declares_ports) = self.interface(top.get("interface"), &inputs)?;
+        let envelopes = self.interface(top.get("interface"), &inputs)?;
         Ok(Definition {
-            document: Value::Null,
-            digest: String::new(),
-            id,
+            evaluation_digest: value_digest(&evaluation_projection(doc))
+                .expect("a parsed document is finite"),
             language,
             env: self.env,
+            enums: self.enums,
             inputs,
             derived,
             checks,
             entries,
             envelopes,
             reads_handedness: self.handedness,
-            declares_ports,
         })
     }
 
@@ -365,6 +360,8 @@ impl Loader {
                     _ => Err(invalid(&path, "a member that is not a string or {id}")),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            self.enums
+                .insert(name.clone(), ids.iter().cloned().collect());
             self.scope
                 .declare_enum(name, ids)
                 .map_err(|e| expr_error(&path, e))?;
@@ -431,10 +428,7 @@ impl Loader {
         Ok(out)
     }
 
-    fn derived(
-        &mut self,
-        derived: Option<&Value>,
-    ) -> Result<BTreeMap<String, (Type, Node)>, LoadError> {
+    fn derived(&mut self, derived: Option<&Value>) -> Result<BTreeMap<String, Derived>, LoadError> {
         let mut out = BTreeMap::new();
         let Some(derived) = derived else {
             return Ok(out);
@@ -460,10 +454,16 @@ impl Loader {
             self.env.value(name, ty.clone());
             types.insert(name.clone(), ty);
         }
-        for (name, ty) in types {
-            let path = format!("/derived/{}/expr", token(&name));
-            let node = self.expr(derived[&name].get_member("expr"), &path, &ty)?;
-            out.insert(name, (ty, node));
+        for (name, ty) in &types {
+            let path = format!("/derived/{}/expr", token(name));
+            let node = self.expr(derived[name].get_member("expr"), &path, ty)?;
+            let mut reads = BTreeSet::new();
+            refs(&node, &mut reads);
+            let reads = reads
+                .into_iter()
+                .filter(|r| types.contains_key(r))
+                .collect();
+            out.insert(name.clone(), Derived { node, reads });
         }
         acyclic(&out)?;
         Ok(out)
@@ -484,7 +484,7 @@ impl Loader {
                 })
             }
         }
-        self.handedness |= reads(&node, "handedness");
+        self.handedness |= node.reads("handedness");
         Ok(node)
     }
 
@@ -515,12 +515,7 @@ impl Loader {
             Some(Value::String(v)) => format!("{identifier}@{v}"),
             Some(_) => return Err(invalid(&format!("{path}/targetView"), "not a string")),
         };
-        if let Some(k) = m
-            .keys()
-            .find(|k| !["identifier", "targetView", "when", "ops"].contains(&k.as_str()))
-        {
-            return Err(invalid(&format!("{path}/{}", token(k)), "unknown member"));
-        }
+        only(m, &["identifier", "targetView", "when", "ops"], path, false)?;
         let when = self.optional(m.get("when"), &format!("{path}/when"), &Type::Boolean)?;
         let Some(Value::Array(ops)) = m.get("ops") else {
             return Err(invalid(&format!("{path}/ops"), "missing or not an array"));
@@ -590,20 +585,12 @@ impl Loader {
                 "material",
             ]
         };
-        if let Some(k) = m
-            .keys()
-            .find(|k| !common.contains(&k.as_str()) && !members.contains(&k.as_str()))
-        {
-            return Err(invalid(&p(&token(k)), "unknown member"));
-        }
+        only(m, &[common, members].concat(), path, false)?;
         if matches!(m.get("emit"), Some(v) if *v != Value::Bool(true)) {
             return Err(unsupported(&p("emit"), "emit: false"));
         }
         let when = self.optional(m.get("when"), &p("when"), &Type::Boolean)?;
-        let at = match m.get("at") {
-            None => None,
-            Some(at) => Some(self.frame(at, &p("at"))?),
-        };
+        let at = m.get("at").map(|at| self.frame(at, &p("at"))).transpose()?;
         let material = match m.get("material") {
             None => None,
             Some(v) => match Node::from_json(v) {
@@ -645,20 +632,16 @@ impl Loader {
                 format!("the profile {name:?}"),
             ));
         };
-        if let Some(k) = m
-            .keys()
-            .find(|k| *k != "op" && *k != "origin" && !lengths.contains(&k.as_str()))
-        {
-            return Err(invalid(&format!("{path}/{}", token(k)), "unknown member"));
-        }
-        let origin = match m.get("origin") {
-            None => None,
-            o => Some(self.list(o, &format!("{path}/origin"), 2, length())?),
-        };
+        only(m, &[&["op", "origin"], lengths].concat(), path, false)?;
+        let origin = m
+            .get("origin")
+            .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()))
+            .transpose()?;
         let mut members = Vec::new();
         for &k in lengths {
             members.push((k, self.expr(m.get(k), &format!("{path}/{k}"), &length())?));
         }
+        members.sort_by_key(|(k, _)| *k);
         Ok(Profile {
             op,
             origin,
@@ -670,16 +653,11 @@ impl Loader {
     /// provisionally).
     fn frame(&mut self, v: &Value, path: &str) -> Result<Frame, LoadError> {
         let m = obj(v, path)?;
-        if let Some(k) = m
-            .keys()
-            .find(|k| !["origin", "axis", "refDirection"].contains(&k.as_str()))
-        {
-            return Err(invalid(&format!("{path}/{}", token(k)), "unknown member"));
-        }
-        let origin = match m.get("origin") {
-            None => None,
-            o => Some(self.list(o, &format!("{path}/origin"), 3, length())?),
-        };
+        only(m, &["origin", "axis", "refDirection"], path, false)?;
+        let origin = m
+            .get("origin")
+            .map(|o| self.list(Some(o), &format!("{path}/origin"), 3, length()))
+            .transpose()?;
         let axes = match (m.get("axis"), m.get("refDirection")) {
             (None, None) => None,
             (Some(a), Some(r)) => {
@@ -706,28 +684,20 @@ impl Loader {
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> Result<(BTreeMap<String, Op>, bool), LoadError> {
+    ) -> Result<BTreeMap<String, Op>, LoadError> {
         let mut envelopes = BTreeMap::new();
         let Some(v) = v else {
-            return Ok((envelopes, false));
+            return Ok(envelopes);
         };
         let m = obj(v, "/interface")?;
-        if let Some(k) = m
-            .keys()
-            .find(|k| !["anchors", "ports", "envelopes"].contains(&k.as_str()))
-        {
-            return Err(unsupported(
-                &format!("/interface/{}", token(k)),
-                format!("member {k:?}"),
-            ));
-        }
+        only(m, &["anchors", "ports", "envelopes"], "/interface", true)?;
         if let Some(e) = m.get("envelopes") {
             for (id, env) in obj(e, "/interface/envelopes")? {
                 let path = format!("/interface/envelopes/{}", token(id));
                 envelopes.insert(id.clone(), self.op(env, &path, inputs, true)?);
             }
         }
-        Ok((envelopes, m.contains_key("ports")))
+        Ok(envelopes)
     }
 }
 
@@ -744,42 +714,28 @@ impl Member for Value {
     }
 }
 
-/// Whether `node` holds a `ref` to `name`, in any branch.
-fn reads(node: &Node, name: &str) -> bool {
-    let mut out = BTreeSet::new();
-    refs(node, &mut out);
-    out.contains(name)
-}
-
-/// Every name a `ref` in `node` holds. The depth is an expression's, which lowering caps at
-/// `limitAstDepth`.
+/// Every declared name a `ref` in `node` holds, outside a lambda whose variable shadows it.
+/// The depth is an expression's, which lowering caps at `limitAstDepth`.
 fn refs(node: &Node, out: &mut BTreeSet<String>) {
     match node {
         Node::Ref(path) => {
             out.insert(path[0].clone());
         }
         Node::Call { args, .. } | Node::List(args) => args.iter().for_each(|a| refs(a, out)),
-        Node::Get(inner, _) | Node::Lambda(_, inner) => refs(inner, out),
+        Node::Get(inner, _) => refs(inner, out),
+        Node::Lambda(var, inner) => {
+            let mut body = BTreeSet::new();
+            refs(inner, &mut body);
+            body.remove(var);
+            out.extend(body);
+        }
         Node::Lit(_) => {}
     }
 }
 
 /// A cycle among derived values is a load error (step 3). An iterative depth-first walk with
 /// a visited set: it visits each derived value once, so it ends on any input.
-fn acyclic(derived: &BTreeMap<String, (Type, Node)>) -> Result<(), LoadError> {
-    let edges: BTreeMap<&str, Vec<String>> = derived
-        .iter()
-        .map(|(n, (_, node))| {
-            let mut out = BTreeSet::new();
-            refs(node, &mut out);
-            (
-                n.as_str(),
-                out.into_iter()
-                    .filter(|r| derived.contains_key(r))
-                    .collect(),
-            )
-        })
-        .collect();
+fn acyclic(derived: &BTreeMap<String, Derived>) -> Result<(), LoadError> {
     let mut done = BTreeSet::new();
     for start in derived.keys() {
         // (name, next edge) on the current chain, and the chain's names.
@@ -791,7 +747,7 @@ fn acyclic(derived: &BTreeMap<String, (Type, Node)>) -> Result<(), LoadError> {
                 chain.remove(name);
                 continue;
             }
-            match edges[name].get(*next) {
+            match derived[name].reads.get(*next) {
                 Some(to) => {
                     *next += 1;
                     if !chain.insert(to.as_str()) {

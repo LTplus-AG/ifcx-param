@@ -12,7 +12,7 @@
   preimage and digest, or an evaluation error (`interval`, `nonPositiveSize`, `hollowWall`,
   `frameAxis`). Provisional: a solid's `material` must be a material input (Annex C item 47),
   and an `at` states `axis` and `refDirection` together (item 72).
-- `hash`: `inputs_hash` and `definition_key`.
+- `hash`: `inputs_hash`, the `inputsHash` of a composed node.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes
   `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of
   `records.json`; 49 hash cases pass, up from 36, and 5 record cases, up from 2. A case whose

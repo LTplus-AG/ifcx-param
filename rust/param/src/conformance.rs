@@ -406,6 +406,41 @@ fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
     }
 }
 
+/// A copy of an object's members; none for anything else.
+fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
+    match v {
+        Some(Value::Object(m)) => m.clone(),
+        _ => BTreeMap::new(),
+    }
+}
+
+/// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
+/// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
+/// slice subset, waits.
+fn evaluate_case(
+    ctx: &Ctx,
+    key: &str,
+    values: Option<&Value>,
+    bake: Option<&Value>,
+) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
+    use crate::definition::{Definition, LoadError};
+    let Some(doc) = ctx.docs.get(key) else {
+        return Ok(Err(NotYet::Definition));
+    };
+    let def = match Definition::load(doc) {
+        Ok(d) => d,
+        Err(LoadError::Unsupported { .. }) => return Ok(Err(NotYet::Subset)),
+        Err(e) => return Err(format!("{key}: {e}")),
+    };
+    let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
+        .iter()
+        .filter_map(|r| string(Some(r)).map(str::to_string))
+        .collect();
+    def.evaluate(&owned(values), &profile)
+        .map(Ok)
+        .map_err(|e| e.to_string())
+}
+
 fn items(v: Option<&Value>) -> &[Value] {
     match v {
         Some(Value::Array(a)) => a,
@@ -1500,14 +1535,8 @@ mod hashes {
             return Ok(Outcome::NotYet(NotYet::Definition));
         };
         let doc = parse(doc).map_err(|e| e.to_string())?;
-        let mut composed = BTreeMap::new();
-        for node in ["type", "occurrence"] {
-            composed.extend(
-                entries(get(case, node))
-                    .into_iter()
-                    .map(|(k, v)| (k.clone(), v.clone())),
-            );
-        }
+        let mut composed = owned(get(case, "type"));
+        composed.extend(owned(get(case, "occurrence")));
         let got = crate::hash::inputs_hash(&doc, &composed)
             .map_err(|k| format!("a validation error on {k}"))?;
         same("inputsHash", &got, text(case, "digest")?)?;
@@ -1519,9 +1548,6 @@ mod hashes {
     /// is outside the subset.
     fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let pin = text(case, "definition")?;
-        let Some(doc) = ctx.docs.get(pin) else {
-            return Ok(Outcome::NotYet(NotYet::Definition));
-        };
         let pre = member(case, "preimage")?;
         let empty = |k: &str| match get(pre, k) {
             Some(Value::Object(m)) => m.is_empty(),
@@ -1531,23 +1557,10 @@ mod hashes {
         if !["uses", "packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
-        let def = match crate::definition::Definition::load(doc) {
-            Ok(d) => d,
-            Err(crate::definition::LoadError::Unsupported { .. }) => {
-                return Ok(Outcome::NotYet(NotYet::Subset))
-            }
-            Err(e) => return Err(format!("{pin}: {e}")),
+        let eval = match evaluate_case(ctx, pin, get(case, "given"), get(pre, "bakeProfile"))? {
+            Ok(eval) => eval,
+            Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        let given: BTreeMap<String, Value> = entries(get(case, "given"))
-            .into_iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let profile: Vec<String> =
-            items(get(pre, "bakeProfile").and_then(|b| get(b, "representations")))
-                .iter()
-                .filter_map(|r| string(Some(r)).map(str::to_string))
-                .collect();
-        let eval = def.evaluate(&given, &profile).map_err(|e| e.to_string())?;
         // An element a `use` produces always states handedness, read or not; the slice
         // evaluates a definition on its own, so that element waits.
         let context = |p: &Value| entries(get(p, "context")).len();
@@ -1682,26 +1695,11 @@ mod records {
 
     fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let digest = string(get(case, "digest")).ok_or("no digest")?;
-        let Some(doc) = ctx.docs.get(digest) else {
-            return Ok(Outcome::NotYet(NotYet::Definition));
+        let eval = match evaluate_case(ctx, digest, get(case, "values"), get(case, "bakeProfile"))?
+        {
+            Ok(eval) => eval,
+            Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        let def = match crate::definition::Definition::load(doc) {
-            Ok(d) => d,
-            Err(crate::definition::LoadError::Unsupported { .. }) => {
-                return Ok(Outcome::NotYet(NotYet::Subset))
-            }
-            Err(e) => return Err(format!("{digest}: {e}")),
-        };
-        let values: BTreeMap<String, Value> = entries(get(case, "values"))
-            .into_iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let profile: Vec<String> =
-            items(get(case, "bakeProfile").and_then(|b| get(b, "representations")))
-                .iter()
-                .filter_map(|r| string(Some(r)).map(str::to_string))
-                .collect();
-        let eval = def.evaluate(&values, &profile).map_err(|e| e.to_string())?;
         for (what, got) in [("records", eval.records()), ("partition", eval.partition())] {
             let want = canon(get(case, what).ok_or(format!("no {what}"))?);
             if canon(got) != want {
