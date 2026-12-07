@@ -20,8 +20,9 @@ editor and publish stay in M5.
   state (graph layout, comments) has no place in a definition. The few members that take free
   JSON, `ui` members other than `enabled` and `visible` among them, are provisional.
 - `rust/param` lowers, types, evaluates and prints expressions (M0). A load error carries a
-  crate code (`leadingZero`, finer than the registry's, which here is `load`) and a byte offset into
-  the expression string (`Error` in `rust/param/src/expr/mod.rs`). The printer writes SI:
+  crate code (`leadingZero`, finer than the registry's, which here is `load`). Lexing and parsing
+  errors also carry a byte offset into the expression string (`Error` in
+  `rust/param/src/expr/mod.rs`); type and evaluation errors carry none. The printer writes SI:
   `= depth - 2mm` prints as `= depth - 0.002 m`. Loading a definition and evaluating it are b0
   (M0.5).
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
@@ -229,7 +230,7 @@ ifc-lite kernel adapter and comes later.
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], #25) | M0.5 |
 | Text form for every AST that loads | print, formatting, graph to text | printer gap ([D15][decided], #25) | M0.5 |
-| Start and end offsets for errors inside an expression | editor squiggles | the crate gives one byte offset today ([D5][decided]) | none |
+| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation | none |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
