@@ -1252,7 +1252,7 @@ mod hashes {
             "packages" => projects(case, package_evaluation_projection)?,
             "meshes" => node_names(case)?,
             "outputDigest" => output(case)?,
-            "inputsHash" | "sourceHash" | "bodyKey" if hashed => {
+            "inputsHash" | "sourceHash" | "bodyKey" if stated || hashed => {
                 return Ok(Outcome::NotYet(NotYet::Stamps))
             }
             _ => {}
@@ -1338,9 +1338,14 @@ mod hashes {
         string(get(case, key)).ok_or(format!("no {key}"))
     }
 
-    /// An `ifcxparam::baked` marker's digest.
-    fn marker(attributes: Option<&Value>) -> Option<&str> {
-        string(attributes.and_then(|m| get(m, "outputDigest")))
+    /// The digest an `ifcxparam::baked` marker holds, when there is one.
+    fn marker(baked: Option<&Value>) -> Result<Option<&str>, String> {
+        baked
+            .map(|m| {
+                string(get(m, "outputDigest")).ok_or("a marker without an outputDigest string")
+            })
+            .transpose()
+            .map_err(String::from)
     }
 
     fn projects(case: &Value, project: fn(&Value) -> Value) -> Result<(), String> {
@@ -1351,9 +1356,10 @@ mod hashes {
     /// An embedded supplied mesh (a `preimage`) or definition (a `text`): its child name, path
     /// name and path from its digest.
     fn node_names(case: &Value) -> Result<(), String> {
-        let kind = match get(case, "preimage") {
-            Some(_) => "mesh",
-            None => "definition",
+        let kind = match (get(case, "preimage"), get(case, "text")) {
+            (Some(_), None) => "mesh",
+            (None, Some(_)) => "definition",
+            _ => return Err("a meshes case needs a preimage or a text".into()),
         };
         let d = text(case, "digest")?;
         let hex = d
@@ -1373,10 +1379,11 @@ mod hashes {
         let layers = items(get(case, "layers"));
         let inherits: BTreeMap<String, String> = match member(case, "inherits")? {
             Value::Null => BTreeMap::new(),
-            m => entries(Some(m))
+            m @ Value::Object(_) => entries(Some(m))
                 .into_iter()
                 .map(|(k, v)| Ok((k.clone(), string(Some(v)).ok_or("an inherits edge")?.into())))
                 .collect::<Result<_, String>>()?,
+            _ => return Err("inherits is neither null nor an object".into()),
         };
         let digest_of = |own: &BTreeMap<String, Value>| {
             value_digest(&output_preimage(own, &inherits)).map_err(|e| e.to_string())
@@ -1390,7 +1397,7 @@ mod hashes {
                     .into_iter()
                     .map(|(k, v)| (k.clone(), v.clone())),
             );
-            if let Some(m) = marker(get(layer, "ifcxparam::baked")) {
+            if let Some(m) = marker(get(layer, "ifcxparam::baked"))? {
                 same(&format!("layer {i}'s marker"), m, &digest_of(&own)?)?;
             }
         }
@@ -1415,7 +1422,7 @@ mod hashes {
             same("filePath", &path, p)?;
             same("a carrier node's marker", stated.ok_or("no marker")?, &d)?;
         }
-        match (stated, marker(own.get("ifcxparam::baked"))) {
+        match (stated, marker(own.get("ifcxparam::baked"))?) {
             (Some(m), Some(composed)) => same("marker", composed, m),
             (Some(_), None) => Err("a marker the composed node does not hold".into()),
             (None, _) => Ok(()),
@@ -1429,6 +1436,7 @@ mod hashes {
         }
         let mut waits = None;
         for row in items(Some(compare)) {
+            let mut row_waits = None;
             let row: Vec<&str> = items(Some(row))
                 .iter()
                 .filter_map(|v| string(Some(v)))
@@ -1443,17 +1451,18 @@ mod hashes {
             for name in [a, b] {
                 let case = items(get(file, list))
                     .iter()
-                    .find(|c| string(get(c, "name")) == Some(name))
+                    .find(|c| string(get(c, "id").or_else(|| get(c, "name"))) == Some(name))
                     .ok_or(format!("no {list} case {name:?}"))?;
                 match run(file, list, case) {
                     Outcome::Pass => {}
                     Outcome::Fail(why) => return Err(format!("{list} {name:?}: {why}")),
-                    Outcome::NotYet(why) => waits = waits.or(Some(why)),
+                    Outcome::NotYet(why) => row_waits = row_waits.or(Some(why)),
                 }
                 digests.push(string(get(case, "digest")));
             }
-            // A case still waiting has no checked digest to compare.
-            if waits.is_some() {
+            // A case still waiting has no checked digest to compare; other rows still are.
+            if row_waits.is_some() {
+                waits = waits.or(row_waits);
                 continue;
             }
             let [Some(da), Some(db)] = digests[..] else {
