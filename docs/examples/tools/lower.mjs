@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { UNITS, VALUE_TYPES, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
+import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
 export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
@@ -107,6 +107,7 @@ class Parser {
     // A numeric literal, with an optional unit; unary minus folds into it. Without a unit, the
     // lexeme decides: a decimal point gives a dimensionless quantity, none an integer.
     if (/^0[0-9]/.test(t)) throw new Error('leading zero in numeral ' + t);
+    checkDigits(t);
     const q = (sign < 0 ? '-' : '') + t;
     // A unit name directly after a numeral is a unit; anywhere else it is a name.
     if (UNITS.has(this.peek())) return litQuantity({ q, u: this.pop() });

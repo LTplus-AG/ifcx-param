@@ -422,7 +422,8 @@ pub struct Typed<'n> {
 /// `Ok(None)` when the node reads something typing does not type yet: a call to a builtin whose
 /// signature is pending, a field path or context, `get`, a lambda, or an input of a 1.2 type.
 /// Lowering rule 10 says such an expression is not typechecked further. Every failure is a load
-/// error with [`ErrorCode::Type`] or [`ErrorCode::Lookup`], in untaken branches too, except
+/// error with [`ErrorCode::Type`], [`ErrorCode::Lookup`] or [`ErrorCode::ExponentLimit`], in
+/// untaken branches too, except
 /// [`ErrorCode::UndeclaredName`] for a name `env` lacks, which means `env` does not match the
 /// scope the node was lowered in. A material or slot input is typed only as the whole node or as
 /// the argument of `isSet`.
@@ -430,11 +431,10 @@ pub struct Typed<'n> {
 /// Takes nodes from [`super::lower`] or [`Node::from_json`]; a node built by hand that breaks
 /// their shape rules (arity, `pow`'s literal exponent, a bare name where one is needed) may panic.
 ///
-/// Dimension exponents are `i32`: an exponent of a `*`, `/` or `pow` result outside ±(2^31 − 1)
-/// is a load error with [`ErrorCode::Type`]. That is an implementation limit; the spec bounds no
-/// exponent. Nested `pow` reaches it, since each multiplies exponents by up to 16: `pow` nested 8
-/// deep on a length gives 16^8 = 2^32. [`Node::from_json`] applies the same bound to a
-/// literal's dimension.
+/// An exponent of a `*`, `/` or `pow` result outside ±(2^31 − 1) is a load error with
+/// [`ErrorCode::ExponentLimit`] (`limitExponent`). Nested `pow` reaches it, since each multiplies
+/// exponents by up to 16: `pow` nested 8 deep on a length gives 16^8 = 2^32.
+/// [`Node::from_json`] applies the same bound to a literal's dimension.
 pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>, Error> {
     if pending(node, env)? {
         return Ok(None);
@@ -572,7 +572,10 @@ fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Erro
 }
 
 fn exponent_limit() -> Error {
-    type_error("a dimension exponent outside ±(2^31 − 1), this crate's implementation limit")
+    Error::new(
+        ErrorCode::ExponentLimit,
+        "a dimension exponent outside ±(2^31 − 1)",
+    )
 }
 
 fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {

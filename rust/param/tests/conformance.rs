@@ -43,8 +43,8 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 78, 1),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 39, 18),
-    ("lowering.json", Lowering, 220, 220),
+    ("limits.json", Limits, 39, 23),
+    ("lowering.json", Lowering, 222, 222),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 2),
@@ -789,7 +789,8 @@ fn limit_cases_check_what_they_pin() {
     assert_eq!(metered(5, past), Outcome::Pass);
     assert!(matches!(metered(6, past), Outcome::Fail(_)));
     assert!(matches!(metered(5, r#""ok""#), Outcome::Fail(_)));
-    // Exponent, unit-name and digit cases not expected to pass wait, unless the case is broken.
+    // An exponent, unit-name or digit case expecting an error this crate does not raise waits,
+    // unless the case is broken.
     assert_eq!(
         outcome(&case(
             "limitExponent",
@@ -801,18 +802,41 @@ fn limit_cases_check_what_they_pin() {
         "limitExponent",
         r#""text": "= pow(", "typing": true, "outcome": {"kind": "load", "code": "limitExponent"}"#
     )));
-    // An evaluation case that does not lower fails; a load case past the limit waits.
+    // An evaluation case that does not lower fails; a load case past the limit raises its own
+    // code, and one that lowers, or raises another code, fails.
     assert!(failed(&case(
         "limitDigits",
         r#""text": "= pow(", "outcome": {"kind": "evaluation"}"#
     )));
-    assert_eq!(
-        outcome(&case(
+    let digits = |n: usize, outcome: &str| {
+        case(
             "limitDigits",
-            r#""text": "= pow(", "outcome": {"kind": "load", "code": "limitDigits"}"#
-        )),
-        Outcome::NotYet(NotYet::Limit)
-    );
+            &format!(
+                r#""text": "= 1.{}", "outcome": {outcome}"#,
+                "0".repeat(n - 1)
+            ),
+        )
+    };
+    let past = r#"{"kind": "load", "code": "limitDigits"}"#;
+    assert_eq!(outcome(&digits(401, past)), Outcome::Pass);
+    assert!(failed(&digits(400, past)));
+    assert!(failed(&case(
+        "limitDigits",
+        &format!(r#""text": "= pow(", "outcome": {past}"#)
+    )));
+    let names = |n: usize, outcome: &str| {
+        case(
+            "limitUnitNames",
+            &format!(
+                r#""value": {{"q": "1", "u": "m/({})"}}, "outcome": {outcome}"#,
+                vec!["m"; n - 1].join(".")
+            ),
+        )
+    };
+    let past = r#"{"kind": "load", "code": "limitUnitNames"}"#;
+    assert_eq!(outcome(&names(65, past)), Outcome::Pass);
+    assert_eq!(outcome(&names(64, r#""ok""#)), Outcome::Pass);
+    assert!(failed(&names(64, past)));
     // This crate leaves a `map` lambda's type pending.
     assert!(failed(&case(
         "limitDigits",

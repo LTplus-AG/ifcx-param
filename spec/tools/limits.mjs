@@ -200,6 +200,7 @@ const recount = {
 const ENFORCED = {
   limitJsonDepth: (e) => /document nesting deeper than/.test(e.message), limitAstDepth: (e) => /an expression deeper than/.test(e.message),
   limitPow: (e) => /pow takes an integer literal exponent/.test(e.message), limitString: (e) => e.code === 'limitString',
+  limitDigits: (e) => e.code === 'limitDigits',
 };
 const { validate } = load();
 const ids = new Set();

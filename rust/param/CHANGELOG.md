@@ -22,6 +22,17 @@
   A `Limits` case's `scope` is shape-checked, and a case expecting an error this crate does not
   raise waits once its expression lowers and types. When its own `scope` fails to declare, a
   load case waits and an evaluation or validation case fails. `NotYet::Evaluator` is removed.
+- `expr`: lowering and typing report the last three expression limits under their own codes,
+  new `ErrorCode` variants: `DigitsLimit` (`limitDigits`) for a numeral or `q` of more than 400
+  digits, `UnitNamesLimit` (`limitUnitNames`) for a unit string of more than 64 unit names on
+  both sides of its `/` together, and `ExponentLimit` (`limitExponent`) for a dimension exponent
+  outside ±(2^31 − 1) in a `lit` node or a typing result. These were `InvalidValue`,
+  `MalformedNode` or `Type`, or not bounded. The old bound of 64 names whose factor is not a
+  power of ten on each side of the `/` is gone; the new count is stricter.
+- `conformance`: every `Limits` expression case passes, 23 up from 18. The four subnormal
+  `rule-1` cases of `lowering.json` are now `limitDigits` load errors, since an exact subnormal
+  midpoint cannot be written in 400 digits; two ties-to-even cases among normal numbers,
+  `tie-even-down` and `tie-even-up`, replace them as rounding vectors.
 
 ## 0.1.0
 

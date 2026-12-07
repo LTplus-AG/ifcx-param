@@ -96,8 +96,16 @@ function ratToDouble(n, d) {
   const k = Number(lsb); const h = Math.trunc(k / 2);
   return Number(q) * 2 ** h * 2 ** (k - h);
 }
+// limitDigits (spec/limits.md): a numeral or a q holds at most 400 digits, the sign and the
+// point not counted.
+const MAX_DIGITS = 400;
+export function checkDigits(q) {
+  const n = q.replace(/[^0-9]/g, '').length;
+  if (n > MAX_DIGITS) throw Object.assign(new Error(`a number of ${n} digits, past limitDigits (${MAX_DIGITS})`), { code: 'limitDigits' });
+}
 // A quantity literal {q, u} to its SI double and dimension.
 export function quantity(lit) {
+  if (typeof lit.q === 'string') checkDigits(lit.q);
   const u = unitOf(lit.u);
   if (!u) throw new Error('unknown unit ' + lit.u);
   if (lit.u === 'deg') return { value: norm(decimalToDouble(lit.q) * DEG), dim: u[2] };

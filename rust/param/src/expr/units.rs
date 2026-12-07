@@ -15,6 +15,8 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use super::{Error, ErrorCode};
+
 /// The base units a dimension may name (the `dimension` schema in `spec/schemas`).
 pub const BASE_UNITS: [&str; 8] = ["m", "kg", "s", "A", "K", "mol", "cd", "rad"];
 
@@ -170,6 +172,14 @@ pub(crate) fn named(name: &str) -> Option<&'static Named> {
     NAMED.iter().find(|u| u.name == name)
 }
 
+/// A dimension as a static list of exponents.
+type StaticDim = &'static [(&'static str, i32)];
+
+/// The factor and dimension of a named unit other than `deg`: a compound unit's `UnitName`.
+fn scaled(name: &str) -> Option<((u32, i64), StaticDim)> {
+    named(name).and_then(|u| Some((u.factor?, u.dim)))
+}
+
 /// The factor of a compound unit, `num / den × 10^exp`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Factor {
@@ -178,21 +188,36 @@ struct Factor {
     exp: i64,
 }
 
-/// The most names on either side of a compound unit's `/` whose factor is not a power of ten
-/// (today `in`, `ft`, `min`, `h`, `Wh`, `kWh`). An implementation limit: the grammar bounds none.
-/// Only these names grow the exact factor, and dividing a quantity by it costs the quantity's
-/// digits times the factor's size. Other names cost one parse step each and only move the
-/// decimal point.
-pub(crate) const MAX_SCALED_NAMES: usize = 64;
+/// The most unit names in one unit string, on both sides of its `/` together, `limitUnitNames`
+/// (provisional in spec/limits.md). It also bounds the exact factor, which only the names whose
+/// factor is not a power of ten grow, and keeps every exponent of a unit's dimension far inside
+/// `limitExponent`.
+pub(crate) const MAX_UNIT_NAMES: usize = 64;
+
+/// The most decimal digits in a numeral or a `q`, `limitDigits` (provisional in spec/limits.md):
+/// the digits before and after the point, leading and trailing zeros included.
+pub(crate) const MAX_DIGITS: usize = 400;
+
+/// [`ErrorCode::DigitsLimit`] when a numeral or `q` with these integer and fraction digits has
+/// more than [`MAX_DIGITS`].
+pub(crate) fn check_digits(int: &str, frac: &str) -> Result<(), Error> {
+    let digits = int.len() + frac.len();
+    if digits > MAX_DIGITS {
+        return Err(Error::new(
+            ErrorCode::DigitsLimit,
+            format!("a number of {digits} digits; at most {MAX_DIGITS} are allowed"),
+        ));
+    }
+    Ok(())
+}
 
 /// Why [`Unit::parse`] refused a string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnitError {
     /// Not a named unit and not a compound unit.
     NotAUnit,
-    /// Past an implementation limit: more than [`MAX_SCALED_NAMES`] scaled names on one side,
-    /// or a dimension exponent outside ±(2^31 − 1).
-    TooLarge,
+    /// More than [`MAX_UNIT_NAMES`] unit names.
+    TooManyNames,
 }
 
 /// A named or compound unit: its exact factor and its dimension.
@@ -232,6 +257,16 @@ impl Unit {
             }
             None => (s, None),
         };
+        // Every name must be a unit name before the limit is checked, so a string of non-names
+        // is no unit rather than too many names.
+        let count = |text: &str| {
+            text.split('.')
+                .try_fold(0, |n, name| scaled(name).map(|_| n + 1))
+                .ok_or(UnitError::NotAUnit)
+        };
+        if count(above)? + below.map_or(Ok(0), count)? > MAX_UNIT_NAMES {
+            return Err(UnitError::TooManyNames);
+        }
         let mut unit = Unit {
             factor: Some(Factor {
                 num: Big::from(1),
@@ -240,42 +275,25 @@ impl Unit {
             }),
             dim: Dimension::new(),
         };
-        unit.product(above, 1)?;
+        unit.product(above, 1);
         if let Some(below) = below {
-            unit.product(below, -1)?;
+            unit.product(below, -1);
         }
         Ok(unit)
     }
 
-    /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`.
-    ///
-    /// Every name must be a unit name before the limit is checked, so a string of non-names is
-    /// no unit rather than too large a one.
-    fn product(&mut self, text: &str, sign: i32) -> Result<(), UnitError> {
-        let units = || {
-            text.split('.')
-                .map(|name| named(name).and_then(|u| Some((u.factor?, u.dim))))
-        };
-        let mut scaled = 0;
-        for u in units() {
-            let ((n, _), _) = u.ok_or(UnitError::NotAUnit)?;
-            scaled += usize::from(n != 1);
-        }
-        if scaled > MAX_SCALED_NAMES {
-            return Err(UnitError::TooLarge);
-        }
+    /// Multiplies (`sign` 1) or divides (`sign` -1) by each unit of `UnitName ("." UnitName)*`,
+    /// whose names [`Unit::parse`] has checked and counted.
+    fn product(&mut self, text: &str, sign: i32) {
         let f = self.factor.as_mut().expect("a compound unit has a factor");
-        for ((n, exp), dim) in units().flatten() {
+        for ((n, exp), dim) in text.split('.').filter_map(scaled) {
             if sign > 0 { &mut f.num } else { &mut f.den }.mul_add(n, 0);
-            f.exp = f
-                .exp
-                .checked_add(i64::from(sign) * exp)
-                .ok_or(UnitError::TooLarge)?;
+            f.exp += i64::from(sign) * exp;
             for &(base, e) in dim {
-                add_exponent(&mut self.dim, base, sign * e).ok_or(UnitError::TooLarge)?;
+                add_exponent(&mut self.dim, base, sign * e)
+                    .expect("64 unit names keep every exponent inside ±(2^31 − 1)");
             }
         }
-        Ok(())
     }
 
     /// The SI value of a decimal in this unit: rules 1 and 2. `None` when it rounds past the
@@ -580,12 +598,12 @@ mod tests {
     #[test]
     fn parse_says_why() {
         let names = |u: &str, k: usize| vec![u; k].join(".");
-        assert!(Unit::parse(&names("ft", MAX_SCALED_NAMES)).is_ok());
-        let over = format!("m/({})", names("ft", MAX_SCALED_NAMES + 1));
-        assert_eq!(Unit::parse(&over), Err(UnitError::TooLarge));
-        let mixed = format!("{}.{}", names("mm", 10_000), names("h", MAX_SCALED_NAMES));
-        assert!(Unit::parse(&mixed).is_ok());
-        let junk = names("x", MAX_SCALED_NAMES + 1);
+        assert!(Unit::parse(&names("ft", MAX_UNIT_NAMES)).is_ok());
+        let over = format!("m/({})", names("ft", MAX_UNIT_NAMES));
+        assert_eq!(Unit::parse(&over), Err(UnitError::TooManyNames));
+        let split = format!("{}/({})", names("mm", 32), names("h", 32));
+        assert!(Unit::parse(&split).is_ok());
+        let junk = names("x", MAX_UNIT_NAMES + 1);
         assert_eq!(Unit::parse(&junk), Err(UnitError::NotAUnit));
         assert_eq!(Unit::parse("m.deg"), Err(UnitError::NotAUnit));
     }

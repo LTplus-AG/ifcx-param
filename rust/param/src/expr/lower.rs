@@ -5,7 +5,7 @@
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
 use super::ast::{self, members, Lit, Node};
-use super::units::{Decimal, Unit, UnitError, MAX_SCALED_NAMES};
+use super::units::{check_digits, Decimal, Unit, UnitError, MAX_UNIT_NAMES};
 use super::{excerpt, nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
@@ -79,16 +79,19 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
             format!("q {} is not an exact decimal", excerpt(q)),
         )
     })?;
-    let unit = Unit::parse(u).map_err(|err| {
-        let message = match err {
-            UnitError::NotAUnit => format!("{} is not a unit", excerpt(u)),
-            UnitError::TooLarge => format!(
-                "unit {} is past an implementation limit: at most {MAX_SCALED_NAMES} names whose \
-                 factor is not a power of ten on one side, exponents within ±(2^31 − 1)",
+    check_digits(decimal.int, decimal.frac)?;
+    let unit = Unit::parse(u).map_err(|err| match err {
+        UnitError::NotAUnit => Error::new(
+            ErrorCode::InvalidValue,
+            format!("{} is not a unit", excerpt(u)),
+        ),
+        UnitError::TooManyNames => Error::new(
+            ErrorCode::UnitNamesLimit,
+            format!(
+                "unit {} holds more than {MAX_UNIT_NAMES} unit names",
                 excerpt(u)
             ),
-        };
-        Error::new(ErrorCode::InvalidValue, message)
+        ),
     })?;
     let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(

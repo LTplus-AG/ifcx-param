@@ -218,7 +218,7 @@ pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Resu
         ("lit", [v]) => Node::Lit(lit1(v).ok_or_else(|| malformed("lit", value))?),
         ("lit", [Value::Number(v), dim]) if v.is_finite() => Node::Lit(Lit::Quantity {
             value: norm(*v),
-            dim: dimension(dim).ok_or_else(|| malformed("lit", value))?,
+            dim: dimension(dim)?.ok_or_else(|| malformed("lit", value))?,
         }),
         ("lit", _) => return Err(malformed("lit", value)),
         ("ref", [_, ..]) => Node::Ref(
@@ -271,24 +271,28 @@ pub(crate) fn dimension_json(dim: &Dimension) -> Value {
     )
 }
 
-/// A dimension: an object of non-zero integer exponents of base units.
-fn dimension(v: &Value) -> Option<Dimension> {
-    let Value::Object(map) = v else { return None };
-    map.iter()
-        .map(|(k, e)| match e {
-            Value::Number(e)
-                if units::BASE_UNITS.contains(&k.as_str())
-                    && e.fract() == 0.0
-                    && *e != 0.0
-                    // An implementation limit, as for typing's results (`typecheck`): the
-                    // schema allows any non-zero integer.
-                    && e.abs() <= f64::from(i32::MAX) =>
-            {
-                Some((k.clone(), *e as i32))
-            }
-            _ => None,
-        })
-        .collect()
+/// A dimension: an object of non-zero integer exponents of base units, `None` when it is not
+/// one. An exponent outside ±(2^31 − 1) is [`ErrorCode::ExponentLimit`] (`limitExponent`), as
+/// for typing's results (`typecheck`); the schema allows any non-zero integer.
+fn dimension(v: &Value) -> Result<Option<Dimension>, Error> {
+    let Value::Object(map) = v else {
+        return Ok(None);
+    };
+    let mut dim = Dimension::new();
+    for (k, e) in map {
+        let Value::Number(e) = e else { return Ok(None) };
+        if !units::BASE_UNITS.contains(&k.as_str()) || e.fract() != 0.0 || *e == 0.0 {
+            return Ok(None);
+        }
+        if e.abs() > f64::from(i32::MAX) {
+            return Err(Error::new(
+                ErrorCode::ExponentLimit,
+                format!("a dimension exponent {e} outside ±(2^31 − 1)"),
+            ));
+        }
+        dim.insert(k.clone(), *e as i32);
+    }
+    Ok(Some(dim))
 }
 
 #[cfg(all(test, feature = "conformance"))]
