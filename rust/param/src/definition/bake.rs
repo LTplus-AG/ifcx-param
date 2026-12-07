@@ -273,7 +273,8 @@ fn solid(
     }
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
-    let want = rules(&outline, levels).ok_or_else(|| rejected("a cap with no ear"))?;
+    let want = rules(&outline, levels)
+        .ok_or_else(|| rejected("a cap with no ear (spec/ops.md, Cap triangulation)"))?;
     if local != want {
         return Err(rejected(
             "not the mesh of spec/ops.md, Solids, in its order",

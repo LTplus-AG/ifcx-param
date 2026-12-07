@@ -7,8 +7,10 @@
 //! The crate turns records into kernel calls and keeps everything the spec fixes exactly: the
 //! outlines (`spec/ops.md`, Outlines, with the pinned `sin` and `cos`), the placement through
 //! the record's frames and the rounding of baked points. A [`Kernel`] builds the mesh of one
-//! solid in its local frame. Meshes decide no conformance pass (ADR 0013), so another kernel
-//! still passes the record suite.
+//! solid in its local frame. For `block` and `extrude` that mesh is fixed too (`spec/ops.md`,
+//! Solids): the kernel must give exactly the rules' points and triangles, in their order, and
+//! the crate rejects any other mesh, since the outputDigest hashes both lists. Meshes decide no
+//! conformance pass (ADR 0013), so another kernel still passes the record suite.
 //!
 //! Provisional: the trait has one method, [`Kernel::extrude`], the only kernel op the slice
 //! subset emits. `difference`, `union` and clip planes join it with the boolean records, with
@@ -71,12 +73,13 @@ pub trait Kernel {
 }
 
 /// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
-/// cap has no ear (Cap triangulation).
+/// cap has no ear (Cap triangulation). The crate's outlines have at most 16 points, so the
+/// counts fit u32.
 pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     let mut m = Mesh::default();
     match outline {
         Outline::Polygon(o) => {
-            let n = u32::try_from(o.len()).ok()?;
+            let n = o.len() as u32;
             m.points.extend(level(o, z0).chain(level(o, z1)));
             let caps = ears(o)?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
@@ -87,7 +90,7 @@ pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
             }
         }
         Outline::Circle { ring, centre } => {
-            let n = u32::try_from(ring.len()).ok()?;
+            let n = ring.len() as u32;
             let [cu, cv] = *centre;
             m.points.extend(level(ring, z0).chain(level(ring, z1)));
             m.points.extend([[cu, cv, z0], [cu, cv, z1]]);
@@ -103,7 +106,7 @@ pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
             }
         }
         Outline::Hollow { outer, inner } => {
-            let n = u32::try_from(outer.len()).ok()?;
+            let n = outer.len() as u32;
             m.points.extend(level(outer, z0).chain(level(outer, z1)));
             m.points.extend(level(inner, z0).chain(level(inner, z1)));
             let o = |j: u32, k: u32| j * n + k % n;
@@ -158,4 +161,106 @@ fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
         r.remove(s % m);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jcs::{parse, Value};
+
+    fn items(v: Option<&Value>) -> &[Value] {
+        match v {
+            Some(Value::Array(a)) => a,
+            _ => &[],
+        }
+    }
+
+    fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+        match v {
+            Value::Object(m) => m.get(key),
+            _ => None,
+        }
+    }
+
+    fn num(v: &Value) -> f64 {
+        match v {
+            Value::String(s) => s.parse().expect("a number"),
+            _ => panic!("a number string"),
+        }
+    }
+
+    /// The triangles of `rules` are the reference tool's in `spec/vectors/meshes.json`, for
+    /// every case whose outline the crate passes as given: blocks, rectangles and the
+    /// polygons the profile keeps as they are. Triangles depend only on the outline, so the
+    /// frame and depth are left out.
+    #[test]
+    fn rules_give_the_vector_triangles() {
+        let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
+        let mut checked = 0;
+        for case in items(get(&vectors, "cases")) {
+            let op = get(case, "op").expect("op");
+            let pair = |v: Option<&Value>| match items(v) {
+                [a, b] => [num(a), num(b)],
+                _ => panic!("a pair"),
+            };
+            let profile = get(op, "profile");
+            let outline = match profile.and_then(|p| get(p, "op")) {
+                None => {
+                    let ([x0, x1], [y0, y1]) = (pair(get(op, "x")), pair(get(op, "y")));
+                    Outline::Polygon(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+                }
+                Some(Value::String(kind)) if kind == "rectangleHollow" => {
+                    let p = profile.expect("profile");
+                    let (x, y, w) = (
+                        num(get(p, "x").expect("x")),
+                        num(get(p, "y").expect("y")),
+                        num(get(p, "wall").expect("wall")),
+                    );
+                    let rect =
+                        |a: f64, b: f64, c: f64, d: f64| vec![[a, b], [c, b], [c, d], [a, d]];
+                    Outline::Hollow {
+                        outer: rect(0.0, 0.0, x, y),
+                        inner: rect(w, w, x - w, y - w),
+                    }
+                }
+                Some(Value::String(kind)) if kind == "rectangle" => {
+                    let p = profile.expect("profile");
+                    let [ou, ov] = pair(get(p, "origin"));
+                    let (x, y) = (num(get(p, "x").expect("x")), num(get(p, "y").expect("y")));
+                    Outline::Polygon(vec![[ou, ov], [ou + x, ov], [ou + x, ov + y], [ou, ov + y]])
+                }
+                Some(Value::String(kind)) if kind == "polygon" => {
+                    let points: Vec<[f64; 2]> = items(get(profile.expect("profile"), "points"))
+                        .iter()
+                        .map(|p| pair(Some(p)))
+                        .collect();
+                    // Reversed or closed polygons are reshaped before they are outlines.
+                    let n = points.len();
+                    let area: f64 = (0..n)
+                        .map(|i| {
+                            let (a, b) = (points[i], points[(i + 1) % n]);
+                            a[0] * b[1] - b[0] * a[1]
+                        })
+                        .sum();
+                    if points.first() == points.last() || area < 0.0 {
+                        continue;
+                    }
+                    Outline::Polygon(points)
+                }
+                _ => continue,
+            };
+            let mesh = rules(&outline, [0.0, 1.0]).expect("an ear");
+            let want: Vec<u32> = items(get(case, "faceVertexIndices"))
+                .iter()
+                .map(|i| match i {
+                    Value::Number(i) => *i as u32,
+                    _ => panic!("an index"),
+                })
+                .collect();
+            let got: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+            assert_eq!(got, want, "{:?}", get(case, "name"));
+            checked += 1;
+        }
+        assert_eq!(checked, 9);
+    }
 }
