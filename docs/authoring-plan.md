@@ -143,7 +143,7 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, unsupported, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -151,6 +151,10 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | `param_explain` | `code`, `location?` | registry row, repair hint, spec link, a minimal failing and fixed fragment |
 | `param_print` | `doc`, `form` (`source` or `canonical`) | the document in that form, with digest for canonical |
 | `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |
+
+A tool given a definition with a member past what it covers returns `ok: false` and the members
+under `unsupported`, in place of its result. They are not `diagnostics`, since no registry code
+fits.
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
@@ -240,8 +244,7 @@ Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M),
 2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
    `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
    covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
-   that scope is listed under `unsupported`, outside `diagnostics` since no registry code fits,
-   and `ok` is false: never a silent pass.
+   that scope is refused as [unsupported](#mcp-tools), never passed silently.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
    (lever handle). Full v1.0 evals at M1b.
