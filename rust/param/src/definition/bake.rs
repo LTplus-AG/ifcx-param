@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::eval::Evaluation;
+use super::Member;
 use crate::hash::{baked_node_path, output_digest};
 use crate::jcs::{canonical_string, Value};
 use crate::kernel::{Kernel, KernelFailure, Mesh, Outline};
@@ -107,24 +108,34 @@ impl Evaluation {
         let mut budget = Budget::default();
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
-            let (solids, envelope) = match member(part, "envelope") {
+            // The partition and records are the evaluator's own: a lookup that misses is a bug,
+            // reported rather than baked as nothing.
+            let missing = || BakeError::Rejected {
+                path: name.clone(),
+                reason: "a partition entry the records do not hold".into(),
+            };
+            let (solids, envelope) = match part.get_member("envelope") {
                 Some(Value::String(id)) => {
-                    let envelopes = member(records, "envelopes");
-                    (
-                        envelopes.and_then(|e| member(e, id)).into_iter().collect(),
-                        true,
-                    )
+                    let envelopes = records.get_member("envelopes");
+                    let record = envelopes
+                        .and_then(|e| e.get_member(id))
+                        .ok_or_else(missing)?;
+                    (vec![record], true)
                 }
                 _ => {
-                    let key = text(member(part, "representation"));
-                    let list = member(records, "representations").and_then(|r| member(r, key));
-                    let solids: Vec<&Value> = items(member(part, "records"))
+                    let key = text(part.get_member("representation"));
+                    let list = items(
+                        records
+                            .get_member("representations")
+                            .and_then(|r| r.get_member(key)),
+                    );
+                    let solids = items(part.get_member("records"))
                         .iter()
-                        .filter_map(|i| match i {
-                            Value::Number(i) => items(list).get(*i as usize),
-                            _ => None,
+                        .map(|i| match i {
+                            Value::Number(i) => list.get(*i as usize).ok_or_else(missing),
+                            _ => Err(missing()),
                         })
-                        .collect();
+                        .collect::<Result<Vec<&Value>, _>>()?;
                     (solids, false)
                 }
             };
@@ -135,8 +146,7 @@ impl Evaluation {
             if mesh.triangles.is_empty() {
                 continue;
             }
-            let inherits: BTreeMap<String, String> = members(member(part, "inherits"))
-                .into_iter()
+            let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
                 .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
                 .collect();
             let child = baked(mesh, envelope, inherits, &mut budget, name)?;
@@ -174,8 +184,8 @@ impl Evaluation {
         if let Some(ports) = &self.ports {
             record.insert("ports".into(), ports.clone());
         }
-        if let Some(context) = member(self.source_preimage(), "context") {
-            if !members(Some(context)).is_empty() {
+        if let Some(context) = self.source_preimage().get_member("context") {
+            if members(Some(context)).next().is_some() {
                 record.insert("context".into(), context.clone());
             }
         }
@@ -198,7 +208,7 @@ fn solid(
     mesh: &mut Mesh,
     budget: &mut Budget,
 ) -> Result<(), BakeError> {
-    let path = text(member(record, "path")).to_string();
+    let path = text(record.get_member("path")).to_string();
     let rejected = |reason: &str| BakeError::Rejected {
         path: path.clone(),
         reason: reason.to_string(),
@@ -219,7 +229,7 @@ fn solid(
     if local.triangles.iter().flatten().any(|&i| i as usize >= n) {
         return Err(rejected("a triangle index outside the mesh's points"));
     }
-    let frames: Vec<Placement> = items(member(record, "frames"))
+    let frames: Vec<Placement> = items(record.get_member("frames"))
         .iter()
         .map(Placement::of)
         .collect();
@@ -302,19 +312,19 @@ fn baked(
 /// A record's outline and levels (`spec/ops.md`, Outlines and Solids): a block's corners at
 /// z0 and z1, or an extrude's profile at 0 and `depth`. None for any other record.
 fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
-    if let Some(block) = member(record, "block") {
-        let [x0, x1] = pair(member(block, "x"))?;
-        let [y0, y1] = pair(member(block, "y"))?;
-        let z = pair(member(block, "z"))?;
+    if let Some(block) = record.get_member("block") {
+        let [x0, x1] = pair(block.get_member("x"))?;
+        let [y0, y1] = pair(block.get_member("y"))?;
+        let z = pair(block.get_member("z"))?;
         return Some((
             Outline::Polygon(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
             z,
         ));
     }
-    let profile = member(record, "profile")?;
-    let depth = num(member(record, "depth"))?;
-    let [ou, ov] = pair(member(profile, "origin"))?;
-    let get = |k: &str| num(member(profile, k));
+    let profile = record.get_member("profile")?;
+    let depth = num(record.get_member("depth"))?;
+    let [ou, ov] = pair(profile.get_member("origin"))?;
+    let get = |k: &str| num(profile.get_member(k));
     let inset = |x: f64, y: f64, w: f64| {
         vec![
             [ou + w, ov + w],
@@ -331,7 +341,7 @@ fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
             })
             .collect::<Vec<_>>()
     };
-    let outline = match text(member(profile, "profile")) {
+    let outline = match text(profile.get_member("profile")) {
         "rectangle" => Outline::Polygon(rect(ou, ov, get("x")?, get("y")?)),
         "rectangleHollow" => {
             let (x, y) = (get("x")?, get("y")?);
@@ -370,14 +380,14 @@ struct Placement {
 
 impl Placement {
     fn of(frame: &Value) -> Self {
-        let origin = triple(member(frame, "origin")).unwrap_or([0.0; 3]);
+        let origin = triple(frame.get_member("origin")).unwrap_or([0.0; 3]);
         let unit = |v: [f64; 3]| {
             let n = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
             [v[0] / n, v[1] / n, v[2] / n]
         };
         let axes = match (
-            triple(member(frame, "axis")),
-            triple(member(frame, "refDirection")),
+            triple(frame.get_member("axis")),
+            triple(frame.get_member("refDirection")),
         ) {
             (Some(a), Some(r)) => {
                 let (z, x) = (unit(a), unit(r));
@@ -423,18 +433,12 @@ fn round(v: f64) -> Option<f64> {
     Some(if out == 0.0 { 0.0 } else { out })
 }
 
-fn member<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Object(m) => m.get(key),
+fn members(v: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
+    let map = match v {
+        Some(Value::Object(m)) => Some(m),
         _ => None,
-    }
-}
-
-fn members(v: Option<&Value>) -> Vec<(&String, &Value)> {
-    match v {
-        Some(Value::Object(m)) => m.iter().collect(),
-        _ => Vec::new(),
-    }
+    };
+    map.into_iter().flatten()
 }
 
 fn items(v: Option<&Value>) -> &[Value] {

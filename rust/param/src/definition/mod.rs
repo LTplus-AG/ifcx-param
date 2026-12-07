@@ -521,9 +521,7 @@ impl Definition {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(invalid("", "the bytes are not in canonical form"));
         }
-        let mut def = Loader::default().load(&document)?;
-        def.document_digest = digest(bytes.as_bytes());
-        Ok(def)
+        Loader::default().load(&document, digest(bytes.as_bytes()))
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
@@ -552,7 +550,7 @@ struct Loader {
 }
 
 impl Loader {
-    fn load(mut self, doc: &Value) -> Result<Definition, LoadError> {
+    fn load(mut self, doc: &Value, document_digest: String) -> Result<Definition, LoadError> {
         let top = obj(doc, "")?;
         if str_member(top, "form", "")? != "canonical" {
             return Err(invalid("/form", "not a canonical document"));
@@ -648,7 +646,7 @@ impl Loader {
         Ok(Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
-            document_digest: String::new(),
+            document_digest,
             language,
             env: self.env,
             enums: self.enums,
@@ -1425,7 +1423,7 @@ impl Loader {
                 labels.push((k.to_string(), l.to_string()));
             }
         }
-        let cable = labels[0].1 == "CABLE";
+        let cable = m.get("domain") == Some(&Value::String("CABLE".into()));
         if !m.contains_key("frame") {
             return Err(invalid(&p("frame"), "missing"));
         }

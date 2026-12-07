@@ -6,10 +6,15 @@
 //! rules of `spec/ops.md` (Solids), so the example carriers' meshes that follow them check the
 //! crate's outlines, placement and rounding end to end. The pins run on every CI target.
 
+mod common;
+
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use common::{canon, get};
 
 use ifcx_param::definition::{BakeError, Definition, Evaluation, Stamp};
-use ifcx_param::jcs::{canonical_string, parse, Value};
+use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
 
 /// An outline's points at local z.
@@ -114,15 +119,18 @@ const CARRIERS: &[&str] = &[
     include_str!("../../../docs/examples/casement-in-wall.ifcx"),
 ];
 
-/// Every node of the carriers.
-fn nodes() -> Vec<Value> {
-    CARRIERS
-        .iter()
-        .flat_map(|c| match get(&parse(c).expect("parses"), "data") {
-            Some(Value::Array(a)) => a.clone(),
-            _ => panic!("data"),
-        })
-        .collect()
+/// Every node of the carriers, parsed once.
+fn nodes() -> &'static [Value] {
+    static NODES: OnceLock<Vec<Value>> = OnceLock::new();
+    NODES.get_or_init(|| {
+        CARRIERS
+            .iter()
+            .flat_map(|c| match get(&parse(c).expect("parses"), "data") {
+                Some(Value::Array(a)) => a.clone(),
+                _ => panic!("data"),
+            })
+            .collect()
+    })
 }
 
 /// The definition the carriers embed under `pin`, `<id>@<version>`.
@@ -151,8 +159,8 @@ fn load(doc: &Value) -> Definition {
 fn attributes(path: &str) -> BTreeMap<String, Value> {
     let mut out = BTreeMap::new();
     for n in nodes() {
-        if text(get(&n, "path")) == path {
-            if let Some(Value::Object(a)) = get(&n, "attributes") {
+        if text(get(n, "path")) == path {
+            if let Some(Value::Object(a)) = get(n, "attributes") {
                 out.extend(a.clone());
             }
         }
@@ -160,22 +168,12 @@ fn attributes(path: &str) -> BTreeMap<String, Value> {
     out
 }
 
-fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Object(m) => m.get(key),
-        _ => None,
-    }
-}
-
+/// A string's text, or empty for anything else.
 fn text(v: Option<&Value>) -> &str {
     match v {
         Some(Value::String(s)) => s,
         _ => "",
     }
-}
-
-fn canon(v: &Value) -> String {
-    canonical_string(v).expect("canonical")
 }
 
 /// The sourceHash case `name` of `hashes.json`: its definition pin, `given` values and the
