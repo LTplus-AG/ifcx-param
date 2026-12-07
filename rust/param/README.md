@@ -33,7 +33,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest.
   `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
-  check and the record walk are iterative.
+  check and the record walk are iterative. `Evaluation::bake` meshes the records through a
+  `kernel::Kernel` into the baked children (`usd::usdgeom::mesh`, the marker, the material
+  edge, each child's outputDigest and node path); the crate computes the outlines, places the
+  points through the record frames and rounds them. `Evaluation::derived` writes the derived
+  record, with the evaluated ports.
+- `kernel`, the seam to a mesher (proposed): the `Kernel` trait, one method per kernel op
+  (`extrude` only so far), with `Outline`, `Mesh` and `KernelFailure`.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -45,6 +51,8 @@ expression in `docs/examples` through the printer. `tests/eval.rs` checks which 
 wins when several could, and what a mismatch between `Values` and the types gives;
 `tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
 partition and `sourceHash` digests the reference emitter computed, on every CI target;
+`tests/bake.rs` bakes the example carriers' handle and basin through a kernel that follows the
+mesh rules and compares meshes, outputDigests and derived records with the stored ones;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner

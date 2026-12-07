@@ -1,5 +1,25 @@
 pub mod ifcx_param
 pub mod ifcx_param::definition
+#[non_exhaustive] pub enum ifcx_param::definition::BakeError
+pub ifcx_param::definition::BakeError::Evaluation
+pub ifcx_param::definition::BakeError::Evaluation::code: &'static str
+pub ifcx_param::definition::BakeError::Evaluation::path: alloc::string::String
+pub ifcx_param::definition::BakeError::Pending
+pub ifcx_param::definition::BakeError::Pending::path: alloc::string::String
+pub ifcx_param::definition::BakeError::Rejected
+pub ifcx_param::definition::BakeError::Rejected::path: alloc::string::String
+pub ifcx_param::definition::BakeError::Rejected::reason: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::BakeError
+pub fn ifcx_param::definition::BakeError::clone(&self) -> ifcx_param::definition::BakeError
+impl core::cmp::Eq for ifcx_param::definition::BakeError
+impl core::cmp::PartialEq for ifcx_param::definition::BakeError
+pub fn ifcx_param::definition::BakeError::eq(&self, other: &ifcx_param::definition::BakeError) -> bool
+impl core::error::Error for ifcx_param::definition::BakeError
+impl core::fmt::Debug for ifcx_param::definition::BakeError
+pub fn ifcx_param::definition::BakeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::definition::BakeError
+pub fn ifcx_param::definition::BakeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::BakeError
 #[non_exhaustive] pub enum ifcx_param::definition::Failure
 pub ifcx_param::definition::Failure::Check(alloc::string::String)
 pub ifcx_param::definition::Failure::Evaluation
@@ -37,6 +57,28 @@ pub fn ifcx_param::definition::LoadError::fmt(&self, f: &mut core::fmt::Formatte
 impl core::fmt::Display for ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::LoadError
+pub struct ifcx_param::definition::Bake
+impl ifcx_param::definition::Bake
+pub fn ifcx_param::definition::Bake::children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::definition::BakedChild>
+impl core::clone::Clone for ifcx_param::definition::Bake
+pub fn ifcx_param::definition::Bake::clone(&self) -> ifcx_param::definition::Bake
+impl core::cmp::PartialEq for ifcx_param::definition::Bake
+pub fn ifcx_param::definition::Bake::eq(&self, other: &ifcx_param::definition::Bake) -> bool
+impl core::fmt::Debug for ifcx_param::definition::Bake
+pub fn ifcx_param::definition::Bake::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::Bake
+#[non_exhaustive] pub struct ifcx_param::definition::BakedChild
+pub ifcx_param::definition::BakedChild::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub ifcx_param::definition::BakedChild::inherits: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub ifcx_param::definition::BakedChild::output_digest: alloc::string::String
+pub ifcx_param::definition::BakedChild::path: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::BakedChild
+pub fn ifcx_param::definition::BakedChild::clone(&self) -> ifcx_param::definition::BakedChild
+impl core::cmp::PartialEq for ifcx_param::definition::BakedChild
+pub fn ifcx_param::definition::BakedChild::eq(&self, other: &ifcx_param::definition::BakedChild) -> bool
+impl core::fmt::Debug for ifcx_param::definition::BakedChild
+pub fn ifcx_param::definition::BakedChild::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::BakedChild
 pub struct ifcx_param::definition::Definition
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
@@ -47,6 +89,9 @@ pub fn ifcx_param::definition::Definition::clone(&self) -> ifcx_param::definitio
 impl core::fmt::Debug for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Evaluation
+impl ifcx_param::definition::Evaluation
+pub fn ifcx_param::definition::Evaluation::bake(&self, kernel: &mut dyn ifcx_param::kernel::Kernel) -> core::result::Result<ifcx_param::definition::Bake, ifcx_param::definition::BakeError>
+pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::definition::Bake, stamp: ifcx_param::definition::Stamp<'_>) -> ifcx_param::jcs::Value
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
@@ -59,6 +104,18 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+pub struct ifcx_param::definition::Stamp<'a>
+pub ifcx_param::definition::Stamp::evaluator: &'a str
+pub ifcx_param::definition::Stamp::inputs_hash: &'a str
+pub ifcx_param::definition::Stamp::tolerance: f64
+impl<'a> core::clone::Clone for ifcx_param::definition::Stamp<'a>
+pub fn ifcx_param::definition::Stamp<'a>::clone(&self) -> ifcx_param::definition::Stamp<'a>
+impl<'a> core::cmp::PartialEq for ifcx_param::definition::Stamp<'a>
+pub fn ifcx_param::definition::Stamp<'a>::eq(&self, other: &ifcx_param::definition::Stamp<'a>) -> bool
+impl<'a> core::fmt::Debug for ifcx_param::definition::Stamp<'a>
+pub fn ifcx_param::definition::Stamp<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for ifcx_param::definition::Stamp<'a>
+impl<'a> core::marker::StructuralPartialEq for ifcx_param::definition::Stamp<'a>
 pub struct ifcx_param::definition::ValidationError
 pub ifcx_param::definition::ValidationError::code: &'static str
 pub ifcx_param::definition::ValidationError::input: alloc::string::String
@@ -468,6 +525,47 @@ pub fn ifcx_param::jcs::canonical_bytes(value: &ifcx_param::jcs::Value) -> core:
 pub fn ifcx_param::jcs::canonical_string(value: &ifcx_param::jcs::Value) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
 pub fn ifcx_param::jcs::parse(json: &str) -> core::result::Result<ifcx_param::jcs::Value, ifcx_param::jcs::JcsError>
 pub fn ifcx_param::jcs::parse_document(json: &str) -> core::result::Result<ifcx_param::jcs::Value, ifcx_param::jcs::JcsError>
+pub mod ifcx_param::kernel
+#[non_exhaustive] pub enum ifcx_param::kernel::KernelFailure
+pub ifcx_param::kernel::KernelFailure::Pending
+pub ifcx_param::kernel::KernelFailure::Rejected(alloc::string::String)
+impl core::clone::Clone for ifcx_param::kernel::KernelFailure
+pub fn ifcx_param::kernel::KernelFailure::clone(&self) -> ifcx_param::kernel::KernelFailure
+impl core::cmp::Eq for ifcx_param::kernel::KernelFailure
+impl core::cmp::PartialEq for ifcx_param::kernel::KernelFailure
+pub fn ifcx_param::kernel::KernelFailure::eq(&self, other: &ifcx_param::kernel::KernelFailure) -> bool
+impl core::fmt::Debug for ifcx_param::kernel::KernelFailure
+pub fn ifcx_param::kernel::KernelFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::kernel::KernelFailure
+#[non_exhaustive] pub enum ifcx_param::kernel::Outline
+pub ifcx_param::kernel::Outline::Circle
+pub ifcx_param::kernel::Outline::Circle::centre: [f64; 2]
+pub ifcx_param::kernel::Outline::Circle::ring: alloc::vec::Vec<[f64; 2]>
+pub ifcx_param::kernel::Outline::Hollow
+pub ifcx_param::kernel::Outline::Hollow::inner: alloc::vec::Vec<[f64; 2]>
+pub ifcx_param::kernel::Outline::Hollow::outer: alloc::vec::Vec<[f64; 2]>
+pub ifcx_param::kernel::Outline::Polygon(alloc::vec::Vec<[f64; 2]>)
+impl core::clone::Clone for ifcx_param::kernel::Outline
+pub fn ifcx_param::kernel::Outline::clone(&self) -> ifcx_param::kernel::Outline
+impl core::cmp::PartialEq for ifcx_param::kernel::Outline
+pub fn ifcx_param::kernel::Outline::eq(&self, other: &ifcx_param::kernel::Outline) -> bool
+impl core::fmt::Debug for ifcx_param::kernel::Outline
+pub fn ifcx_param::kernel::Outline::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::kernel::Outline
+pub struct ifcx_param::kernel::Mesh
+pub ifcx_param::kernel::Mesh::points: alloc::vec::Vec<[f64; 3]>
+pub ifcx_param::kernel::Mesh::triangles: alloc::vec::Vec<[u32; 3]>
+impl core::clone::Clone for ifcx_param::kernel::Mesh
+pub fn ifcx_param::kernel::Mesh::clone(&self) -> ifcx_param::kernel::Mesh
+impl core::cmp::PartialEq for ifcx_param::kernel::Mesh
+pub fn ifcx_param::kernel::Mesh::eq(&self, other: &ifcx_param::kernel::Mesh) -> bool
+impl core::default::Default for ifcx_param::kernel::Mesh
+pub fn ifcx_param::kernel::Mesh::default() -> ifcx_param::kernel::Mesh
+impl core::fmt::Debug for ifcx_param::kernel::Mesh
+pub fn ifcx_param::kernel::Mesh::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::kernel::Mesh
+pub trait ifcx_param::kernel::Kernel
+pub fn ifcx_param::kernel::Kernel::extrude(&mut self, outline: &ifcx_param::kernel::Outline, levels: [f64; 2]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
 pub mod ifcx_param::math
 pub fn ifcx_param::math::atan2(y: f64, x: f64) -> f64
 pub fn ifcx_param::math::cos(x: f64) -> f64

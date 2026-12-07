@@ -1,0 +1,453 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Baking through a `Kernel` and the derived record. `Rules` is a kernel that follows the mesh
+//! rules of `spec/ops.md` (Solids), so the example carriers' meshes that follow them check the
+//! crate's outlines, placement and rounding end to end. The pins run on every CI target.
+
+use std::collections::BTreeMap;
+
+use ifcx_param::definition::{BakeError, Definition, Evaluation, Stamp};
+use ifcx_param::jcs::{canonical_string, parse, Value};
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
+
+/// An outline's points at local z.
+fn level(o: &[[f64; 2]], z: f64) -> impl Iterator<Item = [f64; 3]> + '_ {
+    o.iter().map(move |&[u, v]| [u, v, z])
+}
+
+/// The mesh rules of `spec/ops.md` for `block` and `extrude`.
+struct Rules;
+
+impl Kernel for Rules {
+    fn extrude(&mut self, outline: &Outline, [z0, z1]: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        let mut m = Mesh::default();
+        match outline {
+            Outline::Polygon(o) => {
+                let n = o.len() as u32;
+                m.points.extend(level(o, z0).chain(level(o, z1)));
+                let caps = ears(o).ok_or_else(|| KernelFailure::Rejected("no ear".into()))?;
+                m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
+                m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
+                for k in 0..n {
+                    let k1 = (k + 1) % n;
+                    m.triangles.extend([[k, k1, n + k1], [k, n + k1, n + k]]);
+                }
+            }
+            Outline::Circle { ring, centre } => {
+                let n = ring.len() as u32;
+                m.points.extend(level(ring, z0).chain(level(ring, z1)));
+                m.points
+                    .extend([[centre[0], centre[1], z0], [centre[0], centre[1], z1]]);
+                let (c0, c1) = (2 * n, 2 * n + 1);
+                for k in 0..n {
+                    let k1 = (k + 1) % n;
+                    m.triangles.extend([
+                        [k, k1, n + k1],
+                        [k, n + k1, n + k],
+                        [c0, k1, k],
+                        [c1, n + k, n + k1],
+                    ]);
+                }
+            }
+            Outline::Hollow { outer, inner } => {
+                let n = outer.len() as u32;
+                m.points.extend(level(outer, z0).chain(level(outer, z1)));
+                m.points.extend(level(inner, z0).chain(level(inner, z1)));
+                let o = |j: u32, k: u32| j * n + k % n;
+                let i = |j: u32, k: u32| 2 * n + j * n + k % n;
+                for k in 0..n {
+                    m.triangles.extend([
+                        [o(0, k), o(0, k + 1), o(1, k + 1)],
+                        [o(0, k), o(1, k + 1), o(1, k)],
+                        [i(0, k), i(1, k + 1), i(0, k + 1)],
+                        [i(0, k), i(1, k), i(1, k + 1)],
+                        [o(0, k), i(0, k + 1), o(0, k + 1)],
+                        [o(0, k), i(0, k), i(0, k + 1)],
+                        [o(1, k), o(1, k + 1), i(1, k + 1)],
+                        [o(1, k), i(1, k + 1), i(1, k)],
+                    ]);
+                }
+            }
+            _ => {
+                return Err(KernelFailure::Rejected(
+                    "an outline these rules do not mesh".into(),
+                ))
+            }
+        }
+        Ok(m)
+    }
+}
+
+/// Cap triangulation by ear clipping (`spec/ops.md`, Cap triangulation).
+fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
+    let orient = |a: usize, b: usize, c: usize| {
+        let (a, b, c) = (o[a], o[b], o[c]);
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    };
+    let mut r: Vec<usize> = (0..o.len()).collect();
+    let mut out = Vec::new();
+    while r.len() >= 3 {
+        let m = r.len();
+        let ear = (1..=m).find(|&s| {
+            let (a, b, c) = (r[(s - 1) % m], r[s % m], r[(s + 1) % m]);
+            orient(a, b, c) > 0.0
+                && !r.iter().any(|&q| {
+                    q != a
+                        && q != b
+                        && q != c
+                        && orient(a, b, q) >= 0.0
+                        && orient(b, c, q) >= 0.0
+                        && orient(c, a, q) >= 0.0
+                })
+        })?;
+        let (a, b, c) = (r[(ear - 1) % m], r[ear % m], r[(ear + 1) % m]);
+        out.push([a as u32, b as u32, c as u32]);
+        r.remove(ear % m);
+    }
+    Some(out)
+}
+
+const CARRIERS: &[&str] = &[
+    include_str!("../../../docs/examples/catalog-products.ifcx"),
+    include_str!("../../../docs/examples/casement-in-wall.ifcx"),
+];
+
+/// Every node of the carriers.
+fn nodes() -> Vec<Value> {
+    CARRIERS
+        .iter()
+        .flat_map(|c| match get(&parse(c).expect("parses"), "data") {
+            Some(Value::Array(a)) => a.clone(),
+            _ => panic!("data"),
+        })
+        .collect()
+}
+
+/// The definition the carriers embed under `pin`, `<id>@<version>`.
+fn document(pin: &str) -> Value {
+    let text = nodes()
+        .iter()
+        .filter_map(
+            |n| match get(n, "attributes").and_then(|a| get(a, "ifcxparam::definition")) {
+                Some(Value::String(t)) => Some(t.clone()),
+                _ => None,
+            },
+        )
+        .find(|t| {
+            let d = parse(t).expect("parses");
+            format!("{}@{}", text(get(&d, "id")), text(get(&d, "version"))) == pin
+        })
+        .expect("the carriers embed it");
+    parse(&text).expect("parses")
+}
+
+fn load(doc: &Value) -> Definition {
+    Definition::load(&canon(doc)).expect("loads")
+}
+
+/// The attributes of the node at `path`, merged over every entry for it.
+fn attributes(path: &str) -> BTreeMap<String, Value> {
+    let mut out = BTreeMap::new();
+    for n in nodes() {
+        if text(get(&n, "path")) == path {
+            if let Some(Value::Object(a)) = get(&n, "attributes") {
+                out.extend(a.clone());
+            }
+        }
+    }
+    out
+}
+
+fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(m) => m.get(key),
+        _ => None,
+    }
+}
+
+fn text(v: Option<&Value>) -> &str {
+    match v {
+        Some(Value::String(s)) => s,
+        _ => "",
+    }
+}
+
+fn canon(v: &Value) -> String {
+    canonical_string(v).expect("canonical")
+}
+
+/// The sourceHash case `name` of `hashes.json`: its definition pin, `given` values and the
+/// representations of its preimage's bake profile.
+fn case(name: &str) -> (Value, BTreeMap<String, Value>, Vec<String>) {
+    let hashes = parse(include_str!("../../../spec/vectors/hashes.json")).expect("parses");
+    let Some(Value::Array(cases)) = get(&hashes, "sourceHash") else {
+        panic!("sourceHash")
+    };
+    let case = cases
+        .iter()
+        .find(|c| text(get(c, "name")) == name)
+        .expect("the case")
+        .clone();
+    let given = match get(&case, "given") {
+        Some(Value::Object(m)) => m.clone(),
+        _ => BTreeMap::new(),
+    };
+    let profile = match get(&case, "preimage")
+        .and_then(|p| get(p, "bakeProfile"))
+        .and_then(|b| get(b, "representations"))
+    {
+        Some(Value::Array(a)) => a.iter().map(|r| text(Some(r)).to_string()).collect(),
+        _ => Vec::new(),
+    };
+    (case, given, profile)
+}
+
+/// The sourceHash case `name`, evaluated, its digest checked.
+fn source_case(name: &str) -> Evaluation {
+    let (case, given, profile) = case(name);
+    let eval = load(&document(text(get(&case, "definition"))))
+        .evaluate(&given, &profile)
+        .expect("evaluates");
+    // A generated child's stamp states the handedness its `use` gives, which the slice does
+    // not evaluate.
+    if get(&case, "useSite").is_none() {
+        assert_eq!(eval.source_hash(), text(get(&case, "digest")), "{name}");
+    }
+    eval
+}
+
+/// The lever handle `Body` in casement-in-wall.ifcx is three blocks baked by the mesh rules:
+/// the crate's bake and the `Rules` kernel give its mesh, digest and node path, and its derived
+/// record but for the handedness only a `use` states.
+#[test]
+fn the_lever_handle_bakes_as_the_example() {
+    let eval =
+        source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let bake = eval.bake(&mut Rules).expect("bakes");
+    let body = &bake.children()["Body"];
+    let stored = attributes("3f91d6d4-a366-5d11-819e-3cc3293fee87");
+    assert_eq!(
+        canon(&Value::Object(body.attributes.clone())),
+        canon(&Value::Object(stored))
+    );
+    assert_eq!(
+        body.output_digest,
+        "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"
+    );
+    assert_eq!(body.path, "3f91d6d4-a366-5d11-819e-3cc3293fee87");
+    let material = "0e9b6c4d-2f71-4a58-8d3e-6b1f0c7a9e25".to_string();
+    assert_eq!(
+        body.inherits,
+        BTreeMap::from([("material".into(), material)])
+    );
+
+    let occurrence = attributes("c79d1f0d-8531-5a03-ac5b-b70f4e291478");
+    let Some(Value::Object(mut want)) = occurrence.get("ifcxparam::derived").cloned() else {
+        panic!("a derived record")
+    };
+    let stamp = Stamp {
+        inputs_hash: text(want.get("inputsHash")),
+        evaluator: "ifcx-param-example-build/1",
+        tolerance: 0.000001,
+    };
+    let Value::Object(mut got) = eval.derived(&bake, stamp) else {
+        panic!("an object")
+    };
+    for m in ["sourceHash", "context"] {
+        want.remove(m);
+        got.remove(m);
+    }
+    assert_eq!(canon(&Value::Object(got)), canon(&Value::Object(want)));
+}
+
+/// The basin B600 in catalog-products.ifcx: its derived record's ports, dependencies and
+/// sourceHash, and its envelopes, blocks baked by the mesh rules. Its `Body` tail predates the
+/// mesh rules (`spec/ops.md`, Status of the meshes), so that digest is pinned instead.
+#[test]
+fn the_basin_bakes_as_the_example() {
+    let eval = source_case("basin B600 (catalog-products.ifcx)");
+    let bake = eval.bake(&mut Rules).expect("bakes");
+    let names: Vec<&String> = bake.children().keys().collect();
+    assert_eq!(
+        names,
+        ["Body", "Clearance.functional", "Clearance.installation"]
+    );
+    let want = nodes()
+        .iter()
+        .filter_map(|n| get(n, "attributes").and_then(|a| get(a, "ifcxparam::derived")))
+        .find(|d| text(get(d, "sourceHash")) == eval.source_hash())
+        .cloned()
+        .expect("an occurrence with this sourceHash");
+    let stamp = Stamp {
+        inputs_hash: text(get(&want, "inputsHash")),
+        evaluator: text(get(&want, "evaluator")),
+        tolerance: 0.000001,
+    };
+    let got = eval.derived(&bake, stamp);
+    for m in [
+        "inputsHash",
+        "sourceHash",
+        "dependencies",
+        "ports",
+        "evaluator",
+        "language",
+    ] {
+        assert_eq!(get(&got, m).map(canon), get(&want, m).map(canon), "{m}");
+    }
+    assert!(get(&got, "context").is_none());
+    let digests = |r: &Value| get(r, "outputDigest").map(canon).unwrap_or_default();
+    let mut stored = parse(&digests(&want)).expect("parses");
+    let mut ours = parse(&digests(&got)).expect("parses");
+    for d in [&mut stored, &mut ours] {
+        if let Value::Object(m) = d {
+            m.remove("Body");
+        }
+    }
+    assert_eq!(canon(&ours), canon(&stored), "the envelopes");
+    let Some(Value::Object(clearance)) = bake.children()["Clearance.functional"]
+        .attributes
+        .get("usd::usdgeom::visibility")
+        .cloned()
+    else {
+        panic!("an envelope is invisible")
+    };
+    assert_eq!(clearance["visibility"], Value::String("invisible".into()));
+    assert!(bake.children()["Clearance.functional"].inherits.is_empty());
+    // The circle tail reads the pinned `cos` and `sin`.
+    assert_eq!(
+        bake.children()["Body"].output_digest,
+        "sha256-0597f039ab1085541a8a2601fd3862e3482bc38966443604e0cc6ba1eac7bcbb"
+    );
+}
+
+/// A kernel that returns `mesh` for every solid, or fails.
+struct Fixed(Result<Mesh, KernelFailure>);
+
+impl Kernel for Fixed {
+    fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        self.0.clone()
+    }
+}
+
+fn handle() -> Evaluation {
+    source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)")
+}
+
+fn one_triangle(points: Vec<[f64; 3]>) -> Mesh {
+    Mesh {
+        points,
+        triangles: vec![[0, 1, 2]],
+    }
+}
+
+/// The handle's first block, with no frames, is at `#/representations/0/ops/0`.
+#[test]
+fn kernel_failures_and_bad_points() {
+    let first = "#/representations/0/ops/0".to_string();
+    let bake = |k: Result<Mesh, KernelFailure>| handle().bake(&mut Fixed(k));
+    assert_eq!(
+        bake(Err(KernelFailure::Pending)),
+        Err(BakeError::Pending {
+            path: first.clone()
+        })
+    );
+    assert_eq!(
+        bake(Err(KernelFailure::Rejected("no".into()))),
+        Err(BakeError::Rejected {
+            path: first.clone(),
+            reason: "no".into()
+        })
+    );
+    let outside = Mesh {
+        points: vec![[0.0; 3]; 3],
+        triangles: vec![[0, 1, 3]],
+    };
+    assert!(matches!(bake(Ok(outside)), Err(BakeError::Rejected { path, .. }) if path == first));
+    let non_finite = |v: f64| bake(Ok(one_triangle(vec![[0.0; 3], [v, 0.0, 0.0], [0.0; 3]])));
+    let nf = Err(BakeError::Evaluation {
+        code: "nonFinite",
+        path: first.clone(),
+    });
+    assert_eq!(non_finite(f64::NAN), nf);
+    assert_eq!(non_finite(f64::INFINITY), nf);
+    // Finite, but not after the scaling for rounding.
+    assert_eq!(non_finite(1e303), nf);
+    // An empty mesh stores no child.
+    let empty = bake(Ok(Mesh::default())).expect("bakes");
+    assert!(empty.children().is_empty());
+}
+
+/// `limitOutput`: more than 1,000,000 points over the instance's meshes.
+#[test]
+fn baked_output_is_limited() {
+    let many = Mesh {
+        points: vec![[0.0; 3]; 400_000],
+        triangles: vec![[0, 1, 2]],
+    };
+    // The handle has three solids: the third crosses the limit.
+    assert_eq!(
+        handle().bake(&mut Fixed(Ok(many))),
+        Err(BakeError::Evaluation {
+            code: "limitOutput",
+            path: "#/representations/0/ops/2".into()
+        })
+    );
+}
+
+/// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`.
+#[test]
+fn points_round_once_halves_up() {
+    let mesh = one_triangle(vec![
+        [0.0000005, -0.0000005, -0.0000004],
+        [0.0000015, -0.0000015, 1.23456749],
+        [1.4999999e-6, 2.5e-7, -0.0],
+    ]);
+    let bake = handle().bake(&mut Fixed(Ok(mesh))).expect("bakes");
+    let points = bake.children()["Body"].attributes["usd::usdgeom::mesh"].clone();
+    let points = get(&points, "points").map(canon).expect("points");
+    // The first block has no frame; the second and third repeat these points.
+    assert!(
+        points.starts_with("[[0.000001,0,0],[0.000002,-0.000001,1.234567],[0.000001,0,0],"),
+        "{points}"
+    );
+}
+
+/// A definition without `interface.ports` writes no `ports`; one whose port `when` is false
+/// writes `ports` without that port.
+#[test]
+fn ports_follow_the_definition() {
+    let eval = handle();
+    let bake = eval.bake(&mut Rules).expect("bakes");
+    let stamp = Stamp {
+        inputs_hash: "sha256-x",
+        evaluator: "test",
+        tolerance: 0.0,
+    };
+    assert!(get(&eval.derived(&bake, stamp), "ports").is_none());
+
+    let basin = "basin B600 (catalog-products.ifcx)";
+    let (_, given, profile) = case(basin);
+    let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
+    let supply = ["interface", "ports", "supply"]
+        .iter()
+        .try_fold(&mut doc, |v, k| match v {
+            Value::Object(m) => m.get_mut(*k),
+            _ => None,
+        });
+    let Some(Value::Object(supply)) = supply else {
+        panic!("the supply port")
+    };
+    let never = parse(r#"{"op": "lit", "args": [false]}"#).expect("parses");
+    supply.insert("when".into(), never);
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    let bake = eval.bake(&mut Rules).expect("bakes");
+    let ports = get(&eval.derived(&bake, stamp), "ports").map(canon);
+    let ports = parse(&ports.expect("ports")).expect("parses");
+    let ids: Vec<&String> = match &ports {
+        Value::Object(m) => m.keys().collect(),
+        _ => panic!("an object"),
+    };
+    assert_eq!(ids, ["waste"]);
+}

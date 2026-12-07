@@ -7,8 +7,10 @@
 //! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST,
 //! types it (`spec/grammar-and-lowering.md`, `spec/types-numerics.md`, `spec/builtins.md`),
 //! evaluates it and prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over;
-//! [`hash`], the digests and paths of `spec/hashes-records.md`; and [`math`], the reference math
-//! library. Value resolution, definitions and geometry land in later changes.
+//! [`hash`], the digests and paths of `spec/hashes-records.md`; [`math`], the reference math
+//! library; [`definition`], the slice evaluator, which loads and evaluates a definition of its
+//! subset and bakes it through a [`kernel::Kernel`]. Value resolution, `use` and the rest of the
+//! op catalogue land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
 //! against this crate. It is unstable: outside the API snapshot and free to change in any
@@ -20,6 +22,7 @@ pub mod definition;
 pub mod expr;
 pub mod hash;
 pub mod jcs;
+pub mod kernel;
 pub mod math;
 
 /// Version of this crate, equal to the workspace version.

@@ -77,6 +77,10 @@ pub struct Evaluation {
     partition: Value,
     source_preimage: Value,
     source_hash: String,
+    /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
+    pub(super) ports: Option<Value>,
+    pub(super) language: String,
+    pub(super) document_digest: String,
 }
 
 impl Evaluation {
@@ -188,10 +192,13 @@ impl Definition {
             }
         }
         // Outputs, provisionally after geometry (`spec/evaluation.md`, E1): the ports, then the
-        // properties and `ifc.occurrence`. Their values are not kept yet; a failure fails the
-        // instance.
+        // properties and `ifc.occurrence`. The ports are kept for the derived record; the
+        // properties and attributes are not yet. A failure fails the instance.
+        let mut ports = BTreeMap::new();
         for port in &self.ports {
-            run.port(port)?;
+            if let Some(p) = run.port(port)? {
+                ports.insert(port.id.clone(), p);
+            }
         }
         for (path, node) in &self.outputs {
             run.eval(node, path)?;
@@ -240,6 +247,9 @@ impl Definition {
             partition,
             source_preimage,
             source_hash,
+            ports: self.declares_ports.then_some(Value::Object(ports)),
+            language: self.language.clone(),
+            document_digest: self.document_digest.clone(),
         })
     }
 
@@ -486,27 +496,34 @@ impl Run<'_> {
 
     /// One port: its `when`, then its members in name order. A `phases` below 1 is
     /// `portPhases`.
-    fn port(&mut self, port: &Port) -> Result<(), Failure> {
+    /// A port's evaluated form, in the object frame: its frame as the record writes it, its
+    /// labels, and each quantity in SI, unrounded. None when its `when` is false.
+    fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
             if !self.boolean(when, &format!("{}/when", port.path))? {
-                return Ok(());
+                return Ok(None);
             }
         }
+        let mut out: BTreeMap<String, Value> = port
+            .labels
+            .iter()
+            .map(|(k, l)| (k.clone(), Value::String(l.clone())))
+            .collect();
         for (name, member) in &port.members {
             let path = format!("{}/{name}", port.path);
-            match member {
-                PortMember::Frame(f) => {
-                    self.frame(f, &path)?;
-                }
+            let value = match member {
+                PortMember::Frame(f) => self.frame(f, &path)?,
                 PortMember::Value(node) => {
                     let v = self.eval(node, &path)?;
                     if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
                         return Err(Self::fail(path, "portPhases"));
                     }
+                    json(&v)
                 }
-            }
+            };
+            out.insert(name.clone(), value);
         }
-        Ok(())
+        Ok(Some(Value::Object(out)))
     }
 
     /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
