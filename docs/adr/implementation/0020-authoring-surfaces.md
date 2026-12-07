@@ -72,7 +72,7 @@ gives the context for each.
 | D13 | The source form takes no expression text for defaults, ranges and steps until evals show that the two notations cost errors; the skill and the checks name the rule |
 | D14 | Tools take the document inline; an in-memory handle only if evals show that the token cost matters |
 | D15 | The crate keeps its finer error codes, each mapped to exactly one registry code; tools show the registry code |
-| D16 | The document API is one Rust module that `@ifc-lite/wasm` and the npm package both expose; ifc-lite pins one crate version |
+| D16 | The document API is one Rust module that `@ifc-lite/wasm` links from crates.io and the npm package wraps, so both expose the same functions; ifc-lite pins one crate version |
 | D17 | The text form for whole definitions is the JSON source form with `=` expression strings; no separate syntax unless evals show that JSON is the barrier |
 
 ### Consequences

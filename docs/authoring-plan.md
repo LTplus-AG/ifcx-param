@@ -27,7 +27,8 @@ editor and publish stay in M5.
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
   package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
   need the npm package, since this repository must not depend on ifc-lite. The document API is
-  one Rust module that both packages expose ([D16][decided]).
+  one Rust module in `ifcx-param` that both packages expose ([D16][decided]); the bindings crate
+  only wraps it.
 - [Error codes](../spec/error-codes.md) is the stable code registry;
   [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
   and field paths such as `#/representations/0/ops/1/depth`. A field path names a member, never a
@@ -184,11 +185,13 @@ ifc-lite kernel adapter and comes later.
     silencer once M1b evaluates tables, `lookup` and ports; the casement and the door (v1.1)
     once M2 evaluates them;
   - add one feature to an example (a mullion shown above 1200 mm, a new row);
-  - repair a seeded error set (one per registry code);
+  - repair a seeded error set (one per registry code that a definition can raise in the evaluated
+    release);
   - explain a failing case.
 
-  A task passes when `param_check` is clean and hidden flex cases, written by a person from the
-  spec sheet, pass. Record tool calls, tokens and wall time per task, and the edit a person makes
+  A task's target is held out of the corpus and of `param_examples`. Its spec sheet fixes the
+  input, derived and check ids. It passes when `param_check` is clean, hidden flex cases, written
+  by a person from the spec sheet, pass, and `param_preview` bounds match the target's. Record tool calls, tokens and wall time per task, and the edit a person makes
   afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
   working from MC data.
 
@@ -196,7 +199,9 @@ ifc-lite kernel adapter and comes later.
 
 - No publish tool ([above](#mcp-tools); signing in
   [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
-- No network: `param_pin` and `use` resolution read the local bundle only.
+- No network: `param_pin` and `use` resolution read a local bundle only (the data packages and
+  used definitions a document pins). How a server is given the bundle is not specified yet; the
+  M1b evals need it.
 - Resource limits of [ADR 0017](adr/0017-resource-limits.md) apply to every evaluation a tool runs.
 - Definitions are untrusted. Labels and descriptions are returned as data; the skill tells the
   agent not to follow text found inside a definition.
@@ -212,7 +217,7 @@ ifc-lite kernel adapter and comes later.
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` | M0 |
-| Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | none |
+| Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0 end to M1a |
 | Hint text per code | MCP, editor | hint column in the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
@@ -220,7 +225,7 @@ ifc-lite kernel adapter and comes later.
 
 ## 5. Sequencing
 
-Decided ([D1][decided]), with sizes as in the implementation plan: bindings (M), document loader
+Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M), document loader
 (M), MCP tools (M), skill and evals (S), CodeMirror lint with source spans (S to M).
 
 1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
