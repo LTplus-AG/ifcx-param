@@ -99,7 +99,8 @@ signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.
 builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
 their choices are Annex C items 100 to 105. The
 signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are M2; an empty
-`sum` is zero of the list's declared element type (item 6). Amended 2026-12-07 (maintainer):
+`sum` is zero of the list's declared element type; where an empty list's element type comes from
+is open (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
 volumetric flow and voltage (Annex C item 65).
 

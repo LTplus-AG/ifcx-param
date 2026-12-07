@@ -102,7 +102,7 @@ since it takes the form of the derived record's `ports` ([Derived record](hashes
 Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
 a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The ids of derived
 values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows follow
-`[A-Za-z][A-Za-z0-9_]*`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
+`[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
 `repeat` index may not equal an enclosing repeat's (Annex C item 46; the schemas do not check this pattern yet).
 
 ### Identifiers and literals
