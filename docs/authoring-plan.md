@@ -32,7 +32,8 @@ editor and publish stay in M5.
 - [Error codes](../spec/error-codes.md) is the stable code registry;
   [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
   and field paths such as `#/representations/0/ops/1/depth`. A field path names a member, never a
-  position inside an expression.
+  position inside an expression; a diagnostic there adds start and end character offsets in the
+  expression text ([D5][decided]).
 - Definitions carry their own tests: flex cases (`flex`, [spec sketch](spec-sketch.md#flex-cases))
   with input values and the derived values, checks or error code they must produce.
 - PARAM-O compiles a graph one way to GDL, and the two drift once someone edits the GDL
@@ -62,8 +63,9 @@ What an author sees: the JSON document, with
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
   diagnostic with its code (none for a failed check) and, where the spec gives one, its field
-  path (`check` for a failed check), plus, for an expression error, the byte offset inside the
-  string. The crate returns each diagnostic's byte span in the source ([D12][decided]).
+  path (`check` for a failed check), plus, for an error inside an expression, its start and end
+  character offsets ([D5][decided]). The crate returns each diagnostic's byte span in the source
+  ([D12][decided]).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
@@ -143,7 +145,7 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, start?, end?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -153,8 +155,8 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |
 
 A tool given a definition with a member past what it covers returns `ok: false` and the members
-under `unsupported`, in place of its result. They are not `diagnostics`, since no registry code
-fits.
+under `unsupported`, in place of its result. The registry code `unsupported`, not yet added, names
+this ([D15][decided]). It is not an error, so these members are not `diagnostics`.
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
@@ -224,7 +226,10 @@ ifc-lite kernel adapter and comes later.
 | Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
-| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]); none for `NoTextForm` and the evaluator's `Unsupported` | M0 |
+| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
+| Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], #25) | M0.5 |
+| Text form for every AST that loads | print, formatting, graph to text | printer gap ([D15][decided], #25) | M0.5 |
+| Start and end offsets for errors inside an expression | editor squiggles | the crate gives one byte offset today ([D5][decided]) | none |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |

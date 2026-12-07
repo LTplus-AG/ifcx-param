@@ -61,17 +61,17 @@ gives their context.
 | D2 | The MCP tool functions and a standalone server are in this repository's npm package; ifc-lite `packages/mcp` registers the same functions, which there call the `ifcx-param` export of `@ifc-lite/wasm` ([M0.5 PR b](../../implementation.md#m05-pull-requests)), the build the viewer uses. This repository keeps no ifc-lite dependency |
 | D3 | Editor support is a wasm library with a JavaScript API; an LSP wrapper only on request |
 | D4 | The printer gets an option that writes a quantity in the input's `displayUnit`, or mm for lengths, and keeps it only if it lowers to the identical node |
-| D5 | Node graph layout is in a sidecar keyed by field path, outside the definition |
+| D5 | Node graph layout is in a sidecar keyed by field path, outside the definition. A diagnostic inside an expression is located by its field path and start and end character offsets in the expression text |
 | D6 | Edit tools take RFC 6902 JSON Patch on root field paths; revisited if evals show index errors |
 | D7 | The table editor stays in M5 unless M1b shows that hand-edited rows are the bottleneck |
 | D8 | The project writes the spec sheets for the evals, with no manufacturer data |
 | D9 | Tools that place a definition's instance in a loaded model come at M1d, through ifc-lite's draft layer tools, and never publish |
 | D10 | This record is amended once the choices are made, not before |
-| D11 | Repair hints are keyed by registry code and the failing member's schema location (`load` at `/inputs/*/range`, for example), kept with the [error code registry](../../../spec/error-codes.md) and returned by the crate; a tool keeps its own until they exist. No new registry codes |
+| D11 | Repair hints are keyed by registry code and the failing member's schema location (`load` at `/inputs/*/range`, for example), kept with the [error code registry](../../../spec/error-codes.md) and returned by the crate; a tool keeps its own until they exist. The hints add no registry codes |
 | D12 | The crate returns a byte span with each diagnostic; the JavaScript side maps field paths instead if that proves costly |
 | D13 | The source form takes no expression text for defaults, ranges and steps until evals show that the two notations cost errors; the skill and the checks name the rule |
 | D14 | Tools take the document inline; an in-memory handle only if evals show that the token cost matters |
-| D15 | The crate keeps its finer error codes, each mapped to exactly one registry code; tools show the registry code. The printer's `NoTextForm` is internal: it has no registry code and editors do not show it |
+| D15 | The crate keeps its finer error codes, each mapped to exactly one registry code; tools show the registry code. The printer's `NoTextForm` stays internal, and every AST that loads must have a text form: a literal such as `{"q": "5", "u": "l/s"}`, which the printer refuses today, is a gap to fix with a round-trip vector. A registry code `unsupported`, for what is valid but not implemented by this evaluator, is to be added; it is not an error. Both are follow-up work ([#25](https://github.com/LTplus-AG/ifcx-param/issues/25)) |
 | D16 | The document API is one Rust module that `@ifc-lite/wasm` links from crates.io and the npm package wraps, so both expose the same functions; ifc-lite pins one crate version |
 | D17 | The text form for whole definitions is the JSON source form with `=` expression strings; no separate syntax unless evals show that JSON is the barrier |
 
