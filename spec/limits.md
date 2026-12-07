@@ -90,7 +90,7 @@ order at its first use site in definition order within each top-level instance; 
 reuses them only when everything the child reads is identical to the first site's: values, slot
 values and context bindings, such as the `handedness` from `mirror`; otherwise it evaluates its
 own. Reuse never crosses top-level instances. Generated children count towards the per-file
-instances and vertices baked limits at every use site that places them, reused or not, and a flex
+instances-evaluated and vertices-baked limits at every use site that places them, reused or not, and a flex
 case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.

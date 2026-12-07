@@ -287,8 +287,8 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
 2. **Wrong value kind.** An expression whose type is not the attribute's value kind is a load
    error, like other type errors ([Types and numerics](types-numerics.md#promotion-and-unification)).
 3. **Positive measures.** An `IfcPositiveLengthMeasure` value of zero or below is an evaluation
-   error when computed and a load error when a literal, as for an enumeration value; both carry the
-   code `ifcBound` (ruled 2026-12-07, maintainer).
+   error when computed and a load error when a literal, as for an enumeration value. The evaluation and
+   the load error both carry the code `ifcBound` (ruled 2026-12-07, maintainer).
 4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`
    are excluded until v1.0 has list attributes and value types for dimensionless numbers, pressure
    and force. Adding them later relaxes the list; no definition that loads today stops loading.
