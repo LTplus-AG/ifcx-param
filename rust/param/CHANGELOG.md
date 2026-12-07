@@ -8,10 +8,11 @@
 - `definition`: `Evaluation::bake` gives the baked children of an evaluation through a `Kernel`:
   one per material partition entry, the solids concatenated in record order, each point placed
   through the record's frames and rounded to 10^-6, with `usd::usdgeom::mesh`, an envelope's
-  invisibility, the `material` edge, the outputDigest and the baked node path. It fails with
-  `BakeError`: `nonFinite` or `limitOutput` (1,000,000 points or 64 MiB of mesh bytes per
-  instance), a kernel rejection (no registry code yet, provisional), or `Pending` when the
-  kernel stops on a watchdog. `Evaluation::derived` writes the derived record of an occurrence
+  invisibility, the `material` edge, the outputDigest and the baked node path. The kernel runs
+  in the canonical order, record by record. It fails with `BakeError`: `nonFinite`,
+  `LimitOutput` (1,000,000 points or 64 MiB of mesh bytes per instance), a kernel rejection or
+  an empty kernel mesh (no registry code yet, provisional), or `Pending` when the kernel stops
+  on a watchdog. `Evaluation::derived` writes the derived record of an occurrence
   from a `Stamp` (the composed node's `inputsHash`, the evaluator name, the tolerance): the
   ports are now evaluated and kept, in the object frame and SI.
 

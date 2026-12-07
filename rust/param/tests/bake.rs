@@ -372,9 +372,9 @@ fn kernel_failures_and_bad_points() {
     assert_eq!(non_finite(f64::INFINITY), nf);
     // Finite, but not after the scaling for rounding.
     assert_eq!(non_finite(1e303), nf);
-    // An empty mesh stores no child.
-    let empty = bake(Ok(Mesh::default())).expect("bakes");
-    assert!(empty.children().is_empty());
+    // A block has no empty result: an empty mesh is a kernel failure.
+    let empty = bake(Ok(Mesh::default()));
+    assert!(matches!(empty, Err(BakeError::Rejected { path, .. }) if path == first));
 }
 
 /// `limitOutput`: more than 1,000,000 points over the instance's meshes.
@@ -387,10 +387,16 @@ fn baked_output_is_limited() {
     // The handle has three solids: the third crosses the limit.
     assert_eq!(
         handle().bake(&mut Fixed(Ok(many))),
-        Err(BakeError::Evaluation {
-            code: "limitOutput",
-            path: "#/representations/0/ops/2".into()
-        })
+        Err(BakeError::LimitOutput)
+    );
+    // Triangles count towards the bytes before the mesh is serialised.
+    let dense = Mesh {
+        points: vec![[0.0; 3]; 3],
+        triangles: vec![[0, 1, 2]; 12_000_000],
+    };
+    assert_eq!(
+        handle().bake(&mut Fixed(Ok(dense))),
+        Err(BakeError::LimitOutput)
     );
 }
 
@@ -448,4 +454,65 @@ fn ports_follow_the_definition() {
         _ => panic!("an object"),
     };
     assert_eq!(ids, ["waste"]);
+}
+
+/// A kernel that meshes by the rules and records the levels of each call.
+struct Recording(Vec<[f64; 2]>);
+
+impl Kernel for Recording {
+    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        self.0.push(levels);
+        if self.0.len() == 1 {
+            return Err(KernelFailure::Pending);
+        }
+        Rules.extrude(outline, levels)
+    }
+}
+
+/// The kernel runs in record order, not in child-name order: the handle with its lever in a
+/// second material, `accent`, which names the part `Body.accent` before `Body.material`.
+#[test]
+fn the_kernel_runs_in_record_order() {
+    let (_, mut given, profile) =
+        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
+    let Value::Object(top) = &mut doc else {
+        panic!("an object")
+    };
+    let Some(Value::Object(inputs)) = top.get_mut("inputs") else {
+        panic!("inputs")
+    };
+    let accent = r#"{"type": "material", "default": {"uri": "urn:test:brass"}}"#;
+    inputs.insert("accent".into(), parse(accent).expect("parses"));
+    let Some(Value::Array(entries)) = top.get_mut("representations") else {
+        panic!("representations")
+    };
+    let Some(Value::Object(entry)) = entries.first_mut() else {
+        panic!("an entry")
+    };
+    let Some(Value::Array(ops)) = entry.get_mut("ops") else {
+        panic!("ops")
+    };
+    let Some(Value::Object(lever)) = ops.get_mut(2) else {
+        panic!("the lever")
+    };
+    let accent = parse(r#"{"op": "ref", "args": ["accent"]}"#).expect("parses");
+    lever.insert("material".into(), accent);
+    let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000001"}"#).expect("parses");
+    given.insert("accent".into(), node);
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+
+    let mut first_pends = Recording(Vec::new());
+    assert_eq!(
+        eval.bake(&mut first_pends),
+        Err(BakeError::Pending {
+            path: "#/representations/0/ops/0".into()
+        })
+    );
+    let mut kernel = Recording(vec![[0.0; 2]]);
+    let bake = eval.bake(&mut kernel).expect("bakes");
+    let names: Vec<&String> = bake.children().keys().collect();
+    assert_eq!(names, ["Body.accent", "Body.material"]);
+    let z: Vec<[f64; 2]> = kernel.0[1..].to_vec();
+    assert_eq!(z, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
 }

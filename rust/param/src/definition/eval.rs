@@ -81,6 +81,8 @@ pub struct Evaluation {
     pub(super) ports: Option<Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
+    /// The representation keys of the records in the definition's order.
+    pub(super) keys: Vec<String>,
 }
 
 impl Evaluation {
@@ -160,6 +162,7 @@ impl Definition {
         run.checks()?;
         let profile = self.effective_profile(profile);
         let mut representations = BTreeMap::new();
+        let mut keys = Vec::new();
         for entry in self
             .entries
             .iter()
@@ -177,6 +180,9 @@ impl Definition {
                 }
             }
             if !list.is_empty() {
+                if !keys.contains(&entry.key) {
+                    keys.push(entry.key.clone());
+                }
                 representations
                     .entry(entry.key.clone())
                     .or_insert_with(Vec::new)
@@ -250,6 +256,7 @@ impl Definition {
             ports: self.declares_ports.then_some(Value::Object(ports)),
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
+            keys,
         })
     }
 

@@ -11,7 +11,8 @@
 //! still passes the record suite.
 //!
 //! Provisional: the trait has one method, [`Kernel::extrude`], the only kernel op the slice
-//! subset emits. `difference`, `union` and clip planes join it with the boolean records.
+//! subset emits. `difference`, `union` and clip planes join it with the boolean records, with
+//! default bodies so an existing kernel keeps compiling.
 
 /// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,5 +61,7 @@ pub enum KernelFailure {
 pub trait Kernel {
     /// The solid of `outline` swept along local z from `levels[0]` to `levels[1]`, in the
     /// profile's local frame, the outline at (u, v, z). The crate places and rounds the points.
+    /// The mesh must be closed, each triangle counter-clockwise seen from outside, and not
+    /// empty; the crate checks only that it is not empty and that every index names a point.
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 }

@@ -25,15 +25,18 @@ const LIMIT_BYTES: usize = 64 << 20;
 #[non_exhaustive]
 pub enum BakeError {
     /// An evaluation error of the instance: `nonFinite` for a placed point that is not finite
-    /// before or after the scaling for rounding, or `limitOutput`.
+    /// before or after the scaling for rounding.
     Evaluation {
         /// The registry code.
         code: &'static str,
         /// The field path of the record whose solid raised it.
         path: String,
     },
-    /// The kernel rejected a solid, or gave a mesh with an index outside its points: an
-    /// evaluation error of the instance with no registry code yet (provisional).
+    /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
+    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics).
+    LimitOutput,
+    /// The kernel rejected a solid, or gave a mesh that is empty or has an index outside its
+    /// points: an evaluation error of the instance with no registry code yet (provisional).
     Rejected {
         /// The field path of the record.
         path: String,
@@ -52,6 +55,7 @@ impl fmt::Display for BakeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Evaluation { code, path } => write!(f, "{code} at {path}"),
+            Self::LimitOutput => f.write_str("limitOutput"),
             Self::Rejected { path, reason } => write!(f, "the kernel rejected {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
         }
@@ -102,53 +106,58 @@ pub struct Stamp<'a> {
 impl Evaluation {
     /// Bakes the records through `kernel`: one child per entry of the material partition, its
     /// solids concatenated in record order (`spec/ops.md`, Assembly), each point placed through
-    /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers).
+    /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
+    /// in the canonical order (`spec/evaluation.md`, step 6): the representations in the
+    /// definition's order, each record in op order, then the envelopes in id order.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         let records = self.records();
-        let mut budget = Budget::default();
-        let mut children = BTreeMap::new();
+        // The partition and records are the evaluator's own: a lookup that misses is a bug,
+        // reported rather than baked as nothing.
+        let missing = |what: &str| BakeError::Rejected {
+            path: what.to_string(),
+            reason: "a record the partition does not place, or the reverse".into(),
+        };
+        let mut placed: BTreeMap<(&str, usize), &str> = BTreeMap::new();
+        let mut envelope_of: BTreeMap<&str, &str> = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
-            // The partition and records are the evaluator's own: a lookup that misses is a bug,
-            // reported rather than baked as nothing.
-            let missing = || BakeError::Rejected {
-                path: name.clone(),
-                reason: "a partition entry the records do not hold".into(),
-            };
-            let (solids, envelope) = match part.get_member("envelope") {
+            match part.get_member("envelope") {
                 Some(Value::String(id)) => {
-                    let envelopes = records.get_member("envelopes");
-                    let record = envelopes
-                        .and_then(|e| e.get_member(id))
-                        .ok_or_else(missing)?;
-                    (vec![record], true)
+                    envelope_of.insert(id, name);
                 }
                 _ => {
                     let key = text(part.get_member("representation"));
-                    let list = items(
-                        records
-                            .get_member("representations")
-                            .and_then(|r| r.get_member(key)),
-                    );
-                    let solids = items(part.get_member("records"))
-                        .iter()
-                        .map(|i| match i {
-                            Value::Number(i) => list.get(*i as usize).ok_or_else(missing),
-                            _ => Err(missing()),
-                        })
-                        .collect::<Result<Vec<&Value>, _>>()?;
-                    (solids, false)
+                    for i in items(part.get_member("records")) {
+                        let Value::Number(i) = i else {
+                            return Err(missing(name));
+                        };
+                        placed.insert((key, *i as usize), name);
+                    }
                 }
-            };
-            let mut mesh = Mesh::default();
-            for record in solids {
-                solid(record, kernel, &mut mesh, &mut budget)?;
             }
-            if mesh.triangles.is_empty() {
+        }
+        let mut budget = Budget::default();
+        let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
+        let representations = records.get_member("representations");
+        for key in &self.keys {
+            let list = items(representations.and_then(|r| r.get_member(key)));
+            for (i, record) in list.iter().enumerate() {
+                let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
+                solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+            }
+        }
+        for (id, record) in members(records.get_member("envelopes")) {
+            let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
+            solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+        }
+        let mut children = BTreeMap::new();
+        for (name, part) in members(Some(self.partition())) {
+            let Some(mesh) = meshes.remove(name.as_str()) else {
                 continue;
-            }
+            };
             let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
                 .map(|(k, v)| (k.clone(), text(Some(v)).to_string()))
                 .collect();
+            let envelope = part.get_member("envelope").is_some();
             let child = baked(mesh, envelope, inherits, &mut budget, name)?;
             children.insert(name.clone(), child);
         }
@@ -157,7 +166,8 @@ impl Evaluation {
 
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
     /// (`spec/hashes-records.md`, Derived record). In the slice `uses` and `packages` are
-    /// empty and no supplied mesh is placed.
+    /// empty and no supplied mesh is placed. `bake` must come from this evaluation, and
+    /// `stamp.tolerance` must be finite for the record to canonicalise.
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
         let output = bake
@@ -197,6 +207,10 @@ impl Evaluation {
 #[derive(Default)]
 struct Budget {
     vertices: usize,
+    /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
+    /// and 2 per index, `0,`), so a huge kernel mesh stops before it is serialised.
+    floor: usize,
+    /// The exact mesh bytes of the children written so far.
     bytes: usize,
 }
 
@@ -218,14 +232,20 @@ fn solid(
         KernelFailure::Rejected(reason) => rejected(&reason),
         KernelFailure::Pending => BakeError::Pending { path: path.clone() },
     })?;
-    budget.vertices = budget.vertices.saturating_add(local.points.len());
-    if budget.vertices > LIMIT_VERTICES {
-        return Err(BakeError::Evaluation {
-            code: "limitOutput",
-            path,
-        });
-    }
     let n = local.points.len();
+    budget.vertices = budget.vertices.saturating_add(n);
+    let floor = n
+        .saturating_mul(8)
+        .saturating_add(local.triangles.len().saturating_mul(6));
+    budget.floor = budget.floor.saturating_add(floor);
+    if budget.vertices > LIMIT_VERTICES || budget.floor > LIMIT_BYTES {
+        return Err(BakeError::LimitOutput);
+    }
+    if local.triangles.is_empty() {
+        // `spec/ops.md`, Geometry calls: a block or extrude has no empty result, so an empty
+        // mesh is a kernel failure.
+        return Err(rejected("an empty mesh"));
+    }
     if local.triangles.iter().flatten().any(|&i| i as usize >= n) {
         return Err(rejected("a triangle index outside the mesh's points"));
     }
@@ -284,10 +304,7 @@ fn baked(
     let bytes = canonical_string(&geometry).map_or(usize::MAX, |s| s.len());
     budget.bytes = budget.bytes.saturating_add(bytes);
     if budget.bytes > LIMIT_BYTES {
-        return Err(BakeError::Evaluation {
-            code: "limitOutput",
-            path: format!("{name} (baked child)"),
-        });
+        return Err(BakeError::LimitOutput);
     }
     let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry)]);
     if envelope {
@@ -423,7 +440,8 @@ fn round(v: f64) -> Option<f64> {
         return None;
     }
     let floor = scaled.floor();
-    // Exact: a finite binary64 minus its floor is representable.
+    // The difference is exact except for a negative `scaled` above -1, and even there a true
+    // difference below 0.5 is exact, so the comparison picks the nearest integer, halves up.
     let whole = if scaled - floor >= 0.5 {
         floor + 1.0
     } else {
