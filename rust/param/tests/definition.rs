@@ -604,8 +604,18 @@ fn every_validation_error_is_reported() {
     else {
         panic!("not a validation failure");
     };
-    let keys: Vec<&str> = errors.iter().take(2).map(|e| e.input.as_str()).collect();
-    assert_eq!(keys, ["\u{1F600}", "\u{FF61}"]);
+    let keys: Vec<(&str, &str)> = errors
+        .iter()
+        .take(2)
+        .map(|e| (e.code, e.input.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("undeclaredKey", "\u{1F600}"),
+            ("undeclaredKey", "\u{FF61}")
+        ]
+    );
 }
 
 /// Round three of review: structural strings, envelope kinds, the `ifc.type` read rule, the
@@ -867,7 +877,8 @@ fn load_rules_round_six() {
         invalid_at(&to_13(flat_origin)),
         "/interface/ports/p/frame/origin"
     );
-    // With `origin` and `axis` both mistyped, the loader names `origin` first.
+    // With `origin` and `axis` both mistyped, the loader names `origin` first. This pins the
+    // loader's provisional order: which load error comes first is open (E2).
     let both_bad = with(&format!(
         r#""interface": {{"ports": {{"p": {{"frame": {{"axis": {0}, "origin": {AXIS}, "refDirection": {AXIS}, "rotate": {good}}}, "flow": "SOURCE", "domain": "PIPE", "size": {0}}}}}}}"#,
         m(0.03)
