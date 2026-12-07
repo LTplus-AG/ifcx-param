@@ -15,8 +15,8 @@ grip drag must feel live. Putting the dependency index, invalidation and schedul
 IFCX adapter would load scheduling work onto a key-mapping adapter and lose locality. A layer
 commit in the viewer reloads the whole stack through `loadFile`
 (`apps/viewer/src/hooks/useIfcFederation.ts:476`), which re-parses, recomposes and
-re-extracts all geometry. Reading that code path suggests O(model) cost per edit; it has not
-been measured. This project has no parametric IFCX load benchmark yet.
+re-extracts all geometry. Reading that code path suggests O(model) cost per edit; one
+[provisional measurement](../../milestones/m0-exit.md#commit-cost-provisional) exists. This project has no parametric IFCX load benchmark yet.
 
 ## Considered Options
 
