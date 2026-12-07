@@ -238,7 +238,7 @@ pub fn run(kind: Kind, source: &str) -> Result<Report, String> {
                 return Err(format!("{list}[{i}]: duplicate case id {id:?}"));
             }
             let outcome = match layout.cases {
-                Cases::Run(check) => check(&file, case),
+                Cases::Run(check) => check(&file, list, case),
                 Cases::NotYet(why) => Outcome::NotYet(why),
             };
             report.cases.push(CaseResult { id, outcome });
@@ -257,9 +257,10 @@ struct Layout {
     per_list: bool,
 }
 
-/// How a kind's cases run: by a checker taking the file and the case, or not yet.
+/// How a kind's cases run: by a checker taking the file, the case's list and the case, or not
+/// yet.
 enum Cases {
-    Run(fn(&Value, &Value) -> Outcome),
+    Run(fn(&Value, &str, &Value) -> Outcome),
     NotYet(NotYet),
 }
 
@@ -281,12 +282,12 @@ fn layout(kind: Kind) -> Layout {
         Kind::Lowering => (
             &["cases"],
             &["description", "scope", "hosts"],
-            Cases::Run(lowering::run),
+            Cases::Run(|f, _, c| lowering::run(f, c)),
         ),
         Kind::Expressions => (
             &["cases"],
             &["description", "scope"],
-            Cases::Run(expressions::run),
+            Cases::Run(|f, _, c| expressions::run(f, c)),
         ),
         Kind::Resolution => (
             &["cases"],
@@ -309,11 +310,15 @@ fn layout(kind: Kind) -> Layout {
             Cases::NotYet(NotYet::Geometry),
         ),
         Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
-        Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
+        Kind::Records => (
+            &["trig", "examples"],
+            &["spec"],
+            Cases::Run(|f, _, c| records::run(f, c)),
+        ),
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
-            Cases::Run(limits::run),
+            Cases::Run(|f, _, c| limits::run(f, c)),
         ),
     };
     Layout {
@@ -1178,10 +1183,20 @@ mod expressions {
 mod hashes {
     //! `Kind::Hashes`: a case's `json` or `preimage` must canonicalise to its `bytes`, a `text`
     //! with neither must equal its `bytes`, and a `text` must be canonical exactly when its
-    //! `canonical` flag says so; a text that is not canonical has no digest. A digest waits for
-    //! SHA-256, a scenario compares digests, and a `dependencies` case waits for value resolution.
+    //! `canonical` flag says so; a text that is not canonical has no digest. A `digest` must be
+    //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
+    //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
+    //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
+    //! its names, path and markers following. An `inputsHash`, `sourceHash` or `bodyKey` case,
+    //! whose preimage comes from a definition, waits for stamps once its digest is checked; a
+    //! `dependencies` case waits for value resolution. A scenario passes when each case it names
+    //! passes and their digests compare as it says, and otherwise waits for what they wait for.
 
     use super::*;
+    use crate::hash::{
+        baked_node_path, digest, evaluation_projection, identity_uuid, output_preimage,
+        package_evaluation_projection, value_digest,
+    };
 
     /// Every member a hash case may have; the ones the checks read are typed.
     const CASE: Shape = Shape::Object(
@@ -1202,35 +1217,50 @@ mod hashes {
             ("type", Shape::Any),
             ("occurrence", Shape::Any),
             ("given", Shape::Any),
-            ("layers", Shape::Any),
+            ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
             ("filePath", Shape::Str),
             ("representation", Shape::Any),
             ("dependencies", Shape::Any),
-            ("compare", Shape::Any),
+            ("compare", Shape::List(&Shape::List(&Shape::Str))),
         ],
         &[],
     );
 
-    pub(super) fn run(_file: &Value, case: &Value) -> Outcome {
+    pub(super) fn run(file: &Value, list: &str, case: &Value) -> Outcome {
         if let Err(why) = super::check(case, CASE, "case") {
             return Outcome::Fail(why);
         }
-        if get(case, "dependencies").is_some() {
-            return Outcome::NotYet(NotYet::Resolution);
+        decide(file, list, case).unwrap_or_else(Outcome::Fail)
+    }
+
+    fn decide(file: &Value, list: &str, case: &Value) -> Result<Outcome, String> {
+        match (list, get(case, "compare")) {
+            ("scenarios", Some(compare)) => return scenario(file, compare),
+            ("scenarios", None) => return Err("a scenario without compare".into()),
+            (_, Some(_)) => return Err("compare outside scenarios".into()),
+            _ => {}
         }
-        let stated = match check(case) {
-            Ok(stated) => stated,
-            Err(why) => return Outcome::Fail(why),
-        };
-        let compares = get(case, "compare").is_some();
-        if compares || (get(case, "digest").is_some() && stated) {
-            Outcome::NotYet(NotYet::Stamps)
-        } else if stated {
-            Outcome::Pass
+        if get(case, "dependencies").is_some() {
+            return Ok(Outcome::NotYet(NotYet::Resolution));
+        }
+        let stated = check(case)?;
+        let hashed = check_digest(case)?;
+        match list {
+            "evaluation" => projects(case, evaluation_projection)?,
+            "packages" => projects(case, package_evaluation_projection)?,
+            "meshes" => node_names(case)?,
+            "outputDigest" => output(case)?,
+            "inputsHash" | "sourceHash" | "bodyKey" if stated || hashed => {
+                return Ok(Outcome::NotYet(NotYet::Stamps))
+            }
+            _ => {}
+        }
+        if stated || hashed {
+            Ok(Outcome::Pass)
         } else {
-            Outcome::Fail("a case with nothing to check".into())
+            Err("a case with nothing to check".into())
         }
     }
 
@@ -1278,6 +1308,177 @@ mod hashes {
             _ => return Err("a text needs a boolean canonical flag, and the flag a text".into()),
         }
         Ok(got.is_some() || text.is_some())
+    }
+
+    /// Checks a `digest` against the SHA-256 of the case's `bytes`, or else of its `text`;
+    /// whether there was one.
+    fn check_digest(case: &Value) -> Result<bool, String> {
+        let Some(want) = string(get(case, "digest")) else {
+            return Ok(false);
+        };
+        let over = string(get(case, "bytes"))
+            .or_else(|| string(get(case, "text")))
+            .ok_or("a digest without bytes or text")?;
+        same("digest", &digest(over.as_bytes()), want)?;
+        Ok(true)
+    }
+
+    fn same(what: &str, got: &str, want: &str) -> Result<(), String> {
+        match got == want {
+            true => Ok(()),
+            false => Err(format!("{what} is {got}, not {want}")),
+        }
+    }
+
+    fn member<'a>(case: &'a Value, key: &str) -> Result<&'a Value, String> {
+        get(case, key).ok_or(format!("no {key}"))
+    }
+
+    fn text<'a>(case: &'a Value, key: &str) -> Result<&'a str, String> {
+        string(get(case, key)).ok_or(format!("no {key}"))
+    }
+
+    /// The digest an `ifcxparam::baked` marker holds, when there is one.
+    fn marker(baked: Option<&Value>) -> Result<Option<&str>, String> {
+        baked
+            .map(|m| {
+                string(get(m, "outputDigest")).ok_or("a marker without an outputDigest string")
+            })
+            .transpose()
+            .map_err(String::from)
+    }
+
+    fn projects(case: &Value, project: fn(&Value) -> Value) -> Result<(), String> {
+        let got = canon(&project(member(case, "document")?));
+        same("the projection", &got, &canon(member(case, "preimage")?))
+    }
+
+    /// An embedded supplied mesh (a `preimage`) or definition (a `text`): its child name, path
+    /// name and path from its digest.
+    fn node_names(case: &Value) -> Result<(), String> {
+        let kind = match (get(case, "preimage"), get(case, "text")) {
+            (Some(_), None) => "mesh",
+            (None, Some(_)) => "definition",
+            _ => return Err("a meshes case needs a preimage or a text".into()),
+        };
+        let d = text(case, "digest")?;
+        let hex = d
+            .strip_prefix("sha256-")
+            .ok_or("a digest without sha256-")?;
+        let path_name = format!("{kind}/{d}");
+        same(
+            "childName",
+            &format!("{kind}:{hex}"),
+            text(case, "childName")?,
+        )?;
+        same("pathName", &path_name, text(case, "pathName")?)?;
+        same("path", &identity_uuid(&path_name), text(case, "path")?)
+    }
+
+    fn output(case: &Value) -> Result<(), String> {
+        let layers = items(get(case, "layers"));
+        let inherits: BTreeMap<String, String> = match member(case, "inherits")? {
+            Value::Null => BTreeMap::new(),
+            m @ Value::Object(_) => entries(Some(m))
+                .into_iter()
+                .map(|(k, v)| Ok((k.clone(), string(Some(v)).ok_or("an inherits edge")?.into())))
+                .collect::<Result<_, String>>()?,
+            _ => return Err("inherits is neither null nor an object".into()),
+        };
+        let digest_of = |own: &BTreeMap<String, Value>| {
+            value_digest(&output_preimage(own, &inherits)).map_err(|e| e.to_string())
+        };
+        // Each attribute is the topmost opinion, whole; a layer's marker is the digest of the
+        // node as composed up to that layer.
+        let mut own = BTreeMap::new();
+        for (i, layer) in layers.iter().enumerate() {
+            own.extend(
+                entries(Some(layer))
+                    .into_iter()
+                    .map(|(k, v)| (k.clone(), v.clone())),
+            );
+            if let Some(m) = marker(get(layer, "ifcxparam::baked"))? {
+                same(&format!("layer {i}'s marker"), m, &digest_of(&own)?)?;
+            }
+        }
+        let pre = output_preimage(&own, &inherits);
+        same(
+            "the preimage",
+            &canon(&pre),
+            &canon(member(case, "preimage")?),
+        )?;
+        let d = digest_of(&own)?;
+        same("the digest", &d, text(case, "digest")?)?;
+        let path = baked_node_path(&d);
+        if let Some(name) = string(get(case, "pathName")) {
+            same("pathName", &format!("baked/{d}"), name)?;
+        }
+        if let Some(p) = string(get(case, "path")) {
+            same("path", &path, p)?;
+        }
+        let stated = string(get(case, "marker"));
+        if let Some(p) = string(get(case, "filePath")) {
+            // A node taken from a carrier holds its own digest as its marker.
+            same("filePath", &path, p)?;
+            same("a carrier node's marker", stated.ok_or("no marker")?, &d)?;
+        }
+        match (stated, marker(own.get("ifcxparam::baked"))?) {
+            (Some(m), Some(composed)) => same("marker", composed, m),
+            (Some(_), None) => Err("a marker the composed node does not hold".into()),
+            (None, _) => Ok(()),
+        }
+    }
+
+    /// Each comparison names a list, two of its cases and `same` or `differ`.
+    fn scenario(file: &Value, compare: &Value) -> Result<Outcome, String> {
+        if items(Some(compare)).is_empty() {
+            return Err("a scenario with nothing to compare".into());
+        }
+        let mut waits = None;
+        for row in items(Some(compare)) {
+            let mut row_waits = None;
+            let row: Vec<&str> = items(Some(row))
+                .iter()
+                .filter_map(|v| string(Some(v)))
+                .collect();
+            let [list, a, b, how] = row[..] else {
+                return Err(format!("a comparison {row:?} is not [list, a, b, how]"));
+            };
+            if list == "scenarios" {
+                return Err("a scenario names a scenario".into());
+            }
+            // Checked before any case runs, so a malformed row fails even while a case waits.
+            let same = match how {
+                "same" => true,
+                "differ" => false,
+                _ => return Err(format!("{how:?} is not same or differ")),
+            };
+            let mut digests = Vec::new();
+            for name in [a, b] {
+                let case = items(get(file, list))
+                    .iter()
+                    .find(|c| string(get(c, "id").or_else(|| get(c, "name"))) == Some(name))
+                    .ok_or(format!("no {list} case {name:?}"))?;
+                match run(file, list, case) {
+                    Outcome::Pass => {}
+                    Outcome::Fail(why) => return Err(format!("{list} {name:?}: {why}")),
+                    Outcome::NotYet(why) => row_waits = row_waits.or(Some(why)),
+                }
+                digests.push(string(get(case, "digest")));
+            }
+            // A case still waiting has no checked digest to compare; other rows still are.
+            if row_waits.is_some() {
+                waits = waits.or(row_waits);
+                continue;
+            }
+            let [Some(da), Some(db)] = digests[..] else {
+                return Err(format!("{list} {a:?} or {b:?}: no digest"));
+            };
+            if (da == db) != same {
+                return Err(format!("{list} {a:?} and {b:?}: not {how}"));
+            }
+        }
+        Ok(waits.map_or(Outcome::Pass, Outcome::NotYet))
     }
 }
 

@@ -7,8 +7,8 @@
 //! So far it holds [`expr`], which lowers expression text and JSON values to the canonical AST,
 //! types it (`spec/grammar-and-lowering.md`, `spec/types-numerics.md`, `spec/builtins.md`),
 //! evaluates it and prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over;
-//! and [`math`], the reference math library. Value resolution, definitions and geometry land in
-//! later changes.
+//! [`hash`], the digests and paths of `spec/hashes-records.md`; and [`math`], the reference math
+//! library. Value resolution, definitions and geometry land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
 //! against this crate. It is unstable: outside the API snapshot and free to change in any
@@ -17,6 +17,7 @@
 #[cfg(feature = "conformance")]
 pub mod conformance;
 pub mod expr;
+pub mod hash;
 pub mod jcs;
 pub mod math;
 

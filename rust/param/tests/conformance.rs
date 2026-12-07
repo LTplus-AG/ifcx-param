@@ -41,7 +41,7 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 78, 1),
+    ("hashes.json", Hashes, 79, 36),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 39, 23),
     ("lowering.json", Lowering, 223, 223),
@@ -445,6 +445,11 @@ fn evaluation_errors_carry_their_codes() {
 /// A hash vector file with these `encoding` and `documents` cases and every other list empty. The
 /// lists are those of the runner's `Kind::Hashes` layout, which rejects a file missing one.
 fn hashes_file(encoding: &str, documents: &str) -> String {
+    hashes_file_with(encoding, documents, "")
+}
+
+/// As [`hashes_file`], with these `scenarios` cases.
+fn hashes_file_with(encoding: &str, documents: &str, scenarios: &str) -> String {
     let rest = [
         "evaluation",
         "packages",
@@ -454,11 +459,12 @@ fn hashes_file(encoding: &str, documents: &str) -> String {
         "outputDigest",
         "bodyKey",
         "dependencies",
-        "scenarios",
     ]
     .map(|l| format!(r#", "{l}": []"#))
     .concat();
-    format!(r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}}}"#)
+    format!(
+        r#"{{"spec": "", "encoding": [{encoding}], "documents": [{documents}]{rest}, "scenarios": [{scenarios}]}}"#
+    )
 }
 
 /// Whether `o` is a failure whose reason contains `want`.
@@ -476,10 +482,10 @@ fn outcomes(kind: Kind, file: &str) -> Vec<Outcome> {
 }
 
 #[test]
-fn hash_cases_check_their_bytes_before_their_digest() {
+fn hash_cases_check_their_bytes_digests_and_scenarios() {
     let encoding = [
         r#"{"name": "a", "json": "{\"b\":1,\"a\":2}", "bytes": "{\"a\":2,\"b\":1}"}"#,
-        r#"{"name": "b", "json": "[1]", "bytes": "[1]", "digest": "sha256-0"}"#,
+        r#"{"name": "b", "json": "[1]", "bytes": "[1]", "digest": "sha256-080a9ed428559ef602668b4c00f114f1a11c3f6b02a435f0bdc154578e4d7f22"}"#,
         r#"{"name": "c", "json": "[1.0]", "bytes": "[1.0]", "digest": "sha256-0"}"#,
         r#"{"name": "d", "json": "[1]"}"#,
         r#"{"name": "e", "bytes": "[1]"}"#,
@@ -493,7 +499,8 @@ fn hash_cases_check_their_bytes_before_their_digest() {
     ]
     .join(", ");
     let documents = [
-        r#"{"name": "f", "text": "{\"a\":1}", "canonical": true, "digest": "sha256-0"}"#,
+        r#"{"name": "f", "text": "{\"a\":1}", "canonical": true, "digest": "sha256-015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"}"#,
+        r#"{"name": "u", "text": "{\"a\":1}", "canonical": true, "digest": "sha256-0"}"#,
         r#"{"name": "g", "text": "{ \"a\": 1 }", "canonical": true}"#,
         r#"{"name": "h", "text": "{ \"a\": 1 }"}"#,
         r#"{"name": "n", "text": "{ \"a\": 1 }", "canonical": false}"#,
@@ -503,13 +510,30 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         r#"{"name": "t", "text": "[1.0]", "canonical": false, "digest": "sha256-0"}"#,
     ]
     .join(", ");
-    let got = outcomes(Kind::Hashes, &hashes_file(&encoding, &documents));
+    let scenarios = [
+        r#"{"name": "m2", "compare": []}"#,
+        r#"{"name": "v", "compare": [["documents", "f", "u", "same"]]}"#,
+        r#"{"name": "w", "compare": [["encoding", "a", "b", "same"]]}"#,
+        r#"{"name": "x", "compare": [["encoding", "b", "b", "same"], ["encoding", "b", "b", "differ"]]}"#,
+        r#"{"name": "y", "compare": [["encoding", "b"]]}"#,
+        r#"{"name": "z", "compare": [["scenarios", "z", "z", "same"]]}"#,
+        r#"{"name": "l2", "compare": [["encoding", "l", "l", "same"]]}"#,
+        r#"{"name": "l3", "compare": [["encoding", "l", "l", "same"], ["encoding", "b", "b", "differ"]]}"#,
+        r#"{"name": "n2"}"#,
+        r#"{"name": "l4", "compare": [["encoding", "l", "l", "bogus"]]}"#,
+        r#"{"name": "y2", "compare": [["encoding", "b", 7, "same"]]}"#,
+    ]
+    .join(", ");
+    let got = outcomes(
+        Kind::Hashes,
+        &hashes_file_with(&encoding, &documents, &scenarios),
+    );
     assert!(
         matches!(
             &got[..],
             [
                 Pass,
-                Wait(NotYet::Stamps),
+                Pass,
                 c,
                 d,
                 e,
@@ -517,10 +541,11 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 j,
                 k,
                 Wait(NotYet::Resolution),
-                Wait(NotYet::Stamps),
+                m,
                 p,
                 q,
-                Wait(NotYet::Stamps),
+                Pass,
+                u,
                 g,
                 h,
                 Pass,
@@ -528,13 +553,36 @@ fn hash_cases_check_their_bytes_before_their_digest() {
                 Pass,
                 s,
                 t,
+                m2,
+                v,
+                w,
+                x,
+                y,
+                z,
+                Wait(NotYet::Resolution),
+                l3,
+                n2,
+                l4,
+                y2,
             ] if fails("gives [1], not [1.0]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
                 && fails("both", j)
                 && fails("case.json: not a string", k)
+                && fails("compare outside scenarios", m)
+                && fails("nothing to compare", m2)
+                && fails("documents \"u\": digest is", v)
+                && fails("no digest", w)
+                && fails("not differ", x)
+                && fails("is not [list, a, b, how]", y)
+                && fails("names a scenario", z)
+                && fails("without compare", n2)
+                && fails("not differ", l3)
+                && fails("\"bogus\" is not same or differ", l4)
+                && fails("compare[0][2]: not a string", y2)
                 && fails("unknown member \"byte\"", p)
                 && fails("nothing to check", q)
+                && fails("digest is sha256-015abd", u)
                 && fails("flag says true", g)
                 && fails("canonical flag", h)
                 && fails("canonical flag", o)
@@ -543,6 +591,52 @@ fn hash_cases_check_their_bytes_before_their_digest() {
         ),
         "{got:?}"
     );
+}
+
+/// A projection or composition the runner computes is compared with the stated preimage: a
+/// member the projection keeps, added to a document, and an attribute added to a layer each fail
+/// their case.
+#[test]
+fn hash_preimages_are_computed_not_read() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "hashes.json")
+        .unwrap()
+        .source;
+    for (list, member) in [
+        ("evaluation", "document"),
+        ("packages", "document"),
+        ("outputDigest", "layers"),
+    ] {
+        let mut file = parse(source).unwrap();
+        let Some(Value::Array(cases)) = (match &mut file {
+            Value::Object(m) => m.get_mut(list),
+            _ => None,
+        }) else {
+            panic!("no {list}");
+        };
+        let n = cases.len();
+        for case in cases.iter_mut() {
+            let target = match case {
+                Value::Object(c) => match c.get_mut(member) {
+                    Some(Value::Array(layers)) => layers.last_mut(),
+                    other => other,
+                },
+                _ => None,
+            };
+            let Some(Value::Object(target)) = target else {
+                panic!("{list}: no {member}");
+            };
+            target.insert("zz".into(), Value::Number(1.0));
+        }
+        let report = run(Kind::Hashes, &canonical_string(&file).unwrap()).unwrap();
+        let failed = report
+            .cases
+            .iter()
+            .filter(|c| c.id.starts_with(&format!("{list}/")) && matches!(c.outcome, Fail(_)))
+            .count();
+        assert_eq!(failed, n, "{list}");
+    }
 }
 
 #[test]
@@ -575,8 +669,9 @@ fn trig_entries_are_the_reference_library() {
     );
 }
 
-/// Every `bytes` member and `canonical` flag of `hashes.json` is checked, though its case then
-/// waits for stamps: with each corrupted, each of those cases fails.
+/// Every `bytes` member, `canonical` flag and `digest` of `hashes.json` is checked, though some
+/// of their cases then wait for stamps: with each corrupted, each of those cases fails. Scenarios
+/// name these cases, so they fail too and are not counted.
 #[test]
 fn every_hash_vector_bytes_member_is_checked() {
     let source = VECTORS
@@ -601,7 +696,14 @@ fn every_hash_vector_bytes_member_is_checked() {
         }
         (n, canonical_string(&file).unwrap())
     };
-    let failed = |file: &str| run(Kind::Hashes, file).unwrap().tally().fail;
+    let failed = |file: &str| {
+        run(Kind::Hashes, file)
+            .unwrap()
+            .cases
+            .iter()
+            .filter(|c| !c.id.starts_with("scenarios/") && matches!(c.outcome, Fail(_)))
+            .count()
+    };
     let (n, corrupted) = mutate(|case| match case.get_mut("bytes") {
         Some(Value::String(b)) => {
             b.push('x');
@@ -620,6 +722,18 @@ fn every_hash_vector_bytes_member_is_checked() {
     });
     assert!(flags > 0);
     assert_eq!(failed(&flipped), flags);
+    let (digests, wrong) = mutate(|case| match case.get_mut("digest") {
+        Some(Value::String(d)) => {
+            d.replace_range(7..8, if d.as_bytes()[7] == b'0' { "1" } else { "0" });
+            true
+        }
+        _ => false,
+    });
+    assert!(
+        digests > 50,
+        "hashes.json looks truncated: {digests} digests"
+    );
+    assert_eq!(failed(&wrong), digests);
 }
 
 #[test]
