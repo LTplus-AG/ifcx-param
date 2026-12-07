@@ -793,7 +793,7 @@ which says how errors propagate and which one an instance reports.
 |---|---|---|
 | stale | `stale` | An instance whose stamps no longer match its inputs; its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
-| pending | none | An instance that a watchdog or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
+| pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
 | not evaluable | none | Never evaluated: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input, or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 

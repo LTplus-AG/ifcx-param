@@ -129,7 +129,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh: not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
-| `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested failure is an evaluation error of the top-level instance |
+| `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
 | an op whose `at` is not a valid frame | | | an evaluation error ([Frames](transforms-identity.md#frames)) |
 
 An empty result is not an error: a representation with no triangles is not stored
