@@ -438,7 +438,7 @@ function selfCheck(h, r) {
       ok(!missing.length, `${s} "${c.name}": missing ${missing.join(', ')}`);
       if (c.filePath !== undefined) ok(c.marker !== undefined, `${s} "${c.name}": missing marker`);
       // A generated child always states handedness (sourceHash `context`).
-      if (c.useSite !== undefined) ok(typeof c.preimage?.context?.handedness === 'string', `${s} "${c.name}": a useSite without handedness`);
+      if (c.useSite !== undefined) ok(['normal', 'mirrored'].includes(c.preimage?.context?.handedness), `${s} "${c.name}": a useSite without normal or mirrored handedness`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {

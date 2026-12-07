@@ -149,20 +149,40 @@ fn an_unstated_handedness_fails_unless_generated() {
         "{:?}",
         outcome(&wrong, generated)
     );
-    // A useSite case must state handedness; a mirrored one waits.
-    let context = |h: Option<&str>| {
+    // A useSite case must state `normal` or `mirrored`; a mirrored one compares the rest of
+    // its preimage, then waits.
+    let handed = |h: Option<Value>, lever: f64| {
         edit_child(hashes, |pre| {
-            let c = h.map(|h| (String::from("handedness"), Value::String(h.into())));
-            pre.insert("context".into(), Value::Object(c.into_iter().collect()));
+            let Some(Value::Object(c)) = pre.get_mut("context") else {
+                panic!("a context")
+            };
+            match h {
+                Some(h) => c.insert("handedness".into(), h),
+                None => c.remove("handedness"),
+            };
+            let Some(Value::Object(values)) = pre.get_mut("values") else {
+                panic!("values")
+            };
+            values.insert("leverLength".into(), Value::Number(lever));
         })
     };
-    assert!(
-        matches!(outcome(&context(None), generated), Fail(why) if why.contains("no handedness"))
-    );
+    let s = |h: &str| Some(Value::String(h.into()));
+    let fails =
+        |text: &str, why: &str| matches!(outcome(text, generated), Fail(w) if w.contains(why));
+    assert!(fails(&handed(None, 0.12), "no handedness"));
+    assert!(fails(
+        &handed(s("Mirrored"), 0.12),
+        "not normal or mirrored"
+    ));
+    assert!(fails(
+        &handed(Some(Value::Bool(true)), 0.12),
+        "not normal or mirrored"
+    ));
     assert_eq!(
-        outcome(&context(Some("mirrored")), generated),
+        outcome(&handed(s("mirrored"), 0.12), generated),
         Wait(NotYet::Subset)
     );
+    assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
 }
 
 /// `hashes` with the generated child's preimage edited, its bytes and digest following, so only

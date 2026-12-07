@@ -1554,6 +1554,18 @@ mod hashes {
     fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let pin = text(case, "definition")?;
         let pre = member(case, "preimage")?;
+        // An element a `use` produces, which the case marks with `useSite`, always states
+        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`): `normal`,
+        // or `mirrored` under a `mirror` op. Checked first, so a bad vector fails even when the
+        // case waits.
+        let generated = get(case, "useSite").is_some();
+        let mirrored = match get(pre, "context").and_then(|c| get(c, "handedness")) {
+            _ if !generated => false,
+            None => return Err("a useSite case whose preimage states no handedness".into()),
+            Some(Value::String(h)) if h == "normal" => false,
+            Some(Value::String(h)) if h == "mirrored" => true,
+            Some(h) => return Err(format!("handedness {h:?} is not normal or mirrored")),
+        };
         let empty = |k: &str| match get(pre, k) {
             Some(Value::Object(m)) => m.is_empty(),
             Some(Value::Array(a)) => a.is_empty(),
@@ -1566,37 +1578,30 @@ mod hashes {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        // An element a `use` produces, which the case marks with `useSite`, always states
-        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`). The slice
-        // evaluates a definition on its own and states it only when an expression names it, so
-        // for such an element the rest of the preimage must match and the digest waits. Any
-        // other case compares whole, so a handedness the evaluator misses fails.
         let got = eval.source_preimage();
-        fn handedness(p: &Value) -> Option<&str> {
-            string(get(p, "context").and_then(|c| get(c, "handedness")))
-        }
-        if get(case, "useSite").is_some() {
-            match handedness(pre) {
-                None => return Err("a useSite case whose preimage states no handedness".into()),
-                // A use under a `mirror` op (1.1) passes another handedness; the slice
-                // evaluates a definition on its own, as `normal`.
-                Some(h) if h != "normal" => return Ok(Outcome::NotYet(NotYet::Subset)),
-                Some(_) if handedness(got).is_none() => {
-                    let mut want = pre.clone();
-                    if let Value::Object(m) = &mut want {
-                        if let Some(Value::Object(c)) = m.get_mut("context") {
-                            c.remove("handedness");
-                        }
+        // The slice evaluates a definition on its own: it states handedness, as `normal`, only
+        // when an expression names it. For a generated child it cannot state, the rest of the
+        // preimage must match and the digest waits. Any other case compares whole, so a
+        // handedness the evaluator misses fails.
+        let states = get(got, "context")
+            .and_then(|c| get(c, "handedness"))
+            .is_some();
+        if generated && (mirrored || !states) {
+            let without = |p: &Value| {
+                let mut p = p.clone();
+                if let Value::Object(m) = &mut p {
+                    if let Some(Value::Object(c)) = m.get_mut("context") {
+                        c.remove("handedness");
                     }
-                    same(
-                        "the preimage without handedness",
-                        &canon(got),
-                        &canon(&want),
-                    )?;
-                    return Ok(Outcome::NotYet(NotYet::Subset));
                 }
-                Some(_) => {}
-            }
+                canon(&p)
+            };
+            same(
+                "the preimage without handedness",
+                &without(got),
+                &without(pre),
+            )?;
+            return Ok(Outcome::NotYet(NotYet::Subset));
         }
         same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
