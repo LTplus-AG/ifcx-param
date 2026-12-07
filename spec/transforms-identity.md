@@ -17,7 +17,7 @@ in the sketch's [View cut and authored 2D](../docs/spec-sketch.md#view-cut-and-a
 
 **Defaults.** An op without `at` is placed in its parent frame. An `at` with only `origin` keeps the
 parent frame's axes. Every member of a frame is optional (Annex C item 72), but `axis` and `refDirection` come
-together: a frame, an `at` or a port `frame`, that gives only one of them is a load error.
+together: a frame (an `at`, a port `frame` or a datum `frame`) that gives only one of them is a load error.
 
 **Validity.** With a the evaluated `axis` and r the evaluated `refDirection`, each of these is an
 evaluation error of the instance: a sum of squares (v0 × v0 + v1 × v1) + v2 × v2, for v = a or

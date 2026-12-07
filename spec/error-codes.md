@@ -3,7 +3,8 @@
 Part of M0 deliverable 7 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)),
 with [Evaluation order and diagnostics](evaluation.md). Normative for v1.0 in the sense the
 [spec sketch](../docs/spec-sketch.md) gives Part 1. This registry settles Annex C item 8: the codes
-a flex case's `error` names, the codes of the resource limits and the codes of the error model.
+a flex case's `error` names, the codes of the resource limits, the codes of the error model and
+the marker reasons (Annex C item 41).
 
 ## Rules
 
