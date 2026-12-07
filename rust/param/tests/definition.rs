@@ -706,3 +706,53 @@ fn load_rules_round_four() {
     );
     assert_eq!(invalid_at(&ui), "/inputs/w/ui/visible");
 }
+
+/// Round five of review: an outline point that is not finite fails the instance, and a
+/// document over `limitAstNodes` does not load.
+#[test]
+fn outline_points_and_node_limit() {
+    let extrude = |profile: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "depth": {}, "profile": {profile}}}"#,
+            m(1.0)
+        )))
+    };
+    let origin = interval(&m(1e308), &m(0.0));
+    let rect = format!(
+        r#"{{"op": "rectangle", "origin": {origin}, "x": {}, "y": {}}}"#,
+        m(1e308),
+        m(1.0)
+    );
+    let f = failure(&extrude(&rect), "{}");
+    assert_eq!(
+        evaluation(&f),
+        ("nonFinite", "#/representations/0/ops/0/profile", None)
+    );
+    let circle = format!(
+        r#"{{"op": "circle", "origin": {origin}, "radius": {}}}"#,
+        m(1e308)
+    );
+    assert_eq!(evaluation(&failure(&extrude(&circle), "{}")).0, "nonFinite");
+    // 101 derived values of 1,000 nodes each: a `max` over 999 literals.
+    let wide = format!(
+        r#"{{"op": "max", "args": [{}]}}"#,
+        vec![lit("0"); 999].join(", ")
+    );
+    let derived: Vec<String> = (0..101)
+        .map(|i| format!(r#""d{i:03}": {{"type": "integer", "expr": {wide}}}"#))
+        .collect();
+    let with_derived = |d: &[String]| {
+        definition(&format!(
+            r#""derived": {{{}}}, {}"#,
+            d.join(", "),
+            body(&unit_block(""))
+        ))
+    };
+    // 99,000 nodes, plus the block's.
+    assert!(Definition::load(&with_derived(&derived[..99])).is_ok());
+    let text = with_derived(&derived);
+    match Definition::load(&text) {
+        Err(LoadError::Invalid { code, .. }) => assert_eq!(code, "limitAstNodes"),
+        other => panic!("{other:?}"),
+    }
+}

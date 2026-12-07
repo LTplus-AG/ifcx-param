@@ -13,6 +13,7 @@ use super::{token, Definition, Frame, Member, Op, Solid};
 use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
+use crate::math;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -424,9 +425,13 @@ impl Run<'_> {
                 let pp = |m: &str| format!("{}/profile/{m}", op.path);
                 let mut prof =
                     BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
-                let origin = match &profile.origin {
-                    Some(o) => json(&self.eval(o, &pp("origin"))?),
-                    None => Value::Array(vec![Value::Number(0.0), Value::Number(0.0)]),
+                let (origin, o) = match &profile.origin {
+                    Some(o) => {
+                        let v = self.eval(o, &pp("origin"))?;
+                        let n = numbers(&v);
+                        (json(&v), (n[0], n[1]))
+                    }
+                    None => (Value::Array(vec![Value::Number(0.0); 2]), (0.0, 0.0)),
                 };
                 prof.insert("origin".into(), origin);
                 let mut got = BTreeMap::new();
@@ -450,6 +455,9 @@ impl Run<'_> {
                     if wall.partial_cmp(&limit) != Some(Ordering::Less) {
                         return Err(Self::fail(pp("wall"), "hollowWall"));
                     }
+                }
+                if !outline_finite(profile.op, o, &got) {
+                    return Err(Self::fail(format!("{}/profile", op.path), "nonFinite"));
                 }
                 r.insert("profile".into(), Value::Object(prof));
             }
@@ -494,6 +502,32 @@ impl Run<'_> {
             f.insert("refDirection".to_string(), json(&r));
         }
         Ok(Value::Object(f))
+    }
+}
+
+/// Whether every outline point of a profile is finite (`spec/ops.md`, Outlines), each sum
+/// left to right; checked after the profile's own conditions, as the reference tool does (O7).
+fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bool {
+    let finite = |points: &[(f64, f64)]| points.iter().all(|(u, v)| u.is_finite() && v.is_finite());
+    let rectangle = |x: f64, y: f64, w: f64| {
+        finite(&[
+            (ou + w, ov + w),
+            (ou + x - w, ov + w),
+            (ou + x - w, ov + y - w),
+            (ou + w, ov + y - w),
+        ])
+    };
+    let ring = |r: f64| {
+        (0..16).all(|k| {
+            let phi = ((2.0 * std::f64::consts::PI) * k as f64) / 16.0;
+            finite(&[(ou + r * math::cos(phi), ov + r * math::sin(phi))])
+        })
+    };
+    match op {
+        "rectangle" => rectangle(m["x"], m["y"], 0.0),
+        "rectangleHollow" => rectangle(m["x"], m["y"], 0.0) && rectangle(m["x"], m["y"], m["wall"]),
+        "circle" => ring(m["radius"]),
+        _ => ring(m["radius"]) && ring(m["radius"] - m["wall"]),
     }
 }
 

@@ -260,6 +260,20 @@ const OPS: &[&str] = &[
     "polyline3",
 ];
 
+/// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
+/// document, summed.
+const MAX_AST_NODES: usize = 100_000;
+
+/// The nodes of a lowered expression, a `lit` counting one. Its depth is capped at
+/// `limitAstDepth` by lowering.
+fn count(node: &Node) -> usize {
+    1 + match node {
+        Node::Lit(_) | Node::Ref(_) => 0,
+        Node::Get(inner, _) | Node::Lambda(_, inner) => count(inner),
+        Node::Call { args, .. } | Node::List(args) => args.iter().map(count).sum(),
+    }
+}
+
 /// A structural string: one that does not start with `=`, which would be expression text.
 fn structural(s: &str) -> bool {
     !s.starts_with('=')
@@ -351,6 +365,8 @@ struct Loader {
     env: TypeEnv,
     enums: BTreeMap<String, BTreeSet<String>>,
     op_ids: BTreeSet<String>,
+    /// The expression nodes lowered so far, for `limitAstNodes`.
+    nodes: usize,
 }
 
 impl Loader {
@@ -746,6 +762,14 @@ impl Loader {
     ) -> Result<Node, LoadError> {
         let v = v.ok_or_else(|| invalid(path, "missing"))?;
         let node = Node::from_json(v).map_err(|e| expr_error(path, e))?;
+        self.nodes += count(&node);
+        if self.nodes > MAX_AST_NODES {
+            return Err(LoadError::Invalid {
+                code: "limitAstNodes",
+                path: path.to_string(),
+                message: format!("more than {MAX_AST_NODES} expression nodes in the document"),
+            });
+        }
         let typed = typecheck(&node, &self.env).map_err(|e| expr_error(path, e))?;
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
