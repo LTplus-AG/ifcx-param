@@ -380,15 +380,31 @@ fn kernel_failures_and_bad_points() {
 /// `limitOutput`: more than 1,000,000 points over the instance's meshes.
 #[test]
 fn baked_output_is_limited() {
-    let many = Mesh {
-        points: vec![[0.0; 3]; 400_000],
-        triangles: vec![[0, 1, 2]],
-    };
-    // The handle has three solids: the third crosses the limit.
-    assert_eq!(
-        handle().bake(&mut Fixed(Ok(many))),
-        Err(BakeError::LimitOutput)
-    );
+    // The handle has three blocks. The first two mesh by the rules, 16 points; the third gives
+    // `extra` points, metered before its mesh is checked.
+    struct Third {
+        calls: usize,
+        extra: usize,
+    }
+    impl Kernel for Third {
+        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+            self.calls += 1;
+            if self.calls < 3 {
+                return Rules.extrude(outline, levels);
+            }
+            Ok(Mesh {
+                points: vec![[0.0; 3]; self.extra],
+                triangles: vec![[0, 1, 2]],
+            })
+        }
+    }
+    let bake = |extra: usize| handle().bake(&mut Third { calls: 0, extra });
+    assert_eq!(bake(1_000_000 - 16 + 1), Err(BakeError::LimitOutput));
+    // At the limit the third mesh is metered, then rejected as not the rules' mesh.
+    assert!(matches!(
+        bake(1_000_000 - 16),
+        Err(BakeError::Rejected { path, .. }) if path == "#/representations/0/ops/2"
+    ));
     // Triangles count towards the bytes before the mesh is serialised.
     let dense = Mesh {
         points: vec![[0.0; 3]; 3],
@@ -400,22 +416,85 @@ fn baked_output_is_limited() {
     );
 }
 
-/// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`.
+/// Rounding: `round(v × 10^6) / 10^6`, halves towards +∞, `-0` written `0`. The handle's
+/// rose, which has no frame, gets bounds that need it.
 #[test]
 fn points_round_once_halves_up() {
-    let mesh = one_triangle(vec![
-        [0.0000005, -0.0000005, -0.0000004],
-        [0.0000015, -0.0000015, 1.23456749],
-        [1.4999999e-6, 2.5e-7, -0.0],
-    ]);
-    let bake = handle().bake(&mut Fixed(Ok(mesh))).expect("bakes");
+    let (_, given, profile) =
+        case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
+    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
+    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+        panic!("representations")
+    };
+    let Some(Value::Object(rose)) = get_mut(&mut entries[0], &["ops"]).and_then(|ops| match ops {
+        Value::Array(a) => a.get_mut(0),
+        _ => None,
+    }) else {
+        panic!("the rose")
+    };
+    let bounds = |a: f64, b: f64| {
+        let lit = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
+        parse(&format!(
+            r#"{{"op": "list", "args": [{}, {}]}}"#,
+            lit(a),
+            lit(b)
+        ))
+        .expect("parses")
+    };
+    rose.insert("x".into(), bounds(0.0000005, 0.0000015));
+    rose.insert("y".into(), bounds(-0.0000015, -0.0000005));
+    rose.insert("z".into(), bounds(-0.0000004, 1.23456749));
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    let bake = eval.bake(&mut Rules).expect("bakes");
     let points = bake.children()["Body"].attributes["usd::usdgeom::mesh"].clone();
     let points = get(&points, "points").map(canon).expect("points");
-    // The first block has no frame; the second and third repeat these points.
     assert!(
-        points.starts_with("[[0.000001,0,0],[0.000002,-0.000001,1.234567],[0.000001,0,0],"),
+        points.starts_with(
+            "[[0.000001,-0.000001,0],[0.000002,-0.000001,0],[0.000002,0,0],[0.000001,0,0],\
+             [0.000001,-0.000001,1.234567],"
+        ),
         "{points}"
     );
+}
+
+/// A kernel that meshes by the rules, then reverses the triangles or swaps the first two
+/// points (with their indices). Both keep the surface and its winding.
+struct Permuting {
+    swap_points: bool,
+}
+
+impl Kernel for Permuting {
+    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+        let mut m = Rules.extrude(outline, levels)?;
+        if self.swap_points {
+            m.points.swap(0, 1);
+            for i in m.triangles.iter_mut().flatten() {
+                *i = match *i {
+                    0 => 1,
+                    1 => 0,
+                    i => i,
+                };
+            }
+        } else {
+            m.triangles.reverse();
+        }
+        Ok(m)
+    }
+}
+
+/// `spec/ops.md` fixes the order of both lists and the outputDigest hashes them, so a mesh in
+/// another order is rejected, not baked as another child.
+#[test]
+fn a_mesh_out_of_spec_order_does_not_bake() {
+    for swap_points in [false, true] {
+        assert!(
+            matches!(
+                handle().bake(&mut Permuting { swap_points }),
+                Err(BakeError::Rejected { path, .. }) if path == "#/representations/0/ops/0"
+            ),
+            "swap_points: {swap_points}"
+        );
+    }
 }
 
 /// A definition without `interface.ports` writes no `ports`; one whose port `when` is false

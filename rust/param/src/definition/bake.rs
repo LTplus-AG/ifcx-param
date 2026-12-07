@@ -10,8 +10,8 @@ use std::fmt;
 use super::eval::Evaluation;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest};
-use crate::jcs::{canonical_string, Value};
-use crate::kernel::{Kernel, KernelFailure, Mesh, Outline};
+use crate::jcs::{write_number, JcsError, Value};
+use crate::kernel::{rules, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -36,8 +36,9 @@ pub enum BakeError {
     /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). It is metered on
     /// each kernel mesh before the mesh is checked, so an oversized broken mesh gives this.
     LimitOutput,
-    /// The kernel rejected a solid, or gave a mesh that is empty or has an index outside its
-    /// points: an evaluation error of the instance with no registry code yet (provisional).
+    /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
+    /// fixes, points and triangles in their order: an evaluation error of the instance with no
+    /// registry code yet (provisional). A cap with no ear is one too.
     Rejected {
         /// The field path of the record.
         path: String,
@@ -270,14 +271,6 @@ fn solid(
     if budget.vertices > LIMIT_VERTICES || budget.floor > LIMIT_BYTES {
         return Err(BakeError::LimitOutput);
     }
-    if local.triangles.is_empty() {
-        // `spec/ops.md`, Geometry calls: a block or extrude has no empty result, so an empty
-        // mesh is a kernel failure.
-        return Err(rejected("an empty mesh"));
-    }
-    if local.triangles.iter().flatten().any(|&i| i as usize >= n) {
-        return Err(rejected("a triangle index outside the mesh's points"));
-    }
     let frames: Vec<Placement> = items(record.get_member("frames"))
         .iter()
         .map(Placement::of)
@@ -296,6 +289,14 @@ fn solid(
         }
         mesh.points.push(point);
     }
+    // The outputDigest hashes the points and triangles in order, so a kernel that permutes
+    // either would bake another child (`spec/ops.md`, Solids).
+    let want = rules(&outline, levels).ok_or_else(|| rejected("a cap with no ear"))?;
+    if local != want {
+        return Err(rejected(
+            "not the mesh of spec/ops.md, Solids, in its order",
+        ));
+    }
     mesh.triangles
         .extend(local.triangles.iter().map(|t| t.map(|i| i + offset)));
     Ok(())
@@ -309,6 +310,12 @@ fn baked(
     budget: &mut Budget,
     name: &str,
 ) -> Result<BakedChild, BakeError> {
+    // Counted before the mesh is built, so an oversized one stops before it is allocated.
+    let bytes = mesh_bytes(&mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
+    budget.bytes = budget.bytes.saturating_add(bytes);
+    if budget.bytes > LIMIT_BYTES {
+        return Err(BakeError::LimitOutput);
+    }
     let number = |v: f64| Value::Number(v);
     let geometry = Value::Object(BTreeMap::from([
         (
@@ -331,14 +338,6 @@ fn baked(
             ),
         ),
     ]));
-    // Every point is finite and rounded, so the mesh canonicalises.
-    let bytes = canonical_string(&geometry)
-        .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?
-        .len();
-    budget.bytes = budget.bytes.saturating_add(bytes);
-    if budget.bytes > LIMIT_BYTES {
-        return Err(BakeError::LimitOutput);
-    }
     let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry)]);
     if envelope {
         let invisible =
@@ -355,6 +354,30 @@ fn baked(
         path: baked_node_path(&digest),
         output_digest: digest,
     })
+}
+
+/// The RFC 8785 bytes of a mesh as `usd::usdgeom::mesh` stores it,
+/// `{"faceVertexIndices":[..],"points":[[x,y,z],..]}`, counted without building it. Every
+/// point is finite and rounded, so only a bug makes it fail.
+fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
+    let indices = mesh.triangles.len() * 3;
+    let mut bytes = r#"{"faceVertexIndices":[],"points":[]}"#.len()
+        + indices.saturating_sub(1)
+        + mesh.points.len().saturating_sub(1);
+    for &i in mesh.triangles.iter().flatten() {
+        bytes += i.checked_ilog10().map_or(1, |d| d as usize + 1);
+    }
+    let mut digits = String::new();
+    for p in &mesh.points {
+        // `[x,y,z]`
+        bytes += 4;
+        for &v in p {
+            digits.clear();
+            write_number(&mut digits, v)?;
+            bytes += digits.len();
+        }
+    }
+    Ok(bytes)
 }
 
 /// A record's outline and levels (`spec/ops.md`, Outlines and Solids): a block's corners at
@@ -522,5 +545,52 @@ fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
     match items(v) {
         [a, b, c] => Some([num(Some(a))?, num(Some(b))?, num(Some(c))?]),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jcs::canonical_string;
+
+    /// The counted bytes are the bytes the baked node stores.
+    #[test]
+    fn mesh_bytes_count_the_canonical_mesh() {
+        let mut mesh = Mesh::default();
+        let geometry = |m: &Mesh| {
+            let n = |v: f64| Value::Number(v);
+            Value::Object(BTreeMap::from([
+                (
+                    "faceVertexIndices".to_string(),
+                    Value::Array(
+                        m.triangles
+                            .iter()
+                            .flatten()
+                            .map(|&i| n(f64::from(i)))
+                            .collect(),
+                    ),
+                ),
+                (
+                    "points".to_string(),
+                    Value::Array(
+                        m.points
+                            .iter()
+                            .map(|p| Value::Array(p.iter().map(|&v| n(v)).collect()))
+                            .collect(),
+                    ),
+                ),
+            ]))
+        };
+        for (p, t) in [
+            ([0.0, -0.000001, 1.234567], [0, 9, 10]),
+            ([1e21, 123456.5, -7.0], [99, 100, 4_294_967_295]),
+        ] {
+            let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
+            assert_eq!(mesh_bytes(&mesh), Ok(want));
+            mesh.points.push(p);
+            mesh.triangles.push(t);
+        }
+        let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
+        assert_eq!(mesh_bytes(&mesh), Ok(want));
     }
 }

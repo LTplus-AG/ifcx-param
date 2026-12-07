@@ -61,9 +61,102 @@ pub enum KernelFailure {
 pub trait Kernel {
     /// The solid of `outline` swept along local z from `levels[0]` to `levels[1]`, in the
     /// profile's local frame, the outline at (u, v, z). The crate places and rounds the points.
-    /// The mesh must be closed, each triangle counter-clockwise seen from outside, and not
-    /// empty. The crate checks only that it is not empty, that every index names a point, that
-    /// every placed point is finite (`nonFinite`), and that the instance's meshes stay within
-    /// `limitOutput`.
+    ///
+    /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
+    /// in the order the rules give. The outputDigest and baked node path hash both lists, so
+    /// any other mesh, even one with the same surface, bakes differently. The crate checks the
+    /// mesh against the rules and rejects any other; before that it meters `limitOutput` and
+    /// reports a placed point that is not finite (`nonFinite`).
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
+}
+
+/// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
+/// cap has no ear (Cap triangulation).
+pub(crate) fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
+    let level = |o: &[[f64; 2]], z: f64| o.iter().map(move |&[u, v]| [u, v, z]).collect::<Vec<_>>();
+    let mut m = Mesh::default();
+    match outline {
+        Outline::Polygon(o) => {
+            let n = u32::try_from(o.len()).ok()?;
+            m.points = [level(o, z0), level(o, z1)].concat();
+            let caps = ears(o)?;
+            m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
+            m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
+            for k in 0..n {
+                let k1 = (k + 1) % n;
+                m.triangles.extend([[k, k1, n + k1], [k, n + k1, n + k]]);
+            }
+        }
+        Outline::Circle { ring, centre } => {
+            let n = u32::try_from(ring.len()).ok()?;
+            let [cu, cv] = *centre;
+            m.points = [level(ring, z0), level(ring, z1)].concat();
+            m.points.extend([[cu, cv, z0], [cu, cv, z1]]);
+            let (c0, c1) = (2 * n, 2 * n + 1);
+            for k in 0..n {
+                let k1 = (k + 1) % n;
+                m.triangles.extend([
+                    [k, k1, n + k1],
+                    [k, n + k1, n + k],
+                    [c0, k1, k],
+                    [c1, n + k, n + k1],
+                ]);
+            }
+        }
+        Outline::Hollow { outer, inner } => {
+            let n = u32::try_from(outer.len()).ok()?;
+            m.points = [
+                level(outer, z0),
+                level(outer, z1),
+                level(inner, z0),
+                level(inner, z1),
+            ]
+            .concat();
+            let o = |j: u32, k: u32| j * n + k % n;
+            let i = |j: u32, k: u32| 2 * n + j * n + k % n;
+            for k in 0..n {
+                m.triangles.extend([
+                    [o(0, k), o(0, k + 1), o(1, k + 1)],
+                    [o(0, k), o(1, k + 1), o(1, k)],
+                    [i(0, k), i(1, k + 1), i(0, k + 1)],
+                    [i(0, k), i(1, k), i(1, k + 1)],
+                    [o(0, k), i(0, k + 1), o(0, k + 1)],
+                    [o(0, k), i(0, k), i(0, k + 1)],
+                    [o(1, k), o(1, k + 1), i(1, k + 1)],
+                    [o(1, k), i(1, k + 1), i(1, k)],
+                ]);
+            }
+        }
+    }
+    Some(m)
+}
+
+/// Cap triangulation by ear clipping (`spec/ops.md`, Cap triangulation): the list T, or None
+/// when a pass finds no ear.
+fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
+    let orient = |a: usize, b: usize, c: usize| {
+        let (a, b, c) = (o[a], o[b], o[c]);
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    };
+    let mut r: Vec<usize> = (0..o.len()).collect();
+    let mut out = Vec::new();
+    while r.len() >= 3 {
+        let m = r.len();
+        let ear = (1..=m).find(|&s| {
+            let (a, b, c) = (r[s - 1], r[s % m], r[(s + 1) % m]);
+            orient(a, b, c) > 0.0
+                && !r.iter().any(|&q| {
+                    q != a
+                        && q != b
+                        && q != c
+                        && orient(a, b, q) >= 0.0
+                        && orient(b, c, q) >= 0.0
+                        && orient(c, a, q) >= 0.0
+                })
+        })?;
+        let (a, b, c) = (r[ear - 1], r[ear % m], r[(ear + 1) % m]);
+        out.push([a, b, c].map(|i| i as u32));
+        r.remove(ear % m);
+    }
+    Some(out)
 }
