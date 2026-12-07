@@ -336,6 +336,12 @@ fn all_nfc(doc: &Value) -> bool {
     true
 }
 
+/// Whether an object is an expression node: exactly `op` and `args`, as the reference
+/// `isAstNode` reads it. Any other object is data, whatever its keys.
+fn is_expr(m: &BTreeMap<String, Value>) -> bool {
+    m.len() == 2 && m.contains_key("op") && m.contains_key("args")
+}
+
 /// A structural string: one that does not start with `=`, which would be expression text.
 fn structural(s: &str) -> bool {
     !s.starts_with('=')
@@ -560,13 +566,13 @@ impl Loader {
         Ok(())
     }
 
-    /// Lowers and types every expression under `v`, an object with an `op` member, without
+    /// Lowers and types every expression under `v`, an object of exactly `op` and `args`, without
     /// keeping it. An iterative walk, bounded by the document depth.
     fn type_all(&mut self, v: &Value, path: &str) -> Result<(), LoadError> {
         let mut stack = vec![(v, path.to_string())];
         while let Some((v, path)) = stack.pop() {
             match v {
-                Value::Object(m) if m.contains_key("op") => {
+                Value::Object(m) if is_expr(m) => {
                     self.typed(Some(v), &path, None)?;
                 }
                 Value::Object(m) => {
@@ -615,7 +621,7 @@ impl Loader {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
                 let path = format!("/properties/{}", token(key));
                 let expr = match v {
-                    Value::Object(m) if !m.contains_key("op") => {
+                    Value::Object(m) if !is_expr(m) => {
                         only(m, &["expr", "displayUnit"], &path, false)?;
                         m.get("expr")
                     }
@@ -1114,7 +1120,7 @@ impl Loader {
     /// provisionally).
     fn frame(&mut self, v: &Value, path: &str) -> Result<Frame, LoadError> {
         let m = obj(v, path)?;
-        if m.contains_key("op") {
+        if is_expr(m) {
             return Err(unsupported(path, "a frame written as an expression"));
         }
         if m.contains_key("rotate") {

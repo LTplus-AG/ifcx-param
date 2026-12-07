@@ -772,6 +772,12 @@ fn load_rules_round_six() {
         r("nope")
     ));
     assert_eq!(invalid_at(&port), "/interface/ports/p/size");
+    // An anchor may be named `op`: only an object of exactly `op` and `args` is an expression.
+    let point = format!(r#"{{"op": "list", "args": [{0}, {0}, {0}]}}"#, m(0.0));
+    let named_op = with(&format!(
+        r#""interface": {{"anchors": {{"op": {{"point": {point}}}}}}}"#
+    ));
+    assert!(Definition::load(&named_op).is_ok());
     let base = definition(&body(&unit_block("")));
     assert_eq!(
         invalid_at(&base.replace("example.org/test/box", "example.org/x//y")),
