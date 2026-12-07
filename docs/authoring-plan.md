@@ -132,7 +132,8 @@ example, read into the graph and written out, gives the same canonical digest.
 ### MCP tools
 
 The tool functions and a standalone server are in this repository's npm package, and ifc-lite
-`packages/mcp` registers the same functions ([D2][decided]). Pattern from the IDS authoring tools
+`packages/mcp` registers the same functions, which there call the `ifcx-param` export of
+`@ifc-lite/wasm`, the build the viewer uses ([D2][decided]). Pattern from the IDS authoring tools
 in `packages/mcp/src/tools/ids-authoring.ts`: the document travels in the call ([D14][decided]), a
 batch of edits applies all or nothing, a refusal returns each problem with a path, and no tool is
 `mutate`. Tools that return a pass or fail verdict (`param_check`,
@@ -146,7 +147,7 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
 | `param_preview` | `doc`, `values?`, `context?`, `row?` | per representation: ops by field path (and `id` where set), record count, axis-aligned bounds in mm, material partition; no mesh |
-| `param_explain` | `code` | registry row, spec link, a minimal failing and fixed fragment |
+| `param_explain` | `code`, `location?` | registry row, repair hint, spec link, a minimal failing and fixed fragment |
 | `param_print` | `doc`, `form` (`source` or `canonical`) | the document in that form, with digest for canonical |
 | `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |
 
@@ -165,11 +166,11 @@ ifc-lite kernel adapter and comes later.
 
 | Helps | Hurts | Mitigation |
 |---|---|---|
-| Units in the text (`900 mm`, `2mm`), checked dimensions | `1` is an integer and `1.0` dimensionless; no exponents; no leading `0` (`012`) | hint per code ([D11][decided]); examples in the skill |
+| Units in the text (`900 mm`, `2mm`), checked dimensions | `1` is an integer and `1.0` dimensionless; no exponents; no leading `0` (`012`) | hint by code and member ([D11][decided]), with the message naming the error; examples in the skill |
 | Small grammar, no statements; iteration only through the `repeat` op | Defaults and ranges are typed literals (`{"q": "900", "u": "mm"}`), not expression text, so two notations for one quantity | Skill states the rule; the check names the member ([D13][decided]) |
 | Stable codes and field paths | Op pointers use array indices (`/representations/0/ops/3`), which shift when an op is inserted; a diagnostic inside a used definition (`handle:sash1#/inputs/projection`) names a member of another document | `param_edit` applies a batch in order; the agent re-reads paths after a check and edits the used definition or the binding a nested diagnostic names ([D6][decided]) |
 | Flex cases as built-in tests | Digests and pins cannot be written by hand | `param_pin` computes them |
-| Closed member lists: a typo is an error, not ignored | Id grammar `[a-z][A-Za-z0-9]*` rejects `frame_width` | Code and hint name the grammar |
+| Closed member lists: a typo is an error, not ignored | Id grammar `[a-z][A-Za-z0-9]*` rejects `frame_width` | The hint for that member names the grammar |
 | Error messages are free text, so tools may add hints | Free text differs between tools | Evals score on code and path, not message |
 
 ### Corpus, skill and evals
@@ -220,8 +221,8 @@ ifc-lite kernel adapter and comes later.
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
-| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0 end to M1a |
-| Hint text per code | MCP, editor | hint column in the registry ([D11][decided]) | none |
+| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
+| Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |
 
@@ -230,12 +231,12 @@ ifc-lite kernel adapter and comes later.
 Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M), document loader
 (M), MCP tools (M), skill and evals (S), CodeMirror lint with source spans (S to M).
 
-1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
+1. M0.5: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
    built on the existing wasm32-unknown-unknown CI step. They expose per-expression lowering and typing, crate codes mapped to
    registry codes, and `explain`.
    Enough for `param_explain`, `param_examples` and a syntax lint of expression strings; checking
    names needs the loader's scope.
-2. M0.5: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
+2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
    `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
    covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
    that scope gets an explicit "unsupported" diagnostic, never a silent pass.
