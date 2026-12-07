@@ -37,7 +37,10 @@ pub enum Failure {
     /// An evaluation error: its registry code, the field path where it arose and, for an
     /// error in a derived value, the field path where it took effect.
     Evaluation {
-        /// The registry code.
+        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` (an
+        /// outline point, at the profile, or a value the `sourceHash` preimage cannot hold, at
+        /// `#/inputs`), `frameAxis`, `portPhases`, or the code an expression raises
+        /// (`evaluation` when it has no registry code).
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -133,6 +136,11 @@ impl Definition {
     /// composed node holds them (a quantity in SI, a material as `{ref}`); an input it leaves
     /// out takes its default or is unset. `profile` is the requested bake profile's
     /// representations.
+    ///
+    /// The value tests (`range`, `step`, `allowed`, `steps`) are not applied: a value outside
+    /// them evaluates as if it were inside, and gets records and a `sourceHash`, where the spec
+    /// makes the instance not evaluable (`spec/evaluation.md`, step 1). Check them before
+    /// stamping. Provisional until value resolution lands.
     pub fn evaluate(
         &self,
         values: &BTreeMap<String, Value>,

@@ -1249,8 +1249,11 @@ impl Loader {
             }
             let rp = format!("{path}/rotate");
             let rm = obj(r, &rp)?;
+            // `rotate` may be an expression (wire-schemas.md, Member kinds): its names and
+            // releases are checked like any other expression's.
             if is_expr(rm) {
-                return Err(unsupported(&rp, "a rotate written as an expression"));
+                self.typed(Some(r), &rp, None, false)?;
+                return Err(unsupported(&rp, "a rotated frame"));
             }
             only(rm, &["axis", "angle"], &rp, false)?;
             // The spec gives `rotate`'s members no types yet: names and releases only.

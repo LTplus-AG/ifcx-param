@@ -116,6 +116,28 @@ fn conformance_vectors() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Only the vectors' generated child waits for a handedness the evaluator does not state; the
+/// same case under another name fails, so a missed handedness cannot hide as not-yet.
+#[test]
+fn an_unstated_handedness_fails_unless_generated() {
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let hashes = include_str!("../../../spec/vectors/hashes.json");
+    let generated = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
+    let outcome = |source: &str, name: &str| {
+        let report = run_with(Kind::Hashes, source, &documents).expect("runs");
+        report
+            .cases
+            .into_iter()
+            .find(|c| c.id.ends_with(name))
+            .map(|c| c.outcome)
+            .expect("the case is reported")
+    };
+    assert_eq!(outcome(hashes, generated), Wait(NotYet::Subset));
+    let renamed = hashes.replace(generated, "renamed handle");
+    assert!(matches!(outcome(&renamed, "renamed handle"), Fail(_)));
+}
+
 #[cfg(not(target_os = "wasi"))]
 #[test]
 fn every_vector_file_is_registered() {

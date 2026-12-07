@@ -904,6 +904,11 @@ fn load_rules_round_six() {
         unsupported(&to_13(rotated(&r("w")))),
         "/interface/ports/p/frame/rotate"
     );
+    // An expression in `rotate`'s place has its names resolved.
+    assert_eq!(
+        invalid_at(&to_13(rotated(&r("nope")))),
+        "/interface/ports/p/frame/rotate"
+    );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
     assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
     let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));

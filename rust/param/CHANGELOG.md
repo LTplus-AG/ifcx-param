@@ -13,12 +13,16 @@
   `enumMember`, `missingMaterial`), runs the checks, and gives an `Evaluation` with the
   procedural records, the material partition and the `sourceHash` preimage and digest. It fails
   with every validation error of the given values, the first failing check, or an evaluation
-  error (`interval`, `nonPositiveSize`, `hollowWall`, `frameAxis`, `portPhases`, or one an
-  expression raises), in the spec's canonical order: a derived value's error takes effect only
+  error (`interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` at a profile whose outline
+  point is not finite or at `#/inputs` for a value the `sourceHash` preimage cannot hold,
+  `frameAxis`, `portPhases`, or the code an expression raises, `evaluation` when it has none),
+  in the spec's canonical order: a derived value's error takes effect only
   where an evaluated expression reads it. The ports, the properties and the `ifc.occurrence`
   attributes are evaluated after geometry, their values not kept yet. Provisional: a solid's
   `material` must be a material input (Annex C item 47), and an `at` states `axis` and
-  `refDirection` together (item 72).
+  `refDirection` together (item 72). Known gap: the value tests (`range`, `step`, `allowed`,
+  `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the
+  spec makes such an instance not evaluable.
 - `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes
   `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of

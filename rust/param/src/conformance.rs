@@ -1565,15 +1565,12 @@ mod hashes {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
-        // An element a `use` produces always states handedness, read or not; the slice
-        // evaluates a definition on its own, so that element waits.
-        let context = |p: &Value| entries(get(p, "context")).len();
-        if context(eval.source_preimage()) == 0
-            && context(pre) == 1
-            && get(pre, "context")
-                .and_then(|c| get(c, "handedness"))
-                .is_some()
-        {
+        // An element a `use` produces always states handedness, read or not
+        // (`spec/hashes-records.md`, sourceHash `context`); the slice evaluates a definition on
+        // its own, so that element waits. The vectors mark it only by its name. Any other case
+        // compares, so a handedness the evaluator misses fails.
+        let generated = text(case, "name").is_ok_and(|n| n.starts_with("generated child "));
+        if generated && entries(get(eval.source_preimage(), "context")).is_empty() {
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
         same("the preimage", &canon(eval.source_preimage()), &canon(pre))?;
