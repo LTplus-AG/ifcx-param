@@ -648,4 +648,13 @@ mod tests {
             "1",
         );
     }
+
+    #[test]
+    #[should_panic(expected = "loop at one instance")]
+    fn a_ref_cycle_through_a_checked_node_is_a_compile_error() {
+        passes(
+            r##"{"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a", "type": "integer"}}, "$ref": "#/$defs/a"}"##,
+            "1",
+        );
+    }
 }

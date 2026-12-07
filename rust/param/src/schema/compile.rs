@@ -94,8 +94,9 @@ pub(super) fn compile(schemas: &'static BTreeMap<&'static str, Value>) -> Compil
     }
 }
 
-/// Panics if aliases and picked branches lead from a node back to itself, a loop at one
-/// instance that the walk would follow forever.
+/// Panics if the subschemas a node applies at the instance itself lead back to it, a loop the
+/// walk would follow forever. Conservative: both branches of an `if` count, though one instance
+/// takes only one.
 fn no_cycle_at_one_instance(nodes: &[Node]) {
     #[derive(Clone, Copy, PartialEq)]
     enum Seen {
@@ -110,12 +111,16 @@ fn no_cycle_at_one_instance(nodes: &[Node]) {
             Seen::No => {}
         }
         seen[i] = Seen::OnPath;
-        let next = match nodes[i].shape {
-            Shape::Alias(target) => [Some(target), None],
-            Shape::Pick(_, then, other) => [then, other],
-            Shape::Plain | Shape::Applies => [None, None],
+        let n = &nodes[i];
+        let (cond, then, other) = match n.cond {
+            Some((c, t, o)) => (Some(c), t, o),
+            None => (None, None, None),
         };
-        for j in next.into_iter().flatten() {
+        let next = [n.reference, n.not, cond, then, other]
+            .into_iter()
+            .flatten();
+        let next = next.chain(n.all_of.iter().chain(&n.any_of).chain(&n.one_of).copied());
+        for j in next {
             visit(j, nodes, seen);
         }
         seen[i] = Seen::Done;
