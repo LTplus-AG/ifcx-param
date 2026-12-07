@@ -294,7 +294,10 @@ fn a_mirrored_child_fails_on_invalid_values() {
     let failing = outcome("mirrored", Value::Number(-0.12));
     assert_eq!(failing, Wait(NotYet::Subset));
     let normal = outcome("normal", Value::Number(-0.12));
-    assert!(matches!(&normal, Fail(_)), "{normal:?}");
+    assert!(
+        matches!(&normal, Fail(w) if w.starts_with("interval at")),
+        "{normal:?}"
+    );
 }
 
 /// `hashes` with the generated child's preimage edited, its bytes and digest following, so only
