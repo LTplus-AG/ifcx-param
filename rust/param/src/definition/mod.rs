@@ -15,6 +15,11 @@
 //! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than
 //! the document's `language` is a load error. Value tests (`range`, `step`,
 //! `allowed`, `steps`) are not applied yet: they come with value resolution.
+//!
+//! [`LoadError::Unsupported`] says nothing about validity. Loading stops at the first member the
+//! slice cannot evaluate, so a document that also breaks a load rule elsewhere, even inside that
+//! member, may report Unsupported rather than the load error. A frame with `rotate` (1.3) is a
+//! load error in an earlier document and unsupported from 1.3, whether on an op or a port.
 
 mod eval;
 
@@ -44,7 +49,8 @@ pub enum LoadError {
         /// What is wrong, free text.
         message: String,
     },
-    /// A member valid in the spec that this evaluator does not evaluate yet.
+    /// A member this evaluator does not evaluate yet. It makes no claim that the document is
+    /// valid: other load errors may go unreported.
     Unsupported {
         /// The JSON Pointer of the member.
         path: String,

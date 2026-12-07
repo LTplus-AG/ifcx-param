@@ -6,8 +6,9 @@
   document's bytes and types the subset the slice evaluates: inputs other than slots, enums,
   derived values, checks, Body and Clearance entries with `block` and `extrude` ops (rectangle,
   rectangleHollow, circle and circleHollow profiles), frames, block envelopes, ports and
-  anchors. A construct of a release later than the document's `language` is a load error;
-  anything else outside the subset is `LoadError::Unsupported`. `Definition::evaluate` resolves stored values (`undeclaredKey`,
+  anchors. A construct of a release later than the document's `language` is a load error, a
+  frame with `rotate` included (1.3); anything else outside the subset is
+  `LoadError::Unsupported`, which makes no claim that the document is valid. `Definition::evaluate` resolves stored values (`undeclaredKey`,
   `nullValue`, `valueType`, `enumMember`, `missingMaterial`), runs the checks, and gives an
   `Evaluation` with the procedural records, the material partition and the `sourceHash`
   preimage and digest. It fails with every validation error of the given values, the first
