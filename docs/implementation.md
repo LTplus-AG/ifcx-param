@@ -445,7 +445,8 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | `ifcx-param` | Contents | First consumed in ifc-lite by |
 |---|---|---|
 | 0.1.0 | m0a to m0e: parser, units and types, maths library, conformance runner (unstable, behind a feature); the load side of the expression suite; an intermediate M0 release ([above](#publishing-the-crate)) | nothing; ifc-lite takes no M0 dependency |
-| 0.2.0 | m0f: the expression evaluator; M0.5: the slice evaluator on it, hashes, the `Kernel` trait (b0) | PR b0-i |
+| 0.2.0 | m0f: the expression evaluator; M0.5: the slice evaluator on it, hashes, the `Kernel` trait (b0) | nothing; PR b0-i takes 0.2.1 |
+| 0.2.1 | `kernel::spec_mesh`, the `block` and `extrude` mesh bake checks, made stable for the adapter | PR b0-i |
 | 0.3.0 | M0.5: the document API module (D16) with the loader and `flex` (D1) ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)) | PR b, which also moves the adapter to 0.3 |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 

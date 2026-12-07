@@ -13,18 +13,17 @@ use std::sync::OnceLock;
 
 use common::{canon, get};
 
-use ifcx_param::conformance::mesh_rules;
 use ifcx_param::definition::{BakeError, Definition, Evaluation, LoadError, Stamp};
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
+use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
-/// A kernel that gives the mesh rules of `spec/ops.md` for `block` and `extrude`, which
+/// The trivial conforming kernel: it returns `spec_mesh`, which
 /// `rules_give_the_vector_triangles` pins to the reference tool.
 struct Rules;
 
 impl Kernel for Rules {
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        mesh_rules(outline, levels).ok_or_else(|| KernelFailure::Rejected("no ear".into()))
+        spec_mesh(outline, levels)
     }
 }
 
@@ -293,10 +292,20 @@ fn kernel_failures_and_bad_points() {
         })
     );
     // A cap whose orientations underflow to 0 has no ear: an error of the record, found
-    // before the kernel, here one that would pend.
+    // before the kernel, here one that would pend. `spec_mesh` rejects it with the same reason.
     let flat = rose([0.0, 1e-200], [0.0, 1e-200], [0.0, 1.0])
         .bake(&mut Fixed(Err(KernelFailure::Pending)));
-    assert!(matches!(flat, Err(BakeError::Rejected { path, .. }) if path == first));
+    let line = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]);
+    let Err(KernelFailure::Rejected(reason)) = spec_mesh(&line, [0.0, 1.0]) else {
+        panic!("no ear")
+    };
+    assert_eq!(
+        flat,
+        Err(BakeError::Rejected {
+            path: first.clone(),
+            reason
+        })
+    );
     // A block has no empty result: an empty mesh is a kernel failure.
     let empty = bake(Ok(Mesh::default()));
     assert!(matches!(empty, Err(BakeError::Rejected { path, .. }) if path == first));
@@ -799,7 +808,7 @@ fn placed(frames: &[Value], p: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// The crate's mesh rules give the reference tool's meshes in `spec/vectors/meshes.json`, for
+/// `spec_mesh` gives the reference tool's meshes in `spec/vectors/meshes.json`, for
 /// every case: the points, placed and rounded, and the triangles. Polygons are first taken as
 /// `spec/ops.md` Outlines says: a last point equal to the first dropped, a clockwise one
 /// reversed.
@@ -855,7 +864,7 @@ fn rules_give_the_vector_triangles() {
                 other => panic!("a profile the vectors do not use: {other:?}"),
             },
         };
-        let mesh = mesh_rules(&outline, levels).expect("an ear");
+        let mesh = spec_mesh(&outline, levels).expect("an ear");
         let frames = common::items(get(case, "frames"));
         let points: Vec<[f64; 3]> = mesh.points.iter().map(|&p| placed(frames, p)).collect();
         let want: Vec<[f64; 3]> = common::items(get(case, "points"))
