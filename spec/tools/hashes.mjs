@@ -439,7 +439,7 @@ function selfCheck(h, r) {
       if (c.filePath !== undefined) ok(c.marker !== undefined, `${s} "${c.name}": missing marker`);
       // A generated child always states handedness, and a stated one is normal or mirrored (sourceHash `context`).
       const hand = c.preimage?.context?.handedness;
-      if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${c.useSite !== undefined ? 'a useSite' : 'a case'} without normal or mirrored handedness`);
+      if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${hand === undefined ? 'a useSite case with no handedness' : `handedness ${JSON.stringify(hand)} not normal or mirrored`}`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {

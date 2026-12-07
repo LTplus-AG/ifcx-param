@@ -122,37 +122,30 @@ fn conformance_vectors() {
 fn an_unstated_handedness_fails_unless_generated() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
-    let hashes = include_str!("../../../spec/vectors/hashes.json");
-    let generated = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
-    let outcome = |source: &str, name: &str| {
-        let report = run_with(Kind::Hashes, source, &documents).expect("runs");
-        report
-            .cases
-            .into_iter()
-            .find(|c| c.id.ends_with(name))
-            .map(|c| c.outcome)
-            .expect("the case is reported")
+    let outcome = |source: &str| generated_outcome(source, &documents);
+    let plain = |text: &str| {
+        edit_case(text, |case| {
+            case.remove("useSite");
+        })
     };
-    assert_eq!(outcome(hashes, generated), Wait(NotYet::Subset));
-    let plain = hashes.replace(r#""useSite": "handle:sash1","#, "");
-    assert_ne!(plain, hashes, "the generated child has a useSite");
-    assert!(matches!(outcome(&plain, generated), Fail(_)));
+    assert_eq!(outcome(HASHES), Wait(NotYet::Subset));
+    assert!(matches!(outcome(&plain(HASHES)), Fail(_)));
     // The rest of a generated child's preimage still compares: a wrong value fails.
-    let wrong = edit_child(hashes, |pre| {
+    let wrong = edit_child(HASHES, |pre| {
         let Some(Value::Object(values)) = pre.get_mut("values") else {
             panic!("values")
         };
         values.insert("leverLength".into(), Value::Number(0.5));
     });
     assert!(
-        matches!(outcome(&wrong, generated), Fail(why) if why.contains("without handedness")),
+        matches!(outcome(&wrong), Fail(why) if why.contains("without handedness")),
         "{:?}",
-        outcome(&wrong, generated)
+        outcome(&wrong)
     );
     // A useSite case must state `normal` or `mirrored`; a mirrored one compares the rest of
     // its preimage, then waits.
     let handed = |h: Option<Value>, lever: f64| {
-        edit_child(hashes, |pre| {
+        edit_child(HASHES, |pre| {
             let Some(Value::Object(c)) = pre.get_mut("context") else {
                 panic!("a context")
             };
@@ -167,8 +160,7 @@ fn an_unstated_handedness_fails_unless_generated() {
         })
     };
     let s = |h: &str| Some(Value::String(h.into()));
-    let fails =
-        |text: &str, why: &str| matches!(outcome(text, generated), Fail(w) if w.contains(why));
+    let fails = |text: &str, why: &str| matches!(outcome(text), Fail(w) if w.contains(why));
     assert!(fails(&handed(None, 0.12), "no handedness"));
     assert!(fails(
         &handed(s("Mirrored"), 0.12),
@@ -178,10 +170,7 @@ fn an_unstated_handedness_fails_unless_generated() {
         &handed(Some(Value::Bool(true)), 0.12),
         "not normal or mirrored"
     ));
-    assert_eq!(
-        outcome(&handed(s("mirrored"), 0.12), generated),
-        Wait(NotYet::Subset)
-    );
+    assert_eq!(outcome(&handed(s("mirrored"), 0.12)), Wait(NotYet::Subset));
     assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
     // The handedness is checked before a case waits for its uses.
     let waiting = |h: Option<Value>| {
@@ -196,17 +185,11 @@ fn an_unstated_handedness_fails_unless_generated() {
             );
         })
     };
-    assert_eq!(
-        outcome(&waiting(s("normal")), generated),
-        Wait(NotYet::Subset)
-    );
+    assert_eq!(outcome(&waiting(s("normal"))), Wait(NotYet::Subset));
     assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
     assert!(fails(&waiting(None), "no handedness"));
-    assert_eq!(
-        outcome(&waiting(s("mirrored")), generated),
-        Wait(NotYet::Subset)
-    );
-    let bare = edit_child(hashes, |pre| {
+    assert_eq!(outcome(&waiting(s("mirrored"))), Wait(NotYet::Subset));
+    let bare = edit_child(HASHES, |pre| {
         pre.remove("context");
     });
     assert!(fails(&bare, "context is not an object"));
@@ -214,24 +197,20 @@ fn an_unstated_handedness_fails_unless_generated() {
     // that fails as `normal` fails mirrored too. (No vector yet has a generated child whose
     // definition reads handedness, the case that waits.)
     for h in ["normal", "mirrored"] {
-        let mut file = parse(&handed(s(h), 0.12)).expect("parses");
-        let Some(Value::Object(given)) = child(&mut file).get_mut("given") else {
-            panic!("given")
-        };
-        given.insert("leverLength".into(), Value::String("long".into()));
-        let text = canonical_string(&file).expect("canonical");
-        assert!(
-            matches!(outcome(&text, generated), Fail(w) if w.contains("leverLength")),
-            "{h} {:?}",
-            outcome(&text, generated)
-        );
+        let text = edit_case(&handed(s(h), 0.12), |case| {
+            let Some(Value::Object(given)) = case.get_mut("given") else {
+                panic!("given")
+            };
+            given.insert("leverLength".into(), Value::String("long".into()));
+        });
+        assert!(fails(&text, "leverLength"), "{h} {:?}", outcome(&text));
     }
     // A stated handedness is checked in any case, generated or not.
-    let text = handed(s("Mirrored"), 0.12);
-    let plain = text.replace(r#","useSite":"handle:sash1""#, "");
-    assert_ne!(plain, text, "the useSite is dropped");
-    assert!(matches!(outcome(&plain, generated), Fail(w) if w.contains("not normal or mirrored")));
-    let flat = edit_child(hashes, |pre| {
+    assert!(fails(
+        &plain(&handed(s("Mirrored"), 0.12)),
+        "not normal or mirrored"
+    ));
+    let flat = edit_child(HASHES, |pre| {
         pre.insert("context".into(), Value::String("mirrored".into()));
     });
     assert!(fails(&flat, "context is not an object"));
@@ -260,30 +239,22 @@ fn a_mirrored_child_fails_on_invalid_values() {
     m.insert("version".into(), Value::String("9.0.0".into()));
     documents.push(canonical_string(&doc).expect("canonical"));
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
-    let hashes = include_str!("../../../spec/vectors/hashes.json");
-    let generated = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
     let outcome = |hand: &str, length: Value| {
-        let mirrored = edit_child(hashes, |pre| {
+        let handed = edit_child(HASHES, |pre| {
             let Some(Value::Object(c)) = pre.get_mut("context") else {
                 panic!("a context")
             };
             c.insert("handedness".into(), Value::String(hand.into()));
         });
-        let mut file = parse(&mirrored).expect("parses");
-        let Some(Value::Object(given)) = child(&mut file).get_mut("given") else {
-            panic!("given")
-        };
-        given.insert("leverLength".into(), length);
-        let pin = Value::String(format!("{lever}@9.0.0"));
-        child(&mut file).insert("definition".into(), pin);
-        let text = canonical_string(&file).expect("canonical");
-        let report = run_with(Kind::Hashes, &text, &documents).expect("runs");
-        report
-            .cases
-            .into_iter()
-            .find(|c| c.id.ends_with(generated))
-            .map(|c| c.outcome)
-            .expect("the case is reported")
+        let text = edit_case(&handed, |case| {
+            let Some(Value::Object(given)) = case.get_mut("given") else {
+                panic!("given")
+            };
+            given.insert("leverLength".into(), length);
+            let pin = Value::String(format!("{lever}@9.0.0"));
+            case.insert("definition".into(), pin);
+        });
+        generated_outcome(&text, &documents)
     };
     let invalid = outcome("mirrored", Value::String("long".into()));
     assert!(
@@ -300,38 +271,54 @@ fn a_mirrored_child_fails_on_invalid_values() {
     );
 }
 
+const HASHES: &str = include_str!("../../../spec/vectors/hashes.json");
+
+/// The outcome of the generated child, the `sourceHash` case with a `useSite`.
+fn generated_outcome(source: &str, documents: &[&str]) -> Outcome {
+    let name = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
+    let report = run_with(Kind::Hashes, source, documents).expect("runs");
+    report
+        .cases
+        .into_iter()
+        .find(|c| c.id.ends_with(name))
+        .map(|c| c.outcome)
+        .expect("the case is reported")
+}
+
 /// `hashes` with the generated child's preimage edited, its bytes and digest following, so only
 /// the runner's comparison can fail.
 fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
-    let mut file = parse(hashes).expect("parses");
-    let child = child(&mut file);
-    let Some(Value::Object(pre)) = child.get_mut("preimage") else {
-        panic!("a preimage")
-    };
-    edit(pre);
-    let edited = Value::Object(pre.clone());
-    let bytes = canonical_string(&edited).expect("canonical");
-    let digest = ifcx_param::hash::value_digest(&edited).expect("finite");
-    child.insert("bytes".into(), Value::String(bytes));
-    child.insert("digest".into(), Value::String(digest));
-    canonical_string(&file).expect("canonical")
+    edit_case(hashes, |case| {
+        let Some(Value::Object(pre)) = case.get_mut("preimage") else {
+            panic!("a preimage")
+        };
+        edit(pre);
+        let edited = Value::Object(pre.clone());
+        let bytes = canonical_string(&edited).expect("canonical");
+        let digest = ifcx_param::hash::value_digest(&edited).expect("finite");
+        case.insert("bytes".into(), Value::String(bytes));
+        case.insert("digest".into(), Value::String(digest));
+    })
 }
 
-/// The generated child, the `sourceHash` case with a `useSite`, of a parsed hashes file.
-fn child(file: &mut Value) -> &mut BTreeMap<String, Value> {
-    let Value::Object(top) = file else {
+/// `hashes` with the generated child, the `sourceHash` case with a `useSite`, edited.
+fn edit_case(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
+    let mut file = parse(hashes).expect("parses");
+    let Value::Object(top) = &mut file else {
         panic!("an object")
     };
     let Some(Value::Array(cases)) = top.get_mut("sourceHash") else {
         panic!("sourceHash")
     };
-    cases
+    let case = cases
         .iter_mut()
         .find_map(|c| match c {
             Value::Object(m) if m.contains_key("useSite") => Some(m),
             _ => None,
         })
-        .expect("a generated child")
+        .expect("a generated child");
+    edit(case);
+    canonical_string(&file).expect("canonical")
 }
 
 #[cfg(not(target_os = "wasi"))]
