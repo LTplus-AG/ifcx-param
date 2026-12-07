@@ -44,6 +44,20 @@ pub(super) struct Node {
     /// For a node that only picks by members' constants, as the `if`s that pick an op do: each
     /// member with the values it must have (`const`) or must not have (`not` of `enum`).
     pub(super) selector: Option<Vec<(&'static str, Pick)>>,
+    /// Only a `$ref`: the node stands for its target.
+    pub(super) alias: bool,
+}
+
+impl Node {
+    /// Whether the node applies other schemas at the instance itself, not at its members.
+    pub(super) fn applies(&self) -> bool {
+        self.reference.is_some()
+            || !self.all_of.is_empty()
+            || !self.any_of.is_empty()
+            || !self.one_of.is_empty()
+            || self.not.is_some()
+            || self.cond.is_some()
+    }
 }
 
 /// What a selector asks of one member.
@@ -189,6 +203,9 @@ impl Compiler {
             }
         }
         n.selector = selector(s);
+        n.alias = n.reference.is_some()
+            && s.keys()
+                .all(|k| matches!(k.as_str(), "$ref" | "title" | "description"));
         self.nodes[i] = n;
         i
     }

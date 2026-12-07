@@ -254,6 +254,73 @@ fn alternatives_nested_to_the_depth_limit_walk() {
     assert!(failing.ends_with("/cases/a/ops"), "{failing}");
 }
 
+/// Runs `f` on a 1 MB stack, a Windows main thread's size, natively. wasm32-wasip1 has no
+/// threads, so there `f` runs on the engine's default stack.
+fn on_a_small_stack(f: impl FnOnce() + Send + 'static) {
+    if cfg!(target_family = "wasm") {
+        f();
+    } else {
+        std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(f)
+            .expect("a thread")
+            .join()
+            .expect("no panic");
+    }
+}
+
+/// `repeat` nests the densest: its body is an `anyOf` directly under the op, so each JSON level
+/// opens a probe. 594 of them put the document at depth 599, under `limitJsonDepth`.
+#[test]
+fn repeats_nested_to_the_depth_limit_walk() {
+    on_a_small_stack(|| {
+        let nested = |leaf: &str| {
+            let mut op = leaf.to_string();
+            for i in 0..594 {
+                op = format!(
+                    r#"{{"op": "repeat", "id": "r{i}", "count": {{"op": "lit", "args": [2]}}, "max": 3, "index": "i{i}", "body": {op}}}"#
+                );
+            }
+            with(
+                &["representations"],
+                &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
+            )
+        };
+        let passing = nested(r#"{"op": "group", "id": "g", "ops": []}"#);
+        assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
+        let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
+        assert!(failing.ends_with("/body/body/ops"), "{failing}");
+    });
+}
+
+/// A slot input's `requires.inputs` nests input types, each an `anyOf`, four JSON levels apart:
+/// 148 of them put the document at depth 597.
+#[test]
+fn slot_inputs_nested_to_the_depth_limit_walk() {
+    on_a_small_stack(|| {
+        let nested = |leaf: &str| {
+            let mut ty = leaf.to_string();
+            for _ in 0..148 {
+                ty = format!(
+                    r#"{{"slot": {{"class": "IfcDoor", "requires": {{"inputs": {{"a": {ty}}}}}}}}}"#
+                );
+            }
+            let default = r#"{"definition": "example.org/test/handle@1.0.0", "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000", "values": {}}"#;
+            with(
+                &["inputs", "s"],
+                &format!(r#"{{"type": {ty}, "default": {default}}}"#),
+            )
+        };
+        let passing = nested(r#""length""#);
+        assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
+        let failing = rejected_at(&nested("5"));
+        assert!(
+            failing.contains("/requires/inputs/a/slot/requires/inputs/a"),
+            "{failing}"
+        );
+    });
+}
+
 /// A document that fails deep inside nested alternatives is rejected in one detail pass over
 /// it: the rerun for detail does not probe each level's subtree again, which made the time grow
 /// with depth times size.
