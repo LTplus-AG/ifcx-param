@@ -378,6 +378,11 @@ fn kernel_failures_and_bad_points() {
             path: first.clone(),
         })
     );
+    // A cap whose orientations underflow to 0 has no ear: an error of the record, found
+    // before the kernel, here one that would pend.
+    let flat = rose([0.0, 1e-200], [0.0, 1e-200], [0.0, 1.0])
+        .bake(&mut Fixed(Err(KernelFailure::Pending)));
+    assert!(matches!(flat, Err(BakeError::Rejected { path, .. }) if path == first));
     // A block has no empty result: an empty mesh is a kernel failure.
     let empty = bake(Ok(Mesh::default()));
     assert!(matches!(empty, Err(BakeError::Rejected { path, .. }) if path == first));

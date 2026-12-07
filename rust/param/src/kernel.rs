@@ -163,7 +163,9 @@ fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
     Some(out)
 }
 
-#[cfg(test)]
+// It reads spec/vectors, which only a checkout has. The package drops the path dev-dependency
+// that turns `conformance` on, so the unit tests still build from it.
+#[cfg(all(test, feature = "conformance"))]
 mod tests {
     use super::*;
     use crate::jcs::{parse, Value};

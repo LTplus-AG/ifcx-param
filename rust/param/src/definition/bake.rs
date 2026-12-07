@@ -38,11 +38,12 @@ pub enum BakeError {
     LimitOutput,
     /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
     /// fixes, points and triangles in their order: an evaluation error of the instance with no
-    /// registry code yet (provisional). A cap with no ear is one too.
+    /// registry code yet (provisional). A cap with no ear is one too, found before the kernel
+    /// runs.
     Rejected {
         /// The field path of the record.
         path: String,
-        /// The kernel's reason.
+        /// The kernel's reason, or the rule the mesh breaks.
         reason: String,
     },
     /// The kernel stopped on a watchdog or work budget: the instance stays pending and nothing
@@ -71,7 +72,7 @@ impl fmt::Display for BakeError {
         match self {
             Self::Evaluation { code, path } => write!(f, "{code} at {path}"),
             Self::LimitOutput => f.write_str("limitOutput"),
-            Self::Rejected { path, reason } => write!(f, "the kernel rejected {path}: {reason}"),
+            Self::Rejected { path, reason } => write!(f, "{path} did not mesh: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
             Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
@@ -258,6 +259,9 @@ fn solid(
     };
     let (outline, levels) = outline(record)
         .ok_or_else(|| BakeError::Internal(format!("{path}: not a block or extrude record")))?;
+    // A cap with no ear fails the record whatever the kernel would do.
+    let want = rules(&outline, levels)
+        .ok_or_else(|| rejected("a cap with no ear (spec/ops.md, Cap triangulation)"))?;
     let local = kernel.extrude(&outline, levels).map_err(|f| match f {
         KernelFailure::Rejected(reason) => rejected(&reason),
         KernelFailure::Pending => BakeError::Pending { path: path.clone() },
@@ -273,8 +277,6 @@ fn solid(
     }
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
-    let want = rules(&outline, levels)
-        .ok_or_else(|| rejected("a cap with no ear (spec/ops.md, Cap triangulation)"))?;
     if local != want {
         return Err(rejected(
             "not the mesh of spec/ops.md, Solids, in its order",
