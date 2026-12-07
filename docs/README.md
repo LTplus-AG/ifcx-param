@@ -48,8 +48,8 @@ not a decision of the IFCX group, and the group has published no statement of ei
 in a federation inline different schemas for one key, the last layer wins; and a property that the
 stock schemas (those buildingSMART publishes, such as `prop@v5a`, with `bsi::` keys) lack takes a
 publisher key, such as `org.example::prop::NominalDiameter`. Separately, as ifcx-param's own choice,
-every key uses the neutral prefix `ifcxparam::`; who controls that namespace is still to be decided
-with buildingSMART.
+every key uses the neutral prefix `ifcxparam::`; LTplus-AG controls that namespace until its
+submission to buildingSMART in M6 ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 
 Nothing else is asked yet. Open, with no one asked: which buildingSMART group, if any, would
 host this work, and who would pick the first product classes (ETIM International or another

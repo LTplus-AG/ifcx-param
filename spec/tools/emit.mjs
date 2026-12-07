@@ -17,8 +17,8 @@ const PROFILES = {
 };
 const pointer = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
 
-// A frame's record form: origin always (Annex C item 72, provisionally [0, 0, 0]); axis and
-// refDirection together or not at all.
+// A frame's record form: origin always, [0, 0, 0] when absent (Annex C item 72); axis and
+// refDirection together or not at all, since one without the other is still open.
 function frameRecord(at, ev) {
   const f = { origin: at.origin === undefined ? [0, 0, 0] : ev(at.origin) };
   if ((at.axis === undefined) !== (at.refDirection === undefined)) throw new Error('axis without refDirection');

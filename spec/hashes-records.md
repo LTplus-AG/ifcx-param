@@ -112,7 +112,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48) |
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch, taken or not, so the set does not depend on values (Annex C item 61) |
+| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and every [declared context](../docs/spec-sketch.md#context) and field an expression names, in every branch, taken or not, and in members never evaluated, so the set does not depend on values (Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
@@ -229,9 +229,9 @@ Every record has these members:
 |---|---|
 | `record` | `extrude`, `revolve`, `boolean` or `mesh` |
 | `path` | the [field path](evaluation.md#field-paths) of the op that emitted it, its pointer naming the op: `#/representations/0/ops/1`, `#/interface/envelopes/functional`, `leaf:left#/representations/0/ops/2` |
-| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72). An op or enclosing op without `at` adds no frame. |
+| `frames` | the frames enclosing the op, innermost first, which place it except on a boolean ([Composition](transforms-identity.md#frames)): its own `at`, then the `at` of each enclosing `group`, `switch` and `repeat`, then those of each enclosing non-shared `use` and the frames around it, out to the object frame. A boolean's operands place its result, so its own `frames` places nothing, though each is still evaluated and validated (H2). Each is the evaluated `at`, unnormalised and unrounded: `{origin}`, or `{origin, axis, refDirection}`; an `at` without `origin` writes `[0, 0, 0]` (Annex C item 72). An `at` with only one of `axis` and `refDirection` has no record form yet (open, item 72). An op or enclosing op without `at` adds no frame. |
 | `material` | on a solid or `mesh` op that has one: its value as stored, `{"ref": "<node path>"}`, or `{"uri": ...}` where V5 gives the default URI |
-| `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent on a solid without `material`, which takes the object's material. A `material` that is not a bare input reference on an op without `part` is a load error (Annex C item 47) |
+| `part` | the part the [partition](#material-partition) assigns: the material input's id when `material` is a bare reference to one, else the op's `part`; absent on a solid with neither, which takes the object's material. A solid with a `part` and no `material` is open (Annex C item 47). A `material` that is not a bare input reference on an op without `part` is a load error (Annex C item 47) |
 
 And by kind:
 
@@ -280,9 +280,9 @@ whose records all have one part is stored unsplit under the key; otherwise each 
 as `<key>.<part>`, holding that part's records in their order. Each part's baked node inherits its
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
 Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
-from a solid without `material`: a key whose records all lack `part` is stored unsplit with no
+from a solid with neither `material` nor `part`: a key whose records all lack `part` is stored unsplit with no
 `material` edge, so its baked node takes the object's material, and a representation that mixes
-records with and without `part` is a load error (Annex C item 47). `Clearance` is reserved for
+split and unsplit solids is a load error (Annex C item 47). `Clearance` is reserved for
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
