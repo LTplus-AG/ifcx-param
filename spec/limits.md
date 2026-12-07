@@ -89,9 +89,9 @@ order, index order for a `repeat`. A shared child's generated children are evalu
 order at its first use site in definition order within each top-level instance; a later use site there
 reuses them only when everything the child reads is identical to the first site's: values, slot
 values and context bindings, such as the `handedness` from `mirror`; otherwise it evaluates its
-own. Reuse covers the evaluation result only: each placement derives its generated children's
-node paths and GlobalIds from its own enclosing node
-([Generated identity](transforms-identity.md#generated-identity)), so two shared uses get distinct
+own. Reuse covers the evaluation result only: at each use site the shared child takes its path from
+its own parent node, and its generated children take theirs from it
+([Generated identity](transforms-identity.md#generated-identity)), so two use sites get distinct
 identities. Reuse never crosses top-level instances. Generated children count towards the per-file
 instances-evaluated and vertices-baked limits at every use site that places them, reused or not, and a flex
 case that a per-file limit interrupts gives no result

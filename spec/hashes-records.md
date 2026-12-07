@@ -179,7 +179,7 @@ never compared between tools, so a cache MAY use a key that covers more, such as
 preimage plus `representation`; the bytes below are the reference evaluator's.
 
 The preimage is `{"v": "ifcx-param-body/1", "language", "definition", "uses", "packages",
-"representation", "values", "context", "cuts"}`: the `sourceHash` members with `bakeProfile`
+"representation", "values", "context", "cuts"}`, plus `slots` when present (below): the `sourceHash` members with `bakeProfile`
 replaced by `representation`, the identifier (`Body`, `Clearance`), and `uses`, `packages`,
 `values` and `context` restricted to the entries that the representation reads. It leaves out a cut
 host's `base`, which the other members determine. A representation reads every name its entries'
@@ -190,8 +190,10 @@ through `slot` enters the key with its candidate pin and stored `values`, in the
 `sourceHash` `values` member. The preimage then also holds `slots`, an object that maps each slot
 path to its candidate's evaluation digest, for every such slot and every slot value nested in its
 `values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
-slot input's id, and for a nested slot the outer path, `/` and the nested input's id, as
-`frame/bracket`; ids never contain `/`. Members are sorted by code units, as every preimage object
+slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as
+`frame.bracket`; for a slot read inside a non-shared `use`, its use site and `/` come first, as
+`packages` keys a nested table, as `leaf:left/frame.bracket`. Ids contain neither `.` nor `/`, so
+the part after the last `/` is the slot path. Members are sorted by code units, as every preimage object
 is ([Preimages](#preimages)). `slots` is absent when the representation reads no slot through `slot`,
 so the bytes of a key without one are unchanged. The key then changes with the slot, and two
 versions of one candidate that evaluate differently get different keys ([H6](#decisions)).
