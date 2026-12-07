@@ -93,7 +93,7 @@ it is unchanged, the writer refreshes `inputsHash` without re-meshing; otherwise
 stale.
 
 `A` does not cover the project's bake profile, and `sourceHash` does, so a writer that changes the
-composed bake profile MUST rebake, or mark stale, every object in a layer it has write authority
+composed bake profile MUST rebake, or mark stale with the marker reason `stale` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 41), every object in a layer it has write authority
 over whose effective profile changes. The stamp records the digest of the effective bake profile, and a reader compares it on read, so
 a reader without an evaluator detects a profile change that arrives in another layer, and objects
 in layers the writer cannot write are flagged when read (Annex C item 71). The member and its
@@ -281,8 +281,8 @@ as `<key>.<part>`, holding that part's records in their order. Each part's baked
 material node through an `inherits` edge named `material`, the path in the part's `material` `ref`.
 Each envelope is the child `Clearance.<id>` with no `material` edge. A record without `part` comes
 from a solid with neither `material` nor `part`: a key whose records all lack `part` is stored unsplit with no
-`material` edge, so its baked node takes the object's material, and a representation that mixes
-split and unsplit solids is a load error (Annex C item 47). `Clearance` is reserved for
+`material` edge, so its baked node takes the object's material. A representation whose own
+solids mix split and unsplit is a load error; a mix that arises only through a child that a non-shared slot `use` selects by value is the evaluation error `mixedPartition` at that occurrence (Annex C item 47). `Clearance` is reserved for
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
