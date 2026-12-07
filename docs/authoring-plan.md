@@ -241,10 +241,11 @@ Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M),
    registry codes, and `explain`.
    Enough for `param_explain`, `param_examples` and a syntax lint of expression strings; checking
    names needs the loader's scope.
-2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
-   `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
-   covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
-   that scope is refused as [unsupported](#mcp-tools), never passed silently.
+2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator;
+   `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`, and
+   whole-document lint, each covering what the loader and evaluator cover (the slice at M0.5, v1.0
+   at M1b). A member past that scope is refused as [unsupported](#mcp-tools), never passed
+   silently.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
    (lever handle). Full v1.0 evals at M1b.
