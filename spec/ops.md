@@ -21,7 +21,7 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | Member | Value | Default | Rule |
 |---|---|---|---|
 | `op` | the op name, a row of [Ops](#ops) | required | another name is a load error |
-| `id` | an op id, `[a-z][A-Za-z0-9]*` | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
+| `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). |
 | `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |

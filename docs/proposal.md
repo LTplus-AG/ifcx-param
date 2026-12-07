@@ -175,7 +175,8 @@ share the normative maths library, so it would not count as an external implemen
 
 Every key uses the neutral prefix `ifcxparam::`. If buildingSMART takes up the work, I would ask
 it to decide who controls the namespace, schema registration, compatibility and migration
-([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
+([ADR 0001](adr/0001-ifcx-extension-namespace.md)). Until that submission (M6), LTplus-AG controls the
+namespace and its migrations (Annex C item 11).
 
 Licences ([ADR 0018](adr/0018-licence-and-output-grant.md)): the specification text is CC BY 4.0
 and reference code MPL-2.0, subject to dependency review. A separate optional output-grant clause
@@ -237,8 +238,8 @@ group has published no statement of them. The third is ifcx-param's own choice:
 * **Publisher keys.** A property that `prop@v5a` lacks, such as a pipe elbow's nominal diameter,
   takes a publisher key (`org.example::prop::NominalDiameter`), never a `bsi::` key. How such a
   property later enters the stock schemas is open.
-* **Extension prefix.** Every key uses the neutral prefix `ifcxparam::`. Who controls the
-  namespace is to be decided with buildingSMART.
+* **Extension prefix.** Every key uses the neutral prefix `ifcxparam::`. LTplus-AG controls the
+  namespace and its migrations until the submission to buildingSMART in M6 (Annex C item 11).
 
 ## Before a formal submission
 

@@ -143,3 +143,12 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 | Code | Kind | Condition |
 |---|---|---|
 | `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
+
+### Marker reasons
+
+A code an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status) marker's `reason` holds that
+is not an error code (Annex C item 41).
+
+| Code | Condition |
+|---|---|
+| `stale` | a merge changed the node's inputs, so it must be re-evaluated |

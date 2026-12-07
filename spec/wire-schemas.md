@@ -99,10 +99,10 @@ property key mapped to a typed literal, schema not yet written), and the `defaul
 `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
 
-Map keys are free, except input ids, op ids, enum member ids, `switch` case keys and the keys of
-a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The ids of derived
-values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows follow
-`[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
+Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `values`. Every id
+(inputs, ops, enum members, derived values, tables, enums, checks, ports, envelopes, anchors,
+datums, contexts and table rows), and those keys, follow the id grammar `[A-Za-z][A-Za-z0-9_]*`
+other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
 `repeat` index may not equal an enclosing repeat's (Annex C item 46; the schemas do not check this pattern yet).
 
 ### Identifiers and literals

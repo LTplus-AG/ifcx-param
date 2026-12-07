@@ -139,10 +139,10 @@ definition that lacks either is a validation error. `classification` is a list o
 `{system, code, version?, uri?}`, copied to type nodes and exported with
 `IfcRelAssociatesClassification`; ETIM product classes (EC) and modelling classes (MC) are different
 systems (`ETIM`, `ETIM MC`). `disclaimer` is a localised text shown with the product; a localised
-text is an object keyed by BCP 47 language tags. Input, enum member and op ids match
-`[a-z][A-Za-z0-9]*` and are not `true` or `false`; any other id is a load error. The ids of derived
-values, tables, enums, checks, ports, envelopes, anchors, datums (1.1), contexts (1.1) and table rows
-match `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, so the elbow's `DN` enum and the basin's `B600` row are valid
+text is an object keyed by BCP 47 language tags. Every id (inputs, enum members, ops, derived
+values, tables, enums, checks, ports, envelopes, anchors, datums (1.1), contexts (1.1) and table
+rows) matches `[A-Za-z][A-Za-z0-9_]*` and is not `true` or `false`; any other id is a load error.
+So the elbow's `DN` enum and the basin's `B600` row are valid
 ([Annex C](#annex-c-open-items) item 46). Inputs, derived values, tables, enums, datum
 names (1.1) and context names (1.1) share one namespace, the shared namespace; a duplicate is a load
 error. Op ids live in their own namespace; a duplicate op id is a load error.
@@ -294,7 +294,8 @@ is a load error.
 value base + k × step, rounded once to binary64, equals v. Base is the range's lower bound, or 0
 without a range; k is the integer nearest to (v − base) / step, that quotient computed in binary64
 from the SI doubles of v, base and step. When that quotient lies exactly midway between two
-integers, v is not on its step; there is no tie rule ([Annex C](#annex-c-open-items) item 38). Base and step enter the
+integers, v is not on its step. The comparison rounds once: the quotient once to the nearest
+integer, the exact sum once to binary64 ([Annex C](#annex-c-open-items) item 38). Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
 [lowering rule 2](../spec/grammar-and-lowering.md#lowering). Integer inputs compare integers. [Step 4](#steps) applies this test
@@ -863,8 +864,8 @@ that waits; after a later failure it may. A reader takes the topmost opinion. A 
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
 nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
 marker on any successful emit in its own layer. Its `reason` is a code of the
-[error code registry](../spec/error-codes.md); which code a merge that marks a node `stale` writes
-is open ([Annex C](#annex-c-open-items) item 41).
+[error code registry](../spec/error-codes.md); a merge that marks a node `stale` because its inputs
+changed writes the code `stale` ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
 
@@ -1054,7 +1055,7 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
   specified in M2. `place`, `mirror` and `element` reuse the reflection and winding rules of
   [Transforms and generated identity](../spec/transforms-identity.md), and an `element` child takes
   the generated-identity path rule ([Annex C](#annex-c-open-items) item 4). An empty `sum` is the
-  zero of the list's declared element type; where an empty list's element type comes from is open
+  zero of the list's declared element type; with no declared element type it is a type error
   ([Annex C](#annex-c-open-items) item 6).
 
 # Part 3. v1.2 and v1.3 (design direction)
@@ -1227,8 +1228,12 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
       "ports": { "waste": { "frame": { "origin": [0, -0.225, -0.45999999999999996], "axis": [0,0,-1], "refDirection": [1,0,0] },
                             "domain": "PIPE", "flow": "SOURCE", "system": "DRAINAGE", "code": "1",
                             "connectionTypes": ["…/CT000001"], "nominalSize": "1 1/4 inch", "size": 0.032 }, … },
-      "evaluator": "ifcx-param-example-build/1", "language": "ifcx-param/1.0", "tolerance": 1e-06 } } }
+      "evaluator": "ifcx-param-example-build@1.0.0", "language": "ifcx-param/1.0" } } }
 ```
+
+The record follows items 20 and 21 of [Annex C](#annex-c-open-items). The example files and hash
+vectors still write `tolerance` and the old `evaluator` form until the M0.5 regeneration of
+record-1.
 
 The baked `Body` node `734254ad-…`, shared by both `B600` occurrences, holds
 `usd::usdgeom::mesh`, inherits `material`, and carries `ifcxparam::baked` with
@@ -1289,11 +1294,11 @@ Each item names the section it belongs to.
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). **Decided 2026-12-07 (maintainer).** An op named in a `difference`, `union`, `place` or `mirror` `of` is consumed: it is not drawn on its own; `emit: false` hides only ops that no `of` names, and an `emit: false` operand still takes part (M1a). What `place`, `mirror` and `element` produce is specified in M2 from [Transforms and generated identity](../spec/transforms-identity.md), reusing its reflection and winding rules, with the generated-identity path rule for an `element` child ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; item 100 records the decision.
-6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; an empty `sum` is the zero of the list's declared element type, so `sum([])` of lengths is `0 m`; the branches of `switch` unify as those of `if` do. Open: where an empty list's element type comes from, since a list's type is the sequence of its element types (item 101) ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
+6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do; an empty `sum` is the zero of the list's element type. An empty list takes its element type from its declaration: an input, derived value or property whose declared type names the element type. T2 types a list by the sequence of its element types, so an empty list literal on its own has the empty sequence and no element type; a declaration gives it one. `sum` of an empty list with no declared element type is a type error, so a load error. This sits beside item 101: T2 is unchanged, and the declaration supplies what the empty sequence lacks ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#promotion-and-unification)).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md). **Decided 2026-12-07 (maintainer).** That file's items 2, 3, 5 and 6 stand as written: a wrong value kind is a load error, an `IfcPositiveLengthMeasure` of zero or below is an evaluation error when computed and a load error when literal, `ApplicableOccurrence` is excluded, and spatial element types and IFC4 `ElementedCase` classes are not covered ([Decisions](../spec/settable-attributes.md#decisions), [Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
 9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)).
-10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp. Open: the port digest itself, its preimage and the stamp value it is compared with, which [Hashes and records](../spec/hashes-records.md) does not define yet; record-1 gains them in M1b ([Ports](#ports)).
+10. **Decided 2026-12-07 (maintainer).** A reader that reads an object only as baked checks the shape of each port and that the derived record's port digest matches its stamp. The port digest, its preimage and the stamp value it is compared with are defined as follow-up work; [Hashes and records](../spec/hashes-records.md) does not define them yet ([Ports](#ports)).
 11. **Decided 2026-12-07 (maintainer).** LTplus-AG controls the `ifcxparam::` namespace and its migrations until the submission to buildingSMART in M6, which ships a key rename migration ([IFCX carrier](#ifcx-carrier), [ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 12. The carrier targets the IFCX alpha encoding and will be redone for the post-alpha encoding ([IFCX carrier](#ifcx-carrier)).
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
@@ -1321,15 +1326,15 @@ Each item names the section it belongs to.
 35. **Decided 2026-12-07 (maintainer).** The orthogonality test on evaluated frame axes accepts axes orthogonal within a fixed bound in ulps instead of exactly. Open: the bound and what it counts against, set in M1a with vectors ([Representations](#representations), [Frames](../spec/transforms-identity.md#frames)).
 36. Settled by [Wire schemas](../spec/wire-schemas.md#core-schema): the core schema is [core-1.ifcx](../spec/schemas/core-1.ifcx), the generated-schema projection is [generated-1.json](../spec/schemas/generated-1.json), and an inline schema differs from the regenerated one when the two are different JSON values ([ADR 0001](adr/0001-ifcx-extension-namespace.md)).
 37. **Decided 2026-12-07 (maintainer).** Each construct below is specified by the milestone that adds it: M2 for 2D and hosts, M3 for paths and sweeps; until then no release allows them, or their meaning is not fixed. They are: `fill` and `textAnchor` and their members; an optional derived `section` and whether it is an op; what the members of `sweep`, `sweepLayers` and `polyline3` mean, and the members of path, layer set, profile set and join records; the member kind of a `use` op's `context`; the signatures of `range`, `map` and the path functions; a lambda as a lambda's body; field paths on names other than contexts (a `layerSet` input, a lambda variable, a list element, all read by the wall draft); `layerSet` and `profileSet` as types of derived values and columns; `point`, `vector`, `frame`, `list` and `record` as declared types; what the representation identifiers `FootPrint`, `Annotation` and `Axis` hold; the release that lifts the upright-only hosted placement ([Hosts and cutting](#hosts-and-cutting)); and how the carrier's release rule applies where no record gives a `language`: a plain host, and a project node's `bakeProfile.cutHeight` in a file that mixes releases ([Release](#definition-documents), [IFCX carrier](#ifcx-carrier)).
-38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) has no tie rule: a value whose quotient (v − base) / step lies exactly midway between two integers is not on its step. Open: whether the round-once comparison stays; accepting only an integer quotient would reject 1.4 m at step 0.2 m, which the step test accepts today ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
+38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) rounds the quotient (v − base) / step once to the nearest integer k and compares base + k × step, rounded once to binary64, with v; so 1.4 m at step 0.2 m is on its step. This replaces reading the decision as "integer quotient only". A quotient exactly midway between two integers is not on its step ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).
-41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md). Open: which code a merge that marks a node `stale` writes, since the registry names only errors ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
+41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md); the registry adds `stale` for a node whose inputs a merge changed, which must be re-evaluated ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
 42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets are listed with the M1b port schema ([Ports](#ports), [`repeat`](#repeat)).
 43. **Decided 2026-12-07 (maintainer).** A table's `columns` maps a column id to `{role, type?, property?, uri?, displayUnit?}`, and an `input` column is named by its input's id, as the [wire schemas](../spec/wire-schemas.md) take it ([Tables and data packages](#tables-and-data-packages)).
 44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
 45. **Decided 2026-12-07 (maintainer).** Every `label` and `description` is metadata, wherever it stands, and none enters the evaluation digest; the hash vectors follow in M0.5 ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
-46. **Decided 2026-12-07 (maintainer).** The ids of derived values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows match `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600`; a `repeat` index may not equal an enclosing repeat's. Open: input, enum member and op ids keep `[a-z][A-Za-z0-9]*` until a single pattern for all ids is settled ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
+46. **Decided 2026-12-07 (maintainer).** Every id, input, enum member and op ids included, matches `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600`; a `repeat` index may not equal an enclosing repeat's ([Definition documents](#definition-documents), [Lowering](../spec/grammar-and-lowering.md#lowering)).
 47. **Decided 2026-12-07 (maintainer).** A solid's `material` is a bare input reference or its op has a `part`, else a load error; a solid without `material` takes the object's material; a representation that mixes split and unsplit solids is a load error. Open: a part whose solids name different materials ([IFCX carrier](#ifcx-carrier)).
 48. **Decided 2026-12-07 (maintainer).** A nested lookup package is keyed in `dependencies.packages` and `sourceHash` `packages` by its use site, `/` and the table name, as `bend/dims` ([Hashes and records](../spec/hashes-records.md#sourcehash)).
 49. **Decided 2026-12-07 (maintainer).** A file without `ifcxparam::bakeProfile` has the profile `{"representations": ["Body"]}` ([IFCX carrier](#ifcx-carrier)).

@@ -104,7 +104,7 @@ step is an op id and the keys of the `repeat`s that enclose that op within the d
 it, outermost first.
 
 **Keys.** A key is the evaluated `key` of a `repeat`, a string (Annex C item 58). A
-key outside `[A-Za-z0-9_.-]{1,64}` is an evaluation error. Op ids follow `[a-z][A-Za-z0-9]*`. Both
+key outside `[A-Za-z0-9_.-]{1,64}` is an evaluation error. Op ids follow `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46). Both
 are ASCII and neither contains `/`, `:` or `~`.
 
 **Use site.** The steps joined by `/`, each step written as its op id then `:` and a key for each of
