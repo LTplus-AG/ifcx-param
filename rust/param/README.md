@@ -29,7 +29,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   in the slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
-  `LoadError::Unsupported`. `Definition::evaluate` resolves stored values, runs the checks and
+  `LoadError::Unsupported`, which makes no claim that the document is valid. `Definition::evaluate` resolves stored values, runs the checks and
   gives an `Evaluation`: the procedural records, the material partition and the `sourceHash`
   preimage and digest. `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle check and the record walk are iterative.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).

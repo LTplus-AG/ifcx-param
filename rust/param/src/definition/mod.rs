@@ -30,7 +30,7 @@ pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
     builtin, dimension, input_literal, resolve_names, typecheck, Error, ErrorCode, Lit, NameKind,
-    Node, Scope, Type, TypeEnv, ANGLE, AREA, VOLTAGE,
+    Node, Scope, Type, TypeEnv, AREA, VOLTAGE,
 };
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -1251,10 +1251,9 @@ impl Loader {
                 return Err(unsupported(&rp, "a rotate written as an expression"));
             }
             only(rm, &["axis", "angle"], &rp, false)?;
-            let angle = Type::Quantity(dimension(ANGLE));
-            let axis = triple(Type::dimensionless());
-            self.typed(rm.get("axis"), &format!("{rp}/axis"), Some(&axis), false)?;
-            self.typed(rm.get("angle"), &format!("{rp}/angle"), Some(&angle), false)?;
+            // The spec gives `rotate`'s members no types yet: names and releases only.
+            self.typed(rm.get("axis"), &format!("{rp}/axis"), None, false)?;
+            self.typed(rm.get("angle"), &format!("{rp}/angle"), None, false)?;
             return Err(unsupported(&rp, "a rotated frame"));
         }
         let origin = m
