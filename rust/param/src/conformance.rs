@@ -866,7 +866,8 @@ mod expressions {
         /// for the names whose declaration failed. The declaration decides the case, so a
         /// pending type is no matter.
         DeclarationError(String, Failed, Node),
-        /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
+        /// Typing failed with [`ErrorCode::Type`], [`ErrorCode::Lookup`] or
+        /// [`ErrorCode::ExponentLimit`].
         TypeError(String, Option<&'static str>),
         /// Not a load outcome: the file's scope failed to load, the expression failed next to a
         /// failed declaration, or, with no declaration failing, typing left the node pending or

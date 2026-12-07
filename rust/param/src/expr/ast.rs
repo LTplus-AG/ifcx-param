@@ -278,16 +278,19 @@ fn dimension(v: &Value) -> Result<Option<Dimension>, Error> {
     let Value::Object(map) = v else {
         return Ok(None);
     };
+    // The shape first, so a malformed object is malformed whatever its exponents.
     let mut dim = Dimension::new();
+    let mut over = false;
     for (k, e) in map {
         let Value::Number(e) = e else { return Ok(None) };
         if !units::BASE_UNITS.contains(&k.as_str()) || e.fract() != 0.0 || *e == 0.0 {
             return Ok(None);
         }
-        if e.abs() > f64::from(i32::MAX) {
-            return Err(Error::exponent_limit());
-        }
+        over |= e.abs() > f64::from(i32::MAX);
         dim.insert(k.clone(), *e as i32);
+    }
+    if over {
+        return Err(Error::exponent_limit());
     }
     Ok(Some(dim))
 }

@@ -486,4 +486,6 @@ fn exponent_overflow_is_a_load_error() {
     assert_eq!(lit("-2147483648"), Err(ErrorCode::ExponentLimit));
     assert_eq!(lit("1e300"), Err(ErrorCode::ExponentLimit));
     assert_eq!(lit("1.5"), Err(ErrorCode::MalformedNode));
+    // A malformed object stays malformed whatever its exponents and their order.
+    assert_eq!(lit(r#"2147483648, "x": 1"#), Err(ErrorCode::MalformedNode));
 }

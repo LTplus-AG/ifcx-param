@@ -161,12 +161,10 @@ Three limits close gaps the reference evaluator `rust/param` meets
 * **Exponents.** The grammar and the wire schemas allow any non-zero integer exponent, and nested
   `pow` multiplies exponents by up to 16 at each level, so `pow` nested eight deep reaches 16^8.
   The limit is the crate's own bound, the 32-bit signed range, which no unit comes near.
-* **Unit names.** A compound unit may hold any number of names. The crate bounds only the names whose
-  factor is not a power of ten, at 64 on each side of the `/`, since only those grow the exact
-  factor. This file counts every name: the count no longer depends on which units in
-  the table have such a factor, and it still bounds the factor.
-* **Digits.** A numeral or a `q` is converted exactly, at a cost that grows with its digits, and
-  the crate bounds none. The shortest decimal of any finite binary64, written without an exponent
+* **Unit names.** A compound unit may hold any number of names. Only the names whose factor is not
+  a power of ten grow the exact factor, but this file counts every name: the count does not
+  depend on which units in the table have such a factor, and it still bounds the factor.
+* **Digits.** A numeral or a `q` is converted exactly, at a cost that grows with its digits. The shortest decimal of any finite binary64, written without an exponent
   as both forms require, has at most 325 digits (one integer digit and 324 fraction digits near the
   smallest normal number), so the table's number leaves room for a unit with a larger factor. An
   exact midpoint between two subnormals, an odd multiple of 2^-1075, needs more than 1,000

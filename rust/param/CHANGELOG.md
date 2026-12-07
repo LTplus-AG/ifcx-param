@@ -31,8 +31,9 @@
   power of ten on each side of the `/` is gone; the new count is stricter.
 - `conformance`: every `Limits` expression case passes, 23 up from 18. The four subnormal
   `rule-1` cases of `lowering.json` are now `limitDigits` load errors, since an exact subnormal
-  midpoint cannot be written in 400 digits; two ties-to-even cases among normal numbers,
-  `tie-even-down` and `tie-even-up`, replace them as rounding vectors.
+  midpoint cannot be written in 400 digits. `subnormal-near-tie`, 400 digits just below a
+  subnormal midpoint, keeps a double-rounding case, and `tie-even-down` and `tie-even-up` add
+  ties to even among normal numbers.
 
 ## 0.1.0
 
