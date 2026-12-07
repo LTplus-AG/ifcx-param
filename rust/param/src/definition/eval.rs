@@ -14,19 +14,23 @@ use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
 
+/// A validation error of a given value (`spec/value-resolution.md`, Stored values).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationError {
+    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`,
+    /// `missingMaterial`).
+    pub code: &'static str,
+    /// The input id or the undeclared key the value names.
+    pub input: String,
+}
+
 /// Why an instance did not evaluate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Failure {
-    /// A validation error of a given value, which leaves the instance not evaluable: its
-    /// registry code and the input.
-    Validation {
-        /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`,
-        /// `missingMaterial`).
-        code: &'static str,
-        /// The input id the value names.
-        input: String,
-    },
+    /// The validation errors of the given values, all of them, which leave the instance not
+    /// evaluable: the undeclared keys first, then the inputs in input id order.
+    Validation(Vec<ValidationError>),
     /// The first root check in id order that failed with severity `error`.
     Check(String),
     /// An evaluation error: its registry code, the field path where it arose and, for an
@@ -44,7 +48,13 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Validation { code, input } => write!(f, "{code} on input {input}"),
+            Self::Validation(errors) => {
+                let all: Vec<String> = errors
+                    .iter()
+                    .map(|e| format!("{} on {}", e.code, e.input))
+                    .collect();
+                write!(f, "not evaluable: {}", all.join(", "))
+            }
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::Evaluation { code, path, at } => {
                 write!(f, "{code} at {path}")?;
@@ -168,6 +178,11 @@ impl Definition {
                 }
             }
         }
+        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1). Their values are
+        // not kept yet; a failure fails the instance. Ports are not evaluated.
+        for (path, node) in &self.outputs {
+            run.eval(node, path)?;
+        }
         let partition = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
@@ -221,35 +236,49 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
     ) -> Result<(Values, BTreeMap<String, Value>), Failure> {
-        let fail = |code, input: &str| Failure::Validation {
+        let error = |code, input: &str| ValidationError {
             code,
             input: input.to_string(),
         };
-        if let Some(k) = given.keys().find(|k| !self.inputs.contains_key(*k)) {
-            return Err(fail("undeclaredKey", k));
-        }
+        let mut errors: Vec<ValidationError> = given
+            .keys()
+            .filter(|k| !self.inputs.contains_key(*k))
+            .map(|k| error("undeclaredKey", k))
+            .collect();
         let mut values = Values::new();
         let mut source = BTreeMap::new();
         for (id, input) in &self.inputs {
             let v = match (given.get(id), &input.ty) {
-                (Some(Value::Null), _) => return Err(fail("nullValue", id)),
+                (Some(Value::Null), _) => Err("nullValue"),
                 (Some(Value::Object(m)), Type::Material) => match m.get("ref") {
-                    Some(Value::String(r)) if m.len() == 1 => Some(Val::String(r.clone())),
-                    _ => return Err(fail("valueType", id)),
+                    Some(Value::String(r)) if m.len() == 1 => Ok(Some(Val::String(r.clone()))),
+                    _ => Err("valueType"),
                 },
-                (None, Type::Material) => return Err(fail("missingMaterial", id)),
-                (Some(v), ty) => Some(stored(v, ty).ok_or_else(|| fail("valueType", id))?),
-                (None, _) => input.default.as_ref().map(Val::from_lit),
+                (None, Type::Material) => Err("missingMaterial"),
+                (Some(v), ty) => match stored(v, ty) {
+                    Some(Val::Enum(m))
+                        if !matches!(ty, Type::Enum(e)
+                            if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
+                    {
+                        Err("enumMember")
+                    }
+                    Some(v) => Ok(Some(v)),
+                    None => Err("valueType"),
+                },
+                (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
-            if let (Some(Val::Enum(m)), Type::Enum(e)) = (&v, &input.ty) {
-                if !self.enums.get(e).is_some_and(|ids| ids.contains(m)) {
-                    return Err(fail("enumMember", id));
+            match v {
+                Ok(v) => {
+                    source.insert(id.clone(), v.as_ref().map_or(Value::Null, json));
+                    values.input(id, v);
                 }
+                Err(code) => errors.push(error(code, id)),
             }
-            source.insert(id.clone(), v.as_ref().map_or(Value::Null, json));
-            values.input(id, v);
         }
-        Ok((values, source))
+        match errors.is_empty() {
+            true => Ok((values, source)),
+            false => Err(Failure::Validation(errors)),
+        }
     }
 }
 
@@ -334,7 +363,7 @@ impl Run<'_> {
 
     /// Step 5: every root check in id order; the first that fails with severity `error`.
     fn checks(&mut self) -> Result<(), Failure> {
-        for (id, (node, error)) in &self.def.checks {
+        for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
             let fails_as_error = match self.eval(node, &path) {
                 Ok(Val::Boolean(true)) => false,

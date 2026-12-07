@@ -9,8 +9,11 @@
   is `LoadError::Unsupported`. `Definition::evaluate` resolves stored values (`undeclaredKey`,
   `nullValue`, `valueType`, `enumMember`, `missingMaterial`), runs the checks, and gives an
   `Evaluation` with the procedural records, the material partition and the `sourceHash`
-  preimage and digest, or an evaluation error (`interval`, `nonPositiveSize`, `hollowWall`,
-  `frameAxis`). Provisional: a solid's `material` must be a material input (Annex C item 47),
+  preimage and digest. It fails with every validation error of the given values, the first
+  failing check, or an evaluation error (`interval`, `nonPositiveSize`, `hollowWall`,
+  `frameAxis`, or one an expression raises), in the spec's canonical order: a derived value's
+  error takes effect only where an evaluated expression reads it. The properties and
+  `ifc.occurrence` attributes are evaluated after geometry; ports are not evaluated. Provisional: a solid's `material` must be a material input (Annex C item 47),
   and an `at` states `axis` and `refDirection` together (item 72).
 - `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes

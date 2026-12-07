@@ -154,7 +154,8 @@ fn failure(text: &str, values_json: &str) -> Failure {
 
 fn code(f: &Failure) -> &str {
     match f {
-        Failure::Evaluation { code, .. } | Failure::Validation { code, .. } => code,
+        Failure::Evaluation { code, .. } => code,
+        Failure::Validation(errors) => errors[0].code,
         Failure::Check(_) => "check",
         _ => "other",
     }
@@ -461,5 +462,128 @@ fn op_members_outside_the_subset() {
     assert_eq!(
         unsupported(&op(&format!(r#""at": {}"#, r("w")))),
         "/representations/0/ops/0/at"
+    );
+}
+
+fn invalid_at(text: &str) -> String {
+    match Definition::load(text) {
+        Err(LoadError::Invalid { path, .. }) => path,
+        other => panic!("not invalid: {other:?}"),
+    }
+}
+
+fn unit_block(extra: &str) -> String {
+    format!(
+        r#"{{"op": "block", "material": {{"op": "ref", "args": ["mat"]}}{extra}, "x": {0}, "y": {0}, "z": {0}}}"#,
+        interval(&m(0.0), &m(1.0))
+    )
+}
+
+/// Metadata the schema allows on entries, profiles and the interface loads; members the
+/// subset does not evaluate are unsupported; schema violations are load errors.
+#[test]
+fn members_follow_the_schema() {
+    let label = r#""label": {"en": "x"}"#;
+    let entry = format!(
+        r#""representations": [{{"identifier": "Body", {label}, "ops": [{}]}}]"#,
+        unit_block("")
+    );
+    assert!(Definition::load(&definition(&entry)).is_ok());
+    let extrude = |extra: &str| {
+        definition(&body(&format!(
+            r#"{{"op": "extrude", "material": {{"op": "ref", "args": ["mat"]}}, "depth": {}, "profile": {{"op": "circle", "radius": {}{extra}}}}}"#,
+            m(1.0),
+            m(0.1)
+        )))
+    };
+    assert!(Definition::load(&extrude(&format!(", {label}"))).is_ok());
+    assert_eq!(
+        unsupported(&extrude(&format!(r#", "when": {}"#, lit("true")))),
+        "/representations/0/ops/0/profile/when"
+    );
+    let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
+    assert_eq!(
+        unsupported(&with_body(r#""interface": {"outputs": {}}"#)),
+        "/interface/outputs"
+    );
+    let envelope = format!(
+        r#""interface": {{"envelopes": {{"e": {}}}}}"#,
+        unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "")
+    );
+    assert_eq!(
+        invalid_at(&with_body(&envelope)),
+        "/interface/envelopes/e/kind"
+    );
+    let check = |c: &str| with_body(&format!(r#""checks": {{"c": {c}}}"#));
+    let t = lit("true");
+    assert_eq!(
+        invalid_at(&check(&format!(r#"{{"expr": {t}, "severity": "error"}}"#))),
+        "/checks/c/message"
+    );
+    assert_eq!(
+        invalid_at(&check(&format!(
+            r#"{{"expr": {t}, "severity": "error", "message": {{"en": "m"}}, "bogus": 1}}"#
+        ))),
+        "/checks/c/bogus"
+    );
+    let two = definition(&body(&format!(
+        "{}, {}",
+        unit_block(r#", "id": "a""#),
+        unit_block(r#", "id": "a""#)
+    )));
+    assert_eq!(invalid_at(&two), "/representations/0/ops/1/id");
+    assert_eq!(
+        invalid_at(&definition(&body(&unit_block(r#", "id": "Not""#)))),
+        "/representations/0/ops/0/id"
+    );
+}
+
+/// Properties and `ifc` attributes are typed at load, and the properties and `ifc.occurrence`
+/// attributes are evaluated after geometry: a failure there fails the instance.
+#[test]
+fn outputs_are_typed_and_evaluated() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let undeclared = with(&format!(r#""properties": {{"a::P": {}}}"#, r("nope")));
+    assert!(matches!(
+        Definition::load(&undeclared),
+        Err(LoadError::Invalid { .. })
+    ));
+    let divide = call("/", &r("w"), &lit("0"));
+    let f = failure(
+        &with(&format!(
+            r#""properties": {{"a::P": {{"expr": {divide}}}}}"#
+        )),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/properties/a::P/expr");
+    let f = failure(
+        &with(&format!(r#""ifc": {{"occurrence": {{"Tag": {divide}}}}}"#)),
+        "{}",
+    );
+    assert_eq!(evaluation(&f).1, "#/ifc/occurrence/Tag");
+    let type_only = with(&format!(r#""ifc": {{"type": {{"Tag": {divide}}}}}"#));
+    assert!(Definition::load(&type_only)
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+}
+
+/// Value resolution reports every validation error, not the first.
+#[test]
+fn every_validation_error_is_reported() {
+    let def = Definition::load(&definition(&body(&unit_block("")))).unwrap();
+    let Err(Failure::Validation(errors)) = def.evaluate(&values(r#"{"zz": 1, "w": null}"#), &[])
+    else {
+        panic!("not a validation failure");
+    };
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            ("undeclaredKey", "zz"),
+            ("missingMaterial", "mat"),
+            ("nullValue", "w")
+        ]
     );
 }

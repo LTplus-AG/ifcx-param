@@ -6,9 +6,7 @@ pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Evaluation::code: &'static str
 pub ifcx_param::definition::Failure::Evaluation::path: alloc::string::String
-pub ifcx_param::definition::Failure::Validation
-pub ifcx_param::definition::Failure::Validation::code: &'static str
-pub ifcx_param::definition::Failure::Validation::input: alloc::string::String
+pub ifcx_param::definition::Failure::Validation(alloc::vec::Vec<ifcx_param::definition::ValidationError>)
 impl core::clone::Clone for ifcx_param::definition::Failure
 pub fn ifcx_param::definition::Failure::clone(&self) -> ifcx_param::definition::Failure
 impl core::cmp::Eq for ifcx_param::definition::Failure
@@ -61,6 +59,17 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+pub struct ifcx_param::definition::ValidationError
+pub ifcx_param::definition::ValidationError::code: &'static str
+pub ifcx_param::definition::ValidationError::input: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::ValidationError
+pub fn ifcx_param::definition::ValidationError::clone(&self) -> ifcx_param::definition::ValidationError
+impl core::cmp::Eq for ifcx_param::definition::ValidationError
+impl core::cmp::PartialEq for ifcx_param::definition::ValidationError
+pub fn ifcx_param::definition::ValidationError::eq(&self, other: &ifcx_param::definition::ValidationError) -> bool
+impl core::fmt::Debug for ifcx_param::definition::ValidationError
+pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
 pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity

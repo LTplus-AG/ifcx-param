@@ -7,9 +7,11 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. Members that never reach
-//! the records or stamps (metadata, `properties`, `ifc`, anchors, catalog tables) load and are
-//! not read; declared ports load, and a derived record is not built for them. Anything else
+//! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc`
+//! are typed, and the properties and `ifc.occurrence` attributes evaluated after geometry, their
+//! values not kept yet. Members that never reach the records or stamps (metadata, anchors,
+//! catalog tables) load and are not read; declared ports load unevaluated, and a derived record
+//! is not built for them. Anything else
 //! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
 //! lookup tables, contexts) is [`LoadError::Unsupported`]. Value tests (`range`, `step`,
 //! `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -19,7 +21,7 @@ mod eval;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-pub use eval::{Evaluation, Failure};
+pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{input_literal, typecheck, ErrorCode, Lit, NameKind, Node, Scope, Type, TypeEnv};
 use crate::hash::{evaluation_projection, value_digest};
@@ -99,9 +101,14 @@ pub struct Definition {
     derived: BTreeMap<String, Node>,
     /// The derived values, each after those it reads.
     derived_order: Vec<String>,
-    checks: BTreeMap<String, (Node, bool)>,
+    /// The checks in id order: id, expression, whether severity is `error`.
+    checks: Vec<(String, Node, bool)>,
+    /// The outputs step 7's canonical order evaluates after geometry: the properties in key
+    /// order, then the `ifc.occurrence` attributes in name order, each with its field path.
+    outputs: Vec<(String, Node)>,
     entries: Vec<Entry>,
-    envelopes: BTreeMap<String, Op>,
+    /// The envelopes in id order.
+    envelopes: Vec<(String, Op)>,
     reads_handedness: bool,
 }
 
@@ -183,8 +190,6 @@ const NOT_READ: &[&str] = &[
     "uri",
     "classification",
     "frameConvention",
-    "properties",
-    "ifc",
 ];
 
 fn length() -> Type {
@@ -214,6 +219,42 @@ fn only(
         )),
         Some(k) => Err(invalid(&format!("{path}/{}", token(k)), "unknown member")),
     }
+}
+
+/// The members of an input declaration.
+const INPUT_MEMBERS: &[&str] = &[
+    "allowed",
+    "default",
+    "description",
+    "displayUnit",
+    "label",
+    "optional",
+    "portCode",
+    "range",
+    "schedulable",
+    "scope",
+    "step",
+    "steps",
+    "type",
+    "ui",
+    "uri",
+];
+
+/// The id grammar of inputs, enum members and ops: `[a-z][A-Za-z0-9]*`, not `true` or `false`.
+fn is_id(s: &str) -> bool {
+    let mut chars = s.chars();
+    matches!(chars.next(), Some('a'..='z'))
+        && chars.all(|c| c.is_ascii_alphanumeric())
+        && s != "true"
+        && s != "false"
+}
+
+/// An object's members in the order of their names' UTF-16 code units, the order RFC 8785 and
+/// the spec's "id order" and "key order" use.
+fn utf16_order(m: &BTreeMap<String, Value>) -> Vec<(&String, &Value)> {
+    let mut out: Vec<_> = m.iter().collect();
+    out.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
+    out
 }
 
 fn str_member<'a>(
@@ -265,6 +306,7 @@ struct Loader {
     scope: Scope,
     env: TypeEnv,
     enums: BTreeMap<String, BTreeSet<String>>,
+    op_ids: BTreeSet<String>,
 }
 
 impl Loader {
@@ -292,6 +334,8 @@ impl Loader {
             "checks",
             "representations",
             "interface",
+            "properties",
+            "ifc",
         ];
         if let Some(k) = top
             .keys()
@@ -308,20 +352,30 @@ impl Loader {
         let derived = self.derived(top.get("derived"))?;
         let derived_order = acyclic(&derived)?;
         let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
-        let mut checks = BTreeMap::new();
+        let mut checks = Vec::new();
         if let Some(c) = top.get("checks") {
-            for (name, check) in obj(c, "/checks")? {
+            for (name, check) in utf16_order(obj(c, "/checks")?) {
                 let path = format!("/checks/{}", token(name));
                 let c = obj(check, &path)?;
-                let node = self.expr(c.get("expr"), &path, &Type::Boolean)?;
+                only(
+                    c,
+                    &["expr", "severity", "message", "label", "description"],
+                    &path,
+                    false,
+                )?;
+                if !c.contains_key("message") {
+                    return Err(invalid(&format!("{path}/message"), "missing"));
+                }
+                let node = self.expr(c.get("expr"), &format!("{path}/expr"), &Type::Boolean)?;
                 let error = match c.get("severity") {
                     Some(Value::String(s)) if s == "error" => true,
                     Some(Value::String(s)) if s == "warning" => false,
                     _ => return Err(invalid(&path, "severity is not error or warning")),
                 };
-                checks.insert(name.clone(), (node, error));
+                checks.push((name.clone(), node, error));
             }
         }
+        let outputs = self.outputs(top.get("properties"), top.get("ifc"))?;
         let mut entries = Vec::new();
         if let Some(r) = top.get("representations") {
             let Value::Array(list) = r else {
@@ -342,10 +396,68 @@ impl Loader {
             derived,
             derived_order,
             checks,
+            outputs,
             entries,
             envelopes,
             reads_handedness: names_handedness(doc),
         })
+    }
+
+    /// An op's `id`: the id grammar, and unique among the definition's op ids.
+    fn op_id(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Result<(), LoadError> {
+        let Some(id) = m.get("id") else { return Ok(()) };
+        let path = format!("{path}/id");
+        match id {
+            Value::String(s) if is_id(s) => {
+                if !self.op_ids.insert(s.clone()) {
+                    return Err(invalid(&path, format!("a second op with the id {s:?}")));
+                }
+                Ok(())
+            }
+            _ => Err(invalid(&path, "not an op id")),
+        }
+    }
+
+    /// The properties in key order, then the `ifc.occurrence` attributes in name order, typed;
+    /// `ifc.type` is typed and not kept, since it is evaluated for the type node.
+    fn outputs(
+        &mut self,
+        properties: Option<&Value>,
+        ifc: Option<&Value>,
+    ) -> Result<Vec<(String, Node)>, LoadError> {
+        let mut out = Vec::new();
+        if let Some(p) = properties {
+            for (key, v) in utf16_order(obj(p, "/properties")?) {
+                let mut path = format!("/properties/{}", token(key));
+                let expr = match v {
+                    Value::Object(m) if !m.contains_key("op") => {
+                        only(m, &["expr", "displayUnit"], &path, false)?;
+                        path.push_str("/expr");
+                        m.get("expr")
+                    }
+                    v => Some(v),
+                };
+                out.push((format!("#{path}"), self.typed(expr, &path, None)?));
+            }
+        }
+        if let Some(ifc) = ifc {
+            let ifc = obj(ifc, "/ifc")?;
+            only(ifc, &["type", "occurrence"], "/ifc", false)?;
+            for node in ["type", "occurrence"] {
+                let Some(attrs) = ifc.get(node) else { continue };
+                for (name, v) in utf16_order(obj(attrs, &format!("/ifc/{node}"))?) {
+                    if name == "label" || name == "description" {
+                        continue;
+                    }
+                    let path = format!("/ifc/{node}/{}", token(name));
+                    let typed = self.typed(Some(v), &path, None)?;
+                    if node == "occurrence" {
+                        out.push((format!("#{path}"), typed));
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     fn enums(&mut self, enums: Option<&Value>) -> Result<(), LoadError> {
@@ -397,6 +509,7 @@ impl Loader {
         for (name, decl) in inputs {
             let path = format!("/inputs/{}", token(name));
             let decl = obj(decl, &path)?;
+            only(decl, INPUT_MEMBERS, &path, false)?;
             let ty_json = decl.get("type").unwrap_or(&Value::Null);
             let ty = match Type::declared(ty_json) {
                 Some(Type::Slot) => return Err(unsupported(&path, "a slot input")),
@@ -440,7 +553,9 @@ impl Loader {
         let mut types = BTreeMap::new();
         for (name, d) in derived {
             let path = format!("/derived/{}", token(name));
-            let ty_json = obj(d, &path)?.get("type").unwrap_or(&Value::Null);
+            let d = obj(d, &path)?;
+            only(d, &["type", "expr", "label", "description"], &path, false)?;
+            let ty_json = d.get("type").unwrap_or(&Value::Null);
             let ty = match Type::declared(ty_json) {
                 Some(
                     t @ (Type::Quantity(_)
@@ -473,16 +588,30 @@ impl Loader {
 
     /// Lowers and types one expression member, which must fit `want`.
     fn expr(&mut self, v: Option<&Value>, path: &str, want: &Type) -> Result<Node, LoadError> {
+        self.typed(v, path, Some(want))
+    }
+
+    /// Lowers and types one expression member, which must fit `want` when given.
+    fn typed(
+        &mut self,
+        v: Option<&Value>,
+        path: &str,
+        want: Option<&Type>,
+    ) -> Result<Node, LoadError> {
         let v = v.ok_or_else(|| invalid(path, "missing"))?;
         let node = Node::from_json(v).map_err(|e| expr_error(path, e))?;
         let typed = typecheck(&node, &self.env).map_err(|e| expr_error(path, e))?;
-        match typed {
-            Some(t) if t.ty.fits(want) => {}
+        match (typed, want) {
+            (Some(t), Some(want)) if t.ty.fits(want) => {}
+            (Some(_), None) => {}
             _ => {
                 return Err(LoadError::Invalid {
                     code: ErrorCode::Type.registry_code().unwrap_or("load"),
                     path: path.to_string(),
-                    message: format!("not of type {want:?}"),
+                    message: match want {
+                        Some(want) => format!("not of type {want:?}"),
+                        None => "not typed".into(),
+                    },
                 })
             }
         }
@@ -516,7 +645,19 @@ impl Loader {
             Some(Value::String(v)) => format!("{identifier}@{v}"),
             Some(_) => return Err(invalid(&format!("{path}/targetView"), "not a string")),
         };
-        only(m, &["identifier", "targetView", "when", "ops"], path, false)?;
+        only(
+            m,
+            &[
+                "identifier",
+                "targetView",
+                "when",
+                "ops",
+                "label",
+                "description",
+            ],
+            path,
+            false,
+        )?;
         let when = self.optional(m.get("when"), &format!("{path}/when"), &Type::Boolean)?;
         let Some(Value::Array(ops)) = m.get("ops") else {
             return Err(invalid(&format!("{path}/ops"), "missing or not an array"));
@@ -587,6 +728,7 @@ impl Loader {
                 "part",
             ]
         };
+        self.op_id(m, path)?;
         if !envelope && m.contains_key("clips") {
             return Err(unsupported(&p("clips"), "clips (1.2, Annex C item 37)"));
         }
@@ -642,7 +784,21 @@ impl Loader {
                 format!("the profile {name:?}"),
             ));
         };
-        only(m, &[&["op", "origin"], lengths].concat(), path, false)?;
+        for k in ["when", "at", "emit"] {
+            if m.contains_key(k) {
+                return Err(unsupported(
+                    &format!("{path}/{k}"),
+                    format!("{k} on a profile"),
+                ));
+            }
+        }
+        only(
+            m,
+            &[&["op", "origin", "id", "label", "description"], lengths].concat(),
+            path,
+            false,
+        )?;
+        self.op_id(m, path)?;
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()))
@@ -700,17 +856,47 @@ impl Loader {
         &mut self,
         v: Option<&Value>,
         inputs: &BTreeMap<String, Input>,
-    ) -> Result<BTreeMap<String, Op>, LoadError> {
-        let mut envelopes = BTreeMap::new();
+    ) -> Result<Vec<(String, Op)>, LoadError> {
+        let mut envelopes = Vec::new();
         let Some(v) = v else {
             return Ok(envelopes);
         };
         let m = obj(v, "/interface")?;
-        only(m, &["anchors", "ports", "envelopes"], "/interface", true)?;
+        for k in ["outputs", "voids"] {
+            if m.contains_key(k) {
+                return Err(unsupported(
+                    &format!("/interface/{k}"),
+                    format!("interface {k} (1.1)"),
+                ));
+            }
+        }
+        only(
+            m,
+            &["anchors", "ports", "envelopes", "label", "description"],
+            "/interface",
+            false,
+        )?;
         if let Some(e) = m.get("envelopes") {
-            for (id, env) in obj(e, "/interface/envelopes")? {
+            for (id, env) in utf16_order(obj(e, "/interface/envelopes")?) {
                 let path = format!("/interface/envelopes/{}", token(id));
-                envelopes.insert(id.clone(), self.op(env, &path, inputs, true)?);
+                match obj(env, &path)?.get("kind") {
+                    Some(Value::String(k))
+                        if [
+                            "installation",
+                            "operation",
+                            "maintenance",
+                            "functional",
+                            "cutOut",
+                        ]
+                        .contains(&k.as_str()) => {}
+                    _ => {
+                        return Err(invalid(
+                            &format!("{path}/kind"),
+                            "missing or not an envelope kind",
+                        ))
+                    }
+                }
+                envelopes.push((id.clone(), self.op(env, &path, inputs, true)?));
             }
         }
         Ok(envelopes)
