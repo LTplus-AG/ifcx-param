@@ -50,7 +50,7 @@ schema. Identity, owner history, names, type
 `Tag`, placement, representation and relationship attributes stay with the evaluator and the
 exporter, so a definition cannot contradict the mapping.
 
-Amended 2026-12-07 (maintainer): the allowlist's provisional rules are confirmed (a value of the
+Amended 2026-12-07 (maintainer): the allowlist rules are confirmed (a value of the
 wrong kind is a load error, a non-positive `IfcPositiveLengthMeasure` is an evaluation or load
 error, `ApplicableOccurrence` and spatial and IFC4 `ElementedCase` classes are left out), and a
 value loads when it is a member of the enumeration in any schema covering the class, with an

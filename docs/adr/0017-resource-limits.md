@@ -41,8 +41,7 @@ and boundary vectors cover the limits whose cases fit in a vector file
   the instance **failed**, and each error gets a specified error code. A load error never
   depends on a node's values, so a slot candidate is charged per instance
   ([step 4](../spec-sketch.md#steps)). A mesh whose placement or digest depends on values is the one
-  exception, a load error of kind `load` ([E2](../../spec/evaluation.md#decisions), decided
-  2026-12-07). A *per-file limit* that is exceeded leaves the remaining
+  exception, a load error of kind `load` ([E2](../../spec/evaluation.md#decisions)). A *per-file limit* that is exceeded leaves the remaining
   instances, the one being evaluated included, **pending**. The draft proposes a conformance
   case for each semantic counter. Which instances are pending after a per-file limit depends
   on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).
@@ -72,7 +71,7 @@ cancellable meshing and tested memory and time controls; none exists yet.
 Nested definition walks use a chain check with a memo of finished nodes, the depth cap and
 an expansion charge for every `use` occurrence
 ([recurrence](../../spec/limits.md#the-static-recurrence)); a bound on the walks' work is
-added later, with calibration ([L4](../../spec/limits.md#decisions), decided 2026-12-07). When a per-file limit is
+added later, with calibration ([L4](../../spec/limits.md#decisions)). When a per-file limit is
 exceeded during federated re-evaluation ([0006](0006-always-baked-geometry.md)), the remaining
 instances are pending as above, never silently current. Per-op weights are published with the
 profile.

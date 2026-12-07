@@ -35,7 +35,7 @@ failure is a load error. Passing the schema is necessary, not sufficient: the ru
 ([Release](../docs/spec-sketch.md#definition-documents)), not by the schema, so a document that
 declares `ifcx-param/1.0` and uses `datums` passes the schema and is a load error. A later
 release takes a new schema version only when it makes a breaking change; an additive release stays
-on version 1 (Annex C item 77, decided by the maintainer on 2026-12-07).
+on version 1 (Annex C item 77).
 
 **Source and canonical.** The two definition schemas differ only in what an expression position
 and an enum member hold ([Expression positions](#expression-positions)). The canonical one is
@@ -49,7 +49,7 @@ generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`,
 A definition requires `form`, `kind`, `id`, `version` and `language`. A data package requires
 `form`, `kind`, `id`, `version`, `for`, `language`, `licence`, `outputGrant`, `columns` and
 `rows`. Every other document member is optional, `class`, `inputs`, `representations` and every
-frame member included (Annex C item 72, decided by the maintainer on 2026-12-07).
+frame member included (Annex C item 72).
 
 Within a part, the schemas follow the sketch's notation: in a shape written with `?` marks, such
 as `{system, code, version?, uri?}`, the unmarked members are required. Where the sketch says a
@@ -103,8 +103,7 @@ Map keys are free, except input ids, op ids, enum member ids, `switch` case keys
 a `use` op's `values`, which follow the id grammar `[a-z][A-Za-z0-9]*` other than `true` and `false`. The ids of derived
 values, tables, enums, checks, ports, envelopes, anchors, datums, contexts and table rows follow
 `[A-Za-z][A-Za-z0-9_]*`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
-`repeat` index may not equal an enclosing repeat's (Annex C item 46, decided by the maintainer on
-2026-12-07; the schemas do not check this pattern yet).
+`repeat` index may not equal an enclosing repeat's (Annex C item 46; the schemas do not check this pattern yet).
 
 ### Identifiers and literals
 
@@ -177,7 +176,7 @@ typed literals of its position.
 **Source form** (`sourceExpr`): a string (expression text when it begins with `=`, otherwise a
 string literal), a JSON number, a boolean, a quantity, an enum member literal, a list of these,
 or an AST node. A source document may hold an AST node in an expression position, as the
-example lowering does (item 73, decided by the maintainer on 2026-12-07).
+example lowering does (item 73).
 
 **Canonical form** (`astNode`): an object whose only members are `op` and `args`.
 

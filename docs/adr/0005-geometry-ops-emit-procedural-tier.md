@@ -48,8 +48,7 @@ worked examples are a wall-hung basin and a pipe elbow ([examples](../examples/R
 The member lists there are closed in every release; defaults and the remaining signatures are
 [open items](../spec-sketch.md#annex-c-open-items) for M0; what `place`, `mirror` and `element`
 produce is specified in M2, reusing the reflection and identity rules of
-[Transforms and generated identity](../../spec/transforms-identity.md) (Annex C item 4, decided
-2026-12-07).
+[Transforms and generated identity](../../spec/transforms-identity.md) (Annex C item 4).
 
 **Supplied meshes.** The v1.0 op `mesh` places a mesh the publisher supplies, such as a moulded
 basin, named by its mesh digest in the definition or through an input a catalog row sets. No input

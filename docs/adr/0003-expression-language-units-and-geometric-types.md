@@ -94,10 +94,10 @@ length. `derived` expressions form a DAG; cycles are a load error.
 
 The text grammar and lowering rules, with test vectors, are in
 [Text grammar and lowering](../../spec/grammar-and-lowering.md). It writes out the decisions above;
-its own choices are Annex C items 84 to 87, decided on 2026-12-07. Types, the full unit table, operator
+its own choices are Annex C items 84 to 87. Types, the full unit table, operator
 signatures and arithmetic are in [Types and numerics](../../spec/types-numerics.md), and the v1.0
 builtin signatures in the [Builtin catalogue](../../spec/builtins.md), each with golden vectors;
-their choices are Annex C items 100 to 105, decided by the maintainer on 2026-12-07. The
+their choices are Annex C items 100 to 105. The
 signatures of the five 1.1 builtins (`switch`, `len`, `at`, `sum`, `flatten`) are M2; an empty
 `sum` is zero of the list's declared element type (item 6). Amended 2026-12-07 (maintainer):
 M1b adds declarable value types and typed literals for a dimensionless number, pressure, time,
