@@ -139,7 +139,7 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 | `unresolved` | a pinned definition, package or slot candidate found neither in the file bundle nor in the cache | [Steps](../docs/spec-sketch.md#steps) step 2 |
 | `notPinned` | a digest that is not on the locally provisioned pin list, a file in the user's configuration; a definition embedded in a file the user opens with explicit trust counts as provisioned (Annex C item 23); for a supplied mesh, only a digest a literal names (Annex C item 51) | same |
 | `pinMismatch` | a resolved document whose id and version differ from the reference | same |
-| `meshUnresolved` | a supplied mesh the instance places that is unresolved, or whose digest, chosen by value, is not on the pin list; such a digest is checked at step 6, and only the instance that places the mesh is not evaluable (Annex C item 51) | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
+| `meshUnresolved` | a supplied mesh the instance places that is unresolved, or whose digest, chosen by value, is not on the pin list (step 6; Annex C item 51) | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
 
 ### Load
 
@@ -150,8 +150,7 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 ### Marker reasons
 
 Registry codes that no diagnostic carries: an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status)
-marker's `reason` holds one of these or an error code. A `failed` marker carries its error's code,
-or `checkFailed` when the failure raises none. Marker reasons have no kind, so a flex case's
+marker's `reason` holds one of these or an error code. Marker reasons have no kind, so a flex case's
 `error` never names one (Annex C item 41).
 
 | Code | Kind | Condition |

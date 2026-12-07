@@ -194,8 +194,8 @@ no value kind for them.
 | occurrence | `ObjectPlacement` | `IfcObjectPlacement` | placement: `usd::xformop` |
 | occurrence | `Representation` | `IfcProductRepresentation` | representation: baked geometry |
 | `IfcReinforcingBarType`, `IfcReinforcingMeshType` | `BendingParameters` | `LIST [1:?] OF IfcBendingParameterSelect` | no list value kind for an attribute in v1.0 ([decision 4](#decisions)) |
-| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type; settable in M1b, once it exists ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [decision 4](#decisions)) |
-| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type; settable in M1b, once it is (item 65, [decision 4](#decisions)) |
+| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [decision 4](#decisions)) |
+| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type (item 65, [decision 4](#decisions)) |
 | `IfcTendon` | `TensionForce` | `IfcForceMeasure` | force is not a value type ([decision 4](#decisions)) |
 
 Inverse and derived attributes are not explicit, so they are never settable; relationships such as

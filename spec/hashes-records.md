@@ -58,11 +58,11 @@ locations only:
 * every other `label` and `description` member, wherever it stands; a map key that is an id, such
   as an input id in a `use` op's `values`, is not such a member and stays (Annex C item 45).
 
-Pins reduce to ids, the pin's `<id>` with its `@<version>` dropped: a `use` op's `ref` becomes
-`{definition: "<id>"}`, a slot default keeps `definition` as the id and drops `digest`, and a
-lookup table keeps `package` as the id and drops `digest`. A pin inside a slot value's `values`, at
-any depth, reduces to its id like a slot's own pin (ruled 2026-12-07, maintainer). The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
-metadata-only repin never changes `sourceHash`, at any depth. `label` and `description` members are
+Every pin, at any depth, reduces to its id, the pin's `<id>` with its `@<version>` dropped: a
+`use` op's `ref` becomes `{definition: "<id>"}`, a slot default or a slot value, also one inside
+another slot value's `values` (ruled 2026-12-07, maintainer), keeps `definition` as the id and
+drops `digest`, and a lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
+metadata-only repin never changes `sourceHash`. `label` and `description` members are
 metadata everywhere, an id-keyed map's keys excepted (Annex C item 45). The vector "every metadata location" still keeps an op's
 `label` and a derived value's `label`; it is regenerated under this rule in M0.5.
 
@@ -121,8 +121,8 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
-`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored, with every pin inside them reduced to its id too (`{}`
-when it has none); and `null` for an unset input without a default. A generated child's own stamp has its
+`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored, pins reduced as above (`{}` when it
+has none); and `null` for an unset input without a default. A generated child's own stamp has its
 use site's resolved values: the `use` op's bindings and the child's defaults.
 
 The plain host's `sourceHash` is a different preimage, in the sketch's

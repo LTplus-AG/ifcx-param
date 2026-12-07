@@ -49,7 +49,7 @@ and boundary vectors cover the limits whose cases fit in a vector file
   case for each semantic counter. Which instances are pending after a per-file limit depends
   on evaluation order, so those limits are tested at file level only ([Annex C](../spec-sketch.md#annex-c-open-items) item 64).
   Amended 2026-12-07 (maintainer): top-level instances evaluate in node path order, so the pending
-  set is reproducible; generated children keep their evaluation order, `repeat` index order; generated children count towards the instance limit; a flex case a per-file
+  set is reproducible; generated children keep their evaluation order, index order for a `repeat`; generated children count towards the instance limit; a flex case a per-file
   limit interrupts gives no result (item 64).
 * **Watchdogs** cover peak memory, kernel work and wall time. They are implementation
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance

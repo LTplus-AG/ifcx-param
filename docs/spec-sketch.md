@@ -97,9 +97,9 @@ error; it leaves instances pending ([Limits](../spec/limits.md#watchdogs-and-per
 * A *lint warning* is reported; nothing fails.
 
 One failure has one kind. A load error never depends on a node's values, except `meshUnresolved`
-for a supplied mesh whose digest, computed from values, is unresolved or not on the pin list. Step 6
-checks it ([E2](../spec/evaluation.md#decisions)), and it leaves only the instance that places the
-mesh not evaluable ([Supplied meshes](#supplied-meshes)). A validator that
+for a supplied mesh whose digest is computed from values ([E2](../spec/evaluation.md#decisions)),
+which leaves only the instance that places the mesh not evaluable
+([Supplied meshes](#supplied-meshes)). A validator that
 evaluates reports an evaluation error of a node as a validation error of that node. An evaluation
 error or a rejected value while expanding a type node is a validation error of that type node
 ([step 7](#expanding-a-type-node)). A file that breaks a writer MUST is a validation error unless
@@ -806,7 +806,7 @@ which says how errors propagate and which one an instance reports.
    is a validation error of the file and is not rendered ([Limits](../spec/limits.md#the-table)).
 2. **Resolve** each pinned definition and package from the file bundle, then the content-addressed
    cache; a network fetch only as an explicit policy-gated step. A reader MUST NOT evaluate a digest
-   that is not on its locally provisioned pin list, or whose document's id and version differ from
+   that is not on its locally provisioned pin list, a literal mesh digest included, or whose document's id and version differ from
    the reference; the instance is [not evaluable](#instance-status). The pin list is a file in the
    user's configuration, and a definition embedded in the file counts as provisioned only when the
    user opens the file with explicit trust ([Annex C](#annex-c-open-items) item 23).
@@ -835,7 +835,8 @@ which says how errors propagate and which one an instance reports.
 6. **Geometry** per representation in the effective profile. Expanding a `use` tests the nested
    definition's resolved values as step 4 says and evaluates its checks as step 5 says. Only
    expanded uses are checked: those inside the effective profile and in taken `when` and `switch`
-   branches.
+   branches. A `mesh` digest chosen by value is resolved and checked against the pin list here;
+   failing either is `meshUnresolved` ([Supplied meshes](#supplied-meshes)).
 7. **Mesh** in a cancellable worker, under the [segment-count rule](#tessellation) and the
    [mesh rules](#meshes). Before kernel work on any representation, a supplied mesh in a
    `difference` operand of a procedural record from step 6 is an evaluation error
@@ -861,7 +862,7 @@ which says how errors propagate and which one an instance reports.
 | stale | `stale` | An instance whose stamps no longer match its inputs or its effective bake profile ([Annex C](#annex-c-open-items) items 41 and 71); its stored geometry stays until it is rebaked. |
 | failed | `failed`, or none | An instance whose evaluation ended in an evaluation error; it stores no new result. |
 | pending | none | An instance that a watchdog, a boolean's work-budget trip or a per-file limit stopped ([Limits](../spec/limits.md#watchdogs-and-per-file-limits)), or that waits for evaluation; not an error. |
-| not evaluable | none | Never evaluated to a result: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input or fails another validation rule that value resolution checks ([Annex C](#annex-c-open-items) item 52), or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved, also when step 6 computes the digest, or has a digest step 6 computes that is not on the pin list ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
+| not evaluable | none | Never evaluated to a result: its definition or a slot candidate fails to load, is unresolved or is not pinned, its type node is invalid ([Expanding a type node](#expanding-a-type-node) step 7), its node overrides a type-scoped input or fails another validation rule that value resolution checks ([Annex C](#annex-c-open-items) item 52), or its file exceeds an intake limit ([steps](#steps) 1 to 4); or a supplied mesh it places is unresolved, or has a digest step 6 computes that is not on the pin list ([Supplied meshes](#supplied-meshes)). Its stored body is shown with a diagnostic unless the file is over an intake limit. |
 | current, unverified | none | `current` only after the reader evaluated the instance locally; `unverified` when it checked only stamps and digests, or skipped the digest check. |
 
 A reader computes every status; a marker is the value of `ifcxparam::stale`. Any party may set
@@ -872,7 +873,7 @@ that waits; after a later failure it may. A reader takes the topmost opinion. A 
 writes nothing ([No partial writes](../spec/evaluation.md#no-partial-writes)), so it neither sets
 nor clears the marker, and a `failed` marker from an earlier evaluation stays. A writer clears the
 marker on any successful emit in its own layer. Its `reason` is a code of the
-[error code registry](../spec/error-codes.md): a `failed` marker carries the code of the error, or the marker reason `checkFailed` when the failure raises none, as a failed `error` check does, and a
+[error code registry](../spec/error-codes.md): a `failed` marker carries the code of the error, or the marker reason `checkFailed` when the failure raises none, and a
 marker set because the node's inputs or its effective bake profile changed, as by a merge, carries the marker reason `stale`, which names no error ([Annex C](#annex-c-open-items) item 41).
 
 ### Flex cases
@@ -1337,7 +1338,7 @@ Each item names the section it belongs to.
 38. **Decided 2026-12-07 (maintainer).** The [step test](#inputs) rounds the quotient (v − base) / step once to the nearest integer k and compares base + k × step, rounded once to binary64, with v; so 1.4 m at step 0.2 m is on its step. This replaces reading the decision as "integer quotient only". A quotient exactly midway between two integers is not on its step ([Inputs](#inputs), [Evaluation and errors](#evaluation-and-errors) step 4).
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).
-41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md); the registry adds the marker reason `stale`, which names no error, for a node whose inputs or effective bake profile changed and that has not been re-evaluated (ruled 2026-12-07, maintainer). Ruled 2026-12-07 (maintainer): a `failed` marker whose failure raises no code, a failed `error` check at either level or an error that reaches a check, carries the new registry code `checkFailed`, a marker reason with no kind ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
+41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md); the registry adds the marker reason `stale`, which names no error, for a node whose inputs or effective bake profile changed and that has not been re-evaluated (ruled 2026-12-07, maintainer). Ruled 2026-12-07 (maintainer): a `failed` marker whose failure raises no code carries the new registry code `checkFailed`, a marker reason with no kind; such a failure is a failed `error` check at either level or an error that reaches a check ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
 42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets are listed with the M1b port schema ([Ports](#ports), [`repeat`](#repeat)).
 43. **Decided 2026-12-07 (maintainer).** A table's `columns` maps a column id to `{role, type?, property?, uri?, displayUnit?}`, and an `input` column is named by its input's id, as the [wire schemas](../spec/wire-schemas.md) take it ([Tables and data packages](#tables-and-data-packages)).
 44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
@@ -1354,13 +1355,13 @@ Each item names the section it belongs to.
 55. **Decided 2026-12-07 (maintainer).** A flex case's `expect.properties` maps a property key to a typed literal, and a case evaluates under the bake profile `{"representations": ["Body"]}`, as the resolution vectors do ([Flex cases](#flex-cases)).
 56. **Decided 2026-12-07 (maintainer).** `Clearance` is reserved for envelopes: a `Clearance` representation entry beside envelopes, or a part whose baked child name collides with an envelope's, is a load error ([IFCX carrier](#ifcx-carrier)).
 57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error where load can see it. Ruled 2026-12-07 (maintainer): a computed `count` or `key` of the wrong type stays a load error, since load types every expression; the evaluation error covers only a `count` out of range and a malformed key ([`repeat`](#repeat)).
+58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, computed or not, since load types every expression (ruled 2026-12-07, maintainer); the evaluation error covers only a `count` out of range and a malformed key ([`repeat`](#repeat)).
 59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)).
 60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is the evaluation error `unsetCell` at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name) ([Tables and data packages](#tables-and-data-packages)).
 61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
 62. **Decided 2026-12-07 (maintainer).** From v1.1 a void overshoots its host by at least 1 mm at each face that would otherwise be coplanar with a host face, checked as a load-time lint and as an evaluation error, as [ADR 0004](adr/0004-numeric-determinism.md) and [ADR 0013](adr/0013-conformance-and-second-implementation.md) proposed ([Hosts and cutting](#hosts-and-cutting)).
 63. **Decided 2026-12-07 (maintainer).** `ifc.type` may not read an instance-scoped input through a datum, as for direct reads and reads through derived values ([Properties and IFC attributes](#properties-and-ifc-attributes), [Datums](#datums)).
-64. **Decided 2026-12-07 (maintainer).** Instances evaluate in node-path order, so the instances left pending after a per-file limit are fixed. Ruled 2026-12-07 (maintainer): node-path order applies to top-level instances only; generated children keep their evaluation order, which is `repeat` index order; generated children count towards the per-file instance limit; a flex case interrupted by a per-file limit gives no result ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
+64. **Decided 2026-12-07 (maintainer).** Instances evaluate in node-path order, so the instances left pending after a per-file limit are fixed. Ruled 2026-12-07 (maintainer): only top-level instances do; generated children keep their evaluation order, index order for a `repeat`, and count towards the per-file instance limit; a flex case interrupted by a per-file limit gives no result ([Limits](../spec/limits.md#watchdogs-and-per-file-limits), [Flex cases](#flex-cases)).
 65. **Decided 2026-12-07 (maintainer).** M1b adds value types for a dimensionless number, pressure, time, volumetric flow and voltage, each with a typed literal ([Values, types and units](#values-types-and-units), [Units](../spec/types-numerics.md#units)). Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become settable in M1b, once the dimensionless and pressure types exist ([Settable attributes](../spec/settable-attributes.md#decisions) decision 4).
 66. Settled by [Transforms and generated identity](../spec/transforms-identity.md#generated-identity): the parent path is the nearest enclosing node's path as written, and each step adds its op id and then its repeat keys, outermost first ([Generated identity](#generated-identity), [ADR 0010](adr/0010-composition-iteration-and-generated-identity.md)).
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
