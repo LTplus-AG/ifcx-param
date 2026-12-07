@@ -295,8 +295,8 @@ value base + k × step, rounded once to binary64, equals v. Base is the range's 
 without a range; k is the integer nearest to (v − base) / step, that quotient computed in binary64
 from the SI doubles of v, base and step. When that quotient lies exactly midway between two
 integers, or v − base or the quotient is not finite, v is not on its step. Each binary64
-operation is correctly rounded, so every implementation finds the same k; far from base in step
-units, that rounding can make an exact multiple fail. The binary64 quotient is rounded once to the nearest integer k,
+operation is correctly rounded, so every implementation finds the same k; where v, base or v − base
+is large in step units, that rounding can make an exact multiple fail. The binary64 quotient is rounded once to the nearest integer k,
 and the exact base + k × step once to binary64 ([Annex C](#annex-c-open-items) item 38). Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
