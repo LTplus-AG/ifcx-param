@@ -168,8 +168,9 @@ Three limits close gaps the reference evaluator `rust/param` meets
   shortest decimal of any finite binary64, written without an exponent as both forms require, has at
   most 325 digits (one integer digit and 324 fraction digits near the smallest normal number), so
   the table's number leaves room for a unit with a larger factor. An exact midpoint between two
-  subnormals, an odd multiple of 2^-1075, needs more than 1,000 digits, so no numeral or `q` within
-  the limit reaches one in any unit of the table, and subnormal tie rounding has no vector.
+  subnormals, an odd multiple of 2^-1075, needs more than 1,000 digits in a unit whose factor is 1
+  and several hundred in the other units of the table, always more than 400, so no numeral or `q`
+  within the limit reaches one, and subnormal tie rounding has no vector.
 
 ## Vectors
 
