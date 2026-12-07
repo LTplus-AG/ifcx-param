@@ -333,7 +333,7 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `bodyKey` | restricted preimages |
 | `dependencies` | the record member for each kind of read |

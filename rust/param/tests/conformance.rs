@@ -137,6 +137,40 @@ fn an_unstated_handedness_fails_unless_generated() {
     let plain = hashes.replace(r#""useSite": "handle:sash1","#, "");
     assert_ne!(plain, hashes, "the generated child has a useSite");
     assert!(matches!(outcome(&plain, generated), Fail(_)));
+    // The rest of a generated child's preimage still compares: a wrong value fails.
+    let mut file = parse(hashes).expect("parses");
+    let Value::Object(top) = &mut file else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = top.get_mut("sourceHash") else {
+        panic!("sourceHash")
+    };
+    let child = cases
+        .iter_mut()
+        .find_map(|c| match c {
+            Value::Object(m) if m.contains_key("useSite") => Some(m),
+            _ => None,
+        })
+        .expect("a generated child");
+    let Some(Value::Object(pre)) = child.get_mut("preimage") else {
+        panic!("a preimage")
+    };
+    let Some(Value::Object(values)) = pre.get_mut("values") else {
+        panic!("values")
+    };
+    values.insert("leverLength".into(), Value::Number(0.5));
+    // Bytes and digest follow the edited preimage, so only the comparison can fail.
+    let edited = Value::Object(pre.clone());
+    let bytes = canonical_string(&edited).expect("canonical");
+    let digest = ifcx_param::hash::value_digest(&edited).expect("finite");
+    child.insert("bytes".into(), Value::String(bytes));
+    child.insert("digest".into(), Value::String(digest));
+    let wrong = canonical_string(&file).expect("canonical");
+    assert!(
+        matches!(outcome(&wrong, generated), Fail(why) if why.contains("without handedness")),
+        "{:?}",
+        outcome(&wrong, generated)
+    );
 }
 
 #[cfg(not(target_os = "wasi"))]

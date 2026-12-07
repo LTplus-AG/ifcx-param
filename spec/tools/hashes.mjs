@@ -437,6 +437,8 @@ function selfCheck(h, r) {
       const missing = REQUIRED[s].filter((k) => !Object.hasOwn(c, k));
       ok(!missing.length, `${s} "${c.name}": missing ${missing.join(', ')}`);
       if (c.filePath !== undefined) ok(c.marker !== undefined, `${s} "${c.name}": missing marker`);
+      // A generated child always states handedness (sourceHash `context`).
+      if (c.useSite !== undefined) ok(typeof c.preimage?.context?.handedness === 'string', `${s} "${c.name}": a useSite without handedness`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -553,6 +555,7 @@ const MUTATIONS = [
   ['a mesh path from the wrong namespace name', (h) => { h.meshes[0].path = uuidv5(ID_NS, `definition/${h.meshes[0].digest}`); }],
   ['an inputsHash preimage with a different version tag', (h) => { h.inputsHash[0].preimage.v = 'ifcx-param-inputs/2'; }],
   ['a sourceHash preimage whose value is a decimal string', (h) => { h.sourceHash[0].preimage.values.width = '0.6'; }],
+  ['a generated child whose preimage drops handedness', (h) => { const c = h.sourceHash.find((x) => x.useSite); delete c.preimage.context.handedness; Object.assign(c, vec(c.preimage)); }],
   ['an outputDigest preimage that keeps the marker', (h) => { const c = h.outputDigest[3]; c.preimage.attributes['ifcxparam::baked'] = { outputDigest: 'x' }; }],
   ['an outputDigest preimage that merges layers member by member', (h) => { const c = h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole'); c.preimage.attributes['usd::usdgeom::mesh'] = { ...c.layers[0]['usd::usdgeom::mesh'], ...c.layers[1]['usd::usdgeom::mesh'] }; Object.assign(c, vec(c.preimage)); Object.assign(c, addressed('baked', c.digest)); }],
   ['a layer marker that is not its layer\'s digest', (h) => { h.outputDigest.find((x) => x.name === 'a later layer replaces an attribute whole').layers[0]['ifcxparam::baked'].outputDigest = h.outputDigest.find((x) => x.name === 'no inherits gives {}').digest; }],

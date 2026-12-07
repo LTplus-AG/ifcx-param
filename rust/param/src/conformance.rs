@@ -1567,14 +1567,31 @@ mod hashes {
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
         // An element a `use` produces, which the case marks with `useSite`, always states
-        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`); the slice
-        // evaluates a definition on its own, so that element waits. Any other case compares, so
-        // a handedness the evaluator misses fails.
-        let generated = get(case, "useSite").is_some();
-        if generated && entries(get(eval.source_preimage(), "context")).is_empty() {
+        // handedness, read or not (`spec/hashes-records.md`, sourceHash `context`). The slice
+        // evaluates a definition on its own and states it only when an expression names it, so
+        // for such an element the rest of the preimage must match and the digest waits. Any
+        // other case compares whole, so a handedness the evaluator misses fails.
+        let got = eval.source_preimage();
+        let stated = |p: &Value| {
+            get(p, "context")
+                .and_then(|c| get(c, "handedness"))
+                .is_some()
+        };
+        if get(case, "useSite").is_some() && !stated(got) {
+            let mut want = pre.clone();
+            if let Value::Object(m) = &mut want {
+                if let Some(Value::Object(c)) = m.get_mut("context") {
+                    c.remove("handedness");
+                }
+            }
+            same(
+                "the preimage without handedness",
+                &canon(got),
+                &canon(&want),
+            )?;
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
-        same("the preimage", &canon(eval.source_preimage()), &canon(pre))?;
+        same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
         Ok(Outcome::Pass)
     }
