@@ -72,30 +72,35 @@ fn compound_units() {
     for u in bad {
         assert_eq!(quantity("1", u), Err(ErrorCode::InvalidValue), "{u:?}");
     }
-    // Any number of names with a power-of-ten factor; at most 64 of in, ft, min, h, Wh and kWh
-    // on each side of the `/`, an implementation limit.
+    // At most 64 unit names, `limitUnitNames`, on both sides of the `/` together. A string of
+    // non-names is no unit, however long.
     let names = |u: &str, k: usize| vec![u; k].join(".");
-    let m = quantity("1", &names("m", 100_000)).unwrap();
-    assert_eq!(m, (1.0, r#"{"m":100000}"#.to_string()));
-    let ft = format!("{}/({})", names("ft", 64), names("ft", 64));
+    let m = quantity("1", &names("m", 64)).unwrap();
+    assert_eq!(m, (1.0, r#"{"m":64}"#.to_string()));
+    let ft = format!("{}/({})", names("ft", 32), names("ft", 32));
     assert_eq!(quantity("1", &ft).unwrap().0, 1.0);
     assert_eq!(
-        quantity("1", &names("ft", 65)),
-        Err(ErrorCode::InvalidValue)
+        quantity("1", &names("m", 65)),
+        Err(ErrorCode::UnitNamesLimit)
     );
-    let over = format!("m/({})", names("min", 65));
-    assert_eq!(quantity("1", &over), Err(ErrorCode::InvalidValue));
+    let over = format!("m/({})", names("min", 64));
+    assert_eq!(quantity("1", &over), Err(ErrorCode::UnitNamesLimit));
+    assert_eq!(quantity("1", &names("x", 65)), Err(ErrorCode::InvalidValue));
 }
 
 #[test]
 fn very_long_decimals_round_correctly() {
-    // Far more digits than the float parser reads in an exponent.
-    let long = format!("1.{}", "0".repeat(700_000));
+    // 400 digits, `limitDigits`, round correctly; 401 are a load error, as a `q` or a numeral.
+    let long = format!("1.{}", "0".repeat(399));
     assert_eq!(quantity(&long, "m"), Ok((1.0, r#"{"m":1}"#.to_string())));
     let (v, _) = quantity(&long, "l/min").unwrap();
     assert_eq!(v, 1.0 / 60000.0);
-    let tiny = format!("0.{}1", "0".repeat(700_000));
+    let tiny = format!("-0.{}1", "0".repeat(398));
     assert_eq!(quantity(&tiny, "m").unwrap().0, 0.0);
+    let over = format!("{long}0");
+    assert_eq!(quantity(&over, "m"), Err(ErrorCode::DigitsLimit));
+    let text = lower(&Value::String(format!("= {over} m")), &Scope::new());
+    assert_eq!(text.unwrap_err().code, ErrorCode::DigitsLimit);
 }
 
 #[test]
@@ -305,10 +310,10 @@ fn typing_beyond_the_vectors() {
         ("= lookup(rows, [], \"x\", \"exact\")", ErrorCode::Lookup),
         ("= lookup(len, [1], \"x\", \"exact\")", ErrorCode::Lookup),
         ("= lookup(cat, [1 m], \"w\", \"exact\")", ErrorCode::Lookup),
-        // Dimension exponents stop at ±(2^31 − 1), an implementation limit: 16^8 = 2^32.
+        // Dimension exponents stop at ±(2^31 − 1), `limitExponent`: 16^8 = 2^32.
         (
             "= pow(pow(pow(pow(pow(pow(pow(pow(len, 16), 16), 16), 16), 16), 16), 16), 16)",
-            ErrorCode::Type,
+            ErrorCode::ExponentLimit,
         ),
         ("= pow(len, 17)", ErrorCode::PowLimit),
         ("= pow(len, -1)", ErrorCode::LiteralArgument),
@@ -459,7 +464,7 @@ fn exponent_overflow_is_a_load_error() {
         }
         assert_eq!(
             typecheck(&node, &env).unwrap_err().code,
-            ErrorCode::Type,
+            ErrorCode::ExponentLimit,
             "{a} / {b}"
         );
     }
@@ -468,5 +473,19 @@ fn exponent_overflow_is_a_load_error() {
         parse(r#"{"op": "pow", "args": [{"op": "lit", "args": [1, {"m": -134217728}]}, {"op": "lit", "args": [16]}]}"#)
             .unwrap();
     let node = Node::from_json(&pow).unwrap();
-    assert_eq!(typecheck(&node, &env).unwrap_err().code, ErrorCode::Type);
+    assert_eq!(
+        typecheck(&node, &env).unwrap_err().code,
+        ErrorCode::ExponentLimit
+    );
+    // A `lit` exponent past the bound is `limitExponent`; one that is no integer is malformed.
+    let lit = |e: &str| {
+        let json = parse(&format!(r#"{{"op": "lit", "args": [1, {{"m": {e}}}]}}"#)).unwrap();
+        Node::from_json(&json).map(|_| ()).map_err(|e| e.code)
+    };
+    assert_eq!(lit("2147483647"), Ok(()));
+    assert_eq!(lit("-2147483648"), Err(ErrorCode::ExponentLimit));
+    assert_eq!(lit("1e300"), Err(ErrorCode::ExponentLimit));
+    assert_eq!(lit("1.5"), Err(ErrorCode::MalformedNode));
+    // A malformed object stays malformed whatever its exponents and their order.
+    assert_eq!(lit(r#"2147483648, "x": 1"#), Err(ErrorCode::MalformedNode));
 }

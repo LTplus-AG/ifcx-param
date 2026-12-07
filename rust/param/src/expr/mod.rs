@@ -127,15 +127,24 @@ pub enum ErrorCode {
     /// A `pow` exponent above the exponent limit, 16 (provisional in spec/limits.md). Registry
     /// code `limitPow`.
     PowLimit,
+    /// A numeral in expression text or a quantity literal's `q` with more than 400 decimal
+    /// digits, `limitDigits` (provisional in spec/limits.md). Registry code `limitDigits`.
+    DigitsLimit,
+    /// A unit string holding more than 64 unit names on both sides of its `/` together,
+    /// `limitUnitNames` (provisional in spec/limits.md). Registry code `limitUnitNames`.
+    UnitNamesLimit,
+    /// A dimension exponent outside ±(2^31 − 1), `limitExponent` (provisional in
+    /// spec/limits.md): in a `lit` node's dimension object or a type typing computes. A unit
+    /// within `limitUnitNames` cannot reach it.
+    /// Registry code `limitExponent`.
+    ExponentLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
     LambdaPosition,
     /// `null` in an expression position (open item G3).
     Null,
     /// A JSON value of no shape allowed in an expression position, or a malformed typed literal:
-    /// a `q` that is not an exact decimal, a `u` that is not a unit or is past an implementation
-    /// limit (more than 64 names whose factor is not a power of ten on one side of its `/`, or a
-    /// dimension exponent outside ±(2^31 − 1)), or, in an input's literal, a unit that is not a
-    /// named unit.
+    /// a `q` that is not an exact decimal, a `u` that is not a unit, or, in an input's literal, a
+    /// unit that is not a named unit.
     InvalidValue,
     /// A wire AST node of the wrong shape.
     MalformedNode,
@@ -144,8 +153,7 @@ pub enum ErrorCode {
     /// A declared name or enum member id outside its grammar.
     InvalidId,
     /// An operand or argument of a type its operator or builtin does not take, types that do not
-    /// unify where they must, an expression or literal whose type is not the declared type, or a
-    /// dimension exponent past this crate's limit of ±(2^31 − 1).
+    /// unify where they must, or an expression or literal whose type is not the declared type.
     Type,
     /// A `lookup` whose table, keys, column or mode its table does not allow.
     Lookup,
@@ -175,6 +183,9 @@ impl ErrorCode {
             Self::Arity => "arity",
             Self::LiteralArgument => "literalArgument",
             Self::PowLimit => "limitPow",
+            Self::DigitsLimit => "limitDigits",
+            Self::UnitNamesLimit => "limitUnitNames",
+            Self::ExponentLimit => "limitExponent",
             Self::LambdaPosition => "lambdaPosition",
             Self::Null => "null",
             Self::InvalidValue => "invalidValue",
@@ -188,16 +199,20 @@ impl ErrorCode {
     }
 
     /// The code of the spec's error-code registry (`spec/error-codes.md`) for this error, met in
-    /// a definition's expressions or declarations: [`ErrorCode::TooDeep`] is `limitAstDepth`,
-    /// [`ErrorCode::PowLimit`] is `limitPow`, and every other code but [`ErrorCode::NoTextForm`]
-    /// is `load`, which the registry keeps provisional (open item E2). That includes this
-    /// crate's own implementation limits, which the spec does not set. `None` for `NoTextForm`,
-    /// a printer error.
+    /// a definition's expressions or declarations: each limit code ([`ErrorCode::TooDeep`],
+    /// [`ErrorCode::PowLimit`], [`ErrorCode::DigitsLimit`], [`ErrorCode::UnitNamesLimit`],
+    /// [`ErrorCode::ExponentLimit`]) is its `limit` code, and every other code but
+    /// [`ErrorCode::NoTextForm`] is `load`, which the registry keeps provisional (open item E2).
+    /// `None` for `NoTextForm`, a printer error.
     /// Document JSON errors map through
     /// [`JcsError::registry_code`](crate::jcs::JcsError::registry_code).
     pub fn registry_code(self) -> Option<&'static str> {
         match self {
-            Self::TooDeep | Self::PowLimit => Some(self.as_str()),
+            Self::TooDeep
+            | Self::PowLimit
+            | Self::DigitsLimit
+            | Self::UnitNamesLimit
+            | Self::ExponentLimit => Some(self.as_str()),
             Self::NoTextForm => None,
             _ => Some("load"),
         }
@@ -229,6 +244,13 @@ impl Error {
         Self::new(
             ErrorCode::TooDeep,
             format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
+        )
+    }
+
+    pub(crate) fn exponent_limit() -> Self {
+        Self::new(
+            ErrorCode::ExponentLimit,
+            "a dimension exponent outside ±(2^31 − 1)",
         )
     }
 

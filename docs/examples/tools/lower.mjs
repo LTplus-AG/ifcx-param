@@ -4,7 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
-import { UNITS, VALUE_TYPES, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
+import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
 export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
 const ast = (op, ...args) => ({ op, args });
@@ -108,8 +108,10 @@ class Parser {
     // lexeme decides: a decimal point gives a dimensionless quantity, none an integer.
     if (/^0[0-9]/.test(t)) throw new Error('leading zero in numeral ' + t);
     const q = (sign < 0 ? '-' : '') + t;
-    // A unit name directly after a numeral is a unit; anywhere else it is a name.
+    // A unit name directly after a numeral is a unit; anywhere else it is a name. quantity()
+    // checks a q's digits, so only a numeral without a unit is checked here.
     if (UNITS.has(this.peek())) return litQuantity({ q, u: this.pop() });
+    checkDigits(t);
     if (t.includes('.')) return ast('lit', norm(decimalToDouble(q)), {});
     const v = Number(q);
     if (!Number.isSafeInteger(v)) throw new Error('integer literal out of range: ' + q);

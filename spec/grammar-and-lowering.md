@@ -173,7 +173,9 @@ the result.
    times the unit's exact rational factor, rounded once to the nearest binary64 with ties to
    even, subnormals included. A result that rounds past the largest finite binary64 is an error
    ([open item G2](#open-items)). `8.2 mm` is `0.0082` even though `8.2 / 1000` in binary64 is
-   `0.008199999999999999`.
+   `0.008199999999999999`. An exact midpoint between two subnormals cannot be written within
+   [`limitDigits`](limits.md#units-exponents-and-digits), so only ties among normal numbers have
+   vectors.
 2. **Degrees.** `deg` is the one exception: the signed decimal is rounded to binary64, then
    multiplied once by the fixed double `0.017453292519943295` in binary64, ties to even; the
    dimension is `{"rad": 1}`. `90 deg` is `1.5707963267948966`.

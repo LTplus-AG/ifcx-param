@@ -412,10 +412,10 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 after m0e, an intermediate M0 release. 0.1.0 lowers, types and prints
 expressions and decides their load errors and literal values. The expression suite's evaluation
 cases need the Rust expression evaluator, m0f, which follows m0e as a PR inside M0. With m0f
-merged, Rust passes the expression, unit and error suites and every `Limits` expression case
-except five: the cases past `limitDigits`, `limitUnitNames` and `limitExponent`, which lowering
-does not bound yet or reports under other codes. The M0 exit criterion needs those five too. m0f
-has no release of its own and ships in 0.2.0. m0e removed `publish =
+merged, and lowering bounding `limitDigits`, `limitUnitNames` and `limitExponent` under their own
+codes, Rust passes the expression, unit, error and expression-limit suites: every `Limits`
+expression case. The `Limits` document cases wait for document loading. m0f and the limits
+follow-up have no release of their own and ship in 0.2.0. m0e removed `publish =
 false`, packages the licence text and commits an API snapshot (`rust/param/public-api.txt`, a `cargo
 public-api` dump checked in `.github/workflows/ci.yml`); `cargo semver-checks` against the last
 published version starts with the release after, when a baseline exists. A maintainer does the first

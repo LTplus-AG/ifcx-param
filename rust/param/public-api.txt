@@ -3,7 +3,9 @@ pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity
 pub ifcx_param::expr::ErrorCode::BareEnum
+pub ifcx_param::expr::ErrorCode::DigitsLimit
 pub ifcx_param::expr::ErrorCode::DuplicateName
+pub ifcx_param::expr::ErrorCode::ExponentLimit
 pub ifcx_param::expr::ErrorCode::FieldPath
 pub ifcx_param::expr::ErrorCode::IntegerRange
 pub ifcx_param::expr::ErrorCode::InvalidId
@@ -24,6 +26,7 @@ pub ifcx_param::expr::ErrorCode::Type
 pub ifcx_param::expr::ErrorCode::UndeclaredName
 pub ifcx_param::expr::ErrorCode::UnexpectedCharacter
 pub ifcx_param::expr::ErrorCode::UnexpectedToken
+pub ifcx_param::expr::ErrorCode::UnitNamesLimit
 pub ifcx_param::expr::ErrorCode::UnknownFunction
 pub ifcx_param::expr::ErrorCode::UnknownMember
 impl ifcx_param::expr::ErrorCode

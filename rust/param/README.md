@@ -113,9 +113,9 @@ Not yet decidable, by reason:
 - **needs procedural records**: every `Records` worked example.
 - **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
   limit, whose outcome is any other load error.
-- **needs the limit or its code**: `Limits` cases past `limitExponent`, `limitUnitNames` and
-  `limitDigits`, which this crate reports under other codes or does not bound (a `typing` case
-  must still lower, and none may leave a type pending).
+- **needs the limit or its code**: a `Limits` expression case expecting an error this crate does
+  not raise; no case of the current vectors is one (a `typing` case must still lower, and none
+  may leave a type pending).
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate

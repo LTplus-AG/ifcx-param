@@ -866,7 +866,8 @@ mod expressions {
         /// for the names whose declaration failed. The declaration decides the case, so a
         /// pending type is no matter.
         DeclarationError(String, Failed, Node),
-        /// Typing failed with [`ErrorCode::Type`] or [`ErrorCode::Lookup`].
+        /// Typing failed with [`ErrorCode::Type`], [`ErrorCode::Lookup`] or
+        /// [`ErrorCode::ExponentLimit`].
         TypeError(String, Option<&'static str>),
         /// Not a load outcome: the file's scope failed to load, the expression failed next to a
         /// failed declaration, or, with no declaration failing, typing left the node pending or
@@ -988,7 +989,12 @@ mod expressions {
                 (Some(_), Err(e)) => Loaded::Broken(e.clone()),
             },
             Ok(None) => Loaded::Broken("typing leaves the expression pending".into()),
-            Err(e) if matches!(e.code, ErrorCode::Type | ErrorCode::Lookup) => {
+            Err(e)
+                if matches!(
+                    e.code,
+                    ErrorCode::Type | ErrorCode::Lookup | ErrorCode::ExponentLimit
+                ) =>
+            {
                 Loaded::TypeError(e.to_string(), e.code.registry_code())
             }
             Err(e) => Loaded::Broken(format!("typing failed with {e}")),
@@ -1340,12 +1346,11 @@ mod limits {
     //! `Kind::Limits`: a case runs where this crate decides it, every expression in the case's
     //! `scope`. An expression case expected to pass lowers, types and evaluates, with every
     //! `lookup` charged to one meter of the file's `limitLookup`, and so does one expecting a
-    //! `limitString` or `limitLookup` evaluation error. A load case of `limitAstDepth` or
-    //! `limitPow` lowers and types; the raw `limitJsonDepth` case past the limit is parsed as a
-    //! document. Past their limit, the `limitExponent`, `limitUnitNames` and `limitDigits` cases
-    //! wait, since this crate gives other codes or none, as does any other error case; an
-    //! evaluation or validation case must still lower and type, and a `typing` case that does not
-    //! lower or a type left pending fails.
+    //! `limitString` or `limitLookup` evaluation error. A load case of `limitAstDepth`,
+    //! `limitPow`, `limitDigits`, `limitUnitNames` or `limitExponent` lowers and types; the raw
+    //! `limitJsonDepth` case past the limit is parsed as a document. Any other error case waits,
+    //! since this crate gives other codes or none; an evaluation or validation case must still
+    //! lower and type, and a `typing` case that does not lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
     //! since it can never evaluate. Every document case waits.
 
@@ -1410,24 +1415,14 @@ mod limits {
         let verdict = match (own, expression, &want) {
             // Every expression case expected to pass is evaluated.
             (_, Some(_), Want::Ok) => verdict(file, case, typing, true),
-            ("limitAstDepth" | "limitPow", Some(_), Want::Load(_)) => {
-                match verdict(file, case, typing, false) {
-                    Verdict::ScopeFails(_) => return Outcome::NotYet(NotYet::Limit),
-                    v => v,
-                }
-            }
-            // This crate gives other codes or none; a broken case still fails, as does an
-            // evaluation or validation case that does not lower or whose scope fails.
-            ("limitExponent" | "limitUnitNames" | "limitDigits", Some(_), _) => {
-                match (verdict(file, case, typing, false), &want) {
-                    (v @ Verdict::Broken(_), _)
-                    | (v @ (Verdict::ScopeFails(_) | Verdict::Load(_)), Want::Error(..)) => v,
-                    (Verdict::Accepted | Verdict::Raised(_), _)
-                    | (Verdict::ScopeFails(_) | Verdict::Load(_), _) => {
-                        return Outcome::NotYet(NotYet::Limit)
-                    }
-                }
-            }
+            (
+                "limitAstDepth" | "limitPow" | "limitDigits" | "limitUnitNames" | "limitExponent",
+                Some(_),
+                Want::Load(_),
+            ) => match verdict(file, case, typing, false) {
+                Verdict::ScopeFails(_) => return Outcome::NotYet(NotYet::Limit),
+                v => v,
+            },
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
                 let document = get(case, "document").unwrap_or(&Value::Null);
                 match canonical_string(document) {
