@@ -630,41 +630,9 @@ fn envelopes_run_in_utf16_id_order() {
     assert!(first[1] > second[1], "{first:?} then {second:?}");
 }
 
-/// A part named like an envelope (`Clearance.functional`) is a load error (Annex C item 56); a
-/// child name with `/`, which an outputDigest key cannot hold, does not bake.
+/// A child name with `/`, which an outputDigest key cannot hold, does not bake (provisional).
 #[test]
 fn unusable_child_names_do_not_bake() {
-    let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
-    let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
-        panic!("inputs")
-    };
-    let functional =
-        r#"{"type": "material", "default": {"uri": "https://example.org/materials/zone"}}"#;
-    inputs.insert("functional".into(), parse(functional).expect("parses"));
-    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
-        panic!("representations")
-    };
-    let Some(Value::Array(ops)) = get(&entries[0], "ops").cloned() else {
-        panic!("ops")
-    };
-    let mut zone = ops[0].clone();
-    let Value::Object(m) = &mut zone else {
-        panic!("an op")
-    };
-    let material = parse(r#"{"op": "ref", "args": ["functional"]}"#).expect("parses");
-    m.insert("material".into(), material);
-    m.insert("id".into(), Value::String("zone".into()));
-    let mut rest = ops[0].clone();
-    if let Value::Object(m) = &mut rest {
-        m.insert("id".into(), Value::String("rest".into()));
-    }
-    let clearance = BTreeMap::from([
-        ("identifier".to_string(), Value::String("Clearance".into())),
-        ("ops".to_string(), Value::Array(vec![zone, rest])),
-    ]);
-    entries.push(Value::Object(clearance));
-    assert_clearance_rejected(&doc);
-
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
@@ -687,8 +655,7 @@ fn unusable_child_names_do_not_bake() {
     );
 }
 
-/// Two representation entries that give one child name do not bake (provisional); a
-/// `Clearance` entry beside envelopes is a load error (Annex C item 56).
+/// Two representation entries that give one child name do not bake (provisional).
 #[test]
 fn colliding_representations_do_not_bake() {
     // `Body@v` splits into `Body@v.accent` and `Body@v.material`; `Body@v.material` is a
@@ -720,7 +687,12 @@ fn colliding_representations_do_not_bake() {
             reason: "two partition entries share it"
         })
     );
+}
 
+/// `Clearance` is reserved for envelopes (Annex C item 56): a `Clearance` entry beside them is
+/// a load error at its identifier, so no part can take an envelope's child name.
+#[test]
+fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
     let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
         panic!("representations")
@@ -739,16 +711,9 @@ fn colliding_representations_do_not_bake() {
         c.insert("ops".into(), Value::Array(vec![op]));
     }
     entries.push(clearance);
-    assert_clearance_rejected(&doc);
-}
-
-/// `doc`'s last representation entry is a `Clearance` one beside envelopes: a load error.
-fn assert_clearance_rejected(doc: &Value) {
-    let n = common::items(get(doc, "representations")).len();
-    match Definition::load(&canon(doc)) {
-        Err(LoadError::Invalid { path, .. }) => {
-            assert_eq!(path, format!("/representations/{}/identifier", n - 1));
-        }
+    let at = format!("/representations/{}/identifier", entries.len() - 1);
+    match Definition::load(&canon(&doc)) {
+        Err(LoadError::Invalid { code, path, .. }) => assert_eq!((code, path), ("load", at)),
         other => panic!("a load error, got {:?}", other.err()),
     }
 }

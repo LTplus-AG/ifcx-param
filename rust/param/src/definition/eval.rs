@@ -86,7 +86,7 @@ pub struct Evaluation {
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
     /// The first baked child name two partition entries share, and why (provisional).
-    pub(super) collision: Option<(String, &'static str)>,
+    pub(super) collision: Option<String>,
 }
 
 impl Evaluation {
@@ -615,7 +615,7 @@ fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bo
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
-) -> (Value, Option<(String, &'static str)>) {
+) -> (Value, Option<String>) {
     let mut collision = None;
     let mut children = BTreeMap::new();
     for (key, list) in representations {
@@ -644,7 +644,7 @@ fn partition(
                 key.clone()
             };
             if children.contains_key(&name) {
-                collision.get_or_insert_with(|| (name.clone(), SHARED));
+                collision.get_or_insert_with(|| name.clone());
             }
             children.insert(
                 name,
@@ -659,9 +659,10 @@ fn partition(
     }
     for id in envelopes.keys() {
         let name = format!("Clearance.{id}");
-        if children.contains_key(&name) {
-            collision.get_or_insert_with(|| (name.clone(), SHARED));
-        }
+        debug_assert!(
+            !children.contains_key(&name),
+            "load rejects {name} beside envelopes"
+        );
         children.insert(
             name,
             obj([
@@ -672,6 +673,3 @@ fn partition(
     }
     (Value::Object(children), collision)
 }
-
-/// The reason a child name two partition entries share is unusable.
-const SHARED: &str = "two partition entries share it";

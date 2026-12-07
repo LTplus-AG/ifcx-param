@@ -132,7 +132,11 @@ impl Evaluation {
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
             .find(|(name, _)| name.contains('/'));
-        if let Some((name, reason)) = self.collision.clone().or(slash) {
+        let shared = self
+            .collision
+            .clone()
+            .map(|name| (name, "two partition entries share it"));
+        if let Some((name, reason)) = shared.or(slash) {
             return Err(BakeError::ChildName { name, reason });
         }
         // The partition and records are the evaluator's own: a lookup that misses is a bug,
