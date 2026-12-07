@@ -104,8 +104,7 @@ Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `
 datums, contexts and table rows), and those keys, follow the id grammar `[A-Za-z][A-Za-z0-9_]*`
 other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
 `repeat` index may not equal an enclosing repeat's (Annex C item 46). The schemas still enforce the old pattern `[a-z][A-Za-z0-9]*`, so they reject
-ids this rule allows until they are regenerated. They also lack a port's `height` (Annex C item 78), a 1.0 member
-specified in M1b, until then.
+ids this rule allows until they are regenerated. They also lack a port's `height` (Annex C item 78).
 
 ### Identifiers and literals
 
