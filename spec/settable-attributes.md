@@ -276,8 +276,8 @@ scripted downloads (HTTP 403) when this was written.
 
 ## Decisions
 
-The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 ([Annex C](../docs/spec-sketch.md#annex-c-open-items)
-items 7 and 29); item 4 is an exclusion this file states.
+The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07: items 2, 3, 5, 6 and 7 are
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) items 7 and 29, and item 1 is decided here; item 4 is an exclusion this file states.
 
 1. **IFC4.3 source.** The IFC4.3 rows come from the web-ifc copy of the `IFC4X3_ADD2` EXPRESS and
    agree with IfcOpenShell 0.8.2's compiled schema and the `IFC4X3_DEV_923b0514` snapshot; none is
