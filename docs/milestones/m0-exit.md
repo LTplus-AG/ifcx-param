@@ -12,7 +12,7 @@ in ifc-lite PRs that [had not merged](#not-merged-when-written).
 | Math library chosen and recorded, licence checked | Met | A hand port of fdlibm: [ADR 0004](../adr/0004-numeric-determinism.md) ([#2](https://github.com/LTplus-AG/ifcx-param/pull/2), [#5](https://github.com/LTplus-AG/ifcx-param/pull/5)), notices in [NOTICE.md](../../rust/param/src/math/NOTICE.md). The crate is `MPL-2.0 AND MIT`. |
 | Crate on crates.io with an API snapshot | Met | [`ifcx-param` 0.1.0](https://crates.io/crates/ifcx-param/0.1.0), published 2026-12-06. [`public-api.txt`](../../rust/param/public-api.txt) matches `cargo public-api` 0.51.0 and `ci.yml` diffs it. 0.1.0 predates the evaluator and the last limits; they ship in 0.2.0. |
 | Rust passes the expression, unit, error and expression-limit suite | Met | Evaluator [#21](https://github.com/LTplus-AG/ifcx-param/pull/21), limits [#23](https://github.com/LTplus-AG/ifcx-param/pull/23). [Counts below](#conformance-counts), no failure. |
-| Grammar round-trips every v1.0 example | Met | `check-lowering.mjs` (Node 22): 223 vectors, 18 documents, 1052 round trips, 0 failures. The Rust test `examples_round_trip` also passes. |
+| Grammar round-trips every v1.0 example | Met | `node tools/check-lowering.mjs ../../spec/vectors/lowering.json .` in `docs/examples` (Node 22): 223 vectors, 18 documents, 1052 round trips, 0 failures. The Rust test `examples_round_trip` also passes. |
 | wasm32 report says which ops the API serves; uncovered ops move to the release that needs them | Met | [Report](https://github.com/LTplus-AG/ifc-lite/blob/7ef3e8fe9049f4852ec9e44fc2adecb46102a71e/rust/geometry/tests/wasm32_op_parity/REPORT.md) ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)): `extrude_profile`, `subtract_operand`, `clip_mesh`, both union entries and the production revolve are bit-identical between aarch64 native, wasm32-wasip1 and wasm32-unknown-unknown on its fixed cases. x86_64 Linux matched in [CI](https://github.com/LTplus-AG/ifc-lite/actions/runs/47758557157/job/146428983681); the log does not name the CPU. None is exported through `rust/wasm-bindings`. `subtract_mesh`, needed for M2 openings, has no parity case. |
 | Degraded-boolean policy decided | Met | [ADR 0004](../adr/0004-numeric-determinism.md#decision-outcome) ([#22](https://github.com/LTplus-AG/ifcx-param/pull/22)). |
 | Commit cost recorded | Provisional | [ifc-lite#13030](https://github.com/LTplus-AG/ifc-lite/pull/13030), [below](#commit-cost-provisional). |
@@ -46,7 +46,14 @@ One `addIfcxOverlays` commit on a loaded IFCX stack, ifc-lite product code at
 Measured on macOS, 15 cores, with a 1-minute load average of 8.5 to 17. Each commit changes one
 `FireRating` string on one wall: no geometry moves and no evaluator runs.
 
-Open into M0.5: a Linux run with an A/A, moved by the maintainer to M0.5 target setting.
+Open into M0.5, all waiting for the Linux bench host:
+
+- A commit-cost run with an A/A, moved by the maintainer to M0.5 target setting. The script first
+  needs the host's Xvfb launch flags. No M0.5 PR is assigned to it yet.
+- The IFCX load probe's A/A, not run in
+  [ifc-lite#12758](https://github.com/LTplus-AG/ifc-lite/pull/12758). For the same reason
+  [ifc-lite#12773](https://github.com/LTplus-AG/ifc-lite/pull/12773) merged without before and after
+  probe numbers.
 
 ## Other M0 work
 

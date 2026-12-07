@@ -509,8 +509,8 @@ decides the stacking plan for about 9,000 to 11,000 lines over fourteen PRs in t
 
 ## Performance
 
-No number here is a commitment; the one measured so far is the provisional
-[M0 commit cost](milestones/m0-exit.md#commit-cost-provisional). M0.5 measures these cases end to
+No number here is a commitment; the only ones recorded so far are the provisional
+[M0 commit cost and cold open](milestones/m0-exit.md#commit-cost-provisional). M0.5 measures these cases end to
 end, before and after each change, and sets the targets. The 10k-instance cases wait for a generated
 fixture from b0-i's bake writer.
 
