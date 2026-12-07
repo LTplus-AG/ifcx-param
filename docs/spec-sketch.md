@@ -294,8 +294,8 @@ is a load error.
 value base + k × step, rounded once to binary64, equals v. Base is the range's lower bound, or 0
 without a range; k is the integer nearest to (v − base) / step, that quotient computed in binary64
 from the SI doubles of v, base and step. When that quotient lies exactly midway between two
-integers, v is not on its step. The comparison rounds once: the quotient once to the nearest
-integer, the exact sum once to binary64 ([Annex C](#annex-c-open-items) item 38). Base and step enter the
+integers, v is not on its step. The binary64 quotient is rounded once to the nearest integer k,
+and the exact base + k × step once to binary64 ([Annex C](#annex-c-open-items) item 38). Base and step enter the
 exact sum in SI, each as its exact decimal times its unit's exact factor, so they may use
 different units. In `deg`, the exact sum is taken in degrees and converted by
 [lowering rule 2](../spec/grammar-and-lowering.md#lowering). Integer inputs compare integers. [Step 4](#steps) applies this test
@@ -1055,8 +1055,8 @@ the definition declares a view cut. The `at` of a 2D op, or of a group of them, 
   specified in M2. `place`, `mirror` and `element` reuse the reflection and winding rules of
   [Transforms and generated identity](../spec/transforms-identity.md), and an `element` child takes
   the generated-identity path rule ([Annex C](#annex-c-open-items) item 4). An empty `sum` is the
-  zero of the list's declared element type; with no declared element type it is a type error
-  ([Annex C](#annex-c-open-items) item 6).
+  zero of the list's declared element type; with no declared element type it is a type error,
+  which until declared `list` types arrive is every empty `sum` ([Annex C](#annex-c-open-items) item 6).
 
 # Part 3. v1.2 and v1.3 (design direction)
 
@@ -1294,7 +1294,7 @@ Each item names the section it belongs to.
 3. Frame convention lint (M1b) is not written ([Frame convention](#frame-convention)).
 4. Op member defaults and the v1.0 signatures are settled by the [Op catalogue](../spec/ops.md). **Decided 2026-12-07 (maintainer).** An op named in a `difference`, `union`, `place` or `mirror` `of` is consumed: it is not drawn on its own; `emit: false` hides only ops that no `of` names, and an `emit: false` operand still takes part (M1a). What `place`, `mirror` and `element` produce is specified in M2 from [Transforms and generated identity](../spec/transforms-identity.md), reusing its reflection and winding rules, with the generated-identity path rule for an `element` child ([Ops](#ops), [Member kinds](#member-kinds)).
 5. Settled by [Types and numerics](../spec/types-numerics.md#units) and [ADR 0003](adr/0003-expression-language-units-and-geometric-types.md): the named units, the base units and the compound-unit grammar, which the [wire schemas](../spec/wire-schemas.md#identifiers-and-literals) follow; item 100 records the decision.
-6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do. An empty list takes its element type from its declaration (an input, derived value or property); `sum` of an empty list with no declared element type is a type error, a load error. T2 is unchanged (item 101): a list literal alone has no element type, and the declaration supplies one ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#decisions) T2).
+6. **Decided 2026-12-07 (maintainer).** The signatures of `switch`, `len`, `at`, `sum` and `flatten` are specified in M2; the branches of `switch` unify as those of `if` do. An empty list takes its element type from its declaration (an input, derived value or property); `sum` of an empty list with no declared element type is a type error, a load error. No input, derived value or property can declare a list type before the release that adds declared `list` types (item 37), so until then `sum` of an empty list is always that type error, checked once M2 specifies the signatures. T2 (item 101) now carries this rule: a list literal alone has no element type, and the declaration supplies one ([Builtin catalogue](../spec/builtins.md#catalogue), [Types and numerics](../spec/types-numerics.md#decisions) T2).
 7. The closed per-class `ifc` attribute allowlist: settled for IFC4 ADD2 TC1 and IFC4.3 ADD2 by [Settable IFC attributes](../spec/settable-attributes.md) and [ADR 0012](adr/0012-ifc4-export.md). **Decided 2026-12-07 (maintainer).** That file's items 2, 3, 5 and 6 stand as written: a wrong value kind is a load error, an `IfcPositiveLengthMeasure` of zero or below is an evaluation error when computed and a load error when literal, `ApplicableOccurrence` is excluded, and spatial element types and IFC4 `ElementedCase` classes are not covered ([Decisions](../spec/settable-attributes.md#decisions), [Properties and IFC attributes](#properties-and-ifc-attributes)).
 8. Settled by the [error code registry](../spec/error-codes.md), with [ADR 0013](adr/0013-conformance-and-second-implementation.md) and [ADR 0017](adr/0017-resource-limits.md): codes for flex `error`, the limits and the error model; load error diagnostics, a slot candidate's own bound and the members of a step 4 charge or `slotCycle` are item 92 ([Flex cases](#flex-cases), [Limits](../spec/limits.md#the-table)).
 9. **Decided 2026-12-07 (maintainer).** A definition's `catalog` member names the package family, an id prefix every package of a split catalog shares; any package in the family may hold rows, and the type node's pin picks the one, so adding a package changes no definition pin ([Tables and data packages](#tables-and-data-packages)).

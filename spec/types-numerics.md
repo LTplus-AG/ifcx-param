@@ -323,7 +323,8 @@ follow each decision.
   unify only when they have the same length; `lookup`'s keys argument is a `list` node. An empty
   list literal has no element type; an empty list takes one from its declaration (an input, derived
   value or property), and an operation that needs it with none declared, such as `sum`, is a type
-  error (Annex C item 6).
+  error (Annex C item 6). No declaration can carry a list type before the release that adds
+  declared `list` types (item 37), so until then every empty list lacks one.
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Decided: it reads as `+0`.
 * **T4.** A derived value whose expression type unifies to a type other than its declared type,
   as a dimensionless expression for a derived `integer` does. Decided: a load error.
