@@ -116,8 +116,8 @@ It moves earlier only if M1b shows that hand-edited rows are the bottleneck ([D7
 `@ifc-lite/flow` stores a `FlowDocument` (`packages/flow/src/document.ts`) with node positions,
 serialised as `*.flow.json`; nothing converts it to or from code. An ifcx-param graph maps AST
 nodes and ops to flow nodes, writes the definition, and reads it back. Layout cannot live in the
-definition (closed members), so it goes in a sidecar keyed by field path ([D5][decided]). A
-field path stops at a member, so the key for a node inside an expression is not specified yet.
+definition (closed members), so it goes in a sidecar keyed by field path, and for a node inside
+an expression by that path plus the node's path in the lowered AST ([D5][decided]).
 Expressions the graph cannot show well stay as text nodes (ADR 0020). Round-trip test: every
 example, read into the graph and written out, gives the same canonical digest.
 
@@ -229,7 +229,7 @@ ifc-lite kernel adapter and comes later.
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], #25) | M0.5 |
-| Text form for every AST that loads | print, formatting, graph to text | printer gap ([D15][decided], #25) | M0.5 |
+| Text form for every AST that loads | print, formatting, graph to text | compound units in grammar, lowering, vectors and printer ([D15][decided], #25) | M0.5 |
 | Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation | none |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
