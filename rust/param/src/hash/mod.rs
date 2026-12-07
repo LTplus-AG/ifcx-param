@@ -139,7 +139,7 @@ pub fn output_preimage(
 fn definition_key(id: &str) -> String {
     let (host, path) = id.split_once('/').unwrap_or((id, ""));
     let host: Vec<&str> = host.rsplit('.').collect();
-    let path: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let path: Vec<&str> = path.split('/').collect();
     format!("{}::{}", host.join("."), path.join("."))
 }
 
@@ -363,6 +363,8 @@ mod tests {
             "org.example::sanitary.wall-basin"
         );
         assert_eq!(definition_key("a.b.c/x"), "c.b.a::x");
+        // Empty segments stay, as the reference `definitionKey` keeps them.
+        assert_eq!(definition_key("x.org/a//b"), "org.x::a..b");
     }
 
     #[test]

@@ -756,3 +756,35 @@ fn outline_points_and_node_limit() {
         other => panic!("{other:?}"),
     }
 }
+
+/// Round six of review: interface expressions are typed, the id and version follow their
+/// grammars, and strings are in NFC.
+#[test]
+fn load_rules_round_six() {
+    let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
+    let anchor = with(&format!(
+        r#""interface": {{"anchors": {{"a": {{"point": {}}}}}}}"#,
+        r("nope")
+    ));
+    assert_eq!(invalid_at(&anchor), "/interface/anchors/a/point");
+    let port = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"size": {}}}}}}}"#,
+        r("nope")
+    ));
+    assert_eq!(invalid_at(&port), "/interface/ports/p/size");
+    let base = definition(&body(&unit_block("")));
+    assert_eq!(
+        invalid_at(&base.replace("example.org/test/box", "example.org/x//y")),
+        "/id"
+    );
+    assert_eq!(
+        invalid_at(&base.replace(r#""version":"1.0.0""#, r#""version":"1""#)),
+        "/version"
+    );
+    assert!(Definition::load(
+        &base.replace(r#""version":"1.0.0""#, r#""version":"1.0.0-rc.1+b5""#)
+    )
+    .is_ok());
+    let not_nfc = with(r#""label": {"en": "é"}"#);
+    assert_eq!(invalid_at(&not_nfc), "");
+}

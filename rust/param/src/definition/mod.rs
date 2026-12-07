@@ -274,6 +274,68 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// The `docId` grammar: lowercase DNS labels, then one or more path segments.
+fn is_doc_id(s: &str) -> bool {
+    let mut parts = s.split('/');
+    let dns = parts.next().unwrap_or("");
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    let segment = |p: &str| {
+        p.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && label(p)
+    };
+    let path: Vec<&str> = parts.collect();
+    dns.split('.').all(label) && !path.is_empty() && path.into_iter().all(segment)
+}
+
+/// Semantic Versioning 2.0.0, as the `semver` pattern of the common schema.
+fn is_semver(s: &str) -> bool {
+    let number = |n: &str| {
+        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && (n == "0" || !n.starts_with('0'))
+    };
+    let ident =
+        |i: &str| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let pre_ident = |i: &str| ident(i) && (!i.bytes().all(|b| b.is_ascii_digit()) || number(i));
+    let (rest, build) = match s.split_once('+') {
+        Some((r, b)) => (r, Some(b)),
+        None => (s, None),
+    };
+    let (core, pre) = match rest.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (rest, None),
+    };
+    let core: Vec<&str> = core.split('.').collect();
+    core.len() == 3
+        && core.into_iter().all(number)
+        && pre.is_none_or(|p| p.split('.').all(pre_ident))
+        && build.is_none_or(|b| b.split('.').all(ident))
+}
+
+/// Whether every string and member name of the document is in NFC, as lowering writes them.
+fn all_nfc(doc: &Value) -> bool {
+    let is_nfc = |s: &str| crate::expr::nfc(s) == s;
+    let mut stack = vec![doc];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::String(s) if !is_nfc(s) => return false,
+            Value::Array(a) => stack.extend(a),
+            Value::Object(m) => {
+                if !m.keys().all(|k| is_nfc(k)) {
+                    return false;
+                }
+                stack.extend(m.values());
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 /// A structural string: one that does not start with `=`, which would be expression text.
 fn structural(s: &str) -> bool {
     !s.starts_with('=')
@@ -378,8 +440,15 @@ impl Loader {
         if str_member(top, "kind", "")? != "definition" {
             return Err(invalid("/kind", "not a definition"));
         }
-        str_member(top, "version", "")?;
-        str_member(top, "id", "")?;
+        if !is_semver(str_member(top, "version", "")?) {
+            return Err(invalid("/version", "not a semantic version"));
+        }
+        if !is_doc_id(str_member(top, "id", "")?) {
+            return Err(invalid("/id", "not a document id"));
+        }
+        if !all_nfc(doc) {
+            return Err(invalid("", "a string or member name not in NFC"));
+        }
         let language = str_member(top, "language", "")?.to_string();
         if !LANGUAGES.contains(&language.as_str()) {
             return Err(invalid(
@@ -486,6 +555,31 @@ impl Loader {
                 if let Some(e) = ui.get(k) {
                     self.expr(Some(e), &format!("{path}/{k}"), &Type::Boolean)?;
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// Lowers and types every expression under `v`, an object with an `op` member, without
+    /// keeping it. An iterative walk, bounded by the document depth.
+    fn type_all(&mut self, v: &Value, path: &str) -> Result<(), LoadError> {
+        let mut stack = vec![(v, path.to_string())];
+        while let Some((v, path)) = stack.pop() {
+            match v {
+                Value::Object(m) if m.contains_key("op") => {
+                    self.typed(Some(v), &path, None)?;
+                }
+                Value::Object(m) => {
+                    stack.extend(m.iter().map(|(k, v)| (v, format!("{path}/{}", token(k)))));
+                }
+                Value::Array(a) => {
+                    stack.extend(
+                        a.iter()
+                            .enumerate()
+                            .map(|(i, v)| (v, format!("{path}/{i}"))),
+                    );
+                }
+                _ => {}
             }
         }
         Ok(())
@@ -1077,6 +1171,12 @@ impl Loader {
             "/interface",
             false,
         )?;
+        // Anchors and ports are not evaluated; their expressions are typed, as step 3 does.
+        for k in ["anchors", "ports"] {
+            if let Some(v) = m.get(k) {
+                self.type_all(v, &format!("/interface/{k}"))?;
+            }
+        }
         if let Some(e) = m.get("envelopes") {
             for (id, env) in utf16_order(obj(e, "/interface/envelopes")?) {
                 let path = format!("/interface/envelopes/{}", token(id));
