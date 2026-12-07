@@ -435,7 +435,7 @@ fn evaluate_case(
     mirrored: bool,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, Failure, LoadError};
-    // Absent values are none given; a container of any other kind is a bad vector, never `{}`.
+    // Absent values are none given; anything else but an object, `null` included, is a bad vector.
     if values.is_some_and(|v| !matches!(v, Value::Object(_))) {
         return Err("the values are not an object".into());
     }
