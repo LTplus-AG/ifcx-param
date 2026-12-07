@@ -285,10 +285,7 @@ fn dimension(v: &Value) -> Result<Option<Dimension>, Error> {
             return Ok(None);
         }
         if e.abs() > f64::from(i32::MAX) {
-            return Err(Error::new(
-                ErrorCode::ExponentLimit,
-                format!("a dimension exponent {e} outside ±(2^31 − 1)"),
-            ));
+            return Err(Error::exponent_limit());
         }
         dim.insert(k.clone(), *e as i32);
     }

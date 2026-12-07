@@ -100,7 +100,7 @@ function ratToDouble(n, d) {
 // point not counted.
 const MAX_DIGITS = 400;
 export function checkDigits(q) {
-  const n = q.replace(/[^0-9]/g, '').length;
+  const n = q.length > MAX_DIGITS ? q.replace(/[^0-9]/g, '').length : 0;
   if (n > MAX_DIGITS) throw Object.assign(new Error(`a number of ${n} digits, past limitDigits (${MAX_DIGITS})`), { code: 'limitDigits' });
 }
 // A quantity literal {q, u} to its SI double and dimension.

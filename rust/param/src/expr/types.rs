@@ -566,16 +566,9 @@ fn combine(mut a: Dimension, b: &Dimension, sign: i32) -> Result<Dimension, Erro
     for (base, &e) in b {
         e.checked_mul(sign)
             .and_then(|e| add_exponent(&mut a, base, e))
-            .ok_or_else(exponent_limit)?;
+            .ok_or_else(Error::exponent_limit)?;
     }
     Ok(a)
-}
-
-fn exponent_limit() -> Error {
-    Error::new(
-        ErrorCode::ExponentLimit,
-        "a dimension exponent outside ±(2^31 − 1)",
-    )
 }
 
 fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
@@ -641,7 +634,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
                     .map(|(b, e)| e.checked_mul(n).and_then(bounded).map(|e| (b.clone(), e)))
                     .collect::<Option<Dimension>>()
                     .map(Type::Quantity)
-                    .ok_or_else(exponent_limit)
+                    .ok_or_else(Error::exponent_limit)
             }
         }
         ("div" | "mod", [Type::Integer, Type::Integer]) => Ok(Type::Integer),

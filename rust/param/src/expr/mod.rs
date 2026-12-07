@@ -134,7 +134,8 @@ pub enum ErrorCode {
     /// `limitUnitNames` (provisional in spec/limits.md). Registry code `limitUnitNames`.
     UnitNamesLimit,
     /// A dimension exponent outside ±(2^31 − 1), `limitExponent` (provisional in
-    /// spec/limits.md): in a unit, a `lit` node's dimension object, or a type typing computes.
+    /// spec/limits.md): in a `lit` node's dimension object or a type typing computes. A unit
+    /// within `limitUnitNames` cannot reach it.
     /// Registry code `limitExponent`.
     ExponentLimit,
     /// A lambda anywhere but as a direct argument of `map` (rule 11).
@@ -243,6 +244,13 @@ impl Error {
         Self::new(
             ErrorCode::TooDeep,
             format!("an expression deeper than {MAX_AST_DEPTH} nodes"),
+        )
+    }
+
+    pub(crate) fn exponent_limit() -> Self {
+        Self::new(
+            ErrorCode::ExponentLimit,
+            "a dimension exponent outside ±(2^31 − 1)",
         )
     }
 
