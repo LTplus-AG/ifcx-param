@@ -98,7 +98,9 @@ above.
 Proposed. Conformance is decided on canonical records
 ([ADR 0013](adr/0013-conformance-and-second-implementation.md#decision-outcome)): an evaluator
 passes on bit-identical records, and mesh comparison decides no pass. So the `ifcx-param` core
-needs no mesher and does not depend on ifc-lite. It evaluates to records and hashes; its bake step
+needs no mesher and does not depend on ifc-lite. Amended 2026-12-07 (maintainer): meshes of representations without a
+boolean are conformance values too ([Annex C](spec-sketch.md#annex-c-open-items) item 96), so
+whether the core still needs no mesher is open. It evaluates to records and hashes; its bake step
 calls a `Kernel` trait with one method per kernel op (`extrude`, `difference`, clip planes,
 `union`), each returning the success and failure variants that M0 deliverable 8 fixes. What the
 spec fixes exactly stays in the core: `revolve` tessellation under the segment-count rule and the

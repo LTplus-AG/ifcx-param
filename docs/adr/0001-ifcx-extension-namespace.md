@@ -42,14 +42,20 @@ the validator behaviour above is observed in code, not documented as intended.
 ## Decision Outcome
 
 Chosen option: "extension from ifc-lite under the neutral prefix `ifcxparam::`". The standard is
-called "ifcx-param", and every key uses `ifcxparam::`. Who controls that namespace, registration,
-compatibility and migration is still to be decided with buildingSMART. The extension is optional: a reader that ignores it can display
+called "ifcx-param", and every key uses `ifcxparam::`. LTplus-AG controls that namespace and its migrations until the submission to
+buildingSMART in M6 (amended below); registration and compatibility after that are to be decided
+with buildingSMART. The extension is optional: a reader that ignores it can display
 the stored meshes.
 
 Open, to decide with buildingSMART: who is the authority for the core and generated schemas; how
 two publishers' or two versions' claims on one key are resolved beyond "the last layer wins"; who
 owns a key migration; and how a property the stock schemas lack, keyed under a publisher prefix
 (the elbow's nominal diameter), would enter the stock schemas.
+
+Amended 2026-12-07 (maintainer): until the buildingSMART submission (M6), LTplus-AG, through this
+repository, controls the `ifcxparam::` prefix and its migrations; a key rename migration ships with
+the M6 proposal ([Annex C](../spec-sketch.md#annex-c-open-items) item 11). The questions above stay
+open for the submission.
 
 Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
 

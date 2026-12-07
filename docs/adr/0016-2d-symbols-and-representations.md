@@ -45,8 +45,10 @@ Chosen option: "authored 2D with a lint".
   pending: named, not yet specified, and not yet in any release
   ([spec sketch Annex C](../spec-sketch.md#annex-c-open-items)).
 * A lint compares authored 2D extents with the `Body` footprint and warns past tolerance.
-* Baked 2D will use `usd::usdgeom::basiscurves` for lines and meshes for fills. How one
-  child carries several styled curve sets is open until v1.1. The v1.1 example file,
+* Baked 2D will use `usd::usdgeom::basiscurves` for lines and meshes for fills. Amended
+  2026-12-07 (maintainer): curves are grouped by style into separate children, one style per
+  child, and the 2D op members are specified in M2 against the IFC5 PR #93 2D shapes
+  ([Annex C](../spec-sketch.md#annex-c-open-items) items 28 and 39). The v1.1 example file,
   [casement-in-wall.ifcx](../examples/casement-in-wall.ifcx), bakes 3D geometry with cut and
   void data and no authored 2D.
 

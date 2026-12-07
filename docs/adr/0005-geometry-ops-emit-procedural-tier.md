@@ -32,9 +32,11 @@ Profile records reuse PR #93's 2D profile shapes; solid, boolean and structure r
 ifcx-param's own until IFC5 defines them. Records are internal to the evaluator: files
 store meshes ([0006](0006-always-baked-geometry.md)). Ops address named anchors and op
 outputs (from v1.1 also datums), never faces or edges. The record schema and worked records
-are in [Hashes and records](../../spec/hashes-records.md#procedural-records); its layout and
-boolean records are provisional ([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and
-107), and a "yes" from the IFCX group on procedural geometry reopens it.
+are in [Hashes and records](../../spec/hashes-records.md#procedural-records). Amended
+2026-12-07 (maintainer): its layout and boolean records are decided as that file states
+([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and 107); the profile member names are
+not yet compared with PR #93, and a later alignment bumps the versioned record schema
+(`record-1`). A "yes" from the IFCX group on procedural geometry reopens it.
 
 The ops (profiles, solids and structure), their common members and the members of each op
 are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`
@@ -45,7 +47,8 @@ in v1.1; `sweep`, `sweepLayers`, `polyline3` and `clips: list<plane>` on solids 
 worked examples are a wall-hung basin and a pipe elbow ([examples](../examples/README.md)).
 The member lists there are closed in every release; defaults and the remaining signatures are
 [open items](../spec-sketch.md#annex-c-open-items) for M0; what `place`, `mirror` and `element`
-produce is open for M2.
+produce is specified in M2, reusing the reflection and identity rules of
+[Transforms and generated identity](../../spec/transforms-identity.md) (Annex C item 4).
 
 **Supplied meshes.** The v1.0 op `mesh` places a mesh the publisher supplies, such as a moulded
 basin, named by its mesh digest in the definition or through an input a catalog row sets. No input
