@@ -11,7 +11,7 @@
 //! result; `&&`, `||` and `if` evaluate only what they need. Typing fixed every type at load, so
 //! evaluation reads the types it needs (an integer result, a promotion) from the tree.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::ast::{Lit, Node};
@@ -172,15 +172,22 @@ struct TableRows {
 /// T3), so a stored value, a table cell or a binding is normalised on the way in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Values {
-    /// Each name's value; `None` for an input that is unset and has no default.
-    names: BTreeMap<String, Option<Val>>,
+    /// Each name's value.
+    names: BTreeMap<String, Slot>,
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
-    /// Names that are not inputs: reading one does not apply `limitString`, which caps a
-    /// string read from an input or slot (`spec/limits.md`); a derived string was capped
-    /// where it was made, or is a literal the load limits bound.
-    computed: BTreeSet<String>,
     tables: BTreeMap<String, TableRows>,
+}
+
+/// A name's value in [`Values`].
+#[derive(Debug, Clone, PartialEq)]
+enum Slot {
+    /// An input's resolved value, `None` when it is unset and has no default. Reading a string
+    /// applies `limitString` (`spec/limits.md`).
+    Input(Option<Val>),
+    /// A derived value, `handedness` or a repeat index. Reading it skips `limitString`: a
+    /// derived string was capped where it was made, or is a literal the load limits bound.
+    Computed(Val),
 }
 
 impl Default for Values {
@@ -192,12 +199,13 @@ impl Default for Values {
 impl Values {
     /// Values with `handedness` only, `"normal"`.
     pub fn new() -> Self {
-        let names =
-            BTreeMap::from([("handedness".to_string(), Some(Val::String("normal".into())))]);
+        let names = BTreeMap::from([(
+            "handedness".to_string(),
+            Slot::Computed(Val::String("normal".into())),
+        )]);
         Self {
             names,
             failed: BTreeMap::new(),
-            computed: BTreeSet::new(),
             tables: BTreeMap::new(),
         }
     }
@@ -206,17 +214,15 @@ impl Values {
     /// is unset and has no default (`spec/value-resolution.md`, Unset and optional inputs). A
     /// material or slot input, which no expression reads but `isSet`, takes any value when set.
     pub fn input(&mut self, name: &str, value: Option<Val>) {
-        self.computed.remove(name);
         self.names
-            .insert(name.to_string(), value.map(Val::normalised));
+            .insert(name.to_string(), Slot::Input(value.map(Val::normalised)));
     }
 
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
     /// Reading it does not apply `limitString`.
     pub fn value(&mut self, name: &str, value: Val) {
         self.names
-            .insert(name.to_string(), Some(value.normalised()));
-        self.computed.insert(name.to_string());
+            .insert(name.to_string(), Slot::Computed(value.normalised()));
     }
 
     /// A derived value whose evaluation raised `error`. An expression that reads it raises the
@@ -244,9 +250,9 @@ impl Values {
             return Err(e.clone());
         }
         match self.names.get(name) {
-            Some(Some(v)) if self.computed.contains(name) => v.checked().cloned(),
-            Some(Some(v)) => v.read(),
-            Some(None) => Err(EvalError::new(
+            Some(Slot::Computed(v)) => v.checked().cloned(),
+            Some(Slot::Input(Some(v))) => v.read(),
+            Some(Slot::Input(None)) => Err(EvalError::new(
                 EvalErrorCode::UnsetInput,
                 format!("{name} is unset and has no default"),
             )),
@@ -573,7 +579,7 @@ fn second(op: &str, v: Val) -> Result<Val, EvalError> {
 fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
     match (op, args) {
         ("isSet", [Node::Ref(path)]) => match values.names.get(&path[0]) {
-            Some(v) => Ok(Val::Boolean(v.is_some())),
+            Some(v) => Ok(Val::Boolean(!matches!(v, Slot::Input(None)))),
             None => Err(unbound(&path[0])),
         },
         ("isSet", _) => Err(unsupported("isSet of something other than a name")),

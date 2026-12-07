@@ -412,23 +412,19 @@ fn a_zero_axis_fails_before_later_members() {
 /// puts it in the context.
 #[test]
 fn handedness_in_an_unread_member_is_in_the_context() {
-    let text = definition(&block_x(&interval(&m(0.0), &m(1.0)), None));
-    let mut doc = parse(&text).unwrap();
-    let Value::Object(top) = &mut doc else {
-        panic!("an object")
-    };
-    let Some(Value::Object(inputs)) = top.get_mut("inputs") else {
-        panic!("inputs")
-    };
-    let Some(Value::Object(w)) = inputs.get_mut("w") else {
-        panic!("w")
-    };
     let visible = format!(
-        r#"{{"visible": {{"op": "==", "args": [{}, {{"op": "lit", "args": ["normal"]}}]}}}}"#,
+        r#"{{"op": "==", "args": [{}, {{"op": "lit", "args": ["normal"]}}]}}"#,
         r("handedness")
     );
-    w.insert("ui".into(), parse(&visible).unwrap());
-    let text = canonical_string(&doc).unwrap();
+    let text = definition(&block_x(&interval(&m(0.0), &m(1.0)), None)).replacen(
+        r#""type":"length"}"#,
+        &format!(
+            r#""type":"length","ui":{{"visible":{}}}}}"#,
+            canonical_string(&parse(&visible).unwrap()).unwrap()
+        ),
+        1,
+    );
+    assert!(text.contains("handedness"));
     let eval = Definition::load(&text)
         .unwrap()
         .evaluate(&with_mat("{}"), &[])
