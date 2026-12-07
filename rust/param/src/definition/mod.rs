@@ -487,6 +487,11 @@ fn token(s: &str) -> String {
 }
 
 impl Definition {
+    /// Whether an expression names `handedness`, so its evaluation depends on it.
+    pub(crate) fn reads_handedness(&self) -> bool {
+        self.reads_handedness
+    }
+
     /// Loads a canonical definition document from its stored bytes: parsed with the document
     /// depth cap, rejected unless the bytes are canonical, then typed.
     pub fn load(bytes: &str) -> Result<Self, LoadError> {

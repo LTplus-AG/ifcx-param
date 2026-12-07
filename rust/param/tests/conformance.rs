@@ -202,6 +202,35 @@ fn an_unstated_handedness_fails_unless_generated() {
     );
     assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
     assert!(fails(&waiting(None), "no handedness"));
+    assert_eq!(
+        outcome(&waiting(s("mirrored")), generated),
+        Wait(NotYet::Subset)
+    );
+    let bare = edit_child(hashes, |pre| {
+        pre.remove("context");
+    });
+    assert!(fails(&bare, "context is not an object"));
+    // The lever handle names no `handedness`, so mirroring cannot change its evaluation: one
+    // that fails as `normal` fails mirrored too. (No vector yet has a generated child whose
+    // definition reads handedness, the case that waits.)
+    for h in ["normal", "mirrored"] {
+        let mut file = parse(&handed(s(h), 0.12)).expect("parses");
+        let Some(Value::Object(given)) = child(&mut file).get_mut("given") else {
+            panic!("given")
+        };
+        given.insert("leverLength".into(), Value::String("long".into()));
+        let text = canonical_string(&file).expect("canonical");
+        assert!(
+            matches!(outcome(&text, generated), Fail(w) if w.contains("leverLength")),
+            "{h} {:?}",
+            outcome(&text, generated)
+        );
+    }
+    // A stated handedness is checked in any case, generated or not.
+    let text = handed(s("Mirrored"), 0.12);
+    let plain = text.replace(r#","useSite":"handle:sash1""#, "");
+    assert_ne!(plain, text, "the useSite is dropped");
+    assert!(matches!(outcome(&plain, generated), Fail(w) if w.contains("not normal or mirrored")));
     let flat = edit_child(hashes, |pre| {
         pre.insert("context".into(), Value::String("mirrored".into()));
     });
@@ -212,19 +241,7 @@ fn an_unstated_handedness_fails_unless_generated() {
 /// the runner's comparison can fail.
 fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
     let mut file = parse(hashes).expect("parses");
-    let Value::Object(top) = &mut file else {
-        panic!("an object")
-    };
-    let Some(Value::Array(cases)) = top.get_mut("sourceHash") else {
-        panic!("sourceHash")
-    };
-    let child = cases
-        .iter_mut()
-        .find_map(|c| match c {
-            Value::Object(m) if m.contains_key("useSite") => Some(m),
-            _ => None,
-        })
-        .expect("a generated child");
+    let child = child(&mut file);
     let Some(Value::Object(pre)) = child.get_mut("preimage") else {
         panic!("a preimage")
     };
@@ -235,6 +252,23 @@ fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> 
     child.insert("bytes".into(), Value::String(bytes));
     child.insert("digest".into(), Value::String(digest));
     canonical_string(&file).expect("canonical")
+}
+
+/// The generated child, the `sourceHash` case with a `useSite`, of a parsed hashes file.
+fn child(file: &mut Value) -> &mut BTreeMap<String, Value> {
+    let Value::Object(top) = file else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = top.get_mut("sourceHash") else {
+        panic!("sourceHash")
+    };
+    cases
+        .iter_mut()
+        .find_map(|c| match c {
+            Value::Object(m) if m.contains_key("useSite") => Some(m),
+            _ => None,
+        })
+        .expect("a generated child")
 }
 
 #[cfg(not(target_os = "wasi"))]
