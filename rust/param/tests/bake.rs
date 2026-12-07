@@ -780,16 +780,48 @@ fn corners(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<[f64; 2]> {
     vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 }
 
-/// The triangles of the crate's mesh rules are the reference tool's in
-/// `spec/vectors/meshes.json`, for every case. Polygons are first taken as `spec/ops.md`
-/// Outlines says: a last point equal to the first dropped, a clockwise one reversed. Triangles
-/// depend only on the outline, so the frame and depth are left out.
+/// The case's frame applied to a local point and rounded (`spec/ops.md`, Numbers): the vectors
+/// have at most one frame, and an axis and refDirection that are unit already.
+fn placed(frames: &[Value], p: [f64; 3]) -> [f64; 3] {
+    let p = frames.iter().fold(p, |p, f| {
+        let triple = |k: &str| match common::items(get(f, k)) {
+            [a, b, c] => [number(a), number(b), number(c)],
+            _ => panic!("{k}"),
+        };
+        let (o, z, x) = (triple("origin"), triple("axis"), triple("refDirection"));
+        let y = [
+            z[1] * x[2] - z[2] * x[1],
+            z[2] * x[0] - z[0] * x[2],
+            z[0] * x[1] - z[1] * x[0],
+        ];
+        [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
+    });
+    p.map(|v| {
+        let scaled = v * 1e6;
+        let floor = scaled.floor();
+        let whole = if scaled - floor >= 0.5 {
+            floor + 1.0
+        } else {
+            floor
+        };
+        whole / 1e6 + 0.0
+    })
+}
+
+/// The crate's mesh rules give the reference tool's meshes in `spec/vectors/meshes.json`, for
+/// every case: the points, placed and rounded, and the triangles. Polygons are first taken as
+/// `spec/ops.md` Outlines says: a last point equal to the first dropped, a clockwise one
+/// reversed.
 #[test]
 fn rules_give_the_vector_triangles() {
     let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
     let cases = common::items(get(&vectors, "cases"));
     for case in cases {
         let op = get(case, "op").expect("op");
+        let levels = match get(op, "depth") {
+            Some(d) => [0.0, number(d)],
+            None => pair(get(op, "z")),
+        };
         let outline = match get(op, "profile") {
             None => {
                 let ([x0, x1], [y0, y1]) = (pair(get(op, "x")), pair(get(op, "y")));
@@ -832,7 +864,17 @@ fn rules_give_the_vector_triangles() {
                 other => panic!("a profile the vectors do not use: {other:?}"),
             },
         };
-        let mesh = mesh_rules(&outline, [0.0, 1.0]).expect("an ear");
+        let mesh = mesh_rules(&outline, levels).expect("an ear");
+        let frames = common::items(get(case, "frames"));
+        let points: Vec<[f64; 3]> = mesh.points.iter().map(|&p| placed(frames, p)).collect();
+        let want: Vec<[f64; 3]> = common::items(get(case, "points"))
+            .iter()
+            .map(|p| match common::items(Some(p)) {
+                [a, b, c] => [number(a), number(b), number(c)],
+                _ => panic!("a point"),
+            })
+            .collect();
+        assert_eq!(points, want, "{:?}", get(case, "name"));
         let want: Vec<u32> = common::items(get(case, "faceVertexIndices"))
             .iter()
             .map(|i| match i {

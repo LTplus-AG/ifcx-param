@@ -2,6 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# `cargo test --target wasm32-wasip1` runs the tests under wasmtime, as CI does.
+# `cargo test --target wasm32-wasip1` runs the tests under wasmtime, as CI does, with memory
+# capped at 384 MiB. Every test fits; `the_byte_limit_sums_the_parts` traps under it if bake
+# builds a child's mesh before it counts the whole instance against limitOutput.
 [target.wasm32-wasip1]
-runner = "wasmtime"
+runner = ["wasmtime", "-W", "max-memory-size=402653184"]
