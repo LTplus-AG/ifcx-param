@@ -210,6 +210,11 @@ fn an_unstated_handedness_fails_unless_generated() {
         &plain(&handed(s("Mirrored"), 0.12)),
         "not normal or mirrored"
     ));
+    // Values given as anything but an object fail; they never read as none given.
+    let listed = edit_case(HASHES, |case| {
+        case.insert("given".into(), Value::Array(vec![Value::Number(1.0)]));
+    });
+    assert!(fails(&listed, "not an object"));
     let flat = edit_child(HASHES, |pre| {
         pre.insert("context".into(), Value::String("mirrored".into()));
     });

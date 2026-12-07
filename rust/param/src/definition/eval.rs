@@ -577,7 +577,8 @@ fn partition(
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Part to (record indices, material node path), in first-appearance order.
-        let mut parts: Vec<(String, Vec<Value>, Option<Value>)> = Vec::new();
+        // Each part's records and the first record's material, by part name.
+        let mut parts: BTreeMap<String, (Vec<Value>, Option<Value>)> = BTreeMap::new();
         for (i, r) in list.iter().enumerate() {
             let part = r.get_member("part").cloned().unwrap_or(Value::Null);
             let material = r
@@ -588,13 +589,11 @@ fn partition(
                 Value::String(s) => s.clone(),
                 _ => String::new(),
             };
-            match parts.iter_mut().find(|(n, ..)| *n == name) {
-                Some((_, records, _)) => records.push(Value::Number(i as f64)),
-                None => parts.push((name, vec![Value::Number(i as f64)], material)),
-            }
+            let (records, _) = parts.entry(name).or_insert((Vec::new(), material));
+            records.push(Value::Number(i as f64));
         }
         let split = parts.len() > 1;
-        for (part, records, material) in parts {
+        for (part, (records, material)) in parts {
             let inherits = match material {
                 Some(m) => obj([("material", m)]),
                 None => obj([]),

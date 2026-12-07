@@ -11,7 +11,7 @@
 //! result; `&&`, `||` and `if` evaluate only what they need. Typing fixed every type at load, so
 //! evaluation reads the types it needs (an integer result, a promotion) from the tree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::ast::{Lit, Node};
@@ -176,6 +176,10 @@ pub struct Values {
     names: BTreeMap<String, Option<Val>>,
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
+    /// Names that are not inputs: reading one does not apply `limitString`, which caps a
+    /// string read from an input or slot (`spec/limits.md`); a derived string was capped
+    /// where it was made, or is a literal the load limits bound.
+    computed: BTreeSet<String>,
     tables: BTreeMap<String, TableRows>,
 }
 
@@ -193,6 +197,7 @@ impl Values {
         Self {
             names,
             failed: BTreeMap::new(),
+            computed: BTreeSet::new(),
             tables: BTreeMap::new(),
         }
     }
@@ -201,13 +206,17 @@ impl Values {
     /// is unset and has no default (`spec/value-resolution.md`, Unset and optional inputs). A
     /// material or slot input, which no expression reads but `isSet`, takes any value when set.
     pub fn input(&mut self, name: &str, value: Option<Val>) {
+        self.computed.remove(name);
         self.names
             .insert(name.to_string(), value.map(Val::normalised));
     }
 
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
+    /// Reading it does not apply `limitString`.
     pub fn value(&mut self, name: &str, value: Val) {
-        self.input(name, Some(value));
+        self.names
+            .insert(name.to_string(), Some(value.normalised()));
+        self.computed.insert(name.to_string());
     }
 
     /// A derived value whose evaluation raised `error`. An expression that reads it raises the
@@ -235,6 +244,7 @@ impl Values {
             return Err(e.clone());
         }
         match self.names.get(name) {
+            Some(Some(v)) if self.computed.contains(name) => v.checked().cloned(),
             Some(Some(v)) => v.read(),
             Some(None) => Err(EvalError::new(
                 EvalErrorCode::UnsetInput,

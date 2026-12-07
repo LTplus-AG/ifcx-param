@@ -23,7 +23,9 @@
 //!
 //! Known limit: member shapes are checked by the loader's rules, not validated against
 //! `spec/schemas/definition-canonical-1.schema.json`, so a document the schema rejects may load.
-//! A JSON Schema check lands before 0.2.0.
+//! A JSON Schema check lands before 0.2.0. Nor are `ifc` attributes checked against the
+//! settable-attribute allowlist, or literal enumeration values against their IFC enumeration
+//! (`spec/settable-attributes.md`); the spec makes both load errors.
 
 mod eval;
 

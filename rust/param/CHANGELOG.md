@@ -24,7 +24,10 @@
   `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the
   spec makes such an instance not evaluable. Known limit: `Definition::load` checks member
   shapes with its own rules, not against the canonical definition JSON Schema, so a document the schema
-  rejects may load; a schema check lands before 0.2.0.
+  rejects may load; a schema check lands before 0.2.0. Nor does it check an `ifc` attribute
+  against the class allowlist or a literal enumeration value against its IFC enumeration
+  (spec sketch, Properties and IFC attributes; `spec/settable-attributes.md`), both load errors
+  in the spec.
 - `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes
   `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of

@@ -435,6 +435,10 @@ fn evaluate_case(
     mirrored: bool,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, Failure, LoadError};
+    // Absent values are none given; a container of any other kind is a bad vector, never `{}`.
+    if values.is_some_and(|v| !matches!(v, Value::Object(_))) {
+        return Err("the values are not an object".into());
+    }
     let Some(doc) = ctx.docs.get(key) else {
         return Ok(Err(NotYet::Definition));
     };

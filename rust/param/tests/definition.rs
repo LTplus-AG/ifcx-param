@@ -408,14 +408,27 @@ fn a_zero_axis_fails_before_later_members() {
     assert_eq!(evaluation(&f).1, "#/representations/0/ops/0/at/axis");
 }
 
-/// `handedness` named only in a member the subset loads unread still puts it in the context.
+/// `handedness` named only in a member the subset loads unread, an input's `ui.visible`, still
+/// puts it in the context.
 #[test]
 fn handedness_in_an_unread_member_is_in_the_context() {
-    let text = definition(&format!(
-        r#""properties": {{"x::Handed": {}}}, {}"#,
-        r("handedness"),
-        block_x(&interval(&m(0.0), &m(1.0)), None)
-    ));
+    let text = definition(&block_x(&interval(&m(0.0), &m(1.0)), None));
+    let mut doc = parse(&text).unwrap();
+    let Value::Object(top) = &mut doc else {
+        panic!("an object")
+    };
+    let Some(Value::Object(inputs)) = top.get_mut("inputs") else {
+        panic!("inputs")
+    };
+    let Some(Value::Object(w)) = inputs.get_mut("w") else {
+        panic!("w")
+    };
+    let visible = format!(
+        r#"{{"visible": {{"op": "==", "args": [{}, {{"op": "lit", "args": ["normal"]}}]}}}}"#,
+        r("handedness")
+    );
+    w.insert("ui".into(), parse(&visible).unwrap());
+    let text = canonical_string(&doc).unwrap();
     let eval = Definition::load(&text)
         .unwrap()
         .evaluate(&with_mat("{}"), &[])
@@ -1017,4 +1030,21 @@ fn load_rules_round_six() {
     .is_ok());
     let not_nfc = with(r#""label": {"en": "é"}"#);
     assert_eq!(invalid_at(&not_nfc), "");
+}
+
+/// `limitString` caps a string read from an input, not a derived string: a derived literal of
+/// 4,097 code points reads as it would inline (`spec/limits.md`, the table).
+#[test]
+fn a_long_derived_string_is_not_capped() {
+    let long = "a".repeat(4_097);
+    let same = call("==", &r("s"), &lit(&format!("\"{long}\"")));
+    let text = definition(&format!(
+        r#""derived": {{"s": {{"type": "string", "expr": {}}}}},
+        "checks": {{"c": {{"expr": {same}, "message": "m", "severity": "error"}}}}, {}"#,
+        lit(&format!("\"{long}\"")),
+        block_x(&interval(&m(0.0), &m(1.0)), None)
+    ));
+    let def = Definition::load(&text).expect("loads");
+    def.evaluate(&with_mat("{}"), &[])
+        .expect("the check reads the derived string");
 }
