@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-07)
+
+The expression evaluator, the hash module and the slice evaluator: a definition in the slice
+subset loads, evaluates, bakes through a `Kernel` and writes its derived record. Every case of
+`numerics.json` and `builtins.json` passes. 0.x minor releases may break the API.
 
 - `kernel`, new: the `Kernel` trait, the proposed seam to a mesher, with `Outline`, `Mesh` and
   `KernelFailure`. Provisional: it has one method, `extrude`, the only kernel op the slice emits;
