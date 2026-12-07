@@ -25,7 +25,7 @@ pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
     builtin, dimension, input_literal, resolve_names, typecheck, Error, ErrorCode, Lit, NameKind,
-    Node, Scope, Type, TypeEnv, AREA, VOLTAGE,
+    Node, Scope, Type, TypeEnv, ANGLE, AREA, VOLTAGE,
 };
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -1209,28 +1209,48 @@ impl Loader {
         })
     }
 
-    /// An `at`: `origin` alone, or with `axis` and `refDirection` both (Annex C item 72,
-    /// provisionally).
+    /// A frame (an op's `at`, a port's `frame`): `origin` alone, or with `axis` and
+    /// `refDirection` both (Annex C item 72, provisionally). `rotate` is 1.3: a load error in an
+    /// earlier document; from 1.3 the frame is checked and typed, as the schema's member set
+    /// gives it, then unsupported.
     fn frame(&mut self, v: &Value, path: &str) -> Result<Frame, LoadError> {
         let m = obj(v, path)?;
         if is_expr(m) {
             return Err(unsupported(path, "a frame written as an expression"));
         }
-        if let Some(rotate) = m.get("rotate") {
-            let rp = format!("{path}/rotate");
-            // From 1.3, a rotated frame is `{origin, rotate: {axis, angle}}`; check its shape
-            // before calling it unsupported.
-            if !after("1.3", self.release) {
-                only(m, &["origin", "rotate"], path, false)?;
-                let r = obj(rotate, &rp)?;
-                only(r, &["axis", "angle"], &rp, false)?;
-                if r.len() != 2 {
-                    return Err(invalid(&rp, "not an object of axis and angle"));
+        let rotate = m.get("rotate");
+        if rotate.is_some() && after("1.3", self.release) {
+            return Err(self.beyond("1.3", &format!("{path}/rotate"), "a rotated frame"));
+        }
+        only(
+            m,
+            &["origin", "axis", "refDirection", "rotate"],
+            path,
+            false,
+        )?;
+        if let Some(r) = rotate {
+            let triple = |t: Type| Type::List(vec![t; 3].into());
+            for (k, t) in [
+                ("axis", Type::dimensionless()),
+                ("origin", length()),
+                ("refDirection", Type::dimensionless()),
+            ] {
+                if let Some(v) = m.get(k) {
+                    self.typed(Some(v), &format!("{path}/{k}"), Some(&triple(t)), false)?;
                 }
             }
-            return Err(self.beyond("1.3", &rp, "a rotated frame"));
+            let rp = format!("{path}/rotate");
+            let rm = obj(r, &rp)?;
+            if is_expr(rm) {
+                return Err(unsupported(&rp, "a rotate written as an expression"));
+            }
+            only(rm, &["axis", "angle"], &rp, false)?;
+            let angle = Type::Quantity(dimension(ANGLE));
+            let axis = triple(Type::dimensionless());
+            self.typed(rm.get("axis"), &format!("{rp}/axis"), Some(&axis), false)?;
+            self.typed(rm.get("angle"), &format!("{rp}/angle"), Some(&angle), false)?;
+            return Err(unsupported(&rp, "a rotated frame"));
         }
-        only(m, &["origin", "axis", "refDirection"], path, false)?;
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 3, length()))
@@ -1394,7 +1414,8 @@ impl Loader {
                     |t| matches!(&t.ty, Type::List(items) if items.iter().all(|i| *i == Type::String)),
                 );
                 if !strings {
-                    return Err(invalid(&p(k), "not a list of strings"));
+                    let message = "not a list of strings";
+                    return Err(expr_error(&p(k), Error::new(ErrorCode::Type, message)));
                 }
             }
             members.push((k.clone(), PortMember::Value(node)));

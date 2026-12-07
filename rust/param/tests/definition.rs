@@ -34,6 +34,10 @@ fn m(x: f64) -> String {
     format!(r#"{{"op": "lit", "args": [{x}, {{"m": 1}}]}}"#)
 }
 
+/// A rotated frame's axis and angle.
+const AXIS: &str = r#"{"op": "list", "args": [{"op": "lit", "args": [0]}, {"op": "lit", "args": [0]}, {"op": "lit", "args": [1]}]}"#;
+const ANGLE: &str = r#"{"op": "lit", "args": [0, {"rad": 1}]}"#;
+
 fn interval(a: &str, b: &str) -> String {
     format!(r#"{{"op": "list", "args": [{a}, {b}]}}"#)
 }
@@ -454,10 +458,7 @@ fn op_members_outside_the_subset() {
         unsupported(&clips.replace("ifcx-param/1.0", "ifcx-param/1.2")),
         "/representations/0/ops/0/clips"
     );
-    let rotate = format!(
-        r#""at": {{"rotate": {{"axis": {0}, "angle": {0}}}}}"#,
-        lit("0")
-    );
+    let rotate = format!(r#""at": {{"rotate": {{"axis": {AXIS}, "angle": {ANGLE}}}}}"#);
     // `rotate` is 1.3.
     assert_eq!(
         invalid_at(&op(&rotate)),
@@ -834,7 +835,7 @@ fn load_rules_round_six() {
             m(0.03)
         ))
     };
-    let good = format!(r#"{{"axis": {0}, "angle": {0}}}"#, lit("0"));
+    let good = format!(r#"{{"axis": {AXIS}, "angle": {ANGLE}}}"#);
     let to_13 = |s: String| s.replace("ifcx-param/1.0", "ifcx-param/1.3");
     assert_eq!(
         invalid_at(&rotated(&good)),
@@ -846,6 +847,20 @@ fn load_rules_round_six() {
     );
     assert_eq!(
         invalid_at(&to_13(rotated("5"))),
+        "/interface/ports/p/frame/rotate"
+    );
+    let half = format!(r#"{{"axis": {AXIS}}}"#);
+    assert_eq!(
+        invalid_at(&to_13(rotated(&half))),
+        "/interface/ports/p/frame/rotate/angle"
+    );
+    let ghost = format!(r#"{{"axis": {}, "angle": {ANGLE}}}"#, r("nope"));
+    assert_eq!(
+        invalid_at(&to_13(rotated(&ghost))),
+        "/interface/ports/p/frame/rotate/axis"
+    );
+    assert_eq!(
+        unsupported(&to_13(rotated(&r("w")))),
         "/interface/ports/p/frame/rotate"
     );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
