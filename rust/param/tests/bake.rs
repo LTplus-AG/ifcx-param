@@ -380,21 +380,13 @@ fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluatio
 /// 0.6, 0) and ẑ = (0, 0, 1). The vectors' axes are unit already, so only this checks it.
 #[test]
 fn frame_axes_are_normalised() {
-    let list = |v: [i32; 3]| {
-        let lit = |x: i32| format!(r#"{{"op": "lit", "args": [{x}]}}"#);
-        format!(
-            r#"{{"op": "list", "args": [{}, {}, {}]}}"#,
-            lit(v[0]),
-            lit(v[1]),
-            lit(v[2])
-        )
-    };
-    let at = format!(
-        r#"{{"axis": {}, "refDirection": {}}}"#,
-        list([0, 0, 2]),
-        list([3, 4, 0])
-    );
-    let eval = rose_at(Some(&at), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]);
+    const AT: &str = r#"{
+        "axis": {"op": "list", "args": [
+            {"op": "lit", "args": [0]}, {"op": "lit", "args": [0]}, {"op": "lit", "args": [2]}]},
+        "refDirection": {"op": "list", "args": [
+            {"op": "lit", "args": [3]}, {"op": "lit", "args": [4]}, {"op": "lit", "args": [0]}]}
+    }"#;
+    let eval = rose_at(Some(AT), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]);
     let bake = eval.bake(&mut Rules).expect("bakes");
     let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
     let points = get(mesh, "points").map(canon).expect("points");

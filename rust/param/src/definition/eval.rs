@@ -486,10 +486,8 @@ impl Run<'_> {
                         Some(&r) => r,
                         None => got["x"].min(got["y"]) / 2.0,
                     };
-                    // `hollowWall`: a wall of zero or below, or not below its limit.
-                    let inside = wall.partial_cmp(&0.0) == Some(Ordering::Greater)
-                        && wall.partial_cmp(&limit) == Some(Ordering::Less);
-                    if !inside {
+                    // A NaN wall fails both comparisons.
+                    if !(wall > 0.0 && wall < limit) {
                         return Err(Self::fail(pp("wall"), "hollowWall"));
                     }
                 }
