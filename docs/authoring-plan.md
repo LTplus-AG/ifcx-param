@@ -70,10 +70,11 @@ What an author sees: the JSON document, with
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
-- **Formatting**: whitespace and key order only. Reprinting an expression through the AST would
-  replace the author's units with SI, as above. A printer option writes a quantity in a preferred
-  unit (the input's `displayUnit`, or mm for lengths) and keeps it only if it lowers to the same
-  node ([D4][decided]).
+- **Formatting**: whitespace and key order only, and never the spaces around a `/` after a unit:
+  once text takes compound units, `1 l/s` is one litre per second and `1 l / s` divides by `s`
+  ([D15][decided]). Reprinting an expression through the AST would replace the author's units with
+  SI, as above. A printer option writes a quantity in a preferred unit (the input's `displayUnit`,
+  or mm for lengths) and keeps it only if it lowers to the same node ([D4][decided]).
 
 The editor checks after a pause in typing (about 300 ms), in a worker, so typing never waits on
 the crate.
