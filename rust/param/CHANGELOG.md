@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-07)
+
+This release adds expression evaluation, hashes and the slice evaluator: a definition in the
+slice subset loads, evaluates, bakes through a `Kernel` and writes its derived record. Every
+case of `numerics.json` and `builtins.json` passes.
 
 - `kernel`, new: the `Kernel` trait, the proposed seam to a mesher, with `Outline`, `Mesh` and
   `KernelFailure`. Provisional: it has one method, `extrude`, the only kernel op the slice emits;
@@ -106,7 +110,7 @@
   subnormal midpoint, keeps a double-rounding case, and `tie-even-down` and `tie-even-up` add
   ties to even among normal numbers.
 
-## 0.1.0
+## 0.1.0 (2026-12-06)
 
 First release. It covers the load side of the expression language: lowering, typing, printing,
 load errors and the values lowering alone decides. Expression evaluation follows in a later
