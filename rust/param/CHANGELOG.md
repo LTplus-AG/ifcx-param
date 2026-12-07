@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `definition`, new: the slice evaluator. `Definition::load` takes a canonical definition
+  document's bytes and types the subset the slice evaluates: inputs other than slots, enums,
+  derived values, checks, Body and Clearance entries with `block` and `extrude` ops (rectangle,
+  rectangleHollow, circle and circleHollow profiles), frames, and block envelopes. Anything else
+  is `LoadError::Unsupported`. `Definition::evaluate` resolves stored values (`undeclaredKey`,
+  `nullValue`, `valueType`, `enumMember`, `missingMaterial`), runs the checks, and gives an
+  `Evaluation` with the procedural records, the material partition and the `sourceHash`
+  preimage and digest, or an evaluation error (`interval`, `nonPositiveSize`, `hollowWall`,
+  `frameAxis`). Provisional: a solid's `material` must be a material input (Annex C item 47),
+  and an `at` states `axis` and `refDirection` together (item 72).
+- `hash`: `inputs_hash` and `definition_key`.
+- `conformance`: `run_with` takes the definition documents the cases name. The runner computes
+  `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of
+  `records.json`; 49 hash cases pass, up from 36, and 5 record cases, up from 2. A case whose
+  definition the vectors do not hold, or which needs more than the subset, waits.
 - `hash`, new: the digests of `spec/hashes-records.md`. `digest` is SHA-256 over bytes, written
   `sha256-` and 64 lowercase hex digits; `value_digest` takes a value's RFC 8785 bytes, so a
   parsed canonical document's document digest. `evaluation_projection` and

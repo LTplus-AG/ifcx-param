@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::conformance::{run, Kind, NotYet, Outcome};
+use ifcx_param::conformance::{run, run_with, Kind, NotYet, Outcome};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use Outcome::{Fail, NotYet as Wait, Pass};
 
@@ -41,23 +41,55 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 79, 36),
+    ("hashes.json", Hashes, 79, 49),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 39, 23),
     ("lowering.json", Lowering, 223, 223),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 170),
-    ("records.json", Records, 7, 2),
+    ("records.json", Records, 7, 5),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
 ];
 
+/// The example carriers, read at compile time like the vectors.
+const CARRIERS: &[&str] = &[
+    include_str!("../../../docs/examples/catalog-products.ifcx"),
+    include_str!("../../../docs/examples/casement-in-wall.ifcx"),
+];
+
+/// Every `ifcxparam::definition` string the carriers embed: the definitions the hash and record
+/// vectors name by pin or digest.
+fn carrier_documents() -> Vec<String> {
+    let mut out = Vec::new();
+    for carrier in CARRIERS {
+        let mut stack = vec![parse(carrier).expect("a carrier parses")];
+        while let Some(v) = stack.pop() {
+            match v {
+                Value::Object(m) => {
+                    for (k, x) in m {
+                        match (k.as_str(), x) {
+                            ("ifcxparam::definition", Value::String(t)) => out.push(t),
+                            (_, x) => stack.push(x),
+                        }
+                    }
+                }
+                Value::Array(a) => stack.extend(a),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn conformance_vectors() {
     let mut failures = Vec::new();
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     for v in VECTORS {
         let file = v.file;
-        let report = match run(v.kind, v.source) {
+        let report = match run_with(v.kind, v.source, &documents) {
             Ok(r) => r,
             Err(e) => {
                 failures.push(format!("{file}: {e}"));
@@ -651,12 +683,12 @@ fn trig_entries_are_the_reference_library() {
         {"fn": 1, "x": "0", "result": "0"},
         {"x": "0", "y": "1"},
         {"fn": "sin", "y": "1", "x": "0", "result": "0"}],
-        "examples": [{"name": "e"}]}"#;
+        "examples": [{"name": "e"}, {"name": "f", "digest": "sha256-00"}]}"#;
     let got = outcomes(Kind::Records, file);
     assert!(
         matches!(
             &got[..],
-            [Pass, Pass, a, b, c, d, e, f, g, Wait(NotYet::Records)]
+            [Pass, Pass, a, b, c, d, e, f, g, h, Wait(NotYet::Definition)]
                 if fails("gives -0.0, not 0.0", a)
                     && fails("no function", b)
                     && fails("not a number", c)
@@ -664,6 +696,7 @@ fn trig_entries_are_the_reference_library() {
                     && fails("case.fn: not a string", e)
                     && fails("without fn", f)
                     && fails("sin takes no y", g)
+                    && fails("no digest", h)
         ),
         "{got:?}"
     );

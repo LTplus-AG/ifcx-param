@@ -132,6 +132,75 @@ pub fn output_preimage(
     ]))
 }
 
+/// The `definitionKey` of a definition id: its reversed DNS labels joined by `.`, `::`, then its
+/// path segments joined by `.`. `example.org/sanitary/wall-basin` gives
+/// `org.example::sanitary.wall-basin`.
+pub fn definition_key(id: &str) -> String {
+    let (host, path) = id.split_once('/').unwrap_or((id, ""));
+    let host: Vec<&str> = host.rsplit('.').collect();
+    let path: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    format!("{}::{}", host.join("."), path.join("."))
+}
+
+/// `inputsHash` of a composed node (`spec/hashes-records.md`, inputsHash) for the canonical
+/// definition its `ifcxparam::ref` pins. The preimage's attributes are `ifcxparam::ref`,
+/// `ifcxparam::row`, and each value or slot key of the definition's `definitionKey` that names a
+/// declared input of its family (a slot key a slot input, a value key any other), or each bind
+/// key naming a declared context. Any other key with the value, slot or bind prefix is the
+/// error, carrying that key: a validation error.
+pub fn inputs_hash(
+    definition: &Value,
+    composed: &BTreeMap<String, Value>,
+) -> Result<String, String> {
+    let member = |v: &Value, k: &str| match v {
+        Value::Object(m) => m.get(k).cloned(),
+        _ => None,
+    };
+    let id = match member(definition, "id") {
+        Some(Value::String(id)) => id,
+        _ => return Err("ifcxparam::ref".into()),
+    };
+    let key = definition_key(&id);
+    let inputs = member(definition, "inputs").unwrap_or(Value::Null);
+    let contexts = member(definition, "context").unwrap_or(Value::Null);
+    let mut attributes = BTreeMap::new();
+    for (k, v) in composed {
+        let declared = match k.as_str() {
+            "ifcxparam::ref" | "ifcxparam::row" => true,
+            _ => {
+                let Some((kind, rest)) = ["value", "slot", "bind"].into_iter().find_map(|kind| {
+                    Some((kind, k.strip_prefix(&format!("ifcxparam::{kind}::"))?))
+                }) else {
+                    continue;
+                };
+                let named = match rest.rsplit_once("::") {
+                    Some((def, name)) if def == key => match kind {
+                        "bind" => member(&contexts, name).is_some(),
+                        _ => member(&inputs, name).is_some_and(|i| {
+                            let slot =
+                                member(&i, "type").is_some_and(|t| member(&t, "slot").is_some());
+                            slot == (kind == "slot")
+                        }),
+                    },
+                    _ => false,
+                };
+                if !named {
+                    return Err(k.clone());
+                }
+                true
+            }
+        };
+        if declared {
+            attributes.insert(k.clone(), v.clone());
+        }
+    }
+    let preimage = Value::Object(BTreeMap::from([
+        ("v".to_string(), Value::String("ifcx-param-inputs/1".into())),
+        ("attributes".to_string(), Value::Object(attributes)),
+    ]));
+    value_digest(&preimage).map_err(|_| "a value that is not finite".into())
+}
+
 /// The baked node path of an outputDigest: UUIDv5(identity namespace, `baked/` + the digest).
 pub fn baked_node_path(output_digest: &str) -> String {
     identity_uuid(&format!("baked/{output_digest}"))
@@ -263,6 +332,15 @@ fn project_ops(v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn definition_keys() {
+        assert_eq!(
+            definition_key("example.org/sanitary/wall-basin"),
+            "org.example::sanitary.wall-basin"
+        );
+        assert_eq!(definition_key("a.b.c/x"), "c.b.a::x");
+    }
 
     #[test]
     fn identity_namespace_is_derived_from_its_name() {

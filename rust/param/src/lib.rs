@@ -16,6 +16,7 @@
 
 #[cfg(feature = "conformance")]
 pub mod conformance;
+pub mod definition;
 pub mod expr;
 pub mod hash;
 pub mod jcs;

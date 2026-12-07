@@ -25,6 +25,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   preimage), and the UUIDv5 paths
   `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
   here, in integer arithmetic.
+- `definition`, the slice evaluator: `Definition::load` types a canonical definition document
+  in the slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
+  entries of `block` and `extrude` ops, block envelopes) and rejects anything else as
+  `LoadError::Unsupported`. `Definition::evaluate` resolves stored values, runs the checks and
+  gives an `Evaluation`: the procedural records, the material partition and the `sourceHash`
+  preimage and digest. `hash::inputs_hash` and `hash::definition_key` give the `inputsHash` of
+  a composed node. Derived values, their cycle check and the record walk are iterative.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -34,6 +41,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
 expression in `docs/examples` through the printer. `tests/eval.rs` checks which evaluation error
 wins when several could, and what a mismatch between `Values` and the types gives;
+`tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
+partition and `sourceHash` digests the reference emitter computed, on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner
@@ -59,8 +68,8 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers. `inputsHash`, `sourceHash` and body key preimages need stamps |
-| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset with no uses, packages or cuts, from the definitions the example carriers embed. Body key preimages need stamps |
+| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
 The runner relies on these members:
