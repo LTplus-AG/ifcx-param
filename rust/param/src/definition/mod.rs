@@ -14,8 +14,8 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. Anything else (`use`, `group`, `switch`, `repeat`, `revolve`,
 //! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
-//! construct of a release later than the document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
-//! not applied yet: they come with value resolution.
+//! construct of a release later than the document's `language` is a load error. Value tests
+//! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
@@ -595,6 +595,16 @@ impl Loader {
         let interface = top.get("interface");
         let declares_ports = interface.and_then(|i| i.get_member("ports")).is_some();
         let (envelopes, ports) = self.interface(interface, &inputs)?;
+        // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
+        // only a `Clearance` entry can give a child name an envelope's could collide with.
+        if !envelopes.is_empty() {
+            if let Some(i) = entries.iter().position(|e| e.identifier == "Clearance") {
+                return Err(invalid(
+                    &format!("/representations/{i}/identifier"),
+                    "Clearance is reserved for the envelopes this definition declares",
+                ));
+            }
+        }
         Ok(Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),

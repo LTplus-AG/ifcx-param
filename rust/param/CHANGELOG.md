@@ -5,6 +5,8 @@
 - `kernel`, new: the `Kernel` trait, the proposed seam to a mesher, with `Outline`, `Mesh` and
   `KernelFailure`. Provisional: it has one method, `extrude`, the only kernel op the slice emits;
   `difference`, `union` and clip planes join it with boolean records.
+- `definition`: `Definition::load` rejects a `Clearance` representation entry in a definition
+  that declares envelopes, at its `identifier` (Annex C item 56).
 - `conformance`: `mesh_rules` gives the mesh `spec/ops.md` (Solids) fixes for a `block` or
   `extrude`, the mesh a `Kernel` must return.
 - `definition`: `Evaluation::bake` gives the baked children of an evaluation through a `Kernel`:
@@ -16,8 +18,8 @@
   `LimitOutput` (1,000,000 points or 64 MiB of mesh bytes per instance, the bytes of
   every mesh counted before any is built), a kernel rejection or a kernel mesh other than the one `spec/ops.md`
   (Solids) fixes, points and triangles in that order (no registry code yet, provisional), `Pending` when the kernel stops
-  on a watchdog, `ChildName` for a baked child name two partition entries share, a `Clearance`
-  representation beside envelopes, or a name holding `/` (Annex C item 56, provisional), or `Internal` for a bug in the crate. `Evaluation::derived` writes the derived record of an occurrence
+  on a watchdog, `ChildName` for a baked child name two partition entries share or a name
+  holding `/` (provisional), or `Internal` for a bug in the crate. `Evaluation::derived` writes the derived record of an occurrence
   from a `Stamp` (the composed node's `inputsHash`, the evaluator name, the tolerance): the
   ports are now evaluated and kept, in the object frame and SI, a frame without axes written
   with the object axes and an empty label kept.

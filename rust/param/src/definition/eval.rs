@@ -85,7 +85,7 @@ pub struct Evaluation {
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
-    /// The first baked child name that collides, and why (Annex C item 56).
+    /// The first baked child name two partition entries share, and why (provisional).
     pub(super) collision: Option<(String, &'static str)>,
 }
 
@@ -200,7 +200,7 @@ impl Definition {
                 }
             }
         }
-        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1): the ports, then the
+        // Outputs, after geometry (`spec/evaluation.md`, step 4, E1): the ports, then the
         // properties and `ifc.occurrence`. The ports are kept for the derived record; the
         // properties and attributes are not yet. A failure fails the instance.
         let mut ports = BTreeMap::new();
@@ -609,9 +609,9 @@ fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bo
 }
 
 /// The material partition (`spec/hashes-records.md`, Material partition).
-/// Also gives the first child name that collides, which the spec leaves open (Annex C item
-/// 56): one two entries share, where the later replaces the earlier in the partition, or a
-/// `Clearance` representation beside envelopes.
+/// Also gives the first child name two entries share, where the later replaces the earlier in
+/// the partition. Load rejects a `Clearance` entry beside envelopes (Annex C item 56), so an
+/// envelope's name is never shared.
 fn partition(
     representations: &BTreeMap<String, Vec<Value>>,
     envelopes: &BTreeMap<String, Value>,
@@ -669,16 +669,6 @@ fn partition(
                 ("inherits", obj([])),
             ]),
         );
-    }
-    if !envelopes.is_empty() {
-        let clearance = representations
-            .keys()
-            .find(|k| *k == "Clearance" || k.starts_with("Clearance@"));
-        if let Some(key) = clearance {
-            collision.get_or_insert_with(|| {
-                (key.clone(), "a Clearance representation beside envelopes")
-            });
-        }
     }
     (Value::Object(children), collision)
 }

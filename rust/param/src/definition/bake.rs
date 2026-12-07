@@ -52,10 +52,9 @@ pub enum BakeError {
         /// The field path of the record.
         path: String,
     },
-    /// A baked child name that collides (two partition entries share it, or a `Clearance`
-    /// representation sits beside envelopes), or that holds `/`, which an `outputDigest` key
-    /// cannot (`record-1.schema.json`). Both are open (Annex C item 56), so this is
-    /// provisional and has no registry code.
+    /// A baked child name that two partition entries share, or that holds `/`, which an
+    /// `outputDigest` key cannot (`record-1.schema.json`). Annex C item 56 settles only the
+    /// envelope names (a load error), so this is provisional and has no registry code.
     ChildName {
         /// The child name.
         name: String,
@@ -115,9 +114,10 @@ impl Bake {
 pub struct Stamp<'a> {
     /// The composed node's `inputsHash` ([`crate::hash::inputs_hash`]).
     pub inputs_hash: &'a str,
-    /// The evaluator name; its format is Annex C item 21.
+    /// The evaluator, `<name>@<semver>` as `ifcx-param@0.2.0` (Annex C item 21).
     pub evaluator: &'a str,
-    /// The record's `tolerance`; its meaning is Annex C item 20.
+    /// The record's `tolerance`. Annex C item 20 drops it from v1.0 records; it stays until
+    /// the record schema and the example records are regenerated without it (#25).
     pub tolerance: f64,
 }
 

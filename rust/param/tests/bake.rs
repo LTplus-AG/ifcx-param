@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use common::{canon, get};
 
 use ifcx_param::conformance::mesh_rules;
-use ifcx_param::definition::{BakeError, Definition, Evaluation, Stamp};
+use ifcx_param::definition::{BakeError, Definition, Evaluation, LoadError, Stamp};
 use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
 
@@ -630,12 +630,10 @@ fn envelopes_run_in_utf16_id_order() {
     assert!(first[1] > second[1], "{first:?} then {second:?}");
 }
 
-/// A part named like an envelope (`Clearance.functional`) and a child name with `/` are open
-/// (Annex C item 56) and do not bake.
+/// A part named like an envelope (`Clearance.functional`) is a load error (Annex C item 56); a
+/// child name with `/`, which an outputDigest key cannot hold, does not bake.
 #[test]
 fn unusable_child_names_do_not_bake() {
-    let (_, mut given, mut profile) = case("basin B600 (catalog-products.ifcx)");
-    profile.push("Clearance".into());
     let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
     let Some(Value::Object(inputs)) = get_mut(&mut doc, &["inputs"]) else {
         panic!("inputs")
@@ -643,8 +641,6 @@ fn unusable_child_names_do_not_bake() {
     let functional =
         r#"{"type": "material", "default": {"uri": "https://example.org/materials/zone"}}"#;
     inputs.insert("functional".into(), parse(functional).expect("parses"));
-    let node = parse(r#"{"ref": "5a1b0c7d-0000-4000-8000-000000000002"}"#).expect("parses");
-    given.insert("functional".into(), node);
     let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
         panic!("representations")
     };
@@ -667,14 +663,7 @@ fn unusable_child_names_do_not_bake() {
         ("ops".to_string(), Value::Array(vec![zone, rest])),
     ]);
     entries.push(Value::Object(clearance));
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    assert_eq!(
-        eval.bake(&mut Rules),
-        Err(BakeError::ChildName {
-            name: "Clearance.functional".into(),
-            reason: "two partition entries share it"
-        })
-    );
+    assert_clearance_rejected(&doc);
 
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
@@ -698,8 +687,8 @@ fn unusable_child_names_do_not_bake() {
     );
 }
 
-/// Two representation entries that give one child name, and a `Clearance` entry beside
-/// envelopes, are the other collisions of Annex C item 56.
+/// Two representation entries that give one child name do not bake (provisional); a
+/// `Clearance` entry beside envelopes is a load error (Annex C item 56).
 #[test]
 fn colliding_representations_do_not_bake() {
     // `Body@v` splits into `Body@v.accent` and `Body@v.material`; `Body@v.material` is a
@@ -732,8 +721,6 @@ fn colliding_representations_do_not_bake() {
         })
     );
 
-    let (_, given, mut profile) = case("basin B600 (catalog-products.ifcx)");
-    profile.push("Clearance".into());
     let mut doc = document("example.org/sanitary/wall-basin@1.0.0");
     let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
         panic!("representations")
@@ -752,14 +739,18 @@ fn colliding_representations_do_not_bake() {
         c.insert("ops".into(), Value::Array(vec![op]));
     }
     entries.push(clearance);
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    assert_eq!(
-        eval.bake(&mut Rules),
-        Err(BakeError::ChildName {
-            name: "Clearance".into(),
-            reason: "a Clearance representation beside envelopes"
-        })
-    );
+    assert_clearance_rejected(&doc);
+}
+
+/// `doc`'s last representation entry is a `Clearance` one beside envelopes: a load error.
+fn assert_clearance_rejected(doc: &Value) {
+    let n = common::items(get(doc, "representations")).len();
+    match Definition::load(&canon(doc)) {
+        Err(LoadError::Invalid { path, .. }) => {
+            assert_eq!(path, format!("/representations/{}/identifier", n - 1));
+        }
+        other => panic!("a load error, got {:?}", other.err()),
+    }
 }
 
 fn number(v: &Value) -> f64 {
