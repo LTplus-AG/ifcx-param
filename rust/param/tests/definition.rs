@@ -858,6 +858,12 @@ fn load_rules_round_six() {
         invalid_at(&to_13(flat_origin)),
         "/interface/ports/p/frame/origin"
     );
+    // `rotate`'s members have no types in the spec yet: a length angle is still unsupported.
+    let long = format!(r#"{{"axis": {AXIS}, "angle": {}}}"#, m(0.03));
+    assert_eq!(
+        unsupported(&to_13(rotated(&long))),
+        "/interface/ports/p/frame/rotate"
+    );
     let half = format!(r#"{{"axis": {AXIS}}}"#);
     assert_eq!(
         invalid_at(&to_13(rotated(&half))),

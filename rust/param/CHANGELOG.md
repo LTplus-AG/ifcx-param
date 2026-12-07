@@ -8,16 +8,17 @@
   rectangleHollow, circle and circleHollow profiles), frames, block envelopes, ports and
   anchors. A construct of a release later than the document's `language` is a load error, a
   frame with `rotate` included (1.3); anything else outside the subset is
-  `LoadError::Unsupported`, which makes no claim that the document is valid. `Definition::evaluate` resolves stored values (`undeclaredKey`,
-  `nullValue`, `valueType`, `enumMember`, `missingMaterial`), runs the checks, and gives an
-  `Evaluation` with the procedural records, the material partition and the `sourceHash`
-  preimage and digest. It fails with every validation error of the given values, the first
-  failing check, or an evaluation error (`interval`, `nonPositiveSize`, `hollowWall`,
-  `frameAxis`, `portPhases`, or one an expression raises), in the spec's canonical order: a derived value's
-  error takes effect only where an evaluated expression reads it. The ports, the properties
-  and the `ifc.occurrence` attributes are evaluated after geometry, their values not kept yet.
-  Provisional: a solid's `material` must be a material input (Annex C item 47),
-  and an `at` states `axis` and `refDirection` together (item 72).
+  `LoadError::Unsupported`, which makes no claim that the document is valid.
+  `Definition::evaluate` resolves stored values (`undeclaredKey`, `nullValue`, `valueType`,
+  `enumMember`, `missingMaterial`), runs the checks, and gives an `Evaluation` with the
+  procedural records, the material partition and the `sourceHash` preimage and digest. It fails
+  with every validation error of the given values, the first failing check, or an evaluation
+  error (`interval`, `nonPositiveSize`, `hollowWall`, `frameAxis`, `portPhases`, or one an
+  expression raises), in the spec's canonical order: a derived value's error takes effect only
+  where an evaluated expression reads it. The ports, the properties and the `ifc.occurrence`
+  attributes are evaluated after geometry, their values not kept yet. Provisional: a solid's
+  `material` must be a material input (Annex C item 47), and an `at` states `axis` and
+  `refDirection` together (item 72).
 - `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
 - `conformance`: `run_with` takes the definition documents the cases name. The runner computes
   `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of

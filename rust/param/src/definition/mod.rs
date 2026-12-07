@@ -7,14 +7,14 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc`
-//! are typed, and the properties and `ifc.occurrence` attributes evaluated after geometry, their
-//! values not kept yet, after the ports. Anchor points are typed and not evaluated. Members that never reach the
-//! records or stamps (metadata, catalog tables) load and are not read. Anything else
+//! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc` are
+//! typed, and the properties and `ifc.occurrence` attributes evaluated after geometry and the
+//! ports, their values not kept yet. Anchor points are typed and not evaluated. Members that never
+//! reach the records or stamps (metadata, catalog tables) load and are not read. Anything else
 //! (`use`, `group`, `switch`, `repeat`, `revolve`, booleans, `mesh`, `polygon`, slot inputs,
-//! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than
-//! the document's `language` is a load error. Value tests (`range`, `step`,
-//! `allowed`, `steps`) are not applied yet: they come with value resolution.
+//! lookup tables) is [`LoadError::Unsupported`], and a construct of a release later than the
+//! document's `language` is a load error. Value tests (`range`, `step`, `allowed`, `steps`) are
+//! not applied yet: they come with value resolution.
 //!
 //! [`LoadError::Unsupported`] says nothing about validity. Loading stops at the first member the
 //! slice cannot evaluate, so a document that also breaks a load rule elsewhere, even inside that
@@ -1242,7 +1242,7 @@ impl Loader {
                 ("refDirection", Type::dimensionless()),
             ] {
                 if let Some(v) = m.get(k) {
-                    self.typed(Some(v), &format!("{path}/{k}"), Some(&triple(t)), false)?;
+                    self.typed(Some(v), &format!("{path}/{k}"), Some(&triple(t)), true)?;
                 }
             }
             let rp = format!("{path}/rotate");
