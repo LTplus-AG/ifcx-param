@@ -105,7 +105,7 @@ error or a rejected value while expanding a type node is a validation error of t
 ([step 7](#expanding-a-type-node)). A file that breaks a writer MUST is a validation error unless
 the rule states another kind.
 
-Every failure but a failed check, which carries none ([Flex cases](#flex-cases)), has a code in the
+Every failure but a failed check, whose diagnostic carries none ([Flex cases](#flex-cases)) and whose `failed` marker carries `checkFailed`, has a code in the
 [error code registry](../spec/error-codes.md);
 [Evaluation order and diagnostics](../spec/evaluation.md) says which failure an instance reports
 and how a tool locates it. No carrier key holds a diagnostic in v1.0.
@@ -510,8 +510,8 @@ A key is built from the index alone when its expression, after closing over deri
 no name but the index variable ([Annex C](#annex-c-open-items) item 26).
 When an evaluation no longer produces a key, the writer MUST delete that child in its own layer and
 report the deletion as a diagnostic. `count` is an integer, `max` an integer literal and `key` a
-string. A value of another type is a load error, for a computed `count` or `key` too. At evaluation a computed value is checked only for range and format: a
-`count` outside `0..max` and a malformed key ([Annex C](#annex-c-open-items) item 58).
+string. A value of another type is a load error, for a computed `count` or `key` too. A wrong type is never an evaluation error; at evaluation a
+computed value is checked for range, key format and duplicate keys ([Annex C](#annex-c-open-items) item 58).
 
 ### `use` and slots
 
@@ -834,7 +834,7 @@ which says how errors propagate and which one an instance reports.
 6. **Geometry** per representation in the effective profile. Expanding a `use` tests the nested
    definition's resolved values as step 4 says and evaluates its checks as step 5 says. Only
    expanded uses are checked: those inside the effective profile and in taken `when` and `switch`
-   branches. A `mesh` digest chosen by value is resolved and checked against the pin list here;
+   branches. A `mesh` digest chosen by value is checked against the pin list and resolved here;
    failing either is `meshUnresolved` ([Supplied meshes](#supplied-meshes)).
 7. **Mesh** in a cancellable worker, under the [segment-count rule](#tessellation) and the
    [mesh rules](#meshes). Before kernel work on any representation, a supplied mesh in a
@@ -1354,7 +1354,7 @@ Each item names the section it belongs to.
 55. **Decided 2026-12-07 (maintainer).** A flex case's `expect.properties` maps a property key to a typed literal, and a case evaluates under the bake profile `{"representations": ["Body"]}`, as the resolution vectors do ([Flex cases](#flex-cases)).
 56. **Decided 2026-12-07 (maintainer).** `Clearance` is reserved for envelopes: a `Clearance` representation entry beside envelopes, or a part whose baked child name collides with an envelope's, is a load error ([IFCX carrier](#ifcx-carrier)).
 57. **Decided 2026-12-07 (maintainer).** v1.0 has no boolean mesh rule: two kernels may disagree on whether a boolean fails, and a boolean's result decides no conformance pass ([Steps](#steps), item 30, [ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, even when computed (ruled 2026-12-07, maintainer); the evaluation error covers only a `count` out of range and a malformed key ([`repeat`](#repeat)).
+58. **Decided 2026-12-07 (maintainer).** A `repeat`'s `count` is an integer, `max` an integer literal and `key` a string; a value of another type is a load error, even when computed (ruled 2026-12-07, maintainer); at evaluation a computed value is checked only for range, key format and duplicate keys, never for type ([`repeat`](#repeat)).
 59. **Decided 2026-12-07 (maintainer).** `use` value bindings count as edges of the evaluation graph, so a cycle through them is a load error; none can close in v1.0 ([Evaluation order and diagnostics](../spec/evaluation.md#the-graph)), and M2 specifies them with datums and context ([Steps](#steps), [`use` and slots](#use-and-slots)).
 60. **Decided 2026-12-07 (maintainer).** A `lookup` that reads a `null` cell in its column returns unset. Ruled 2026-12-07 (maintainer): using that value is the evaluation error `unsetCell` at that field path, and v1.0 has no way to test for it (`isSet` takes only an input name) ([Tables and data packages](#tables-and-data-packages)).
 61. **Decided 2026-12-07 (maintainer).** `sourceHash` `context` holds every context and field an expression names, untaken branches included, independent of values ([Hashes](../spec/hashes-records.md)).
