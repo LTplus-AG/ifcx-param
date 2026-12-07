@@ -1,35 +1,37 @@
 # Authoring surfaces: plan
 
-Status: draft for review, December 2026. This plan proposes how people and LLM agents create and
-edit definitions. It changes no milestone, ADR or spec text; the owner decides, and a decision
-lands in [ADR 0020](adr/implementation/0020-authoring-surfaces.md) and the
-[implementation plan](implementation.md#milestones). Paths not placed in this repository (for
+Status: draft, December 2026. This plan says how people and LLM agents create and edit
+definitions. The maintainer decided its questions D1 to D17 on 2026-12-07;
+[ADR 0020][decided] records them and the [implementation plan](implementation.md#milestones) gives
+the milestones. It changes no spec text. Paths not placed in this repository (for
 example `packages/mcp`) are in [ifc-lite](https://github.com/LTplus-AG/ifc-lite).
 
-**Recommendation**, argued in [Sequencing](#5-sequencing): move a wasm build of `ifcx-param`
-with a small document API forward, and build read-only MCP tools and editor diagnostics on it by
-M1a. Graph, table editor and publish stay in M5.
+**Decided** ([Sequencing](#5-sequencing)): a wasm build of `ifcx-param` with a small document API
+moves forward, and read-only MCP tools and editor diagnostics are built on it by M1a. Graph, table
+editor and publish stay in M5.
 
 ## Starting point
 
 - The stored form is a JSON document. A source document (`form: source`) holds expressions as
   `=`-prefixed strings in the [text grammar](../spec/grammar-and-lowering.md); a canonical one
-  holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). ADR 0020 names a
-  text form for whole definitions too; no such syntax is specified, so this plan treats the JSON
-  source form, with its expression strings, as that text form ([D17](#6-open-decisions)).
+  holds the AST ([ADR 0020](adr/implementation/0020-authoring-surfaces.md)). The JSON source
+  form, with its expression strings, is the text form for whole definitions ([D17][decided]).
 - Member lists are closed ([wire schemas](../spec/wire-schemas.md#unknown-members)), so editor
   state (graph layout, comments) has no place in a definition. The few members that take free
   JSON, `ui` members other than `enabled` and `visible` among them, are provisional.
-- `rust/param` lowers expression text to the AST and prints it back (m0b, #13). Its errors carry
-  a crate code (`leading-zero`, finer than the registry's) and a byte offset into the expression
-  string (`Error` in `rust/param/src/expr/mod.rs`). The printer writes SI: `= depth - 2mm` prints
-  as `= depth - 0.002 m`. Typing (m0c) and evaluation (b0, M0.5) do not exist yet.
+- `rust/param` lowers, types, evaluates and prints expressions (M0). A load error carries a
+  crate code (`leadingZero`, finer than the registry's, which here is `load`) and a byte offset into
+  the expression string (`Error` in `rust/param/src/expr/mod.rs`). The printer writes SI:
+  `= depth - 2mm` prints as `= depth - 0.002 m`. Loading a definition and evaluating it are b0
+  (M0.5).
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
-  package follows at M1d ([publishing](implementation.md#publishing-the-crate)). The tools here
-  need the npm package, since this repository must not depend on ifc-lite ([D16](#6-open-decisions)).
-- Open PR #12 adds `spec/error-codes.md` (a stable code registry) and `spec/evaluation.md`
-  (the diagnostic shape and field paths such as `#/representations/0/ops/1/depth`). A field path
-  names a member, never a position inside an expression.
+  package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
+  need the npm package, since this repository must not depend on ifc-lite. The document API is
+  one Rust module that both packages expose ([D16][decided]).
+- [Error codes](../spec/error-codes.md) is the stable code registry;
+  [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
+  and field paths such as `#/representations/0/ops/1/depth`. A field path names a member, never a
+  position inside an expression.
 - Definitions carry their own tests: flex cases (`flex`, [spec sketch](spec-sketch.md#flex-cases))
   with input values and the derived values, checks or error code they must produce.
 - PARAM-O compiles a graph one way to GDL, and the two drift once someone edits the GDL
@@ -59,21 +61,22 @@ What an author sees: the JSON document, with
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
   diagnostic with its code and field path (none for a failed check), plus, for an expression
-  error, the byte offset inside the string. A field path becomes a source range by [D12](#6-open-decisions).
+  error, the byte offset inside the string. The crate returns each diagnostic's byte span in the
+  source ([D12][decided]).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
 - **Formatting**: whitespace and key order only. Reprinting an expression through the AST would
-  replace the author's units with SI, as above. A printer option that writes a quantity in a
-  preferred unit (the input's `displayUnit`, or mm for lengths) and keeps it only if it lowers to
-  the same node would fix that ([decision D4](#6-open-decisions)).
+  replace the author's units with SI, as above. A printer option writes a quantity in a preferred
+  unit (the input's `displayUnit`, or mm for lengths) and keeps it only if it lowers to the same
+  node ([D4][decided]).
 
 The editor checks after a pause in typing (about 300 ms), in a worker, so typing never waits on
 the crate.
 
 Vehicle: a wasm build of the crate behind a small JavaScript API, used in the browser and in
-Node. An LSP server is a thin wrapper on the same API and can follow if authors ask for desktop
-editors ([D3](#6-open-decisions)).
+Node. An LSP server is a thin wrapper on the same API and follows only if authors ask for desktop
+editors ([D3][decided]).
 
 Exists in ifc-lite: CodeMirror 6 in `apps/viewer/src/components/viewer/CodeEditor.tsx`
 (JavaScript mode, schema-driven completions, LLM edits applied through
@@ -101,15 +104,15 @@ stops at its `range`.
 ### Table editor (M5)
 
 A grid over a table's rows and a data package's rows, typed by column role, with CSV paste in and
-out. Rows are plain JSON, so a grid needs the schema and the row checks only, not the evaluator
-([D7](#6-open-decisions)).
+out. Rows are plain JSON, so a grid needs the schema and the row checks only, not the evaluator.
+It moves earlier only if M1b shows that hand-edited rows are the bottleneck ([D7][decided]).
 
 ### Node graph (M5)
 
 `@ifc-lite/flow` stores a `FlowDocument` (`packages/flow/src/document.ts`) with node positions,
 serialised as `*.flow.json`; nothing converts it to or from code. An ifcx-param graph maps AST
 nodes and ops to flow nodes, writes the definition, and reads it back. Layout cannot live in the
-definition (closed members), so it goes in a sidecar keyed by field path ([D5](#6-open-decisions)).
+definition (closed members), so it goes in a sidecar keyed by field path ([D5][decided]).
 Expressions the graph cannot show well stay as text nodes (ADR 0020). Round-trip test: every
 example, read into the graph and written out, gives the same canonical digest.
 
@@ -127,15 +130,16 @@ example, read into the graph and written out, gives the same canonical digest.
 
 ### MCP tools
 
-Pattern from the IDS authoring tools in `packages/mcp/src/tools/ids-authoring.ts`: the document
-travels in the call, a batch of edits applies all or nothing, a refusal returns each problem with
+The tool functions and a standalone server are in this repository's npm package, and ifc-lite
+`packages/mcp` registers the same functions ([D2][decided]). Pattern from the IDS authoring tools
+in `packages/mcp/src/tools/ids-authoring.ts`: the document travels in the call ([D14][decided]), a batch of edits applies all or nothing, a refusal returns each problem with
 a path, and no tool is `mutate`. Tools that return a pass or fail verdict (`param_check`,
 `param_cases`) take scope `validate`, as `ids_lint` does; the rest take `read`. These tools touch no model and no network.
 
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, offset?, message?, hint?}`, with `diagnostic` exactly as PR #12 defines it |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, offset?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
@@ -146,9 +150,9 @@ a path, and no tool is `mutate`. Tools that return a pass or fail verdict (`para
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
-nothing. Placing an instance into a loaded model goes through ifc-lite's existing draft layer
-tools (`create_draft_layer`, `draft_apply_ops`), which already require `mutate` and are hidden
-by `--read-only` (`packages/mcp/src/tool-catalog.ts`).
+nothing. Placing an instance into a loaded model comes at M1d and goes through ifc-lite's existing
+draft layer tools (`create_draft_layer`, `draft_apply_ops`), which already require `mutate` and are
+hidden by `--read-only` (`packages/mcp/src/tool-catalog.ts`); it never publishes ([D9][decided]).
 
 `param_preview` works from evaluation records, so it needs no kernel: bounds follow from the
 records, as an upper bound where a `difference` removes material; a `mesh` op's bounds come
@@ -159,17 +163,18 @@ ifc-lite kernel adapter and comes later.
 
 | Helps | Hurts | Mitigation |
 |---|---|---|
-| Units in the text (`900 mm`, `2mm`), checked dimensions | `1` is an integer and `1.0` dimensionless; no exponents; no leading `0` (`012`) | hint per code ([D11](#6-open-decisions)); examples in the skill |
-| Small grammar, no statements; iteration only through the `repeat` op | Defaults and ranges are typed literals (`{"q": "900", "u": "mm"}`), not expression text, so two notations for one quantity | Skill states the rule; the check names the member; [D13](#6-open-decisions) |
-| Stable codes and field paths | Op pointers use array indices (`/representations/0/ops/3`), which shift when an op is inserted; a diagnostic inside a used definition (`handle:sash1#/inputs/projection`) names a member of another document | `param_edit` applies a batch in order; the agent re-reads paths after a check; [D6](#6-open-decisions) |
+| Units in the text (`900 mm`, `2mm`), checked dimensions | `1` is an integer and `1.0` dimensionless; no exponents; no leading `0` (`012`) | hint per code ([D11][decided]); examples in the skill |
+| Small grammar, no statements; iteration only through the `repeat` op | Defaults and ranges are typed literals (`{"q": "900", "u": "mm"}`), not expression text, so two notations for one quantity | Skill states the rule; the check names the member ([D13][decided]) |
+| Stable codes and field paths | Op pointers use array indices (`/representations/0/ops/3`), which shift when an op is inserted; a diagnostic inside a used definition (`handle:sash1#/inputs/projection`) names a member of another document | `param_edit` applies a batch in order; the agent re-reads paths after a check and edits the used definition or the binding a nested diagnostic names ([D6][decided]) |
 | Flex cases as built-in tests | Digests and pins cannot be written by hand | `param_pin` computes them |
 | Closed member lists: a typo is an error, not ignored | Id grammar `[a-z][A-Za-z0-9]*` rejects `frame_width` | Code and hint name the grammar |
 | Error messages are free text, so tools may add hints | Free text differs between tools | Evals score on code and path, not message |
 
 ### Corpus, skill and evals
 
-- **Corpus**: the definitions and data packages in `docs/examples`, the lowering and numerics vectors, and
-  the resolution cases in PR #12. Each example gets a one-paragraph spec sheet written for it.
+- **Corpus**: the definitions and data packages in `docs/examples` and the lowering, numerics and
+  resolution vectors in `spec/vectors`. The project writes a one-paragraph spec sheet for each
+  example, with no manufacturer data ([D8][decided]).
 - **Skill**: a `SKILL.md` in this repository (path not chosen) with the loop, the notation rules
   above, the tool list and two worked examples. ifc-lite's `.claude/skills/use-ifclite` links to
   it rather than copying it.
@@ -200,30 +205,22 @@ ifc-lite kernel adapter and comes later.
 | Need | Surfaces | Crate or spec item | Milestone today |
 |---|---|---|---|
 | Parse and lower expressions, byte offsets | text form, all | m0b, done (#13) | M0 |
-| Error registry, field paths, diagnostic shape | text form, MCP | W1.6, PR #12 | M0 |
-| Typechecker | hover, check | m0c | M0 |
+| Error registry, field paths, diagnostic shape | text form, MCP | W1.6, done (#12) | M0 |
+| Typechecker | hover, check | m0c, done (#16) | M0 |
 | Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
-| Unit-preserving printer option | formatting, graph to text | not planned | none |
-| Crate error codes mapped to registry codes | explain, hints, evals | not planned; m0c or with PR #12 | none |
-| Field path to source range mapping | editor squiggles | not planned; crate or JavaScript side ([D12](#6-open-decisions)) | none |
-| Kernel-free wasm build and npm package with a document API | browser editor, MCP | npm package and wheel | M1d |
-| Hint text per code | MCP, editor | not planned; registry or tool side ([D11](#6-open-decisions)) | none |
+| Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
+| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` | M0 |
+| Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | none |
+| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0 end to M1a |
+| Hint text per code | MCP, editor | hint column in the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |
 
 ## 5. Sequencing
 
-Sizes as in the implementation plan (S, M, L, XL).
-
-| Option | What moves | Cost | Risk | Gain |
-|---|---|---|---|---|
-| (a) Keep M5 | nothing | none now | No authoring tool before v1.0 is announced; notation and diagnostics untested by authors, human or agent | none |
-| (b) Read-only MCP at M1a | JavaScript wasm bindings and a document API from M1d to M0 end and M0.5 (M); full document loader (M); MCP tools (M); evals and skill (S) | M + M + M + S | Low: no write path; the API may change while the crate is 0.x | Agent cost numbers; a corpus; notation and diagnostics tested before v1.0 |
-| (c) Editor diagnostics at M0.5/M1a | same bindings (M); CodeMirror lint and source ranges (S to M) | M + S to M | Low; hover waits for m0c | Human authors get the loop the agent gets; a human-author study becomes possible |
-| (b) + (c) | the bindings and loader are paid once | M + M + M + S + S to M | as (b) | as both |
-
-Recommended: **(b) + (c)**, ordered as
+Decided ([D1][decided]), with sizes as in the implementation plan: bindings (M), document loader
+(M), MCP tools (M), skill and evals (S), CodeMirror lint with source spans (S to M).
 
 1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
    built on the existing wasm32-unknown-unknown CI step. They expose per-expression lowering and typing, crate codes mapped to
@@ -234,35 +231,14 @@ Recommended: **(b) + (c)**, ordered as
    covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
    that scope gets an explicit "unsupported" diagnostic, never a silent pass.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
-   ifc-lite `packages/mcp`; the skill; the first eval run (lever handle). Full v1.0 evals at M1b.
-4. M1d: flex panel, as planned.
+   ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
+   (lever handle). Full v1.0 evals at M1b.
+4. M1d: flex panel, as planned; instance placement tools ([D9][decided]).
 5. M5: node graph, table editor, publish with confirmation, as planned.
 
-Reason: both options need the same wasm document API, and the kernel-free npm package is
-already planned for M1d; moving it earlier costs the API, not new scope. Read-only tools add no write path, so ADR 0020's
-safety condition holds. Agent drafts are the cheapest way to test the notation and the
-diagnostics before v1.0 is announced and codes are frozen.
+Reason: the tools and the editor need the same wasm document API, and the kernel-free npm package
+was already planned; moving it earlier costs the API, not new scope. Read-only tools add no write
+path, so ADR 0020's safety condition holds. Agent drafts are the cheapest way to test the notation
+and the diagnostics before v1.0 is announced and codes are frozen.
 
-## 6. Open decisions
-
-Each has a provisional choice this plan assumes.
-
-| # | Decision | Provisional choice |
-|---|---|---|
-| D1 | Move the wasm build and a document API (check, explain, print, flex) from M1d to the M0 end and M0.5 | Yes; publish the npm package at M1a as 0.x |
-| D2 | Where the MCP tools live | Tool functions and a standalone server in this repository's npm package; ifc-lite `packages/mcp` registers the same functions, so this repository keeps no ifc-lite dependency |
-| D3 | Editor vehicle: wasm library or LSP | wasm library first; an LSP wrapper only on request |
-| D4 | Printer keeps author units ([Text form](#text-form)) | Yes, as a printer option |
-| D5 | Where graph layout lives | A sidecar keyed by field path ([Node graph](#node-graph-m5)) |
-| D6 | Edit addressing for tools | RFC 6902 JSON Patch on root field paths; a nested-site diagnostic names its site, so the agent edits the used definition or the binding. Alternative: address ops by `id`, which needs required or generated ids; revisit if evals show index errors |
-| D7 | Table editor timing | Stay in M5 unless M1b catalog work shows hand-edited rows are the bottleneck |
-| D8 | Spec sheets for the evals | Written for the examples by the project, no manufacturer data, so licensing (ADR 0018) does not apply |
-| D9 | Model-aware tools (place a definition's instance in a loaded model) | M1d, through ifc-lite's draft layer tools, never publishing |
-| D10 | Amend ADR 0020 | Only after the owner picks an option above; this PR changes no ADR |
-| D11 | Where fix hints live | An optional hint column in the `spec/error-codes.md` registry, returned by the crate, so every tool shows the same text; until then, tool side |
-| D12 | Who maps a field path to a source range | The crate, returning a byte span with each diagnostic; `jcs::parse` keeps no positions today, so this is new span tracking there. JavaScript side if that proves costly |
-| D13 | Accept expression text (`"= 900 mm"`) for defaults, ranges and steps in the source form, lowered to the typed literal | Raise with the spec owner; no change before evals show the two notations cost errors |
-| D14 | Tools take the document inline or by handle | Inline, as the IDS tools do; add an in-memory handle only if evals show the token cost matters |
-| D15 | Who owns error codes | The crate keeps its finer codes, each mapped to exactly one registry code in the crate; tools show the registry code |
-| D16 | One wasm surface or two | The document API is one Rust module; `@ifc-lite/wasm` links it from crates.io as planned and the npm package wraps it, so both expose the same functions; ifc-lite pins one crate version for both ([engineering risks](implementation.md#engineering-risks)). Alternative: ifc-lite consumes the npm package and adds only the kernel adapter |
-| D17 | ADR 0020's text form for whole definitions | The JSON source form is that text form; no separate syntax unless evals show JSON is the barrier. Recorded in the D10 amendment |
+[decided]: adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17

@@ -1,13 +1,14 @@
 ---
 status: draft
-date: 2026-12-04
+date: 2026-12-07
 decision-makers: Louis Trümpler
 ---
 
 # Authoring surfaces round-trip through the stored form
 
-**Release:** v1.0 for the text form and the flex panel (M1d). Grips from datums with
-v1.1. The node graph round trip, MCP tools and the table editor ship in M5, after v1.0.
+**Release:** v1.0 for the text form and the flex panel (M1d). Read-only MCP tools and editor
+diagnostics by M1a. Grips from datums with v1.1. The node graph round trip, MCP publish and the
+table editor ship in M5, after v1.0.
 
 
 ## Context and Problem Statement
@@ -31,8 +32,8 @@ A canonical document (`form: canonical`) holds the AST, and digests are over it
 ([0003](../0003-expression-language-units-and-geometric-types.md),
 [lowering](../../../spec/grammar-and-lowering.md#lowering)). Tools canonicalise on publish.
 
-* **Text form** for expressions and whole definitions. It lowers to one AST and prints
-  back from it.
+* **Text form**: expressions in the normative grammar, which lower to one AST and print back from
+  it. A whole definition's text form is the JSON source document (D17).
 * **Node graph** in `@ifc-lite/flow` with geometry nodes. It round-trips; it is not
   compile-only.
 * **Viewer**: a flex panel (inputs, rows, checks) laid out by the `ui` block
@@ -41,16 +42,44 @@ A canonical document (`form: canonical`) holds the AST, and digests are over it
   and labelled dimensions ([0002](../0002-declarative-core-and-datums.md)) give grips: a
   labelled dimension whose offset is a single input reference gets a grip that edits that
   input. There is no separate handle declaration.
-* **MCP tools**: create, flex and validate definitions. The proposed MCP publish call requires human
+* **MCP tools**: create, flex and validate definitions. The tools of M0.5 and M1a are read-only:
+  they write nothing (D1, D2). The proposed MCP publish call requires human
   confirmation in the host application, with the definition id, version and document digest shown,
   and an automated MCP client could not confirm its own request. The runtime that would enforce this
   is unbuilt. Once signing ships with the distribution work (M5), the same publish also needs the
   publisher's signature, like every other publish path. v1.0 has no signing
   ([0011](../0011-versioning-distribution-and-resolution.md)).
 
+### Decisions D1 to D17
+
+Decided by the maintainer on 2026-12-07. The [authoring surfaces plan](../../authoring-plan.md)
+gives the context for each.
+
+| # | Decision |
+|---|---|
+| D1 | The wasm build and its document API (check, explain, print, flex) move up from M1d: JavaScript bindings at the end of M0, the document loader and `flex` at M0.5, the npm package at M1a as 0.x |
+| D2 | The MCP tool functions and a standalone server are in this repository's npm package; ifc-lite `packages/mcp` registers the same functions, so this repository keeps no ifc-lite dependency |
+| D3 | Editor support is a wasm library with a JavaScript API; an LSP wrapper only on request |
+| D4 | The printer gets an option that writes a quantity in the input's `displayUnit`, or mm for lengths, and keeps it only if it lowers to the identical node |
+| D5 | Node graph layout is in a sidecar keyed by field path, outside the definition |
+| D6 | Edit tools take RFC 6902 JSON Patch on root field paths; revisited if evals show index errors |
+| D7 | The table editor stays in M5 unless M1b shows that hand-edited rows are the bottleneck |
+| D8 | The project writes the spec sheets for the evals, with no manufacturer data |
+| D9 | Tools that place a definition's instance in a loaded model come at M1d, through ifc-lite's draft layer tools, and never publish |
+| D10 | This record is amended once the choices are made, not before |
+| D11 | Fix hints are an optional hint column in the [error code registry](../../../spec/error-codes.md), returned by the crate; a tool keeps its own until the column exists |
+| D12 | The crate returns a byte span with each diagnostic; the JavaScript side maps field paths instead if that proves costly |
+| D13 | The source form takes no expression text for defaults, ranges and steps until evals show that the two notations cost errors; the skill and the checks name the rule |
+| D14 | Tools take the document inline; an in-memory handle only if evals show that the token cost matters |
+| D15 | The crate keeps its finer error codes, each mapped to exactly one registry code; tools show the registry code |
+| D16 | The document API is one Rust module that `@ifc-lite/wasm` and the npm package both expose; ifc-lite pins one crate version |
+| D17 | The text form for whole definitions is the JSON source form with `=` expression strings; no separate syntax unless evals show that JSON is the barrier |
+
 ### Consequences
 
 * Users pick a surface without locking content to it.
+* Human authors and agents try the notation and the diagnostics before v1.0 is announced. The npm
+  package is public as 0.x from M1a, so its API may break between minor versions.
 * Once the confirmation step is built and tested, an MCP publish would need a person's
   approval.
 * Every language feature needs a representation on every surface. The graph may show some

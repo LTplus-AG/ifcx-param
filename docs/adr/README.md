@@ -50,5 +50,5 @@ gives each one's release and binds no other implementation.
 | ADR | Title | Release | Status | Main choices |
 |---|---|---|---|---|
 | [0019](implementation/0019-ifcx-native-authoring-in-ifc-lite.md) | IFCX-native authoring in ifc-lite | v1.0; hosted edits v1.1; joins v1.2 | draft | public geometry API only, no STEP fallback; failure keeps the stored body |
-| [0020](implementation/0020-authoring-surfaces.md) | Authoring surfaces round-trip through the stored form | v1.0; grips v1.1; node graph and MCP M5 | draft | text and AST forms; grips from datums; MCP publish needs a person |
+| [0020](implementation/0020-authoring-surfaces.md) | Authoring surfaces round-trip through the stored form | v1.0; grips v1.1; node graph, table editor and MCP publish M5 | draft | text and AST forms, JSON source as the text form; read-only MCP tools by M1a; grips from datums; MCP publish needs a person |
 | [0021](implementation/0021-runtime-ownership-and-performance.md) | param-runtime owns bindings, order, cache and dispatch; performance budget | v1.0 | draft | param-runtime owns bindings, order, cache and worker dispatch; `rust/param` stays a pure evaluator |

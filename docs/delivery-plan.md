@@ -78,14 +78,16 @@ M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded
 ### Wave 2: M0.5, vertical slice
 
 PRs b0, b0-i, b, c, d, e, h from the [M0.5 list](implementation.md#m05-pull-requests), in that
-order; c runs beside b.
+order; c runs beside b. The M0.5 authoring work ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17))
+has no PR yet.
 
 ### Wave 3: M1a, core
 
 M1a is the largest milestone (XL + L). Split into about eight PRs, each with its slice of the
 record suite: definitions and values; schemas and generated schemas; `use` and materials; `when`
 and `switch`; hashes and stamp dependencies; baked bodies and stale handling; resolution, trust and
-resource profile; ifc-lite viewer integration (`unverified` status, type classes).
+resource profile; ifc-lite viewer integration (`unverified` status, type classes). The authoring tools of
+[M1a](implementation.md#milestones) are outside that count and have no PR yet.
 
 ### Wave 4: M1b and M1c in parallel, then M1d
 
@@ -93,7 +95,7 @@ resource profile; ifc-lite viewer integration (`unverified` status, type classes
 |---|---|---|
 | Catalog | M1b: tables, packages, ports, envelopes, ETIM importer, batch CLI | legal review of the output grant before definitions are published |
 | Runtime | M1c: binding graph, cache, CRDT merge, instancing | nothing outside ifc-lite |
-| Export | M1d: IFC4 and IFC4.3 export, flex panel, npm package and wheel; **v1.0 announced** | M1b |
+| Export | M1d: IFC4 and IFC4.3 export, flex panel, instance placement tools, wheel; **v1.0 announced** | M1b |
 
 ### Waves 5 to 7: v1.1, v1.2, v1.3
 
