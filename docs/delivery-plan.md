@@ -72,7 +72,8 @@ A wave starts when the WPs it depends on are merged. WPs in one wave run in para
 | W1.15 | PRs m0b to m0f: parser, units and types, maths library, conformance runner, expression evaluator | core | W1.4, W1.5, W1.2, W1.12 |
 | W1.16 | ifc-lite cleanup: `docs/architecture/parametric-objects` becomes a pointer to this repository; `rust/param` leaves ifc-lite's workspace, `Cargo.lock`, its perf-sensitive line and the Rust API page | routine | none |
 
-M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded.
+M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded
+([record](milestones/m0-exit.md)).
 
 ### Wave 2: M0.5, vertical slice
 

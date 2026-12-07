@@ -159,9 +159,9 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 
 [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
 `subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
-fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64
-hardware parity is pending a first run: that PR's CI skipped the test (2026-12-07). The adapter
-itself is not written.
+fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit, and x86_64
+Linux matched in that PR's CI ([M0 exit record](milestones/m0-exit.md)). The adapter itself is not
+written.
 
 ### Evaluator interface and worker client
 
@@ -319,7 +319,8 @@ node graph; the MCP tool surface; `IfcCreator` for STEP output.
 
 ## M0 specification deliverables
 
-M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) shows the shapes.
+M0 writes the normative text and vectors; the [spec sketch](spec-sketch.md) shows the shapes. How
+the M0 exit criteria were run is in the [M0 exit record](milestones/m0-exit.md).
 
 0. **ISO 16757 comparison (before any language detail is frozen).** Author the silencer
    worked example of ISO 16757-5 and a manufacturer's VDI 3805 rectangular silencer as
@@ -507,7 +508,8 @@ decides the stacking plan for about 9,000 to 11,000 lines over fourteen PRs in t
 
 ## Performance
 
-No number has been measured and none is a commitment. M0.5 measures these cases end to
+No number here is a commitment; the one measured so far is the provisional
+[M0 commit cost](milestones/m0-exit.md#commit-cost-provisional). M0.5 measures these cases end to
 end, before and after each change, and sets the targets. The 10k-instance cases wait for a generated
 fixture from b0-i's bake writer.
 

@@ -92,8 +92,9 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
 * **Evidence.** [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)
   (`rust/geometry/tests/wasm32_op_parity/REPORT.md`) ran `extrude_profile`, `subtract_operand`,
   `clip_mesh`, both union entries and a revolve: on the report's fixed cases, all six match aarch64
-  native bit for bit on wasm32-wasip1 and wasm32-unknown-unknown. x86_64 hardware parity is pending
-  a first run: that PR's CI skipped the test (2026-12-07). On a budget trip:
+  native bit for bit on wasm32-wasip1 and wasm32-unknown-unknown. x86_64 Linux matched in
+  [that PR's CI](https://github.com/LTplus-AG/ifc-lite/actions/runs/47758557157/job/146428983681);
+  the log does not name the CPU. On a budget trip:
   * `mesh_bridge::union` returns an empty mesh with `tripped()` true. Two empty operands also give
     an empty mesh, with `tripped()` false.
   * `ClippingProcessor::union_mesh` returns `Ok` with a plain merge that keeps the overlap and
