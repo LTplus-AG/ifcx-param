@@ -49,7 +49,7 @@ generated: `spec/tools/schemas.mjs` copies the source schema and replaces `$id`,
 A definition requires `form`, `kind`, `id`, `version` and `language`. A data package requires
 `form`, `kind`, `id`, `version`, `for`, `language`, `licence`, `outputGrant`, `columns` and
 `rows`. Every other document member is optional, `class`, `inputs`, `representations` and every
-frame member included (Annex C item 72).
+frame member included, though a frame gives `axis` and `refDirection` together or neither (Annex C item 72).
 
 Within a part, the schemas follow the sketch's notation: in a shape written with `?` marks, such
 as `{system, code, version?, uri?}`, the unmarked members are required. Where the sketch says a
@@ -104,7 +104,8 @@ Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `
 datums, contexts and table rows), and those keys, follow the id grammar `[A-Za-z][A-Za-z0-9_]*`
 other than `true` and `false`, which keeps the elbow's `DN` and the basin's `B600` valid, and a
 `repeat` index may not equal an enclosing repeat's (Annex C item 46). The schemas still enforce the old pattern `[a-z][A-Za-z0-9]*`, so they reject
-ids this rule allows until they are regenerated.
+ids this rule allows until they are regenerated. They also lack a port's `height` (Annex C item 78), a 1.0 member
+specified in M1b, until then.
 
 ### Identifiers and literals
 
@@ -155,7 +156,7 @@ definition's members, `interface`'s included, are those of the layer table in
 | `element` op `representations` | 1.1 | a list of representation entries, each as its row | | |
 | Frame (op `at`, port `frame`, datum `frame` (1.3)), or an expression | 1.0 | `origin`, `axis`, `refDirection`, each a `list`; `rotate` (1.3), an object of expressions `axis`, `angle`, or an expression | | |
 | `mirror` op `plane`: an object with exactly one of `x`, `y`, `z`, or an expression | 1.1 | that member | | |
-| Port | 1.0 | `frame`, `size`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
+| Port | 1.0 | `frame`, `size`, `height`, `nominalSize`, `code`, `connectionTypes`, `voltage`, `phases`, `crossSection`, `when` | `domain`, `flow`, `system` | |
 | Envelope ([Envelopes](../docs/spec-sketch.md#envelopes)) | 1.0 | `x`, `y`, `z`, `depth`, `when`, `at` | `kind`, `op`, `id`, `profile` (one `circle` op, as the Op row) | |
 | Anchor | 1.0 | `point` | | |
 | `properties`, `ifc.type`, `ifc.occurrence`, `element` op `ifc` (1.1) | 1.0 | each value, or a property's `expr` | the keys, a property's `displayUnit` | |

@@ -26,7 +26,7 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). |
 | `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
-| `material` | an expression of type `material` | none | solids and `mesh` only; a solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is open (Annex C item 47) |
+| `material` | an expression of type `material` | none | solids and `mesh` only; a solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47) |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
 | `clips` | 1.2 | | solids only; its meaning is specified in the milestone that adds it (Annex C item 37) |
 

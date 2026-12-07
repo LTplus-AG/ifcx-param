@@ -128,7 +128,7 @@ so each mode below selects at most one row, and the order of `rows` never change
 A `nearest` or `range` lookup on a table with no row whose key cell is set is an evaluation error,
 as an `exact` miss is ([B1](#decisions)). The result is the selected row's cell in
 `column`. A `null` cell there gives an unset value. [`isSet`](#isset) takes only an input name, so an
-expression cannot test that value in v1.0, and what using it gives is open ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 60); vectors for it follow in M1b. Lookup work is metered ([Limits](limits.md#the-table)).
+expression cannot test that value in v1.0; using it is an evaluation error at that field path, whose code is not yet in the registry ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 60); vectors for it follow in M1b. Lookup work is metered ([Limits](limits.md#the-table)).
 
 ## Strings
 

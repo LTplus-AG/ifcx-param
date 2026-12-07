@@ -37,8 +37,8 @@ Chosen option: "material inputs and set types".
   after that input (`Body.frameMaterial`); any other expression needs an explicit `part`.
   A representation that resolves to one part is stored unsplit under its own identifier.
   Each part inherits its material node. Amended 2026-12-07 (maintainer): any other `material`
-  without a `part` is a load error, a solid with neither `material` nor `part` takes the object's (one
-  with a `part` and no `material` is open), and a representation mixing split and unsplit solids is a load error; a part whose material is a
+  without a `part` is a load error, a solid with neither `material` nor `part` takes the object's, one
+  with a `part` and no `material` is a load error, and a representation mixing split and unsplit solids is a load error; a part whose material is a
   default URI inherits no material node, and the omission is reported
   ([Annex C](../spec-sketch.md#annex-c-open-items) items 47 and 117).
 * (v1.2) `layerSet` is an input type, not a value type for derived values or table columns:
