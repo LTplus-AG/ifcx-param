@@ -79,7 +79,7 @@ Chosen option: "one pinned reference math library, bit-identical scalars, tolera
   under **Union entry**.
   * A work-budget trip leaves the instance pending: the result is not baked, the stored geometry
     stays under the stale rules, and the instance is evaluated again later.
-  * Any other degraded result, and an empty result caused by a kernel failure, is an evaluation
+  * Any other known degradation, and an empty result caused by a kernel failure, is an evaluation
     error with a diagnostic (`kernelBoolean`).
   * An empty result with no failure is valid, such as the union of two empty operands.
   * An informational audit note a kernel records on a result it keeps is not a failure.

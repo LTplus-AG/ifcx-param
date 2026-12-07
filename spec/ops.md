@@ -143,7 +143,8 @@ trips, nothing is baked, the stored geometry stays
 ([stale](../docs/spec-sketch.md#instance-status) where its stamps no longer match) and the instance
 is evaluated again later. Any other known degradation, for example a plain merge of the operands in
 place of their union, and an empty result caused by a kernel failure are rejections. An
-informational note a kernel records on a result it keeps is not a failure.
+informational note a kernel records on a result it keeps is not a failure. Which outcome applies when
+a trip comes before an evaluation error is open ([E3](evaluation.md#open-items)).
 
 Any evaluation error fails the top-level instance, and [step 9](../docs/spec-sketch.md#steps) writes
 none of its outputs.

@@ -777,8 +777,9 @@ which says how errors propagate and which one an instance reports.
    `difference` operand of a procedural record from step 6 is an evaluation error
    ([union only](#supplied-meshes)). A boolean the kernel rejects is an evaluation error. A
    work-budget trip is not a rejection, however the kernel reports it: it leaves the instance
-   pending ([Geometry calls](../spec/ops.md#geometry-calls)). With no boolean mesh rule yet, two
-   kernels can disagree on a rejection ([Annex C](#annex-c-open-items) item 57).
+   pending ([Geometry calls](../spec/ops.md#geometry-calls)), save for the case item 119 leaves open,
+   a trip before an evaluation error. With no boolean mesh rule yet, two kernels can disagree on a
+   rejection ([Annex C](#annex-c-open-items) item 57).
 8. **Cut** hosts (1.1; [Hosts and cutting](#hosts-and-cutting)).
 9. **Emit** atomically: baked nodes, derived record, properties, `ifcxparam::ifc` and
    generated children, for the top-level instance and all its generated children or for none.
@@ -1329,4 +1330,4 @@ Each item names the section it belongs to.
 116. A slot that a non-shared `use` reads through `slot`, not through an expression: whether the body key takes the slot value (its candidate and stored `values`), and if so in which form; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H6).
 117. A part whose `material` is the default URI ([V5](../spec/value-resolution.md#open-items)): which node its baked child inherits `material` from, since a URI names no node; open, no provisional choice ([Hashes and records](../spec/hashes-records.md#open-items) H7).
 118. What a flex case reports when a watchdog or a boolean's work-budget trip leaves its evaluation pending: whether the case passes, fails or gives no result, and whether its `derived`, `checks`, `ports` and `properties` are compared. A pending outcome is not an evaluation error, and [Flex cases](#flex-cases) speaks only of errors; item 64 covers per-file limits. Open, no provisional choice.
-119. Which outcome an instance has when a boolean trips its work budget and an evaluation error, such as a rejected boolean, comes after it in the [canonical order](../spec/evaluation.md#canonical-order): pending is not a failure, so that order does not rank it, and a tool that stops at the trip reports pending where one that goes on could report the error. An error before the trip is settled: it is the instance's failure, and nothing evaluated after it changes the outcome. Open, no provisional choice ([Evaluation order](../spec/evaluation.md#open-items) E3).
+119. Which outcome an instance has when a boolean trips its work budget and an evaluation error, such as a rejected boolean, comes after it in the [canonical order](../spec/evaluation.md#canonical-order): pending is not a failure, so that order does not rank it, and a tool that stops at the trip reports pending where one that goes on could report the error. An error before the trip is the instance's failure, and nothing evaluated after it changes the outcome, as far as that order is itself settled (items 53 and 91). Open, no provisional choice ([Evaluation order](../spec/evaluation.md#open-items) E3).
