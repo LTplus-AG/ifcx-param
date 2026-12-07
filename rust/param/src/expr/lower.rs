@@ -151,6 +151,11 @@ pub(crate) fn check_ref(path: &[String], scope: &Scope, bound: &[String]) -> Res
     }
 }
 
+/// Resolves the names of a whole AST node read from JSON, outside any lambda.
+pub(crate) fn resolve_names(node: &Node, scope: &Scope) -> Result<(), Error> {
+    check_names(node, scope, &mut Vec::new())
+}
+
 /// Resolves the names of an AST node read from JSON, as text resolves them while it parses:
 /// refs against the scope and the lambda variables around them, enum members against their
 /// enums.

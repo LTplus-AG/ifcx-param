@@ -48,6 +48,7 @@ const FORCE: &[(&str, i32)] = &[("kg", 1), ("m", 1), ("s", -2)];
 const PRESSURE: &[(&str, i32)] = &[("kg", 1), ("m", -1), ("s", -2)];
 const ENERGY: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -2)];
 pub(crate) const POWER: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -3)];
+pub(crate) const VOLTAGE: &[(&str, i32)] = &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)];
 pub(crate) const TEMPERATURE: &[(&str, i32)] = &[("K", 1)];
 pub(crate) const ANGLE: &[(&str, i32)] = &[("rad", 1)];
 
@@ -97,7 +98,7 @@ pub(crate) const NAMED: &[Named] = &[
     unit("kWh", 36, 5, ENERGY),
     unit("W", 1, 0, POWER),
     unit("kW", 1, 3, POWER),
-    unit("V", 1, 0, &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)]),
+    unit("V", 1, 0, VOLTAGE),
     unit("rad", 1, 0, ANGLE),
     Named {
         name: "deg",

@@ -10,6 +10,7 @@ mod sha;
 
 use std::collections::BTreeMap;
 
+use crate::expr::Type;
 use crate::jcs::{canonical_bytes, JcsError, Value};
 
 /// `sha256-` and the 64 lowercase hex digits of the SHA-256 of `bytes`.
@@ -130,6 +131,97 @@ pub fn output_preimage(
         ("attributes".to_string(), Value::Object(own)),
         ("inherits".to_string(), Value::Object(inherits)),
     ]))
+}
+
+/// The `definitionKey` of a definition id: its reversed DNS labels joined by `.`, `::`, then its
+/// path segments joined by `.`. `example.org/sanitary/wall-basin` gives
+/// `org.example::sanitary.wall-basin`.
+fn definition_key(id: &str) -> String {
+    let (host, path) = id.split_once('/').unwrap_or((id, ""));
+    let host: Vec<&str> = host.rsplit('.').collect();
+    let path: Vec<&str> = path.split('/').collect();
+    format!("{}::{}", host.join("."), path.join("."))
+}
+
+/// Why [`inputs_hash`] gave no digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InputsHashError {
+    /// A value, slot or bind key of the definition's family that names no declared input or
+    /// context of its kind: a validation error, carrying the key.
+    UndeclaredKey(String),
+    /// The definition has no string `id`.
+    NoId,
+    /// A composed value is not finite, so it has no canonical bytes.
+    NotFinite,
+}
+
+impl std::fmt::Display for InputsHashError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UndeclaredKey(k) => write!(f, "{k} names no declared input or context"),
+            Self::NoId => f.write_str("the definition has no id"),
+            Self::NotFinite => f.write_str("a composed value is not finite"),
+        }
+    }
+}
+
+impl std::error::Error for InputsHashError {}
+
+/// `inputsHash` of a composed node (`spec/hashes-records.md`, inputsHash) for the canonical
+/// definition its `ifcxparam::ref` pins. The preimage's attributes are `ifcxparam::ref`,
+/// `ifcxparam::row`, and each value or slot key of the definition's `definitionKey` that names a
+/// declared input of its family (a slot key a slot input, a value key any other), or each bind
+/// key naming a declared context. Any other key with the value, slot or bind prefix is
+/// [`InputsHashError::UndeclaredKey`].
+pub fn inputs_hash(
+    definition: &Value,
+    composed: &BTreeMap<String, Value>,
+) -> Result<String, InputsHashError> {
+    fn member<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+        match v {
+            Some(Value::Object(m)) => m.get(k),
+            _ => None,
+        }
+    }
+    let Some(Value::String(id)) = member(Some(definition), "id") else {
+        return Err(InputsHashError::NoId);
+    };
+    let key = definition_key(id);
+    let inputs = member(Some(definition), "inputs");
+    let contexts = member(Some(definition), "context");
+    let mut attributes = BTreeMap::new();
+    for (k, v) in composed {
+        if k != "ifcxparam::ref" && k != "ifcxparam::row" {
+            let Some((kind, rest)) = k
+                .strip_prefix("ifcxparam::")
+                .and_then(|r| r.split_once("::"))
+                .filter(|(kind, _)| ["value", "slot", "bind"].contains(kind))
+            else {
+                continue;
+            };
+            let named = match rest.rsplit_once("::") {
+                Some((def, name)) if def == key => match kind {
+                    "bind" => member(contexts, name).is_some(),
+                    _ => member(inputs, name).is_some_and(|i| {
+                        let slot = member(Some(i), "type")
+                            .is_some_and(|t| Type::declared(t) == Some(Type::Slot));
+                        slot == (kind == "slot")
+                    }),
+                },
+                _ => false,
+            };
+            if !named {
+                return Err(InputsHashError::UndeclaredKey(k.clone()));
+            }
+        }
+        attributes.insert(k.clone(), v.clone());
+    }
+    let preimage = Value::Object(BTreeMap::from([
+        ("v".to_string(), Value::String("ifcx-param-inputs/1".into())),
+        ("attributes".to_string(), Value::Object(attributes)),
+    ]));
+    value_digest(&preimage).map_err(|_| InputsHashError::NotFinite)
 }
 
 /// The baked node path of an outputDigest: UUIDv5(identity namespace, `baked/` + the digest).
@@ -263,6 +355,17 @@ fn project_ops(v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn definition_keys() {
+        assert_eq!(
+            definition_key("example.org/sanitary/wall-basin"),
+            "org.example::sanitary.wall-basin"
+        );
+        assert_eq!(definition_key("a.b.c/x"), "c.b.a::x");
+        // Empty segments stay, as the reference `definitionKey` keeps them.
+        assert_eq!(definition_key("x.org/a//b"), "org.x::a..b");
+    }
 
     #[test]
     fn identity_namespace_is_derived_from_its_name() {

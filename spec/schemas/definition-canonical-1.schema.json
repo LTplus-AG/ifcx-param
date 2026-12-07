@@ -163,20 +163,28 @@
               "$ref": "#/$defs/expr"
             },
             "rotate": {
-              "type": "object",
-              "required": [
-                "axis",
-                "angle"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "axis": {
-                  "$ref": "#/$defs/expr"
+              "description": "An object of axis and angle, or an expression (wire-schemas.md, Member kinds).",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "axis",
+                    "angle"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "axis": {
+                      "$ref": "#/$defs/expr"
+                    },
+                    "angle": {
+                      "$ref": "#/$defs/expr"
+                    }
+                  }
                 },
-                "angle": {
+                {
                   "$ref": "#/$defs/expr"
                 }
-              }
+              ]
             }
           }
         },

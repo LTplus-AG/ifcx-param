@@ -109,7 +109,7 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 | `packages` | each lookup table evaluation reads to its package evaluation digest, keyed by the table name, prefixed for a nested table by its use site and `/` (Annex C item 48, provisionally) |
 | `bakeProfile` | the effective profile, the object `{"representations": [...]}`, not a list ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)) |
 | `values` | every declared input of the root after defaults, as below |
-| `context` | `handedness`, a string, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](../docs/spec-sketch.md#context) evaluation reads (which reads count is Annex C item 61) |
+| `context` | `handedness`, `normal` or `mirrored`, `normal` by default, present when an expression names it and always for an element produced by a `use`; and the [declared contexts](../docs/spec-sketch.md#context) evaluation reads (which reads count is Annex C item 61) |
 | `cuts` | `[]` except on a [cut host](../docs/spec-sketch.md#hosts-and-cutting), where it lists `{child, void, digest, transform}` sorted by `child` then `void` |
 | `base` | on a cut host only (the [record role](#derived-record) with `cuts` and `baseKnown`), the `BodyBase` digest; absent when the host has no `BodyBase` (`baseKnown: false`) |
 
@@ -333,7 +333,7 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `bodyKey` | restricted preimages |
 | `dependencies` | the record member for each kind of read |
