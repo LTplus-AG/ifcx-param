@@ -51,7 +51,7 @@ baked-only instance against its definition is an M1b specification item.
 Amended 2026-12-07 (maintainer), all specified in M1b unless noted
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 10, 42, 44, 68, 70, 78, 81, 82):
 a baked-only reader checks port shapes and that the derived record's port digest matches its
-stamp, the port digest being follow-up work; port `domain`, `flow`, `system` and `keyKind` take closed value sets, another value being
+stamp, the port digest not defined yet; port `domain`, `flow`, `system` and `keyKind` take closed value sets, another value being
 a load error; `etim-mc` is the only `frameConvention` in v1.0, another value a load error; cable
 fields align with ETIM, `voltage` is nominal with an AC or DC field, and `phases` is 1 to 3; a
 port gains an optional `height`, `size` being the width when it is set; envelope kinds take the
