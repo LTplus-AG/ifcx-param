@@ -1448,16 +1448,16 @@ mod hashes {
                 return Err("a scenario names a scenario".into());
             }
             // Checked before any case runs, so a malformed row fails even while a case waits.
-            if !matches!(how, "same" | "differ") {
-                return Err(format!("{how:?} is not same or differ"));
-            }
+            let same = match how {
+                "same" => true,
+                "differ" => false,
+                _ => return Err(format!("{how:?} is not same or differ")),
+            };
             let mut digests = Vec::new();
             for name in [a, b] {
                 let case = items(get(file, list))
                     .iter()
-                    .find(|c| {
-                        string(get(c, "id")) == Some(name) || string(get(c, "name")) == Some(name)
-                    })
+                    .find(|c| string(get(c, "id").or_else(|| get(c, "name"))) == Some(name))
                     .ok_or(format!("no {list} case {name:?}"))?;
                 match run(file, list, case) {
                     Outcome::Pass => {}
@@ -1474,8 +1474,7 @@ mod hashes {
             let [Some(da), Some(db)] = digests[..] else {
                 return Err(format!("{list} {a:?} or {b:?}: no digest"));
             };
-            let equal = da == db;
-            if equal != (how == "same") {
+            if (da == db) != same {
                 return Err(format!("{list} {a:?} and {b:?}: not {how}"));
             }
         }
