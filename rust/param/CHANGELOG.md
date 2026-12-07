@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- `definition`, new: the slice evaluator. `Definition::load` takes a canonical definition
+  document's bytes and types the subset the slice evaluates: inputs other than slots, enums,
+  derived values, checks, Body and Clearance entries with `block` and `extrude` ops (rectangle,
+  rectangleHollow, circle and circleHollow profiles), frames, block envelopes, ports and
+  anchors. A construct of a release later than the document's `language` is a load error, a
+  frame with `rotate` included (1.3); anything else outside the subset is
+  `LoadError::Unsupported`, which makes no claim that the document is valid.
+  `Definition::evaluate` resolves stored values (`undeclaredKey`, `nullValue`, `valueType`,
+  `enumMember`, `missingMaterial`), runs the checks, and gives an `Evaluation` with the
+  procedural records, the material partition and the `sourceHash` preimage and digest. It fails
+  with every validation error of the given values, the first failing check, or an evaluation
+  error (`interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` at a profile whose outline
+  point is not finite or at `#/inputs` for a value the `sourceHash` preimage cannot hold,
+  `frameAxis`, `portPhases`, or the code an expression raises, `evaluation` when it has none),
+  in the spec's canonical order: a derived value's error takes effect only
+  where an evaluated expression reads it. The ports, the properties and the `ifc.occurrence`
+  attributes are evaluated after geometry, their values not kept yet. Provisional: a solid's
+  `material` must be a material input (Annex C item 47), and an `at` states `axis` and
+  `refDirection` together (item 72). Known gap: the value tests (`range`, `step`, `allowed`,
+  `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the
+  spec makes such an instance not evaluable. Known limit: `Definition::load` checks member
+  shapes with its own rules, not against the canonical definition JSON Schema, so a document the schema
+  rejects may load; a schema check lands before 0.2.0. Nor does it check an `ifc` attribute
+  against the class allowlist or a literal enumeration value against its IFC enumeration
+  (spec sketch, Properties and IFC attributes; `spec/settable-attributes.md`), both load errors
+  in the spec.
+- `hash`: `inputs_hash`, the `inputsHash` of a composed node, or an `InputsHashError`.
+- `conformance`: `run_with` takes the definition documents the cases name. The runner computes
+  `inputsHash` and, for a definition in the slice subset, `sourceHash` and the worked examples of
+  `records.json`; 49 hash cases pass, up from 36, and 5 record cases, up from 2. A case whose
+  definition the vectors do not hold, or which needs more than the subset, waits.
 - `hash`, new: the digests of `spec/hashes-records.md`. `digest` is SHA-256 over bytes, written
   `sha256-` and 64 lowercase hex digits; `value_digest` takes a value's RFC 8785 bytes, so a
   parsed canonical document's document digest. `evaluation_projection` and
@@ -22,8 +53,8 @@
   or an `EvalError` whose `EvalErrorCode` is a registry code of kind evaluation (`nonFinite`,
   `divisionByZero`, `sqrtNegative`, `integerOverflow`, `roundToStep`, `unsetInput`,
   `lookupMiss`, `limitString`), with a field path the caller sets. `limitString` caps results
-  of `concat` and `format`, and strings read from inputs and other values or returned by
-  `lookup`. Integer results are exact and range-checked; quantity results are binary64 with no
+  of `concat` and `format`, and strings read from inputs or returned by `lookup`; a value bound
+  with `Values::value` (a derived value, `handedness`, a repeat index) is read uncapped. Integer results are exact and range-checked; quantity results are binary64 with no
   `-0`; `sin`, `cos`, `tan` and `atan2` come from `math`; `format` rounds the exact decimal of
   its argument. At the depth limit, `evaluate` itself fits in a 1 MiB stack in a debug build.
   `format` may build a result two code points over the string cap before it rejects it.

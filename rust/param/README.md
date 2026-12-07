@@ -25,6 +25,15 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   preimage), and the UUIDv5 paths
   `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
   here, in integer arithmetic.
+- `definition`, the slice evaluator: `Definition::load` types a canonical definition document
+  in the slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
+  entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
+  later release than the document's `language` is a load error, and anything else is
+  `LoadError::Unsupported`, which makes no claim that the document is valid.
+  `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
+  procedural records, the material partition and the `sourceHash` preimage and digest.
+  `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
+  check and the record walk are iterative.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -34,6 +43,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 `tests/expr.rs` checks error codes and offsets the vectors do not pin, and round-trips every
 expression in `docs/examples` through the printer. `tests/eval.rs` checks which evaluation error
 wins when several could, and what a mismatch between `Values` and the types gives;
+`tests/definition.rs` checks the slice's load bounds and evaluation errors and pins record,
+partition and `sourceHash` digests the reference emitter computed, on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner
@@ -59,8 +70,8 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers. `inputsHash`, `sourceHash` and body key preimages need stamps |
-| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; record sets need procedural records |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `uses`, `packages` and `cuts` empty and no `base`, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
+| `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
 The runner relies on these members:
@@ -81,13 +92,23 @@ The runner relies on these members:
   `preimage` with its `inherits` (`null` for none); each layer's marker is the digest of the node
   composed up to it, `marker` is the composed node's, and `pathName`, `path` and `filePath`
   follow from the digest; a case with `filePath`, a node from a carrier, states a `marker` equal
-  to its digest. Then an `inputsHash`, `sourceHash` or `bodyKey` case is not yet decidable. A
-  scenario, in `scenarios` only (`compare`, rows of list, two case names and `same` or
-  `differ`), passes when both cases of every row pass and their digests compare as stated, and
-  waits, comparing nothing, when one of them waits. A `dependencies` case is not checked; any other case with nothing to check fails.
+  to its digest. An `inputsHash` case's `type` and occurrence attributes compose, and their
+  `inputsHash` for the pinned definition must be its digest. A `sourceHash` case whose preimage
+  states `uses`, `packages` and `cuts` empty and no `base` is evaluated from its `given` values
+  under the preimage's `bakeProfile`, and must give its preimage and digest. A case with `useSite`, a child
+  a `use` produced, must have a preimage `context` object stating handedness; any stated
+  handedness must be `normal` or `mirrored`. Where the slice cannot state it, the preimage is
+  compared without it and the case waits; a mirrored child whose definition names `handedness`
+  and fails to evaluate, other than on invalid values, waits without a comparison. A `bodyKey` case is not yet decidable. A scenario, in
+  `scenarios` only (`compare`, rows of list, two case names and `same` or `differ`), passes when
+  both cases of every row pass and their digests compare as stated. A failing case fails it; a
+  row with a waiting case compares no digests, the other rows still do, and the scenario then
+  waits. A `dependencies` case is
+  not checked; any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
-  the reference library's value bit for bit, and only `atan2` takes `y`; a case with none of
-  `fn`, `x`, `y` and `result` is a worked example.
+  the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
+  `examples`, has none of those members: the definition its `digest` names, evaluated from its
+  `values` under its `bakeProfile`, must give its `records` and `partition`.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -118,16 +139,22 @@ The runner relies on these members:
   as `Shape`s in `src/conformance.rs`. A case with any other member, a member of the wrong JSON
   type, or a host that is missing fails, whatever it expects.
 
-Not yet decidable, by reason:
+Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
 - **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
   The `Resolution` diagnostics are the only vectors that pin a field path today.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
-- **needs stamps**: an `inputsHash`, `sourceHash` or `bodyKey` case once its bytes and digest
-  check, since its preimage is built from a definition; and a scenario naming one.
-- **needs procedural records**: every `Records` worked example.
+- **needs stamps**: a `bodyKey` case once whatever bytes and digest it states check.
+- **needs a definition the vectors do not hold**: an `inputsHash` or `sourceHash` case whose pin
+  names no document given to `run_with` nor a canonical `documents` or `evaluation` document of
+  the file, or one two different documents claim; a worked example whose digest names no
+  document given to `run_with`.
+- **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
+  definition loads as `Unsupported`, a `sourceHash` preimage whose `uses`, `packages` or `cuts`
+  is not empty (or missing) or that has a `base`, and a generated child whose handedness the
+  slice cannot state.
 - **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
   limit, whose outcome is any other load error.
 - **needs the limit or its code**: a `Limits` expression case expecting an error this crate does

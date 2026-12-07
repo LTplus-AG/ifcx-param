@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::conformance::{run, Kind, NotYet, Outcome};
+use ifcx_param::conformance::{run, run_with, Kind, NotYet, Outcome};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use Outcome::{Fail, NotYet as Wait, Pass};
 
@@ -41,23 +41,55 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 79, 36),
+    ("hashes.json", Hashes, 79, 49),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 39, 23),
     ("lowering.json", Lowering, 223, 223),
     ("meshes.json", Meshes, 45, 0),
     ("numerics.json", Expressions, 170, 170),
-    ("records.json", Records, 7, 2),
+    ("records.json", Records, 7, 5),
     ("resolution.json", Resolution, 118, 0),
     ("transforms.json", Transforms, 17, 0),
 ];
 
+/// The example carriers, read at compile time like the vectors.
+const CARRIERS: &[&str] = &[
+    include_str!("../../../docs/examples/catalog-products.ifcx"),
+    include_str!("../../../docs/examples/casement-in-wall.ifcx"),
+];
+
+/// Every `ifcxparam::definition` string the carriers embed: the definitions the hash and record
+/// vectors name by pin or digest.
+fn carrier_documents() -> Vec<String> {
+    let mut out = Vec::new();
+    for carrier in CARRIERS {
+        let mut stack = vec![parse(carrier).expect("a carrier parses")];
+        while let Some(v) = stack.pop() {
+            match v {
+                Value::Object(m) => {
+                    for (k, x) in m {
+                        match (k.as_str(), x) {
+                            ("ifcxparam::definition", Value::String(t)) => out.push(t),
+                            (_, x) => stack.push(x),
+                        }
+                    }
+                }
+                Value::Array(a) => stack.extend(a),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn conformance_vectors() {
     let mut failures = Vec::new();
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     for v in VECTORS {
         let file = v.file;
-        let report = match run(v.kind, v.source) {
+        let report = match run_with(v.kind, v.source, &documents) {
             Ok(r) => r,
             Err(e) => {
                 failures.push(format!("{file}: {e}"));
@@ -82,6 +114,216 @@ fn conformance_vectors() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Only a case with a `useSite`, a generated child, waits for a handedness the evaluator does
+/// not state; the same case without it fails, so a missed handedness cannot hide as not-yet.
+#[test]
+fn an_unstated_handedness_fails_unless_generated() {
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let outcome = |source: &str| generated_outcome(source, &documents);
+    let plain = |text: &str| {
+        edit_case(text, |case| {
+            case.remove("useSite");
+        })
+    };
+    assert_eq!(outcome(HASHES), Wait(NotYet::Subset));
+    assert!(matches!(outcome(&plain(HASHES)), Fail(_)));
+    // The rest of a generated child's preimage still compares: a wrong value fails.
+    let wrong = edit_child(HASHES, |pre| {
+        let Some(Value::Object(values)) = pre.get_mut("values") else {
+            panic!("values")
+        };
+        values.insert("leverLength".into(), Value::Number(0.5));
+    });
+    assert!(
+        matches!(outcome(&wrong), Fail(why) if why.contains("without handedness")),
+        "{:?}",
+        outcome(&wrong)
+    );
+    // A useSite case must state `normal` or `mirrored`; a mirrored one compares the rest of
+    // its preimage, then waits.
+    let handed = |h: Option<Value>, lever: f64| {
+        edit_child(HASHES, |pre| {
+            let Some(Value::Object(c)) = pre.get_mut("context") else {
+                panic!("a context")
+            };
+            match h {
+                Some(h) => c.insert("handedness".into(), h),
+                None => c.remove("handedness"),
+            };
+            let Some(Value::Object(values)) = pre.get_mut("values") else {
+                panic!("values")
+            };
+            values.insert("leverLength".into(), Value::Number(lever));
+        })
+    };
+    let s = |h: &str| Some(Value::String(h.into()));
+    let fails = |text: &str, why: &str| matches!(outcome(text), Fail(w) if w.contains(why));
+    assert!(fails(&handed(None, 0.12), "no handedness"));
+    assert!(fails(
+        &handed(s("Mirrored"), 0.12),
+        "not normal or mirrored"
+    ));
+    assert!(fails(
+        &handed(Some(Value::Bool(true)), 0.12),
+        "not normal or mirrored"
+    ));
+    assert_eq!(outcome(&handed(s("mirrored"), 0.12)), Wait(NotYet::Subset));
+    assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
+    // The handedness is checked before a case waits for its uses.
+    let waiting = |h: Option<Value>| {
+        let text = handed(h, 0.12);
+        edit_child(&text, |pre| {
+            pre.insert(
+                "uses".into(),
+                Value::Object(BTreeMap::from([(
+                    "x".into(),
+                    Value::String("sha256-0".into()),
+                )])),
+            );
+        })
+    };
+    assert_eq!(outcome(&waiting(s("normal"))), Wait(NotYet::Subset));
+    assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
+    assert!(fails(&waiting(None), "no handedness"));
+    assert_eq!(outcome(&waiting(s("mirrored"))), Wait(NotYet::Subset));
+    let bare = edit_child(HASHES, |pre| {
+        pre.remove("context");
+    });
+    assert!(fails(&bare, "context is not an object"));
+    // The lever handle names no `handedness`, so mirroring cannot change its evaluation: one
+    // that fails as `normal` fails mirrored too. (No vector yet has a generated child whose
+    // definition reads handedness, the case that waits.)
+    for h in ["normal", "mirrored"] {
+        let text = edit_case(&handed(s(h), 0.12), |case| {
+            let Some(Value::Object(given)) = case.get_mut("given") else {
+                panic!("given")
+            };
+            given.insert("leverLength".into(), Value::String("long".into()));
+        });
+        assert!(fails(&text, "leverLength"), "{h} {:?}", outcome(&text));
+    }
+    // A stated handedness is checked in any case, generated or not.
+    assert!(fails(
+        &plain(&handed(s("Mirrored"), 0.12)),
+        "not normal or mirrored"
+    ));
+    // Values given as anything but an object fail; they never read as none given.
+    let listed = edit_case(HASHES, |case| {
+        case.insert("given".into(), Value::Array(vec![Value::Number(1.0)]));
+    });
+    assert!(fails(&listed, "not an object"));
+    let flat = edit_child(HASHES, |pre| {
+        pre.insert("context".into(), Value::String("mirrored".into()));
+    });
+    assert!(fails(&flat, "context is not an object"));
+}
+
+/// A mirrored generated child whose definition names `handedness` waits when its evaluation
+/// fails, since the slice evaluates it as `normal`; invalid given values still fail it.
+/// (`mirrored` names no real use here: the case only drives the runner.)
+#[test]
+fn a_mirrored_child_fails_on_invalid_values() {
+    // A lever handle 9.0.0 with a property that names `handedness`.
+    let lever = "example.org/hardware/lever-handle";
+    let mut documents = carrier_documents();
+    let mut doc = documents
+        .iter()
+        .map(|t| parse(t).expect("parses"))
+        .find(
+            |d| matches!(d, Value::Object(m) if m.get("id") == Some(&Value::String(lever.into()))),
+        )
+        .expect("the lever handle");
+    let Value::Object(m) = &mut doc else {
+        unreachable!()
+    };
+    let handed = parse(r#"{"x::Handed": {"op": "ref", "args": ["handedness"]}}"#);
+    m.insert("properties".into(), handed.expect("parses"));
+    m.insert("version".into(), Value::String("9.0.0".into()));
+    documents.push(canonical_string(&doc).expect("canonical"));
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let outcome = |hand: &str, length: Value| {
+        let handed = edit_child(HASHES, |pre| {
+            let Some(Value::Object(c)) = pre.get_mut("context") else {
+                panic!("a context")
+            };
+            c.insert("handedness".into(), Value::String(hand.into()));
+        });
+        let text = edit_case(&handed, |case| {
+            let Some(Value::Object(given)) = case.get_mut("given") else {
+                panic!("given")
+            };
+            given.insert("leverLength".into(), length);
+            let pin = Value::String(format!("{lever}@9.0.0"));
+            case.insert("definition".into(), pin);
+        });
+        generated_outcome(&text, &documents)
+    };
+    let invalid = outcome("mirrored", Value::String("long".into()));
+    assert!(
+        matches!(&invalid, Fail(w) if w.contains("leverLength")),
+        "{invalid:?}"
+    );
+    // A negative length fails evaluation, not validation: it waits mirrored, fails normal.
+    let failing = outcome("mirrored", Value::Number(-0.12));
+    assert_eq!(failing, Wait(NotYet::Subset));
+    let normal = outcome("normal", Value::Number(-0.12));
+    assert!(
+        matches!(&normal, Fail(w) if w.starts_with("interval at")),
+        "{normal:?}"
+    );
+}
+
+const HASHES: &str = include_str!("../../../spec/vectors/hashes.json");
+
+/// The outcome of the generated child, the `sourceHash` case with a `useSite`.
+fn generated_outcome(source: &str, documents: &[&str]) -> Outcome {
+    let name = "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)";
+    let report = run_with(Kind::Hashes, source, documents).expect("runs");
+    report
+        .cases
+        .into_iter()
+        .find(|c| c.id.ends_with(name))
+        .map(|c| c.outcome)
+        .expect("the case is reported")
+}
+
+/// `hashes` with the generated child's preimage edited, its bytes and digest following, so only
+/// the runner's comparison can fail.
+fn edit_child(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
+    edit_case(hashes, |case| {
+        let Some(Value::Object(pre)) = case.get_mut("preimage") else {
+            panic!("a preimage")
+        };
+        edit(pre);
+        let edited = Value::Object(pre.clone());
+        let bytes = canonical_string(&edited).expect("canonical");
+        let digest = ifcx_param::hash::value_digest(&edited).expect("finite");
+        case.insert("bytes".into(), Value::String(bytes));
+        case.insert("digest".into(), Value::String(digest));
+    })
+}
+
+/// `hashes` with the generated child, the `sourceHash` case with a `useSite`, edited.
+fn edit_case(hashes: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> String {
+    let mut file = parse(hashes).expect("parses");
+    let Value::Object(top) = &mut file else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = top.get_mut("sourceHash") else {
+        panic!("sourceHash")
+    };
+    let case = cases
+        .iter_mut()
+        .find_map(|c| match c {
+            Value::Object(m) if m.contains_key("useSite") => Some(m),
+            _ => None,
+        })
+        .expect("a generated child");
+    edit(case);
+    canonical_string(&file).expect("canonical")
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -651,12 +893,12 @@ fn trig_entries_are_the_reference_library() {
         {"fn": 1, "x": "0", "result": "0"},
         {"x": "0", "y": "1"},
         {"fn": "sin", "y": "1", "x": "0", "result": "0"}],
-        "examples": [{"name": "e"}]}"#;
+        "examples": [{"name": "e"}, {"name": "f", "digest": "sha256-00"}]}"#;
     let got = outcomes(Kind::Records, file);
     assert!(
         matches!(
             &got[..],
-            [Pass, Pass, a, b, c, d, e, f, g, Wait(NotYet::Records)]
+            [Pass, Pass, a, b, c, d, e, f, g, h, Wait(NotYet::Definition)]
                 if fails("gives -0.0, not 0.0", a)
                     && fails("no function", b)
                     && fails("not a number", c)
@@ -664,6 +906,7 @@ fn trig_entries_are_the_reference_library() {
                     && fails("case.fn: not a string", e)
                     && fails("without fn", f)
                     && fails("sin takes no y", g)
+                    && fails("no digest", h)
         ),
         "{got:?}"
     );

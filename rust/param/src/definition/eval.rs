@@ -1,0 +1,624 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! One evaluation of a [`Definition`]: resolved values, checks, procedural records, the material
+//! partition and `sourceHash`, in the canonical order of `spec/evaluation.md`.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::fmt;
+
+use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
+use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
+use crate::hash::value_digest;
+use crate::jcs::Value;
+use crate::math;
+
+/// A validation error of a given value (`spec/value-resolution.md`, Stored values).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationError {
+    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`,
+    /// `missingMaterial`).
+    pub code: &'static str,
+    /// The input id or the undeclared key the value names.
+    pub input: String,
+}
+
+/// Why an instance did not evaluate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Failure {
+    /// The validation errors of the given values, all of them, which leave the instance not
+    /// evaluable: the undeclared keys first, then the inputs in input id order.
+    Validation(Vec<ValidationError>),
+    /// The first root check in id order that failed with severity `error`.
+    Check(String),
+    /// An evaluation error: its registry code, the field path where it arose and, for an
+    /// error in a derived value, the field path where it took effect.
+    Evaluation {
+        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` (an
+        /// outline point, at the profile, or a value the `sourceHash` preimage cannot hold, at
+        /// `#/inputs`), `frameAxis`, `portPhases`, or the code an expression raises
+        /// (`evaluation` when it has no registry code).
+        code: &'static str,
+        /// The field path, `#/representations/0/ops/1/depth`.
+        path: String,
+        /// The field path of the vertex that read the derived value, when one did.
+        at: Option<String>,
+    },
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Validation(errors) => {
+                let all: Vec<String> = errors
+                    .iter()
+                    .map(|e| format!("{} on {}", e.code, e.input))
+                    .collect();
+                write!(f, "not evaluable: {}", all.join(", "))
+            }
+            Self::Check(id) => write!(f, "check {id} failed"),
+            Self::Evaluation { code, path, at } => {
+                write!(f, "{code} at {path}")?;
+                at.iter().try_for_each(|at| write!(f, ", read at {at}"))
+            }
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// A successful evaluation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Evaluation {
+    records: Value,
+    partition: Value,
+    source_preimage: Value,
+    source_hash: String,
+}
+
+impl Evaluation {
+    /// The record set, `{"representations": {...}, "envelopes"?: {...}}`.
+    pub fn records(&self) -> &Value {
+        &self.records
+    }
+
+    /// The material partition: each baked child name to its `representation`, `part`,
+    /// `records` (indices into that representation's list) and `inherits`, or for an envelope
+    /// its `envelope` and empty `inherits`.
+    pub fn partition(&self) -> &Value {
+        &self.partition
+    }
+
+    /// The `sourceHash` preimage.
+    pub fn source_preimage(&self) -> &Value {
+        &self.source_preimage
+    }
+
+    /// `sourceHash`.
+    pub fn source_hash(&self) -> &str {
+        &self.source_hash
+    }
+}
+
+fn obj<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
+}
+
+fn json(v: &Val) -> Value {
+    match v {
+        Val::Number(x) => Value::Number(*x),
+        Val::Integer(i) => Value::Number(*i as f64),
+        Val::Boolean(b) => Value::Bool(*b),
+        Val::String(s) | Val::Enum(s) => Value::String(s.clone()),
+        Val::List(items) => Value::Array(items.iter().map(json).collect()),
+    }
+}
+
+fn numbers(v: &Val) -> Vec<f64> {
+    match v {
+        Val::List(items) => items
+            .iter()
+            .map(|i| match i {
+                Val::Number(x) => *x,
+                Val::Integer(n) => *n as f64,
+                _ => f64::NAN,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+impl Definition {
+    /// Evaluates an instance. `values` maps input ids to their resolved stored values, as a
+    /// composed node holds them (a quantity in SI, a material as `{ref}`); an input it leaves
+    /// out takes its default or is unset. `profile` is the requested bake profile's
+    /// representations.
+    ///
+    /// The value tests (`range`, `step`, `allowed`, `steps`) are not applied: a value outside
+    /// them evaluates as if it were inside, and gets records and a `sourceHash`, where the spec
+    /// makes the instance not evaluable (`spec/evaluation.md`, step 1). Check them before
+    /// stamping. Provisional until value resolution lands.
+    pub fn evaluate(
+        &self,
+        values: &BTreeMap<String, Value>,
+        profile: &[String],
+    ) -> Result<Evaluation, Failure> {
+        let (resolved, source_values) = self.resolve(values)?;
+        let mut run = Run {
+            def: self,
+            values: resolved,
+            stored: &source_values,
+        };
+        run.derive();
+        run.checks()?;
+        let profile = self.effective_profile(profile);
+        let mut representations = BTreeMap::new();
+        for entry in self
+            .entries
+            .iter()
+            .filter(|e| profile.contains(&e.identifier))
+        {
+            if let Some(when) = &entry.when {
+                if !run.boolean(when, &format!("{}/when", entry.path))? {
+                    continue;
+                }
+            }
+            let mut list = Vec::new();
+            for op in &entry.ops {
+                if let Some(r) = run.record(op)? {
+                    list.push(r);
+                }
+            }
+            if !list.is_empty() {
+                representations
+                    .entry(entry.key.clone())
+                    .or_insert_with(Vec::new)
+                    .extend(list);
+            }
+        }
+        let mut envelopes = BTreeMap::new();
+        if profile.iter().any(|p| p == "Clearance") {
+            for (id, op) in &self.envelopes {
+                if let Some(r) = run.record(op)? {
+                    envelopes.insert(id.clone(), r);
+                }
+            }
+        }
+        // Outputs, provisionally after geometry (`spec/evaluation.md`, E1): the ports, then the
+        // properties and `ifc.occurrence`. Their values are not kept yet; a failure fails the
+        // instance.
+        for port in &self.ports {
+            run.port(port)?;
+        }
+        for (path, node) in &self.outputs {
+            run.eval(node, path)?;
+        }
+        let partition = partition(&representations, &envelopes);
+        let mut set = BTreeMap::from([(
+            "representations".to_string(),
+            Value::Object(
+                representations
+                    .into_iter()
+                    .map(|(k, v)| (k, Value::Array(v)))
+                    .collect(),
+            ),
+        )]);
+        if !envelopes.is_empty() {
+            set.insert("envelopes".into(), Value::Object(envelopes));
+        }
+        let context = match self.reads_handedness {
+            true => obj([("handedness", Value::String("normal".into()))]),
+            false => obj([]),
+        };
+        let source_preimage = obj([
+            ("v", Value::String("ifcx-param-source/1".into())),
+            ("language", Value::String(self.language.clone())),
+            ("definition", Value::String(self.evaluation_digest.clone())),
+            ("uses", obj([])),
+            ("packages", obj([])),
+            (
+                "bakeProfile",
+                obj([(
+                    "representations",
+                    Value::Array(profile.into_iter().map(Value::String).collect()),
+                )]),
+            ),
+            ("values", Value::Object(source_values)),
+            ("context", context),
+            ("cuts", Value::Array(Vec::new())),
+        ]);
+        let source_hash = value_digest(&source_preimage).map_err(|_| Failure::Evaluation {
+            code: "nonFinite",
+            path: "#/inputs".into(),
+            at: None,
+        })?;
+        Ok(Evaluation {
+            records: Value::Object(set),
+            partition,
+            source_preimage,
+            source_hash,
+        })
+    }
+
+    /// Each input's expression value, and its `sourceHash` form.
+    #[allow(clippy::type_complexity)]
+    fn resolve(
+        &self,
+        given: &BTreeMap<String, Value>,
+    ) -> Result<(Values, BTreeMap<String, Value>), Failure> {
+        let error = |code, input: &str| ValidationError {
+            code,
+            input: input.to_string(),
+        };
+        // Given keys are free text, so they take UTF-16 order; input ids are ASCII.
+        let mut errors: Vec<ValidationError> = utf16_order(given)
+            .into_iter()
+            .filter(|(k, _)| !self.inputs.contains_key(*k))
+            .map(|(k, _)| error("undeclaredKey", k))
+            .collect();
+        let mut values = Values::new();
+        let mut source = BTreeMap::new();
+        for (id, input) in &self.inputs {
+            let v = match (given.get(id), &input.ty) {
+                (Some(Value::Null), _) => Err("nullValue"),
+                (Some(Value::Object(m)), Type::Material) => match m.get("ref") {
+                    Some(Value::String(r)) if m.len() == 1 => Ok(Some(Val::String(r.clone()))),
+                    _ => Err("valueType"),
+                },
+                (None, Type::Material) => Err("missingMaterial"),
+                (Some(v), ty) => match stored(v, ty) {
+                    Some(Val::Enum(m))
+                        if !matches!(ty, Type::Enum(e)
+                            if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
+                    {
+                        Err("enumMember")
+                    }
+                    Some(v) => Ok(Some(v)),
+                    None => Err("valueType"),
+                },
+                (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
+            };
+            match v {
+                Ok(v) => {
+                    source.insert(id.clone(), v.as_ref().map_or(Value::Null, json));
+                    values.input(id, v);
+                }
+                Err(code) => errors.push(error(code, id)),
+            }
+        }
+        match errors.is_empty() {
+            true => Ok((values, source)),
+            false => Err(Failure::Validation(errors)),
+        }
+    }
+}
+
+/// A stored value of an input type, in the form expressions read.
+fn stored(v: &Value, ty: &Type) -> Option<Val> {
+    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+    Some(match (v, ty) {
+        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x),
+        (Value::Number(x), Type::Integer) if x.fract() == 0.0 && x.abs() <= MAX_SAFE => {
+            Val::Integer(*x as i64)
+        }
+        (Value::Bool(b), Type::Boolean) => Val::Boolean(*b),
+        (Value::String(s), Type::String) => Val::String(s.clone()),
+        (Value::String(s), Type::Enum(_)) => Val::Enum(s.clone()),
+        _ => return None,
+    })
+}
+
+struct Run<'d> {
+    def: &'d Definition,
+    /// The inputs, then every derived value or the error it raised.
+    values: Values,
+    /// The inputs' `sourceHash` forms; a material's is its node path.
+    stored: &'d BTreeMap<String, Value>,
+}
+
+fn code(e: &EvalError) -> &'static str {
+    e.code.registry_code().unwrap_or("evaluation")
+}
+
+impl Run<'_> {
+    /// Evaluates a node typed at load.
+    fn value(&self, node: &Node) -> Result<Val, EvalError> {
+        let typed = typecheck(node, &self.def.env)
+            .ok()
+            .flatten()
+            .expect("typed at load");
+        evaluate(&typed, &self.values)
+    }
+
+    /// Computes every derived value in the order load fixed, each after those it reads. A
+    /// value whose expression fails is stored as failed, with its field path, and raises only
+    /// where an evaluated expression reads it.
+    fn derive(&mut self) {
+        for name in &self.def.derived_order {
+            match self.value(&self.def.derived[name]) {
+                Ok(v) => self.values.value(name, v),
+                Err(e) => {
+                    let e = match e.path {
+                        Some(_) => e,
+                        None => e.with_path(format!("#/derived/{}/expr", token(name))),
+                    };
+                    self.values.failed(name, e);
+                }
+            }
+        }
+    }
+
+    /// Evaluates the expression at field path `path`. An error from a derived value it reads
+    /// keeps that value's path and takes effect here.
+    fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
+        self.value(node).map_err(|e| {
+            let code = code(&e);
+            match e.path {
+                Some(p) => Failure::Evaluation {
+                    code,
+                    path: p,
+                    at: Some(path.to_string()),
+                },
+                None => Failure::Evaluation {
+                    code,
+                    path: path.to_string(),
+                    at: None,
+                },
+            }
+        })
+    }
+
+    fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
+        Ok(matches!(self.eval(node, path)?, Val::Boolean(true)))
+    }
+
+    /// Step 5: every root check in id order; the first that fails with severity `error`.
+    fn checks(&mut self) -> Result<(), Failure> {
+        for (id, node, error) in &self.def.checks {
+            let path = format!("#/checks/{}", token(id));
+            let fails_as_error = match self.eval(node, &path) {
+                Ok(Val::Boolean(true)) => false,
+                Ok(_) => *error,
+                Err(_) => true,
+            };
+            if fails_as_error {
+                return Err(Failure::Check(id.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    fn fail(path: String, code: &'static str) -> Failure {
+        Failure::Evaluation {
+            code,
+            path,
+            at: None,
+        }
+    }
+
+    /// One op's record, or none when its `when` is false. Members evaluate in name order.
+    fn record(&mut self, op: &Op) -> Result<Option<Value>, Failure> {
+        let p = |m: &str| format!("{}/{m}", op.path);
+        if let Some(when) = &op.when {
+            if !self.boolean(when, &p("when"))? {
+                return Ok(None);
+            }
+        }
+        let mut frames = Vec::new();
+        if let Some(at) = &op.at {
+            frames.push(self.frame(at, &p("at"))?);
+        }
+        let mut r = BTreeMap::from([
+            ("record".to_string(), Value::String("extrude".into())),
+            ("path".to_string(), Value::String(op.path.clone())),
+            ("frames".to_string(), Value::Array(frames)),
+        ]);
+        match &op.solid {
+            Solid::Block(intervals) => {
+                let mut block = BTreeMap::new();
+                for (k, node) in ["x", "y", "z"].into_iter().zip(intervals) {
+                    let v = self.eval(node, &p(k))?;
+                    let b = numbers(&v);
+                    if b[0].partial_cmp(&b[1]) != Some(Ordering::Less) {
+                        return Err(Self::fail(p(k), "interval"));
+                    }
+                    block.insert(k.to_string(), json(&v));
+                }
+                r.insert("block".into(), Value::Object(block));
+            }
+            Solid::Extrude { profile, depth } => {
+                let d = self.eval(depth, &p("depth"))?;
+                if !matches!(d, Val::Number(x) if x > 0.0) {
+                    return Err(Self::fail(p("depth"), "nonPositiveSize"));
+                }
+                r.insert("depth".into(), json(&d));
+                let pp = |m: &str| format!("{}/profile/{m}", op.path);
+                let mut prof =
+                    BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
+                let (origin, o) = match &profile.origin {
+                    Some(o) => {
+                        let v = self.eval(o, &pp("origin"))?;
+                        let n = numbers(&v);
+                        (json(&v), (n[0], n[1]))
+                    }
+                    None => (Value::Array(vec![Value::Number(0.0); 2]), (0.0, 0.0)),
+                };
+                prof.insert("origin".into(), origin);
+                let mut got = BTreeMap::new();
+                for (k, node) in &profile.members {
+                    let v = self.eval(node, &pp(k))?;
+                    let x = match v {
+                        Val::Number(x) => x,
+                        _ => f64::NAN,
+                    };
+                    if *k != "wall" && x.partial_cmp(&0.0) != Some(Ordering::Greater) {
+                        return Err(Self::fail(pp(k), "nonPositiveSize"));
+                    }
+                    got.insert(*k, x);
+                    prof.insert(k.to_string(), json(&v));
+                }
+                if let Some(&wall) = got.get("wall") {
+                    let limit = match got.get("radius") {
+                        Some(&r) => r,
+                        None => got["x"].min(got["y"]) / 2.0,
+                    };
+                    if wall.partial_cmp(&limit) != Some(Ordering::Less) {
+                        return Err(Self::fail(pp("wall"), "hollowWall"));
+                    }
+                }
+                if !outline_finite(profile.op, o, &got) {
+                    return Err(Self::fail(format!("{}/profile", op.path), "nonFinite"));
+                }
+                r.insert("profile".into(), Value::Object(prof));
+            }
+        }
+        // An envelope has no material; a solid's input always holds a value, since resolve()
+        // rejects a missing one.
+        if let Some(m) = &op.material {
+            r.insert("material".into(), obj([("ref", self.stored[m].clone())]));
+            r.insert("part".into(), Value::String(m.clone()));
+        }
+        Ok(Some(Value::Object(r)))
+    }
+
+    /// One port: its `when`, then its members in name order. A `phases` below 1 is
+    /// `portPhases`.
+    fn port(&mut self, port: &Port) -> Result<(), Failure> {
+        if let Some(when) = &port.when {
+            if !self.boolean(when, &format!("{}/when", port.path))? {
+                return Ok(());
+            }
+        }
+        for (name, member) in &port.members {
+            let path = format!("{}/{name}", port.path);
+            match member {
+                PortMember::Frame(f) => {
+                    self.frame(f, &path)?;
+                }
+                PortMember::Value(node) => {
+                    let v = self.eval(node, &path)?;
+                    if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
+                        return Err(Self::fail(path, "portPhases"));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
+    /// `origin`, `refDirection`), each direction tested as it evaluates, then the two together.
+    fn frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
+        let direction = |run: &mut Self, node: &Node, m: &str| {
+            let p = format!("{path}/{m}");
+            let v = run.eval(node, &p)?;
+            let n = numbers(&v);
+            if !((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).is_normal() {
+                return Err(Self::fail(p, "frameAxis"));
+            }
+            Ok((v, n))
+        };
+        let mut f = BTreeMap::new();
+        let axis = match &at.axes {
+            Some((axis, _)) => Some(direction(self, axis, "axis")?),
+            None => None,
+        };
+        let origin = match &at.origin {
+            Some(o) => json(&self.eval(o, &format!("{path}/origin"))?),
+            None => Value::Array(vec![Value::Number(0.0); 3]),
+        };
+        f.insert("origin".to_string(), origin);
+        if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
+            let (r, rv) = direction(self, ref_direction, "refDirection")?;
+            if (av[0] * rv[0] + av[1] * rv[1]) + av[2] * rv[2] != 0.0 {
+                return Err(Self::fail(format!("{path}/refDirection"), "frameAxis"));
+            }
+            f.insert("axis".to_string(), json(&a));
+            f.insert("refDirection".to_string(), json(&r));
+        }
+        Ok(Value::Object(f))
+    }
+}
+
+/// Whether every outline point of a profile is finite (`spec/ops.md`, Outlines), each sum
+/// left to right; checked after the profile's own conditions, as the reference tool does (O7).
+fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bool {
+    let finite = |points: &[(f64, f64)]| points.iter().all(|(u, v)| u.is_finite() && v.is_finite());
+    let rectangle = |x: f64, y: f64, w: f64| {
+        finite(&[
+            (ou + w, ov + w),
+            (ou + x - w, ov + w),
+            (ou + x - w, ov + y - w),
+            (ou + w, ov + y - w),
+        ])
+    };
+    let ring = |r: f64| {
+        (0..16).all(|k| {
+            let phi = ((2.0 * std::f64::consts::PI) * k as f64) / 16.0;
+            finite(&[(ou + r * math::cos(phi), ov + r * math::sin(phi))])
+        })
+    };
+    match op {
+        "rectangle" => rectangle(m["x"], m["y"], 0.0),
+        "rectangleHollow" => rectangle(m["x"], m["y"], 0.0) && rectangle(m["x"], m["y"], m["wall"]),
+        "circle" => ring(m["radius"]),
+        _ => ring(m["radius"]) && ring(m["radius"] - m["wall"]),
+    }
+}
+
+/// The material partition (`spec/hashes-records.md`, Material partition).
+fn partition(
+    representations: &BTreeMap<String, Vec<Value>>,
+    envelopes: &BTreeMap<String, Value>,
+) -> Value {
+    let mut children = BTreeMap::new();
+    for (key, list) in representations {
+        // Each part's records and the first record's material, by part name.
+        let mut parts: BTreeMap<String, (Vec<Value>, Option<Value>)> = BTreeMap::new();
+        for (i, r) in list.iter().enumerate() {
+            let name = match r.get_member("part") {
+                Some(Value::String(s)) => s.clone(),
+                _ => String::new(),
+            };
+            let (records, _) = parts.entry(name).or_insert_with(|| {
+                let material = r.get_member("material").and_then(|m| m.get_member("ref"));
+                (Vec::new(), material.cloned())
+            });
+            records.push(Value::Number(i as f64));
+        }
+        let split = parts.len() > 1;
+        for (part, (records, material)) in parts {
+            let inherits = match material {
+                Some(m) => obj([("material", m)]),
+                None => obj([]),
+            };
+            let name = if split {
+                format!("{key}.{part}")
+            } else {
+                key.clone()
+            };
+            children.insert(
+                name,
+                obj([
+                    ("representation", Value::String(key.clone())),
+                    ("part", Value::String(part)),
+                    ("records", Value::Array(records)),
+                    ("inherits", inherits),
+                ]),
+            );
+        }
+    }
+    for id in envelopes.keys() {
+        children.insert(
+            format!("Clearance.{id}"),
+            obj([
+                ("envelope", Value::String(id.clone())),
+                ("inherits", obj([])),
+            ]),
+        );
+    }
+    Value::Object(children)
+}
