@@ -1236,7 +1236,8 @@ impl Loader {
         )?;
         if let Some(r) = rotate {
             let triple = |t: Type| Type::List(vec![t; 3].into());
-            // The unrotated frame's order: origin, then the axes.
+            // The loader's order for frame members, as in the unrotated branch: origin, then the
+            // axes. Evaluation walks them in name order; which load error comes first is open (E2).
             for (k, t) in [
                 ("origin", length()),
                 ("axis", Type::dimensionless()),

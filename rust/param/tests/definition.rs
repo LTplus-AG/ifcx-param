@@ -597,6 +597,15 @@ fn every_validation_error_is_reported() {
             ("nullValue", "w")
         ]
     );
+    // Undeclared keys in UTF-16 order: U+1F600 (surrogate D83D) before U+FF61, the reverse of
+    // their UTF-8 byte order.
+    let Err(Failure::Validation(errors)) =
+        def.evaluate(&values("{\"\u{FF61}\": 1, \"\u{1F600}\": 1}"), &[])
+    else {
+        panic!("not a validation failure");
+    };
+    let keys: Vec<&str> = errors.iter().take(2).map(|e| e.input.as_str()).collect();
+    assert_eq!(keys, ["\u{1F600}", "\u{FF61}"]);
 }
 
 /// Round three of review: structural strings, envelope kinds, the `ifc.type` read rule, the
@@ -856,6 +865,15 @@ fn load_rules_round_six() {
     ));
     assert_eq!(
         invalid_at(&to_13(flat_origin)),
+        "/interface/ports/p/frame/origin"
+    );
+    // With `origin` and `axis` both mistyped, the loader names `origin` first.
+    let both_bad = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"frame": {{"axis": {0}, "origin": {AXIS}, "refDirection": {AXIS}, "rotate": {good}}}, "flow": "SOURCE", "domain": "PIPE", "size": {0}}}}}}}"#,
+        m(0.03)
+    ));
+    assert_eq!(
+        invalid_at(&to_13(both_bad)),
         "/interface/ports/p/frame/origin"
     );
     // `rotate`'s members have no types in the spec yet: a length angle is still unsupported.
