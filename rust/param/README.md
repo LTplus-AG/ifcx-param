@@ -25,8 +25,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   preimage), and the UUIDv5 paths
   `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
   here, in integer arithmetic.
-- `definition`, the slice evaluator: `Definition::load` types a canonical definition document
-  in the slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
+- `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
+  against the definition schema and the settable-attribute allowlist, then types it in the
+  slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim that the document is valid.
