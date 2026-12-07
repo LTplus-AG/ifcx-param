@@ -810,6 +810,24 @@ fn load_rules_round_six() {
         r#""ifc": {{"type": {{"Count": {handed_len}}}}}"#
     )));
     assert_eq!(invalid_at(&handed_pending), "/ifc/type/Count");
+    // Names resolve and releases hold whether typing covers the expression or not.
+    let undeclared = format!(
+        r#"{{"op": "len", "args": [{{"op": "list", "args": [{}]}}]}}"#,
+        r("nope")
+    );
+    let ghost = to_11(with(&format!(
+        r#""interface": {{"ports": {{"p": {{"code": {undeclared}}}}}}}"#
+    )));
+    assert_eq!(invalid_at(&ghost), "/interface/ports/p/code");
+    let early = with(&format!(
+        r#""interface": {{"ports": {{"p": {{"code": {len}}}}}}}"#
+    ));
+    assert_eq!(invalid_at(&early), "/interface/ports/p/code");
+    let is_bound = format!(r#"{{"op": "isBound", "args": [{}]}}"#, r("w"));
+    let early_check = with(&format!(
+        r#""checks": {{"c": {{"expr": {is_bound}, "message": "m", "severity": "error"}}}}"#
+    ));
+    assert_eq!(invalid_at(&early_check), "/checks/c/expr");
     let base = definition(&body(&unit_block("")));
     assert_eq!(
         invalid_at(&base.replace("example.org/test/box", "example.org/x//y")),

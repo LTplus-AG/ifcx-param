@@ -23,7 +23,10 @@ use std::fmt;
 
 pub use eval::{Evaluation, Failure, ValidationError};
 
-use crate::expr::{input_literal, typecheck, ErrorCode, Lit, NameKind, Node, Scope, Type, TypeEnv};
+use crate::expr::{
+    builtin, input_literal, resolve_names, typecheck, ErrorCode, Lit, NameKind, Node, Scope, Type,
+    TypeEnv,
+};
 use crate::hash::{evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 
@@ -274,6 +277,37 @@ fn count(node: &Node) -> usize {
     }
 }
 
+/// The first op of `node` that a release later than `release` adds, if any. Both are `1.x`, so
+/// they order as strings.
+fn later_op(node: &Node, release: &str) -> Option<&'static str> {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        let op = match n {
+            Node::Lit(_) | Node::Ref(_) => None,
+            Node::List(args) => {
+                stack.extend(args);
+                None
+            }
+            Node::Get(inner, _) => {
+                stack.push(inner);
+                builtin("get")
+            }
+            Node::Lambda(_, inner) => {
+                stack.push(inner);
+                builtin("lambda")
+            }
+            Node::Call { op, args } => {
+                stack.extend(args);
+                Some(*op)
+            }
+        };
+        if let Some(op) = op.filter(|op| op.since > release) {
+            return Some(op.name);
+        }
+    }
+    None
+}
+
 /// The `docId` grammar: lowercase DNS labels, then one or more path segments.
 fn is_doc_id(s: &str) -> bool {
     let mut parts = s.split('/');
@@ -435,6 +469,8 @@ struct Loader {
     op_ids: BTreeSet<String>,
     /// The expression nodes lowered so far, for `limitAstNodes`.
     nodes: usize,
+    /// The release the document's `language` names, such as `"1.0"`.
+    release: &'static str,
 }
 
 impl Loader {
@@ -456,12 +492,13 @@ impl Loader {
             return Err(invalid("", "a string or member name not in NFC"));
         }
         let language = str_member(top, "language", "")?.to_string();
-        if !LANGUAGES.contains(&language.as_str()) {
+        let Some(&known) = LANGUAGES.iter().find(|l| **l == language) else {
             return Err(invalid(
                 "/language",
                 format!("{language:?} is not a release"),
             ));
-        }
+        };
+        self.release = &known["ifcx-param/".len()..];
         const READ: &[&str] = &[
             "form",
             "kind",
@@ -607,7 +644,8 @@ impl Loader {
     }
 
     /// The properties in key order, then the `ifc.occurrence` attributes in name order, typed;
-    /// `ifc.type` is typed and not kept, since it is evaluated for the type node.
+    /// `ifc.type` is typed and not kept. A writer evaluates it for the type node, and the slice
+    /// writes none, so typing it may stay pending.
     fn outputs(
         &mut self,
         properties: Option<&Value>,
@@ -865,6 +903,16 @@ impl Loader {
     ) -> Result<Node, LoadError> {
         let v = v.ok_or_else(|| invalid(path, "missing"))?;
         let node = Node::from_json(v).map_err(|e| expr_error(path, e))?;
+        // Names and releases are checked whether typing covers the expression or not (lowering
+        // rules 5 and 10).
+        resolve_names(&node, &self.scope).map_err(|e| expr_error(path, e))?;
+        if let Some(op) = later_op(&node, self.release) {
+            return Err(LoadError::Invalid {
+                code: ErrorCode::UnknownFunction.registry_code().unwrap_or("load"),
+                path: path.to_string(),
+                message: format!("{op} is not in release {}", self.release),
+            });
+        }
         self.nodes += count(&node);
         if self.nodes > MAX_AST_NODES {
             return Err(LoadError::Invalid {
@@ -1299,6 +1347,7 @@ fn names_handedness(doc: &Value) -> bool {
     while let Some(v) = stack.pop() {
         match v {
             Value::Array(items) => stack.extend(items),
+            Value::Object(m) if !is_expr(m) => stack.extend(m.values()),
             Value::Object(m) => {
                 let args = match m.get("args") {
                     Some(Value::Array(a)) => a.as_slice(),
