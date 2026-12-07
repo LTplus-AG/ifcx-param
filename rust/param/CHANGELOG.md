@@ -7,9 +7,10 @@
   parsed canonical document's document digest. `evaluation_projection` and
   `package_evaluation_projection` remove metadata at the stated locations and reduce pins to
   ids; `output_digest` hashes a baked node's own attributes, its `ifcxparam::baked` marker left
-  out, with its `inherits` map (`output_preimage` gives that preimage). `identity_uuid` is UUIDv5 in the identity namespace and
-  `baked_node_path` the baked node path of an outputDigest. SHA-256 and SHA-1 (UUIDv5 only) are
-  written here in integer arithmetic; no dependency is added.
+  out, with its `inherits` map (`output_preimage` gives that preimage). `identity_uuid` is
+  UUIDv5 in the identity namespace and `baked_node_path` the baked node path of an
+  outputDigest. SHA-256 and SHA-1 (UUIDv5 only) are written here in integer arithmetic; no
+  dependency is added.
 - `conformance`: the runner checks every digest of `hashes.json` and computes the evaluation and
   package projections, embedded node names and paths, and outputDigest preimages, paths and
   markers from each case's inputs. 36 cases pass, up from 1. A scenario passes when the cases it

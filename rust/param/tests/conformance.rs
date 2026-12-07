@@ -520,6 +520,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
         r#"{"name": "l2", "compare": [["encoding", "l", "l", "same"]]}"#,
         r#"{"name": "l3", "compare": [["encoding", "l", "l", "same"], ["encoding", "b", "b", "differ"]]}"#,
         r#"{"name": "n2"}"#,
+        r#"{"name": "l4", "compare": [["encoding", "l", "l", "bogus"]]}"#,
     ]
     .join(", ");
     let got = outcomes(
@@ -560,6 +561,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 Wait(NotYet::Resolution),
                 l3,
                 n2,
+                l4,
             ] if fails("gives [1], not [1.0]", c)
                 && fails("without bytes", d)
                 && fails("without a preimage", e)
@@ -574,6 +576,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 && fails("names a scenario", z)
                 && fails("without compare", n2)
                 && fails("not differ", l3)
+                && fails("\"bogus\" is not same or differ", l4)
                 && fails("unknown member \"byte\"", p)
                 && fails("nothing to check", q)
                 && fails("digest is sha256-015abd", u)
