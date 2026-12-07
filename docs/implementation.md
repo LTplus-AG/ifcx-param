@@ -159,8 +159,9 @@ calls is exported through `rust/wasm-bindings`. The program constructors stay cr
 
 [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003) ran `extrude_profile`,
 `subtract_operand`, `clip_mesh`, both union entries and the `IfcRevolvedAreaSolid` processor on
-fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64 hardware parity is
-pending that PR's CI, which had not run the test on 2026-12-07. The adapter itself is not written.
+fixed cases: wasm32-wasip1 and wasm32-unknown-unknown match aarch64 native bit for bit. x86_64
+hardware parity is pending that PR's CI, which had not run the test on 2026-12-07. The adapter itself
+is not written.
 
 ### Evaluator interface and worker client
 
