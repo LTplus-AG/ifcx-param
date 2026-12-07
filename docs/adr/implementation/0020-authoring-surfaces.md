@@ -53,7 +53,7 @@ A canonical document (`form: canonical`) holds the AST, and digests are over it
 ### Decisions D1 to D17
 
 Decided by the maintainer on 2026-12-07. The [authoring surfaces plan](../../authoring-plan.md)
-gives the context for each.
+gives their context.
 
 | # | Decision |
 |---|---|

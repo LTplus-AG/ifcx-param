@@ -61,8 +61,8 @@ What an author sees: the JSON document, with
   Schema aware editor (VS Code, CodeMirror with a JSON Schema plugin) gives this today, with no
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
-  diagnostic with its code and field path (none for a failed check), plus, for an expression
-  error, the byte offset inside the string. The crate returns each diagnostic's byte span in the
+  diagnostic with its code (none for a failed check) and, where the spec gives one, its field
+  path (`check` for a failed check), plus, for an expression error, the byte offset inside the string. The crate returns each diagnostic's byte span in the
   source ([D12][decided]).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
@@ -145,10 +145,10 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
 | `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
 | `param_cases` | `doc` | per case `{index, pass, expected, actual}` |
-| `param_preview` | `doc`, `values?` | per representation: ops by field path (and `id` where set), record count, axis-aligned bounds in mm, material partition; no mesh |
+| `param_preview` | `doc`, `values?`, `context?`, `row?` | per representation: ops by field path (and `id` where set), record count, axis-aligned bounds in mm, material partition; no mesh |
 | `param_explain` | `code` | registry row, spec link, a minimal failing and fixed fragment |
 | `param_print` | `doc`, `form` (`source` or `canonical`) | the document in that form, with digest for canonical |
-| `param_pin` | `doc`, `path` to a slot default | the digest of the referenced definition, read from a local bundle |
+| `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
@@ -191,7 +191,9 @@ ifc-lite kernel adapter and comes later.
 
   A task's target is held out of the corpus and of `param_examples`. Its spec sheet fixes the
   input, derived and check ids. It passes when `param_check` is clean, `param_preview` bounds match
-  the target's, and hidden flex cases written by a person from the spec sheet pass. Record tool calls, tokens and wall time per task, and the edit a person makes
+  the target's at the defaults and at hidden other input sets, and hidden flex cases written by a
+  person from the spec sheet pass. Explaining a failing case passes when the answer names the
+  expected code and field path. Record tool calls, tokens and wall time per task, and the edit a person makes
   afterwards. This measures agent cost only; proposal criterion 6 needs external human authors
   working from MC data.
 
@@ -216,7 +218,7 @@ ifc-lite kernel adapter and comes later.
 | Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
-| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` | M0 |
+| Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0 end to M1a |
 | Hint text per code | MCP, editor | hint column in the registry ([D11][decided]) | none |
@@ -231,7 +233,8 @@ Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M),
 1. M0 end: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
    built on the existing wasm32-unknown-unknown CI step. They expose per-expression lowering and typing, crate codes mapped to
    registry codes, and `explain`.
-   Enough for `param_explain`, `param_examples` and an editor lint of expression strings.
+   Enough for `param_explain`, `param_examples` and a syntax lint of expression strings; checking
+   names needs the loader's scope.
 2. M0.5: the document loader and `flex` over the slice evaluator; `param_check`, `param_edit`,
    `param_print`, `param_flex`, `param_cases`, `param_preview`, and whole-document lint, each
    covering what the loader and evaluator cover (the slice at M0.5, v1.0 at M1b). A member past
