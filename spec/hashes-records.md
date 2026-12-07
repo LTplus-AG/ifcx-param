@@ -283,8 +283,8 @@ Each envelope is the child `Clearance.<id>` with no `material` edge. A record wi
 from a solid without `material`: a key whose records all lack `part` is stored unsplit with no
 `material` edge, so its baked node takes the object's material, and a representation that mixes
 records with and without `part` is a load error (Annex C item 47). `Clearance` is reserved for
-envelopes: a representation entry with that identifier, and a part whose child name collides with
-an envelope's, are load errors (Annex C item 56). A part whose `material` is the default URI, which
+envelopes: in a definition that declares envelopes, a representation entry with that identifier is
+a load error, and so is a part whose baked child name collides with an envelope's (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
 ([H7](#decisions)). A part whose records name different materials is open (Annex C item 47).
 
