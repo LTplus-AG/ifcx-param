@@ -233,20 +233,25 @@ fn literal_enumeration_values_are_members() {
 }
 
 /// Alternatives nested near the document depth limit, a `switch` in each case of the one above,
-/// open a probe scope per level and still fit the stack on every target.
+/// open a probe scope per level and still fit the stack on every target, passing or failing.
 #[test]
 fn alternatives_nested_to_the_depth_limit_walk() {
-    let on = r#"{"op": "lit", "args": ["a"]}"#;
-    let mut op = r#"{"op": "group", "id": "g", "ops": []}"#.to_string();
-    for i in 0..290 {
-        op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
-    }
-    let doc = with(
-        &["representations"],
-        &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
-    );
+    let nested = |leaf: &str| {
+        let on = r#"{"op": "lit", "args": ["a"]}"#;
+        let mut op = leaf.to_string();
+        for i in 0..290 {
+            op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
+        }
+        with(
+            &["representations"],
+            &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
+        )
+    };
     // The schema passes it, so the loader answers: `switch` is outside the slice.
-    assert!(matches!(load(&doc), Err(LoadError::Unsupported { .. })));
+    let passing = nested(r#"{"op": "group", "id": "g", "ops": []}"#);
+    assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
+    let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
+    assert!(failing.ends_with("/cases/a/ops"), "{failing}");
 }
 
 /// A document that fails deep inside nested alternatives is rejected in one detail pass over
