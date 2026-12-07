@@ -3,8 +3,8 @@
 Part of M0 deliverable 7 ([implementation plan](../docs/implementation.md#m0-specification-deliverables)),
 with [Evaluation order and diagnostics](evaluation.md). Normative for v1.0 in the sense the
 [spec sketch](../docs/spec-sketch.md) gives Part 1. This registry settles Annex C item 8: the codes
-a flex case's `error` names, the codes of the resource limits, the codes of the error model and
-the marker reasons (Annex C item 41).
+a flex case's `error` names, the codes of the resource limits, and the codes of the error model. It
+also lists the marker reasons of Annex C item 41.
 
 ## Rules
 
@@ -149,7 +149,7 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 ### Marker reasons
 
 Registry codes that name no error: an [`ifcxparam::stale`](../docs/spec-sketch.md#instance-status)
-marker's `reason` holds one of these or an error code. They have no kind, so a flex case's `error`
+marker's `reason` holds one of these or an error code; what it holds when a failure raises no code is open. They have no kind, so a flex case's `error`
 never names one (Annex C item 41).
 
 | Code | Condition |
