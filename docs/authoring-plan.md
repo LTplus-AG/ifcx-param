@@ -162,7 +162,7 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 A tool given a definition with a member past what it covers returns `ok: false` and the members
 under `unsupported`, in place of its result. The registry code `unsupported`, not yet added, names
 this ([D15][decided]). It is not reported as a document failure, so these members are not
-`diagnostics`; its registry kind is settled in #25.
+`diagnostics`; its registry kind is settled in [#34](https://github.com/LTplus-AG/ifcx-param/issues/34).
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write

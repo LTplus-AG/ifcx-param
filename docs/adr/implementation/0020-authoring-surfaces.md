@@ -61,7 +61,7 @@ The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) holds the w
 
 | # | Decision |
 |---|---|
-| D1 | The wasm build and its document API (check, explain, print, flex) move up from M1d: JavaScript bindings, the document loader and `flex` at M0.5, the npm package at M1a as 0.x |
+| D1 | The wasm build and its document API (check, explain, print, flex) move up from M1d: JavaScript bindings, the document loader and `flex` at M0.5 (M1a since 2026-12-10), the npm package at M1a as 0.x |
 | D2 | The MCP tool functions and a standalone server are in this repository's npm package; ifc-lite `packages/mcp` registers the same functions, which there call the `ifcx-param` export of `@ifc-lite/wasm` ([M1a integration](../../implementation.md#publishing-the-crate)), the build the viewer uses. This repository keeps no ifc-lite dependency |
 | D3 | Editor support is a wasm library with a JavaScript API; an LSP wrapper only on request |
 | D4 | The printer gets an option that writes a quantity in the input's `displayUnit`, or mm for lengths, and keeps it only if it lowers to the identical node |
