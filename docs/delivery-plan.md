@@ -25,13 +25,14 @@ A WP that names several PRs (W1.15: m0b to m0f) runs each through the steps belo
    the step 4 review recorded on the PR, the orchestrator squash-merges a PR in this repository,
    on Louis's standing authorisation of 2026-12-04 for the PRs in this plan. ifc-lite PRs, under
    the same authorisation and the same green rule, go through ifc-lite's merge queue (the
-   `mergify-trial` label).
+   `queue` label).
 
 A WP is done when its PR is merged and its milestone's exit criterion, if it is the last WP of the
 milestone, has been run and recorded. "Built" without the gate output does not count.
 
 At most four WPs are built at once. Each milestone has one tracking issue with the `ready`
-label; its PRs close or reference it.
+label; its PRs close or reference it. Change spec text only with the code that executes it
+or to address a finding from implementation. Skip spec-only review rounds.
 
 ## Where the normative text goes
 
@@ -78,8 +79,8 @@ M0 exit: the [M0 criteria](implementation.md#milestones), run and recorded
 ### Wave 2: M0.5, vertical slice
 
 PRs b0, b0-i, b, c, d, e, h from the [M0.5 list](implementation.md#m05-pull-requests), in that
-order; c runs beside b. The M0.5 authoring work ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17))
-has no PR yet.
+order; c runs beside b. PRs b through e use `ifcx-param` 0.2.1. Informal engagement with
+the IFC5 group follows a demo of a value edit re-evaluating in the ifc-lite viewer.
 
 ### Wave 3: M1a, core
 
@@ -87,20 +88,23 @@ M1a is the largest milestone (XL + L). Split into about eight PRs, each with its
 record suite: definitions and values; schemas and generated schemas; `use` and materials; `when`
 and `switch`; hashes and stamp dependencies; baked bodies and stale handling; resolution, trust and
 resource profile; ifc-lite viewer integration (`unverified` status, type classes). The
-[M1a](implementation.md#milestones) authoring tools have no PR yet.
+[0.3.0 release](implementation.md#publishing-the-crate) and the follow-ups from the 2026-12-07
+decisions beyond the slice are in the [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34).
 
-### Wave 4: M1b and M1c in parallel, then M1d
+### Wave 4: M1b, then M1d
+
+M1c is ifc-lite product work and can run alongside or after the v1.0 work.
 
 | Lane | Milestone | Blocked on |
 |---|---|---|
 | Catalog | M1b: tables, packages, ports, envelopes, ETIM importer, batch CLI | legal review of the output grant before definitions are published |
 | Runtime | M1c: binding graph, cache, CRDT merge, instancing | nothing outside ifc-lite |
-| Export | M1d: IFC4 and IFC4.3 export, flex panel, instance placement tools, wheel; **v1.0 announced** | M1b |
+| Export | M1d: IFC4 and IFC4.3 export, flex panel, instance placement tools, wheel; **v1.0 announced** | M1a and M1b |
 
 ### Waves 5 to 7: v1.1, v1.2, v1.3
 
-M2 (v1.1), M3 (v1.2) and M4 (v1.3) follow the implementation plan in order. Each starts with
-its own normative-text WPs for the constructs that release adds, as in wave 1. M4 ends with
+M2 (v1.1), M3 (v1.2) and M4 (v1.3) follow the implementation plan in order. Each adds
+normative text with the implementation of its new constructs. M4 ends with
 `param-ts` at record-level parity and a report of what the core cannot express.
 
 M5 (index, signing, IFC2x3, node graph) is outside this plan.
