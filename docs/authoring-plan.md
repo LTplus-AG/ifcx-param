@@ -10,6 +10,9 @@ example `packages/mcp`) are in [ifc-lite](https://github.com/LTplus-AG/ifc-lite)
 moves forward, and read-only MCP tools and editor diagnostics are built on it by M1a. Graph, table
 editor and publish stay in M5.
 
+**2026-12-10.** M1a ships the wasm document API (D1, D16), compound units and
+`unsupported` (D15), and expression offsets through typing and evaluation (D5) in 0.3.0.
+
 ## Starting point
 
 - The stored form is a JSON document. A source document (`form: source`) holds expressions as
@@ -28,7 +31,7 @@ editor and publish stay in M5.
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
   package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
   need the npm package, since this repository must not depend on ifc-lite. The document API is
-  one Rust module in `ifcx-param` that both packages expose ([D16][decided]); the bindings crate
+  one Rust module in `ifcx-param` that both packages expose at M1a ([D16][decided]); the bindings crate
   only wraps it.
 - [Error codes](../spec/error-codes.md) is the stable code registry;
   [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
@@ -226,15 +229,15 @@ ifc-lite kernel adapter and comes later.
 | Parse and lower expressions, byte offsets | text form, all | m0b, done (#13) | M0 |
 | Error registry, field paths, diagnostic shape | text form, MCP | W1.6, done (#12) | M0 |
 | Typechecker | hover, check | m0c, done (#16) | M0 |
-| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M0.5 to M1b |
+| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M1a to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
-| Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], #25) | M0.5 |
-| Text form for every AST that loads | print, formatting, graph to text | compound units in grammar, lowering, vectors and printer ([D15][decided], #25) | M0.5 |
-| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation (#25) | M0.5 |
+| Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
+| Text form for every AST that loads | print, formatting, graph to text | compound units in grammar, lowering, vectors and printer ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
+| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
-| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M0.5 to M1a |
+| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |
@@ -244,15 +247,15 @@ ifc-lite kernel adapter and comes later.
 Decided ([D1][decided]), sized on the implementation plan's scale: bindings (M), document loader
 (M), MCP tools (M), skill and evals (S), CodeMirror lint with source spans (S to M).
 
-1. M0.5: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
+1. M1a: JavaScript bindings (wasm-bindgen) in a separate, unpublished bindings crate here,
    built on the existing wasm32-unknown-unknown CI step. They expose per-expression lowering and typing, crate codes mapped to
    registry codes, and `explain`.
    Enough for `param_explain`, `param_examples` and a syntax lint of expression strings; checking
    names needs the loader's scope.
-2. M0.5, on those bindings: the document loader and `flex` over the slice evaluator;
+2. M1a, on those bindings: the document loader and `flex` over the slice evaluator;
    `param_check`, `param_edit`, `param_print`, `param_flex`, `param_cases`, `param_preview`,
    `param_pin`, and whole-document lint, each covering what the loader and evaluator cover (the
-   slice at M0.5, v1.0 at M1b). A member past that scope is refused as
+   slice at first, v1.0 at M1b). A member past that scope is refused as
    [unsupported](#mcp-tools), never passed silently.
 3. M1a: the npm package published as 0.x; the tools in a standalone MCP server and registered in
    ifc-lite `packages/mcp`; CodeMirror diagnostics in ifc-lite; the skill; the first eval run
