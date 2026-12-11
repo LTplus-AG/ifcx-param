@@ -198,8 +198,8 @@ impl Loader {
     /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
     /// scope as the nested input it binds. Only a non-shared `use` by `ref` loads; `slot` and
     /// `shared: true` are unsupported for now. A pin that did not resolve to a definition that
-    /// loads is reported at `ref`, but a nested definition whose Depth passes `limitUseDepth`
-    /// makes this one's pass it too, reported at `#`.
+    /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
+    /// `limitUseCount` or `limitCost` and this one passes it too, that is reported at `#`.
     pub(super) fn use_op(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
         let p = |k: &str| format!("{path}/{k}");
         let members = ["ref", "slot", "values", "shared", "context"];
@@ -298,29 +298,36 @@ impl Loader {
                 self.report(at("load", format!("{pin} is on a cycle of refs")));
             }
             Some(Nested::Failed(codes)) => {
+                // Past `limitUseDepth`, Depth(d) passes it too, whatever op holds the use. Past
+                // `limitUseCount` or `limitCost`, the use reaches past it in Uses(d) and Cost(d)
+                // unless a `repeat` of `max` 0 holds it, so its errors wait for the bounds.
+                let mut past = super::cost::Past::default();
                 for code in codes {
-                    // A nested Depth past the limit makes this one's pass it too.
-                    if code == "limitUseDepth" {
-                        self.too_deep();
-                    } else if code == "unsupported" {
-                        let what = format!("{pin}, which uses what this evaluator does not");
-                        self.report(unsupported(path, what));
-                    } else {
-                        let message = format!("{pin} fails to load with {code}");
-                        self.report(at(code, message));
+                    match code {
+                        "limitUseDepth" => {
+                            self.too_deep = true;
+                            continue;
+                        }
+                        "limitUseCount" => past.bounds.uses = super::nest::MAX_USE_COUNT + 1,
+                        "limitCost" => past.bounds.cost = super::cost::MAX_COST + 1,
+                        _ => {}
                     }
+                    past.errors.push(if code == "unsupported" {
+                        let what = format!("{pin}, which uses what this evaluator does not");
+                        unsupported(path, what)
+                    } else {
+                        at(code, format!("{pin} fails to load with {code}"))
+                    });
+                }
+                if past.bounds.uses == 0 && past.bounds.cost == 0 {
+                    for e in past.errors {
+                        self.report(e);
+                    }
+                } else {
+                    self.use_past = Some(past);
                 }
             }
         }
         None
-    }
-
-    /// `limitUseDepth` at `#`, once.
-    pub(super) fn too_deep(&mut self) {
-        if !std::mem::replace(&mut self.too_deep, true) {
-            let max = super::nest::MAX_USE_DEPTH;
-            let message = format!("uses nest deeper than limitUseDepth ({max})");
-            self.report(coded("limitUseDepth", "", message));
-        }
     }
 }

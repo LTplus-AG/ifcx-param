@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Op, OpKind, Solid};
+use super::{LoadError, Op, OpKind, Solid};
 use crate::expr::{Lit, Node, NodeKind};
 
 /// `limitCost`: the weighted cost of the root definition.
@@ -39,14 +39,49 @@ pub(super) struct Bounds {
     pub(super) cost: u64,
 }
 
+/// A use whose definition passes `limitUseCount` or `limitCost`: an empty slot whose bounds
+/// reach just past them, and its definition's errors at its `ref`.
+#[derive(Debug, Default)]
+pub(super) struct Past {
+    pub(super) bounds: Bounds,
+    pub(super) errors: Vec<LoadError>,
+}
+
+/// Which slots Uses(d) and Cost(d) count through the ops above them: the entries' ops, and the
+/// ops held by a counted op, unless an error left it empty or it is a `repeat` of `max` 0.
+pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
+    let mut counted = vec![false; graph.len()];
+    for &slot in entries {
+        counted[slot] = true;
+    }
+    // An op's children sit in later slots than the op, so one pass from the start sees it first.
+    for (slot, op) in graph.iter().enumerate() {
+        let Some(op) = op.as_ref().filter(|_| counted[slot]) else {
+            continue;
+        };
+        let held: &mut dyn Iterator<Item = &usize> = match &op.kind {
+            OpKind::Group(ops) => &mut ops.iter(),
+            OpKind::Switch { cases, .. } => &mut cases.values().flatten(),
+            OpKind::Repeat { max, body, .. } if *max > 0 => &mut body.iter(),
+            _ => continue,
+        };
+        for &child in held {
+            counted[child] = true;
+        }
+    }
+    counted
+}
+
 /// The bounds of a definition whose expressions weigh `weight` in all, given each graph slot's
 /// own weight (a `repeat`'s key included), the slots of its envelopes and those of its entries'
 /// ops. A slot an error left empty weighs one op and none of its nodes, which may be a key a
 /// `max` of 0 never charges, and reaches no use, so each bound is a lower bound that can be
-/// reported next to that error. Saturates rather than overflow.
+/// reported next to that error; an empty slot in `past` adds its bounds. Saturates rather than
+/// overflow.
 pub(super) fn bounds(
     graph: &[Option<Op>],
     own: &BTreeMap<usize, u64>,
+    past: &BTreeMap<usize, Past>,
     weight: u64,
     envelopes: &[usize],
     entries: &[usize],
@@ -61,7 +96,9 @@ pub(super) fn bounds(
     for (slot, op) in graph.iter().enumerate().rev() {
         let n = own.get(&slot).copied().unwrap_or_default();
         let (n, inner, reached) = match op.as_ref().map(|op| &op.kind) {
-            None => (0, 0, 0),
+            None => past
+                .get(&slot)
+                .map_or((0, 0, 0), |p| (0, p.bounds.cost, p.bounds.uses)),
             // An `extrude` adds its profile op's weight.
             Some(OpKind::Solid {
                 solid: Solid::Extrude { .. },

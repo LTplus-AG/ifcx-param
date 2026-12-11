@@ -828,8 +828,12 @@ struct Loader {
     scope_id: usize,
     /// What each pin of the document's `use` ops resolved to, and its Depth(d).
     nested: nest::Prepared,
-    /// Whether `limitUseDepth` is reported.
+    /// Whether a nested definition passes `limitUseDepth`, which makes Depth(d) pass it too.
     too_deep: bool,
+    /// The uses whose definition passes `limitUseCount` or `limitCost`, by slot.
+    past: BTreeMap<usize, cost::Past>,
+    /// What the op being loaded adds to `past`, if it is such a use.
+    use_past: Option<cost::Past>,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
@@ -1032,25 +1036,46 @@ impl Loader {
         let bounds = cost::bounds(
             &self.graph,
             &self.own_weight,
+            &self.past,
             self.weight,
             &envelope_ops,
             &entry_ops,
         );
         // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
-        if self.nested.depth > nest::MAX_USE_DEPTH {
-            self.too_deep();
+        let many = bounds.uses > nest::MAX_USE_COUNT;
+        let costly = bounds.cost > cost::MAX_COST;
+        if self.nested.depth > nest::MAX_USE_DEPTH || self.too_deep {
+            let max = nest::MAX_USE_DEPTH;
+            let message = format!("uses nest deeper than limitUseDepth ({max})");
+            self.report(coded("limitUseDepth", "", message));
         }
-        if bounds.uses > nest::MAX_USE_COUNT {
+        if many {
             let (n, max) = (bounds.uses, nest::MAX_USE_COUNT);
-            let message = format!("{n} use occurrences, past limitUseCount ({max})");
+            let message = format!("at least {n} use occurrences, past limitUseCount ({max})");
             self.report(coded("limitUseCount", "", message));
         }
-        if bounds.cost > cost::MAX_COST {
+        if costly {
             let (n, max) = (bounds.cost, cost::MAX_COST);
             let message = format!(
                 "a cost of at least {n} units, past limitCost ({max}), with every op weighing 1"
             );
             self.report(coded("limitCost", "", message));
+        }
+        // A use the bounds count passes these limits at `#` above; one a `repeat` of `max` 0
+        // holds reports them at its `ref`, beside its definition's other errors.
+        let past = std::mem::take(&mut self.past);
+        let counted = if past.is_empty() {
+            Vec::new()
+        } else {
+            cost::counted(&self.graph, &entry_ops)
+        };
+        for (slot, past) in past {
+            for e in past.errors {
+                let limit = matches!(e.registry_code(), "limitUseCount" | "limitCost");
+                if !(limit && counted[slot]) {
+                    self.report(e);
+                }
+            }
         }
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
@@ -1728,6 +1753,9 @@ impl Loader {
             let weight = self.weight;
             self.graph[slot] = self.op(v, &path, inputs, &mut work);
             self.own_weight.insert(slot, self.weight - weight);
+            if let Some(past) = self.use_past.take() {
+                self.past.insert(slot, past);
+            }
         }
         self.use_scope(0);
         slots

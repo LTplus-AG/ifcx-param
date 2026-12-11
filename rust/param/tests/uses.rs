@@ -374,6 +374,86 @@ fn a_use_costs_its_definition() {
     assert_eq!(using(1000), Some(vec!["limitCost #".to_string()]));
 }
 
+/// A nested definition past `limitUseCount` or `limitCost` makes the root pass it too: the
+/// same `#` error as the same count written in the root, not one at the use's `ref`. Under a
+/// `repeat` of `max` 0 the root's Uses and Cost stay under, so the error stays at `ref`.
+#[test]
+fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
+    let repeat = |max, body: &str| keyed("r", "i", max, body);
+    let bundle = [
+        leaf(),
+        (
+            "many",
+            definition(
+                "many",
+                &format!("[{}]", repeat(4097, &use_op("u", "leaf", ""))),
+            ),
+        ),
+        (
+            "costly",
+            definition(
+                "costly",
+                &format!("[{}]", repeat(10_000, &BLOCK[1..BLOCK.len() - 1])),
+            ),
+        ),
+        (
+            "big",
+            definition(
+                "big",
+                &format!("[{}]", repeat(1000, &use_op("u", "costly", ""))),
+            ),
+        ),
+    ];
+    let root = |ops: &[String]| {
+        let errors = load(
+            &definition("root", &format!("[{}]", ops.join(", "))),
+            &bundle,
+        );
+        errors.err().unwrap_or_default()
+    };
+    let using = |d: &str| use_op(&format!("u{d}"), d, "");
+    assert_eq!(root(&[using("many")]), ["limitUseCount #"]);
+    assert_eq!(root(&[using("big")]), ["limitCost #"]);
+    // Once each, in the order step 4 charges them, whatever the order of the uses.
+    assert_eq!(
+        root(&[using("big"), using("many")]),
+        ["limitUseCount #", "limitCost #"]
+    );
+    // Once, when the root passes the limit by itself as well.
+    assert_eq!(
+        root(&[repeat(4097, &using("leaf")), using("many")]),
+        ["limitUseCount #"]
+    );
+    assert_eq!(
+        root(&[repeat(0, &using("many"))]),
+        ["limitUseCount #/representations/0/ops/0/body/ref"]
+    );
+    assert_eq!(
+        root(&[repeat(0, &using("big"))]),
+        ["limitCost #/representations/0/ops/0/body/ref"]
+    );
+    // That use keeps its error when the root passes the limit through another.
+    let ops = [
+        repeat(0, &using("many")),
+        keyed("s", "j", 4097, &using("leaf")),
+    ];
+    let at_ref = "limitUseCount #/representations/0/ops/0/body/ref";
+    assert_eq!(root(&ops), ["limitUseCount #", at_ref]);
+    // Its definition's errors at `ref` keep their order, limits or not.
+    let ops = [
+        repeat(10_001, &BLOCK[1..BLOCK.len() - 1]),
+        keyed("s", "j", 1000, &using("costly")),
+    ];
+    let both = ("both", definition("both", &format!("[{}]", ops.join(", "))));
+    let errors = load(
+        &definition("root", &format!("[{}]", repeat(0, &using("both")))),
+        &[bundle[2].clone(), both],
+    );
+    let at_ref =
+        ["limitCost", "limitRepeat"].map(|c| format!("{c} #/representations/0/ops/0/body/ref"));
+    assert_eq!(errors.err(), Some(at_ref.to_vec()));
+}
+
 #[test]
 fn each_pin_loads_once_per_root_load() {
     let calls = Cell::new(0);
