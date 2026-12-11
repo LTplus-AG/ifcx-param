@@ -204,7 +204,7 @@ A = Σ (ui × vi+1 − ui+1 × vi) for i = 0 to n − 1, indices mod n, accumula
 A > 0 keeps the order; A < 0 takes the points as p0, pn−1, …, p1; A = 0 is an evaluation error;
 an A that is not finite is an evaluation error too ([O7](#decisions)). So is an outline whose
 extent e, the larger of its width umax − umin and height vmax − vmin, gives a 2 × (e × e) that is
-not finite (O7, ruled 2026-12-11): then no orient or product of the tests below overflows.
+not finite (O7, ruled 2026-12-11).
 
 **Self-intersection** ([O3](#decisions), ruled 2026-12-11). The outline intersects itself when two
 of its edges touch. Edge k runs from point k to point k + 1 (indices mod n) of the outline as

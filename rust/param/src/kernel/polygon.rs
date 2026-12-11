@@ -87,15 +87,11 @@ fn two_equal(points: &[[f64; 2]]) -> bool {
 /// (O7, ruled 2026-12-11). Then no orient and no fold product the tests below compute overflows,
 /// whatever order they take the pairs and corners in (`spec/ops.md`, Decisions, O7).
 fn extent_fits(points: &[[f64; 2]]) -> bool {
-    let span = |k: usize| {
-        let lo = points.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
-        let hi = points
-            .iter()
-            .map(|p| p[k])
-            .fold(f64::NEG_INFINITY, f64::max);
-        hi - lo
-    };
-    let e = span(0).max(span(1));
+    let (lo, hi) = points.iter().fold(
+        ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
+        |(lo, hi), &[u, v]| ([lo[0].min(u), lo[1].min(v)], [hi[0].max(u), hi[1].max(v)]),
+    );
+    let e = (hi[0] - lo[0]).max(hi[1] - lo[1]);
     ((e * e) * 2.0).is_finite()
 }
 
@@ -409,28 +405,18 @@ mod tests {
         );
     }
 
-    /// O7, ruled 2026-12-11: an extent e with 2 × (e × e) not finite is `nonFinite`, after the
-    /// area overflow and before the zero-area test, so no orient can overflow.
+    /// O7, ruled 2026-12-11: the bound spec/ops.md states, tested before the zero-area test.
+    /// meshes.json holds the cases on either side of it (tests/polygon.rs).
     #[test]
     fn the_extent_bound() {
-        let mut steps = Steps::new(u64::MAX);
-        let mut check = |points: &[[f64; 2]]| outline(points.to_vec(), &mut steps);
         let e: f64 = 9.480_751_908_109_176e153;
         let over = f64::from_bits(e.to_bits() + 1);
         assert!(((e * e) * 2.0).is_finite() && !((over * over) * 2.0).is_finite());
-        assert!(check(&[[0.0, 0.0], [e, 0.0], [0.0, e]]).is_ok());
         assert_eq!(
-            check(&[[0.0, 0.0], [over, 0.0], [0.0, over]]),
-            Err(Invalid::NonFinite)
-        );
-        // The area is finite, but orient at the first corner is inf − inf: before the bound,
-        // no test saw it and the second corner was taken as the ear.
-        assert_eq!(
-            check(&[[-1e154, -1e154], [1e154, 1e154], [1e154, 1.1e154]]),
-            Err(Invalid::NonFinite)
-        );
-        assert_eq!(
-            check(&[[0.0, 0.0], [1e154, 0.0], [2e154, 0.0]]),
+            outline(
+                vec![[0.0, 0.0], [1e154, 0.0], [2e154, 0.0]],
+                &mut Steps::new(u64::MAX)
+            ),
             Err(Invalid::NonFinite)
         );
     }
