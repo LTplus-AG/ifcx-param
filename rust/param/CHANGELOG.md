@@ -4,8 +4,8 @@
 
 Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
 unspaced `/` or `.` and a name that is also a unit lowers to a different node, whether that name
-was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` with an input `s`,
-`2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
+was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` or `2 m/(s)` with an
+input `s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
 (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or

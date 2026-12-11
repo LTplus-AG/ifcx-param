@@ -252,7 +252,7 @@ the result.
    `s`". A glued unit part is read before names are resolved, whatever the scope binds, so text
    with a name that is also a unit after an unspaced `/` or `.` lowers to a different node under
    the two readings. That holds for every name of rules 5.1 to 5.3, for example an input
-   (`1 l/s` with an input `s`), an enum (`2 m/K.x` with an enum `K`) or a lambda variable
+   (`1 l/s` or `2 m/(s)` with an input `s`), an enum (`2 m/K.x` with an enum `K`) or a lambda variable
    (`map(xs, s => 2 m/s)`). An enum name without a field (`2 m/K` with an enum `K`) was an error
    and now loads. After a unit, `(` groups a denominator and `.` joins units only as
    part of a whole `UnitPart`; otherwise they keep their meaning as grouping and field access
