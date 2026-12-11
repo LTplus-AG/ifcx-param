@@ -175,6 +175,45 @@ fn conditions_in_o7_order() {
     assert!(body(&empty).is_empty());
     // A ring that touches the axis, and a full turn, revolve.
     assert!(run(TAU, &circle(0.05, 0.05), None).is_ok());
+    // An outline point that is not finite is the profile's failure, before the angle.
+    assert_eq!(
+        failure(run(7.0, &circle(1e308, 1e308), None)),
+        ("nonFinite", at("profile"))
+    );
+}
+
+/// O7's tests follow every member, so a material a use site leaves unset comes before the
+/// angle (ruled 2026-12-11; `revolve-material-before-angle` in resolution.json).
+#[test]
+fn an_unset_material_comes_before_the_angle() {
+    let source = |name: &str, mat: &str, ops: &str| {
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+            "inputs": {{"mat": {mat}}}, "representations": [{{"identifier": "Body", "ops": {ops}}}]}}"#
+        )
+    };
+    let bend = source(
+        "bend",
+        r#"{"type": "material", "optional": true}"#,
+        r#"[{"op": "revolve", "material": "= mat", "angle": "= 400 deg",
+            "profile": {"op": "circle", "radius": "= 50 mm", "origin": ["= 100 mm", "= 0 m"]}}]"#,
+    );
+    let zeros = "0".repeat(64);
+    let host = source(
+        "host",
+        r#"{"type": "material", "default": {"uri": "https://example.org/m"}}"#,
+        &format!(
+            r#"[{{"op": "use", "id": "u", "ref": {{"definition": "example.org/test/bend@1.0.0",
+            "digest": "sha256-{zeros}"}}}}]"#
+        ),
+    );
+    let doc = common::load(&host, &[("bend", bend)]).expect("loads");
+    let given = [("mat".to_string(), json(r#"{"ref": "m"}"#))].into();
+    assert_eq!(
+        failure(doc.definition().evaluate(&given, &[])),
+        ("unsetInput", "u#/representations/0/ops/0/material".into())
+    );
 }
 
 /// The reference tool's segment counts, its angle errors, and its revolve failures, which are

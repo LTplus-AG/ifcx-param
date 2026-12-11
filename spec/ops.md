@@ -368,7 +368,7 @@ item 99).
   [canonical order](evaluation.md#canonical-order)): an `extrude`'s `depth`, then its profile (the
   profile's Fails column, with a polygon's points checked as finite and its area for overflow
   after the count and equality tests and before the zero-area test, then the self-intersection
-  test (ruled 2026-12-11), then outline points, then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0; rounding comes last. An
+  test (ruled 2026-12-11), then outline points, then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
   orientation or signed area that overflows while every point is finite is an evaluation error.
   Ruled 2026-12-11: the orientation case is caught by one test that does not depend on the order
   a tool takes pairs or corners in, `nonFinite` at `points`, right after the area overflow test

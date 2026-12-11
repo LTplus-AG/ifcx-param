@@ -948,6 +948,75 @@
         }
       ]
     },
+    "example.org/test/bend-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/bend-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "elbow",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/bend-mat@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "angle": "= 400 deg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/bend-mat@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/bend-mat",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "angle": {
+          "type": "angle",
+          "default": {
+            "q": "90",
+            "u": "deg"
+          }
+        },
+        "mat": {
+          "type": "material",
+          "optional": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bend",
+              "op": "revolve",
+              "angle": "= angle",
+              "material": "= mat",
+              "profile": {
+                "op": "circle",
+                "radius": "= 50 mm",
+                "origin": [
+                  "= 100 mm",
+                  "= 0 m"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/tube@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1832,9 +1901,11 @@
     {"id":"revolve-angle-zero","section":"ops.md#solids","note":"an angle of 0 is revolveAngle","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"0","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
     {"id":"revolve-angle-false-profile-when","section":"ops.md#solids","note":"the angle is tested even when the profile's when is false, as an extrude's depth is (O1, O7, ruled 2026-12-11)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"show":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
     {"id":"revolve-profile-before-angle","section":"ops.md#solids","note":"a revolve reports its profile's failure before its angle (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"radius":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonPositiveSize","path":"#/representations/0/ops/0/profile/radius"}}},
+    {"id":"revolve-outline-before-angle","section":"ops.md#decisions","note":"a revolve reports an outline point that is not finite, part of its profile's failure, before its angle (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"offset":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"},"radius":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonFinite","path":"#/representations/0/ops/0/profile"}}},
     {"id":"revolve-x-negative","section":"ops.md#solids","note":"a profile reaching x < 0 is revolveProfile at profile","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.01","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveProfile","path":"#/representations/0/ops/0/profile"}}},
     {"id":"revolve-angle-before-x","section":"ops.md#solids","note":"a revolve reports its angle before x < 0 (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"offset":{"q":"0.01","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
     {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
+    {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
     {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
     {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},

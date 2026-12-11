@@ -96,7 +96,9 @@ in parallel. Three rules fix what it observes:
    list and resolved, at `digest`; failing either is `meshUnresolved` (Annex C item 51). A frame's `frameAxis` for orthogonality is tested after the frame's
    last member, at `refDirection`. Any other condition between members (`hollowWall`,
    `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
-   `profile`. Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,
+   `profile`. So is a `revolve`'s `angle` range (`revolveAngle`, at `angle`), which O7 places
+   after the profile: every member of a `revolve`, `material` included, is evaluated first, then
+   O7's tests (ruled 2026-12-11). Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,
    trip more than one of the failures [O7](ops.md#decisions) orders (their conditions, a point or
    mesh coordinate that is not finite, the area overflow), O7's reference order overrides this
    order; how O7's order meets an expression error raised in an `extrude` or `revolve` or its
