@@ -231,8 +231,9 @@ binding. It passes the parent's slot value in effect whole, its candidate and `v
 nested slot input's `default` does not apply. Step 4 runs the carrier checks of the passed value
 against the nested slot input's type, on the node that holds it, or as load checks of the
 `default` that holds it, and names its candidate by the nested slot path (`leaf/frame`). The key
-still gets at most one diagnostic of each kind above, and the uses of a candidate it passes count
-as that key's for a per-instance charge ([Diagnostics](evaluation.md#diagnostics)). A test of
+and each `values` member still get at most one diagnostic, the first in table order whichever
+slot gives it, and the uses of a candidate it passes count as that key's for a per-instance
+charge and `slotCycle` ([Diagnostics](evaluation.md#diagnostics)). A test of
 a member of its `values` is reported as one of the parent's slot value would be: on the key that
 holds it with its `pointer`, or with `at` the parent's `default` member. When the parent's slot is
 unset, the binding is `unsetInput` at the binding when step 6 expands the `use`, as reading any

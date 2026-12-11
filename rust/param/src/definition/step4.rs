@@ -287,19 +287,23 @@ impl<'d> Walker<'d, '_> {
             })?;
             for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
                 match &origin {
-                    // A value the instance gives: a validation error on the input holding it, once
-                    // for the key or member, though a `use` by `ref` passes it on to another slot
-                    // (`spec/value-resolution.md`, Slots and nested values).
+                    // A value the instance gives: a validation error on the input holding it, one
+                    // for the key or member, the first in table order, though a `use` by `ref`
+                    // passes it on to another slot (`spec/value-resolution.md`, Slots and nested
+                    // values).
                     Some(Origin::Given { input, pointer: to }) => {
                         let pointer = Some(format!("{to}{}", pointer.unwrap_or_default()))
                             .filter(|p| !p.is_empty());
-                        let on = |e: &ValidationError| e.input == *input && e.pointer == pointer;
-                        if !self.errors.iter().any(on) {
-                            self.errors.push(ValidationError {
+                        let on =
+                            |e: &&mut ValidationError| e.input == *input && e.pointer == pointer;
+                        match self.errors.iter_mut().find(on) {
+                            Some(e) if slot::rank(code) < slot::rank(e.code) => e.code = code,
+                            Some(_) => {}
+                            None => self.errors.push(ValidationError {
                                 code,
                                 input: input.clone(),
                                 pointer,
-                            });
+                            }),
                         }
                     }
                     // A `default`, or a slot value inside one: a load check of the definition
@@ -478,16 +482,17 @@ impl Nodes<'_> {
         let mut stack: Vec<(usize, usize, Vec<Edge>)> = vec![(0, 0, self.children(0))];
         // A cycle found on following the use at graph slot `slot` of the node on top of the
         // stack to `c`. Its slot path is the chain's own, since a node is shared by every chain
-        // that reaches it, and the chain's first node after the root has the slot key that
-        // selects it, when one does.
+        // that reaches it, and the chain's first node with a slot key names the key that
+        // selects it, when one does: the first after the root, or one a `use` by `ref` passes
+        // the instance's value to.
         let cycle = |stack: &[(usize, usize, Vec<Edge>)], (slot, c): Edge| {
             let hops = stack.windows(2).map(|w| (w[0].0, w[1].1));
             let last = stack.last().map(|&(n, ..)| (n, slot));
             let path: String = hops.chain(last).map(|(n, s)| self.step(n, s)).collect();
-            let first = stack.get(1).map_or(c, |&(f, ..)| f);
+            let mut chain = stack.iter().skip(1).map(|&(n, ..)| n).chain([c]);
             Failure::SlotCycle {
                 slot: path.trim_end_matches(['.', '/']).to_string(),
-                key: self.nodes[first].key.clone(),
+                key: chain.find_map(|n| self.nodes[n].key.clone()),
             }
         };
         while let Some((n, _, children)) = stack.last_mut() {

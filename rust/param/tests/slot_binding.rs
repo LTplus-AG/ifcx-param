@@ -211,6 +211,30 @@ fn a_passed_value_failing_both_slots_is_reported_once() {
     );
 }
 
+/// Of the diagnostics two slots give one key, the first in table order stands, whichever slot
+/// step 4 reaches first: the nested slot's `slotClass` over the parent's `slotRequires`.
+#[test]
+fn a_passed_value_takes_the_first_diagnostic_in_table_order() {
+    let bare = r#"{"form": "source", "kind": "definition", "id": "example.org/test/bare",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcDiscreteAccessory",
+        "representations": [{"identifier": "Body", "ops": []}]}"#;
+    let wall = r#"{"slot": {"class": "IfcWall", "requires": {}}}"#;
+    let bundle = [
+        ("handle", handle()),
+        ("relay", relay(wall, "")),
+        ("bare", bare.to_string()),
+    ];
+    let given = format!(r#"{{"frame": {}}}"#, slot_value("bare", ""));
+    assert_eq!(
+        evaluate(&root("", "= frame"), &bundle, &given).err(),
+        Some(Failure::Validation(vec![ValidationError {
+            code: "slotClass",
+            input: "frame".into(),
+            pointer: None,
+        }]))
+    );
+}
+
 /// Passed on twice, through `relay2`'s own slot `mid` to `relay`, a member of the root's
 /// `default` is still reported `at` the root's member, and a given value on the root's key.
 #[test]

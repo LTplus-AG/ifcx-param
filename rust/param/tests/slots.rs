@@ -643,6 +643,35 @@ fn a_passed_candidate_carries_its_key_into_the_charge() {
     assert_eq!(at(7), None);
 }
 
+/// A cycle through a candidate the instance gives, passed down by a `use` by `ref`, names the
+/// key that selects it.
+#[test]
+fn a_cycle_through_a_passed_candidate_names_its_key() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let back = format!(
+        r#"[{{"op": "use", "id": "b", "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}}}}]"#
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let bundle = [("relay", relay), ("lp", holder("lp", WALL, "", &back))];
+    let given = format!(r#"{{"frame": {}}}"#, slot_value("lp", ""));
+    match evaluate(&root, &bundle, &given).err() {
+        Some(Failure::SlotCycle { key, .. }) => assert_eq!(key.as_deref(), Some("frame")),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// Uses and Cost count a slot use as 1 + Uses(c) and its own nodes + Cost(c).
 #[test]
 fn a_slot_use_counts_its_candidate_in_step_4() {
