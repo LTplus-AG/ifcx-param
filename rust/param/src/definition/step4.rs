@@ -105,8 +105,8 @@ struct Node<'d> {
     uses: BTreeMap<usize, usize>,
 }
 
-/// A node a use reaches and the step of the slot path it takes.
-type Step = (usize, String);
+/// A use of a node: its graph slot and the node it reaches.
+type Edge = (usize, usize);
 
 /// The nodes of one instance, the root first.
 pub(super) struct Nodes<'d> {
@@ -365,12 +365,11 @@ impl Nodes<'_> {
         kept: impl Fn(usize) -> bool,
     ) -> (u32, Bounds) {
         let node = &self.nodes[n];
-        let reached = |slot: &usize| node.uses.get(slot).copied().filter(|&c| kept(c));
         let d = node
             .uses
-            .keys()
-            .filter_map(reached)
-            .map(|c| depth[c].saturating_add(1))
+            .values()
+            .filter(|&&c| kept(c))
+            .map(|&c| depth[c].saturating_add(1))
             .max()
             .unwrap_or(0);
         let r = &node.def.recurrence;
@@ -380,7 +379,7 @@ impl Nodes<'_> {
             &BTreeMap::new(),
             r.weight,
             (&r.envelopes, &r.entries),
-            |slot, _| match reached(&slot) {
+            |slot, _| match node.uses.get(&slot).copied().filter(|&c| kept(c)) {
                 Some(c) => Bounds {
                     uses: bounds[c].uses.saturating_add(1),
                     cost: bounds[c].cost,
@@ -401,20 +400,27 @@ impl Nodes<'_> {
         let mut reach: Vec<Option<BTreeSet<&str>>> = vec![None; self.nodes.len()];
         let mut order = Vec::new();
         let mut on: BTreeMap<&str, usize> = BTreeMap::from([(pin(0), 1)]);
-        // Each node on the chain, the slot path the chain reaches it by, and the nodes it has
-        // still to visit.
-        let mut stack: Vec<(usize, String, Vec<Step>)> = vec![(0, String::new(), self.children(0))];
-        // The cycle is found on reaching a node by `path`, a slot path of the chain itself, since
-        // a node is shared by every chain that reaches it; the chain's first node after the
-        // root has the slot key that selects it, when one does.
-        let cycle = |path: String, first: usize| Failure::SlotCycle {
-            slot: path.trim_end_matches(['.', '/']).to_string(),
-            key: self.nodes[first].key.clone(),
+        // Each node on the chain, the graph slot of the use that reaches it, and the uses it
+        // has still to follow.
+        let mut stack: Vec<(usize, usize, Vec<Edge>)> = vec![(0, 0, self.children(0))];
+        // A cycle found on following the use at graph slot `slot` of the node on top of the
+        // stack to `c`. Its slot path is the chain's own, since a node is shared by every chain
+        // that reaches it, and the chain's first node after the root has the slot key that
+        // selects it, when one does.
+        let cycle = |stack: &[(usize, usize, Vec<Edge>)], (slot, c): Edge| {
+            let hops = stack.windows(2).map(|w| (w[0].0, w[1].1));
+            let last = stack.last().map(|&(n, ..)| (n, slot));
+            let path: String = hops.chain(last).map(|(n, s)| self.step(n, s)).collect();
+            let first = stack.get(1).map_or(c, |&(f, ..)| f);
+            Failure::SlotCycle {
+                slot: path.trim_end_matches(['.', '/']).to_string(),
+                key: self.nodes[first].key.clone(),
+            }
         };
-        while let Some((n, path, children)) = stack.last_mut() {
+        while let Some((n, _, children)) = stack.last_mut() {
             let n = *n;
-            let next = children.pop().map(|(c, step)| (c, format!("{path}{step}")));
-            let Some((c, path)) = next else {
+            let next = children.pop();
+            let Some((slot, c)) = next else {
                 stack.pop();
                 let mut reached = BTreeSet::from([pin(n)]);
                 for &c in self.nodes[n].uses.values() {
@@ -430,46 +436,46 @@ impl Nodes<'_> {
                 }
                 continue;
             };
-            let first = stack.get(1).map_or(c, |&(f, ..)| f);
             match &reach[c] {
                 Some(reached) if reached.iter().any(|p| on.contains_key(p)) => {
-                    return Err(cycle(path, first))
+                    return Err(cycle(&stack, (slot, c)))
                 }
                 Some(_) => {}
-                None if on.contains_key(pin(c)) => return Err(cycle(path, first)),
+                None if on.contains_key(pin(c)) => return Err(cycle(&stack, (slot, c))),
                 None => {
                     *on.entry(pin(c)).or_default() += 1;
-                    stack.push((c, path, self.children(c)));
+                    stack.push((c, slot, self.children(c)));
                 }
             }
         }
         Ok(order)
     }
 
-    /// The nodes `n`'s uses reach, distinct, each with the step of the slot path its first use
-    /// takes (`leaf/` for a use by `ref`, `frame.` through slot `frame`), last first so they
-    /// pop in order.
-    fn children(&self, n: usize) -> Vec<Step> {
-        let node = &self.nodes[n];
+    /// The uses of node `n` that reach distinct nodes, by graph slot, last first so they pop
+    /// in order.
+    fn children(&self, n: usize) -> Vec<Edge> {
         let mut seen = BTreeSet::new();
-        let mut out: Vec<Step> = node
+        let mut out: Vec<Edge> = self.nodes[n]
             .uses
             .iter()
-            .filter(|&(_, &c)| seen.insert(c))
-            .map(|(&slot, &c)| {
-                let step = match &node.def.graph[slot].kind {
-                    OpKind::Use {
-                        target: Target::Slot(s),
-                        ..
-                    } => format!("{s}."),
-                    OpKind::Use { id, .. } => format!("{id}/"),
-                    _ => String::new(),
-                };
-                (c, step)
-            })
+            .map(|(&slot, &c)| (slot, c))
+            .filter(|&(_, c)| seen.insert(c))
             .collect();
         out.reverse();
         out
+    }
+
+    /// The step of the slot path that node `n`'s use at graph slot `slot` takes: `leaf/` for a
+    /// use by `ref`, `frame.` through slot `frame` (`spec/hashes-records.md`, H6).
+    fn step(&self, n: usize, slot: usize) -> String {
+        match &self.nodes[n].def.graph[slot].kind {
+            OpKind::Use {
+                target: Target::Slot(s),
+                ..
+            } => format!("{s}."),
+            OpKind::Use { id, .. } => format!("{id}/"),
+            _ => String::new(),
+        }
     }
 }
 

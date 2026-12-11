@@ -609,12 +609,13 @@ fn slot_chain(n: usize) -> Vec<(String, String)> {
 /// chain of candidates, past which the instance fails with `limitUseDepth`.
 #[test]
 fn a_chain_of_candidates_counts_toward_limit_use_depth() {
-    let at = |n: usize| {
+    let at_given = |n: usize, given: &str| {
         let chain = slot_chain(n);
         let bundle: Vec<(&str, String)> =
             chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
-        evaluate(&chain[0].1, &bundle, "{}").err()
+        evaluate(&chain[0].1, &bundle, given).err()
     };
+    let at = |n: usize| at_given(n, "{}");
     assert_eq!(
         at(10),
         Some(Failure::Charge {
@@ -623,11 +624,9 @@ fn a_chain_of_candidates_counts_toward_limit_use_depth() {
         })
     );
     // Given by the instance, the slot value carries the charge: its key is the attribute.
-    let chain = slot_chain(10);
-    let bundle: Vec<(&str, String)> = chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
     let given = format!(r#"{{"s": {}}}"#, slot_value("c1", ""));
     assert_eq!(
-        evaluate(&chain[0].1, &bundle, &given).err(),
+        at_given(10, &given),
         Some(Failure::Charge {
             code: "limitUseDepth",
             key: Some("s".into())

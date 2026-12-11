@@ -154,7 +154,10 @@ impl fmt::Display for Failure {
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
             Self::Charge { code, key } => {
                 write!(f, "{code}: a per-instance charge")?;
-                key.iter().try_for_each(|k| write!(f, " through slot {k}"))
+                if let Some(k) = key {
+                    write!(f, " through slot {k}")?;
+                }
+                Ok(())
             }
             Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
             Self::Slot {

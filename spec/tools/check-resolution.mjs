@@ -23,7 +23,7 @@ const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs } = lib;
-const { validate } = load();
+const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
 
@@ -90,9 +90,8 @@ const unwrap = (x) => {
 const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
 const scopeOf = (inp) => inp.scope ?? 'type';
 
-// Stored forms (value-resolution.md, Stored values): a diagnostic code or null. PIN and DIGEST
-// are the wire schema's `pin` and `digest` patterns.
-const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/; const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
+const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
 // A pin and digest pair, as in `ifcxparam::ref` and a slot value.
 const pinned = (v) => isPlainObject(v) && PIN.test(v.definition) && DIGEST.test(v.digest);
 function storedError(doc, inp, v) {
