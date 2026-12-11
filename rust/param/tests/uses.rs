@@ -534,6 +534,35 @@ fn a_cycle_beside_a_deep_chain_reports_both() {
     );
 }
 
+/// Every use counts in Uses(d), one whose op fails to load too: one found nowhere, one on a
+/// cycle, and one whose binding fails each still add a use.
+#[test]
+fn a_use_that_fails_still_counts() {
+    let bundle = [
+        leaf(),
+        ("x", definition("x", &format!("[{}]", use_op("u", "y", "")))),
+        ("y", definition("y", &format!("[{}]", use_op("u", "x", "")))),
+    ];
+    let root = |using: &str| {
+        let ops = format!("[{}]", keyed("r", "i", 4097, using));
+        load(&definition("root", &ops), &bundle)
+            .err()
+            .unwrap_or_default()
+    };
+    let at = |code: &str, member: &str| format!("{code} #/representations/0/ops/0/body/{member}");
+    let count = "limitUseCount #".to_string();
+    assert_eq!(
+        root(&use_op("u", "nowhere", "")),
+        [count.clone(), at("unresolved", "ref")]
+    );
+    assert_eq!(
+        root(&use_op("u", "x", "")),
+        [count.clone(), at("load", "ref")]
+    );
+    let bad = use_op("u", "leaf", r#", "values": {"nope": 1}"#);
+    assert_eq!(root(&bad), [count, at("load", "values/nope")]);
+}
+
 #[test]
 fn each_pin_loads_once_per_root_load() {
     let calls = Cell::new(0);

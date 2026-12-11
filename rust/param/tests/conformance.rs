@@ -1336,4 +1336,30 @@ fn an_example_resolves_its_uses_by_digest() {
         &outcome(&[&root, &leaf])[..],
         [Wait(NotYet::Subset)]
     ));
+    // An error of its own fails the example, an unresolved use beside it or not.
+    let Ok(Value::Object(mut doc)) = parse(&root) else {
+        panic!("not an object")
+    };
+    let Some(Value::Array(entries)) = doc.get_mut("representations") else {
+        panic!("no representations")
+    };
+    let Some(Value::Object(entry)) = entries.first_mut() else {
+        panic!("no entry")
+    };
+    let Some(Value::Array(ops)) = entry.get_mut("ops") else {
+        panic!("no ops")
+    };
+    // Two uses of the same id.
+    ops.push(ops[0].clone());
+    let bad = canonical_string(&Value::Object(doc)).unwrap();
+    let digest = ifcx_param::hash::digest(bad.as_bytes());
+    let file = format!(
+        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
+    );
+    let report = run_with(Kind::Records, &file, &[&bad]).unwrap();
+    assert!(
+        matches!(&report.cases[..], [c] if fails("a second op with the id", &c.outcome)),
+        "{:?}",
+        report.cases[0].outcome
+    );
 }

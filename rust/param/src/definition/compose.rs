@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Loader, Op,
@@ -266,16 +267,26 @@ impl Loader {
                 None
             }
         };
-        let (when, at) = common?;
-        Some(Op {
-            path: format!("#{path}"),
-            when,
-            at,
-            kind: OpKind::Use {
-                definition: definition?,
-                values: values?,
-            },
-        })
+        match (common, definition, values) {
+            (Some((when, at)), Some(definition), Some(values)) => Some(Op {
+                path: format!("#{path}"),
+                when,
+                at,
+                kind: OpKind::Use { definition, values },
+            }),
+            (_, definition, _) => {
+                // The empty slot still counts a definition that loaded.
+                if let Some(d) = definition {
+                    let (uses, cost) = (d.uses, d.cost);
+                    let bounds = Bounds { uses, cost };
+                    self.use_past = Some(Past {
+                        bounds,
+                        errors: Vec::new(),
+                    });
+                }
+                None
+            }
+        }
     }
 
     /// The definition a `ref` pins, loaded before this document, or None with the reason
@@ -286,20 +297,22 @@ impl Loader {
             return None;
         };
         let at = |code, message: String| coded(code, path, message);
-        match self.nested.uses.get(&(pin.clone(), digest)).cloned() {
+        let (bounds, errors) = match self.nested.uses.get(&(pin.clone(), digest)).cloned() {
             Some(Nested::Loaded(d)) => return Some(d),
             Some(Nested::Unresolved) | None => {
-                self.report(at("unresolved", format!("{pin} is found nowhere")));
+                let e = at("unresolved", format!("{pin} is found nowhere"));
+                (Bounds::default(), vec![e])
             }
             Some(Nested::PinMismatch(found)) => {
-                self.report(at("pinMismatch", format!("{pin} resolved to {found}")));
+                let e = at("pinMismatch", format!("{pin} resolved to {found}"));
+                (Bounds::default(), vec![e])
             }
             Some(Nested::Cycle) => {
-                self.report(at("load", format!("{pin} is on a cycle of refs")));
+                let e = at("load", format!("{pin} is on a cycle of refs"));
+                (Bounds::default(), vec![e])
             }
+            // Past `limitUseDepth`, Depth(d) passes it too, at `#`.
             Some(Nested::Failed(codes, bounds)) => {
-                // Its errors wait for this definition's bounds, to which the use adds its
-                // definition's. Past `limitUseDepth`, Depth(d) passes it too, at `#`.
                 let errors = codes
                     .into_iter()
                     .filter(|c| *c != "limitUseDepth")
@@ -311,12 +324,12 @@ impl Loader {
                             at(code, format!("{pin} fails to load with {code}"))
                         }
                     });
-                self.use_past = Some(super::cost::Past {
-                    bounds,
-                    errors: errors.collect(),
-                });
+                (bounds, errors.collect())
             }
-        }
+        };
+        // The errors wait for this definition's bounds, to which the use still adds one use
+        // and its definition's bounds as far as they are known.
+        self.use_past = Some(Past { bounds, errors });
         None
     }
 }

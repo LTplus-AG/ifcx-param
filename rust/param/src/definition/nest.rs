@@ -118,8 +118,10 @@ impl<'r> Nest<'r> {
     /// cycle, reported where it is named, or one that resolved to no definition counts as a
     /// definition without uses, so a cycle hides no chain past `limitUseDepth`.
     fn depth(&self, pins: &[Pin]) -> u32 {
-        let depth = |p| self.depths.get(p).map_or(1, |d: &u32| d.saturating_add(1));
-        pins.iter().map(depth).max().unwrap_or(0)
+        pins.iter()
+            .map(|p| self.depths.get(p).map_or(1, |d| d.saturating_add(1)))
+            .max()
+            .unwrap_or(0)
     }
 
     /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.

@@ -39,9 +39,9 @@ pub(super) struct Bounds {
     pub(super) cost: u64,
 }
 
-/// A use whose definition fails to load: an empty slot that still adds that definition's
-/// bounds, and the definition's errors at its `ref`.
-#[derive(Debug, Default)]
+/// A use that failed to load: an empty slot that still adds one use and the bounds of its
+/// definition as far as they are known, and the errors of its `ref`.
+#[derive(Debug)]
 pub(super) struct Past {
     pub(super) bounds: Bounds,
     pub(super) errors: Vec<LoadError>,

@@ -844,7 +844,7 @@ struct Loader {
     scope_id: usize,
     /// What each pin of the document's `use` ops resolved to, and its Depth(d).
     nested: nest::Prepared,
-    /// The uses whose definition fails to load, by slot.
+    /// The uses that fail to load, by slot.
     past: BTreeMap<usize, cost::Past>,
     /// What the op being loaded adds to `past`, if it is such a use.
     use_past: Option<cost::Past>,

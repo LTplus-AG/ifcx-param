@@ -468,19 +468,20 @@ fn evaluate_case(
     let resolve = |_: &str, digest: &str| ctx.docs.get(digest).map(str::to_string);
     let def = match Definition::load_with(doc, &resolve) {
         Ok(d) => d,
-        Err(errors) if errors.iter().any(|e| e.registry_code() == "unresolved") => {
-            return Ok(Err(NotYet::Definition));
-        }
         Err(errors) => {
+            let unresolved = |e: &&LoadError| e.registry_code() == "unresolved";
             let invalid: Vec<String> = errors
                 .iter()
-                .filter(|e| matches!(e, LoadError::Invalid { .. }))
+                .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))
                 .map(LoadError::to_string)
                 .collect();
-            if invalid.is_empty() {
-                return Ok(Err(NotYet::Subset));
+            if !invalid.is_empty() {
+                return Err(format!("{key}: {}", invalid.join("; ")));
             }
-            return Err(format!("{key}: {}", invalid.join("; ")));
+            return Ok(Err(match errors.iter().any(|e| unresolved(&e)) {
+                true => NotYet::Definition,
+                false => NotYet::Subset,
+            }));
         }
     };
     let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
