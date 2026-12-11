@@ -282,7 +282,8 @@ An input has `type`, and optionally `default`, `range`, `step`, `allowed`, `step
 `description` and `ui`. `ui` holds `enabled` and `visible`, and `group` and `order` for grouping and
 ordering inputs in an editor; no other member ([Annex C](#annex-c-open-items) item 24). Values are stored in SI ([Stored values](#stored-values)); `displayUnit`
 only sets how an editor shows them. A
-`step` is positive; zero or a negative step is a load error. A `default`, `range` bound or `step`
+`step` is positive; zero or a negative step is a load error, and so is one whose SI value rounds
+to 0 ([Range, step and allowed](../spec/value-resolution.md#range-step-and-allowed)). A `default`, `range` bound or `step`
 that is not a literal of the input's type is a load error. Only quantity and integer inputs take
 `range`, a list of two bounds, and `step`; either on another input, or a `range` of another shape,
 is a load error, and so is an angle input that writes some of its `range` bounds and `step` in `deg`

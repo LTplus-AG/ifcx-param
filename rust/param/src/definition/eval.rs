@@ -575,7 +575,8 @@ impl Definition {
     /// The values of this definition at a use site, in the `sourceHash` form: each input's
     /// value as `bound`, a material as the node path or URI its form `{ref}` or `{uri}` in
     /// `materials` holds, an unbound input its default (a material its default URI, V5), and an
-    /// unset one `null`.
+    /// unset one `null`. A slot input's default is not read: expansion stops before a
+    /// definition with a slot input, until a slot evaluates.
     pub(super) fn site_values(
         &self,
         mut bound: BTreeMap<&str, Value>,

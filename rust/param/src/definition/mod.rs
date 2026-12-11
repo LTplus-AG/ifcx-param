@@ -23,8 +23,9 @@
 //! booleans, `mesh`, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
-//! evaluation is given and to each value a `use` binds (`spec/value-resolution.md`, Range, step
-//! and allowed). Resolving a node's values through its type node comes with carrier composition.
+//! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
+//! Range, step and allowed); slot values are tested once a slot evaluates. Resolving a node's
+//! values through its type node comes with carrier composition.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
