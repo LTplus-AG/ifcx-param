@@ -5610,6 +5610,26 @@
       "digest": "sha256-c688343cda14c1fbee6667418caa304ebd5ef33ba56ff0d69cdcec08032418b3"
     },
     {
+      "name": "two supplied meshes, one placed twice",
+      "definition": "example.org/test/mesh-placer@1.0.0",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-4889af55cb1f78e507b9252ba8c962147d95291210621461b74138972ea149b4",
+        "uses": {},
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {},
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-4889af55cb1f78e507b9252ba8c962147d95291210621461b74138972ea149b4\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-ed0c58c979f76a53ce1917a410574289c849bd4de126b29c8c11b43ba4d10332"
+    },
+    {
       "name": "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "handle:sash1",
@@ -6111,6 +6131,7 @@
   "dependencies": [
     {
       "name": "basin B600 (catalog-products.ifcx)",
+      "source": "basin B600 (catalog-products.ifcx)",
       "dependencies": {
         "definition": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
         "uses": {},
@@ -6119,6 +6140,7 @@
     },
     {
       "name": "elbow (catalog-products.ifcx)",
+      "source": "elbow, a lookup package (catalog-products.ifcx)",
       "dependencies": {
         "definition": "sha256-c768539bac5dfd8d13295abc73cc8d602f64745cd44bfdf564809476513a3130",
         "uses": {},
@@ -6129,6 +6151,7 @@
     },
     {
       "name": "handle pair, 1.0.0 and 1.1.0 at two sites",
+      "source": "handle pair, 1.0.0 and 1.1.0 at two sites",
       "dependencies": {
         "definition": "sha256-4297b8bc6b7af2ba8368444e3925e308c1e9e3401eb24eea1094b005e1fd053c",
         "uses": {
@@ -6141,6 +6164,7 @@
     },
     {
       "name": "handle pair, 1.0.0 and 1.0.1 at two sites",
+      "source": "handle pair, 1.0.0 and 1.0.1 at two sites",
       "dependencies": {
         "definition": "sha256-71330b581bc893c6480804b43b07b3e95f7f0702405f2ce7f3a5736df4b9ce2e",
         "uses": {
@@ -6153,6 +6177,7 @@
     },
     {
       "name": "elbow nested at a use site",
+      "source": "elbow nested at a use site, its package read there",
       "dependencies": {
         "definition": "sha256-2abefefddb4cb517c1ae00a407d6d4ab08e6b6e3d76274363ca59dfebeef57e3",
         "uses": {
@@ -6165,6 +6190,7 @@
     },
     {
       "name": "two supplied meshes, one placed twice",
+      "source": "two supplied meshes, one placed twice",
       "dependencies": {
         "definition": "sha256-fdc2287c03656de63deb44516b9809f8b53b1db38386f168fda5b547216ccd2d",
         "uses": {},
