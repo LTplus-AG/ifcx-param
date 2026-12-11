@@ -99,8 +99,9 @@ impl LoadError {
     }
 
     /// The registry code: the code of an [`LoadError::Invalid`], or `unsupported` for an
-    /// [`LoadError::Unsupported`]. That is not a failure of the document, and the rules of the
-    /// member it names are unchecked, so a tool reports it apart from the document's diagnostics.
+    /// [`LoadError::Unsupported`]. `Unsupported` is not a failure of the document, and the rules
+    /// of the member it names are unchecked, so a tool reports it apart from the document's
+    /// diagnostics.
     pub fn registry_code(&self) -> &'static str {
         match self {
             Self::Invalid { code, .. } => code,
