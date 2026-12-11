@@ -238,6 +238,11 @@ of remaining point indices, initially 0 to n − 1:
    and is removed from R.
 2. Repeat while R holds three or more indices. A pass that finds no ear is an evaluation error.
 
+A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
+cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
+clipping among them, as do the finite test of its outline points and the x < 0 test (ruled
+2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`).
+
 A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle list is T.
 
 ### Solids
@@ -269,7 +274,8 @@ surface and I(j, k) = r × n + j × n + k on the inner one, k mod n.
   for a `circle` that does not make a full turn, the centre turned to t0 (cs) and to tm (ce).
 * Triangles: for j = 0 to m − 1 and, within it, k = 0 to n − 1: (O(j,k), O(j+1,k), O(j+1,k+1)) and
   (O(j,k), O(j+1,k+1), O(j,k+1)), then, when hollow, (I(j,k), I(j+1,k+1), I(j+1,k)) and
-  (I(j,k), I(j,k+1), I(j+1,k+1)). Then the caps, none for a full turn:
+  (I(j,k), I(j,k+1), I(j+1,k+1)). Then the caps, none for a full turn, which therefore clips no
+  cap ([Cap triangulation](#cap-triangulation)):
   * hollow, for k = 0 to n − 1: (O(0,k), O(0,k+1), I(0,k+1)), (O(0,k), I(0,k+1), I(0,k)),
     (O(m,k), I(m,k+1), O(m,k+1)), (O(m,k), I(m,k), I(m,k+1));
   * `circle`, for k = 0 to n − 1: (cs, O(0,k), O(0,k+1)), (ce, O(m,k+1), O(m,k));
