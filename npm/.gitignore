@@ -1,1 +1,5 @@
 /pkg/
+# Copied from the repository by build.mjs.
+/LICENSE
+/NOTICE.md
+/LICENSE-libm.txt

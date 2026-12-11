@@ -6,7 +6,7 @@
 // (`--target web`). The wasm-bindgen CLI must be the version Cargo.lock pins for the crate, since
 // the generated glue and the wasm must match; `WASM_BINDGEN` names the binary if it is not on PATH.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,4 +33,9 @@ run('cargo', ['build', '-p', 'ifcx-param-wasm', '--release', '--locked', '--targ
 const target = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'])).target_directory;
 const wasm = join(target, 'wasm32-unknown-unknown', 'release', 'ifcx_param_wasm.wasm');
 run(bindgen, ['--target', 'web', '--out-dir', join(root, 'npm', 'pkg'), wasm]);
+// The wasm carries the crate's MIT-derived maths, so the package carries its notices with the licence.
+const math = join(root, 'rust', 'param', 'src', 'math');
+for (const [from, name] of [[root, 'LICENSE'], [math, 'NOTICE.md'], [math, 'LICENSE-libm.txt']]) {
+  copyFileSync(join(from, name), join(root, 'npm', name));
+}
 console.log('built npm/pkg');
