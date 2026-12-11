@@ -6,7 +6,7 @@
 
 use super::ast::{Lit, Node};
 use super::parser::binary_precedence;
-use super::units::{dimension_text, NAMED};
+use super::units::{dimension_text, si_unit, MAX_UNIT_NAMES};
 use super::{Error, ErrorCode};
 use crate::jcs::{canonical_string, Value};
 
@@ -20,10 +20,12 @@ const LAMBDA: u8 = 1;
 /// Prints a node as expression text, leading `= ` included, that lowers back to the same node
 /// in the same scope. The grammar does not fix one text form for a node; this is one form with
 /// single spaces around binary operators, `, ` between arguments, and each literal written as
-/// its shortest round-trip decimal in the unit of factor 1 for its dimension. A quantity whose
-/// dimension has no such unit (`{"m": 3, "s": -1}`, for one) has no literal text form and is an
-/// error, as is a call to a name text cannot call, as is a member of an enum whose name a
-/// lambda variable around it shadows. Like [`Node::to_json`], it recurses once per level.
+/// its shortest round-trip decimal in a unit of factor 1 for its dimension, compound where no
+/// named unit has it (`m3/s`). A quantity whose dimension needs more than `limitUnitNames` unit
+/// names in the printer's form (`{"m": 200}`, for one) has no literal text form and is an error, as
+/// is a call to a name text cannot call, as is a member of an enum whose name a lambda variable
+/// around it shadows. Lowering rejects the last two, so only the first is an error for a node
+/// that loads. Like [`Node::to_json`], it recurses once per level.
 pub fn to_text(node: &Node) -> Result<String, Error> {
     Ok(format!("= {}", print(node, &mut Vec::new())?.0))
 }
@@ -121,19 +123,16 @@ fn literal(lit: &Lit) -> Result<String, Error> {
             }
         }
         Lit::Quantity { value, dim } => {
-            let unit = NAMED
-                .iter()
-                .find(|u| u.is_si() && u.has_dimension(dim))
-                .ok_or_else(|| {
-                    Error::new(
-                        ErrorCode::NoTextForm,
-                        format!(
-                            "no unit of factor 1 for the dimension {}",
-                            dimension_text(dim)
-                        ),
-                    )
-                })?;
-            format!("{value} {}", unit.name)
+            let unit = si_unit(dim).ok_or_else(|| {
+                Error::new(
+                    ErrorCode::NoTextForm,
+                    format!(
+                        "the dimension {} takes more than {MAX_UNIT_NAMES} unit names",
+                        dimension_text(dim)
+                    ),
+                )
+            })?;
+            format!("{value} {unit}")
         }
     })
 }

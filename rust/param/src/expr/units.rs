@@ -152,25 +152,62 @@ impl Named {
     pub fn is_si(&self) -> bool {
         self.factor == Some((1, 0))
     }
-
-    /// The unit's dimension.
-    pub fn dimension(&self) -> Dimension {
-        dimension(self.dim)
-    }
-
-    /// The SI value of a decimal in this unit: rules 1 and 2. `None` when it rounds past the
-    /// largest finite binary64.
-    pub fn to_si(&self, decimal: &Decimal<'_>) -> Option<f64> {
-        match self.factor {
-            Some((n, exp)) => decimal.scaled(&Big::from(u64::from(n)), None, exp),
-            None => Some(norm(decimal.to_f64()? * DEG)),
-        }
-    }
 }
 
 /// The named unit of that name.
 pub(crate) fn named(name: &str) -> Option<&'static Named> {
     NAMED.iter().find(|u| u.name == name)
+}
+
+/// A unit of factor 1 for `dim`, as the printer writes it: the named unit of that dimension, or
+/// else a compound unit of the base units' names, `m3` and `m2` for powers of `m`, positive
+/// exponents before the `/` and negative ones after it (`m3/s`, `kg/(m.s.s)`). A dimension with
+/// only negative exponents puts `m` on both sides (`m/(K.m)`). `None` when that takes more than
+/// [`MAX_UNIT_NAMES`] names, or for the empty dimension.
+pub(crate) fn si_unit(dim: &Dimension) -> Option<String> {
+    if dim.is_empty() {
+        return None;
+    }
+    if let Some(u) = NAMED.iter().find(|u| u.is_si() && u.has_dimension(dim)) {
+        return Some(u.name.to_string());
+    }
+    // Every base unit is a named unit of factor 1; `m` also has `m2` and `m3`. With no
+    // positive exponent, `m` goes on both sides.
+    let names = |base: &str, e: i32| match base {
+        "m" => e.unsigned_abs().div_ceil(3),
+        _ => e.unsigned_abs(),
+    };
+    let count = dim
+        .iter()
+        .map(|(b, &e)| u64::from(names(b, e)))
+        .sum::<u64>()
+        + if dim.values().any(|&e| e > 0) { 0 } else { 2 };
+    if count > MAX_UNIT_NAMES as u64 {
+        return None;
+    }
+    let (mut above, mut below) = (Vec::new(), Vec::new());
+    for (base, &e) in dim {
+        let mut left = e.unsigned_abs();
+        while left > 0 {
+            let (name, n) = match (base.as_str(), left) {
+                ("m", 3..) => ("m3", 3),
+                ("m", 2) => ("m2", 2),
+                (b, _) => (named(b)?.name, 1),
+            };
+            if e > 0 { &mut above } else { &mut below }.push(name);
+            left -= n;
+        }
+    }
+    if above.is_empty() {
+        above.push("m");
+        below.push("m");
+    }
+    let above = above.join(".");
+    Some(match below.as_slice() {
+        [] => above,
+        [one] => format!("{above}/{one}"),
+        _ => format!("{above}/({})", below.join(".")),
+    })
 }
 
 /// A dimension as a static list of exponents.

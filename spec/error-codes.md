@@ -17,6 +17,7 @@ also lists the marker reasons of Annex C item 41.
   beside it and follows the sketch. The Kind column gives the kind on an instance. The same
   condition on a type node, during [expansion](../docs/spec-sketch.md#expanding-a-type-node), or
   reported by a validator that evaluates, is a validation error with the same code.
+  `unsupported` has no kind anywhere ([Not implemented](#not-implemented)).
 * A load error carries the code `load` unless a row below names it
   ([E2](evaluation.md#decisions)).
 * A flex case's `error` names a code of kind evaluation, or `meshUnresolved` (Annex C item 51).
@@ -142,6 +143,18 @@ both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges
 | `notPinned` | a digest that is not on the locally provisioned pin list, a file in the user's configuration; a definition embedded in a file the user opens with explicit trust counts as provisioned (Annex C item 23); for a supplied mesh, only a digest a literal names (Annex C item 51) | same |
 | `pinMismatch` | a resolved document whose id and version differ from the reference | same |
 | `meshUnresolved` | a supplied mesh the instance places that is unresolved, or whose digest, chosen by value, is not on the pin list (step 6; Annex C item 51) | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
+
+### Not implemented
+
+Added 2026-12-11 ([ADR 0020](../docs/adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)
+D15). This code is not a failure of the document and has no [error kind](../docs/spec-sketch.md#error-kinds):
+a tool reports it apart from its diagnostics, with the field path of the member, and does not
+count it as a load, evaluation or validation error. A conformance run does not count a case
+that meets it as passed.
+
+| Code | Kind | Condition |
+|---|---|---|
+| `unsupported` | none | the document is valid as far as the implementation checked it, and uses a construct the implementation does not implement yet; rules the implementation did not reach past that construct are unchecked |
 
 ### Load
 

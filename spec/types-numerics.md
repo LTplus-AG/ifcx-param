@@ -114,11 +114,11 @@ the exponents before `/` and subtracts those after it. `l/s` has factor 1/1000 a
 using it is a load error (`kg/furlong`, `m/s/s`, `W/m2.K`, `deg/s`, `kg / m3`).
 
 A compound unit is written where a JSON string names a unit: the `u` of a quantity literal
-`{q, u}` and a `displayUnit`. Expression text cannot write one after a numeral, since a numeral
-takes one `Name` as its unit ([lowering rule 6](grammar-and-lowering.md#lowering)): `1 kg/m3` is
-`1 kg` divided by the name `m3`. Write `7850 kg / 1 m3`. In an input's `default`, `range`,
-`step`, `allowed` and `steps`, `u` is a named unit of the input's dimension; a compound unit there
-is a load error ([T1](#decisions)).
+`{q, u}` and a `displayUnit`, and in expression text after a numeral, with no whitespace inside
+it ([lowering rule 6](grammar-and-lowering.md#lowering), amended 2026-12-11): `7850 kg/m3` is
+one quantity, and `7850 kg / m3` divides `7850 kg` by the name `m3`. In an input's `default`,
+`range`, `step`, `allowed` and `steps`, `u` is a named unit of the input's dimension; a compound
+unit there is a load error ([T1](#decisions)).
 
 ### Temperatures
 

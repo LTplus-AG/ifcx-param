@@ -27,6 +27,8 @@ pub(crate) struct Token<'a> {
     pub tok: Tok<'a>,
     /// Byte offset of the token's first character in the expression string.
     pub at: usize,
+    /// Byte offset just past the token's last character.
+    pub end: usize,
 }
 
 /// Longest match first: every two-character symbol before the one-character ones.
@@ -91,7 +93,11 @@ pub(crate) fn tokenize(text: &str, base: usize) -> Result<Vec<Token<'_>>, Error>
                 format!("unexpected character {c:?}"),
             ));
         };
-        out.push(Token { tok, at });
+        out.push(Token {
+            tok,
+            at,
+            end: base + i,
+        });
     }
     Ok(out)
 }

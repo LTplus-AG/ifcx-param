@@ -84,7 +84,11 @@ pair('limitDigits', (n) => [
   ['digits-numeral', { text: `= 1.${'0'.repeat(n - 1)}` }],
   ['digits-q', { value: { q: `1.${'0'.repeat(n - 1)}`, u: 'm' } }],
 ]);
-pair('limitUnitNames', (n) => [['unit-names', { value: { q: '1', u: list(n, () => 'm').join('.') } }]]);
+// Unit names: m joined by `.`, after a numeral in text and as a u.
+pair('limitUnitNames', (n) => {
+  const u = list(n, () => 'm').join('.');
+  return [['unit-names-text', { text: `= 1 ${u}` }], ['unit-names', { value: { q: '1', u } }]];
+});
 pair('limitExponent', (n) => [['exponent-literal', { value: { op: 'lit', args: [1, { m: n }] } }]]);
 // Typing results: pow nested seven deep with exponent 16, closed by 7 or 8, gives 7 × 16^7 within
 // the limit and 8 × 16^7 = 2^31, the limit plus one.
@@ -188,7 +192,7 @@ const recount = {
   // not depend on the lowering it checks; it holds for this one shape.
   limitAstNodes: (c) => 2 + c.document.derived.a.expr.split(',').length,
   limitDigits: (c) => (c.text ?? c.value.q).replace(/[^0-9]/g, '').length,
-  limitUnitNames: (c) => c.value.u.split(/[./()]/).filter(Boolean).length,
+  limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
   limitUseDepth: (c) => { let d = 0; for (let x = c.document; x.representations[0].ops[0].op === 'use'; d++) x = c.bundle[x.representations[0].ops[0].ref.definition]; return d; },
   limitString: (c) => quoted(c.text).reduce((s, q) => s + [...q].length, 0),

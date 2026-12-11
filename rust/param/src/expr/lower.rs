@@ -80,19 +80,7 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         )
     })?;
     check_digits(decimal.int, decimal.frac)?;
-    let unit = Unit::parse(u).map_err(|err| match err {
-        UnitError::NotAUnit => Error::new(
-            ErrorCode::InvalidValue,
-            format!("{} is not a unit", excerpt(u)),
-        ),
-        UnitError::TooManyNames => Error::new(
-            ErrorCode::UnitNamesLimit,
-            format!(
-                "unit {} holds more than {MAX_UNIT_NAMES} unit names",
-                excerpt(u)
-            ),
-        ),
-    })?;
+    let unit = Unit::parse(u).map_err(|err| unit_error(err, u, ErrorCode::InvalidValue))?;
     let value = unit.to_si(&decimal).ok_or_else(|| {
         Error::new(
             ErrorCode::NumberRange,
@@ -107,6 +95,21 @@ fn quantity(q: &Value, u: &Value) -> Result<Lit, Error> {
         value,
         dim: unit.dim,
     })
+}
+
+/// The error for a string [`Unit::parse`] refused: `not_a_unit`, or
+/// [`ErrorCode::UnitNamesLimit`].
+pub(crate) fn unit_error(err: UnitError, u: &str, not_a_unit: ErrorCode) -> Error {
+    match err {
+        UnitError::NotAUnit => Error::new(not_a_unit, format!("{} is not a unit", excerpt(u))),
+        UnitError::TooManyNames => Error::new(
+            ErrorCode::UnitNamesLimit,
+            format!(
+                "unit {} holds more than {MAX_UNIT_NAMES} unit names",
+                excerpt(u)
+            ),
+        ),
+    }
 }
 
 /// An enum member the scope declares.
@@ -158,9 +161,22 @@ pub(crate) fn resolve_names(node: &Node, scope: &Scope) -> Result<(), Error> {
 
 /// Resolves the names of an AST node read from JSON, as text resolves them while it parses:
 /// refs against the scope and the lambda variables around them, enum members against their
-/// enums.
+/// enums. An enum member under a lambda whose variable is the enum's name is an error, since
+/// text would read `E.m` there as a field of the variable (rule 5.1).
 fn check_names(node: &Node, scope: &Scope, bound: &mut Vec<String>) -> Result<(), Error> {
     match node {
+        Node::Lit(Lit::Enum { name, .. })
+            if bound.contains(name) && scope.enum_members(name).is_some() =>
+        {
+            Err(Error::new(
+                ErrorCode::ShadowedEnum,
+                format!(
+                    "a member of the enum {} inside a lambda whose variable is {0}, which text \
+                     cannot write",
+                    excerpt(name)
+                ),
+            ))
+        }
         Node::Lit(Lit::Enum { name, member }) => check_enum(scope, name, member),
         Node::Lit(_) => Ok(()),
         Node::Ref(path) => check_ref(path, scope, bound),

@@ -81,20 +81,21 @@ const nfcDeep = (x) => {
   return x;
 };
 // One token after optional whitespace (space, tab, LF, CR); any other character is an error.
-const TOKEN = /[ \t\n\r]*(?:("(?:[^"\\]|\\.)*"|[0-9]+(?:\.[0-9]+)?|[A-Za-z_]\w*|=>|&&|\|\||[!=<>]=|[-+*\/<>!()[\],.])|$)/y;
+const TOKEN = /([ \t\n\r]*)(?:("(?:[^"\\]|\\.)*"|[0-9]+(?:\.[0-9]+)?|[A-Za-z_]\w*|=>|&&|\|\||[!=<>]=|[-+*\/<>!()[\],.])|$)/y;
+// The tokens, and for each whether whitespace stands before it.
 function tokenize(text) {
-  const out = [];
+  const out = []; const spaced = [];
   for (TOKEN.lastIndex = 0; TOKEN.lastIndex < text.length;) {
     const at = TOKEN.lastIndex; const m = TOKEN.exec(text);
     if (!m) throw new Error('unexpected character ' + JSON.stringify(text.slice(at).replace(/^[ \t\n\r]*/, '')[0]));
-    if (m[1] === undefined) break;
-    out.push(m[1]);
+    if (m[2] === undefined) break;
+    out.push(m[2]); spaced.push(m[1] !== '');
   }
-  return out;
+  return [out, spaced];
 }
 class Parser {
   constructor(text, enums) {
-    this.t = tokenize(text.slice(1));
+    [this.t, this.spaced] = tokenize(text.slice(1));
     this.i = 0; this.enums = enums; this.bound = [];
   }
   // A lambda variable shadows an enum name in the lambda's body.
@@ -110,12 +111,34 @@ class Parser {
     const q = (sign < 0 ? '-' : '') + t;
     // A unit name directly after a numeral is a unit; anywhere else it is a name. quantity()
     // checks a q's digits, so only a numeral without a unit is checked here.
-    if (UNITS.has(this.peek())) return litQuantity({ q, u: this.pop() });
+    if (this.unitName(this.i)) return litQuantity({ q, u: this.unit() });
     checkDigits(t);
     if (t.includes('.')) return ast('lit', norm(decimalToDouble(q)), {});
     const v = Number(q);
     if (!Number.isSafeInteger(v)) throw new Error('integer literal out of range: ' + q);
     return ast('lit', norm(v));
+  }
+  // A unit after a numeral (rule 6): a unit name and every unit part glued to it, as one unit
+  // string; quantity() rejects one that is not a unit.
+  unit() {
+    const start = this.i++;
+    for (let n; (n = this.unitPart(this.i));) this.i += n;
+    return this.t.slice(start, this.i).join('');
+  }
+  // Whether token k is a unit name: a named unit not followed by `(`, which makes it a call (grammar rule 4).
+  unitName(k) { return UNITS.has(this.t[k]) && this.t[k + 1] !== '('; }
+  // The token count of the unit part at token k, each token glued to the one before it: `.` or
+  // `/` and a unit name, or `/(`, unit names joined by `.`, and `)`. 0 when no whole part starts there.
+  unitPart(k) {
+    const glued = (j, tok) => j < this.t.length && !this.spaced[j] && (tok === undefined || this.t[j] === tok);
+    const unit = (j) => glued(j) && this.unitName(j);
+    if ((glued(k, '.') || glued(k, '/')) && unit(k + 1)) return 2;
+    if (!glued(k, '/') || !glued(k + 1, '(')) return 0;
+    for (let j = k + 2; unit(j); j += 2) {
+      if (glued(j + 1, ')')) return j + 2 - k;
+      if (!glued(j + 1, '.')) return 0;
+    }
+    return 0;
   }
   expr(min = 1) {
     let n; const t = this.pop(); let paren = false;
@@ -640,6 +663,9 @@ function loadChecks(d, checkNames) {
     if (checkNames && n.op === 'ref' && !scope.has(n.args[0])) throw new Error(`name ${n.args[0]} is not declared or bound here`);
     if (n.op === 'ref' && n.args.length > 1 && fieldless.has(n.args[0])) throw new Error(`${n.args[0]} has no field ${n.args[1]}; only a context has fields`);
     if (n.op === 'lambda' && parent !== 'map' && parent !== 'lambda') throw new Error('a lambda is allowed only as an argument of map');
+    // Enum names are not in `scope`, so one there is a lambda variable, which shadows the enum:
+    // text cannot write this member (rule 5.1).
+    if (n.op === 'lit' && isPlainObject(n.args[0]) && scope.has(n.args[0].enum) && Object.hasOwn(enums, n.args[0].enum)) throw new Error(`a member of the enum ${n.args[0].enum} inside a lambda whose variable is ${n.args[0].enum}`);
     if (n.op === 'lookup') {
       const t = own(d.tables, n.args[0].args[0]);
       if (!t || t.catalog) throw new Error(`lookup on ${n.args[0].args[0]}, which is not a lookup table`);

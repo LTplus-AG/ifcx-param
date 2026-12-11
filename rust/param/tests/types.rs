@@ -7,8 +7,8 @@
 //! typing rules, declared types and registry codes.
 
 use ifcx_param::expr::{
-    input_literal, lower, typecheck, Column, ErrorCode, Lit, NameKind, Node, Scope, Table, Type,
-    TypeEnv,
+    input_literal, lower, typecheck, Column, ErrorCode, EvalErrorCode, Lit, NameKind, Node, Scope,
+    Table, Type, TypeEnv,
 };
 use ifcx_param::jcs::{parse, parse_document, JcsError, Value};
 
@@ -118,12 +118,13 @@ fn every_named_unit_lowers_in_text_and_json() {
         };
         assert_eq!(value.to_bits(), from_json.0.to_bits(), "{u}");
     }
-    // Old sketch units that are not in the table, and compounds, do not follow a numeral.
-    for text in ["= 1 l/s", "= 2 degC", "= 1 kg/m3"] {
-        assert!(
-            lower(&Value::String(text.into()), &Scope::new()).is_err(),
-            "{text}"
-        );
+    // Old sketch units that are not in the table do not follow a numeral; compounds do.
+    assert!(lower(&Value::String("= 2 degC".into()), &Scope::new()).is_err());
+    for (text, u) in [("= 1 l/s", "l/s"), ("= 1 kg/m3", "kg/m3")] {
+        let node = lower(&Value::String(text.into()), &Scope::new()).unwrap();
+        let json = format!(r#"{{"q": "1", "u": "{u}"}}"#);
+        let from_json = lower(&parse(&json).unwrap(), &Scope::new()).unwrap();
+        assert_eq!(node, from_json, "{text}");
     }
 }
 
@@ -405,11 +406,12 @@ fn registry_codes() {
     assert_eq!(code(&deep), Some("limitAstDepth"));
     assert_eq!(ErrorCode::NoTextForm.registry_code(), None);
     assert_eq!(ErrorCode::Type.registry_code(), Some("load"));
-    // The codes `ErrorCode::registry_code` and `JcsError::registry_code` return, kept in this list
-    // by hand, are rows of the registry.
+    // The codes `ErrorCode::registry_code`, `JcsError::registry_code` and
+    // `EvalErrorCode::registry_code` return, kept in this list by hand, are rows of the registry.
     let registry = include_str!("../../../spec/error-codes.md");
     let jcs = JcsError::TooDeep { limit: 600 }.registry_code();
-    for code in ["load", "limitPow", "limitAstDepth", jcs] {
+    let unsupported = EvalErrorCode::Unsupported.registry_code();
+    for code in ["load", "limitPow", "limitAstDepth", jcs, unsupported] {
         assert!(registry.contains(&format!("| `{code}` |")), "{code}");
     }
 }

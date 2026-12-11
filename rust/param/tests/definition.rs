@@ -97,7 +97,10 @@ fn load_errors(text: &str) -> Vec<String> {
 
 fn unsupported(text: &str) -> String {
     match load_error(text) {
-        LoadError::Unsupported { path, .. } => path,
+        e @ LoadError::Unsupported { .. } => {
+            assert_eq!(e.registry_code(), "unsupported");
+            e.path().to_string()
+        }
         other => panic!("not unsupported: {other:?}"),
     }
 }

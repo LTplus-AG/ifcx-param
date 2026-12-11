@@ -105,7 +105,9 @@ Unary       ::= ("-" | "!") Unary | Postfix
 Postfix     ::= Primary ("." Name)*
 Primary     ::= Number | String | "true" | "false" | Call | Name | List | "(" Expr ")"
 Number      ::= "-"? Numeral Unit?
-Unit        ::= Name
+Unit        ::= UnitName UnitPart*
+UnitPart    ::= ("." | "/") UnitName | "/" "(" UnitName ("." UnitName)* ")"
+UnitName    ::= Name
 Call        ::= Name "(" Args? ")"
 List        ::= "[" Args? "]"
 Args        ::= Expr ("," Expr)*
@@ -118,8 +120,14 @@ These rules settle where the grammar alone would allow two parses:
    name: `(v) => v`, `v.x => v` and `b || v => v` are errors.
 2. **Signed numbers.** A `Unary` that begins with `-` followed by a `Numeral` is a signed
    `Number` (lowering rule 4); a `-` after a complete operand is binary: `a -2` is `a - 2`.
-3. **Units.** `Unit` matches only a [named unit](types-numerics.md#named-units)
-   (lowering rule 6); any other name after a numeral fails (`2 x`, `2 mmx`).
+3. **Units.** `UnitName` matches only a [named unit](types-numerics.md#named-units)
+   (lowering rule 6) that `(` does not follow (rule 4); any other name after a numeral fails (`2 x`, `2 mmx`). Whitespace may
+   stand between the numeral and the first `UnitName`, and nowhere else in a `Unit`. A
+   `UnitPart` is read only whole, and the `Unit` takes every whole part that follows; a token
+   that starts no whole part ends it. So `2 m/a` is `2 m` divided by `a`, and `2 m/s.x` is the
+   field `x` of `2 m/s`. The `Unit`'s text MUST be a named or
+   [compound unit](types-numerics.md#compound-units): `1 m/s/s`, `1 W/m2.K` and `1 deg/s`
+   are errors.
 4. **Calls.** A `Name` followed by `(` is a `Call`, whitespace or not, so `foo (a)` is a call.
 5. **Literals.** The names `true` and `false` are always the boolean literals.
 6. **Trailing commas** are errors: `min(a, b,)`, `[a,]`.
@@ -194,10 +202,15 @@ the result.
    `ref host x`, since a name does not fold.
 5. **Names, enum members and field paths.** A `Name` lowers by what it names, in this order:
    1. A lambda variable bound in an enclosing lambda body shadows every other name, an enum
-      name, an input, a repeat index and `handedness` included; it lowers to `ref`.
+      name, an input, a repeat index and `handedness` included; it lowers to `ref`. Text then
+      cannot write a member of that enum inside the body, so an AST node holding one there
+      (`{"op": "lit", "args": [{"enum": "DN", "member": "dn15"}]}` under a lambda whose
+      variable is `DN`) is an error (amended 2026-12-11, so that such a node has a text form,
+      ADR 0020 D15).
    2. A declared enum's name followed by `.` and a field is an enum member:
       `DN.dn25` is `{"op": "lit", "args": [{"enum": "DN", "member": "dn25"}]}`. A field that is
-      not a member of the enum, and an enum name not followed by `.`, are errors.
+      not a member of the enum, and an enum name not followed by `.`, are errors. A unit part
+      glued after a numeral's unit is not a `Name` (rule 6), so `2 m/K` is a unit.
    3. Input, derived value and table names, datum names (1.1), context names (1.1), `handedness`,
       and a `repeat` index name within that repeat's `key` and `body`, lower to
       `{"op": "ref", "args": ["depth"]}`. A name that is none of these, and not bound by a
@@ -225,10 +238,26 @@ the result.
    `{"op": "ref", "args": ["host", "true"]}` are errors. The id grammar excludes both as well
    ([Definition documents](../docs/spec-sketch.md#definition-documents)), so no enum member is
    named `true` or `false`.
-6. **Unit names.** A unit name directly after a numeral is that numeral's unit; anywhere else it is
-   a name under rule 5. Unit names are not reserved: with an input `m`, `2 m` is two metres and
-   `2 * m` reads the input. A literal takes one unit and no compound: `1 l/s` is `1 l` divided by
-   the name `s`, an error unless `s` is declared; write `5 l / 1 s` for 5 l/s.
+6. **Unit names.** A unit name directly after a numeral starts that numeral's unit (grammar
+   rule 3); anywhere else it is a name under rule 5. Unit names are not reserved: with an input
+   `m`, `2 m` is two metres and `2 * m` reads the input. A `/` or `.` glued on both sides
+   continues the unit when a whole `UnitPart` follows: `1 l/s` is one litre per second, a
+   quantity of dimension `{"m": 3, "s": -1}`, whether or not a name `s` is declared, and
+   `2 W/(m2.K)` is one unit. Whitespace on either side of the `/` divides: `1 l / s`, `1 l/ s`
+   and `1 l /s` are `1 l` divided by the name `s`. The quantity lowers by rule 1, with the
+   compound unit's exact factor.
+   **Amended 2026-12-11** ([ADR 0020](../docs/adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)
+   D15, [ADR 0003](../docs/adr/0003-expression-language-units-and-geometric-types.md)): this
+   rule read "A literal takes one unit and no compound: `1 l/s` is `1 l` divided by the name
+   `s`". A glued unit part is read before names are resolved, whatever the scope binds, so text
+   with a name that is also a unit after an unspaced `/` or `.` lowers to a different node under
+   the two readings. That holds for every name of rules 5.1 to 5.3, for example an input
+   (`1 l/s` or `2 m/(s)` with an input `s`), an enum (`2 m/K.x` with an enum `K`) or a lambda variable
+   (`map(xs, s => 2 m/s)`). An enum name without a field (`2 m/K` with an enum `K`) was an error
+   and now loads. After a unit, `(` groups a denominator and `.` joins units only as
+   part of a whole `UnitPart`; otherwise they keep their meaning as grouping and field access
+   (`2 m/(a)`, `2 mm.x`). A unit name followed by `(` is a call (grammar rule 4) and starts no
+   unit or part: `2 m/min(3, 4)` divides by the call.
 7. **`pow`.** `pow(x, n)` takes an integer literal `n` from 0 to the exponent limit
    ([Limits](limits.md#the-table)); v1.0 has no `pow` with a real
    exponent. Its multiplication order is in [Types and numerics](types-numerics.md#pow).
@@ -292,9 +321,9 @@ follows from the rule that rejects it, by the [registry](error-codes.md): `limit
 limit of rule 7 does; its `why` names the rule it targets.
 
 The CI job "Docs and examples" runs `docs/examples/tools/check-lowering.mjs`, which checks the
-example lowering against every vector and round-trips every expression in `docs/examples`: each
-AST, from source text or from a canonical document, is printed as text and parsed back to the
-same AST. The printer is a test aid. This file does not fix one text form for a given AST.
+example lowering against every vector and round-trips the AST of every vector that lowers and
+every expression in `docs/examples`: each AST, from a vector, from source text or from a
+canonical document, is printed as text and parsed back to the same AST. The printer is a test aid. This file does not fix one text form for a given AST.
 
 ## Decisions
 

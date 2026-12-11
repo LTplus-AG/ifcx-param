@@ -9,9 +9,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   node. `typecheck` types a node against a `TypeEnv` (the types of the names in scope) and
   returns a `Typed` tree, every node with its type. `evaluate` gives a typed node's value (`Val`)
   against `Values`, the values of the names in scope, or an `EvalError` with a registry code of
-  kind evaluation; `sin`, `cos`, `tan` and `atan2` come from `math`. `evaluate_metered` also
-  charges each `lookup` to a `LookupMeter`, the per-instance `limitLookup`. Units, compound
-  units included, follow `spec/types-numerics.md`. Errors carry a stable code, mapped to the
+  kind evaluation, or `unsupported` (no kind) for a construct the crate does not evaluate yet;
+  `sin`, `cos`, `tan` and `atan2` come from `math`. `evaluate_metered` also charges each
+  `lookup` to a `LookupMeter`, the per-instance `limitLookup`. Units, compound units included,
+  follow `spec/types-numerics.md`. Errors carry a stable code, mapped to the
   spec's error-code registry by `ErrorCode::registry_code` except the printer's `NoTextForm`,
   and for text a byte offset.
 - `jcs`, the RFC 8785 canonicaliser that every ifcx-param hash is taken over. `parse_document`
@@ -30,10 +31,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
-  `LoadError::Unsupported`, which makes no claim about the member it names. It reports every
-  load error of a document that passes the schema, sorted by field path.
+  `LoadError::Unsupported`, which makes no claim about the member it names;
+  `LoadError::registry_code` maps both to the registry. It reports every load error of a
+  document that passes the schema, sorted by field path.
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
-  procedural records, the material partition and the `sourceHash` preimage and digest.
+  procedural records, the material partition and the `sourceHash` preimage and digest, or a
+  `Failure` (`Failure::Unsupported` for a construct it does not evaluate yet, not a document
+  failure).
   `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
   check and the record walk are iterative. `Evaluation::bake` meshes the records through a
   `kernel::Kernel` into the baked children (`usd::usdgeom::mesh`, the marker, the material
