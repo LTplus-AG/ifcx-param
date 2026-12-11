@@ -105,18 +105,20 @@ fn unsupported(text: &str) -> String {
     }
 }
 
-/// A `use` is outside the subset and rejected at load, before any walk over nested
-/// definitions starts, so a definition that names itself cannot recurse.
+/// A definition that uses itself through `ref` is a load error at the `ref`, found before the
+/// walk over nested definitions recurses.
 #[test]
-fn a_use_is_rejected_at_load() {
+fn a_definition_that_uses_itself_is_a_load_error() {
     let ops = format!(
         r#"{{"op": "use", "ref": {{"definition": "example.org/test/box@1.0.0", "digest": "sha256-{}"}}, "id": "self"}}"#,
         "0".repeat(64)
     );
-    assert_eq!(
-        unsupported(&definition(&body(&ops))),
-        "/representations/0/ops/0/op"
-    );
+    let text = definition(&body(&ops));
+    let itself = |_: &str, _: &str| Some(text.clone());
+    let errors = Definition::load_with(&text, &itself).expect_err("a cycle");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].registry_code(), "load");
+    assert_eq!(errors[0].path(), "/representations/0/ops/0/ref");
 }
 
 /// The composition walks in the slice are flat: an `inherits` edge map in an output digest is

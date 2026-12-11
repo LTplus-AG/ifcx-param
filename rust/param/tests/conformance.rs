@@ -43,7 +43,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 91, 49),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 43, 31),
+    ("limits.json", Limits, 43, 32),
     ("load.json", Load, 7, 7),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 51, 0),
@@ -1234,7 +1234,7 @@ fn limit_cases_check_what_they_pin() {
         r#""text": "= map([1 m], z => z)", "outcome": {"kind": "evaluation"}"#
     )));
     // A document case loads the document in either form: one that fails to load is not "ok",
-    // a load error with the case's own code passes, and a bundle of definitions waits.
+    // and a load error with the case's own code passes. Its bundle resolves the pins.
     assert!(failed(&case(
         "limitDigits",
         r#""document": {}, "outcome": "ok""#
@@ -1276,11 +1276,21 @@ fn limit_cases_check_what_they_pin() {
         )),
         Outcome::NotYet(NotYet::Limit)
     );
-    assert_eq!(
-        outcome(&case(
-            "limitUseDepth",
-            r#""document": {}, "bundle": [], "outcome": "ok""#
-        )),
-        Outcome::NotYet(NotYet::Subset)
+    let using = |pin: &str| {
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/u", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy", "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u", "ref": {{"definition": "{pin}", "digest": "sha256-{}"}}}}]}}]}}"#,
+            "0".repeat(64)
+        )
+    };
+    let leaf = r#"{"form": "source", "kind": "definition", "id": "example.org/leaf", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy"}"#;
+    let ok = format!(
+        r#""document": {}, "bundle": {{"example.org/leaf@1.0.0": {leaf}}}, "outcome": "ok""#,
+        using("example.org/leaf@1.0.0")
     );
+    assert_eq!(outcome(&case("limitUseDepth", &ok)), Outcome::Pass);
+    let unresolved = format!(
+        r#""document": {}, "bundle": {{}}, "outcome": "ok""#,
+        using("example.org/leaf@1.0.0")
+    );
+    assert!(failed(&case("limitUseDepth", &unresolved)));
 }

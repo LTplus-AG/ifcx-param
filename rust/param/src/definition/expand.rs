@@ -100,6 +100,20 @@ impl Run<'_> {
                     }
                 }
             }
+            // `at`, then each binding in input id order; expanding the nested definition is
+            // not implemented yet.
+            OpKind::Use { values, .. } => {
+                self.at(op)?;
+                for (id, node) in values {
+                    self.eval(node, &p(&format!("values/{id}")))?;
+                }
+                return Err(Failure::Unsupported {
+                    path: op.path.clone(),
+                    what: "expanding a use".into(),
+                    at: None,
+                    source: None,
+                });
+            }
             OpKind::Repeat { count, max, .. } => {
                 let frame = self.at(op)?;
                 let Val::Integer(count) = self.eval(count, &p("count"))? else {

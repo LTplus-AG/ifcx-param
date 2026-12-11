@@ -9,13 +9,14 @@
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, and `block` envelopes. The ops load into an op graph and evaluation
+//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (loaded; expanding it is
+//! not implemented yet), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
-//! tables) load and are not read. Anything else (`use`, `revolve`,
+//! tables) load and are not read. Anything else (`use` by `slot` or shared, `revolve`,
 //! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -40,13 +41,16 @@ mod compose;
 mod cost;
 mod eval;
 mod expand;
+mod nest;
 mod settable;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
+use std::sync::Arc;
 
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use eval::{Evaluation, Failure, ValidationError};
+pub use nest::Resolve;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Error,
@@ -231,6 +235,10 @@ pub struct Definition {
     /// Whether the document declares `interface.ports`, so the derived record holds `ports`.
     declares_ports: bool,
     reads_handedness: bool,
+    /// The bounds of the static recurrence (`spec/limits.md`): Depth(d), Uses(d) and Cost(d).
+    depth: u32,
+    uses: u64,
+    cost: u64,
 }
 
 struct Derived {
@@ -296,6 +304,12 @@ enum OpKind {
         index: String,
         key: Option<Node>,
         body: Vec<usize>,
+    },
+    /// A non-shared `use` by `ref`: the definition pinned, held once however many sites use it,
+    /// and each binding of `values` by nested input id, typed as that input.
+    Use {
+        definition: Arc<Definition>,
+        values: BTreeMap<String, Node>,
     },
 }
 
@@ -657,13 +671,39 @@ impl Definition {
     /// (`spec/wire-schemas.md`, Use), then typed. Fails with every load error found, sorted by
     /// field path (E2); never an empty list. A failure to parse, non-canonical bytes and a schema
     /// failure each stop loading and are reported alone.
+    ///
+    /// A `use` by `ref` is `unresolved`: [`Definition::load_with`] resolves it.
     pub fn load(bytes: &str) -> Result<Self, Vec<LoadError>> {
+        Self::load_with(bytes, &|_: &str, _: &str| None)
+    }
+
+    /// As [`Definition::load`], with each definition a `use` pins by `ref` found through
+    /// `resolver` and loaded first, in either form, each pin once.
+    pub fn load_with(bytes: &str, resolver: &dyn Resolve) -> Result<Self, Vec<LoadError>> {
+        Self::load_in(bytes, &mut nest::Nest::new(resolver))
+    }
+
+    fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, Vec<LoadError>> {
         let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
+        let uses = nest.prepare(&document);
+        Self::load_prepared(bytes, document, uses)
+    }
+
+    /// Loads canonical `bytes`, parsed as `document`, its nested definitions already resolved.
+    fn load_prepared(
+        bytes: &str,
+        document: Value,
+        uses: BTreeMap<nest::Pin, nest::Nested>,
+    ) -> Result<Self, Vec<LoadError>> {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(vec![invalid("", "the bytes are not in canonical form")]);
         }
         check_definition(&document).map_err(|f| vec![invalid(&f.path, f.message)])?;
-        Loader::default().load(&document, digest(bytes.as_bytes()))
+        let loader = Loader {
+            uses,
+            ..Loader::default()
+        };
+        loader.load(&document, digest(bytes.as_bytes()))
     }
 
     /// Loads a source-form definition document (`form: source`): expression positions hold
@@ -673,10 +713,23 @@ impl Definition {
     /// expressions keep the spans of their text, and the bytes of its canonical form; the
     /// canonical form loads through [`Definition::load`], so its digests are this definition's.
     /// Errors inside an expression carry a [`SourceSpan`].
-    pub(crate) fn load_source(document: &Value) -> Result<(Self, String, Value), Vec<LoadError>> {
+    pub(crate) fn load_source(
+        document: &Value,
+        resolver: &dyn Resolve,
+    ) -> Result<(Self, String, Value), Vec<LoadError>> {
+        Self::load_source_in(document, &mut nest::Nest::new(resolver))
+    }
+
+    fn load_source_in(
+        document: &Value,
+        nest: &mut nest::Nest<'_>,
+    ) -> Result<(Self, String, Value), Vec<LoadError>> {
         let source = normalise_source(document);
+        // Both loads below read the nested definitions resolved here.
+        let uses = nest.prepare(&source);
         let loader = Loader {
             source: true,
+            uses: uses.clone(),
             ..Loader::default()
         };
         // The digests are taken from the canonical form below.
@@ -688,7 +741,8 @@ impl Definition {
         let bytes = canonical_string(&canonical).map_err(|e| vec![LoadError::from_json(e)])?;
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
-        let stored = Self::load(&bytes)?;
+        let parsed = parse_document(&bytes).map_err(|e| vec![LoadError::from_json(e)])?;
+        let stored = Self::load_prepared(&bytes, parsed, uses)?;
         Ok((
             Self {
                 evaluation_digest: stored.evaluation_digest,
@@ -744,6 +798,8 @@ struct Loader {
     scopes: Vec<Scoped>,
     /// The entry of `scopes` in use.
     scope_id: usize,
+    /// What each pin of the document's `use` ops resolved to.
+    uses: BTreeMap<nest::Pin, nest::Nested>,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
@@ -941,19 +997,44 @@ impl Loader {
                 ));
             }
         }
-        let roots = envelopes.iter().map(|(_, slot)| slot);
-        let roots = roots.chain(entries.iter().flat_map(|e| &e.ops));
-        let total = cost::total(&self.graph, &self.own_weight, self.weight, roots);
-        if total > cost::MAX_COST {
-            self.report(LoadError::Invalid {
-                code: "limitCost",
-                path: String::new(),
-                message: format!(
-                    "a cost of at least {total} units, past limitCost ({}), with every op weighing 1",
+        let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
+        let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
+        let bounds = cost::bounds(
+            &self.graph,
+            &self.own_weight,
+            self.weight,
+            &envelope_ops,
+            &entry_ops,
+        );
+        // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
+        if bounds.depth > nest::MAX_USE_DEPTH {
+            self.too_deep();
+        }
+        let past = |code, what: String| LoadError::Invalid {
+            code,
+            path: String::new(),
+            message: what,
+            source: None,
+        };
+        if bounds.uses > nest::MAX_USE_COUNT {
+            self.report(past(
+                "limitUseCount",
+                format!(
+                    "{} use occurrences, past limitUseCount ({})",
+                    bounds.uses,
+                    nest::MAX_USE_COUNT
+                ),
+            ));
+        }
+        if bounds.cost > cost::MAX_COST {
+            self.report(past(
+                "limitCost",
+                format!(
+                    "a cost of at least {} units, past limitCost ({}), with every op weighing 1",
+                    bounds.cost,
                     cost::MAX_COST
                 ),
-                source: None,
-            });
+            ));
         }
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
@@ -986,6 +1067,9 @@ impl Loader {
             ports,
             declares_ports,
             reads_handedness: names_handedness(doc),
+            depth: bounds.depth,
+            uses: bounds.uses,
+            cost: bounds.cost,
         };
         Ok((def, self.lowered))
     }
@@ -1722,6 +1806,7 @@ impl Loader {
                     ));
                     None
                 }
+                None if name == "use" => self.use_op(m, path),
                 None => self.solid(name, m, path, inputs, false),
             },
             _ => self.solid(name, m, path, inputs, false),

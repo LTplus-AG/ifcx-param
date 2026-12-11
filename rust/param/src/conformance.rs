@@ -1986,11 +1986,15 @@ mod limits {
     /// that also holds a construct this crate does not load waits unless that settles the
     /// code, and so does one whose uses name other definitions.
     fn document(case: &Value, own: &str, code: &str) -> Result<Verdict, Outcome> {
-        if get(case, "bundle").is_some() {
-            return Err(Outcome::NotYet(NotYet::Subset));
-        }
         let text = document_text(case)?;
-        let Err(diagnostics) = crate::document::Document::load(&text) else {
+        // The bundle resolves each pin; its digests are all zeros, step 2 being outside these.
+        let bundle = get(case, "bundle");
+        let resolve = |pin: &str, _: &str| {
+            bundle
+                .and_then(|b| get(b, pin))
+                .and_then(|d| canonical_string(d).ok())
+        };
+        let Err(diagnostics) = crate::document::Document::load_with(&text, &resolve) else {
             return Ok(Verdict::Accepted);
         };
         let codes: Vec<&'static str> = diagnostics

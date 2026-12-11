@@ -2,15 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch` and
-//! `repeat`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
-//! graph slots; those ops are queued and load after it, depth first.
+//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch`, `repeat`
+//! and `use`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
+//! graph slots, which are queued and load after it, depth first, or for a `use` the nested
+//! definition, loaded before the document.
 
 use std::collections::BTreeMap;
 
+use super::nest::Nested;
 use super::{
-    expr_error, invalid, present, str_member, token, unsupported, LoadError, Loader, Op, OpKind,
-    Scoped, Work, MAX_REPEAT,
+    expr_error, invalid, present, str_member, token, unsupported, utf16_order, LoadError, Loader,
+    Op, OpKind, Scoped, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
@@ -191,5 +193,147 @@ impl Loader {
             key: present(key)?,
             body: body?,
         })
+    }
+
+    /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
+    /// scope as the nested input it binds. Only a non-shared `use` by `ref` loads; `slot` and
+    /// `shared: true` are unsupported for now. A pin that did not resolve to a definition that
+    /// loads is reported at `ref`, but a nested definition deeper than `limitUseDepth` is this
+    /// document's too deep, reported at `#`.
+    pub(super) fn use_op(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
+        let p = |k: &str| format!("{path}/{k}");
+        let members = ["ref", "slot", "values", "shared", "context"];
+        let common = self.common(m, path, &members, false);
+        if !m.contains_key("id") {
+            self.report(invalid(&p("id"), "missing: a use needs an id"));
+        }
+        if m.contains_key("context") {
+            let e = self.beyond("1.1", &p("context"), "member \"context\"");
+            self.report(e);
+        }
+        match m.get("shared") {
+            None | Some(Value::Bool(false)) => {}
+            Some(Value::Bool(true)) => self.report(unsupported(&p("shared"), "a shared use")),
+            Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
+        }
+        let definition = match (m.get("ref"), m.contains_key("slot")) {
+            (Some(r), false) => self.nested(r, &p("ref")),
+            (None, true) => {
+                self.report(unsupported(&p("slot"), "a use through a slot"));
+                None
+            }
+            _ => {
+                self.report(invalid(path, "a use takes exactly one of ref and slot"));
+                None
+            }
+        };
+        let values = match (m.get("values"), &definition) {
+            (Some(Value::Object(v)), Some(d)) => {
+                let mut out = BTreeMap::new();
+                for (id, v) in utf16_order(v) {
+                    let at = format!("{}/{}", p("values"), token(id));
+                    let Some(input) = d.inputs.get(id) else {
+                        self.report(invalid(
+                            &at,
+                            format!("the nested definition has no input {id:?}"),
+                        ));
+                        continue;
+                    };
+                    if let Type::Enum(_) = input.ty {
+                        self.report(unsupported(&at, "a binding of a nested enum input"));
+                        continue;
+                    }
+                    if let Some(node) = self.expr(Some(v), &at, &input.ty.clone()) {
+                        out.insert(id.clone(), node);
+                    }
+                }
+                Some(out)
+            }
+            (Some(Value::Object(_)), None) | (None, _) => Some(BTreeMap::new()),
+            (Some(_), _) => {
+                self.report(invalid(&p("values"), "not an object"));
+                None
+            }
+        };
+        let (when, at) = common?;
+        Some(Op {
+            path: format!("#{path}"),
+            when,
+            at,
+            kind: OpKind::Use {
+                definition: definition?,
+                values: values?,
+            },
+        })
+    }
+
+    /// The definition a `ref` pins, loaded before this document, or None with the reason
+    /// reported.
+    fn nested(&mut self, r: &Value, path: &str) -> Option<std::sync::Arc<super::Definition>> {
+        let field = |k: &str| match r {
+            Value::Object(m) => match m.get(k) {
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (Some(pin), Some(digest)) = (field("definition"), field("digest")) else {
+            self.report(invalid(path, "not a {definition, digest} pin"));
+            return None;
+        };
+        let at = |code, message: String| LoadError::Invalid {
+            code,
+            path: path.to_string(),
+            message,
+            source: None,
+        };
+        match self.uses.get(&(pin.clone(), digest)).cloned() {
+            Some(Nested::Loaded(d)) => return Some(d),
+            Some(Nested::Unresolved) | None => {
+                self.report(at("unresolved", format!("{pin} is found nowhere")));
+            }
+            Some(Nested::PinMismatch(found)) => {
+                self.report(at("pinMismatch", format!("{pin} resolved to {found}")));
+            }
+            Some(Nested::Cycle) => {
+                self.report(at("load", format!("{pin} uses this definition again")));
+            }
+            Some(Nested::TooDeep) => self.too_deep(),
+            Some(Nested::Failed(codes)) => {
+                let mut seen = std::collections::BTreeSet::new();
+                for code in codes.into_iter().filter(|c| seen.insert(*c)) {
+                    // A nested Depth past the limit makes this one's pass it too.
+                    if code == "limitUseDepth" {
+                        self.too_deep();
+                    } else if code == "unsupported" {
+                        let what = format!("{pin}, which uses what this evaluator does not");
+                        self.report(unsupported(path, what));
+                    } else {
+                        let message = format!("{pin} fails to load with {code}");
+                        self.report(at(code, message));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// `limitUseDepth` at `#`, once.
+    pub(super) fn too_deep(&mut self) {
+        let reported = self
+            .errors
+            .iter()
+            .any(|e| e.registry_code() == "limitUseDepth" && e.path().is_empty());
+        if !reported {
+            self.report(LoadError::Invalid {
+                code: "limitUseDepth",
+                path: String::new(),
+                message: format!(
+                    "uses nest deeper than limitUseDepth ({})",
+                    super::nest::MAX_USE_DEPTH
+                ),
+                source: None,
+            });
+        }
     }
 }
