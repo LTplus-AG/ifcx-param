@@ -140,8 +140,15 @@ fn polygon_error_vectors_raise_their_codes() {
         let polygon = points(&pairs(get(op, "profile").and_then(|p| get(p, "points"))));
         let doc = definition(&[extrude("e", 1.0, &polygon, None)]);
         let want = match text(get(case, "error").expect("error")) {
-            "point not finite" | "outline extent overflows" => "nonFinite",
-            _ => "polygon",
+            "point not finite" | "signed area not finite" | "outline extent overflows" => {
+                "nonFinite"
+            }
+            "fewer than 3 points"
+            | "two points equal"
+            | "zero area"
+            | "outline intersects itself"
+            | "no ear" => "polygon",
+            other => panic!("{name}: no code for the reason {other:?}"),
         };
         match evaluate(&doc) {
             Err(Failure::Evaluation { code, path, .. }) => {

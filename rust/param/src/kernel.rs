@@ -125,7 +125,9 @@ pub trait Kernel {
 /// The mesh [`Kernel::extrude`] must return for `outline` and `levels`: the `block` and
 /// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
-/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel.
+/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
+/// assumes an outline that passed the polygon tests of O7, the extent bound among them: past
+/// it, an orientation can overflow and the cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
