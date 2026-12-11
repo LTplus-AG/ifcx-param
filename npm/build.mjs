@@ -6,7 +6,7 @@
 // (`--target web`). The wasm-bindgen CLI must be the version Cargo.lock pins for the crate, since
 // the generated glue and the wasm must match; `WASM_BINDGEN` names the binary if it is not on PATH.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,12 @@ const wasm = join(target, 'wasm32-unknown-unknown', 'release', 'ifcx_param_wasm.
 run(bindgen, ['--target', 'web', '--out-dir', join(root, 'npm', 'pkg'), wasm]);
 // The wasm carries the crate's MIT-derived maths, so the package carries its notices with the licence.
 const math = join(root, 'rust', 'param', 'src', 'math');
-for (const [from, name] of [[root, 'LICENSE'], [math, 'NOTICE.md'], [math, 'LICENSE-libm.txt']]) {
-  copyFileSync(join(from, name), join(root, 'npm', name));
-}
+copyFileSync(join(root, 'LICENSE'), join(root, 'npm', 'LICENSE'));
+copyFileSync(join(math, 'LICENSE-libm.txt'), join(root, 'npm', 'LICENSE-libm.txt'));
+const source = 'https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param/src/math';
+writeFileSync(
+  join(root, 'npm', 'NOTICE.md'),
+  `> Copied from ${source}: the files it names are there, and pkg/ifcx_param_wasm_bg.wasm holds\n> them compiled.\n\n` +
+    readFileSync(join(math, 'NOTICE.md'), 'utf8'),
+);
 console.log('built npm/pkg');
