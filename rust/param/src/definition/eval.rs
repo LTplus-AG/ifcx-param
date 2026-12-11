@@ -1160,9 +1160,10 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, _)) = self.profile(profile, &op.path)? else {
+                let Some((prof, outline)) = self.profile(profile, &op.path)? else {
                     return Ok(None);
                 };
+                self.rectangle_cap(&prof, &outline, &p("profile"))?;
                 r.insert("profile".into(), prof);
             }
             Solid::Revolve { profile, angle } => {
@@ -1180,6 +1181,9 @@ impl Run<'_> {
                 };
                 if outline.points().any(|&[u, _]| u < 0.0) {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
+                }
+                if !matches!(a, Val::Number(x) if x == std::f64::consts::TAU) {
+                    self.rectangle_cap(&prof, &outline, &p("profile"))?;
                 }
                 r.insert("profile".into(), prof);
             }
@@ -1267,6 +1271,26 @@ impl Run<'_> {
             .filter(|o| o.points().flatten().all(|v| v.is_finite()))
             .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
         Ok(Some((prof, outline)))
+    }
+
+    // A rectangle can collapse when its origin is added in binary64 (#57).
+    // Polygons have already passed ear clipping as a profile condition.
+    fn rectangle_cap(
+        &mut self,
+        profile: &Value,
+        outline: &Outline,
+        path: &str,
+    ) -> Result<(), Failure> {
+        if let Outline::Polygon(points) = outline {
+            if matches!(profile.get_member("profile"), Some(Value::String(k)) if k == "rectangle") {
+                polygon::ears(points, &mut self.steps).map_err(|e| match e {
+                    Invalid::Tripped => Failure::Pending { path: path.into() },
+                    Invalid::NonFinite => Self::fail(path.into(), "nonFinite"),
+                    Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions

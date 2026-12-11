@@ -67,7 +67,7 @@
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
   checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
   whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
-  flex case whose slot candidate the vectors do not hold waits for its definition. 155 of 184
+  flex case whose slot candidate the vectors do not hold waits for its definition. 157 of 186
   pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed

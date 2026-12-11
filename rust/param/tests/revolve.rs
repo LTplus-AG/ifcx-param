@@ -369,18 +369,15 @@ fn the_elbow_digest_is_pinned() {
 }
 
 /// A rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) has no ear. A full turn has
-/// no caps, so it evaluates and bakes. A partial turn's cap fails; at which step, evaluation or
-/// bake, waits on #57.
+/// no caps, so it evaluates and bakes. A partial turn fails at evaluation (#57).
 #[test]
 fn a_full_turn_clips_no_cap() {
     let flat = json(r#"{"op": "rectangle", "x": 1, "y": 1, "origin": [1e17, 0]}"#);
     let full = evaluate(&definition(&[revolve(TAU, &profile(&flat, None))])).expect("evaluates");
     full.bake(&mut Rules).expect("a full turn bakes");
-    match evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))])) {
-        Ok(part) => {
-            let err = part.bake(&mut Rules).expect_err("a partial turn has a cap");
-            assert!(err.to_string().contains("no ear"), "{err}");
-        }
-        part => assert_eq!(failure(part).1, format!("{OP}/profile")),
-    }
+    let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))]));
+    assert_eq!(
+        failure(partial),
+        ("capTriangulation", format!("{OP}/profile"))
+    );
 }

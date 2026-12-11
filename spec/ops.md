@@ -237,6 +237,9 @@ of remaining point indices, initially 0 to n − 1:
    orient(b, c, q) ≥ 0 and orient(c, a, q) ≥ 0. The first ear found gives the triangle (a, b, c)
    and is removed from R.
 2. Repeat while R holds three or more indices. A pass that finds no ear is an evaluation error.
+   For a rectangle in an `extrude` or a partial `revolve`, report `capTriangulation` at
+   `profile` in step 6 after the other O7 tests. A full turn has no cap. A `polygon` still
+   checks its ears as a profile condition and reports `polygon` at `points`.
 
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
 cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
