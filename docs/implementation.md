@@ -518,6 +518,8 @@ Before M0.5 starts, a maintainer opens the ifc-lite tracking issue with the `rea
 guidelines, Work selection); ifc-lite PRs close it and PRs here reference it. The maintainer also
 decides the stacking plan for about 9,000 to 11,000 lines over fourteen PRs in two repositories.
 
+How the M0.5 exit criteria were run is in the [M0.5 exit record](milestones/m05-exit.md).
+
 ## Performance
 
 No number here is a commitment; the only ones recorded so far are the provisional
