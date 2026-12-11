@@ -75,18 +75,6 @@ pub enum LoadError {
     },
 }
 
-impl LoadError {
-    /// The registry code: the code of an [`LoadError::Invalid`], or `unsupported` for an
-    /// [`LoadError::Unsupported`]. That is not a failure of the document, and loading stopped at
-    /// the member, so the rules it did not reach are unchecked.
-    pub fn registry_code(&self) -> &'static str {
-        match self {
-            Self::Invalid { code, .. } => code,
-            Self::Unsupported { .. } => "unsupported",
-        }
-    }
-}
-
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -107,6 +95,16 @@ impl LoadError {
     pub fn path(&self) -> &str {
         match self {
             Self::Invalid { path, .. } | Self::Unsupported { path, .. } => path,
+        }
+    }
+
+    /// The registry code: the code of an [`LoadError::Invalid`], or `unsupported` for an
+    /// [`LoadError::Unsupported`]. That is not a failure of the document, and the rules of the
+    /// member it names are unchecked.
+    pub fn registry_code(&self) -> &'static str {
+        match self {
+            Self::Invalid { code, .. } => code,
+            Self::Unsupported { .. } => "unsupported",
         }
     }
 }

@@ -57,7 +57,6 @@ pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
 impl ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::path(&self) -> &str
-impl ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::registry_code(&self) -> &'static str
 impl core::clone::Clone for ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::clone(&self) -> ifcx_param::definition::LoadError
