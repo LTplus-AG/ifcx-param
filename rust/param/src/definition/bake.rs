@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use super::eval::Evaluation;
 use super::{utf16_order, Member};
@@ -150,7 +151,8 @@ impl BakeError {
 
 impl Evaluation {
     /// Bakes the records through `kernel`: one child per entry of the material partition, its
-    /// solids concatenated in record order (`spec/ops.md`, Assembly), each point placed through
+    /// solids concatenated in record order (`spec/ops.md`, Assembly), a supplied mesh placed
+    /// without a kernel call, each point placed through
     /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
     /// in the canonical order (`spec/evaluation.md`, step 6): the representation entries in the
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
@@ -192,6 +194,9 @@ impl Evaluation {
             }
         }
         let mut budget = Budget::default();
+        let mut add = |record: &Value, mesh: &mut Mesh| {
+            solid(record, kernel, &self.meshes, mesh, &mut budget)
+        };
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
@@ -199,7 +204,7 @@ impl Evaluation {
             for i in range.clone() {
                 let record = list.get(i).ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
-                solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+                add(record, meshes.entry(name).or_default())?;
             }
         }
         let envelopes = match records.get_member("envelopes") {
@@ -208,7 +213,7 @@ impl Evaluation {
         };
         for (id, record) in envelopes {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
-            solid(record, kernel, meshes.entry(name).or_default(), &mut budget)?;
+            add(record, meshes.entry(name).or_default())?;
         }
         // Every child's bytes are counted before any child is built, so an instance over the
         // limit stops before it allocates a mesh tree.
@@ -230,8 +235,9 @@ impl Evaluation {
 
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
     /// (`spec/hashes-records.md`, Derived record). `uses` maps each use site expanded to the
-    /// document digest pinned there; in the slice `packages` is empty and no supplied mesh is
-    /// placed. `bake` must come from this evaluation. v1.0
+    /// document digest pinned there, and `meshes`, when a supplied mesh was placed, each digest
+    /// placed once in code unit order; in the slice `packages` is empty. `bake` must come from
+    /// this evaluation. v1.0
     /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
@@ -240,25 +246,28 @@ impl Evaluation {
             .iter()
             .map(|(k, c)| (k.clone(), string(&c.output_digest)))
             .collect();
+        let mut dependencies = BTreeMap::from([
+            ("definition".to_string(), string(&self.document_digest)),
+            (
+                "uses".into(),
+                Value::Object(
+                    self.uses
+                        .iter()
+                        .map(|(site, d)| (site.clone(), string(d)))
+                        .collect(),
+                ),
+            ),
+            ("packages".into(), Value::Object(BTreeMap::new())),
+        ]);
+        // Digests are ASCII, so their order is the code unit order.
+        if !self.meshes.is_empty() {
+            let digests = self.meshes.keys().map(|d| string(d)).collect();
+            dependencies.insert("meshes".into(), Value::Array(digests));
+        }
         let mut record = BTreeMap::from([
             ("inputsHash".to_string(), string(stamp.inputs_hash)),
             ("sourceHash".into(), string(self.source_hash())),
-            (
-                "dependencies".into(),
-                Value::Object(BTreeMap::from([
-                    ("definition".to_string(), string(&self.document_digest)),
-                    (
-                        "uses".into(),
-                        Value::Object(
-                            self.uses
-                                .iter()
-                                .map(|(site, d)| (site.clone(), string(d)))
-                                .collect(),
-                        ),
-                    ),
-                    ("packages".into(), Value::Object(BTreeMap::new())),
-                ])),
-            ),
+            ("dependencies".into(), Value::Object(dependencies)),
             ("outputDigest".into(), Value::Object(output)),
             ("evaluator".into(), string(stamp.evaluator)),
             ("language".into(), string(&self.language)),
@@ -284,17 +293,61 @@ struct Budget {
     floor: usize,
 }
 
-/// Appends one record's solid to `mesh`: its outline through the kernel, then each point
-/// placed and rounded, the indices offset by the points before them.
+impl Budget {
+    /// Charges a mesh of the instance against `limitOutput`.
+    fn charge(&mut self, mesh: &Mesh) -> Result<(), BakeError> {
+        let n = mesh.points.len();
+        self.vertices = self.vertices.saturating_add(n);
+        let floor = n
+            .saturating_mul(8)
+            .saturating_add(mesh.triangles.len().saturating_mul(6));
+        self.floor = self.floor.saturating_add(floor);
+        if self.vertices > LIMIT_VERTICES || self.floor > LIMIT_BYTES {
+            return Err(BakeError::LimitOutput);
+        }
+        Ok(())
+    }
+}
+
+/// Appends one record's solid to `mesh`: a supplied mesh from `supplied` by its digest, or its
+/// outline through the kernel; then each point placed and rounded, the indices offset by the
+/// points before them.
 fn solid(
     record: &Value,
     kernel: &mut dyn Kernel,
+    supplied: &BTreeMap<String, Arc<Mesh>>,
     mesh: &mut Mesh,
     budget: &mut Budget,
 ) -> Result<(), BakeError> {
     let path = text(record.get_member("path")).to_string();
+    match text(record.get_member("record")) {
+        "mesh" => {
+            let digest = text(record.get_member("digest"));
+            let local = supplied
+                .get(digest)
+                .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
+            budget.charge(local)?;
+            place(local, record, &path, mesh)
+        }
+        _ => place(
+            &kernel_solid(record, kernel, &path, budget)?,
+            record,
+            &path,
+            mesh,
+        ),
+    }
+}
+
+/// A block, extrude or revolve record's mesh through the kernel, in its local frame, charged to `budget`
+/// and checked against the rules' mesh.
+fn kernel_solid(
+    record: &Value,
+    kernel: &mut dyn Kernel,
+    path: &str,
+    budget: &mut Budget,
+) -> Result<Mesh, BakeError> {
     let rejected = |reason: &str| BakeError::Rejected {
-        path: path.clone(),
+        path: path.to_string(),
         reason: reason.to_string(),
     };
     let (outline, sweep) = outline(record).ok_or_else(|| {
@@ -302,7 +355,9 @@ fn solid(
     })?;
     let failed = |f| match f {
         KernelFailure::Rejected(reason) => rejected(&reason),
-        KernelFailure::Pending => BakeError::Pending { path: path.clone() },
+        KernelFailure::Pending => BakeError::Pending {
+            path: path.to_string(),
+        },
     };
     // A cap with no ear fails the record whatever the kernel would do.
     let (want, local) = match sweep {
@@ -315,15 +370,7 @@ fn solid(
             kernel.revolve(&outline, angle).map_err(failed)?,
         ),
     };
-    let n = local.points.len();
-    budget.vertices = budget.vertices.saturating_add(n);
-    let floor = n
-        .saturating_mul(8)
-        .saturating_add(local.triangles.len().saturating_mul(6));
-    budget.floor = budget.floor.saturating_add(floor);
-    if budget.vertices > LIMIT_VERTICES || budget.floor > LIMIT_BYTES {
-        return Err(BakeError::LimitOutput);
-    }
+    budget.charge(&local)?;
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
     if local != want {
@@ -331,6 +378,13 @@ fn solid(
             "not the mesh of spec/ops.md, Solids, in its order",
         ));
     }
+    Ok(local)
+}
+
+/// Appends `local`, a record's mesh in its local frame, to `mesh`: each point placed through the
+/// record's frames and rounded, `nonFinite` at `path` when it is not finite, the triangles in
+/// order with their indices offset by the points before them.
+fn place(local: &Mesh, record: &Value, path: &str, mesh: &mut Mesh) -> Result<(), BakeError> {
     let frames: Vec<Placement> = items(record.get_member("frames"))
         .iter()
         .map(Placement::of)
@@ -344,7 +398,7 @@ fn solid(
         for (out, v) in point.iter_mut().zip(placed) {
             *out = round(v).ok_or_else(|| BakeError::Evaluation {
                 code: "nonFinite",
-                path: path.clone(),
+                path: path.to_string(),
             })?;
         }
         mesh.points.push(point);
@@ -631,7 +685,7 @@ fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
     }
 }
 
-fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
+pub(super) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
     match items(v) {
         [a, b, c] => Some([num(Some(a))?, num(Some(b))?, num(Some(c))?]),
         _ => None,

@@ -13,17 +13,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::cost::Bounds;
-use super::{normalise_source, Definition, LoadError, Member};
+use super::{normalise_source, Definition, LoadError, Member, Meshes};
 use crate::jcs::{parse_document, Value};
 
 /// Finds the definition documents a `use` pins by `ref` (`spec/evaluation.md`, step 2).
 ///
 /// Checking the digest and the pin list is the resolver's: a document it returns is loaded as
-/// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver.
+/// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver, with no supplied
+/// meshes.
 pub trait Resolve {
     /// The text of the definition document pinned as `definition` (`<id>@<version>`) with
     /// `digest`, in either form, or `None` when it is found nowhere (`unresolved`).
     fn resolve(&self, definition: &str, digest: &str) -> Option<String>;
+
+    /// The supplied meshes: the mesh digests on the pin list and the bytes found for each
+    /// (spec sketch, Supplied meshes). A load reads them once, for the root and every definition
+    /// it uses, and the definitions keep them for evaluation; a slot candidate loaded at
+    /// evaluation takes the root's. `None`, the default, pins no mesh.
+    fn meshes(&self) -> Option<&Meshes> {
+        None
+    }
 }
 
 impl<F: Fn(&str, &str) -> Option<String>> Resolve for F {
@@ -67,6 +76,8 @@ pub(super) struct Prepared {
     /// The candidate document each slot `default` pins, parsed and not loaded, or None when it
     /// does not resolve to the definition pinned. The load checks of a slot default read it.
     pub(super) candidates: BTreeMap<Pin, Option<Arc<Value>>>,
+    /// The resolver's supplied meshes.
+    pub(super) meshes: Meshes,
 }
 
 /// The nested definitions of one root load.
@@ -79,6 +90,7 @@ pub(crate) struct Nest<'r> {
     root: Option<String>,
     /// Each slot default's candidate read so far.
     candidates: BTreeMap<Pin, Option<Arc<Value>>>,
+    meshes: Meshes,
 }
 
 impl<'r> Nest<'r> {
@@ -89,6 +101,7 @@ impl<'r> Nest<'r> {
             depths: BTreeMap::new(),
             root: None,
             candidates: BTreeMap::new(),
+            meshes: resolver.meshes().cloned().unwrap_or_default(),
         }
     }
 
@@ -116,6 +129,7 @@ impl<'r> Nest<'r> {
             })
             .collect();
         Prepared {
+            meshes: self.meshes.clone(),
             candidates,
             depth: self.depth(&pins),
             uses: pins
@@ -276,12 +290,15 @@ pub(super) enum NotLoaded {
 }
 
 /// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
-/// it names resolved through `resolver`; or why it does not load.
+/// it names resolved through `resolver` and the supplied meshes `meshes`, the root's, so one
+/// instance sees one pin list; or why it does not load.
 pub(super) fn load_candidate(
     resolver: &dyn Resolve,
+    meshes: &Meshes,
     pin: &Pin,
 ) -> Result<Arc<Definition>, NotLoaded> {
     let mut nest = Nest::new(resolver);
+    nest.meshes = meshes.clone();
     let Some(doc) = nest.read(pin) else {
         return Err(NotLoaded::Code(match nest.loaded.get(pin) {
             Some(Nested::PinMismatch(_)) => "pinMismatch",

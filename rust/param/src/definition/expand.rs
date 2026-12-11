@@ -270,6 +270,7 @@ impl<'d> Run<'d> {
             materials,
             parts: std::mem::take(&mut self.parts),
             sites: self.sites.as_ref().map(|_| BTreeMap::new()),
+            meshes: std::mem::take(&mut self.meshes),
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
@@ -277,6 +278,7 @@ impl<'d> Run<'d> {
         self.steps = nested.steps;
         self.key = nested.key;
         self.parts = nested.parts;
+        self.meshes = nested.meshes;
         self.frames = nested.frames;
         if placed {
             self.frames.pop();
