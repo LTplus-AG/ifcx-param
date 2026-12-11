@@ -15,7 +15,9 @@
 //!
 //! What the slice evaluator covers is what loads; a member past it is reported as `unsupported`,
 //! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) apply to each
-//! `default` at load and to each value [`Document::flex`] and [`Definition::evaluate`] are given.
+//! `default` at load (failing at `#/inputs/<id>/default`), to each value [`Document::flex`] and
+//! [`Definition::evaluate`] are given (at `#/inputs/<id>`), and to each value a `use` by `ref`
+//! binds (at `<site>#/inputs/<id>`).
 
 use std::collections::BTreeMap;
 

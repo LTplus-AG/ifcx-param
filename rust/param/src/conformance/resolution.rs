@@ -110,6 +110,8 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     let values = Value::Object(trace.values.take().unwrap_or_default());
     match (result, status) {
         (Err(Failure::Unsupported { .. }), _) => return Ok(Outcome::NotYet(NotYet::Subset)),
+        // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
+        (Err(Failure::Pending { .. }), _) => return Ok(Outcome::NotYet(NotYet::Limit)),
         (Ok(_), "current") => {
             same("values", &values, get(expect, "values"))?;
             let uses = Value::Object(
@@ -140,12 +142,10 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     Ok(Outcome::Pass)
 }
 
-/// A failure as `spec/evaluation.md` writes its diagnostic, for a flex case: `None` for one no
-/// flex case can expect.
+/// A failure as `spec/evaluation.md` writes its diagnostic, for a flex case: `None` for one
+/// that writes no marker, which no flex case can expect.
 fn diagnostic(f: &Failure) -> Option<Value> {
-    if matches!(f, Failure::Validation(_) | Failure::Unsupported { .. }) {
-        return None;
-    }
+    f.marker()?;
     let d = Diagnostic::evaluation(f).into_iter().next()?;
     get(&d.to_json(), "diagnostic").cloned()
 }

@@ -1376,14 +1376,7 @@ fn an_example_resolves_its_uses_by_digest() {
 
 /// The resolution vectors with only the case `id`, edited by `edit`, as the runner sees it.
 fn resolution_case(id: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> Outcome {
-    let source = VECTORS
-        .iter()
-        .find(|v| v.file == "resolution.json")
-        .expect("registered")
-        .source;
-    let Value::Object(mut file) = parse(source).expect("parses") else {
-        panic!("an object")
-    };
+    let mut file = resolution_file();
     let Some(Value::Array(cases)) = file.remove("cases") else {
         panic!("cases")
     };
@@ -1395,7 +1388,25 @@ fn resolution_case(id: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) ->
         })
         .expect("the case");
     edit(&mut case);
-    file.insert("cases".into(), Value::Array(vec![Value::Object(case)]));
+    resolution_outcome(file, Value::Object(case))
+}
+
+/// resolution.json as an object.
+fn resolution_file() -> BTreeMap<String, Value> {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "resolution.json")
+        .expect("registered")
+        .source;
+    let Value::Object(file) = parse(source).expect("parses") else {
+        panic!("an object")
+    };
+    file
+}
+
+/// The outcome of `case` run alone in `file`.
+fn resolution_outcome(mut file: BTreeMap<String, Value>, case: Value) -> Outcome {
+    file.insert("cases".into(), Value::Array(vec![case]));
     let text = canonical_string(&Value::Object(file)).unwrap();
     run(Kind::Resolution, &text)
         .unwrap()
@@ -1411,6 +1422,51 @@ fn expecting<'a>(member: &'a str, v: &'a str) -> impl FnOnce(&mut BTreeMap<Strin
             panic!("expect")
         };
         expect.insert(member.into(), parse(v).unwrap());
+    }
+}
+
+/// A flex case that trips the kernel-steps watchdog waits, whatever it expects: a trip decides
+/// nothing (`spec/limits.md`).
+#[test]
+fn a_flex_case_that_trips_the_watchdog_waits() {
+    // One comb of 10,000 points spends several times the instance's kernel steps.
+    let lit = |x: usize| format!(r#"{{"op": "lit", "args": [{x}, {{"m": 1}}]}}"#);
+    let n = 10_000;
+    let mut comb = vec![(0, 0), (n - 2, 0)];
+    comb.extend((0..n - 2).map(|k| (n - 2 - k, if k % 2 == 0 { 2 } else { 1 })));
+    let points: Vec<String> = comb
+        .iter()
+        .map(|&(x, y)| format!(r#"{{"op": "list", "args": [{}, {}]}}"#, lit(x), lit(y)))
+        .collect();
+    let op = format!(
+        r#"{{"op": "extrude", "id": "e", "material": {{"op": "ref", "args": ["mat"]}},
+        "depth": {}, "profile": {{"op": "polygon", "points": {{"op": "list", "args": [{}]}}}}}}"#,
+        lit(1),
+        points.join(", ")
+    );
+    let definition = format!(
+        r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/combs",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "inputs": {{"mat": {{"type": "material", "default": {{"uri": "https://example.org/m"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": [{op}]}}]}}"#
+    );
+    let mut file = resolution_file();
+    let Some(Value::Object(bundle)) = file.get_mut("definitions") else {
+        panic!("definitions")
+    };
+    let pin = "example.org/test/combs@1.0.0";
+    bundle.insert(pin.into(), parse(&definition).expect("test JSON"));
+    for expect in [
+        r#"{"status": "current", "values": {}}"#,
+        r##"{"status": "failed", "diagnostic": {"kind": "evaluation", "code": "range", "path": "#/inputs/mat"}}"##,
+        r#"{"status": "notEvaluable", "diagnostics": []}"#,
+    ] {
+        let case = format!(
+            r#"{{"id": "combs", "section": "value-resolution.md#flex-cases", "definition": "{pin}",
+            "flex": {{"values": {{}}}}, "expect": {expect}}}"#
+        );
+        let outcome = resolution_outcome(file.clone(), parse(&case).unwrap());
+        assert_eq!(outcome, Wait(NotYet::Limit), "{expect}");
     }
 }
 
