@@ -376,9 +376,11 @@ fn a_full_turn_clips_no_cap() {
     let flat = json(r#"{"op": "rectangle", "x": 1, "y": 1, "origin": [1e17, 0]}"#);
     let full = evaluate(&definition(&[revolve(TAU, &profile(&flat, None))])).expect("evaluates");
     full.bake(&mut Rules).expect("a full turn bakes");
-    let part = evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))]));
-    assert!(
-        part.map_or(true, |p| p.bake(&mut Rules).is_err()),
-        "a partial turn has a cap"
-    );
+    match evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))])) {
+        Ok(part) => {
+            let err = part.bake(&mut Rules).expect_err("a partial turn has a cap");
+            assert!(err.to_string().contains("no ear"), "{err}");
+        }
+        part => assert_eq!(failure(part).1, format!("{OP}/profile")),
+    }
 }
