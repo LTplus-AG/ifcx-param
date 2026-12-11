@@ -459,6 +459,8 @@ of the npm package, which call that wasm export, the build the viewer uses.
 
 ## M0.5 pull requests
 
+How the M0.5 exit criteria were run is in the [M0.5 exit record](milestones/m05-exit.md).
+
 In this order. **Lands in** says which repository takes the PR.
 
 PRs into this repository pass its own checks, called **CI** in the table:
