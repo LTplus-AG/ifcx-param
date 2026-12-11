@@ -451,9 +451,9 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package (0.x from M1a) and the Python wheel (M1d) are built from this repository and carry
-the kernel-free evaluator, and from M1d the suite. The wheel adds a rules-only kernel and a baked
-layer writer ([ADR 0022](adr/implementation/0022-python-exposure.md)). ifc-lite's wasm links `ifcx-param` and the
-adapter from crates.io. Its `packages/mcp` registers the tool functions of the npm package, which
+the kernel-free evaluator, and from M1d the suite. The wheel adds a kernel for the rules meshes and a baked
+layer writer ([ADR 0022](adr/implementation/0022-python-exposure.md)). ifc-lite's wasm links `ifcx-param` from
+crates.io and the adapter from its own workspace. Its `packages/mcp` registers the tool functions of the npm package, which
 call that wasm export, the build the viewer uses.
 
 ## M0.5 pull requests
