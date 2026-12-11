@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
+  its new `source` member names: once that case passes, its evaluation's documents must be the
+  case's `dependencies`, else the case waits for what that case waits for. 1 of 6 passes; the
+  rest read a lookup package, a slot input or a supplied mesh. `NotYet::Resolution` is gone.
+  A `dependencies` or `source` member outside `dependencies` fails, as does a `dependencies`
+  case with a member besides `name`, `source` and `dependencies`.
+- `spec/tools/hashes.mjs`: each `dependencies` case names its `sourceHash` case in `source`, and
+  the tool checks the case's `definition`, `uses`, `packages` and `meshes` against what that
+  case read. New `sourceHash` case `two supplied meshes, one placed twice`.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is

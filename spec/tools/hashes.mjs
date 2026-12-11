@@ -287,6 +287,18 @@ const sash1 = attrs(casement, P.sash1);
 // to its id.
 const elbowDims101 = clone(elbow); elbowDims101.version = '1.0.1';
 Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
+// A definition placing two supplied meshes, one of them twice. The loader puts the `mesh` op in no
+// release, so the document is lowered with a block in each mesh op's place, which is then swapped in.
+const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
+const zero = [{ q: '0', u: 'm' }, { q: '0', u: 'm' }];
+const meshPlacer = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/mesh-placer', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {},
+  representations: [{ identifier: 'Body', ops: placed.map(([id, , x]) => ({ id, op: 'block', x: zero, y: zero, z: zero, at: { origin: [{ q: x, u: 'm' }, ...zero] } })) }],
+}).doc;
+meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id, at }, i) => {
+  const [, mesh] = placed[i];
+  return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
+});
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
@@ -311,6 +323,7 @@ const source = [
   sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
   sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
     { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
+  sourceCase('two supplied meshes, one placed twice', meshPlacer, { values: {}, profile: { representations: ['Body'] } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
@@ -358,25 +371,14 @@ const bodyKey = [
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
-// A definition placing two supplied meshes, one of them twice. The loader puts the `mesh` op in no
-// release, so the document is lowered with a block in each mesh op's place, which is then swapped in.
-const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
-const zero = [{ q: '0', u: 'm' }, { q: '0', u: 'm' }];
-const meshPlacer = lower({
-  form: 'source', kind: 'definition', id: 'example.org/test/mesh-placer', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {},
-  representations: [{ identifier: 'Body', ops: placed.map(([id, , x]) => ({ id, op: 'block', x: zero, y: zero, z: zero, at: { origin: [{ q: x, u: 'm' }, ...zero] } })) }],
-}).doc;
-meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id, at }, i) => {
-  const [, mesh] = placed[i];
-  return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
-});
+// Each names the sourceHash case whose evaluation it records (`source`, 2026-12-11).
 const dependencies = [
-  { name: 'basin B600 (catalog-products.ifcx)', dependencies: record(catalog, P.basin1).dependencies },
-  { name: 'elbow (catalog-products.ifcx)', dependencies: record(catalog, P.elbow1).dependencies },
-  { name: 'handle pair, 1.0.0 and 1.1.0 at two sites', dependencies: { definition: sha(jcs(pairVersions)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle110)) }, packages: {} } },
-  { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
-  { name: 'elbow nested at a use site', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
-  { name: 'two supplied meshes, one placed twice', dependencies: { definition: sha(jcs(meshPlacer)), uses: {}, packages: {}, meshes: [...new Set(placed.map(([, mesh]) => digestOf(mesh)))].sort() } },
+  { name: 'basin B600 (catalog-products.ifcx)', source: 'basin B600 (catalog-products.ifcx)', dependencies: record(catalog, P.basin1).dependencies },
+  { name: 'elbow (catalog-products.ifcx)', source: 'elbow, a lookup package (catalog-products.ifcx)', dependencies: record(catalog, P.elbow1).dependencies },
+  { name: 'handle pair, 1.0.0 and 1.1.0 at two sites', source: 'handle pair, 1.0.0 and 1.1.0 at two sites', dependencies: { definition: sha(jcs(pairVersions)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle110)) }, packages: {} } },
+  { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', source: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
+  { name: 'elbow nested at a use site', source: 'elbow nested at a use site, its package read there', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
+  { name: 'two supplied meshes, one placed twice', source: 'two supplied meshes, one placed twice', dependencies: { definition: sha(jcs(meshPlacer)), uses: {}, packages: {}, meshes: [...new Set(placed.map(([, mesh]) => digestOf(mesh)))].sort() } },
 ];
 
 // Scenarios: [section, case, case, 'same' | 'differ'] comparing the cases' digests.
@@ -485,6 +487,37 @@ const REQUIRED = {
   sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
   bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
+  dependencies: ['name', 'source', 'dependencies'],
+};
+// Each document a vector reads, by document digest: its pin, its evaluation digest (a
+// definition's) or its package evaluation digest (a package's), and the supplied meshes its
+// `mesh` ops place. Every `mesh` op counts: no vector document has one in an untaken branch or
+// an unbaked representation.
+const placedMeshes = (x) => (Array.isArray(x) ? x.flatMap(placedMeshes)
+  : x && typeof x === 'object' ? [...(x.op === 'mesh' ? [x.digest.args[0]] : []), ...Object.values(x).flatMap(placedMeshes)] : []);
+const READ = new Map([
+  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, meshPlacer]
+    .map((d) => [sha(jcs(d)), { pin: pin(d), digest: evalOf(d), meshes: placedMeshes(d) }]),
+  ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)), meshes: [] }]),
+]);
+// A dependencies case against the preimage of its sourceHash case (hashes-records.md,
+// dependencies): `definition` is the document whose evaluation digest the preimage states, and
+// `uses` and `packages` have the preimage's keys, each a document whose digest the preimage
+// states there; `meshes` holds the meshes those documents place, sorted and distinct, and is
+// absent when they place none.
+const dependenciesOk = (c, src) => {
+  const d = c.dependencies; const pre = src.preimage;
+  const object = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  if (!object(d) || !object(pre)) return false;
+  const read = (doc, digest) => READ.get(doc)?.digest === digest;
+  // `uses` and `packages` are members of every record, empty or not.
+  const same = (k) => Object.hasOwn(d, k) && object(d[k]) && object(pre[k] ?? {}) && isDeepStrictEqual(Object.keys(d[k]).sort(), Object.keys(pre[k] ?? {}).sort())
+    && Object.entries(d[k]).every(([key, doc]) => read(doc, pre[k][key]));
+  const docs = [d.definition, ...Object.values(d.uses ?? {}), ...Object.values(d.packages ?? {})];
+  const meshes = [...new Set(docs.flatMap((doc) => READ.get(doc)?.meshes ?? []))].sort();
+  return Object.keys(d).every((k) => ['definition', 'uses', 'packages', 'meshes'].includes(k))
+    && READ.get(d.definition)?.pin === src.definition && read(d.definition, pre.definition) && same('uses') && same('packages')
+    && isDeepStrictEqual(d.meshes, meshes.length > 0 ? meshes : undefined);
 };
 const SLOT_PATH = /^(?:[^/]+\/)*[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
 const pinsReduced = (x) => {
@@ -511,6 +544,11 @@ function selfCheck(h, r) {
       if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
       // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
       if (s === 'bodyKey' && c.preimage?.slots !== undefined) ok(Object.keys(c.preimage.slots).length > 0 && Object.keys(c.preimage.slots).every((k) => SLOT_PATH.test(k)), `${s} "${c.name}": slot paths`);
+      if (s === 'dependencies') {
+        const src = Object.hasOwn(byName.sourceHash, c.source) ? byName.sourceHash[c.source] : undefined;
+        ok(Object.keys(c).every((k) => REQUIRED.dependencies.includes(k)), `${s} "${c.name}": a member besides ${REQUIRED.dependencies.join(', ')}`);
+        ok(src !== undefined && dependenciesOk(c, src), `${s} "${c.name}": the documents its sourceHash case "${c.source}" read`);
+      } else ok(c.source === undefined && c.dependencies === undefined, `${s} "${c.name}": source or dependencies outside dependencies`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -652,6 +690,17 @@ const MUTATIONS = [
   ['body keys that drop slots, so a nested candidate change goes unseen', (h) => { for (const c of h.bodyKey.filter((x) => x.preimage.slots)) { delete c.preimage.slots; Object.assign(c, vec(c.preimage)); } }],
   ['a body key slot path joined with /', (h) => { const c = h.bodyKey.find((x) => x.preimage.slots); c.preimage.slots = { 'frame/bracket': c.preimage.slots['frame.bracket'] }; Object.assign(c, vec(c.preimage)); }],
   ['a metadata-location vector that keeps an op label', (h) => { const c = h.evaluation.find((x) => x.name === 'every metadata location'); c.preimage.representations[0].ops[0].label = { en: 'Box' }; Object.assign(c, vec(c.preimage)); }],
+  ['a dependencies case whose use site pins another version', (h) => { const c = h.dependencies.find((x) => x.name === 'handle pair, 1.0.0 and 1.1.0 at two sites'); c.dependencies.uses.right = c.dependencies.uses.left; }],
+  ['a dependencies case that drops a package', (h) => { h.dependencies.find((x) => x.name === 'elbow (catalog-products.ifcx)').dependencies.packages = {}; }],
+  ['a dependencies case naming no sourceHash case', (h) => { h.dependencies[0].source = 'nowhere'; }],
+  ['a dependencies case whose meshes repeat', (h) => { const m = h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes; m.push(m[0]); }],
+  ['a dependencies case that drops a mesh', (h) => { h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes.pop(); }],
+  ['a dependencies case with a member the record has not', (h) => { h.dependencies[0].dependencies.slots = {}; }],
+  ['a dependencies case naming an Object.prototype member', (h) => { h.dependencies[0].source = 'constructor'; }],
+  ['a dependencies case with a bytes member', (h) => { h.dependencies[0].bytes = '{}'; }],
+  ['a dependencies case without uses', (h) => { delete h.dependencies[0].dependencies.uses; }],
+  ['a dependencies case whose packages are null', (h) => { h.dependencies[0].dependencies.packages = null; }],
+  ['a sourceHash case with a source member', (h) => { h.sourceHash[0].source = h.sourceHash[0].name; }],
   ['a partition child that names another part\'s record', (h, r) => { r.examples[0].partition.Body.part = 'other'; }],
   ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
   ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],

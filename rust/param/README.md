@@ -143,8 +143,11 @@ The runner relies on these members:
   `scenarios` only (`compare`, rows of list, two case names and `same` or `differ`), passes when
   both cases of every row pass and their digests compare as stated. A failing case fails it; a
   row with a waiting case compares no digests, the other rows still do, and the scenario then
-  waits. A `dependencies` case is
-  not checked; any other case with nothing to check fails.
+  waits. A `dependencies` case, in `dependencies` only and with only `name`, `source` and an
+  object `dependencies`, names a `sourceHash` case in `source`: once that case passes, the
+  case's `dependencies` must be its evaluation's whole record, `definition`, `uses` and
+  `packages` (the slice places no supplied mesh, so a record with `meshes` fails), and otherwise
+  the case waits for what that case waits for. Any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
@@ -181,7 +184,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs value resolution**: every `Hashes` `dependencies` case.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
