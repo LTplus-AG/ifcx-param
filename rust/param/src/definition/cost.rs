@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The static recurrence of `spec/limits.md` that bounds a definition's expansion before anything
-//! is evaluated: Depth(d) against `limitUseDepth`, Uses(d) against `limitUseCount` and Cost(d)
-//! against `limitCost`. Every op weighs 1 for now: the kernel weights come in M1a, and as each is
+//! is evaluated: Uses(d) against `limitUseCount` and Cost(d) against `limitCost`. Depth(d) is
+//! read off the pins ([`super::nest`]). Every op weighs 1 for now: the kernel weights come in M1a, and as each is
 //! at least 1 this never rejects a document the measured weights accept (provisional,
 //! `spec/limits.md`, 2026-12-11).
 
@@ -32,10 +32,9 @@ pub(super) fn nodes(node: &Node) -> u64 {
     }
 }
 
-/// Depth(d), Uses(d) and Cost(d) of one definition.
+/// Uses(d) and Cost(d) of one definition; Depth(d) is read off its pins ([`super::nest`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Bounds {
-    pub(super) depth: u32,
     pub(super) uses: u64,
     pub(super) cost: u64,
 }
@@ -54,7 +53,6 @@ pub(super) fn bounds(
 ) -> Bounds {
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
-    let mut depth = 0;
     let sum = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
     let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
         cases.values().map(|c| sum(of, c)).max().unwrap_or(0)
@@ -80,10 +78,7 @@ pub(super) fn bounds(
                 let reached = max.saturating_mul(sum(&uses, body));
                 (n.saturating_sub(key), max.saturating_mul(each), reached)
             }
-            Some(OpKind::Use { definition: d, .. }) => {
-                depth = depth.max(d.depth.saturating_add(1));
-                (n, d.cost, d.uses.saturating_add(1))
-            }
+            Some(OpKind::Use { definition: d, .. }) => (n, d.cost, d.uses.saturating_add(1)),
         };
         cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
         uses[slot] = reached;
@@ -91,7 +86,6 @@ pub(super) fn bounds(
     // The nodes outside the ops (derived values, checks, entries' `when`, ...) count once.
     let outside = weight - own.values().sum::<u64>();
     Bounds {
-        depth,
         uses: sum(&uses, entries),
         cost: sum(&cost, envelopes)
             .saturating_add(sum(&cost, entries))

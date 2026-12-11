@@ -241,8 +241,8 @@ pub struct Definition {
     /// Whether the document declares `interface.ports`, so the derived record holds `ports`.
     declares_ports: bool,
     reads_handedness: bool,
-    /// The bounds of the static recurrence (`spec/limits.md`): Depth(d), Uses(d) and Cost(d).
-    depth: u32,
+    /// The bounds of the static recurrence (`spec/limits.md`) a parent's own add: Uses(d) and
+    /// Cost(d).
     uses: u64,
     cost: u64,
 }
@@ -700,29 +700,29 @@ impl Definition {
             return Self::load_source_in(&parsed, nest);
         }
         let bytes = canonical_string(&parsed).map_err(|e| vec![LoadError::from_json(e)])?;
-        let uses = nest.prepare(&parsed);
-        let def = Self::load_prepared(&bytes, parsed.clone(), uses)?;
+        let nested = nest.prepare(&parsed);
+        let def = Self::load_prepared(&bytes, parsed.clone(), nested)?;
         Ok((def, bytes, parsed))
     }
 
     fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, Vec<LoadError>> {
         let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
-        let uses = nest.prepare(&document);
-        Self::load_prepared(bytes, document, uses)
+        let nested = nest.prepare(&document);
+        Self::load_prepared(bytes, document, nested)
     }
 
     /// Loads canonical `bytes`, parsed as `document`, its nested definitions already resolved.
     fn load_prepared(
         bytes: &str,
         document: Value,
-        uses: BTreeMap<nest::Pin, nest::Nested>,
+        nested: nest::Prepared,
     ) -> Result<Self, Vec<LoadError>> {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(vec![invalid("", "the bytes are not in canonical form")]);
         }
         check_definition(&document).map_err(|f| vec![invalid(&f.path, f.message)])?;
         let loader = Loader {
-            uses,
+            nested,
             ..Loader::default()
         };
         loader.load(&document, digest(bytes.as_bytes()))
@@ -741,10 +741,10 @@ impl Definition {
     ) -> Result<(Self, String, Value), Vec<LoadError>> {
         let source = normalise_source(document);
         // Both loads below read the nested definitions resolved here.
-        let uses = nest.prepare(&source);
+        let nested = nest.prepare(&source);
         let loader = Loader {
             source: true,
-            uses: uses.clone(),
+            nested: nested.clone(),
             ..Loader::default()
         };
         // The digests are taken from the canonical form below.
@@ -757,7 +757,7 @@ impl Definition {
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
         let parsed = parse_document(&bytes).map_err(|e| vec![LoadError::from_json(e)])?;
-        let stored = Self::load_prepared(&bytes, parsed, uses)?;
+        let stored = Self::load_prepared(&bytes, parsed, nested)?;
         Ok((
             Self {
                 evaluation_digest: stored.evaluation_digest,
@@ -813,8 +813,8 @@ struct Loader {
     scopes: Vec<Scoped>,
     /// The entry of `scopes` in use.
     scope_id: usize,
-    /// What each pin of the document's `use` ops resolved to.
-    uses: BTreeMap<nest::Pin, nest::Nested>,
+    /// What each pin of the document's `use` ops resolved to, and its Depth(d).
+    nested: nest::Prepared,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
@@ -1022,7 +1022,7 @@ impl Loader {
             &entry_ops,
         );
         // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
-        if bounds.depth > nest::MAX_USE_DEPTH {
+        if self.nested.depth > nest::MAX_USE_DEPTH {
             self.too_deep();
         }
         if bounds.uses > nest::MAX_USE_COUNT {
@@ -1068,7 +1068,6 @@ impl Loader {
             ports,
             declares_ports,
             reads_handedness: names_handedness(doc),
-            depth: bounds.depth,
             uses: bounds.uses,
             cost: bounds.cost,
         };

@@ -194,8 +194,8 @@ impl Loader {
     /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
     /// scope as the nested input it binds. Only a non-shared `use` by `ref` loads; `slot` and
     /// `shared: true` are unsupported for now. A pin that did not resolve to a definition that
-    /// loads is reported at `ref`, but a nested definition deeper than `limitUseDepth` is this
-    /// document's too deep, reported at `#`.
+    /// loads is reported at `ref`, but a nested definition whose Depth passes `limitUseDepth`
+    /// makes this one's pass it too, reported at `#`.
     pub(super) fn use_op(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
         let p = |k: &str| format!("{path}/{k}");
         let members = ["ref", "slot", "values", "shared", "context"];
@@ -271,7 +271,7 @@ impl Loader {
             return None;
         };
         let at = |code, message: String| coded(code, path, message);
-        match self.uses.get(&(pin.clone(), digest)).cloned() {
+        match self.nested.uses.get(&(pin.clone(), digest)).cloned() {
             Some(Nested::Loaded(d)) => return Some(d),
             Some(Nested::Unresolved) | None => {
                 self.report(at("unresolved", format!("{pin} is found nowhere")));
@@ -282,7 +282,6 @@ impl Loader {
             Some(Nested::Cycle) => {
                 self.report(at("load", format!("{pin} uses this definition again")));
             }
-            Some(Nested::TooDeep) => self.too_deep(),
             Some(Nested::Failed(codes)) => {
                 let mut seen = std::collections::BTreeSet::new();
                 for code in codes.into_iter().filter(|c| seen.insert(*c)) {

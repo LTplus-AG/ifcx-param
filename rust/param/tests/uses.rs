@@ -190,7 +190,7 @@ fn uses_nest_at_most_limit_use_depth_deep() {
     };
     assert_eq!(depth(8), None);
     assert_eq!(depth(9), Some(vec!["limitUseDepth #".to_string()]));
-    // Far deeper, it stops loading at the limit.
+    // Far deeper, each definition of the chain loads once and fails on its own Depth.
     assert_eq!(depth(40), Some(vec!["limitUseDepth #".to_string()]));
 }
 
@@ -240,11 +240,11 @@ fn a_cycle_longer_than_the_depth_limit_is_a_cycle() {
     );
 }
 
-/// A definition reached first where the depth stop cuts below it loads again where a use
-/// nearer the root reaches it, so the errors do not depend on the order of the ops.
+/// What a pin resolves to does not depend on where it is used, so the errors do not depend on
+/// the order of the ops.
 #[test]
 fn errors_do_not_depend_on_where_a_definition_is_reached_first() {
-    // c1 to c7, then x at level 8, whose use of y is cut; `a` reaches x at level 2.
+    // c1 to c7, then x at level 8 using y at level 9; `a` reaches x at level 2.
     let chain: Vec<(String, [String; 1])> = (1..=7)
         .map(|i| {
             (
@@ -281,6 +281,53 @@ fn errors_do_not_depend_on_where_a_definition_is_reached_first() {
         );
         defs.pop();
     }
+    // A broken definition reached at level 8 through one use and at level 3 through another.
+    let mut defs = graph(&[("a", &["p"]), ("b", &["c"]), ("c", &["p"]), ("p", &["e3"])]);
+    for i in 3..7 {
+        defs.extend(graph(&[(&format!("e{i}"), &[&format!("e{}", i + 1)])]));
+    }
+    defs.push((
+        "e7".into(),
+        definition("e7", &format!("[{}]", use_op("u", "bad", ""))),
+    ));
+    defs.push(("bad".into(), definition("bad", r#"[{"op": "block"}]"#)));
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        defs.push((
+            "root".into(),
+            definition(
+                "root",
+                &format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, "")),
+            ),
+        ));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "limitUseDepth #",
+                "load #/representations/0/ops/0/ref",
+                "load #/representations/0/ops/1/ref"
+            ]
+        );
+        defs.pop();
+    }
+}
+
+/// Each pin is resolved once per root load, however many documents name it: here each of 120
+/// definitions uses every later one.
+#[test]
+fn each_pin_resolves_once_in_a_dense_graph() {
+    let n = 120;
+    let names: Vec<String> = (0..n).map(|i| format!("d{i}")).collect();
+    let later: Vec<Vec<&str>> = (0..n)
+        .map(|i| names[i + 1..].iter().map(String::as_str).collect())
+        .collect();
+    let defs: Vec<(&str, &[&str])> = (0..n).map(|i| (names[i].as_str(), &later[i][..])).collect();
+    let defs = graph(&defs);
+    let root = definition("root", &format!("[{}]", use_op("u", "d0", "")));
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let calls = Cell::new(0);
+    let errors = load_counting(&root, &bundle, &calls).err();
+    assert_eq!(errors, Some(vec!["limitUseDepth #".to_string()]));
+    assert_eq!(calls.get(), n);
 }
 
 /// A `repeat` op `id` over `index` up to `max`, keyed by the index, around `body`.

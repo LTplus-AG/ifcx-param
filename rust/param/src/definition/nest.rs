@@ -4,9 +4,11 @@
 
 //! Nested definitions (`spec/ops.md`, `use`): each definition a document's `use` ops pin by
 //! `ref`, resolved through the caller's [`Resolve`] and loaded before the document that uses it.
-//! One root load loads each pin once, however many sites and documents use it, and holds it once.
+//! One root load resolves and loads each pin once, however many sites and documents use it, and
+//! holds it once. A walk over the pins finds the cycles first (`spec/limits.md`, The static
+//! recurrence), then the definitions load from the leaves up, so loading never recurses and what
+//! a pin resolves to does not depend on where it is used.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -45,32 +47,32 @@ pub(super) enum Nested {
     Unresolved,
     /// The document found has this other `<id>@<version>`.
     PinMismatch(String),
-    /// A chain of refs from the pin returns to a definition being loaded, or closes below it.
+    /// A chain of refs from the definition returns to it.
     Cycle,
-    /// The use sits deeper than `limitUseDepth` below the root, so it was not loaded.
-    TooDeep,
 }
 
 /// A pin and its digest.
 pub(super) type Pin = (String, String);
 
-/// What a pin resolved to, and the level it was loaded at when the depth stop cut a use below
-/// it: such an outcome holds at that level and deeper, and a use nearer the root loads it again.
-struct Outcome {
-    nested: Nested,
-    cut_at: Option<usize>,
+/// What the pins of one document resolved to, and its Depth(d) (`spec/limits.md`, The static
+/// recurrence): 0 without uses, otherwise the greatest 1 + Depth(d′) over its uses, at any
+/// depth of its ops. Depth is read off the pins, so it is known whether or not each nested
+/// definition loads.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Prepared {
+    pub(super) uses: BTreeMap<Pin, Nested>,
+    pub(super) depth: u32,
 }
 
 /// The nested definitions of one root load.
 pub(crate) struct Nest<'r> {
     resolver: &'r dyn Resolve,
-    loaded: BTreeMap<Pin, Outcome>,
+    loaded: BTreeMap<Pin, Nested>,
+    /// Depth(d) of each pin read, None for one that reaches a cycle: the cycle check comes
+    /// first, and through a cycle there is no depth.
+    depths: BTreeMap<Pin, Option<u32>>,
     /// The `<id>@<version>` of each document being loaded, the root first.
     loading: Vec<String>,
-    /// Whether the depth stop cut a use while the current pin loaded.
-    cut: bool,
-    /// The pins each document names, for the cycle check past the depth stop.
-    edges: BTreeMap<Pin, Vec<Pin>>,
 }
 
 impl<'r> Nest<'r> {
@@ -78,118 +80,113 @@ impl<'r> Nest<'r> {
         Self {
             resolver,
             loaded: BTreeMap::new(),
+            depths: BTreeMap::new(),
             loading: Vec::new(),
-            cut: false,
-            edges: BTreeMap::new(),
         }
     }
 
     /// What each pin of `doc`'s `use` ops resolves to, loading every one not loaded yet. `doc`
     /// is the document about to load.
-    pub(super) fn prepare(&mut self, doc: &Value) -> BTreeMap<Pin, Nested> {
-        let mut out = BTreeMap::new();
+    pub(super) fn prepare(&mut self, doc: &Value) -> Prepared {
         self.loading.push(pin_of(doc).unwrap_or_default());
-        for pin in ref_pins(doc) {
-            if let Entry::Vacant(e) = out.entry(pin) {
-                let nested = self.nested(e.key());
-                e.insert(nested);
+        let pins = ref_pins(doc);
+        for pin in &pins {
+            if !self.loaded.contains_key(pin) {
+                self.walk(pin.clone());
             }
         }
         self.loading.pop();
-        out
+        Prepared {
+            depth: self.depth(&pins).unwrap_or(0),
+            uses: pins
+                .into_iter()
+                .map(|pin| {
+                    let nested = self.loaded[&pin].clone();
+                    (pin, nested)
+                })
+                .collect(),
+        }
     }
 
-    fn nested(&mut self, pin: &Pin) -> Nested {
-        // The definitions being loaded are levels 0 to len − 1; this one is at level len.
-        let level = self.loading.len();
-        if let Some(o) = self.loaded.get(pin) {
-            if o.cut_at.is_none_or(|at| level >= at) {
-                self.cut |= o.cut_at.is_some();
-                return o.nested.clone();
+    /// Depth(d) of a document that names `pins`, none when one of them closes or reaches a
+    /// cycle. A pin that resolved to no document counts as a definition without uses.
+    fn depth(&self, pins: &[Pin]) -> Option<u32> {
+        pins.iter()
+            .map(|p| match (self.depths.get(p), self.loaded.get(p)) {
+                (Some(d), _) => d.map(|d| d.saturating_add(1)),
+                (None, Some(Nested::Cycle) | None) => None,
+                (None, Some(_)) => Some(1),
+            })
+            .try_fold(0, |most, d| d.map(|d| most.max(d)))
+    }
+
+    /// Resolves every pin reachable from `start` that is not loaded yet, depth first, then
+    /// loads each after the pins it names. A pin whose `<id>@<version>` is being walked or
+    /// loaded when a ref reaches it again closes a cycle. Iterative, and each document is
+    /// resolved and parsed once.
+    fn walk(&mut self, start: Pin) {
+        let mut open: BTreeSet<String> = self.loading.iter().cloned().collect();
+        // Each pin being walked: its document, its pins, and the next of them to visit.
+        let mut stack: Vec<(Pin, Value, Vec<Pin>, usize)> = Vec::new();
+        let mut next = Some(start);
+        loop {
+            if let Some(pin) = next.take() {
+                if let Some(doc) = self.read(&pin) {
+                    open.insert(pin.0.clone());
+                    let pins = ref_pins(&doc);
+                    stack.push((pin, doc, pins, 0));
+                }
+            }
+            let Some((_, _, pins, at)) = stack.last_mut() else {
+                return;
+            };
+            if let Some(child) = pins.get(*at).cloned() {
+                *at += 1;
+                if self.loaded.contains_key(&child) {
+                    continue;
+                }
+                if open.contains(&child.0) {
+                    self.loaded.insert(child, Nested::Cycle);
+                } else {
+                    next = Some(child);
+                }
+                continue;
+            }
+            let (pin, doc, pins, _) = stack.pop().expect("a pin being walked");
+            open.remove(&pin.0);
+            let depth = self.depth(&pins);
+            self.depths.insert(pin.clone(), depth);
+            // A pin a ref closed a cycle on keeps that outcome.
+            if !self.loaded.contains_key(&pin) {
+                let nested = self.load(doc);
+                self.loaded.insert(pin, nested);
             }
         }
-        if self.loading.contains(&pin.0) {
-            return Nested::Cycle;
-        }
-        // The cycle check comes before the depth bound (`spec/limits.md`, The static
-        // recurrence), so a cycle that closes past the stop is still one.
-        if level > MAX_USE_DEPTH as usize {
-            if self.cycles(pin) {
-                return Nested::Cycle;
-            }
-            self.cut = true;
-            return Nested::TooDeep;
-        }
-        let outer = std::mem::replace(&mut self.cut, false);
-        let nested = match self.resolver.resolve(&pin.0, &pin.1) {
+    }
+
+    /// The document `pin` resolves to, parsed, when it is the definition pinned; otherwise
+    /// None, with what it resolved to recorded.
+    fn read(&mut self, pin: &Pin) -> Option<Value> {
+        let outcome = match self.resolver.resolve(&pin.0, &pin.1) {
             None => Nested::Unresolved,
-            Some(text) => self.load(&pin.0, &text),
-        };
-        let cut_at = self.cut.then_some(level);
-        self.cut |= outer;
-        let outcome = Outcome {
-            nested: nested.clone(),
-            cut_at,
+            Some(text) => match parse_document(&text) {
+                Err(e) => Nested::Failed(vec![LoadError::from_json(e).registry_code()]),
+                Ok(doc) => match pin_of(&doc) {
+                    Some(found) if found == pin.0 => return Some(doc),
+                    found => Nested::PinMismatch(found.unwrap_or_default()),
+                },
+            },
         };
         self.loaded.insert(pin.clone(), outcome);
-        nested
+        None
     }
 
-    /// Whether a chain of refs from `start` returns to a definition being loaded or closes on
-    /// itself, walked over the pins each document names without loading it. Iterative, and each
-    /// document is read once.
-    fn cycles(&mut self, start: &Pin) -> bool {
-        let mut open: BTreeSet<String> = self.loading.iter().cloned().collect();
-        let mut closed = BTreeSet::new();
-        let mut stack: Vec<(Pin, usize)> = vec![(start.clone(), 0)];
-        open.insert(start.0.clone());
-        while let Some((pin, next)) = stack.pop() {
-            let Some(child) = self.edges(&pin).get(next).cloned() else {
-                open.remove(&pin.0);
-                closed.insert(pin);
-                continue;
-            };
-            stack.push((pin, next + 1));
-            if open.contains(&child.0) {
-                return true;
-            }
-            if !closed.contains(&child) {
-                open.insert(child.0.clone());
-                stack.push((child, 0));
-            }
-        }
-        false
-    }
-
-    /// The pins the document `pin` resolves to names; none when it resolves to nothing.
-    fn edges(&mut self, pin: &Pin) -> &Vec<Pin> {
-        if !self.edges.contains_key(pin) {
-            let doc = self.resolver.resolve(&pin.0, &pin.1);
-            let pins = doc
-                .and_then(|text| parse_document(&text).ok())
-                .map(|doc| ref_pins(&doc))
-                .unwrap_or_default();
-            self.edges.insert(pin.clone(), pins);
-        }
-        &self.edges[pin]
-    }
-
-    /// Loads a nested document in either form, as [`crate::document::Document::load`] does.
-    fn load(&mut self, pin: &str, text: &str) -> Nested {
-        let failed = |errors: Vec<LoadError>| {
-            Nested::Failed(errors.iter().map(LoadError::registry_code).collect())
-        };
-        let parsed = match parse_document(text) {
-            Ok(parsed) => parsed,
-            Err(e) => return failed(vec![LoadError::from_json(e)]),
-        };
-        match pin_of(&parsed) {
-            Some(found) if found == pin => {}
-            found => return Nested::PinMismatch(found.unwrap_or_default()),
-        }
-        match Definition::load_any(parsed, self) {
+    /// Loads a nested document in either form, as [`crate::document::Document::load`] does,
+    /// every pin it names already resolved.
+    fn load(&mut self, doc: Value) -> Nested {
+        match Definition::load_any(doc, self) {
             Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
-            Err(errors) => failed(errors),
+            Err(errors) => Nested::Failed(errors.iter().map(LoadError::registry_code).collect()),
         }
     }
 }
