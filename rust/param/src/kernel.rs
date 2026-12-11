@@ -240,7 +240,8 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
 /// The mesh [`Kernel::revolve`] must return for `outline` and `angle`: the `revolve` mesh of
 /// `spec/ops.md` (Solids), in the profile's local frame, with the sweep segments of
 /// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a polygonal cap
-/// with no ear give [`KernelFailure::Rejected`]; evaluation finds both before bake.
+/// with no ear give [`KernelFailure::Rejected`]. Evaluation finds a bad angle; a `rectangle` cap
+/// with no ear passes evaluation and fails at bake before the kernel is called (#57).
 ///
 /// ```
 /// use ifcx_param::kernel::{spec_revolve, Outline};

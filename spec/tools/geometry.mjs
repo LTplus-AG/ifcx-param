@@ -124,7 +124,7 @@ const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
 // Outline loops of a profile op with evaluated members, in the profile plane, each point checked
 // finite. A polygon checks its own points and clips its cap inside outlines(), since ear clipping
-// is one of its conditions (O7); a rectangle's cap is clipped only by capOf, for a mesh with caps.
+// is one of its conditions (O7); a rectangle profile's cap is clipped by capOf, for a mesh with caps.
 export function profileOutlines(p, trig) {
   const lp = outlines(p, trig);
   for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
