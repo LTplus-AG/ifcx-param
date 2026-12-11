@@ -1235,3 +1235,20 @@ fn a_nested_default_material_is_its_uri() {
         "{failure:?}"
     );
 }
+
+/// `isSet` reads a nested input a `use` does not bind: true for one with a default, false for
+/// an optional one without.
+#[test]
+fn is_set_reads_unbound_nested_inputs() {
+    let probe = definition("probe", BLOCK)
+        .replace(
+            r#""n": {"type": "integer", "default": 1}"#,
+            r#""n": {"type": "integer", "optional": true}"#,
+        )
+        .replace(
+            r#""representations""#,
+            r#""checks": {"s": {"expr": "= isSet(w) && isSet(mat) && !isSet(n)", "severity": "error", "message": {"en": "s"}}}, "representations""#,
+        );
+    let root = definition("root", &format!("[{}]", use_op("u", "probe", "")));
+    evaluate(&root, &[("probe", probe)]).expect("evaluates");
+}

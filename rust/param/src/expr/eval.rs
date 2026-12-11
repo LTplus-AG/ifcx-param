@@ -280,11 +280,16 @@ impl Values {
             .insert(name.to_string(), TableRows { keys, rows });
     }
 
+    /// A name's value: its own, or for an input it is not given, the shared default.
+    fn slot(&self, name: &str) -> Option<&Slot> {
+        self.names.get(name).or_else(|| self.defaults.0.get(name))
+    }
+
     fn read(&self, name: &str) -> Result<Val, EvalError> {
         if let Some(e) = self.failed.get(name) {
             return Err(e.clone());
         }
-        match self.names.get(name).or_else(|| self.defaults.0.get(name)) {
+        match self.slot(name) {
             Some(Slot::Computed(v)) => v.checked().cloned(),
             Some(Slot::Input(Some(v))) => v.read(),
             Some(Slot::Input(None)) => Err(EvalError::new(
@@ -642,7 +647,7 @@ fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
                 kind: NodeKind::Ref(path),
                 ..
             }],
-        ) => match values.names.get(&path[0]) {
+        ) => match values.slot(&path[0]) {
             Some(v) => Ok(Val::Boolean(!matches!(v, Slot::Input(None)))),
             None => Err(unbound(&path[0])),
         },
