@@ -73,6 +73,19 @@ pub enum Failure {
         /// form; `None` otherwise.
         source: Option<SourceSpan>,
     },
+    /// A value test of a member of a slot value the instance gives, which fails when step 6
+    /// expands a use of the slot (`spec/value-resolution.md`, Range, step and allowed): at the
+    /// nested input under the use site, on the instance's slot key that holds the value.
+    SlotMember {
+        /// The registry code: `range`, `step` or `allowed`.
+        code: &'static str,
+        /// The field path of the nested input, `latch#/inputs/projection`.
+        path: String,
+        /// The instance's slot input whose value holds the member.
+        key: String,
+        /// The member's JSON Pointer within that input's value, `/values/projection`.
+        pointer: String,
+    },
     /// A limit metered per instance tripped: `limitRecords`. Its diagnostic carries no path
     /// (`spec/evaluation.md`, Diagnostics).
     Limit {
@@ -171,6 +184,12 @@ impl fmt::Display for Failure {
                 pointer.iter().try_for_each(|p| write!(f, ", {p}"))
             }
             Self::SlotCycle { slot, .. } => write!(f, "slotCycle at slot {slot}"),
+            Self::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => write!(f, "{code} at {path}, from {key} {pointer}"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
@@ -195,9 +214,10 @@ impl Failure {
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
-            Self::Evaluation { code, .. } | Self::Limit { code } | Self::Charge { code, .. } => {
-                Some(marker("failed", code))
-            }
+            Self::Evaluation { code, .. }
+            | Self::SlotMember { code, .. }
+            | Self::Limit { code }
+            | Self::Charge { code, .. } => Some(marker("failed", code)),
             Self::SlotCycle { .. } => Some(marker("failed", "slotCycle")),
             // Kind `load`: the instance is not evaluable, as for a validation error.
             Self::Slot { .. } => None,
@@ -243,6 +263,17 @@ impl Failure {
             },
             Self::Pending { path } => Self::Pending {
                 path: under(site, &path),
+            },
+            Self::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => Self::SlotMember {
+                code,
+                path: under(site, &path),
+                key,
+                pointer,
             },
             other => other,
         }
@@ -493,7 +524,7 @@ impl Definition {
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, source_values, slots, mut errors) = self.resolve(values);
+        let (resolved, mut source_values, slots, mut errors) = self.resolve(values);
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -505,6 +536,10 @@ impl Definition {
             }
             false => None,
         };
+        // A slot value in effect, its `values` stored as its candidate declares them.
+        if let Some(nodes) = &nodes {
+            source_values.extend(nodes.source_forms(0).map(|(id, f)| (id.to_string(), f)));
+        }
         if !errors.is_empty() {
             // The undeclared keys first, as given, then the inputs in input id order.
             errors.sort_by_key(|e| self.inputs.get_key_value(&e.input).map(|(id, _)| id));
@@ -525,7 +560,7 @@ impl Definition {
                 }
             }
         }
-        if let Some(nodes) = nodes {
+        if let Some(nodes) = &nodes {
             nodes.charge()?;
         }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
@@ -553,6 +588,7 @@ impl Definition {
             materials,
             parts: BTreeMap::new(),
             sites: trace.uses.take(),
+            node: nodes.as_ref().map(|nodes| (nodes, 0)),
         };
         run.derive(&mut trace.derived);
         run.checks(&mut trace.checks)?;
@@ -862,6 +898,9 @@ pub(super) struct Run<'d> {
     pub(super) parts: BTreeMap<(String, String), Value>,
     /// When traced, the values of each use site this run expanded, by its site here.
     pub(super) sites: Option<BTreeMap<String, BTreeMap<String, Value>>>,
+    /// The step 4 nodes and this run's node among them, when the instance reaches a slot: the
+    /// slot values in effect and the node each `use` reaches.
+    pub(super) node: Option<(&'d step4::Nodes<'d>, usize)>,
 }
 
 impl Run<'_> {

@@ -357,6 +357,19 @@ impl Diagnostic {
                 source: source.clone(),
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
+            // At the nested input, on the slot key holding the value, with the pointer to the
+            // member (`spec/evaluation.md`, Diagnostics).
+            Failure::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => vec![Self {
+                path: Some(path.clone()),
+                attribute: Some(key.clone()),
+                pointer: Some(pointer.clone()),
+                ..Self::new(Some("evaluation"), Some(code), message)
+            }],
             Failure::Limit { code } => vec![Self::new(Some("evaluation"), Some(code), message)],
             Failure::Charge { code, key } => vec![Self {
                 attribute: key.clone(),

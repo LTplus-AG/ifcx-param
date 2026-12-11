@@ -9,8 +9,9 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
+use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
-use ifcx_param::jcs::{canonical_string, Value};
+use ifcx_param::jcs::{canonical_string, parse, Value};
 
 pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -113,4 +114,42 @@ pub fn on_a_small_stack(f: impl FnOnce() + Send) {
         let joined = t.spawn_scoped(s, f).expect("a thread").join();
         joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
     })
+}
+
+/// The candidate digest every test bundle pins.
+pub const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A slot value naming `example.org/test/<name>@1.0.0`, with `values` when given.
+pub fn slot_value(name: &str, values: &str) -> String {
+    let values = if values.is_empty() {
+        String::new()
+    } else {
+        format!(r#", "values": {values}"#)
+    };
+    format!(r#"{{"definition": "example.org/test/{name}@1.0.0", "digest": "{ZEROS}"{values}}}"#)
+}
+
+/// The resolver of `bundle`, by name, as `load` finds it.
+pub fn resolver(bundle: &[(&str, String)]) -> impl Fn(&str, &str) -> Option<String> {
+    let bundle: BTreeMap<String, String> = bundle
+        .iter()
+        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
+        .collect();
+    move |pin: &str, _: &str| bundle.get(pin).cloned()
+}
+
+/// `root` loaded with `bundle` and evaluated with the values `json`, the same bundle resolving
+/// its slot candidates.
+pub fn evaluate(root: &str, bundle: &[(&str, String)], json: &str) -> Result<Evaluation, Failure> {
+    let doc = load(root, bundle).expect("loads");
+    doc.definition()
+        .evaluate_with(&object(json), &[], &resolver(bundle))
+}
+
+/// The values `json`, an object.
+pub fn object(json: &str) -> BTreeMap<String, Value> {
+    match parse(json).expect("test JSON") {
+        Value::Object(m) => m,
+        _ => panic!("values are an object"),
+    }
 }

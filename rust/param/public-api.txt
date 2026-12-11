@@ -53,6 +53,11 @@ pub ifcx_param::definition::Failure::Slot::slot: alloc::string::String
 pub ifcx_param::definition::Failure::SlotCycle
 pub ifcx_param::definition::Failure::SlotCycle::key: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::SlotCycle::slot: alloc::string::String
+pub ifcx_param::definition::Failure::SlotMember
+pub ifcx_param::definition::Failure::SlotMember::code: &'static str
+pub ifcx_param::definition::Failure::SlotMember::key: alloc::string::String
+pub ifcx_param::definition::Failure::SlotMember::path: alloc::string::String
+pub ifcx_param::definition::Failure::SlotMember::pointer: alloc::string::String
 pub ifcx_param::definition::Failure::Unsupported
 pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
