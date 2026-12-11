@@ -451,3 +451,27 @@ fn records_past_the_limit_fail_the_instance() {
         "{f:?}"
     );
 }
+
+/// Cost(d) bounds the work no record meters: nested repeats over ops that emit nothing fail to
+/// load with `limitCost`, every op weighing 1 for now; a document just under the bound loads.
+#[test]
+fn work_past_limit_cost_fails_to_load() {
+    let empty = r#"{"op": "group", "id": "g", "ops": []}"#;
+    let nest = |maxes: &[u32]| {
+        let mut op = empty.to_string();
+        for (i, max) in maxes.iter().enumerate().rev() {
+            op = repeat(
+                &format!("r{i}"),
+                &format!("i{i}"),
+                *max,
+                r#", "count": 1"#,
+                &op,
+            );
+        }
+        format!("[{op}]")
+    };
+    assert_eq!(load_errors(&nest(&[10_000; 3])), ["limitCost #"]);
+    // 2 + a × (2 + b) for the two repeats; the entry adds nothing outside its ops.
+    load(&nest(&[1000, 9997]));
+    assert_eq!(load_errors(&nest(&[1000, 9998])), ["limitCost #"]);
+}

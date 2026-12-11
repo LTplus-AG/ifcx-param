@@ -154,8 +154,9 @@ impl Loader {
             Some(_) => self.report(invalid(&p("keyKind"), "not a string")),
         }
         let index = self.keep(str_member(m, "index", path)).map(str::to_string);
-        // The index is in scope in `key` and `body`; where it cannot be, they lower in the
-        // enclosing scope, so the error is reported once, at `index`.
+        // The index is in scope in `key` and `body`. An index that cannot be bound is reported at
+        // `index`, and they lower in the enclosing scope: a reader of an index that clashes with a
+        // declared name reads that name, and may report its own type error.
         let inner = index.as_ref().and_then(|i| {
             let scope = self.scope.with_repeat_index(i);
             let scope = self.keep(scope.map_err(|e| expr_error(&p("index"), e)))?;
@@ -172,9 +173,12 @@ impl Loader {
         let scope = inner.unwrap_or_else(|| self.scope.clone());
         let scope = self.new_scope(Scoped { scope, keyless });
         self.use_scope(scope);
+        let nodes = self.nodes;
         let key = m
             .get("key")
             .map(|key| self.expr(Some(key), &p("key"), &Type::String));
+        // Cost(d) counts the key once per iteration, apart from the op's own nodes.
+        self.key_nodes = (self.nodes - nodes) as u64;
         self.use_scope(outer);
         let body = match m.get("body") {
             Some(body) => Some(self.body(body, p("body"), scope, work)),

@@ -143,8 +143,11 @@ its ops.
   counted where it is defined, not again.
 * w(o) is the weight of the op's kind. The weights are measured on real content with the kernel
   bench and published with the kernel weights in M1a, provisional until v1.0
-  ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then `limitCost` has no
-  conformance case.
+  ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 22). Until then every op weighs 1
+  (provisional, 2026-12-11). Each measured weight is at least 1, so this never rejects a
+  definition the measured weights accept, and it bounds the work no record meters, such as
+  nested `repeat`s over ops that emit nothing. The `cost-*` vectors count with these weights and
+  change when the measured ones land.
 
 In step 4 every slot use, at any depth, counts as the step 4 row with the candidate its use site
 resolves by [value resolution](value-resolution.md#slots-and-nested-values): the instance's value, a
@@ -195,8 +198,8 @@ each case recounts to its `count`. It validates each document against the
 document and evaluating every expression case: a case of a limit those tools enforce must give its
 outcome, and any other case must pass there, which shows it breaks none of the rules those tools
 check. Document cases are load vectors; the example tools do not evaluate them. An `ok` case is not
-checked against the limits those tools do not enforce, `limitCost` among them, whose weights come
-in M1a.
+checked against the limits those tools do not enforce, `limitCost` among them; the `cost-*` cases
+recount by the recurrence with the provisional weights above.
 
 The file holds `format`, `description`, `limits` (each tested code to its number) and `cases`. A case has an
 `id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:

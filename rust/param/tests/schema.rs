@@ -294,7 +294,7 @@ fn repeats_nested_to_the_depth_limit_walk() {
             let mut op = leaf.to_string();
             for i in 0..594 {
                 op = format!(
-                    r#"{{"op": "repeat", "id": "r{i}", "count": {{"op": "lit", "args": [1]}}, "max": 3, "index": "i{i}", "body": {op}}}"#
+                    r#"{{"op": "repeat", "id": "r{i}", "count": {{"op": "lit", "args": [1]}}, "max": 1, "index": "i{i}", "body": {op}}}"#
                 );
             }
             with(

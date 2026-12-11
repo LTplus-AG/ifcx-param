@@ -37,6 +37,7 @@
 
 mod bake;
 mod compose;
+mod cost;
 mod eval;
 mod expand;
 mod settable;
@@ -743,6 +744,10 @@ struct Loader {
     scopes: Vec<Scoped>,
     /// The entry of `scopes` in use.
     scope_id: usize,
+    /// For Cost(d): each graph slot's own AST nodes N(o), and a `repeat`'s key nodes apart.
+    own_nodes: BTreeMap<usize, (u64, u64)>,
+    /// The key nodes of the `repeat` just loaded.
+    key_nodes: u64,
 }
 
 impl Loader {
@@ -949,6 +954,27 @@ impl Loader {
                 return Err(self.finish());
             }
         };
+        // Cost(d): the nodes outside the ops (derived values, checks, entries' `when`, ...)
+        // once, then the ops of each envelope and representation entry by the recurrence.
+        let costs = cost::op_costs(&graph, &self.own_nodes);
+        let in_ops = self.own_nodes.values().fold(0u64, |s, (n, k)| s + n + k);
+        let roots = envelopes.iter().map(|(_, slot)| slot);
+        let roots = roots.chain(entries.iter().flat_map(|e| &e.ops));
+        let total = roots.fold((self.nodes as u64).saturating_sub(in_ops), |s, &slot| {
+            s.saturating_add(costs[slot])
+        });
+        if total > cost::MAX_COST {
+            self.report(LoadError::Invalid {
+                code: "limitCost",
+                path: String::new(),
+                message: format!(
+                    "a cost of {total} units, past limitCost ({}), with every op weighing 1",
+                    cost::MAX_COST
+                ),
+                source: None,
+            });
+            return Err(self.finish());
+        }
         let def = Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
@@ -1606,7 +1632,11 @@ impl Loader {
         let slots = self.reserve(list, path, 0, &mut work);
         while let Some((slot, v, path, scope)) = work.pop() {
             self.use_scope(scope);
+            let nodes = self.nodes;
             self.graph[slot] = self.op(v, &path, inputs, &mut work);
+            let key = std::mem::take(&mut self.key_nodes);
+            let own = (self.nodes - nodes) as u64 - key;
+            self.own_nodes.insert(slot, (own, key));
         }
         self.use_scope(0);
         slots
@@ -2052,8 +2082,12 @@ impl Loader {
                 for (id, env) in utf16_order(e) {
                     let path = format!("/interface/envelopes/{}", token(id));
                     self.id(id, &path);
+                    let nodes = self.nodes;
                     if let Some(op) = self.envelope(env, &path, inputs) {
-                        envelopes.push((id.clone(), self.slot(Some(op))));
+                        let slot = self.slot(Some(op));
+                        self.own_nodes
+                            .insert(slot, ((self.nodes - nodes) as u64, 0));
+                        envelopes.push((id.clone(), slot));
                     }
                 }
             }

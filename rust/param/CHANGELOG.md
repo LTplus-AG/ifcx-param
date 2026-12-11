@@ -11,6 +11,9 @@
   same repeat is `duplicateKey`, both at `key`. A `use` or `element` in the body of a repeat
   without `key` is a load error at its `op`. `keyKind` takes `ordinal`; any other value is
   unsupported until Annex C item 42 lists the set.
+- `definition`: a definition whose Cost(d) (`spec/limits.md`, The static recurrence) passes
+  `limitCost` (10,000,000) fails to load with `limitCost` at `#`. Every op weighs 1 until the
+  M1a kernel weights land (provisional), which bounds nested repeats over ops that emit nothing.
 - `definition`, new: `Failure::Limit`, a limit metered per instance, with no path. An instance
   that emits more than 100,000 records fails with `limitRecords`.
 - `expr`: `Scope::with_repeat_index` rejects an index equal to an enclosing repeat's
