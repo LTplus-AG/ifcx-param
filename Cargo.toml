@@ -3,7 +3,7 @@ resolver = "2"
 members = ["rust/param", "rust/param-wasm"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 authors = ["ifcx-param contributors"]
 license = "MPL-2.0"

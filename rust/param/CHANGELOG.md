@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-11)
 
 Breaking: `Definition::load` reports every load error; `Stamp` loses `tolerance`; evaluation
 digests drop every `label` and `description`; expression text that wrote a unit, an
