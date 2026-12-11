@@ -283,8 +283,7 @@ impl Loader {
                 self.report(at("load", format!("{pin} uses this definition again")));
             }
             Some(Nested::Failed(codes)) => {
-                let mut seen = std::collections::BTreeSet::new();
-                for code in codes.into_iter().filter(|c| seen.insert(*c)) {
+                for code in codes {
                     // A nested Depth past the limit makes this one's pass it too.
                     if code == "limitUseDepth" {
                         self.too_deep();
@@ -303,11 +302,7 @@ impl Loader {
 
     /// `limitUseDepth` at `#`, once.
     pub(super) fn too_deep(&mut self) {
-        let reported = self
-            .errors
-            .iter()
-            .any(|e| e.registry_code() == "limitUseDepth" && e.path().is_empty());
-        if !reported {
+        if !std::mem::replace(&mut self.too_deep, true) {
             let max = super::nest::MAX_USE_DEPTH;
             let message = format!("uses nest deeper than limitUseDepth ({max})");
             self.report(coded("limitUseDepth", "", message));

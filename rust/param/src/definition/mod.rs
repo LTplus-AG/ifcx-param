@@ -815,6 +815,8 @@ struct Loader {
     scope_id: usize,
     /// What each pin of the document's `use` ops resolved to, and its Depth(d).
     nested: nest::Prepared,
+    /// Whether `limitUseDepth` is reported.
+    too_deep: bool,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.

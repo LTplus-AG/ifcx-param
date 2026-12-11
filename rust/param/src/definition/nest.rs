@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::{Definition, LoadError, Member};
+use super::{normalise_source, Definition, LoadError, Member};
 use crate::jcs::{parse_document, Value};
 
 /// Finds the definition documents a `use` pins by `ref` (`spec/evaluation.md`, step 2).
@@ -41,13 +41,13 @@ pub(super) const MAX_USE_COUNT: u64 = 4096;
 #[derive(Debug, Clone)]
 pub(super) enum Nested {
     Loaded(Arc<Definition>),
-    /// The document failed to load: the registry code of each of its load errors.
-    Failed(Vec<&'static str>),
+    /// The document failed to load: the registry codes of its load errors.
+    Failed(BTreeSet<&'static str>),
     /// The resolver found no document.
     Unresolved,
     /// The document found has this other `<id>@<version>`.
     PinMismatch(String),
-    /// A chain of refs from the definition returns to it.
+    /// The definition is on a cycle of refs: a chain of them returns to it.
     Cycle,
 }
 
@@ -121,46 +121,91 @@ impl<'r> Nest<'r> {
     }
 
     /// Resolves every pin reachable from `start` that is not loaded yet, depth first, then
-    /// loads each after the pins it names. A pin whose `<id>@<version>` is being walked or
-    /// loaded when a ref reaches it again closes a cycle. Iterative, and each document is
-    /// resolved and parsed once.
+    /// loads each after the pins it names. Every definition on a cycle of refs is one: each
+    /// member of a strongly connected component with a cycle, by Tarjan's algorithm, a
+    /// definition being loaded counting as reachable from every pin of the walk, since the walk
+    /// starts from its pins. Iterative, and each document is resolved and parsed once.
     fn walk(&mut self, start: Pin) {
-        let mut open: BTreeSet<String> = self.loading.iter().cloned().collect();
-        // Each pin being walked: its document, its pins, and the next of them to visit.
-        let mut stack: Vec<(Pin, Value, Vec<Pin>, usize)> = Vec::new();
+        let loading: BTreeSet<String> = self.loading.iter().cloned().collect();
+        if loading.contains(&start.0) {
+            self.loaded.insert(start, Nested::Cycle);
+            return;
+        }
+        // Tarjan's index, from 1: 0 stands for the definitions being loaded.
+        let mut count = 0;
+        let mut frames: Vec<Frame> = Vec::new();
+        // The pins visited and not yet placed in a component, and each one's index by
+        // `<id>@<version>`, the identity a cycle is found by.
+        let mut unplaced: Vec<Pin> = Vec::new();
+        let mut index: BTreeMap<String, usize> = BTreeMap::new();
+        let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
         let mut next = Some(start);
         loop {
             if let Some(pin) = next.take() {
                 if let Some(doc) = self.read(&pin) {
-                    open.insert(pin.0.clone());
-                    let pins = ref_pins(&doc);
-                    stack.push((pin, doc, pins, 0));
+                    count += 1;
+                    index.insert(pin.0.clone(), count);
+                    unplaced.push(pin.clone());
+                    docs.insert(pin.clone(), (ref_pins(&doc), doc));
+                    frames.push(Frame {
+                        pin,
+                        next: 0,
+                        index: count,
+                        low: count,
+                        to_itself: false,
+                    });
                 }
             }
-            let Some((_, _, pins, at)) = stack.last_mut() else {
-                return;
-            };
-            if let Some(child) = pins.get(*at).cloned() {
-                *at += 1;
+            let Some(f) = frames.last_mut() else { break };
+            if let Some(child) = docs[&f.pin].0.get(f.next).cloned() {
+                f.next += 1;
                 if self.loaded.contains_key(&child) {
                     continue;
                 }
-                if open.contains(&child.0) {
-                    self.loaded.insert(child, Nested::Cycle);
-                } else {
-                    next = Some(child);
+                match index.get(&child.0) {
+                    Some(&i) => {
+                        f.low = f.low.min(i);
+                        f.to_itself |= i == f.index;
+                    }
+                    None if loading.contains(&child.0) => f.low = 0,
+                    None => next = Some(child),
                 }
                 continue;
             }
-            let (pin, doc, pins, _) = stack.pop().expect("a pin being walked");
-            open.remove(&pin.0);
+            let f = frames.pop().expect("a pin being walked");
+            if let Some(parent) = frames.last_mut() {
+                parent.low = parent.low.min(f.low);
+            }
+            if f.low == f.index {
+                let at = unplaced.iter().rposition(|p| *p == f.pin).expect("visited");
+                let component = unplaced.split_off(at);
+                self.place(component, f.to_itself, &mut docs);
+            }
+        }
+        // What is left reaches a definition being loaded, which reaches it: one cycle.
+        self.place(unplaced, true, &mut docs);
+    }
+
+    /// Records a strongly connected component: each member a cycle when it has more than one or
+    /// refs itself, otherwise its one definition loaded.
+    fn place(
+        &mut self,
+        component: Vec<Pin>,
+        to_itself: bool,
+        docs: &mut BTreeMap<Pin, (Vec<Pin>, Value)>,
+    ) {
+        if let ([pin], false) = (&component[..], to_itself) {
+            let (pins, doc) = docs.remove(pin).expect("read");
             let depth = self.depth(&pins);
             self.depths.insert(pin.clone(), depth);
-            // A pin a ref closed a cycle on keeps that outcome.
-            if !self.loaded.contains_key(&pin) {
-                let nested = self.load(doc);
-                self.loaded.insert(pin, nested);
-            }
+            let nested = self.load(doc);
+            self.loaded.insert(pin.clone(), nested);
+            return;
+        }
+        for pin in component {
+            docs.remove(&pin);
+            self.depths.insert(pin.clone(), None);
+            self.loaded.insert(pin, Nested::Cycle);
         }
     }
 
@@ -169,8 +214,8 @@ impl<'r> Nest<'r> {
     fn read(&mut self, pin: &Pin) -> Option<Value> {
         let outcome = match self.resolver.resolve(&pin.0, &pin.1) {
             None => Nested::Unresolved,
-            Some(text) => match parse_document(&text) {
-                Err(e) => Nested::Failed(vec![LoadError::from_json(e).registry_code()]),
+            Some(text) => match parse_document(&text).map(source_normalised) {
+                Err(e) => Nested::Failed(BTreeSet::from([LoadError::from_json(e).registry_code()])),
                 Ok(doc) => match pin_of(&doc) {
                     Some(found) if found == pin.0 => return Some(doc),
                     found => Nested::PinMismatch(found.unwrap_or_default()),
@@ -189,6 +234,25 @@ impl<'r> Nest<'r> {
             Err(errors) => Nested::Failed(errors.iter().map(LoadError::registry_code).collect()),
         }
     }
+}
+
+/// A source document as it loads, every string in NFC, so its pins are those its load reads;
+/// any other as it stands.
+fn source_normalised(doc: Value) -> Value {
+    match doc.get_member("form") == Some(&Value::String("source".into())) {
+        true => normalise_source(&doc),
+        false => doc,
+    }
+}
+
+/// A pin being walked: the next of its pins to visit, its Tarjan index and low link, and
+/// whether one of its refs names its own `<id>@<version>`.
+struct Frame {
+    pin: Pin,
+    next: usize,
+    index: usize,
+    low: usize,
+    to_itself: bool,
 }
 
 /// A document's `<id>@<version>`.

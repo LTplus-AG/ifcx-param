@@ -407,3 +407,57 @@ fn evaluating_a_use_evaluates_its_bindings_then_waits() {
         "{failure:?}"
     );
 }
+
+/// Every definition on a cycle of refs is one, wherever the walk enters it, and a root that
+/// uses its own id is one too.
+#[test]
+fn every_definition_on_a_cycle_is_one() {
+    let mut defs = graph(&[("a", &["b"])]);
+    let b = format!(
+        "[{}, {}]",
+        use_op("u", "a", ""),
+        keyed("r", "i", 99_999, &BLOCK[1..BLOCK.len() - 1])
+    );
+    defs.push(("b".into(), definition("b", &b)));
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        let ops = format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, ""));
+        defs.push(("root".into(), definition("root", &ops)));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "load #/representations/0/ops/0/ref",
+                "load #/representations/0/ops/1/ref"
+            ]
+        );
+        defs.pop();
+    }
+    // The root's own id, at another digest the resolver finds.
+    let root = definition("root", &format!("[{}]", use_op("u", "root", "")));
+    assert_eq!(
+        load(&root, &[("root", definition("root", BLOCK))]).err(),
+        Some(vec!["load #/representations/0/ops/0/ref".to_string()])
+    );
+}
+
+/// A source document's refs are read in NFC, as it loads, so a ref written decomposed is
+/// resolved once by the walk and never again inside a nested load.
+#[test]
+fn a_decomposed_ref_resolves_once() {
+    let n = 30;
+    let name = |i: usize| format!("d\u{e9}{i}");
+    let written = |i: usize| format!("de\u{301}{i}");
+    let defs: Vec<(String, String)> = (0..n)
+        .map(|i| {
+            let ops = match i + 1 < n {
+                true => format!("[{}]", use_op("u", &written(i + 1), "")),
+                false => BLOCK.to_string(),
+            };
+            (name(i), definition(&name(i), &ops))
+        })
+        .collect();
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let root = definition("root", &format!("[{}]", use_op("u", &written(0), "")));
+    let calls = Cell::new(0);
+    let _ = load_counting(&root, &bundle, &calls);
+    assert_eq!(calls.get(), n);
+}
