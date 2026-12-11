@@ -1451,6 +1451,17 @@ fn a_resolution_case_compares_every_member() {
         "checks ",
         &resolution_case("order-flex-derived", wrong_checks)
     ));
+    // A member the runner does not compare fails the case.
+    let listed = expecting("diagnostics", "[]");
+    assert!(fails(
+        "does not compare",
+        &resolution_case("flex-range", listed)
+    ));
+    let failed_uses = expecting("uses", "{}");
+    assert!(fails(
+        "does not compare",
+        &resolution_case("flex-range", failed_uses)
+    ));
     // A node case waits for carrier composition.
     assert_eq!(
         resolution_case("defaults", |_| {}),

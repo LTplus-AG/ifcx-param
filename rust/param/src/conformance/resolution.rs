@@ -91,6 +91,11 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
         .flex_traced(&given, &["Body".to_string()], &mut trace);
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
+    // Members this runner does not compare fail the case rather than pass unchecked.
+    if get(expect, "diagnostics").is_some() || (status == "failed" && get(expect, "uses").is_some())
+    {
+        return Err("expects a member the runner does not compare yet".into());
+    }
     let values = Value::Object(trace.values.take().unwrap_or_default());
     match (result, status) {
         (Err(Failure::Unsupported { .. }), _) => return Ok(Outcome::NotYet(NotYet::Subset)),
