@@ -50,7 +50,7 @@ value, so a material input that no key in its occurrence's [resolution table](#r
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
 otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI ([V5](#decisions)): a flex case and a non-shared use site have no node, and
+reads its `default` URI ([V5](#decisions)), or is unset when it has none (an optional one): a flex case and a non-shared use site have no node, and
 resolution never reads a [generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer

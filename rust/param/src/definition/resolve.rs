@@ -63,7 +63,7 @@ impl Definition {
         // their tests on the type node.
         self.run(
             &values,
-            &BTreeSet::new(),
+            None,
             profile,
             &|_: &str, _: &str| None,
             trace,

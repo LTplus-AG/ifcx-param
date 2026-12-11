@@ -423,12 +423,12 @@ impl Definition {
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, Failure> {
         let mut trace = Trace::default();
-        self.run(values, &BTreeSet::new(), profile, resolver, &mut trace)
+        self.run(values, None, profile, resolver, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
     /// typed literals or stored values, a material as its URI, and a material left out at its
-    /// `default` URI (`spec/value-resolution.md`, V5). Keeps what a flex panel shows beside
+    /// `default` URI (`spec/value-resolution.md`, V5), or unset without a default. Keeps what a flex panel shows beside
     /// the result: each derived value and the outcome of every root check, which a failed check
     /// or a later evaluation error does not discard. Both are empty when a value is rejected.
     pub(crate) fn flex(
@@ -481,19 +481,19 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(&values, &uris, profile, resolver, trace)
+        self.run(&values, Some(&uris), profile, resolver, trace)
     }
 
     /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
     pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
-        uris: &BTreeSet<&str>,
+        uris: Option<&BTreeSet<&str>>,
         profile: &[String],
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, source_values, slots, mut errors) = self.resolve(values);
+        let (resolved, source_values, slots, mut errors) = self.resolve(values, uris.is_some());
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -526,9 +526,9 @@ impl Definition {
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
             .iter()
-            .filter(|(id, _)| self.inputs[id.as_str()].ty == Type::Material)
+            .filter(|(id, v)| self.inputs[id.as_str()].ty == Type::Material && **v != Value::Null)
             .map(|(id, v)| {
-                let form = match uris.contains(id.as_str()) {
+                let form = match uris.is_some_and(|u| u.contains(id.as_str())) {
                     true => "uri",
                     false => "ref",
                 };
@@ -738,6 +738,7 @@ impl Definition {
     fn resolve(
         &self,
         given: &BTreeMap<String, Value>,
+        flex: bool,
     ) -> (
         Values,
         BTreeMap<String, Value>,
@@ -786,7 +787,7 @@ impl Definition {
             }
             let v = match (given.get(id), &input.ty) {
                 (Some(v), _) => self.stored_value(input, v).map(Some),
-                (None, Type::Material) => Err("missingMaterial"),
+                (None, Type::Material) if !flex => Err("missingMaterial"),
                 (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
             match v {

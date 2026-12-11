@@ -1062,6 +1062,40 @@
         }
       ]
     },
+    "example.org/test/optmat@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/optmat",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "mat": {
+          "type": "material",
+          "optional": true
+        },
+        "read": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bar",
+              "op": "block",
+              "when": "= read",
+              "material": "= mat",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/tube@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1956,6 +1990,8 @@
     {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
     {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
     {"id":"revolve-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn has no caps, so a rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) revolves: evaluation tests its outline points, not a cap","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"offset":{"real":"100000000000000000"}}}},
+    {"id":"flex-material-unset-read","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset, and a solid that reads it is unsetInput","definition":"example.org/test/optmat@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/0/material"}}},
+    {"id":"flex-material-unset-unread","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset; nothing reads it, so the instance evaluates","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"read":false}},"expect":{"status":"current","values":{"mat":null,"read":false}}},
     {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
     {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
