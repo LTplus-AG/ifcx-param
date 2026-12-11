@@ -237,8 +237,15 @@ is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) under that number.
 ```json
 { "format": "ifcx-param-resolution-vectors/1",
   "definitions": { "<id>@<version>": <a source-form definition> },
+  "pins": [ "<mesh digest>", ... ],
+  "meshes": { "<mesh digest>": { "points": [[x, y, z], ...], "faceVertexIndices": [...] } },
   "cases": [ <case>, ... ] }
 ```
+
+`pins` and `meshes` are optional and shared by every case: the fixed pin list of a conformance
+run, absent meaning empty, and the supplied meshes of the file bundle, each mesh object standing
+for its RFC 8785 bytes ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11,
+Annex C item 51). A mesh resolves from them only, never from a cache.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members
@@ -259,7 +266,8 @@ digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.
 * `{"status": "failed", "diagnostic", "values"?, "checks"?}`: the instance fails with exactly that
   diagnostic.
 * `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation
-  errors, compared as a set.
+  errors, compared as a set; or step 6 finds `meshUnresolved`, one diagnostic of kind `load` at
+  the `mesh` op's `digest`.
 
 `values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
@@ -283,7 +291,8 @@ example lowering and that every code in the bundle is in the registry ([Checks](
 ## Load vectors
 
 [vectors/load.json](vectors/load.json) holds load error vectors, in strict JSON with one case per
-line: `format` (`ifcx-param-load-vectors/1`), `description` and `cases`. A case has `id`,
+line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins` of
+[Vectors](#vectors), against which a literal mesh digest is `notPinned`, and `cases`. A case has `id`,
 `section`, an optional `note`, `document`, a canonical definition, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the root definition. A runner loads the document from its canonical bytes and
@@ -292,5 +301,6 @@ failures does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
 documents the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
-the document, and the order. The JavaScript tools have no full loader; the crate's conformance
+the document, and the order. It also checks that a case expects `notPinned` exactly at each
+literal mesh digest off `pins`. The JavaScript tools have no full loader; the crate's conformance
 runner checks each case's outcome.
