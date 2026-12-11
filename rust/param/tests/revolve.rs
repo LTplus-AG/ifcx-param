@@ -377,5 +377,8 @@ fn a_full_turn_clips_no_cap() {
     let full = evaluate(&definition(&[revolve(TAU, &profile(&flat, None))])).expect("evaluates");
     full.bake(&mut Rules).expect("a full turn bakes");
     let part = evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))]));
-    assert!(part.map_or(true, |p| p.bake(&mut Rules).is_err()), "a partial turn has a cap");
+    assert!(
+        part.map_or(true, |p| p.bake(&mut Rules).is_err()),
+        "a partial turn has a cap"
+    );
 }
