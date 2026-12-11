@@ -362,7 +362,7 @@ fn block_x(x: &str, when: Option<&str>) -> String {
 
 fn evaluation(f: &Failure) -> (&str, &str, Option<&str>) {
     match f {
-        Failure::Evaluation { code, path, at } => (code, path, at.as_deref()),
+        Failure::Evaluation { code, path, at, .. } => (code, path, at.as_deref()),
         other => panic!("not an evaluation error: {other:?}"),
     }
 }

@@ -1,0 +1,363 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The document API (ADR 0020, D1 and D16): load a definition document in source or canonical
+//! form, describe what an author or a flex panel edits, and flex it. The same module backs the
+//! JavaScript bindings of this repository's npm package and the `ifcx-param` export of
+//! `@ifc-lite/wasm`, so both expose the same functions. It holds no kernel: flex returns
+//! procedural records, not meshes.
+//!
+//! Everything a caller reads is JSON ([`Value`]), so a binding passes it through as text:
+//! [`Document::describe`], [`Flex::to_json`] and [`report`]. A diagnostic is the spec's
+//! (`spec/evaluation.md`, Diagnostics) with a message and, for an error inside an expression of a
+//! source document, the pointer of its text and offsets in UTF-16 code units (D5, D12).
+//!
+//! What the slice evaluator covers is what loads; a member past it is reported as `unsupported`,
+//! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) are not applied
+//! yet ([`Definition::evaluate`]).
+
+use std::collections::BTreeMap;
+
+use crate::definition::{Definition, Evaluation, Failure, LoadError, Member, SourceSpan};
+use crate::jcs::{canonical_string, parse_document, Value};
+
+/// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
+/// the AST the digests are taken over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Form {
+    /// `form: source`.
+    Source,
+    /// `form: canonical`, or no `form`, which the canonical schema then rejects.
+    Canonical,
+}
+
+/// A loaded definition document.
+#[derive(Debug, Clone)]
+pub struct Document {
+    form: Form,
+    definition: Definition,
+    /// The canonical form as stored bytes.
+    canonical: String,
+    /// The canonical form, parsed.
+    document: Value,
+}
+
+/// A failure or an `unsupported` construct, as a tool reports it: the members of
+/// `spec/evaluation.md`, Diagnostics, that apply, a message, and where in its text an error
+/// inside an expression of a source document sits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Diagnostic {
+    /// `load`, `evaluation` or `validation`; `None` for `unsupported`, which has no kind and is
+    /// not a failure of the document.
+    pub kind: Option<&'static str>,
+    /// The registry code; `None` for a failed check.
+    pub code: Option<&'static str>,
+    /// The field path of the member where the failure arose, `#/derived/area/expr`.
+    pub path: Option<String>,
+    /// For an error in a derived value, the field path of the member that read it.
+    pub at: Option<String>,
+    /// For a failed check, the check's field path.
+    pub check: Option<String>,
+    /// For a rejected flex value, the key that holds it.
+    pub attribute: Option<String>,
+    /// Where in the expression text the error sits.
+    pub source: Option<SourceSpan>,
+    /// What is wrong, free text.
+    pub message: String,
+}
+
+/// The result of [`Document::flex`].
+#[derive(Debug, Clone)]
+pub struct Flex {
+    pub(crate) derived: BTreeMap<String, Value>,
+    pub(crate) checks: BTreeMap<String, bool>,
+    pub(crate) result: Result<Evaluation, Failure>,
+}
+
+impl Document {
+    /// Loads a definition document from JSON text, in the form its `form` member names. A
+    /// canonical document need not be in canonical bytes: it is canonicalised first, and
+    /// [`Document::canonical`] returns the bytes. Fails with every diagnostic found, sorted by
+    /// field path; never an empty list.
+    pub fn load(text: &str) -> Result<Self, Vec<Diagnostic>> {
+        let parsed = parse_document(text).map_err(|e| vec![json_error(e)])?;
+        let form = match &parsed {
+            Value::Object(m) if m.get("form") == Some(&Value::String("source".into())) => {
+                Form::Source
+            }
+            _ => Form::Canonical,
+        };
+        let loaded = match form {
+            Form::Source => Definition::load_source(&parsed),
+            Form::Canonical => canonical_string(&parsed)
+                .map_err(|e| vec![LoadError::from_json(e)])
+                .and_then(|bytes| Definition::load(&bytes).map(|d| (d, bytes, parsed))),
+        };
+        let (definition, canonical, document) = loaded
+            .map_err(|errors| errors.into_iter().map(Diagnostic::load).collect::<Vec<_>>())?;
+        Ok(Self {
+            form,
+            definition,
+            canonical,
+            document,
+        })
+    }
+
+    /// The form the document was written in.
+    pub fn form(&self) -> Form {
+        self.form
+    }
+
+    /// The canonical form, in the bytes a writer stores.
+    pub fn canonical(&self) -> &str {
+        &self.canonical
+    }
+
+    /// The loaded definition, for evaluating and baking through a kernel.
+    pub fn definition(&self) -> &Definition {
+        &self.definition
+    }
+
+    /// What an author or a flex panel edits, as the canonical form states it: `form`, `id`,
+    /// `version`, `language` and `class`; `inputs`, each declaration without `ui` (type,
+    /// default, `range`, `step`, `allowed`, `steps`, `displayUnit`, `scope`, `optional`,
+    /// labels); `derived`, each without its `expr`; `checks`, each without its `expr`;
+    /// `representations`, the identifier of each entry in order; and `envelopes`, their ids.
+    pub fn describe(&self) -> Value {
+        let doc = &self.document;
+        let mut out = BTreeMap::from([(
+            "form".to_string(),
+            Value::String(
+                match self.form {
+                    Form::Source => "source",
+                    Form::Canonical => "canonical",
+                }
+                .into(),
+            ),
+        )]);
+        for k in ["id", "version", "language", "class"] {
+            if let Some(v) = doc.get_member(k) {
+                out.insert(k.into(), v.clone());
+            }
+        }
+        for (section, dropped) in [("inputs", "ui"), ("derived", "expr"), ("checks", "expr")] {
+            let declared = match doc.get_member(section) {
+                Some(Value::Object(m)) => m
+                    .iter()
+                    .map(|(id, decl)| (id.clone(), without(decl, dropped)))
+                    .collect(),
+                _ => BTreeMap::new(),
+            };
+            out.insert(section.into(), Value::Object(declared));
+        }
+        let identifiers = match doc.get_member("representations") {
+            Some(Value::Array(entries)) => entries
+                .iter()
+                .filter_map(|e| e.get_member("identifier").cloned())
+                .collect(),
+            _ => Vec::new(),
+        };
+        out.insert("representations".into(), Value::Array(identifiers));
+        let envelopes = match doc
+            .get_member("interface")
+            .and_then(|i| i.get_member("envelopes"))
+        {
+            Some(Value::Object(m)) => m.keys().map(|k| Value::String(k.clone())).collect(),
+            _ => Vec::new(),
+        };
+        out.insert("envelopes".into(), Value::Array(envelopes));
+        Value::Object(out)
+    }
+
+    /// Evaluates the definition with `values`, input ids to values over the defaults, under the
+    /// bake profile `representations` (`Body` is always in it). A value is a typed literal, as a
+    /// flex case writes it (`{"q": "900", "u": "mm"}`, `3`, `true`, `"text"`,
+    /// `{"enum": "Hand", "member": "left"}`), or its stored form; a material is its URI, and a
+    /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5).
+    pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {
+        self.definition.flex(values, representations)
+    }
+}
+
+impl Flex {
+    /// The evaluation, when the instance evaluated.
+    pub fn evaluation(&self) -> Option<&Evaluation> {
+        self.result.as_ref().ok()
+    }
+
+    /// Each derived value that evaluated, in its stored form: a quantity in SI.
+    pub fn derived(&self) -> &BTreeMap<String, Value> {
+        &self.derived
+    }
+
+    /// Each root check evaluated: whether it holds. A warning that fails is here and not in
+    /// [`Flex::diagnostics`].
+    pub fn checks(&self) -> &BTreeMap<String, bool> {
+        &self.checks
+    }
+
+    /// Why the instance did not evaluate: the failure, or the construct not implemented yet.
+    pub fn diagnostics(&self) -> Vec<Diagnostic> {
+        match &self.result {
+            Ok(_) => Vec::new(),
+            Err(f) => Diagnostic::evaluation(f),
+        }
+    }
+
+    /// `{"derived", "checks", "diagnostics", "unsupported"}`, with `sourceHash` and `records`
+    /// (the record set, `spec/hashes-records.md`) when the instance evaluated. Each check is
+    /// `"pass"` or `"fail"`, as a flex case expects them.
+    pub fn to_json(&self) -> Value {
+        let checks = self
+            .checks
+            .iter()
+            .map(|(id, holds)| {
+                let outcome = if *holds { "pass" } else { "fail" };
+                (id.clone(), Value::String(outcome.into()))
+            })
+            .collect();
+        let mut out = match report(&self.diagnostics()) {
+            Value::Object(m) => m,
+            _ => BTreeMap::new(),
+        };
+        out.insert("derived".into(), Value::Object(self.derived.clone()));
+        out.insert("checks".into(), Value::Object(checks));
+        if let Ok(e) = &self.result {
+            out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+            out.insert("records".into(), e.records().clone());
+        }
+        Value::Object(out)
+    }
+}
+
+/// `{"diagnostics": [...], "unsupported": [...]}`: the failures, then apart from them the
+/// constructs not implemented yet, each as [`Diagnostic::to_json`] writes it.
+pub fn report(diagnostics: &[Diagnostic]) -> Value {
+    let (failures, unsupported): (Vec<_>, Vec<_>) =
+        diagnostics.iter().partition(|d| d.kind.is_some());
+    let list =
+        |ds: Vec<&Diagnostic>| Value::Array(ds.into_iter().map(Diagnostic::to_json).collect());
+    Value::Object(BTreeMap::from([
+        ("diagnostics".into(), list(failures)),
+        ("unsupported".into(), list(unsupported)),
+    ]))
+}
+
+impl Diagnostic {
+    fn new(kind: Option<&'static str>, code: Option<&'static str>, message: String) -> Self {
+        Self {
+            kind,
+            code,
+            path: None,
+            at: None,
+            check: None,
+            attribute: None,
+            source: None,
+            message,
+        }
+    }
+
+    fn load(e: LoadError) -> Self {
+        let message = e.to_string();
+        let path = Some(format!("#{}", e.path()));
+        match e {
+            LoadError::Invalid { code, source, .. } => Self {
+                path,
+                source,
+                ..Self::new(Some("load"), Some(code), message)
+            },
+            _ => Self {
+                path,
+                ..Self::new(None, Some(e.registry_code()), message)
+            },
+        }
+    }
+
+    fn evaluation(f: &Failure) -> Vec<Self> {
+        let message = f.to_string();
+        match f {
+            Failure::Validation(errors) => errors
+                .iter()
+                .map(|e| Self {
+                    attribute: Some(e.input.clone()),
+                    ..Self::new(
+                        Some("validation"),
+                        Some(e.code),
+                        format!("{} on {}", e.code, e.input),
+                    )
+                })
+                .collect(),
+            Failure::Check(id) => vec![Self {
+                check: Some(format!("#/checks/{}", crate::definition::token(id))),
+                ..Self::new(Some("evaluation"), None, message)
+            }],
+            Failure::Evaluation {
+                code,
+                path,
+                at,
+                source,
+            } => vec![Self {
+                path: Some(path.clone()),
+                at: at.clone(),
+                source: source.clone(),
+                ..Self::new(Some("evaluation"), Some(code), message)
+            }],
+            Failure::Unsupported {
+                path, at, source, ..
+            } => vec![Self {
+                path: Some(path.clone()),
+                at: at.clone(),
+                source: source.clone(),
+                ..Self::new(None, Some("unsupported"), message)
+            }],
+        }
+    }
+
+    /// `{"diagnostic": {...}, "message"}` with `pointer`, `start` and `end` for an error inside
+    /// expression text. `diagnostic` holds exactly the members `spec/evaluation.md`, Diagnostics,
+    /// gives it (`unsupported`, which has no kind, holds `code` and `path`).
+    pub fn to_json(&self) -> Value {
+        let mut diagnostic = BTreeMap::new();
+        let mut put = |k: &str, v: Option<&str>| {
+            if let Some(v) = v {
+                diagnostic.insert(k.to_string(), Value::String(v.into()));
+            }
+        };
+        put("kind", self.kind);
+        put("code", self.code);
+        put("path", self.path.as_deref());
+        put("at", self.at.as_deref());
+        put("check", self.check.as_deref());
+        put("attribute", self.attribute.as_deref());
+        let mut out = BTreeMap::from([
+            ("diagnostic".to_string(), Value::Object(diagnostic)),
+            ("message".to_string(), Value::String(self.message.clone())),
+        ]);
+        if let Some(s) = &self.source {
+            out.insert("pointer".into(), Value::String(s.pointer.clone()));
+            out.insert("start".into(), Value::Number(s.span.start as f64));
+            out.insert("end".into(), Value::Number(s.span.end as f64));
+        }
+        Value::Object(out)
+    }
+}
+
+fn json_error(e: crate::jcs::JcsError) -> Diagnostic {
+    Diagnostic::load(LoadError::from_json(e))
+}
+
+/// An object without its member `key`.
+fn without(v: &Value, key: &str) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| *k != key)
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}

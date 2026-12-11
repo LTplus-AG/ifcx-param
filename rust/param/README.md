@@ -45,6 +45,16 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   edge, each child's outputDigest and node path); the crate computes the outlines, places the
   points through the record frames and rounds them. `Evaluation::derived` writes the derived
   record, with the evaluated ports.
+- `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
+  bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
+  text in source form (`=` expression text, lowered by position) or canonical form, and fails
+  with every `Diagnostic`, each holding the spec's diagnostic members and, for an error inside
+  expression text, a `SourceSpan`: the JSON Pointer of the string and offsets in UTF-16 code
+  units. `Document::describe` lists the inputs with their types, defaults, ranges and steps, the
+  derived values and the checks. `Document::flex` evaluates with typed-literal values over the
+  defaults and gives the records and `sourceHash`, each derived value, every check's outcome
+  and the diagnostics. Everything a caller reads is JSON (`jcs::Value`), so a binding passes it
+  through as text. No kernel: flex gives records, not meshes.
 - `kernel`, the seam to a mesher (proposed): the `Kernel` trait, one method per kernel op
   (`extrude` only so far), with `Outline`, `Mesh` and `KernelFailure`. `spec/ops.md` fixes the
   `block` and `extrude` mesh, points and triangles in order, so bake rejects any other.

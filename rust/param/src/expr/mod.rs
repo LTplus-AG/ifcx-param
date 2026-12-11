@@ -58,7 +58,7 @@ pub use eval::{
     evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
 };
 pub use lower::lower;
-pub(crate) use lower::resolve_names;
+pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};

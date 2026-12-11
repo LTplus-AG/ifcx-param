@@ -17,11 +17,25 @@ use crate::jcs::Value;
 /// like those of text. The object shapes Member kinds allows in some positions (a frame, its
 /// `rotate`, a mirror plane) belong to the document walk: here they are an error.
 pub fn lower(value: &Value, scope: &Scope) -> Result<Node, Error> {
-    lower_at(value, scope, 1)
+    lower_at(value, scope, 1, &mut Vec::new())
 }
 
-/// Lowers a value whose node sits at `depth` in its tree, the root being at depth 1.
-fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
+/// As [`lower`], and on failure the JSON Pointer suffix (`/1`) of the array item whose value
+/// failed, empty when the value is not an array: an error's span counts in that item's text.
+pub(crate) fn lower_item(value: &Value, scope: &Scope) -> Result<Node, (Error, String)> {
+    let mut item = Vec::new();
+    lower_at(value, scope, 1, &mut item)
+        .map_err(|e| (e, item.iter().map(|i| format!("/{i}")).collect()))
+}
+
+/// Lowers a value whose node sits at `depth` in its tree, the root being at depth 1. `item`
+/// holds the array indices down to the value; on failure it is left at the failing item.
+fn lower_at(
+    value: &Value,
+    scope: &Scope,
+    depth: usize,
+    item: &mut Vec<usize>,
+) -> Result<Node, Error> {
     if depth > MAX_AST_DEPTH {
         return Err(Error::too_deep());
     }
@@ -36,13 +50,15 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
                 "null in an expression position",
             ))
         }
-        Value::Array(items) => NodeKind::List(
-            items
-                .iter()
-                .map(|v| lower_at(v, scope, depth + 1))
-                .collect::<Result<_, _>>()?,
-        )
-        .into(),
+        Value::Array(items) => {
+            let mut args = Vec::with_capacity(items.len());
+            for (i, v) in items.iter().enumerate() {
+                item.push(i);
+                args.push(lower_at(v, scope, depth + 1, item)?);
+                item.pop();
+            }
+            NodeKind::List(args).into()
+        }
         Value::Object(_) => {
             if let Some([q, u]) = members(value, ["q", "u"]) {
                 NodeKind::Lit(quantity(q, u)?).into()
