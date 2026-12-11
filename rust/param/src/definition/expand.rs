@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{under, Failure, Run};
-use super::{Definition, Op, OpKind};
+use super::{Definition, Op, OpKind, Target};
 use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
 
@@ -107,11 +107,17 @@ impl<'d> Run<'d> {
                     }
                 }
             }
-            OpKind::Use {
-                id,
-                definition,
-                values,
-            } => self.expand(op, id, definition, values, out)?,
+            OpKind::Use { id, target, values } => match target {
+                Target::Ref(definition) => self.expand(op, id, definition, values, out)?,
+                Target::Slot(_) => {
+                    return Err(Failure::Unsupported {
+                        path: op.path.clone(),
+                        what: "a use through a slot".into(),
+                        at: None,
+                        source: None,
+                    })
+                }
+            },
             OpKind::Repeat {
                 count, max, key, ..
             } => {

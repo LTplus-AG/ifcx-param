@@ -64,6 +64,9 @@ pub(super) type Pin = (String, String);
 pub(super) struct Prepared {
     pub(super) uses: BTreeMap<Pin, Nested>,
     pub(super) depth: u32,
+    /// The candidate document each slot `default` pins, parsed and not loaded, or None when it
+    /// does not resolve to the definition pinned. The load checks of a slot default read it.
+    pub(super) candidates: BTreeMap<Pin, Option<Arc<Value>>>,
 }
 
 /// The nested definitions of one root load.
@@ -74,6 +77,8 @@ pub(crate) struct Nest<'r> {
     depths: BTreeMap<Pin, u32>,
     /// The root's `<id>@<version>`, once its load prepares.
     root: Option<String>,
+    /// Each slot default's candidate read so far.
+    candidates: BTreeMap<Pin, Option<Arc<Value>>>,
 }
 
 impl<'r> Nest<'r> {
@@ -83,6 +88,7 @@ impl<'r> Nest<'r> {
             loaded: BTreeMap::new(),
             depths: BTreeMap::new(),
             root: None,
+            candidates: BTreeMap::new(),
         }
     }
 
@@ -102,7 +108,15 @@ impl<'r> Nest<'r> {
         if !new.is_empty() {
             self.walk(new);
         }
+        let candidates = default_pins(doc)
+            .into_iter()
+            .map(|pin| {
+                let doc = self.candidate(&pin);
+                (pin, doc)
+            })
+            .collect();
         Prepared {
+            candidates,
             depth: self.depth(&pins),
             uses: pins
                 .into_iter()
@@ -219,6 +233,24 @@ impl<'r> Nest<'r> {
         None
     }
 
+    /// The candidate document `pin` resolves to, parsed and in NFC as it would load, when it is
+    /// the definition pinned. Read once per root load. A candidate is not loaded here, so a
+    /// cycle through a slot default never recurses; step 4 finds it (`slotCycle`).
+    fn candidate(&mut self, pin: &Pin) -> Option<Arc<Value>> {
+        if let Some(doc) = self.candidates.get(pin) {
+            return doc.clone();
+        }
+        let doc = self
+            .resolver
+            .resolve(&pin.0, &pin.1)
+            .and_then(|text| parse_document(&text).ok())
+            .map(source_normalised)
+            .filter(|doc| pin_of(doc).as_deref() == Some(&*pin.0))
+            .map(Arc::new);
+        self.candidates.insert(pin.clone(), doc.clone());
+        doc
+    }
+
     /// Loads a nested document in either form, as [`crate::document::Document::load`] does,
     /// every pin it names already resolved.
     fn load(&mut self, doc: Value) -> Nested {
@@ -307,6 +339,22 @@ pub(super) fn pin(r: &Value) -> Option<Pin> {
         (Some(Value::String(d)), Some(Value::String(g))) => Some((d.clone(), g.clone())),
         _ => None,
     }
+}
+
+/// The pins of `doc`'s slot inputs' `default`s, in input id order.
+fn default_pins(doc: &Value) -> Vec<Pin> {
+    let Some(Value::Object(inputs)) = doc.get_member("inputs") else {
+        return Vec::new();
+    };
+    inputs
+        .values()
+        .filter(|i| {
+            i.get_member("type")
+                .and_then(|t| t.get_member("slot"))
+                .is_some()
+        })
+        .filter_map(|i| i.get_member("default").and_then(pin))
+        .collect()
 }
 
 /// The pins of every `use` op in `doc`'s representations that has a well-formed `ref` and no

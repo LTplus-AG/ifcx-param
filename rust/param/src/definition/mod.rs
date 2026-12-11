@@ -11,15 +11,16 @@
 //! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
-//! not applied yet, as below), and `block` envelopes. The ops load into an op graph and evaluation
+//! not applied yet, as below), slot inputs and non-shared `use` by `slot` (which loads and does
+//! not evaluate yet), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
-//! material. Anything else (`use` by `slot` or shared, `revolve`,
-//! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
+//! material. Anything else (shared `use`, `revolve`,
+//! booleans, `mesh`, `polygon`, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
 //!
@@ -45,6 +46,7 @@ mod eval;
 mod expand;
 mod nest;
 mod settable;
+mod slot;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -275,6 +277,10 @@ struct Input {
     default: Option<Lit>,
     /// A material's default URI.
     default_uri: Option<String>,
+    /// A slot input's class and requirements.
+    slot: Option<slot::SlotSpec>,
+    /// A slot input's `default`, a slot value.
+    slot_default: Option<slot::SlotValue>,
 }
 
 #[derive(Debug, Clone)]
@@ -331,13 +337,22 @@ enum OpKind {
         key: Option<Node>,
         body: Vec<usize>,
     },
-    /// A non-shared `use` by `ref`: the definition pinned, held once however many sites use it,
-    /// and each binding of `values` by nested input id, typed as that input.
+    /// A non-shared `use`: what it inserts, and each binding of `values` by nested input id,
+    /// typed as that input.
     Use {
         id: String,
-        definition: Arc<Definition>,
+        target: Target,
         values: BTreeMap<String, Node>,
     },
+}
+
+/// What a `use` inserts.
+#[derive(Debug, Clone)]
+enum Target {
+    /// The definition its `ref` pins, held once however many sites use it.
+    Ref(Arc<Definition>),
+    /// The candidate of the slot input it names, known once the slot resolves at evaluation.
+    Slot(String),
 }
 
 #[derive(Debug, Clone)]
@@ -850,6 +865,8 @@ struct Loader {
     use_past: Option<cost::Past>,
     /// The expression nodes lowered so far as Cost(d) counts them.
     weight: u64,
+    /// The inputs the `use` ops naming each slot input bind, in any branch, for `slotBound`.
+    slot_bound: BTreeMap<String, BTreeSet<String>>,
     /// For Cost(d): the part of `weight` each graph slot's own members hold.
     own_weight: BTreeMap<usize, u64>,
 }
@@ -1036,6 +1053,7 @@ impl Loader {
             Some(Value::Object(e)) if !e.is_empty()
         );
         let (envelopes, ports) = self.interface(interface, &inputs);
+        self.slot_defaults(&inputs);
         // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
         // only a `Clearance` entry can give a child name an envelope's could collide with.
         if declares_envelopes {
@@ -1152,6 +1170,38 @@ impl Loader {
             cost: bounds.cost,
         };
         Ok((def, self.lowered))
+    }
+
+    /// The load checks of each slot input's `default` against the candidate document it names
+    /// (`spec/value-resolution.md`, Slots and nested values), once every `use` naming the slot
+    /// has loaded. A candidate that does not resolve is not checked here: evaluation resolves it
+    /// again and reports it.
+    fn slot_defaults(&mut self, inputs: &BTreeMap<String, Input>) {
+        for (id, input) in inputs {
+            let (Some(spec), Some(value)) = (&input.slot, &input.slot_default) else {
+                continue;
+            };
+            let pin = (value.definition.clone(), value.digest.clone());
+            let Some(Some(candidate)) = self.nested.candidates.get(&pin).cloned() else {
+                continue;
+            };
+            let none = BTreeSet::new();
+            let bound = self.slot_bound.get(id).unwrap_or(&none);
+            let found = slot::check(spec, value, &candidate, bound);
+            let at = format!("/inputs/{}/default", token(id));
+            for (code, pointer) in found {
+                let message = match code {
+                    "slotClass" => "the candidate's class is not the slot's",
+                    "slotRequires" => "the candidate lacks an input or port the slot requires",
+                    "slotBound" => "a use of this slot binds this input",
+                    "undeclaredKey" => "the candidate declares no such input",
+                    "enumMember" => "not a member of the candidate input's enum",
+                    _ => "not a literal of the candidate input's type",
+                };
+                let path = format!("{at}{}", pointer.unwrap_or_default());
+                self.report(coded(code, &path, message));
+            }
+        }
     }
 
     /// The checks in id order, each typed as a boolean.
@@ -1513,10 +1563,6 @@ impl Loader {
         self.only(decl, INPUT_MEMBERS, path);
         let ty_json = decl.get("type").unwrap_or(&Value::Null);
         let ty = match Type::declared(ty_json) {
-            Some(Type::Slot) => {
-                self.report(unsupported(path, "a slot input"));
-                return None;
-            }
             Some(Type::Enum(e)) if self.broken.contains(&e) => return None,
             Some(Type::Enum(e)) if !self.enums.contains_key(&e) => {
                 self.report(invalid(&format!("{path}/type"), format!("no enum {e:?}")));
@@ -1549,11 +1595,26 @@ impl Loader {
                 "a schedulable input without a uri",
             ));
         }
+        let slot = match ty {
+            Type::Slot => match slot::SlotSpec::parse(ty_json) {
+                Ok(spec) => Some(spec),
+                Err((at, message)) => {
+                    self.report(invalid(&format!("{path}/type{at}"), message));
+                    return None;
+                }
+            },
+            _ => None,
+        };
         let mut default = None;
         let mut default_uri = None;
+        let mut slot_default = None;
         match (decl.get("default"), &ty) {
             (None, _) if optional => {}
             (None, _) => self.report(invalid(path, "no default and not optional")),
+            (Some(d), Type::Slot) => match slot::SlotValue::parse(d) {
+                Some(v) => slot_default = Some(v),
+                None => self.report(invalid(&format!("{path}/default"), "not a slot value")),
+            },
             (Some(Value::Object(d)), Type::Material)
                 if d.len() == 1 && matches!(d.get("uri"), Some(Value::String(_))) =>
             {
@@ -1584,6 +1645,8 @@ impl Loader {
             instance,
             default,
             default_uri,
+            slot,
+            slot_default,
         })
     }
 
@@ -1960,7 +2023,7 @@ impl Loader {
                     ));
                     None
                 }
-                None if name == "use" => self.use_op(m, path),
+                None if name == "use" => self.use_op(m, path, inputs),
                 None => self.solid(name, m, path, inputs, false),
             },
             _ => self.solid(name, m, path, inputs, false),

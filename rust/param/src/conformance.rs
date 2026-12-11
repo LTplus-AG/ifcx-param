@@ -98,7 +98,8 @@ pub enum NotYet {
     /// claim.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (a shared `use`, tables, slots, `revolve` and the other ops it does not evaluate yet), a
+    /// (a shared `use`, tables, `revolve` and the other ops it does not evaluate yet) or
+    /// evaluates as `Unsupported` (a `use` by `slot`), a
     /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,

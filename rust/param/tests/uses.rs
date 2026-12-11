@@ -151,7 +151,7 @@ fn a_pin_that_does_not_load_is_reported_at_ref() {
 }
 
 #[test]
-fn slot_and_shared_uses_wait() {
+fn shared_uses_wait() {
     let at = "#/representations/0/ops/0";
     let root = definition(
         "root",
@@ -160,11 +160,6 @@ fn slot_and_shared_uses_wait() {
     assert_eq!(
         load(&root, &[leaf()]).err(),
         Some(vec![format!("unsupported {at}/shared")])
-    );
-    let root = definition("root", r#"[{"op": "use", "id": "u", "slot": "frame"}]"#);
-    assert_eq!(
-        load(&root, &[]).err(),
-        Some(vec![format!("unsupported {at}/slot")])
     );
     // In a repeat's body, at any depth, a shared use is 1.1: a load error in a 1.0 document.
     let shared = use_op("u", "leaf", r#", "shared": true"#);

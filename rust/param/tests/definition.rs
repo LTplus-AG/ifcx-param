@@ -121,18 +121,6 @@ fn a_definition_that_uses_itself_is_a_load_error() {
     assert_eq!(errors[0].path(), "/representations/0/ops/0/ref");
 }
 
-/// The composition walks in the slice are flat: an `inherits` edge map in an output digest is
-/// one level, and nothing in a definition names another node. A definition member the subset
-/// does not read, here a slot input that would start a walk, is rejected at load.
-#[test]
-fn a_slot_is_rejected_at_load() {
-    let text = definition(r#""derived": {}"#).replace(
-        r#""inputs":{"#,
-        r#""inputs":{"a":{"optional":true,"type":{"slot":{"class":"IfcWindow","requires":{}}}},"#,
-    );
-    assert!(unsupported(&text).starts_with("/inputs/a"));
-}
-
 /// A cycle among derived values is a load error, found by an iterative walk.
 #[test]
 fn a_derived_cycle_is_a_load_error() {
