@@ -21,7 +21,7 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
-# The CLI in CI (`.github/workflows/ci.yml`) and `npm/build.mjs` must be this exact version.
+# The CLI in CI (`.github/actions/install-wasm-bindgen`) and `npm/build.mjs` must be this exact version.
 [dependencies]
 ifcx-param = { path = "../param" }
 wasm-bindgen = "=0.2.130"

@@ -1,0 +1,22 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The wasm-bindgen CLI for npm/build.mjs, which checks it equals the version Cargo.lock pins.
+# Shared by the `npm package` job in ci.yml and release-npm.yml, so both build with the same CLI.
+name: Install wasm-bindgen
+description: Downloads the pinned wasm-bindgen CLI (x86_64 Linux) and puts it on PATH.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 0.2.130
+        SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSL -o wasm-bindgen.tar.gz \
+          "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$VERSION/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl.tar.gz"
+        echo "$SHA256  wasm-bindgen.tar.gz" | sha256sum -c -
+        tar -xzf wasm-bindgen.tar.gz
+        echo "$RUNNER_TEMP/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"

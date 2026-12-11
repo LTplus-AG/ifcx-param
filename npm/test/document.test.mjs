@@ -32,9 +32,11 @@ const loaded = (doc) => {
   return r.document;
 };
 
-test('version is the crate version', () => {
+test('version and the package version are the crate version', () => {
   const cargo = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
-  assert.equal(version(), /\nversion = "([^"]+)"/.exec(cargo)[1]);
+  const crate = /\nversion = "([^"]+)"/.exec(cargo)[1];
+  assert.equal(version(), crate);
+  assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, crate);
 });
 
 test('every source example lowers as the reference tools lower it, or stops at unsupported', () => {

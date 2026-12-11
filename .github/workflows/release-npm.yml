@@ -35,7 +35,6 @@ jobs:
       # A tag must name the version in npm/package.json; a run by hand publishes main only.
       - name: Check ref and version
         env:
-          REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -45,34 +44,24 @@ jobs:
               echo "::error::tag $REF_NAME does not match npm/package.json version $VERSION"
               exit 1
             fi
-          elif [ "$REF" != refs/heads/main ]; then
-            echo "::error::a run by hand publishes main, not $REF"
+          elif [ "$REF_NAME" != main ]; then
+            echo "::error::a run by hand publishes main, not $REF_NAME"
             exit 1
           fi
-      # From here to the tests, the same steps as the `npm package` job in ci.yml. No rust-cache:
-      # a release builds from clean.
+      # The same steps as the `npm package` job in ci.yml (no rust-cache: a release builds from
+      # clean), with npm upgraded first: trusted publishing needs npm 11.5.1 or later and Node 22
+      # bundles npm 10.
       - run: rustup toolchain install
-      - name: Install wasm-bindgen
-        env:
-          VERSION: 0.2.130
-          SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL -o wasm-bindgen.tar.gz \
-            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$VERSION/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl.tar.gz"
-          echo "$SHA256  wasm-bindgen.tar.gz" | sha256sum -c -
-          tar -xzf wasm-bindgen.tar.gz
-          echo "$RUNNER_TEMP/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/install-wasm-bindgen
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - run: npm install -g npm@11.21.3
       - name: Build and test
         working-directory: npm
         run: |
           npm run build
           npm test
-      # Trusted publishing needs npm 11.5.1 or later; Node 22 bundles npm 10.
-      - run: npm install -g npm@11.21.3
       - name: Publish
         working-directory: npm
         run: npm publish --provenance --access public
