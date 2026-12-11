@@ -318,7 +318,9 @@ const HTTPS = /^https:\/\/[^\s/?#@\\"<>^`{|}]+([/?#][^\s\\]*)?$/;
 const parsesAsHttps = (u) => { try { return new URL(u).protocol === 'https:'; } catch { return false; } };
 const https = (u, where) => { if (typeof u !== 'string' || !HTTPS.test(u) || !parsesAsHttps(u)) throw new Error(`${where} is not an absolute https URI`); };
 const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
-const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', 'code', 'connectionTypes', 'nominalSize', 'size', 'voltage', 'phases', 'crossSection', 'when', ...TEXT_MEMBERS];
+// A port's members that are expressions, written to the evaluated port record when declared.
+export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'voltage', 'phases', 'crossSection'];
+const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', ...PORT_VALUES, 'when', ...TEXT_MEMBERS];
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
 // IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
 // `ifc`, per class ('*' for every class), each with its kind. Illustrative, not the allowlist in
