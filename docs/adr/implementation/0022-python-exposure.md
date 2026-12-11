@@ -11,8 +11,8 @@ decision-makers: Louis Trümpler
 ## Context and Problem Statement
 
 ifc-lite ships a Python wheel from `rust/python` (`ifclite-geom` on PyPI, Cargo package
-`ifc-lite-python`, module `ifclite_geom`), a
-PyO3 build over its geometry, processing and export crates. This repository ships its own wheel in
+`ifc-lite-python`, module `ifclite_geom`), a PyO3 build over its geometry, processing and export
+crates. This repository ships its own wheel in
 M1d with the evaluator and the suite ([publishing](../../implementation.md#publishing-the-crate)).
 Should ifc-lite's wheel also expose `ifcx-param`, so a Python user who already has `ifclite_geom`
 can evaluate and bake definitions?
@@ -39,20 +39,20 @@ Chosen option: "this repository's wheel only", for v1.0.
   `extrude`; `difference`, `union` and clip planes join it with the boolean records, with default
   bodies, so the wheel's kernel keeps compiling and rejects them. A boolean needs a kernel that
   meshes it, in Python as anywhere else.
-* The wheel writes the baked IFCX layer itself. Today the only writer is ifc-lite's test-harness module
-  (`write_slice` in `rust/ifcx-kernel/tests/slice/mod.rs`), also run by its `bake_writer` example;
-  M1d moves one into this repository, new M1d scope.
+* The wheel writes the baked IFCX layer itself. Today the only writer is ifc-lite's test-harness
+  module (`write_slice` in `rust/ifcx-kernel/tests/slice/mod.rs`), also run by its `bake_writer`
+  example; M1d moves one into this repository, new M1d scope.
 * The two wheels do not meet. `ifclite_geom` reads STEP only and cannot read a baked IFCX file;
   that file is shown in ifc-lite's viewer, or exported to IFC4 (M1d).
-* Revisit when the `Kernel` trait gains boolean methods. Nothing breaks then, so the M1d exit
-  record checks it. Then the third option applies: the
-  ifc-lite adapter's kernel is offered to this repository's wheel, which keeps the only Python
-  API. How a kernel crosses between two separately compiled extension modules is open: a
-  Python-level kernel protocol, or a capsule with a stable C ABI. The capsule needs `unsafe`
-  FFI, which this workspace forbids (`unsafe_code = "forbid"`), so it would sit in a crate
-  outside the workspace lint. ifc-lite's wheel linking `ifcx-param` itself is the fallback this
-  decision avoids, because it brings back two pinned copies. The kernel protocol itself must then be
-  versioned against both packages' `ifcx-param` pins.
+* Revisit when the `Kernel` trait gains boolean methods; no build breaks then, so the M1d exit
+  record checks it. The third option then applies: the ifc-lite adapter's kernel is offered to
+  this repository's wheel, which keeps the only Python API. How a kernel crosses between two
+  separately compiled extension modules is open: a Python-level kernel protocol, or a capsule
+  with a stable C ABI. The capsule needs `unsafe` FFI, which this workspace forbids
+  (`unsafe_code = "forbid"`), so it would sit in a crate outside the workspace lint. Either way
+  the protocol is versioned against both packages' `ifcx-param` pins. ifc-lite's wheel linking
+  `ifcx-param` itself is the fallback this decision avoids, because it brings back two pinned
+  copies.
 
 ### Consequences
 
@@ -65,7 +65,6 @@ Chosen option: "this repository's wheel only", for v1.0.
 
 ### More Information
 
-M0.5 PR list, row h ([implementation](../../implementation.md#m05-pull-requests)). In the
-browser, ifc-lite's wasm builds an `ifcx-param` payload behind its `ifcx-param-slice` feature,
-with `ifcx-param` from crates.io and the adapter in ifc-lite's own workspace. That path is not
+M0.5 PR list, row h ([implementation](../../implementation.md#m05-pull-requests)). The browser
+path through ifc-lite's wasm ([publishing](../../implementation.md#publishing-the-crate)) is not
 affected.
