@@ -10,9 +10,9 @@
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
-//! not applied yet, as below), slot inputs and non-shared `use` by `slot` (which load, and a
-//! definition with a slot input does not evaluate yet), and `block` envelopes. The ops load into an op graph and evaluation
+//! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs and
+//! non-shared `use` by `slot` (which load, and a definition with a slot input does not evaluate
+//! yet), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
@@ -22,7 +22,9 @@
 //! material. Anything else (shared `use`, `revolve`,
 //! booleans, `mesh`, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
-//! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
+//! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
+//! evaluation is given and to each value a `use` binds (`spec/value-resolution.md`, Range, step
+//! and allowed). Resolving a node's values through its type node comes with carrier composition.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
@@ -47,12 +49,15 @@ mod expand;
 mod nest;
 mod settable;
 mod slot;
+mod value_test;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
+#[cfg(feature = "conformance")]
+pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
@@ -284,6 +289,8 @@ struct Input {
     slot: Option<slot::SlotSpec>,
     /// A slot input's `default`, a slot value.
     slot_default: Option<slot::SlotValue>,
+    /// Its `range` and `step`, `allowed` or `steps`, if it states any.
+    test: Option<value_test::ValueTest>,
 }
 
 #[derive(Debug, Clone)]
@@ -1642,6 +1649,21 @@ impl Loader {
                 default = self.keep(lit);
             }
         }
+        let test = self.value_test(decl, &ty, path);
+        // A default outside its range or off its step is a load error (spec sketch, Inputs).
+        let numeric = match &default {
+            Some(Lit::Integer(i)) => Some(*i as f64),
+            Some(Lit::Quantity { value, .. }) => Some(*value),
+            _ => None,
+        };
+        if let (Some(t), Some(v)) = (&test, numeric) {
+            if let Some(code) = t.test(v) {
+                self.report(invalid(
+                    &format!("{path}/default"),
+                    format!("a default that fails its value test ({code})"),
+                ));
+            }
+        }
         let instance = match decl.get("scope") {
             None => false,
             Some(Value::String(s)) if s == "type" => false,
@@ -1658,6 +1680,7 @@ impl Loader {
             default_uri,
             slot,
             slot_default,
+            test,
         })
     }
 

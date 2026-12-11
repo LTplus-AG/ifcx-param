@@ -11,7 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{under, Failure, Run};
+use super::eval::{json, under, Failure, Run};
+use super::token;
 use super::{Definition, Op, OpKind, Target};
 use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
@@ -218,9 +219,37 @@ impl<'d> Run<'d> {
         // use costs its bindings, not its definition's inputs.
         let mut values = Values::over(&def.defaults);
         let mut materials = BTreeMap::new();
+        let site: String = std::iter::once(id)
+            .chain(self.keys.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(":");
+        // The first nested value test that fails, in input id order, reported once every
+        // binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests).
+        let mut failed = None;
+        // When traced, each binding's value in its `sourceHash` form.
+        let mut bound = BTreeMap::new();
         for (input, node) in bindings {
             let path = format!("{}/values/{input}", op.path);
             let v = self.eval(node, &path)?;
+            if self.sites.is_some() {
+                bound.insert(input.as_str(), json(&v));
+            }
+            if let (None, Some(test)) = (&failed, &def.inputs[input].test) {
+                let x = match v {
+                    Val::Number(x) => Some(x),
+                    Val::Integer(i) => Some(i as f64),
+                    _ => None,
+                };
+                if let Some(code) = x.and_then(|x| test.test(x)) {
+                    // At the nested input, under the site; read at the binding, in this run.
+                    failed = Some(Failure::Evaluation {
+                        code,
+                        path: under(&site, &format!("#/inputs/{}", token(input))),
+                        at: Some(path.clone()),
+                        source: None,
+                    });
+                }
+            }
             // A material binding is a bare reference to a material input, typed at load: it
             // passes that input's form, so a default URI stays `{uri}`.
             if let (Type::Material, NodeKind::Ref(names)) = (&def.inputs[input].ty, &node.kind) {
@@ -231,12 +260,13 @@ impl<'d> Run<'d> {
             }
             values.input(input, Some(v));
         }
-        // TODO(value resolution): the value tests of the nested inputs, in input id order, at
-        // the binding or default that supplied each value.
-        let site: String = std::iter::once(id)
-            .chain(self.keys.iter().map(String::as_str))
-            .collect::<Vec<_>>()
-            .join(":");
+        // An unbound input reads its default, which passed its test at load.
+        if let Some(failure) = failed {
+            return Err(failure);
+        }
+        if let Some(sites) = &mut self.sites {
+            sites.insert(site.clone(), def.site_values(bound, &materials));
+        }
         let placed = frame.is_some();
         let mut frames = std::mem::take(&mut self.frames);
         frames.extend(frame);
@@ -252,6 +282,7 @@ impl<'d> Run<'d> {
             uses: BTreeMap::new(),
             materials,
             parts: std::mem::take(&mut self.parts),
+            sites: self.sites.as_ref().map(|_| BTreeMap::new()),
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
@@ -274,6 +305,9 @@ impl<'d> Run<'d> {
         }
         for (inner, d) in nested.uses {
             self.uses.insert(format!("{site}/{inner}"), d);
+        }
+        if let (Some(sites), Some(inner)) = (&mut self.sites, nested.sites) {
+            sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
         }
         self.uses.insert(site, def);
         Ok(())

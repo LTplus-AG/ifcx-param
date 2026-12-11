@@ -466,6 +466,124 @@ fn divide(digits: &str, mut scale: i64, d: &Big) -> (String, i64) {
     (text, scale)
 }
 
+/// The step test (spec sketch, Inputs; Annex C item 38) of a stored SI value `v` against a
+/// `step` literal `{q, u}` from `base`, a range's lower bound, or 0 when `None`. k is the integer
+/// nearest to (v − base) / step, that quotient taken in binary64 from the SI doubles; v is on its
+/// step when the exact base + k × step, each literal its exact decimal times its unit's exact
+/// factor, rounds once to v. In `deg` the exact sum is taken in degrees and converted by lowering
+/// rule 2, so load requires `deg` on both or neither. A quotient midway between two integers, or a
+/// difference or quotient that is not finite, is off the step. False for a literal that is not a
+/// decimal in a named unit, which load has ruled out.
+pub(crate) fn on_step(v: f64, base: Option<(&str, &str)>, step: (&str, &str)) -> bool {
+    let exact = |(q, u): (&str, &str)| Exact::of(Decimal::parse(q)?, named(u)?);
+    let (Some(step), Some(base)) = (exact(step), base.map_or(Some(Exact::default()), exact)) else {
+        return false;
+    };
+    let (Some(step_si), Some(base_si)) = (step.si(), base.si()) else {
+        return false;
+    };
+    let quotient = (v - base_si) / step_si;
+    if !quotient.is_finite() || (quotient - quotient.trunc()).abs() == 0.5 {
+        return false;
+    }
+    let k = quotient.round();
+    // `{:.0}` writes an integral binary64 exactly.
+    let k = Exact {
+        negative: k < 0.0,
+        num: Big::from_decimal(&format!("{:.0}", k.abs())),
+        den: Big::from(1),
+        deg: step.deg,
+    };
+    base.add(&k.mul(&step)).si() == Some(v)
+}
+
+/// An exact signed rational `num / den`, in SI, or in degrees when `deg`.
+#[derive(Debug, Clone)]
+struct Exact {
+    negative: bool,
+    num: Big,
+    den: Big,
+    deg: bool,
+}
+
+impl Default for Exact {
+    /// Zero.
+    fn default() -> Self {
+        Exact {
+            negative: false,
+            num: Big::from(0),
+            den: Big::from(1),
+            deg: false,
+        }
+    }
+}
+
+impl Exact {
+    /// A decimal in a named unit, exactly: in SI, or in degrees for `deg`.
+    fn of(d: Decimal<'_>, unit: &Named) -> Option<Self> {
+        let mut num = Big::from_decimal(&format!("{}{}", d.int, d.frac));
+        let mut den = ten_to(d.frac.len() as u64);
+        if let Some((n, exp)) = unit.factor {
+            num.mul_add(n, 0);
+            match exp >= 0 {
+                true => num = num.mul(&ten_to(exp.unsigned_abs())),
+                false => den = den.mul(&ten_to(exp.unsigned_abs())),
+            }
+        }
+        Some(Exact {
+            negative: d.negative && !num.is_zero(),
+            num,
+            den,
+            deg: unit.factor.is_none(),
+        })
+    }
+
+    fn mul(&self, other: &Exact) -> Exact {
+        let num = self.num.mul(&other.num);
+        Exact {
+            negative: self.negative != other.negative && !num.is_zero(),
+            num,
+            den: self.den.mul(&other.den),
+            deg: self.deg || other.deg,
+        }
+    }
+
+    fn add(&self, other: &Exact) -> Exact {
+        let a = self.num.mul(&other.den);
+        let b = other.num.mul(&self.den);
+        let (negative, num) = match (self.negative == other.negative, a.cmp(&b)) {
+            (true, _) => (self.negative, a.add(&b)),
+            (false, Ordering::Less) => (other.negative, b.sub(&a)),
+            (false, _) => (self.negative, a.sub(&b)),
+        };
+        Exact {
+            negative: negative && !num.is_zero(),
+            num,
+            den: self.den.mul(&other.den),
+            deg: self.deg || other.deg,
+        }
+    }
+
+    /// The SI binary64, rounded once (in `deg`, rounded once in degrees, then times `DEG`);
+    /// `None` past the largest finite binary64.
+    fn si(&self) -> Option<f64> {
+        let digits = self.num.to_decimal();
+        let (text, scale) = match self.den.is_one() {
+            true => (digits, 0),
+            false => divide(&digits, 0, &self.den),
+        };
+        let v: f64 = point(text, scale).parse().ok()?;
+        let v = if self.negative { -v } else { v };
+        let v = if self.deg { v * DEG } else { v };
+        v.is_finite().then(|| norm(v))
+    }
+}
+
+/// 10^n.
+fn ten_to(n: u64) -> Big {
+    Big::from_decimal(&format!("1{}", "0".repeat(n as usize)))
+}
+
 /// `-0` as `0`: RFC 8785 writes both as `0`, and a literal holds the value it writes.
 pub(crate) fn norm(v: f64) -> f64 {
     if v == 0.0 {
@@ -572,6 +690,29 @@ impl Big {
             .len()
             .cmp(&other.0.len())
             .then_with(|| self.0.iter().rev().cmp(other.0.iter().rev()))
+    }
+
+    fn add(&self, other: &Big) -> Big {
+        let mut out = Vec::with_capacity(self.0.len().max(other.0.len()) + 1);
+        let mut carry = 0u64;
+        for i in 0..self.0.len().max(other.0.len()) {
+            let t = u64::from(self.0.get(i).copied().unwrap_or(0))
+                + u64::from(other.0.get(i).copied().unwrap_or(0))
+                + carry;
+            out.push((t % LIMB) as u32);
+            carry = t / LIMB;
+        }
+        if carry > 0 {
+            out.push(carry as u32);
+        }
+        Big(out)
+    }
+
+    /// `self - other`, for `other <= self`.
+    fn sub(&self, other: &Big) -> Big {
+        let mut out = self.clone();
+        out.sub_assign(other);
+        out
     }
 
     /// `self -= other`, for `other <= self`.

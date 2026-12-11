@@ -84,7 +84,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Value resolution and the evaluation of an instance.
+    /// Value resolution of a node: carrier composition, stored values and rows.
     Resolution,
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
     Identity,
@@ -375,7 +375,7 @@ fn layout(kind: Kind) -> Layout {
         Kind::Resolution => (
             &["cases"],
             &["format", "description", "definitions"],
-            Cases::NotYet(NotYet::Resolution),
+            Cases::Run(|x, _, c| resolution::run(x.file, c)),
         ),
         Kind::Identity => (
             &["cases", "errors", "globalIds"],
@@ -767,6 +767,8 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
         .first()
         .map(|e| format!("the file's scope fails to load: {e}"))
 }
+
+mod resolution;
 
 mod lowering {
     //! `Kind::Lowering`: a case lowers in a definition that declares the file's scope, with the

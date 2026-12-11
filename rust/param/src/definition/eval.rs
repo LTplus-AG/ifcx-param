@@ -279,6 +279,17 @@ impl Mixes {
     }
 }
 
+/// What an evaluation keeps beside its result: each derived value that evaluated and each root
+/// check's outcome, which a later failure does not discard; and, when asked for with `Some`, the
+/// root's `sourceHash` values and each expanded use site's values in that form.
+#[derive(Debug, Default)]
+pub(crate) struct Trace {
+    pub(crate) derived: BTreeMap<String, Value>,
+    pub(crate) checks: BTreeMap<String, bool>,
+    pub(crate) values: Option<BTreeMap<String, Value>>,
+    pub(crate) uses: Option<BTreeMap<String, BTreeMap<String, Value>>>,
+}
+
 /// A material's stored value, `{ref}`.
 fn reference(r: &str) -> Value {
     obj([("ref", Value::String(r.to_string()))])
@@ -288,7 +299,7 @@ fn obj<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
 
-fn json(v: &Val) -> Value {
+pub(super) fn json(v: &Val) -> Value {
     match v {
         Val::Number(x) => Value::Number(*x),
         Val::Integer(i) => Value::Number(*i as f64),
@@ -318,23 +329,17 @@ impl Definition {
     /// out takes its default or is unset. `profile` is the requested bake profile's
     /// representations.
     ///
-    /// The value tests (`range`, `step`, `allowed`, `steps`) are not applied: a value outside
-    /// them evaluates as if it were inside, and gets records and a `sourceHash`, where the spec
-    /// makes the instance not evaluable (`spec/evaluation.md`, step 1). Check them before
-    /// stamping. Provisional until value resolution lands.
+    /// Each value given is tested against its input's `range` and `step`, `allowed` or `steps`,
+    /// in input id order, as an occurrence's own key is: a failure is the evaluation error
+    /// `range`, `step` or `allowed` at `#/inputs/<id>` (`spec/value-resolution.md`, Range, step
+    /// and allowed). A value a type node supplies is tested on the type node instead, so a
+    /// caller that resolves values itself passes it only once that test has passed.
     pub fn evaluate(
         &self,
         values: &BTreeMap<String, Value>,
         profile: &[String],
     ) -> Result<Evaluation, Failure> {
-        let none = BTreeSet::new();
-        self.run(
-            values,
-            &none,
-            profile,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-        )
+        self.run(values, &BTreeSet::new(), profile, &mut Trace::default())
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
@@ -343,6 +348,22 @@ impl Definition {
     /// the result: each derived value and the outcome of every root check, which a failed check
     /// or a later evaluation error does not discard. Both are empty when a value is rejected.
     pub(crate) fn flex(&self, given: &BTreeMap<String, Value>, profile: &[String]) -> Flex {
+        let mut trace = Trace::default();
+        let result = self.flex_traced(given, profile, &mut trace);
+        Flex {
+            derived: trace.derived,
+            checks: trace.checks,
+            result,
+        }
+    }
+
+    /// As [`Definition::flex`], filling `trace`.
+    pub(crate) fn flex_traced(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        trace: &mut Trace,
+    ) -> Result<Evaluation, Failure> {
         let mut scope = Scope::new();
         for (name, members) in &self.enums {
             // Declared at load, so they fit the grammar.
@@ -370,26 +391,33 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        let (mut derived, mut checks) = (BTreeMap::new(), BTreeMap::new());
-        let result = self.run(&values, &uris, profile, &mut derived, &mut checks);
-        Flex {
-            derived,
-            checks,
-            result,
-        }
+        self.run(&values, &uris, profile, trace)
     }
 
-    /// Evaluates, putting each derived value that evaluated in `derived` and each root check's
-    /// outcome in `checks`. A material in `uris` holds a URI, not a node path.
+    /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
     fn run(
         &self,
         values: &BTreeMap<String, Value>,
         uris: &BTreeSet<&str>,
         profile: &[String],
-        derived: &mut BTreeMap<String, Value>,
-        checks: &mut BTreeMap<String, bool>,
+        trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
         let (resolved, source_values) = self.resolve(values)?;
+        if let Some(values) = &mut trace.values {
+            values.clone_from(&source_values);
+        }
+        // Step 4: the value tests of the values given, in input id order; a default passed its
+        // test at load (`spec/value-resolution.md`, Range, step and allowed).
+        for (id, input) in &self.inputs {
+            let (Some(test), true) = (&input.test, values.contains_key(id)) else {
+                continue;
+            };
+            if let Some(Value::Number(v)) = source_values.get(id) {
+                if let Some(code) = test.test(*v) {
+                    return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
+                }
+            }
+        }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
             .iter()
@@ -414,11 +442,24 @@ impl Definition {
             uses: BTreeMap::new(),
             materials,
             parts: BTreeMap::new(),
+            sites: trace.uses.take(),
         };
-        run.derive(derived);
-        run.checks(checks)?;
-        let profile = self.effective_profile(profile);
-        let listed: Vec<_> = self
+        let result = run.instance(profile, trace);
+        trace.uses = run.sites.take();
+        result
+    }
+}
+
+impl Run<'_> {
+    /// Steps 5 to 7 of the root definition: its checks, geometry and outputs, then the
+    /// partition and `sourceHash`.
+    fn instance(&mut self, profile: &[String], trace: &mut Trace) -> Result<Evaluation, Failure> {
+        let run = self;
+        let def = run.def;
+        run.derive(&mut trace.derived);
+        run.checks(&mut trace.checks)?;
+        let profile = def.effective_profile(profile);
+        let listed: Vec<_> = def
             .entries
             .iter()
             .filter(|e| profile.contains(&e.identifier))
@@ -460,7 +501,7 @@ impl Definition {
         }
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
-            for (id, op) in &self.envelopes {
+            for (id, op) in &def.envelopes {
                 let mut one = Vec::new();
                 run.ops(&[*op], &mut one)?;
                 if let Some(r) = one.pop() {
@@ -472,12 +513,12 @@ impl Definition {
         // properties and `ifc.occurrence`. The ports are kept for the derived record; the
         // properties and attributes are not yet. A failure fails the instance.
         let mut ports = BTreeMap::new();
-        for port in &self.ports {
+        for port in &def.ports {
             if let Some(p) = run.port(port)? {
                 ports.insert(port.id.clone(), p);
             }
         }
-        for (path, pointer, node) in &self.outputs {
+        for (path, pointer, node) in &def.outputs {
             run.eval_at(node, path, pointer)?;
         }
         let (partition, collision) = partition(&representations, &envelopes);
@@ -493,14 +534,14 @@ impl Definition {
         if !envelopes.is_empty() {
             set.insert("envelopes".into(), Value::Object(envelopes));
         }
-        let context = match self.reads_handedness {
+        let context = match def.reads_handedness {
             true => obj([("handedness", Value::String("normal".into()))]),
             false => obj([]),
         };
         let source_preimage = obj([
             ("v", Value::String("ifcx-param-source/1".into())),
-            ("language", Value::String(self.language.clone())),
-            ("definition", Value::String(self.evaluation_digest.clone())),
+            ("language", Value::String(def.language.clone())),
+            ("definition", Value::String(def.evaluation_digest.clone())),
             (
                 "uses",
                 Value::Object(
@@ -529,17 +570,47 @@ impl Definition {
             partition,
             source_preimage,
             source_hash,
-            ports: self.declares_ports.then_some(Value::Object(ports)),
-            language: self.language.clone(),
-            document_digest: self.document_digest.clone(),
-            uses: run
-                .uses
+            ports: def.declares_ports.then_some(Value::Object(ports)),
+            language: def.language.clone(),
+            document_digest: def.document_digest.clone(),
+            uses: std::mem::take(&mut run.uses)
                 .into_iter()
                 .map(|(site, d)| (site, d.document_digest.clone()))
                 .collect(),
             entries,
             collision,
         })
+    }
+}
+
+impl Definition {
+    /// The values of this definition at a use site, in the `sourceHash` form: each input's
+    /// value as `bound`, a material as the node path or URI its form `{ref}` or `{uri}` in
+    /// `materials` holds, an unbound input its default (a material its default URI, V5), and an
+    /// unset one `null`.
+    pub(super) fn site_values(
+        &self,
+        mut bound: BTreeMap<&str, Value>,
+        materials: &BTreeMap<String, Value>,
+    ) -> BTreeMap<String, Value> {
+        self.inputs
+            .iter()
+            .map(|(id, input)| {
+                let form = materials.get(id).and_then(|m| match m {
+                    Value::Object(m) => m.values().next().cloned(),
+                    _ => None,
+                });
+                let default = || match (&input.default, &input.default_uri) {
+                    (Some(lit), _) => json(&Val::from_lit(lit)),
+                    (None, Some(uri)) => Value::String(uri.clone()),
+                    (None, None) => Value::Null,
+                };
+                let v = form
+                    .or_else(|| bound.remove(id.as_str()))
+                    .unwrap_or_else(default);
+                (id.clone(), v)
+            })
+            .collect()
     }
 
     /// A flex value of input `id` in its stored form: a typed literal of the input's type, its
@@ -668,6 +739,8 @@ pub(super) struct Run<'d> {
     /// The material of each part emitted so far, by record-set key and part, over every use
     /// the instance expands.
     pub(super) parts: BTreeMap<(String, String), Value>,
+    /// When traced, the values of each use site this run expanded, by its site here.
+    pub(super) sites: Option<BTreeMap<String, BTreeMap<String, Value>>>,
 }
 
 impl Run<'_> {

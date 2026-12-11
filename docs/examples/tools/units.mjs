@@ -119,7 +119,10 @@ export const norm = (v) => (v === 0 ? 0 : v);
 export function onStep(v, step, base) {
   if (typeof step === 'number') { const b = base ?? 0; return b + Math.round((v - b) / step) * step === v; }
   const s = UNITS.get(step.u);
-  const k = BigInt(Math.round((v - (base ? quantity(base).value : 0)) / quantity(step).value));
+  // A quotient midway between two integers, or a difference or quotient that is not finite, is off the step.
+  const quotient = (v - (base ? quantity(base).value : 0)) / quantity(step).value;
+  if (!Number.isFinite(quotient) || Math.abs(quotient - Math.trunc(quotient)) === 0.5) return false;
+  const k = BigInt(Math.round(quotient));
   let [bn, bd] = base ? decimalRational(base.q) : [0n, 1n];
   if (base && base.u !== step.u) {
     const b = UNITS.get(base.u);

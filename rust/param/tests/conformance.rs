@@ -49,7 +49,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 56, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 5),
-    ("resolution.json", Resolution, 142, 0),
+    ("resolution.json", Resolution, 145, 29),
     ("transforms.json", Transforms, 19, 0),
 ];
 
@@ -1371,5 +1371,75 @@ fn an_example_resolves_its_uses_by_digest() {
         matches!(&report.cases[..], [c] if fails("a second op with the id", &c.outcome)),
         "{:?}",
         report.cases[0].outcome
+    );
+}
+
+/// The resolution vectors with only the case `id`, edited by `edit`, as the runner sees it.
+fn resolution_case(id: &str, edit: impl FnOnce(&mut BTreeMap<String, Value>)) -> Outcome {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "resolution.json")
+        .expect("registered")
+        .source;
+    let Value::Object(mut file) = parse(source).expect("parses") else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = file.remove("cases") else {
+        panic!("cases")
+    };
+    let mut case = cases
+        .into_iter()
+        .find_map(|c| match c {
+            Value::Object(m) if m.get("id") == Some(&Value::String(id.into())) => Some(m),
+            _ => None,
+        })
+        .expect("the case");
+    edit(&mut case);
+    file.insert("cases".into(), Value::Array(vec![Value::Object(case)]));
+    let text = canonical_string(&Value::Object(file)).unwrap();
+    run(Kind::Resolution, &text)
+        .unwrap()
+        .cases
+        .remove(0)
+        .outcome
+}
+
+/// `case.expect` with `member` set to `v`.
+fn expecting<'a>(member: &'a str, v: &'a str) -> impl FnOnce(&mut BTreeMap<String, Value>) + 'a {
+    move |case| {
+        let Some(Value::Object(expect)) = case.get_mut("expect") else {
+            panic!("expect")
+        };
+        expect.insert(member.into(), parse(v).unwrap());
+    }
+}
+
+/// A flex resolution case compares its values, uses, diagnostic and checks: each one wrong fails.
+#[test]
+fn a_resolution_case_compares_every_member() {
+    let fails = |o: &Outcome| matches!(o, Fail(_));
+    assert_eq!(resolution_case("use-merges-its-key", |_| {}), Pass);
+    let wrong_uses = expecting("uses", r#"{"latch": {"reach": {"real": "0.05"}}}"#);
+    assert!(fails(&resolution_case("use-merges-its-key", wrong_uses)));
+    let wrong_values = expecting("values", r#"{"reach": {"real": "0.05"}}"#);
+    assert!(fails(&resolution_case("use-merges-its-key", wrong_values)));
+    assert_eq!(resolution_case("flex-range", |_| {}), Pass);
+    let wrong_path = expecting(
+        "diagnostic",
+        r##"{"kind": "evaluation", "code": "range", "path": "#/inputs/height"}"##,
+    );
+    assert!(fails(&resolution_case("flex-range", wrong_path)));
+    let wrong_code = expecting(
+        "diagnostic",
+        r##"{"kind": "evaluation", "code": "step", "path": "#/inputs/width"}"##,
+    );
+    assert!(fails(&resolution_case("flex-range", wrong_code)));
+    // No flex vector pins checks yet: a map naming a check the definition lacks fails.
+    let wrong_checks = expecting("checks", r#"{"nope": "pass"}"#);
+    assert!(fails(&resolution_case("order-flex-derived", wrong_checks)));
+    // A node case waits for carrier composition.
+    assert_eq!(
+        resolution_case("defaults", |_| {}),
+        Wait(NotYet::Resolution)
     );
 }
