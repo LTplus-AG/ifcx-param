@@ -28,7 +28,8 @@ pub trait Resolve {
 
     /// The supplied meshes: the mesh digests on the pin list and the bytes found for each
     /// (spec sketch, Supplied meshes). A load reads them once, for the root and every definition
-    /// it uses, and the definitions keep them for evaluation. `None`, the default, pins no mesh.
+    /// it uses, and the definitions keep them for evaluation; a slot candidate loaded at
+    /// evaluation takes the root's. `None`, the default, pins no mesh.
     fn meshes(&self) -> Option<&Meshes> {
         None
     }
@@ -289,12 +290,15 @@ pub(super) enum NotLoaded {
 }
 
 /// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
-/// it names resolved through `resolver`; or why it does not load.
+/// it names resolved through `resolver` and the supplied meshes `meshes`, the root's, so one
+/// instance sees one pin list; or why it does not load.
 pub(super) fn load_candidate(
     resolver: &dyn Resolve,
+    meshes: &Meshes,
     pin: &Pin,
 ) -> Result<Arc<Definition>, NotLoaded> {
     let mut nest = Nest::new(resolver);
+    nest.meshes = meshes.clone();
     let Some(doc) = nest.read(pin) else {
         return Err(NotLoaded::Code(match nest.loaded.get(pin) {
             Some(Nested::PinMismatch(_)) => "pinMismatch",

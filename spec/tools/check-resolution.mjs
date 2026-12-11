@@ -17,14 +17,13 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { createHash } from 'node:crypto';
 import { load } from './schemas.mjs';
 import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs, sha } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -74,10 +73,10 @@ for (const [pin, src] of Object.entries(bundle.definitions)) {
   ok(validate(defs[pin]), `${pin} lowered: canonical schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
 }
 
+const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The fixed pin list and the file bundle's supplied meshes (spec-sketch.md, Supplied meshes).
 const PINS = new Set(bundle.pins ?? []); const MESHES = bundle.meshes ?? {};
-const MESH_DIGEST = /^sha256-[0-9a-f]{64}$/;
-ok(Array.isArray(bundle.pins ?? []) && [...PINS].every((p) => MESH_DIGEST.test(p)), 'pins is a list of mesh digests');
+ok(Array.isArray(bundle.pins ?? []) && [...PINS].every((p) => DIGEST.test(p)), 'pins is a list of mesh digests');
 // Whether the mesh under `d` resolves: on the pin list, bytes of that digest that are the RFC 8785
 // form of the object {faceVertexIndices, points} and nothing else, with finite [x, y, z] points and
 // integer indices within them, three per triangle, at least one triangle. A `meshes` value is the
@@ -86,7 +85,7 @@ const canonicalOrNull = (x) => { try { return jcs(x); } catch { return null; } }
 const resolves = (d) => {
   const held = PINS.has(d) ? own(MESHES, d) : undefined;
   const bytes = typeof held === 'string' ? held : held === undefined ? null : canonicalOrNull(held);
-  if (bytes === null || `sha256-${createHash('sha256').update(bytes).digest('hex')}` !== d) return false;
+  if (bytes === null || sha(bytes) !== d) return false;
   let m; try { m = JSON.parse(bytes); } catch { return false; }
   if (canonicalOrNull(m) !== bytes) return false;
   if (!isPlainObject(m) || !isDeepStrictEqual(Object.keys(m).sort(), ['faceVertexIndices', 'points'])) return false;
@@ -96,7 +95,7 @@ const resolves = (d) => {
 };
 // A literal mesh digest off the pin list is `notPinned`: such a definition never loads.
 const literalDigests = (x) => (Array.isArray(x) ? x.flatMap(literalDigests) : isPlainObject(x)
-  ? [...(x.op === 'mesh' && typeof x.digest === 'string' && MESH_DIGEST.test(x.digest) ? [x.digest] : []), ...Object.values(x).flatMap(literalDigests)] : []);
+  ? [...(x.op === 'mesh' && typeof x.digest === 'string' && DIGEST.test(x.digest) ? [x.digest] : []), ...Object.values(x).flatMap(literalDigests)] : []);
 for (const [pin, src] of Object.entries(bundle.definitions)) ok(literalDigests(src.representations).every((d) => PINS.has(d)), `${pin}: every literal mesh digest is pinned`);
 
 // A diagnostic, a status outcome or an unsupported construct ends a case run. A NotEvaluable
@@ -123,7 +122,6 @@ const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
 const scopeOf = (inp) => inp.scope ?? 'type';
 
 // Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
-const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
 // A pin and digest pair, as in `ifcxparam::ref` and a slot value.
 const pinned = (v) => isPlainObject(v) && typeof v.definition === 'string' && typeof v.digest === 'string'
   && PIN.test(v.definition) && DIGEST.test(v.digest);

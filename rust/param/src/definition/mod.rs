@@ -77,7 +77,7 @@ use crate::expr::{
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_definition;
-use crate::schema::pattern::structural;
+use crate::schema::pattern::{self, structural};
 
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2191,7 +2191,12 @@ impl Loader {
                     (Some(x), Some(y), Some(z)) => Some(Solid::Block([x, y, z])),
                     _ => None,
                 };
-                (solid, &["x", "y", "z"])
+                // An envelope takes no solid member.
+                let members: &[&str] = match envelope {
+                    true => &["x", "y", "z"],
+                    false => &["x", "y", "z", "clips"],
+                };
+                (solid, members)
             }
             "extrude" if !envelope => {
                 let profile = self.profile(m.get("profile"), &p("profile"));
@@ -2200,7 +2205,7 @@ impl Loader {
                     (Some(profile), Some(depth)) => Some(Solid::Extrude { profile, depth }),
                     _ => None,
                 };
-                (solid, &["profile", "depth"])
+                (solid, &["profile", "depth", "clips"])
             }
             "revolve" if !envelope => {
                 let profile = self.profile(m.get("profile"), &p("profile"));
@@ -2209,7 +2214,7 @@ impl Loader {
                     (Some(profile), Some(angle)) => Some(Solid::Revolve { profile, angle }),
                     _ => None,
                 };
-                (solid, &["profile", "angle"])
+                (solid, &["profile", "angle", "clips"])
             }
             "extrude" => {
                 self.report(invalid(
@@ -2238,14 +2243,9 @@ impl Loader {
                 return None;
             }
         };
-        let own: &[&str] = match (envelope, name) {
-            (true, _) => &[],
-            // A `mesh` takes `material` and `part` and no other solid member.
-            (false, "mesh") => &["material", "part"],
-            (false, _) => &["material", "part", "clips"],
-        };
+        let own: &[&str] = if envelope { &[] } else { &["material", "part"] };
         let common = self.common(m, path, &[own, members].concat(), envelope);
-        if own.contains(&"clips") && m.contains_key("clips") {
+        if members.contains(&"clips") && m.contains_key("clips") {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
@@ -2303,7 +2303,7 @@ impl Loader {
     fn mesh_digest(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Solid> {
         let node = self.expr(m.get("digest"), path, &Type::String)?;
         if let NodeKind::Lit(Lit::String(d)) = &node.kind {
-            if mesh::is_digest(d) && !self.nested.meshes.pinned(d) {
+            if pattern::digest(d) && !self.nested.meshes.pinned(d) {
                 let e = coded("notPinned", path, format!("{d} is not on the pin list"));
                 self.report(e);
             }

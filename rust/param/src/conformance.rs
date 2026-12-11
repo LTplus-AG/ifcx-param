@@ -442,16 +442,18 @@ struct Bundle<'a> {
 
 impl<'a> Bundle<'a> {
     /// The bundle of `file`: its `pins` and `meshes` (`spec/evaluation.md`, Vectors), each mesh
-    /// object as its RFC 8785 bytes and each string as the bytes it holds, and `definitions`
-    /// when `with_definitions`.
-    fn of(file: &'a Value, with_definitions: bool) -> Result<Self, String> {
+    /// object as its RFC 8785 bytes and each string as the bytes it holds, and its
+    /// `definitions`.
+    fn of(file: &'a Value) -> Result<Self, String> {
         let mut meshes = crate::definition::Meshes::new();
-        for pin in items(get(file, "pins")) {
+        let pins = match get(file, "pins") {
+            None => &[][..],
+            Some(Value::Array(pins)) => pins,
+            Some(_) => return Err("pins is not an array".into()),
+        };
+        for pin in pins {
             let pin = string(Some(pin)).ok_or("a pin that is not a string")?;
             meshes.pin(pin);
-        }
-        if get(file, "pins").is_some_and(|p| !matches!(p, Value::Array(_))) {
-            return Err("pins is not an array".into());
         }
         for (digest, mesh) in entries(get(file, "meshes")) {
             let bytes = match mesh {
@@ -463,7 +465,7 @@ impl<'a> Bundle<'a> {
                 .map_err(|code| format!("mesh {digest}: {code}"))?;
         }
         Ok(Self {
-            definitions: get(file, "definitions").filter(|_| with_definitions),
+            definitions: get(file, "definitions"),
             meshes,
         })
     }
@@ -2149,7 +2151,7 @@ mod load {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
-        let bundle = match Bundle::of(file, false) {
+        let bundle = match Bundle::of(file) {
             Ok(b) => b,
             Err(e) => return Outcome::Fail(e),
         };

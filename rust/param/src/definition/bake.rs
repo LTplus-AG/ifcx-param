@@ -4,7 +4,6 @@
 
 //! Baking an evaluation through a [`Kernel`] and writing its derived record.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -195,6 +194,9 @@ impl Evaluation {
             }
         }
         let mut budget = Budget::default();
+        let mut add = |record: &Value, mesh: &mut Mesh| {
+            solid(record, kernel, &self.meshes, mesh, &mut budget)
+        };
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
@@ -202,13 +204,7 @@ impl Evaluation {
             for i in range.clone() {
                 let record = list.get(i).ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
-                solid(
-                    record,
-                    kernel,
-                    &self.meshes,
-                    meshes.entry(name).or_default(),
-                    &mut budget,
-                )?;
+                add(record, meshes.entry(name).or_default())?;
             }
         }
         let envelopes = match records.get_member("envelopes") {
@@ -217,13 +213,7 @@ impl Evaluation {
         };
         for (id, record) in envelopes {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
-            solid(
-                record,
-                kernel,
-                &self.meshes,
-                meshes.entry(name).or_default(),
-                &mut budget,
-            )?;
+            add(record, meshes.entry(name).or_default())?;
         }
         // Every child's bytes are counted before any child is built, so an instance over the
         // limit stops before it allocates a mesh tree.
@@ -330,18 +320,22 @@ fn solid(
     budget: &mut Budget,
 ) -> Result<(), BakeError> {
     let path = text(record.get_member("path")).to_string();
-    let local = match text(record.get_member("record")) {
+    match text(record.get_member("record")) {
         "mesh" => {
             let digest = text(record.get_member("digest"));
             let local = supplied
                 .get(digest)
                 .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
             budget.charge(local)?;
-            Cow::Borrowed(&**local)
+            place(local, record, &path, mesh)
         }
-        _ => Cow::Owned(kernel_solid(record, kernel, &path, budget)?),
-    };
-    place(&local, record, &path, mesh)
+        _ => place(
+            &kernel_solid(record, kernel, &path, budget)?,
+            record,
+            &path,
+            mesh,
+        ),
+    }
 }
 
 /// A block, extrude or revolve record's mesh through the kernel, in its local frame, charged to `budget`
@@ -691,7 +685,7 @@ fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
     }
 }
 
-fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
+pub(super) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
     match items(v) {
         [a, b, c] => Some([num(Some(a))?, num(Some(b))?, num(Some(c))?]),
         _ => None,

@@ -167,7 +167,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
     };
     let result = match composition.pin() {
         Err(errors) => Err(NodeFailure::NotEvaluable(errors)),
-        Ok(pin) => match load(&Bundle::of(file, true)?, pin)? {
+        Ok(pin) => match load(&Bundle::of(file)?, pin)? {
             Ok(doc) => doc.definition().evaluate_node_traced(
                 &composition,
                 &["Body".to_string()],
@@ -290,7 +290,7 @@ fn failed(expect: &Value, got: &Value, values: &Value, step4: bool) -> Result<()
 /// A flex case: its definition loaded from the bundle, evaluated with its values over the
 /// defaults, and compared with `expect`.
 fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
-    let bundle = Bundle::of(file, true)?;
+    let bundle = Bundle::of(file)?;
     let pin = string(get(case, "definition")).unwrap_or_default();
     let doc = match load(&bundle, pin)? {
         Ok(doc) => doc,
@@ -320,17 +320,10 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             _,
         ) => return Ok(Outcome::NotYet(NotYet::Definition)),
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
-        // A load error step 6 finds, `meshUnresolved`, leaves the instance not evaluable.
-        (Err(f @ Failure::Load { .. }), "notEvaluable") => {
-            let got = Diagnostic::evaluation(&f)
-                .iter()
-                .filter_map(|d| get(&d.to_json(), "diagnostic").cloned())
-                .collect();
-            same(
-                "diagnostics",
-                &Value::Array(got),
-                get(expect, "diagnostics"),
-            )?;
+        // A failure that writes no marker leaves the instance not evaluable.
+        (Err(f), "notEvaluable") if f.marker().is_none() => {
+            let got = Value::Array(diagnostics(&f));
+            same("diagnostics", &got, get(expect, "diagnostics"))?;
         }
         (Err(f), "failed") => {
             let got = diagnostic(&f).ok_or_else(|| format!("failed with {f}"))?;
@@ -345,12 +338,19 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     Ok(Outcome::Pass)
 }
 
-/// A failure as `spec/evaluation.md` writes its diagnostic, for a flex case: `None` for one
-/// that writes no marker, which no flex case can expect.
+/// A failure as `spec/evaluation.md` writes its diagnostic, for a failed case: `None` for one
+/// that writes no marker, which leaves the instance not evaluable.
 fn diagnostic(f: &Failure) -> Option<Value> {
     f.marker()?;
-    let d = Diagnostic::evaluation(f).into_iter().next()?;
-    get(&d.to_json(), "diagnostic").cloned()
+    diagnostics(f).into_iter().next()
+}
+
+/// A failure's diagnostics as `spec/evaluation.md` writes them.
+fn diagnostics(f: &Failure) -> Vec<Value> {
+    Diagnostic::evaluation(f)
+        .iter()
+        .filter_map(|d| get(&d.to_json(), "diagnostic").cloned())
+        .collect()
 }
 
 /// Compares `got` with `want`, each `{"real": "<decimal>"}` in it read as its double.

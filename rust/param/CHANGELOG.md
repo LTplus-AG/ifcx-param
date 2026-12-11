@@ -4,7 +4,8 @@
 
 - `definition`: the `mesh` op places a supplied mesh (spec sketch, Supplied meshes; Annex C item
   51). `Resolve` has a new default method, `meshes`, giving `Meshes`: the pin list of mesh
-  digests and the bytes of each, which the definitions of a load keep for evaluation.
+  digests and the bytes of each, which the definitions of a load keep for evaluation. A slot
+  candidate loaded at evaluation takes the root's, whatever resolver finds it.
   `Meshes::insert` resolves bytes once: canonical RFC 8785 bytes of the digest, exactly the
   members `points` and `faceVertexIndices`, finite points, integer indices within the points,
   three per triangle, at least one triangle; it refuses bytes over
@@ -17,7 +18,8 @@
   record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
 - `conformance`: `resolution.json` and `load.json` read the top-level `pins` and `meshes`, a
   `meshes` value an object or a string of bytes; a
-  flex case with status `notEvaluable` compares the `meshUnresolved` diagnostic.
+  flex case with status `notEvaluable` compares the diagnostics of a failure that writes no
+  marker, `meshUnresolved` among them.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is

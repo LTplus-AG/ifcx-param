@@ -24,7 +24,7 @@ const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
-const { validate } = load();
+const { validate, common } = load();
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } return cond; };
@@ -39,7 +39,7 @@ const anchors = (file) => {
 const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
 const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
-const DIGEST = /^sha256-[0-9a-f]{64}$/;
+const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest in `v` that is not in `pins`.
 const unpinned = (v, pins, at = '') => {
   if (v === null || typeof v !== 'object') return [];

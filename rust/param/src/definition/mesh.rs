@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::bake::triple;
 use crate::hash::digest;
 use crate::jcs::{canonical_string, parse_document, JcsError, Value};
 use crate::kernel::Mesh;
@@ -27,8 +28,8 @@ pub struct Meshes(Arc<Found>);
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Found {
     pins: BTreeSet<String>,
-    /// Each digest's bytes, resolved: the mesh, or None for bytes that are unresolved.
-    bytes: BTreeMap<String, Option<Arc<Mesh>>>,
+    /// The mesh under each digest whose bytes resolve.
+    bytes: BTreeMap<String, Arc<Mesh>>,
 }
 
 impl Meshes {
@@ -46,7 +47,7 @@ impl Meshes {
     /// resolves when the bytes are its RFC 8785 form, their SHA-256 digest is `digest`, the
     /// object has only `points` and `faceVertexIndices`, every point is three finite numbers and
     /// every index an integer within the points, three per triangle, at least one triangle; any
-    /// other bytes are kept as unresolved, which an instance that places them
+    /// other bytes, like no bytes, leave the digest unresolved, which an instance that places it
     /// reports as `meshUnresolved`.
     ///
     /// Fails with the code of an intake limit the bytes exceed, `limitEmbedded` or
@@ -61,9 +62,13 @@ impl Meshes {
         let mesh = match parse_document(bytes) {
             Err(JcsError::TooDeep { .. }) => return Err("limitJsonDepth"),
             Err(_) => None,
-            Ok(v) => resolve(&v, bytes, &digest).map(Arc::new),
+            Ok(v) => resolve(&v, bytes, &digest),
         };
-        Arc::make_mut(&mut self.0).bytes.insert(digest, mesh);
+        let found = &mut Arc::make_mut(&mut self.0).bytes;
+        match mesh {
+            Some(mesh) => found.insert(digest, Arc::new(mesh)),
+            None => found.remove(&digest),
+        };
         Ok(())
     }
 
@@ -74,18 +79,8 @@ impl Meshes {
 
     /// The mesh under `digest` when it is on the pin list and its bytes resolve.
     pub(crate) fn placed(&self, digest: &str) -> Option<&Arc<Mesh>> {
-        match self.pinned(digest) {
-            true => self.0.bytes.get(digest)?.as_ref(),
-            false => None,
-        }
+        self.0.bytes.get(digest).filter(|_| self.pinned(digest))
     }
-}
-
-/// Whether `s` is a mesh digest: `sha256-` and 64 lowercase hex digits.
-pub(crate) fn is_digest(s: &str) -> bool {
-    s.strip_prefix("sha256-").is_some_and(|hex| {
-        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    })
 }
 
 /// The supplied mesh `v`, parsed from `bytes`, when it resolves under `want`: the object
@@ -108,13 +103,7 @@ fn resolve(v: &Value, bytes: &str, want: &str) -> Option<Mesh> {
     }
     let points = points
         .iter()
-        .map(|p| match p {
-            Value::Array(p) => match p.as_slice() {
-                [Value::Number(x), Value::Number(y), Value::Number(z)] => Some([*x, *y, *z]),
-                _ => None,
-            },
-            _ => None,
-        })
+        .map(|p| triple(Some(p)))
         .collect::<Option<Vec<_>>>()?;
     let n = points.len() as f64;
     let index = |i: &Value| match i {
@@ -183,12 +172,5 @@ mod tests {
             Err("limitEmbedded")
         );
         assert_eq!(m, Meshes::new());
-    }
-
-    #[test]
-    fn mesh_digests() {
-        assert!(is_digest(&digest(b"")));
-        assert!(!is_digest(&digest(b"").to_uppercase()));
-        assert!(!is_digest("sha256-00"));
     }
 }

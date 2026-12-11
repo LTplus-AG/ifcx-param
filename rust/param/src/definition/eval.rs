@@ -27,6 +27,7 @@ use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
 use crate::kernel::{segments, Mesh, Outline, Steps, STEPS};
+use crate::schema::pattern;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1091,11 +1092,10 @@ impl Run<'_> {
     /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
     /// the pin list at load. The mesh is kept for bake.
     fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
-        // Typed at load as a string.
         let Val::String(d) = self.eval(digest, path)? else {
             unreachable!("digest is typed a string at load")
         };
-        if !super::mesh::is_digest(&d) {
+        if !pattern::digest(&d) {
             return Err(Self::fail(path.to_string(), "meshDigest"));
         }
         let Some(mesh) = self.def.meshes.placed(&d) else {
@@ -1104,9 +1104,7 @@ impl Run<'_> {
                 path: path.to_string(),
             });
         };
-        if !self.meshes.contains_key(&d) {
-            self.meshes.insert(d.clone(), Arc::clone(mesh));
-        }
+        self.meshes.insert(d.clone(), Arc::clone(mesh));
         Ok(d)
     }
 

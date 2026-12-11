@@ -5,7 +5,8 @@
 //! Supplied meshes end to end (spec sketch, Supplied meshes): the pin list at load
 //! (`notPinned`), the digest and its resolution at step 6 (`meshDigest`, `meshUnresolved`), the
 //! `mesh` record, the bake that places the mesh without a kernel call, and
-//! `dependencies.meshes`. The pinned digest runs on every CI target.
+//! `dependencies.meshes`. The pinned digest runs on every CI target. Each way bytes fail to
+//! resolve is a unit test of the crate's `mesh` module; one runs here end to end.
 
 mod common;
 
@@ -14,7 +15,7 @@ use std::collections::BTreeMap;
 use common::{canon, get};
 
 use ifcx_param::definition::{
-    BakeError, Definition, Evaluation, Failure, LoadError, Meshes, Resolve, Stamp,
+    Bake, BakeError, Definition, Evaluation, Failure, LoadError, Meshes, Resolve, Stamp,
 };
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
@@ -65,6 +66,24 @@ fn bundle(pins: &[&str], bytes: &[(&str, &str)]) -> Bundle {
 
 fn triangle() -> String {
     digest(TRIANGLE.as_bytes())
+}
+
+/// The definition `text` makes of the digest of `bytes`, loaded with those bytes pinned, and
+/// that digest.
+fn load_placing(bytes: &str, text: impl FnOnce(&str) -> String) -> (Definition, String) {
+    let d = digest(bytes.as_bytes());
+    let def = Definition::load_with(&text(&d), &bundle(&[&d], &[(&d, bytes)])).expect("loads");
+    (def, d)
+}
+
+/// The `dependencies.meshes` of the derived record of `bake`, in canonical JSON.
+fn dependency_meshes(eval: &Evaluation, bake: &Bake) -> String {
+    let stamp = Stamp {
+        inputs_hash: "sha256-x",
+        evaluator: "ifcx-param@0.0.0",
+    };
+    let derived = eval.derived(bake, stamp);
+    canon(get(get(&derived, "dependencies").unwrap(), "meshes").expect("meshes"))
 }
 
 /// A canonical definition `id` with a material input `mat`, a string input `model` and these
@@ -120,15 +139,13 @@ fn unresolved(path: &str) -> Failure {
 /// The record, the bake and the derived record of a mesh placed by a rotated, shifted frame.
 #[test]
 fn a_placed_mesh_bakes_without_a_kernel() {
-    let d = triangle();
     let at = format!(
         r#", "at": {{"origin": {}, "axis": {}, "refDirection": {}}}"#,
         metres([1.0, 2.0, 3.0]),
         direction([0, 0, 1]),
         direction([0, 1, 0])
     );
-    let text = definition("placed", &[mesh(&lit(&d), &at)]);
-    let def = Definition::load_with(&text, &bundle(&[&d], &[(&d, TRIANGLE)])).expect("loads");
+    let (def, d) = load_placing(TRIANGLE, |d| definition("placed", &[mesh(&lit(d), &at)]));
     let eval = evaluate(&def, None).expect("evaluates");
     let record = get(eval.records(), "representations").unwrap();
     let want = format!(
@@ -151,16 +168,7 @@ fn a_placed_mesh_bakes_without_a_kernel() {
         body.output_digest,
         "sha256-42e3e1dbbe303900b92b2485b95317962f1361214e9502d445ed3435f8b2382a"
     );
-    let stamp = Stamp {
-        inputs_hash: "sha256-x",
-        evaluator: "ifcx-param@0.0.0",
-    };
-    let derived = eval.derived(&bake, stamp);
-    let dependencies = get(&derived, "dependencies").expect("dependencies");
-    assert_eq!(
-        canon(get(dependencies, "meshes").expect("meshes")),
-        format!(r#"["{d}"]"#)
-    );
+    assert_eq!(dependency_meshes(&eval, &bake), format!(r#"["{d}"]"#));
 }
 
 /// A literal digest off the pin list fails to load wherever it stands, under a false `when`
@@ -215,44 +223,26 @@ fn a_digest_chosen_by_value() {
     for chosen in [&off, &missing] {
         assert_eq!(evaluate(&def, Some(chosen)), Err(unresolved(path)));
     }
-    assert!(Failure::Load {
-        code: "meshUnresolved",
-        path: path.into()
-    }
-    .marker()
-    .is_none());
+    assert!(unresolved(path).marker().is_none());
     evaluate(&def, Some(&d)).expect("evaluates");
 }
 
-/// Bytes that do not resolve leave the instance that places them not evaluable.
+/// Bytes that do not resolve, here not canonical, leave the instance that places them not
+/// evaluable.
 #[test]
 fn bytes_that_do_not_resolve() {
-    let model = r#"{"op": "ref", "args": ["model"]}"#;
-    let text = definition("bytes", &[mesh(model, "")]);
     let spaced = r#"{"faceVertexIndices": [0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
-    let outside = r#"{"faceVertexIndices":[0,1,3],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
-    let fraction = r#"{"faceVertexIndices":[0,1,0.5],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
-    let infinite = r#"{"faceVertexIndices":[0,1,2],"points":[[1e400,0,0],[1,0,0],[0,1,0]]}"#;
-    for bytes in [spaced, outside, fraction, infinite] {
-        let d = digest(bytes.as_bytes());
-        let def = Definition::load_with(&text, &bundle(&[&d], &[(&d, bytes)])).expect("loads");
-        let got = evaluate(&def, Some(&d));
-        assert_eq!(got, Err(unresolved("#/representations/0/ops/0/digest")));
-    }
-    // Bytes under another mesh's digest.
-    let d = digest(b"another");
-    let def = Definition::load_with(&text, &bundle(&[&d], &[(&d, TRIANGLE)])).expect("loads");
-    assert!(evaluate(&def, Some(&d)).is_err());
+    let (def, _) = load_placing(spaced, |d| definition("bytes", &[mesh(&lit(d), "")]));
+    let got = evaluate(&def, None);
+    assert_eq!(got, Err(unresolved("#/representations/0/ops/0/digest")));
 }
 
 /// A placed point that is not finite is `nonFinite` at the op, in step 7.
 #[test]
 fn a_placed_point_that_is_not_finite() {
     let bytes = r#"{"faceVertexIndices":[0,1,2],"points":[[1e+308,0,0],[0,1,0],[0,0,1]]}"#;
-    let d = digest(bytes.as_bytes());
     let at = format!(r#", "at": {{"origin": {}}}"#, metres([1e308, 0.0, 0.0]));
-    let text = definition("far", &[mesh(&lit(&d), &at)]);
-    let def = Definition::load_with(&text, &bundle(&[&d], &[(&d, bytes)])).expect("loads");
+    let (def, _) = load_placing(bytes, |d| definition("far", &[mesh(&lit(d), &at)]));
     let eval = evaluate(&def, None).expect("evaluates: the coordinate is tested in step 7");
     assert_eq!(
         eval.bake(&mut NoKernel),
@@ -277,29 +267,57 @@ fn a_mesh_through_a_use() {
         )
     };
     let root = definition("root", &[use_op("a"), use_op("b")]);
-    let mut b = bundle(&[&d], &[(&d, TRIANGLE)]);
-    b.definitions
-        .insert("example.org/test/leaf@1.0.0".into(), leaf.clone());
-    let eval =
-        evaluate(&Definition::load_with(&root, &b).expect("loads"), None).expect("evaluates");
+    let load = |bytes: &[(&str, &str)]| {
+        let mut b = bundle(&[&d], bytes);
+        b.definitions
+            .insert("example.org/test/leaf@1.0.0".into(), leaf.clone());
+        Definition::load_with(&root, &b).expect("loads")
+    };
+    let eval = evaluate(&load(&[(&d, TRIANGLE)]), None).expect("evaluates");
     let bake = eval.bake(&mut NoKernel).expect("bakes");
-    let derived = eval.derived(
-        &bake,
-        Stamp {
-            inputs_hash: "sha256-x",
-            evaluator: "ifcx-param@0.0.0",
-        },
-    );
-    let meshes = get(get(&derived, "dependencies").unwrap(), "meshes").unwrap();
-    assert_eq!(canon(meshes), format!(r#"["{d}"]"#));
+    assert_eq!(dependency_meshes(&eval, &bake), format!(r#"["{d}"]"#));
     // Without the bytes the first use site fails.
-    let mut b = bundle(&[&d], &[]);
-    b.definitions
-        .insert("example.org/test/leaf@1.0.0".into(), leaf);
-    let def = Definition::load_with(&root, &b).expect("loads");
+    let def = load(&[]);
     assert_eq!(
         evaluate(&def, None),
         Err(unresolved("a#/representations/0/ops/0/digest"))
+    );
+}
+
+/// A slot candidate loaded at evaluation (step 4) checks its literal digests against the root's
+/// pin list, whatever the resolver that finds it: one instance, one pin list. The slot is not
+/// used, since the crate does not expand a use through a slot yet.
+#[test]
+fn a_mesh_in_a_slot_candidate() {
+    let zeros = format!("sha256-{}", "0".repeat(64));
+    let (_, d) = load_placing(TRIANGLE, |d| definition("leaf", &[mesh(&lit(d), "")]));
+    let leaf = definition("leaf", &[mesh(&lit(&d), "")]).replacen('{', r#"{"class":"IfcDoor","#, 1);
+    let root = format!(
+        r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/holder",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "inputs": {{"s": {{"type": {{"slot": {{"class": "IfcDoor", "requires": {{}}}}}},
+            "default": {{"definition": "example.org/test/leaf@1.0.0", "digest": "{zeros}"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": []}}]}}"#
+    );
+    let root = canon(&parse(&root).expect("test JSON"));
+    // A closure resolver gives no meshes.
+    let resolver =
+        |pin: &str, _: &str| (pin == "example.org/test/leaf@1.0.0").then(|| leaf.clone());
+    let evaluate = |pins: &[&str]| {
+        let def = Definition::load_with(&root, &bundle(pins, &[])).expect("loads");
+        def.evaluate_with(&BTreeMap::new(), &["Body".to_string()], &resolver)
+    };
+    evaluate(&[&d]).expect("the candidate loads under the root's pin list");
+    let err = evaluate(&[]).expect_err("the candidate's digest is off the root's pin list");
+    assert!(
+        matches!(
+            err,
+            Failure::Slot {
+                code: "notPinned",
+                ..
+            }
+        ),
+        "{err:?}"
     );
 }
 
