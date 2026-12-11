@@ -4,11 +4,14 @@
 
 //! Value resolution and evaluation order vectors (`spec/evaluation.md`, Vectors). A flex case
 //! runs through [`crate::definition::Definition`]'s flex evaluation under the bake profile
-//! `Body`; a node case waits for carrier composition. A case whose definition, or one it uses,
-//! loads as unsupported waits on the subset.
+//! `Body`; a node case composes its occurrence ([`crate::carrier`]) and resolves its values
+//! through [`crate::definition::Definition::evaluate_node`]. A case whose definition, or one it
+//! uses, loads as unsupported, or whose composition or resolution reaches what the crate does not
+//! compose, waits on the subset.
 
 use super::*;
-use crate::definition::{Failure, Trace};
+use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure};
+use crate::definition::{Failure, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 
 const DIAGNOSTIC: Shape = Shape::Object(
@@ -74,10 +77,207 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     {
         return Outcome::Fail(format!("expect.{k} is not a member of a {status} case"));
     }
-    if get(case, "nodes").is_some() {
-        return Outcome::NotYet(NotYet::Resolution);
+    match get(case, "nodes") {
+        Some(nodes) => node_case(file, case, nodes),
+        None => flex(file, case),
     }
-    flex(file, case).unwrap_or_else(Outcome::Fail)
+    .unwrap_or_else(Outcome::Fail)
+}
+
+/// The definition `pin` names, loaded from the bundle, or the outcome of a case when it loads
+/// as unsupported; an error when it does not load.
+fn load(resolve: &dyn Resolve, pin: &str) -> Result<Result<Document, Outcome>, String> {
+    let text =
+        (resolve.resolve(pin, "")).ok_or_else(|| format!("no definition {pin} in the bundle"))?;
+    match Document::load_with(&text, resolve) {
+        Ok(doc) => Ok(Ok(doc)),
+        Err(ds) if ds.iter().any(|d| d.code == Some("unsupported")) => {
+            Ok(Err(Outcome::NotYet(NotYet::Subset)))
+        }
+        Err(ds) => {
+            let ds: Vec<String> = ds.iter().map(|d| d.message.clone()).collect();
+            Err(format!("{pin} does not load: {}", ds.join("; ")))
+        }
+    }
+}
+
+/// A node case: the occurrence at `instance` composed among `nodes`, its values resolved
+/// against the definition its `ifcxparam::ref` pins, evaluated, and compared with `expect`.
+fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, String> {
+    let instance = string(get(case, "instance")).unwrap_or_default();
+    // The nodes the instance reaches: they exist, their edges name nodes, and their attributes
+    // are an object that writes each real as `{"real": "<decimal>"}`. No other node is read.
+    let mut todo = vec![instance];
+    let mut reached: BTreeMap<String, Node> = BTreeMap::new();
+    while let Some(name) = todo.pop() {
+        if reached.contains_key(name) {
+            continue;
+        }
+        let n = match get(nodes, name) {
+            Some(n @ Value::Object(_)) => n,
+            Some(_) => return Err(format!("node {name}: not an object")),
+            None => return Err(format!("no node {name}")),
+        };
+        let object = |member| match get(n, member) {
+            None | Some(Value::Null) => Ok(Vec::new()),
+            Some(Value::Object(m)) => Ok(m.iter().collect()),
+            Some(_) => Err(format!("node {name}: {member} that are not an object")),
+        };
+        // A node's members in the order check-resolution.mjs checks them. Both tools fail the
+        // same vectors; with several defects, the first one each names may differ.
+        let (attributes, edges) = (object("attributes")?, object("inherits")?);
+        let mut inherits = BTreeMap::new();
+        for (edge, target) in edges {
+            let target = string(Some(target))
+                .ok_or_else(|| format!("node {name}: an edge {edge} that names no node"))?;
+            inherits.insert(edge.clone(), target.to_string());
+            todo.push(target);
+        }
+        let attributes = (attributes.into_iter())
+            .map(|(k, v)| {
+                bare(v)?;
+                Ok((k.clone(), real(v)?))
+            })
+            .collect::<Result<_, String>>()?;
+        let node = Node {
+            attributes,
+            inherits,
+        };
+        reached.insert(name.to_string(), node);
+    }
+    let nodes = reached;
+    let composition = match Composition::new(&nodes, instance) {
+        Ok(c) => c,
+        Err(CompositionError::Outside) => return Err("outside value resolution".into()),
+        Err(_) => return Ok(Outcome::NotYet(NotYet::Subset)),
+    };
+    let expect = get(case, "expect").unwrap_or(&Value::Null);
+    let status = string(get(expect, "status")).unwrap_or_default();
+    let mut trace = Trace {
+        values: Some(BTreeMap::new()),
+        uses: Some(BTreeMap::new()),
+        ..Trace::default()
+    };
+    let result = match composition.pin() {
+        Err(errors) => Err(NodeFailure::NotEvaluable(errors)),
+        Ok(pin) => match load(&bundle_resolver(get(file, "definitions")), pin)? {
+            Ok(doc) => doc.definition().evaluate_node_traced(
+                &composition,
+                &["Body".to_string()],
+                &mut trace,
+            ),
+            Err(outcome) => return Ok(outcome),
+        },
+    };
+    let values = Value::Object(trace.values.take().unwrap_or_default());
+    match (result, status) {
+        (Err(NodeFailure::Evaluation(Failure::Unsupported { .. })), _) => {
+            return Ok(Outcome::NotYet(NotYet::Subset))
+        }
+        (Err(NodeFailure::Evaluation(Failure::Pending { .. })), _) => {
+            return Ok(Outcome::NotYet(NotYet::Limit))
+        }
+        (Ok(_), "current") => current(expect, &values, &mut trace)?,
+        (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
+            let got: Vec<Value> = errors.iter().map(node_error).collect();
+            let want = match get(expect, "diagnostics") {
+                Some(Value::Array(want)) => want.clone(),
+                _ => return Err("no expected diagnostics".into()),
+            };
+            let sorted = |v: Vec<Value>| {
+                let mut v: Vec<String> = v.iter().map(canon).collect();
+                v.sort();
+                v
+            };
+            let (got, want) = (sorted(got), sorted(want));
+            if got != want {
+                return Err(format!("diagnostics {got:?}, expected {want:?}"));
+            }
+        }
+        (Err(f), "failed") => {
+            let got = match &f {
+                NodeFailure::Value(e) => Some(node_error(e)),
+                NodeFailure::Evaluation(f) => diagnostic(f),
+                _ => None,
+            };
+            let got = got.ok_or_else(|| format!("failed with {f}"))?;
+            let step4 = match &f {
+                NodeFailure::Evaluation(f) => at_step_4(f),
+                _ => true,
+            };
+            failed(expect, &got, &values, step4)?;
+        }
+        (Ok(_), _) => return Err(format!("evaluates, expected {status}")),
+        (Err(f), _) => return Err(format!("{f}, expected {status}")),
+    }
+    if let Some(want) = get(expect, "checks") {
+        same("checks", &checks_json(&trace.checks), Some(want))?;
+    }
+    Ok(Outcome::Pass)
+}
+
+/// Whether `f` is a value test failing at step 4, at `#/inputs/<id>`.
+fn at_step_4(f: &Failure) -> bool {
+    matches!(f, Failure::Evaluation { path, .. } if path.starts_with("#/inputs/"))
+}
+
+/// An error for a bare number that is not a safe integer: a vector writes a real as
+/// `{"real": "<decimal>"}`.
+fn bare(v: &Value) -> Result<(), String> {
+    match v {
+        Value::Number(x) if x.fract() != 0.0 || x.abs() > 9_007_199_254_740_991.0 => Err(format!(
+            "bare number {x:?}: write {{\"real\": \"<decimal>\"}}"
+        )),
+        Value::Object(m) if m.len() == 1 && matches!(m.get("real"), Some(Value::String(_))) => {
+            Ok(())
+        }
+        Value::Object(m) => m.values().try_for_each(bare),
+        Value::Array(a) => a.iter().try_for_each(bare),
+        _ => Ok(()),
+    }
+}
+
+/// A node diagnostic as `spec/evaluation.md` writes it.
+fn node_error(e: &NodeError) -> Value {
+    let mut m = BTreeMap::from([
+        ("kind".to_string(), Value::String(e.kind.into())),
+        ("code".to_string(), Value::String(e.code.into())),
+        ("node".to_string(), Value::String(e.node.clone())),
+        ("attribute".to_string(), Value::String(e.attribute.clone())),
+    ]);
+    if let Some(path) = &e.path {
+        m.insert("path".into(), Value::String(path.clone()));
+    }
+    Value::Object(m)
+}
+
+/// Compares a current case's values and uses.
+fn current(expect: &Value, values: &Value, trace: &mut Trace) -> Result<(), String> {
+    same("values", values, get(expect, "values"))?;
+    let uses = Value::Object(
+        trace
+            .uses
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(site, v)| (site, Value::Object(v)))
+            .collect(),
+    );
+    let none = Value::Object(BTreeMap::new());
+    same("uses", &uses, Some(get(expect, "uses").unwrap_or(&none)))
+}
+
+/// Compares a failed case's diagnostic, and its values when it pins them. A case that failed a
+/// value test at step 4 evaluated no check, so it cannot expect `checks`.
+fn failed(expect: &Value, got: &Value, values: &Value, step4: bool) -> Result<(), String> {
+    same("diagnostic", got, get(expect, "diagnostic"))?;
+    if step4 && get(expect, "checks").is_some() {
+        return Err("checks expected, but the case failed at its inputs, before its checks".into());
+    }
+    match get(expect, "values") {
+        Some(want) => same("values", values, Some(want)),
+        None => Ok(()),
+    }
 }
 
 /// A flex case: its definition loaded from the bundle, evaluated with its values over the
@@ -85,16 +285,9 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
 fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     let resolve = bundle_resolver(get(file, "definitions"));
     let pin = string(get(case, "definition")).unwrap_or_default();
-    let text = resolve(pin, "").ok_or_else(|| format!("no definition {pin} in the bundle"))?;
-    let doc = match Document::load_with(&text, &resolve) {
+    let doc = match load(&resolve, pin)? {
         Ok(doc) => doc,
-        Err(ds) if ds.iter().any(|d| d.code == Some("unsupported")) => {
-            return Ok(Outcome::NotYet(NotYet::Subset))
-        }
-        Err(ds) => {
-            let ds: Vec<String> = ds.iter().map(|d| d.message.clone()).collect();
-            return Err(format!("{pin} does not load: {}", ds.join("; ")));
-        }
+        Err(outcome) => return Ok(outcome),
     };
     let given = owned(get(case, "flex").and_then(|f| get(f, "values")));
     let mut trace = Trace {
@@ -119,26 +312,10 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             }),
             _,
         ) => return Ok(Outcome::NotYet(NotYet::Definition)),
-        (Ok(_), "current") => {
-            same("values", &values, get(expect, "values"))?;
-            let uses = Value::Object(
-                trace
-                    .uses
-                    .take()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|(site, v)| (site, Value::Object(v)))
-                    .collect(),
-            );
-            let none = Value::Object(BTreeMap::new());
-            same("uses", &uses, Some(get(expect, "uses").unwrap_or(&none)))?;
-        }
+        (Ok(_), "current") => current(expect, &values, &mut trace)?,
         (Err(f), "failed") => {
             let got = diagnostic(&f).ok_or_else(|| format!("failed with {f}"))?;
-            same("diagnostic", &got, get(expect, "diagnostic"))?;
-            if let Some(want) = get(expect, "values") {
-                same("values", &values, Some(want))?;
-            }
+            failed(expect, &got, &values, at_step_4(&f))?;
         }
         (Ok(_), _) => return Err(format!("evaluates, expected {status}")),
         (Err(f), _) => return Err(format!("{f}, expected {status}")),

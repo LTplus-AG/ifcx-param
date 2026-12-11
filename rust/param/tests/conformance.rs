@@ -49,7 +49,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 56, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 5),
-    ("resolution.json", Resolution, 155, 39),
+    ("resolution.json", Resolution, 159, 130),
     ("transforms.json", Transforms, 19, 0),
 ];
 
@@ -1549,9 +1549,159 @@ fn a_resolution_case_compares_every_member() {
         "not a member",
         &resolution_case("flex-range", failed_uses)
     ));
-    // A node case waits for carrier composition.
-    assert_eq!(
-        resolution_case("defaults", |_| {}),
-        Wait(NotYet::Resolution)
+}
+
+/// A malformed node case fails rather than waits: an edge to a node it does not hold, no `ref`
+/// anywhere, a bare real, or `checks` on a case that fails at step 4.
+#[test]
+fn a_malformed_node_case_fails() {
+    // The case with its node `occ` replaced by `text`.
+    let occ = |text: &str| {
+        let occ = parse(text).unwrap();
+        move |case: &mut BTreeMap<String, Value>| {
+            let Some(Value::Object(nodes)) = case.get_mut("nodes") else {
+                panic!("nodes")
+            };
+            nodes.insert("occ".into(), occ);
+        }
+    };
+    let typo = occ(r#"{"attributes": {}, "inherits": {"furnitureType": "tpye"}}"#);
+    assert!(fails("no node tpye", &resolution_case("defaults", typo)));
+    let numbered = occ(r#"{"attributes": {}, "inherits": {"furnitureType": 5}}"#);
+    assert!(fails(
+        "names no node",
+        &resolution_case("defaults", numbered)
+    ));
+    // An attribute named `real` is an attribute like any other.
+    let named_real =
+        occ(r#"{"attributes": {"real": "1.5"}, "inherits": {"furnitureType": "type"}}"#);
+    assert_eq!(resolution_case("defaults", named_real), Pass);
+    for (text, message) in [
+        (
+            r#"{"attributes": {}, "inherits": ["type"]}"#,
+            "inherits that are not an object",
+        ),
+        (r#"[]"#, "node occ: not an object"),
+        (
+            r#"{"attributes": {"x": {"real": 5}}, "inherits": {"furnitureType": "type"}}"#,
+            "a real that is not a string",
+        ),
+    ] {
+        assert!(
+            fails(message, &resolution_case("defaults", occ(text))),
+            "{text}"
+        );
+    }
+    let alone = occ(r#"{"attributes": {}}"#);
+    assert!(fails(
+        "outside value resolution",
+        &resolution_case("defaults", alone)
+    ));
+    let bare = occ(
+        r#"{"attributes": {"ifcxparam::value::org.example::test.panel::width": 0.8}, "inherits": {"furnitureType": "type"}}"#,
     );
+    assert!(fails(
+        "bare number 0.8",
+        &resolution_case("instance-own", bare)
+    ));
+    // A node the instance does not reach is not read.
+    let unreached = |case: &mut BTreeMap<String, Value>| {
+        let Some(Value::Object(nodes)) = case.get_mut("nodes") else {
+            panic!("nodes")
+        };
+        let stray = r#"{"attributes": {"x": 0.5, "y": {"real": 5}}, "inherits": {"a": "nowhere"}}"#;
+        nodes.insert("stray".into(), parse(stray).unwrap());
+    };
+    assert_eq!(resolution_case("instance-own", unreached), Pass);
+    let with_checks = expecting("checks", "{}");
+    assert!(fails(
+        "before its checks",
+        &resolution_case("range-own", with_checks)
+    ));
+    // So does a flex case.
+    let with_checks = expecting("checks", "{}");
+    assert!(fails(
+        "before its checks",
+        &resolution_case("flex-range", with_checks)
+    ));
+}
+
+/// A node case compares its diagnostics as a set, and its values and diagnostic: each one wrong
+/// fails.
+#[test]
+fn a_node_case_compares_every_member() {
+    let p = "ifcxparam::value::org.example::test.panel::";
+    let diagnostic = |code: &str, node: &str, input: &str| {
+        format!(
+            r#"{{"kind": "validation", "code": "{code}", "node": "{node}", "attribute": "{p}{input}"}}"#
+        )
+    };
+    let override_core = diagnostic("typeOverride", "occ", "core");
+    let missing_core = diagnostic("missingMaterial", "type", "core");
+    let case = "missing-material-own-key";
+    assert_eq!(resolution_case(case, |_| {}), Pass);
+    // In any order.
+    let swapped = format!("[{missing_core}, {override_core}]");
+    assert_eq!(
+        resolution_case(case, expecting("diagnostics", &swapped)),
+        Pass
+    );
+    let fewer = format!("[{override_core}]");
+    assert!(fails(
+        "diagnostics ",
+        &resolution_case(case, expecting("diagnostics", &fewer))
+    ));
+    let more = format!(
+        "[{override_core}, {missing_core}, {}]",
+        diagnostic("range", "type", "width")
+    );
+    assert!(fails(
+        "diagnostics ",
+        &resolution_case(case, expecting("diagnostics", &more))
+    ));
+    let elsewhere = format!(
+        "[{override_core}, {}]",
+        diagnostic("missingMaterial", "occ", "core")
+    );
+    assert!(fails(
+        "diagnostics ",
+        &resolution_case(case, expecting("diagnostics", &elsewhere))
+    ));
+    // A failed case's diagnostic names the own key, and its values are compared.
+    assert_eq!(resolution_case("range-own", |_| {}), Pass);
+    let wrong_node = format!(
+        r##"{{"kind": "evaluation", "code": "range", "path": "#/inputs/width", "node": "type", "attribute": "{p}width"}}"##
+    );
+    assert!(fails(
+        "diagnostic ",
+        &resolution_case("range-own", expecting("diagnostic", &wrong_node))
+    ));
+    let wrong_values = expecting("values", r#"{"width": {"real": "1.3"}}"#);
+    assert!(fails(
+        "values ",
+        &resolution_case("range-own", wrong_values)
+    ));
+    // A current case's values.
+    assert_eq!(resolution_case("instance-own", |_| {}), Pass);
+    let wrong_width = |case: &mut BTreeMap<String, Value>| {
+        let Some(Value::Object(expect)) = case.get_mut("expect") else {
+            panic!("expect")
+        };
+        let Some(Value::Object(values)) = expect.get_mut("values") else {
+            panic!("values")
+        };
+        values.insert("width".into(), parse(r#"{"real": "0.6"}"#).unwrap());
+    };
+    assert!(fails(
+        "values ",
+        &resolution_case("instance-own", wrong_width)
+    ));
+    // A case expecting another status fails.
+    let current = |case: &mut BTreeMap<String, Value>| {
+        case.insert(
+            "expect".into(),
+            parse(r#"{"status": "current", "values": {}}"#).unwrap(),
+        );
+    };
+    assert!(fails("expected current", &resolution_case(case, current)));
 }

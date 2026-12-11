@@ -104,7 +104,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 |---|---|---|---|
 | `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
 | `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
-| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset: status, values, `uses`, checks and the diagnostic. Node cases wait for carrier composition |
+| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex and node case whose definition is in the slice subset: status, values, `uses`, checks, the diagnostic, and a node case's diagnostics as a set |
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
@@ -181,8 +181,7 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs value resolution**: every `Resolution` node case, and every `Hashes` `dependencies`
-  case.
+- **needs value resolution**: every `Hashes` `dependencies` case.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.

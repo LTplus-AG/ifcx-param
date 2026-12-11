@@ -24,8 +24,9 @@
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
-//! Range, step and allowed); slot values are tested once a slot evaluates. Resolving a node's
-//! values through its type node comes with carrier composition.
+//! Range, step and allowed); slot values are tested once a slot evaluates.
+//! [`Definition::evaluate_node`] resolves an occurrence's values through its type node
+//! (`spec/value-resolution.md`, Resolution table) before evaluating them.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
 //! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
@@ -48,6 +49,7 @@ mod cost;
 mod eval;
 mod expand;
 mod nest;
+mod resolve;
 mod settable;
 mod slot;
 mod step4;
@@ -278,6 +280,18 @@ pub struct Definition {
     /// Each input's default, a material's as its default URI, which a `use` that does not bind
     /// the input reads; built once, however many sites use the definition.
     defaults: Defaults,
+    /// The `definitionKey` of its id, the infix of its value and slot keys.
+    key: String,
+    /// The inline tables that have rows, which value resolution compares a type node with.
+    rows: Vec<Rows>,
+}
+
+/// An inline table's rows as value resolution compares them (`spec/value-resolution.md`, Rows).
+#[derive(Debug, Clone)]
+struct Rows {
+    must_match: bool,
+    /// Each row's cell in each `input` column, in its stored form; `None` for a `null` cell.
+    rows: BTreeMap<String, BTreeMap<String, Option<Value>>>,
 }
 
 struct Derived {
@@ -1050,9 +1064,9 @@ impl Loader {
             }
         }
         self.enums(top.get("enums"));
-        let rows = self.tables(top.get("tables"));
+        let tables = self.tables(top.get("tables"));
         let inputs = self.inputs(top.get("inputs"));
-        self.rows(&rows, &inputs);
+        let rows = self.rows(&tables, &inputs);
         let derived = self.derived(top.get("derived"));
         let derived_order = acyclic(&derived, &mut self.errors);
         self.ui(top.get("inputs"));
@@ -1232,6 +1246,11 @@ impl Loader {
                 }),
             uses: bounds.uses,
             cost: bounds.cost,
+            key: match top.get("id") {
+                Some(Value::String(id)) => crate::hash::definition_key(id),
+                _ => String::new(),
+            },
+            rows,
         };
         Ok((def, self.lowered))
     }
@@ -1540,13 +1559,21 @@ impl Loader {
     /// `mustMatchRow` is a boolean, each `input` column names a declared input, and each of its
     /// cells is `null` or a literal of that input's type. An `article` cell is not read. An
     /// expression that reads such a table is unsupported: `lookup` reads only `lookup` columns,
-    /// which these tables do not have. A material or slot input column is unsupported.
-    fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) {
+    /// which these tables do not have. A material or slot input column is unsupported. Returns
+    /// each table's rows, which value resolution compares a type node with.
+    fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) -> Vec<Rows> {
+        let mut out = Vec::new();
         for table in tables {
             let path = format!("/tables/{}", token(table.name));
             if !matches!(table.must_match, None | Some(Value::Bool(_))) {
                 self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
             }
+            let must_match = table.must_match == Some(&Value::Bool(true));
+            let mut rows: BTreeMap<String, BTreeMap<String, Option<Value>>> = table
+                .rows
+                .keys()
+                .map(|row| (row.clone(), BTreeMap::new()))
+                .collect();
             for (column, c) in table.columns {
                 if c.get_member("role") != Some(&Value::String("input".into())) {
                     continue;
@@ -1564,15 +1591,29 @@ impl Loader {
                 }
                 for (row, cells) in table.rows {
                     let cell = cells.get_member(column).unwrap_or(&Value::Null);
-                    if *cell != Value::Null {
-                        let lit = input_literal(cell, &input.ty, &self.scope).map_err(|e| {
-                            expr_error(&format!("{path}/rows/{}/{}", token(row), token(column)), e)
-                        });
-                        self.keep(lit);
+                    let stored = match cell {
+                        Value::Null => None,
+                        _ => {
+                            let lit = input_literal(cell, &input.ty, &self.scope).map_err(|e| {
+                                expr_error(
+                                    &format!("{path}/rows/{}/{}", token(row), token(column)),
+                                    e,
+                                )
+                            });
+                            self.keep(lit).map(|lit| eval::json(&Val::from_lit(&lit)))
+                        }
+                    };
+                    // Only a table that must match keeps its cells.
+                    if must_match {
+                        rows.get_mut(row)
+                            .expect("a row")
+                            .insert(column.clone(), stored);
                     }
                 }
             }
+            out.push(Rows { must_match, rows });
         }
+        out
     }
 
     fn inputs(&mut self, inputs: Option<&Value>) -> BTreeMap<String, Input> {
