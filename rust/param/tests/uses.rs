@@ -732,3 +732,33 @@ fn outcomes_do_not_depend_on_op_order() {
         assert_eq!(failing(&[0, 1, 2]), failing(&[2, 1, 0]));
     }
 }
+
+/// A pin that resolves to nothing stays `unresolved`, even when its `<id>@<version>` is on a
+/// cycle through another digest.
+#[test]
+fn an_unresolved_pin_of_a_cyclic_id_stays_unresolved() {
+    let defs = vec![
+        (
+            "x".to_string(),
+            'a',
+            definition("x", &format!("[{}]", use_at("u", "y", 'a'))),
+        ),
+        (
+            "y".to_string(),
+            'a',
+            definition("y", &format!("[{}]", use_at("u", "x", 'a'))),
+        ),
+    ];
+    let root = definition(
+        "root",
+        &format!("[{}, {}]", use_at("u0", "x", 'a'), use_at("u1", "x", 'b')),
+    );
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        [
+            "load #/representations/0/ops/0/ref",
+            "unresolved #/representations/0/ops/1/ref"
+        ]
+    );
+}

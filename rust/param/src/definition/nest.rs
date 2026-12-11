@@ -128,8 +128,10 @@ impl<'r> Nest<'r> {
     /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.
     /// Then each pin whose `<id>@<version>` is on a cycle of refs is one: a cycle is found over
     /// `<id>@<version>`, whatever the digests, with the root a definition like the others. Then
-    /// the other pins load, each after the pins it names. Iterative, and no outcome depends on
-    /// the order the pins are reached in.
+    /// the other pins load, each after the pins it names. A pin that does not read keeps what it
+    /// resolved to (`unresolved`, `pinMismatch`, its parse error) even when its `<id>@<version>`
+    /// is on a cycle, since that says more. Iterative, and no outcome depends on the order the
+    /// pins are reached in.
     fn walk(&mut self, starts: Vec<Pin>) {
         let root = self.root.clone().unwrap_or_default();
         let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
@@ -147,7 +149,7 @@ impl<'r> Nest<'r> {
             }
         }
         // The refs between the definitions read, and from the root, by `<id>@<version>`. A ref
-        // to a pin that did not read, or loaded earlier, is no edge: it closes no cycle.
+        // to a pin that did not read is no edge: it closes no cycle.
         let edge = |p: &Pin| p.0 == root || docs.contains_key(p);
         let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         ids.insert(
@@ -166,8 +168,7 @@ impl<'r> Nest<'r> {
             self.loaded.insert(pin, Nested::Cycle);
         }
         // The rest form no cycle, so each loads after the pins it names, depth first.
-        let order: Vec<Pin> = acyclic.keys().cloned().collect();
-        for first in order {
+        while let Some(first) = acyclic.keys().next().cloned() {
             let mut stack = vec![(first, 0)];
             while let Some((pin, next)) = stack.pop() {
                 let Some((refs, _)) = acyclic.get(&pin) else {
