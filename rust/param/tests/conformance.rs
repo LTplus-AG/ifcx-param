@@ -430,6 +430,43 @@ fn malformed_cases_fail_whatever_they_expect() {
     }
 }
 
+/// A load case whose `expect` holds another kind fails, even when its document would wait for
+/// an unsupported member.
+#[test]
+fn a_load_case_expects_load_diagnostics_only() {
+    let file = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/vectors/load.json"
+    ))
+    .expect("load.json");
+    let file = parse(&file).expect("parses");
+    let Value::Object(file) = file else {
+        panic!("an object")
+    };
+    let Some(Value::Array(cases)) = file.get("cases") else {
+        panic!("cases")
+    };
+    let case = canonical_string(&cases[0])
+        .expect("serialises")
+        .replace("ifcx-param/1.0", "ifcx-param/1.2")
+        .replace(
+            r#""part":"frame""#,
+            r#""clips":{"op":"lit","args":[true]},"part":"frame""#,
+        );
+    let outcome = |case: &str| {
+        let source = format!(
+            r#"{{"format": "ifcx-param-load-vectors/1", "description": "", "cases": [{case}]}}"#
+        );
+        format!(
+            "{:?}",
+            run(Kind::Load, &source).expect("runs").cases[0].outcome
+        )
+    };
+    assert!(outcome(&case).starts_with("NotYet"), "{}", outcome(&case));
+    let wrong = case.replace(r#""kind":"load""#, r#""kind":"evaluation""#);
+    assert!(outcome(&wrong).starts_with("Fail"), "{}", outcome(&wrong));
+}
+
 #[test]
 fn well_formed_cases_pass() {
     // Well-formed counterparts of the malformed cases pass.

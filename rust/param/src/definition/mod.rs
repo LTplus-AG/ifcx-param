@@ -1784,7 +1784,9 @@ fn names_handedness(doc: &Value) -> bool {
 }
 
 /// A cycle among derived values is a load error (step 3), reported at the derived value whose
-/// read closes it, each cycle once; the derived values, each after those it reads, are returned.
+/// read closes it: one error per back edge of the depth-first walk, so every cyclic document
+/// fails, though a cycle that shares its back edge with another gets no error of its own. The
+/// derived values, each after those it reads, are returned.
 /// An iterative depth-first walk with a visited set: it visits each derived value once, so it
 /// ends on any input.
 fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Vec<LoadError>) -> Vec<String> {

@@ -2024,6 +2024,10 @@ mod load {
         if want.is_empty() {
             return Outcome::Fail("an empty expect: a load case fails to load".into());
         }
+        // Checked before loading, so a malformed vector fails rather than waits.
+        if let Some(w) = want.iter().find(|w| !w.starts_with("load ")) {
+            return Outcome::Fail(format!("{w:?}: a load case expects load diagnostics only"));
+        }
         let text = match canonical_string(get(case, "document").unwrap_or(&Value::Null)) {
             Ok(t) => t,
             Err(e) => return Outcome::Fail(format!("document does not serialise: {e}")),

@@ -335,6 +335,11 @@ const direct = [
   ['isSet is false for an unset input', () => evaluator(basin, {}).ev({ op: 'isSet', args: [ref('tapHoleOffset')] }) === false],
   ['a null value reads the declared default', () => evaluator(basin, { width: null }).ev(ref('width')) === 0.6],
   ['a port without nominalSize evaluates and omits the field', () => !('nominalSize' in evalPort(supply, evaluator(basin, {}).ev))],
+  ['a cable port writes its phases, and phases outside 1 to 3 is portPhases', () => {
+    const cable = (n) => evalPort({ ...supply, domain: 'CABLE', phases: { op: 'lit', args: [n] } }, evaluator(basin, {}).ev);
+    const code = (f) => { try { f(); } catch (e) { return e.code; } };
+    return cable(3).phases === 3 && code(() => cable(4)) === 'portPhases' && code(() => cable(0)) === 'portPhases';
+  }],
   ['lowering rejects a ref whose argument is not a name', () => throws(() => lowered({ derived: { a: { type: 'length', expr: { op: 'ref', args: [{ op: 'lit', args: ['x'] }] } } } }))],
   ['derived values and checks named step, max, label lower by position, not by name', () => {
     const d = lowered({ derived: { step: { type: 'length', expr: '= 1 m' }, max: { type: 'length', expr: 2 } }, checks: { label: { severity: 'error', expr: '= 1 < 2' } } });

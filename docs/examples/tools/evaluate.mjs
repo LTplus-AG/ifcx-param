@@ -373,12 +373,16 @@ export function runFlex(doc, packages = {}) {
   });
 }
 // Evaluated port record: `system` and the PORT_VALUES are written only when the definition
-// declares them; the PORT_VALUES are expressions.
+// declares them; the PORT_VALUES are expressions. Members evaluate in name order, as in the crate
+// and check-resolution.mjs, so the first failure is the same; a phases outside 1 to 3 is portPhases.
 export function evalPort(p, ev) {
-  const r = { frame: { origin: ev(p.frame.origin), axis: ev(p.frame.axis), refDirection: ev(p.frame.refDirection) },
-    domain: p.domain, flow: p.flow };
+  const r = { domain: p.domain, flow: p.flow };
   if (p.system !== undefined) r.system = p.system;
-  for (const k of PORT_VALUES) if (p[k] !== undefined) r[k] = ev(p[k]);
+  for (const k of ['frame', ...PORT_VALUES].sort()) {
+    if (p[k] === undefined) continue;
+    r[k] = k === 'frame' ? { origin: ev(p.frame.origin), axis: ev(p.frame.axis), refDirection: ev(p.frame.refDirection) } : ev(p[k]);
+    if (k === 'phases' && !(r[k] >= 1 && r[k] <= 3)) fail(`phases ${r[k]} is outside 1 to 3`, 'portPhases');
+  }
   return r;
 }
 // A port whose `when` is false is absent. `each` runs each port's evaluation; a port it returns
