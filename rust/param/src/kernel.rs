@@ -160,8 +160,9 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
         Outline::Polygon(o) => {
             let n = o.len() as u32;
             m.points.extend(level(o, z0).chain(level(o, z1)));
-            // Bake meshes only outlines whose clipping evaluation already paid for (step 6), and
-            // the clipping is deterministic, so its cost here is bounded by what was charged.
+            // Unmetered. Bake meshes only records evaluation made, whose clipping evaluation
+            // already charged and which costs the same here, since it is deterministic; a
+            // direct caller of `spec_mesh` gets no watchdog.
             let caps = polygon::ears(o, &mut Steps::new(u64::MAX)).ok()?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
             m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));

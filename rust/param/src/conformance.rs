@@ -492,6 +492,8 @@ fn evaluate_case(
     match def.evaluate(&owned(values), &profile) {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
+        // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
+        Err(Failure::Pending { .. }) => Ok(Err(NotYet::Limit)),
         Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
             Ok(Err(NotYet::Subset))
         }

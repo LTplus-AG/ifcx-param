@@ -213,7 +213,8 @@ impl Flex {
         &self.checks
     }
 
-    /// Why the instance did not evaluate: the failure, or the construct not implemented yet.
+    /// Why the instance did not evaluate: the failure, the construct not implemented yet, or
+    /// the member whose work tripped a watchdog ([`Diagnostic::pending`]).
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         match &self.result {
             Ok(_) => Vec::new(),

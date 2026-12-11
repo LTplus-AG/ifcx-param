@@ -55,9 +55,10 @@ pub enum Failure {
     /// An evaluation error: its registry code, the field path where it arose and, for an
     /// error in a derived value, the field path where it took effect.
     Evaluation {
-        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` (an
-        /// outline point, at the profile, or a value the `sourceHash` preimage cannot hold, at
-        /// `#/inputs`), `frameAxis`, `portPhases`, or the registry code an expression raises.
+        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `polygon`,
+        /// `nonFinite` (an outline point, at the profile, a polygon's point or signed area, at
+        /// its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
+        /// `frameAxis`, `portPhases`, or the registry code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
