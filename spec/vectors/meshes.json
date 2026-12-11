@@ -260,6 +260,20 @@
       "faceVertexIndices": [1, 3, 2, 0, 3, 1, 0, 4, 3, 6, 7, 8, 5, 6, 8, 5, 8, 9, 0, 1, 6, 0, 6, 5, 1, 2, 7, 1, 7, 6, 2, 3, 8, 2, 8, 7, 3, 4, 9, 3, 9, 8, 4, 0, 5, 4, 5, 9]
     },
     {
+      "name": "extrude of a polygon at the extent bound (O7, ruled 2026-12-11)",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["9.480751908109176e+153","0"], ["0","9.480751908109176e+153"]]
+        }
+      },
+      "frames": [],
+      "points": [["0","0","0"], ["9.480751908109176e+153","0","0"], ["0","9.480751908109176e+153","0"], ["0","0","1"], ["9.480751908109176e+153","0","1"], ["0","9.480751908109176e+153","1"]],
+      "faceVertexIndices": [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5]
+    },
+    {
       "name": "extrude of a polygon whose reflex point lies on a candidate ear's edge (blocking test inclusive)",
       "op": {
         "op": "extrude",
@@ -441,6 +455,90 @@
         }
       },
       "error": "zero area"
+    },
+    {
+      "name": "polygon whose edges cross",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["3","2"], ["3","0"], ["0","3"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with a point on another edge",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["4","0"], ["4","4"], ["2","0"], ["0","4"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with an edge folding back along the one before it",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["4","0"], ["2","0"], ["2","2"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon whose last edge folds back along its first",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["2","0"], ["1","0"], ["1","2"], ["0","0"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with two edges overlapping along a line",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["3","0"], ["3","1"], ["2","1"], ["2","0"], ["1","0"], ["1","2"], ["0","2"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon whose extent overflows the bound",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["9.480751908109177e+153","0"], ["0","9.480751908109177e+153"]]
+        }
+      },
+      "error": "outline extent overflows"
+    },
+    {
+      "name": "polygon whose orient overflows while its area is finite",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["-1e+154","-1e+154"], ["1e+154","1e+154"], ["1e+154","1.1e+154"]]
+        }
+      },
+      "error": "outline extent overflows"
     },
     {
       "name": "revolve profile reaching x < 0",

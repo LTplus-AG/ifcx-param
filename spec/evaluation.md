@@ -91,7 +91,7 @@ in parallel. Three rules fix what it observes:
      (`profile`, `ops` in list order) evaluated where its name falls.
 
    A condition on one member (`interval`; `nonPositiveSize`; `frameAxis` for its sum of squares;
-   `meshDigest`; every `polygon` condition and its signed-area overflow, at `points`) is tested when
+   `meshDigest`; every `polygon` condition and its signed-area and extent overflow, at `points`) is tested when
    that member is evaluated. A `mesh` op's `digest` chosen by value is then checked against the pin
    list and resolved, at `digest`; failing either is `meshUnresolved` (Annex C item 51). A frame's `frameAxis` for orthogonality is tested after the frame's
    last member, at `refDirection`. Any other condition between members (`hollowWall`,

@@ -12,7 +12,8 @@ use std::ops::Range;
 
 use super::bake::marker;
 use super::{
-    item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid, SourceSpan,
+    item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Profile, Solid,
+    SourceSpan,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -20,6 +21,8 @@ use crate::expr::{
 };
 use crate::hash::value_digest;
 use crate::jcs::Value;
+use crate::kernel::polygon::{self, Invalid};
+use crate::kernel::{Steps, STEPS};
 use crate::math;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
@@ -52,9 +55,10 @@ pub enum Failure {
     /// An evaluation error: its registry code, the field path where it arose and, for an
     /// error in a derived value, the field path where it took effect.
     Evaluation {
-        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` (an
-        /// outline point, at the profile, or a value the `sourceHash` preimage cannot hold, at
-        /// `#/inputs`), `frameAxis`, `portPhases`, or the registry code an expression raises.
+        /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `polygon`,
+        /// `nonFinite` (an outline point, at the profile, a polygon's point, signed area or
+        /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
+        /// `frameAxis`, `portPhases`, or the registry code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -69,6 +73,13 @@ pub enum Failure {
     Limit {
         /// The registry code.
         code: &'static str,
+    },
+    /// A watchdog stopped the instance (`spec/limits.md`, Watchdogs): it is pending, nothing is
+    /// baked and no error is reported. Today the kernel-steps watchdog, which a `polygon`'s
+    /// self-intersection test and ear clipping charge.
+    Pending {
+        /// The field path of the member whose work tripped it.
+        path: String,
     },
     /// An expression reached a construct the crate does not implement yet (registry code
     /// `unsupported`). Not a failure of the document: it is valid as far as the crate checked it.
@@ -98,6 +109,7 @@ impl fmt::Display for Failure {
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::NestedCheck { site, id } => write!(f, "check {id} failed at {site}"),
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
+            Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
@@ -116,13 +128,14 @@ impl Failure {
     /// The `ifcxparam::stale` marker a writer sets after this failure: `{"status": "failed",
     /// "reason"}`, the reason being the error's registry code, or the marker reason `checkFailed`
     /// for a failed check, which raises no code (Annex C item 41). `None` for validation
-    /// errors, which leave the instance not evaluable rather than failed, and for
-    /// [`Failure::Unsupported`], which is no failure of the document.
+    /// errors, which leave the instance not evaluable rather than failed, for a pending
+    /// instance, which writes nothing, and for [`Failure::Unsupported`], which is no failure of
+    /// the document.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
             Self::Evaluation { code, .. } | Self::Limit { code } => Some(marker("failed", code)),
-            Self::Validation(_) | Self::Unsupported { .. } => None,
+            Self::Validation(_) | Self::Pending { .. } | Self::Unsupported { .. } => None,
         }
     }
 }
@@ -161,6 +174,9 @@ impl Failure {
                 what,
                 at: at(read),
                 source,
+            },
+            Self::Pending { path } => Self::Pending {
+                path: under(site, &path),
             },
             other => other,
         }
@@ -392,6 +408,7 @@ impl Definition {
             stored: source_values,
             frames: Vec::new(),
             records: 0,
+            steps: Steps::new(STEPS),
             keys: Vec::new(),
             key: String::new(),
             uses: BTreeMap::new(),
@@ -637,6 +654,8 @@ pub(super) struct Run<'d> {
     pub(super) frames: Vec<Value>,
     /// The records emitted so far, for `limitRecords`, over every use the instance expands.
     pub(super) records: usize,
+    /// The kernel-steps watchdog, over every use the instance expands.
+    pub(super) steps: Steps,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
     pub(super) keys: Vec<String>,
     /// The record-set key of the representation entry being expanded.
@@ -807,48 +826,97 @@ impl Run<'_> {
                         return Ok(None);
                     }
                 }
-                let mut prof =
-                    BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
-                let (origin, o) = match &profile.origin {
-                    Some(o) => {
-                        let v = self.eval(o, &pp("origin"))?;
-                        let n = numbers(&v);
-                        (json(&v), (n[0], n[1]))
-                    }
-                    None => (Value::Array(vec![Value::Number(0.0); 2]), (0.0, 0.0)),
-                };
-                prof.insert("origin".into(), origin);
-                let mut got = BTreeMap::new();
-                for (k, node) in &profile.members {
-                    let v = self.eval(node, &pp(k))?;
-                    let x = match v {
-                        Val::Number(x) => x,
-                        _ => f64::NAN,
-                    };
-                    if *k != "wall" && x.partial_cmp(&0.0) != Some(Ordering::Greater) {
-                        return Err(Self::fail(pp(k), "nonPositiveSize"));
-                    }
-                    got.insert(*k, x);
-                    prof.insert(k.to_string(), json(&v));
-                }
-                if let Some(&wall) = got.get("wall") {
-                    let limit = match got.get("radius") {
-                        Some(&r) => r,
-                        None => got["x"].min(got["y"]) / 2.0,
-                    };
-                    // A NaN wall fails both comparisons.
-                    if !(wall > 0.0 && wall < limit) {
-                        return Err(Self::fail(pp("wall"), "hollowWall"));
-                    }
-                }
-                if !outline_finite(profile.op, o, &got) {
-                    return Err(Self::fail(format!("{}/profile", op.path), "nonFinite"));
-                }
-                r.insert("profile".into(), Value::Object(prof));
+                let prof = self.profile(profile, &op.path)?;
+                r.insert("profile".into(), prof);
             }
         }
         self.part(op, &r)?;
         Ok(Some(Value::Object(r)))
+    }
+
+    /// The record of the profile an op at `path` holds, its `when` already taken: its members
+    /// in name order, then the conditions between them and its outline points (O7).
+    fn profile(&mut self, profile: &Profile, path: &str) -> Result<Value, Failure> {
+        let pp = |m: &str| format!("{path}/profile/{m}");
+        if profile.op == "polygon" {
+            // Its one member, `points` (`PROFILES`).
+            return self.polygon(&profile.members[0].1, &pp("points"));
+        }
+        let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
+        let (origin, o) = match &profile.origin {
+            Some(o) => {
+                let v = self.eval(o, &pp("origin"))?;
+                let n = numbers(&v);
+                (json(&v), (n[0], n[1]))
+            }
+            None => (Value::Array(vec![Value::Number(0.0); 2]), (0.0, 0.0)),
+        };
+        prof.insert("origin".into(), origin);
+        let mut got = BTreeMap::new();
+        for (k, node) in &profile.members {
+            let v = self.eval(node, &pp(k))?;
+            let x = match v {
+                Val::Number(x) => x,
+                _ => f64::NAN,
+            };
+            if *k != "wall" && x.partial_cmp(&0.0) != Some(Ordering::Greater) {
+                return Err(Self::fail(pp(k), "nonPositiveSize"));
+            }
+            got.insert(*k, x);
+            prof.insert(k.to_string(), json(&v));
+        }
+        if let Some(&wall) = got.get("wall") {
+            let limit = match got.get("radius") {
+                Some(&r) => r,
+                None => got["x"].min(got["y"]) / 2.0,
+            };
+            // A NaN wall fails both comparisons.
+            if !(wall > 0.0 && wall < limit) {
+                return Err(Self::fail(pp("wall"), "hollowWall"));
+            }
+        }
+        if !outline_finite(profile.op, o, &got) {
+            return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
+        }
+        Ok(Value::Object(prof))
+    }
+
+    /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions
+    /// tested at `path`, its `points`, in O7's order.
+    fn polygon(&mut self, points: &Node, path: &str) -> Result<Value, Failure> {
+        // Typed at load as a list of lists of two lengths.
+        let given = match self.eval(points, path)? {
+            Val::List(items) => items
+                .iter()
+                .map(|p| match p {
+                    Val::List(p) => match p.as_slice() {
+                        [Val::Number(u), Val::Number(v)] => [*u, *v],
+                        _ => [f64::NAN; 2],
+                    },
+                    _ => [f64::NAN; 2],
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let outline = polygon::outline(given, &mut self.steps).map_err(|e| {
+            let code = match e {
+                Invalid::Polygon(_) => "polygon",
+                Invalid::NonFinite => "nonFinite",
+                Invalid::Tripped => {
+                    let path = path.to_string();
+                    return Failure::Pending { path };
+                }
+            };
+            Self::fail(path.to_string(), code)
+        })?;
+        let points = outline
+            .iter()
+            .map(|p| Value::Array(p.map(Value::Number).to_vec()))
+            .collect();
+        Ok(obj([
+            ("profile", Value::String("polygon".into())),
+            ("points", Value::Array(points)),
+        ]))
     }
 
     /// Notes the material of the part of record `r`: a record whose part already holds another

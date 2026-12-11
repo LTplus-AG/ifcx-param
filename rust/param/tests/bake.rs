@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use common::{canon, get};
+use common::{canon, get, number, pair};
 
 use ifcx_param::definition::{
     stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
@@ -797,17 +797,6 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
         })
         .collect();
     assert_eq!(got, want);
-}
-
-fn number(v: &Value) -> f64 {
-    common::text(v).parse().expect("a number")
-}
-
-fn pair(v: Option<&Value>) -> [f64; 2] {
-    match common::items(v) {
-        [a, b] => [number(a), number(b)],
-        _ => panic!("a pair"),
-    }
 }
 
 fn member(v: &Value, key: &str) -> f64 {

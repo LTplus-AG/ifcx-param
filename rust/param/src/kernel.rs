@@ -18,11 +18,59 @@
 //! subset emits. `difference`, `union` and clip planes join it with the boolean records, with
 //! default bodies so an existing kernel keeps compiling.
 
+pub(crate) mod polygon;
+
+/// The kernel-steps watchdog of one instance (`spec/limits.md`, Watchdogs, a placeholder).
+pub(crate) const STEPS: u64 = 10_000_000;
+
+/// The steps left on the kernel-steps watchdog of one instance. What a step is, is the
+/// implementation's: a `polygon` charges one per corner or point an ear test reads and one per
+/// pair of edges its self-intersection test compares. Once a charge is refused the watchdog
+/// stays spent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Steps {
+    left: u64,
+    spent: bool,
+}
+
+/// The watchdog tripped: the instance stays pending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tripped;
+
+impl Steps {
+    pub(crate) const fn new(steps: u64) -> Self {
+        Self {
+            left: steps,
+            spent: false,
+        }
+    }
+
+    /// The steps left; 0 once the watchdog is spent.
+    #[cfg(test)]
+    pub(crate) fn left(&self) -> u64 {
+        self.left
+    }
+
+    pub(crate) fn charge(&mut self, n: u64) -> Result<(), Tripped> {
+        match self.left.checked_sub(n).filter(|_| !self.spent) {
+            Some(left) => {
+                self.left = left;
+                Ok(())
+            }
+            None => {
+                (self.left, self.spent) = (0, true);
+                Err(Tripped)
+            }
+        }
+    }
+}
+
 /// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Outline {
-    /// A polygonal outline without a hole, counter-clockwise: a `rectangle` or a `block`.
+    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, a `polygon` or a
+    /// `block`.
     Polygon(Vec<[f64; 2]>),
     /// A `circle`: its ring of 16 points and its centre.
     Circle {
@@ -77,7 +125,9 @@ pub trait Kernel {
 /// The mesh [`Kernel::extrude`] must return for `outline` and `levels`: the `block` and
 /// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
-/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel.
+/// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
+/// assumes an outline that passed the polygon tests of O7, the extent bound among them: past
+/// it, an orientation can overflow and the cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -112,7 +162,10 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
         Outline::Polygon(o) => {
             let n = o.len() as u32;
             m.points.extend(level(o, z0).chain(level(o, z1)));
-            let caps = ears(o)?;
+            // Unmetered. Bake meshes only records evaluation made, whose clipping evaluation
+            // already charged and which costs the same here, since it is deterministic; a
+            // direct caller of `spec_mesh` gets no watchdog.
+            let caps = polygon::ears(o, &mut Steps::new(u64::MAX)).ok()?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
             m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
             for k in 0..n {
@@ -162,34 +215,4 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
 /// An outline's points at local z.
 fn level(o: &[[f64; 2]], z: f64) -> impl Iterator<Item = [f64; 3]> + '_ {
     o.iter().map(move |&[u, v]| [u, v, z])
-}
-
-/// Cap triangulation by ear clipping (`spec/ops.md`, Cap triangulation): the list T, or None
-/// when a pass finds no ear.
-fn ears(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
-    let orient = |a: usize, b: usize, c: usize| {
-        let (a, b, c) = (o[a], o[b], o[c]);
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    };
-    let mut r: Vec<usize> = (0..o.len()).collect();
-    let mut out = Vec::new();
-    while r.len() >= 3 {
-        let m = r.len();
-        let (s, ear) = (1..=m).find_map(|s| {
-            let (a, b, c) = (r[s - 1], r[s % m], r[(s + 1) % m]);
-            let clear = orient(a, b, c) > 0.0
-                && !r.iter().any(|&q| {
-                    q != a
-                        && q != b
-                        && q != c
-                        && orient(a, b, q) >= 0.0
-                        && orient(b, c, q) >= 0.0
-                        && orient(c, a, q) >= 0.0
-                });
-            clear.then_some((s, [a, b, c]))
-        })?;
-        out.push(ear.map(|i| i as u32));
-        r.remove(s % m);
-    }
-    Some(out)
 }

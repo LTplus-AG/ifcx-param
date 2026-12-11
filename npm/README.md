@@ -22,7 +22,7 @@ const r = load(readFileSync('wall-basin.json', 'utf8'));
 if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
 const doc = r.document;
 doc.describe().inputs.width; // { type: 'length', default: { q: '600', u: 'mm' }, range: [...], ... }
-doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, sourceHash?, records? }
+doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, pending?, sourceHash?, records? }
 ```
 
 - `load(doc)` takes JSON text or an object, in source form (`=` expression text) or canonical
@@ -41,7 +41,9 @@ of the spec's [Diagnostics](../spec/evaluation.md#diagnostics). For an error ins
 text, `pointer` is the JSON Pointer of that string in the document (an item of an array, such as
 `/representations/0/ops/0/x/1`, or a property's `expr`) and `start` and `end` are offsets in it in
 UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists the members this
-evaluator does not implement yet: the document is valid as far as it checked.
+evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
+present, names the member whose work tripped the kernel-steps watchdog: the instance is pending,
+which is no failure.
 
 Value tests (`range`, `step`, `allowed`, `steps`) are not applied yet.
 

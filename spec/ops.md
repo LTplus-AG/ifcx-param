@@ -129,7 +129,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | Call | Success | Empty result | Failure |
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
-| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
+| a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area or extent overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
 | `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
@@ -202,7 +202,29 @@ Each profile gives one or two outlines in the profile plane, as lists of points 
 **Polygon orientation.** With n points, the doubled signed area is
 A = Σ (ui × vi+1 − ui+1 × vi) for i = 0 to n − 1, indices mod n, accumulated from 0 left to right.
 A > 0 keeps the order; A < 0 takes the points as p0, pn−1, …, p1; A = 0 is an evaluation error;
-an A that is not finite is an evaluation error too ([O7](#decisions)).
+an A that is not finite is an evaluation error too ([O7](#decisions)). So is an outline whose
+extent e, the larger of its width umax − umin and height vmax − vmin, gives a 2 × (e × e) that is
+not finite (O7, ruled 2026-12-11).
+
+**Self-intersection** ([O3](#decisions), ruled 2026-12-11). The outline intersects itself when two
+of its edges touch. Edge k runs from point k to point k + 1 (indices mod n) of the outline as
+Polygon orientation leaves it, counter-clockwise, and every pair of edges i < j is tested, with
+orient as in [Cap triangulation](#cap-triangulation) and each sum and product in binary64:
+
+* Edges whose bounding boxes do not meet, ends included on both axes, do not touch.
+* Two edges that share an end v, (p, v) and (v, s), with (p, v) the edge before v, touch when
+  they fold back: orient(p, v, s) = 0 and (pu − vu) × (su − vu) + (pv − vv) × (sv − vv) > 0.
+  These are the pairs j = i + 1, and i = 0 with j = n − 1, where v is point 0. For n = 3 every
+  pair shares an end.
+* Any other two edges, (p, q) the edge i and (r, s) the edge j, touch when, with
+  d1 = orient(r, s, p), d2 = orient(r, s, q), d3 = orient(p, q, r) and d4 = orient(p, q, s),
+  d1 and d2 are non-zero with opposite signs and so are d3 and d4, or a di is 0 and its point
+  (p, q, r or s) lies in the other edge's bounding box, ends included.
+
+So a crossing, a point on another edge, and two edges that overlap along a line all intersect;
+two neighbours on one line that run on do not. A tool may skip pairs whose bounding boxes do not
+meet, so the test costs less than n² pairs on most outlines; the work is charged to the
+kernel-steps watchdog ([Limits](limits.md#watchdogs-and-per-file-limits)), as ear clipping is.
 
 #### Cap triangulation
 
@@ -300,7 +322,7 @@ cap's ear clipping reads those coordinates, in triangle order.
 
 [vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
 segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason, `revolve` profiles reaching x < 0 among them. Where a case trips more than one
+their reason, `revolve` profiles reaching x < 0, polygons whose edges touch and polygons over the extent bound among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
 mesh coordinate that is not finite is reported at its op, in step 7, [E1](evaluation.md#decisions)). Meshes that need `sin` or
@@ -323,7 +345,10 @@ item 99).
   drawn on its own (Annex C item 4).
 * **O3.** A self-intersecting polygon is an evaluation error, found by a test of every pair of
   outline edges, whose cost `limitPoints` bounds. Which contacts count as an intersection, and
-  where the test falls in O7's order, are fixed with its vectors in M0.5.
+  where the test falls in O7's order, are fixed with its vectors in M0.5. Ruled 2026-12-11: any
+  contact counts, as [Self-intersection](#outlines) gives it, and the test comes after the
+  zero-area test and before ear clipping; its vectors are in [meshes.json](vectors/meshes.json).
+  A stricter rule can be relaxed later without failing a document that passes it.
 * **O4.** Meshes made under these rules, for representations without a boolean, are conformance
   values, as the record vectors are. This amends
   [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md).
@@ -339,6 +364,16 @@ item 99).
   the first in the reference tool's order (other ops follow the
   [canonical order](evaluation.md#canonical-order)): an `extrude`'s `depth`, then its profile (the
   profile's Fails column, with a polygon's points checked as finite and its area for overflow
-  after the count and equality tests and before the zero-area test, then outline points, then ear
-  clipping), and a `revolve`'s profile, then `angle`, then x < 0; rounding comes last. An
+  after the count and equality tests and before the zero-area test, then the self-intersection
+  test (ruled 2026-12-11), then outline points, then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0; rounding comes last. An
   orientation or signed area that overflows while every point is finite is an evaluation error.
+  Ruled 2026-12-11: the orientation case is caught by one test that does not depend on the order
+  a tool takes pairs or corners in, `nonFinite` at `points`, right after the area overflow test
+  and before the zero-area test: with w = umax − umin and h = vmax − vmin, each in binary64, and
+  e the larger, 2 × (e × e) must be finite. Proof that no orient or fold product then overflows:
+  binary64 rounding is monotonic, so each difference of two outline coordinates has magnitude at
+  most e, each product of two of them at most e × e (rounded), and a sum or difference of two
+  such products at most 2 × (e × e), which is finite and is rounded to at most that. The bound
+  is e ≤ 9.480751908109176e153 m; [meshes.json](vectors/meshes.json) holds a polygon at it, one
+  just over it, and a triangle whose area is finite but whose orient at its first corner is
+  inf − inf. A stricter rule can be relaxed later without failing a document that passes it.

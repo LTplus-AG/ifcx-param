@@ -80,6 +80,28 @@ export function signedArea2(L) {
   return s;
 }
 
+// The self-intersection test (ops.md, Outlines, O3) on the counter-clockwise outline L: every pair
+// of edges i < j, edge k running from L[k] to L[k + 1], in that order of arguments.
+const inBox = (a, b, x) => [0, 1].every((k) => Math.min(a[k], b[k]) <= x[k] && x[k] <= Math.max(a[k], b[k]));
+const boxesMeet = (p, q, r, s) => [0, 1].every((k) =>
+  Math.min(r[k], s[k]) <= Math.max(p[k], q[k]) && Math.min(p[k], q[k]) <= Math.max(r[k], s[k]));
+const fold = (p, v, s) => orient(p, v, s) === 0 && (p[0] - v[0]) * (s[0] - v[0]) + (p[1] - v[1]) * (s[1] - v[1]) > 0;
+const across = (a, b) => (a > 0 && b < 0) || (a < 0 && b > 0);
+export function edgesTouch(L, i, j) {
+  const n = L.length; const end = (k) => L[(k + 1) % n];
+  const [p, q, r, s] = [L[i], end(i), L[j], end(j)];
+  if (!boxesMeet(p, q, r, s)) return false;
+  if (j === i + 1) return fold(p, q, s);
+  if (i === 0 && j === n - 1) return fold(r, p, q);
+  const d1 = orient(r, s, p); const d2 = orient(r, s, q); const d3 = orient(p, q, r); const d4 = orient(p, q, s);
+  return (across(d1, d2) && across(d3, d4)) || (d1 === 0 && inBox(r, s, p)) || (d2 === 0 && inBox(r, s, q)) ||
+    (d3 === 0 && inBox(p, q, r)) || (d4 === 0 && inBox(p, q, s));
+}
+export function selfIntersects(L) {
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (edgesTouch(L, i, j)) return true;
+  return false;
+}
+
 // Ear clipping: triangles as index triples into L, which is counter-clockwise.
 export function earClip(L) {
   const rem = L.map((_, i) => i); const tris = [];
@@ -137,8 +159,14 @@ function outlines(p, trig) {
       const a = signedArea2(P);
       // Provisional (O7): an overflowing area would otherwise pick the winding.
       if (!Number.isFinite(a)) fail('signed area not finite');
+      // O7, ruled 2026-12-11: with e the larger of the width and height, 2 × (e × e) finite, so no
+      // orient or fold product below overflows, whatever order a tool tests in.
+      const span = (k) => P.reduce((m, q) => Math.max(m, q[k]), -Infinity) - P.reduce((m, q) => Math.min(m, q[k]), Infinity);
+      const e = Math.max(span(0), span(1));
+      if (!Number.isFinite((e * e) * 2)) fail('outline extent overflows');
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
+      if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)
       return solid(L);
     }
     default: return fail(`not a profile: ${p.op}`);

@@ -121,6 +121,8 @@ const mCase = (name, op, frames = []) => {
   const baked = G.bake(solid(op), frames.map(G.frame));
   return { name, op: strOp(op), frames: frames.map(strFrame), points: S(baked.points), faceVertexIndices: baked.faceVertexIndices };
 };
+// The largest extent e with 2 × (e × e) finite, and the next double (O7, ruled 2026-12-11).
+const EXTENT = 9.480751908109176e153; const EXTENT_OVER = 9.480751908109177e153;
 const door = [[0, 0], [0.05, 0], [0.05, 2.05], [0.95, 2.05], [0.95, 0], [1, 0], [1, 2.1], [0, 2.1]];
 const meshes = {
   spec: 'spec/ops.md#meshes',
@@ -151,6 +153,8 @@ const meshes = {
       profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] } }),
     mCase('extrude of a polygon with a collinear point', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]] } }),
+    mCase('extrude of a polygon at the extent bound (O7, ruled 2026-12-11)', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', points: [[0, 0], [EXTENT, 0], [0, EXTENT]] } }),
     mCase('extrude of a polygon whose reflex point lies on a candidate ear\'s edge (blocking test inclusive)',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 2], [0, 4]] } }),
   ],
@@ -167,6 +171,15 @@ const meshes = {
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
     ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
+    // O3, ruled 2026-12-11: any contact between two edges.
+    ['polygon whose edges cross', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [3, 2], [3, 0], [0, 3]] } }],
+    ['polygon with a point on another edge', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 0], [0, 4]] } }],
+    ['polygon with an edge folding back along the one before it', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [2, 0], [2, 2]] } }],
+    ['polygon whose last edge folds back along its first', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[2, 0], [1, 0], [1, 2], [0, 0]] } }],
+    ['polygon with two edges overlapping along a line', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [3, 0], [3, 1], [2, 1], [2, 0], [1, 0], [1, 2], [0, 2]] } }],
+    // O7, ruled 2026-12-11: the extent bound. The area is finite in each.
+    ['polygon whose extent overflows the bound', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [EXTENT_OVER, 0], [0, EXTENT_OVER]] } }],
+    ['polygon whose orient overflows while its area is finite', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[-1e154, -1e154], [1e154, 1e154], [1e154, 1.1e154]] } }],
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
     ['rectangle whose origin plus size overflows', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: 1e308, y: 1, origin: [1e308, 0] } }],
     ['block bounds that overflow when scaled by 10^6', { op: 'block', x: [1e303, 2e303], y: [0, 1], z: [0, 1] }],

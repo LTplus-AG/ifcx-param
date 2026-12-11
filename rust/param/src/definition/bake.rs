@@ -451,6 +451,15 @@ fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
     }
     let profile = record.get_member("profile")?;
     let depth = num(record.get_member("depth"))?;
+    if text(profile.get_member("profile")) == "polygon" {
+        // The record holds the outline itself (`spec/hashes-records.md`).
+        let points = items(profile.get_member("points"));
+        let outline = points
+            .iter()
+            .map(|p| pair(Some(p)))
+            .collect::<Option<_>>()?;
+        return Some((Outline::Polygon(outline), [0.0, depth]));
+    }
     let [ou, ov] = pair(profile.get_member("origin"))?;
     let get = |k: &str| num(profile.get_member(k));
     let inset = |x: f64, y: f64, w: f64| {

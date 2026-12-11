@@ -246,6 +246,7 @@ impl<'d> Run<'d> {
             stored: BTreeMap::new(),
             frames,
             records: self.records,
+            steps: self.steps,
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
             uses: BTreeMap::new(),
@@ -255,6 +256,7 @@ impl<'d> Run<'d> {
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
         self.records = nested.records;
+        self.steps = nested.steps;
         self.key = nested.key;
         self.parts = nested.parts;
         self.frames = nested.frames;
