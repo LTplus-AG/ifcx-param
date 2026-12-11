@@ -1186,14 +1186,15 @@ impl Loader {
 
     fn entry(&mut self, v: &Value, path: &str, inputs: &BTreeMap<String, Input>) -> Option<Entry> {
         let m = self.keep(obj(v, path))?;
+        let mut later = false;
         let identifier = match self.keep(str_member(m, "identifier", path)) {
             Some(i @ ("Body" | "Clearance")) => Some(i.to_string()),
             Some(i @ ("FootPrint" | "Annotation" | "Axis")) => {
-                // The entry's ops are of a later release or a later milestone: not checked.
                 let since = if i == "Axis" { "1.2" } else { "1.1" };
                 let e = self.beyond(since, &format!("{path}/identifier"), i);
                 self.report(e);
-                return None;
+                later = true;
+                None
             }
             Some(_) => {
                 self.report(invalid(
@@ -1232,6 +1233,10 @@ impl Loader {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
+        // The ops of a later release's or a later milestone's entry are not checked.
+        if later {
+            return None;
+        }
         let Some(Value::Array(ops)) = m.get("ops") else {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;

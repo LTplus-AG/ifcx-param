@@ -1149,6 +1149,19 @@ fn load_rulings() {
         load_errors(&port(&format!(r#""axis": {v}"#), "")),
         ["invalid /interface/ports/p/frame/refDirection"]
     );
+    // A later release's entry: its release error and its own `when`'s error, not its ops.
+    let axis = definition(&format!(
+        r#""representations": [{{"identifier": "Body", "ops": [{}]}}, {{"identifier": "Axis", "when": {}, "ops": []}}]"#,
+        unit_block(""),
+        lit("1")
+    ));
+    assert_eq!(
+        load_errors(&axis),
+        [
+            "invalid /representations/1/identifier",
+            "invalid /representations/1/when",
+        ]
+    );
     // A 1.0 frame with `rotate` and half a frame: both errors.
     assert_eq!(
         load_errors(&at(&format!(

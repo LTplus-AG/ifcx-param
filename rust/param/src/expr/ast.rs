@@ -77,13 +77,21 @@ impl Node {
 
     /// Whether the node reads any declared name `named` accepts, in one walk.
     pub(crate) fn reads_any(&self, named: &dyn Fn(&str) -> bool) -> bool {
+        self.reads_where(named, named)
+    }
+
+    /// As [`Node::reads_any`]: `refs` for refs, which a lambda variable shadows, and `named`
+    /// for an enum literal, which names its enum whatever lambda is around it.
+    fn reads_where(&self, refs: &dyn Fn(&str) -> bool, named: &dyn Fn(&str) -> bool) -> bool {
         match self {
             Node::Lit(Lit::Enum { name: e, .. }) => named(e),
             Node::Lit(_) => false,
-            Node::Ref(path) => path.first().is_some_and(|n| named(n)),
-            Node::Lambda(var, body) => body.reads_any(&|n| n != var && named(n)),
-            Node::Get(value, _) => value.reads_any(named),
-            Node::List(args) | Node::Call { args, .. } => args.iter().any(|a| a.reads_any(named)),
+            Node::Ref(path) => path.first().is_some_and(|n| refs(n)),
+            Node::Lambda(var, body) => body.reads_where(&|n| n != var && refs(n), named),
+            Node::Get(value, _) => value.reads_where(refs, named),
+            Node::List(args) | Node::Call { args, .. } => {
+                args.iter().any(|a| a.reads_where(refs, named))
+            }
         }
     }
 
@@ -320,5 +328,14 @@ mod tests {
         // Any of a set in one walk; the lambda still shadows its variable.
         let any = |n: &Node, names: &[&str]| n.reads_any(&|x| names.contains(&x));
         assert!(!any(&shadowed, &["v", "w"]) && any(&shadowed, &["v", "a"]));
+        // A lambda variable does not hide an enum literal written as a literal node.
+        let literal = Node::Lambda(
+            "DN".into(),
+            Box::new(Node::Lit(Lit::Enum {
+                name: "DN".into(),
+                member: "dn15".into(),
+            })),
+        );
+        assert!(literal.reads("DN"));
     }
 }
