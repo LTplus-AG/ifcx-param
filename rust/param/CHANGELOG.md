@@ -3,10 +3,10 @@
 ## Unreleased
 
 Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
-unspaced `/` or `.` and any declared name (input, table, context, enum) or lambda variable that
-is also a unit (`1 l/s`
-with an input `s`, `2 m/(s)`, `2 m.s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`)
-lowers to a different node, and such text whose run is no unit (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
+unspaced `/` or `.` and a name that is also a unit (any declared name or lambda variable, as in
+`1 l/s` with an input `s`, `2 m/(s)`, `2 m.s`, `2 m/K.x` with an enum `K`,
+`map(xs, s => 2 m/s)`) lowers to a different node, and such text whose run is no unit
+(`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
 `Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose

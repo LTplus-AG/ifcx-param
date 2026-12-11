@@ -63,7 +63,7 @@ The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) holds the w
 its diagnostics, and it claims validity only as far as the implementation checked
 ([error codes](../../../spec/error-codes.md#not-implemented)). D15 reads: every AST that loads
 has a text form within `limitUnitNames`, that is, when each quantity literal's dimension fits in
-64 unit names in the printer's form. A literal past that keeps loading
+`limitUnitNames` (64 today) unit names in the printer's form. A literal past that keeps loading
 ([L1](../../../spec/limits.md#decisions) unchanged; loading bounds its exponents only by
 `limitExponent`), and the printer reports `NoTextForm` for it.
 
