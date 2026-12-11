@@ -239,12 +239,16 @@ function runChecks(ctx) {
   }
   return { checks: out, failure: first === null ? null : new Failure({ kind: 'evaluation', check: fp(ctx, `/checks/${first}`) }) };
 }
-function geometry(ctx) {
+// Step 6. At a use site only the nested entries with the key of the entry holding the `use` (ruled 2026-12-11).
+function geometry(ctx, only) {
   ctx.doc.representations.forEach((rep, ri) => {
     if (!PROFILE.includes(rep.identifier)) return;
+    const key = rep.targetView === undefined ? rep.identifier : `${rep.identifier}@${rep.targetView}`;
+    if (only !== undefined && key !== only) return;
+    const sub = { ...ctx, key };
     const base = `/representations/${ri}`;
-    if (rep.when !== undefined && !evalAt(ctx, rep.when, `${base}/when`)) return;
-    rep.ops.forEach((op, j) => walkOp(ctx, op, `${base}/ops/${j}`));
+    if (rep.when !== undefined && !evalAt(sub, rep.when, `${base}/when`)) return;
+    rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
   });
 }
 function outputs(ctx) {
@@ -288,7 +292,7 @@ function expandUse(ctx, op, ptr) {
   const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {} };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
-  geometry(sub);
+  geometry(sub, ctx.key);
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {

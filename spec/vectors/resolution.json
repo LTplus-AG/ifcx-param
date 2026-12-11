@@ -1085,6 +1085,92 @@
           ]
         }
       ]
+    },
+    "example.org/test/latch@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/latch",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "inputs": {
+        "reach": {
+          "type": "length",
+          "default": {
+            "q": "30",
+            "u": "mm"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bolt",
+              "op": "block",
+              "x": "= [0 m, 40 mm]",
+              "y": "= [0 m, reach]",
+              "z": "= [0 m, 10 mm]"
+            }
+          ]
+        },
+        {
+          "identifier": "Body",
+          "targetView": "PLAN_VIEW",
+          "ops": [
+            {
+              "id": "swing",
+              "op": "block",
+              "x": "= [reach, 0 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/cabinet@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/cabinet",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "reach": {
+          "type": "length",
+          "default": {
+            "q": "40",
+            "u": "mm"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "carcass",
+              "op": "block",
+              "x": "= [0 m, 600 mm]",
+              "y": "= [0 m, 500 mm]",
+              "z": "= [0 m, 800 mm]"
+            },
+            {
+              "id": "latch",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/latch@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "reach": "= reach"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "cases": [
@@ -1219,6 +1305,7 @@
     {"id":"switch-at-before-case","section":"evaluation.md#canonical-order","note":"the at fails before the selected case is reached","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"right"},"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
     {"id":"switch-no-case","section":"evaluation.md#canonical-order","note":"a member with no case gives an empty result","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"}}},"expect":{"status":"current","values":{"side":"none","lean":true}}},
     {"id":"repeat-at-count-0","section":"evaluation.md#canonical-order","note":"a repeat's at is evaluated after when and before count, even when count is 0 (E4)","definition":"example.org/test/rows@1.0.0","flex":{"values":{"n":0,"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
-    {"id":"repeat-count-0","section":"evaluation.md#canonical-order","note":"a count of 0 expands nothing","definition":"example.org/test/rows@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"current","values":{"n":0,"lean":true}}}
+    {"id":"repeat-count-0","section":"evaluation.md#canonical-order","note":"a count of 0 expands nothing","definition":"example.org/test/rows@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"current","values":{"n":0,"lean":true}}},
+    {"id":"use-merges-its-key","section":"hashes-records.md#procedural-records","note":"a use in a Body entry expands the nested Body entries only; the nested Body@PLAN_VIEW entry, whose block fails interval, is neither merged nor evaluated (ruled 2026-12-11)","definition":"example.org/test/cabinet@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"reach":{"real":"0.04"}},"uses":{"latch":{"reach":{"real":"0.04"}}}}}
   ]
 }

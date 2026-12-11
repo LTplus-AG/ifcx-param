@@ -281,6 +281,9 @@ stands. An op that a `difference` or `union` names in `of` is consumed: it emits
 stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
 emit none of their own; their ops' records carry their frames. A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
+It merges by key: a `use` inside an entry with key K emits the records of the nested entries with
+key K, in their order, each one's `when` first. Nested entries of other keys and nested envelopes
+are not merged and not evaluated (ruled 2026-12-11).
 A shared `use` emits no record into its parent: its generated child is evaluated as its own
 instance.
 

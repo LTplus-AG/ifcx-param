@@ -81,7 +81,8 @@ in parallel. Three rules fix what it observes:
    * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
-     its use site;
+     its use site, step 6 over only the nested entries with the key of the entry that holds the
+     `use` ([Procedural records](hashes-records.md#procedural-records), ruled 2026-12-11);
    * any other op: its expression members and op-valued members in name order, an op-valued member
      (`profile`, `ops` in list order) evaluated where its name falls.
 
