@@ -9,8 +9,8 @@
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (loaded; expanding it is
-//! not implemented yet), and `block` envelopes. The ops load into an op graph and evaluation
+//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
+//! not applied yet, as below), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
