@@ -73,6 +73,9 @@ pub enum Kind {
     /// Limit boundary vectors (`spec/limits.md`, Vectors): each case is accepted or raises its
     /// limit's code.
     Limits,
+    /// Load error vectors (`spec/evaluation.md`, Load vectors): each case's document fails to
+    /// load with exactly its list of diagnostics, sorted by field path.
+    Load,
 }
 
 /// What a case that this crate cannot decide yet waits for; a scenario waits for the reason of
@@ -397,6 +400,11 @@ fn layout(kind: Kind) -> Layout {
             &["format", "description", "limits"],
             Cases::Run(|x, _, c| limits::run(x.file, c)),
         ),
+        Kind::Load => (
+            &["cases"],
+            &["format", "description"],
+            Cases::Run(|_, _, c| load::run(c)),
+        ),
     };
     Layout {
         lists,
@@ -452,8 +460,17 @@ fn evaluate_case(
     };
     let def = match Definition::load(doc) {
         Ok(d) => d,
-        Err(LoadError::Unsupported { .. }) => return Ok(Err(NotYet::Subset)),
-        Err(e) => return Err(format!("{key}: {e}")),
+        Err(errors) => {
+            let invalid: Vec<String> = errors
+                .iter()
+                .filter(|e| matches!(e, LoadError::Invalid { .. }))
+                .map(LoadError::to_string)
+                .collect();
+            if invalid.is_empty() {
+                return Ok(Err(NotYet::Subset));
+            }
+            return Err(format!("{key}: {}", invalid.join("; ")));
+        }
     };
     let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
         .iter()
@@ -621,7 +638,7 @@ impl Failed {
         } else {
             NameKind::Derived
         };
-        scope.declare(name, stand_in).is_ok()
+        scope.stand_in(name, stand_in)
     }
 
     /// The first failure's message, when any declaration failed.
@@ -1961,6 +1978,79 @@ mod limits {
             }
             expressions::Loaded::DeclarationError(first, ..) => Verdict::ScopeFails(first),
             expressions::Loaded::Broken(e) => Verdict::Broken(e),
+        }
+    }
+}
+
+mod load {
+    //! `Kind::Load`: a case's canonical `document` must fail to load with exactly the `expect`
+    //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
+    //! root definition (`#` and a pointer). A document that also holds a member this crate does
+    //! not evaluate waits, since load errors inside that member go unreported.
+
+    use super::*;
+    use crate::definition::{Definition, LoadError};
+
+    const DIAGNOSTIC: Shape = Shape::Object(
+        &[
+            ("kind", Shape::Str),
+            ("code", Shape::Str),
+            ("path", Shape::Str),
+        ],
+        &["kind", "code", "path"],
+    );
+    const CASE: Shape = Shape::Object(
+        &[
+            ("id", Shape::Str),
+            ("section", Shape::Str),
+            ("note", Shape::Str),
+            ("document", Shape::Any),
+            ("expect", Shape::List(&DIAGNOSTIC)),
+        ],
+        &["id", "section", "document", "expect"],
+    );
+
+    pub(super) fn run(case: &Value) -> Outcome {
+        if let Err(e) = check(case, CASE, "case") {
+            return Outcome::Fail(e);
+        }
+        let expect = items(get(case, "expect"));
+        let want: Vec<String> = expect
+            .iter()
+            .map(|d| {
+                let s = |k| string(get(d, k)).unwrap_or_default();
+                format!("{} {} {}", s("kind"), s("code"), s("path"))
+            })
+            .collect();
+        if want.is_empty() {
+            return Outcome::Fail("an empty expect: a load case fails to load".into());
+        }
+        // Checked before loading, so a malformed vector fails rather than waits.
+        if let Some(d) = expect
+            .iter()
+            .find(|d| string(get(d, "kind")) != Some("load"))
+        {
+            return Outcome::Fail(format!("{d:?}: a load case expects load diagnostics only"));
+        }
+        let text = match canonical_string(get(case, "document").unwrap_or(&Value::Null)) {
+            Ok(t) => t,
+            Err(e) => return Outcome::Fail(format!("document does not serialise: {e}")),
+        };
+        let errors = match Definition::load(&text) {
+            Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
+            Err(errors) => errors,
+        };
+        let mut got = Vec::new();
+        for e in &errors {
+            match e {
+                LoadError::Invalid { code, path, .. } => got.push(format!("load {code} #{path}")),
+                LoadError::Unsupported { .. } => return Outcome::NotYet(NotYet::Subset),
+            }
+        }
+        if got == want {
+            Outcome::Pass
+        } else {
+            Outcome::Fail(format!("got {got:?}, expected {want:?}"))
         }
     }
 }

@@ -11,7 +11,7 @@
 pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
     Some(match pattern {
         "^(?!(?:true|false)$)[A-Za-z_][A-Za-z0-9_]*$" => name,
-        "^(?!(?:true|false)$)[a-z][A-Za-z0-9]*$" => id,
+        "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$" => crate::expr::is_id,
         "^(?:0*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$" => positive_decimal,
         SEMVER => is_semver,
         "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" => representation_key,
@@ -52,15 +52,6 @@ fn name(s: &str) -> bool {
     b.next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
         && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        && s != "true"
-        && s != "false"
-}
-
-/// `[a-z][A-Za-z0-9]*`, not `true` or `false`.
-fn id(s: &str) -> bool {
-    let mut b = s.bytes();
-    b.next().is_some_and(|c| c.is_ascii_lowercase())
-        && b.all(|c| c.is_ascii_alphanumeric())
         && s != "true"
         && s != "false"
 }
@@ -255,8 +246,12 @@ mod tests {
             &["a", "_x1", "True", "trueish"],
             &["", "1a", "true", "false", "a-b", "é"],
         );
-        let id = "^(?!(?:true|false)$)[a-z][A-Za-z0-9]*$";
-        check(id, &["a", "aB9", "falsey"], &["", "A", "_a", "true", "a_b"]);
+        let id = "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$";
+        check(
+            id,
+            &["a", "aB9", "falsey", "A", "DN", "B600", "a_b", "True"],
+            &["", "_a", "1a", "true", "false", "a-b", "é"],
+        );
     }
 
     #[test]

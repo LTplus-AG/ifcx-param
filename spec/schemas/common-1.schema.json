@@ -27,9 +27,9 @@
       "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^\\s/?#@\\\\\"<>^`{|}]+(?:[/?#][^\\s\\\\]*)?$"
     },
     "id": {
-      "description": "Input, enum member and op ids.",
+      "description": "An id: inputs, enum members, ops and every other id (Annex C item 46).",
       "type": "string",
-      "pattern": "^(?!(?:true|false)$)[a-z][A-Za-z0-9]*$"
+      "pattern": "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$"
     },
     "name": {
       "description": "A name in expression text: a ref argument, a repeat index.",

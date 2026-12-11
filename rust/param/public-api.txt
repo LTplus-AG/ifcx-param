@@ -51,6 +51,8 @@ pub ifcx_param::definition::LoadError::Invalid::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported
 pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
+impl ifcx_param::definition::LoadError
+pub fn ifcx_param::definition::LoadError::path(&self) -> &str
 impl core::clone::Clone for ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::clone(&self) -> ifcx_param::definition::LoadError
 impl core::cmp::Eq for ifcx_param::definition::LoadError
@@ -88,7 +90,7 @@ pub struct ifcx_param::definition::Definition
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 impl ifcx_param::definition::Definition
-pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, ifcx_param::definition::LoadError>
+pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
 impl core::clone::Clone for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::clone(&self) -> ifcx_param::definition::Definition
 impl core::fmt::Debug for ifcx_param::definition::Definition

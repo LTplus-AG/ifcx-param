@@ -891,6 +891,76 @@
       "properties": {
         "org.example::prop::Ratio": "= a / pr"
       }
+    },
+    "example.org/test/tube@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/tube",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "wall": {
+          "type": "length",
+          "default": {
+            "q": "5",
+            "u": "mm"
+          }
+        },
+        "round": {
+          "type": "boolean",
+          "default": false
+        },
+        "phases": {
+          "type": "integer",
+          "default": 1
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "when": "= round == false",
+          "ops": [
+            {
+              "id": "box",
+              "op": "extrude",
+              "depth": "= 1 m",
+              "profile": {
+                "op": "rectangleHollow",
+                "x": "= 100 mm",
+                "y": "= 50 mm",
+                "wall": "= wall"
+              }
+            }
+          ]
+        },
+        {
+          "identifier": "Body",
+          "when": "= round",
+          "ops": [
+            {
+              "id": "pipe",
+              "op": "extrude",
+              "depth": "= 1 m",
+              "profile": {
+                "op": "circleHollow",
+                "radius": "= 50 mm",
+                "wall": "= wall"
+              }
+            }
+          ]
+        }
+      ],
+      "interface": {
+        "ports": {
+          "feed": {
+            "frame": {},
+            "domain": "CABLE",
+            "flow": "SINK",
+            "phases": "= phases"
+          }
+        }
+      }
     }
   },
   "cases": [
@@ -1011,6 +1081,15 @@
     {"id":"malformed-ref-other-conflict","section":"value-resolution.md#composition","note":"a conflict on another key of the holder does not hide valueType, and resolution stops before it is reported","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0"}},"inherits":{"a":"p1","b":"p2"}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}},"p1":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"p2":{"attributes":{"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"type","attribute":"ifcxparam::ref"}]}},
     {"id":"occurrence-row-shape","section":"value-resolution.md#stored-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{"ifcxparam::row":600},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","node":"occ","attribute":"ifcxparam::row"}]}},
     {"id":"order-flex-range","section":"value-resolution.md#flex-cases","definition":"example.org/test/order@1.0.0","flex":{"values":{"a":{"q":"2.5","u":"m"},"b":{"q":"2.5","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/a"}}},
-    {"id":"order-flex-derived","section":"evaluation.md#evaluation-order","note":"a flex case reports what an occurrence with the same values reports","definition":"example.org/test/order@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/1/z"}}}
+    {"id":"order-flex-derived","section":"evaluation.md#evaluation-order","note":"a flex case reports what an occurrence with the same values reports","definition":"example.org/test/order@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"divisionByZero","path":"#/derived/per/expr","at":"#/representations/0/ops/1/z"}}},
+    {"id":"hollow-wall-rect-zero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"0","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},
+    {"id":"hollow-wall-circle-zero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"0","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
+    {"id":"hollow-wall-rect-negzero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},
+    {"id":"hollow-wall-circle-negzero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
+    {"id":"hollow-wall-rect-negative","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0.001","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},
+    {"id":"hollow-wall-circle-negative","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0.001","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
+    {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
+    {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
+    {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}}
   ]
 }

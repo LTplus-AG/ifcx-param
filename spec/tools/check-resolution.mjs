@@ -161,6 +161,7 @@ function evalAt(ctx, node, ptr) {
   }
 }
 const fail = (ctx, code, ptr) => { throw new Failure({ kind: 'evaluation', code, path: fp(ctx, ptr) }); };
+const loadError = (ctx, ptr) => { throw new Failure({ kind: 'load', code: 'load', path: fp(ctx, ptr) }); };
 function evalFrame(ctx, at, ptr) {
   if (!isPlainObject(at) || at.op !== undefined) return evalAt(ctx, at, ptr);
   const f = {};
@@ -176,13 +177,16 @@ function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return;
   if (op.op === 'repeat') {
     const count = evalAt(ctx, op.count, `${ptr}/count`);
-    if (!Number.isSafeInteger(count) || count < 0 || count > op.max) fail(ctx, 'repeatCount', `${ptr}/count`);
+    // A count or key of the wrong type is a load error (Annex C item 58), which no case expects.
+    if (!Number.isInteger(count)) loadError(ctx, `${ptr}/count`);
+    if (count < 0 || count > op.max) fail(ctx, 'repeatCount', `${ptr}/count`);
     const keys = new Set();
     for (let i = 0; i < count; i++) {
       const sub = { ...ctx, locals: new Map(ctx.locals).set(op.index, i) };
       if (op.key !== undefined) {
         const k = evalAt(sub, op.key, `${ptr}/key`);
-        if (typeof k !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/u.test(k)) fail(ctx, 'malformedKey', `${ptr}/key`);
+        if (typeof k !== 'string') loadError(ctx, `${ptr}/key`);
+        if (!/^[A-Za-z0-9_.-]{1,64}$/u.test(k)) fail(ctx, 'malformedKey', `${ptr}/key`);
         if (keys.has(k)) fail(ctx, 'duplicateKey', `${ptr}/key`);
         keys.add(k); sub.repeatKeys = [...ctx.repeatKeys, k];
       }
@@ -211,8 +215,8 @@ function walkOp(ctx, op, ptr) {
       if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
     }
   }
-  if (op.op === 'rectangleHollow' && !(v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
-  if (op.op === 'circleHollow' && !(v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
 }
 // The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
 function runChecks(ctx) {
@@ -239,7 +243,7 @@ function outputs(ctx) {
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
     for (const m of sorted(p).filter((k) => !['when', 'domain', 'flow', 'system', 'label', 'description'].includes(k))) {
       const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, p[m], `${base}/${m}`);
-      if (m === 'phases' && v < 1) fail(ctx, 'portPhases', `${base}/phases`);
+      if (m === 'phases' && !(v >= 1 && v <= 3)) fail(ctx, 'portPhases', `${base}/phases`);
     }
   }
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);

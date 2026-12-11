@@ -109,6 +109,9 @@ const transforms = {
     ['axis overflows', { axis: [1e300, 0, 0], refDirection: [0, 1, 0] }],
     ['axis underflows to a subnormal length', { axis: [3e-162, 0, 0], refDirection: [0, 1, 0] }],
     ['orthogonal in decimals, not in binary64', { axis: [0.1, 1, 0], refDirection: [3, -0.3, 0] }],
+    // Annex C item 72: both or neither; one alone is a load error.
+    ['axis without refDirection', { axis: [0, 0, 1] }],
+    ['refDirection without axis', { refDirection: [1, 0, 0] }],
   ].map(([name, f]) => ({ name, frame: strFrame(f), error: errorOf(() => G.frame(f)) })),
 };
 
@@ -156,6 +159,11 @@ const meshes = {
     ['extrude depth zero', { op: 'extrude', depth: 0, profile: { op: 'rectangle', x: 1, y: 1 } }],
     ['rectangle size negative', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: -1, y: 1 } }],
     ['hollow wall at half the smaller side', { op: 'extrude', depth: 1, profile: { op: 'rectangleHollow', x: 2, y: 1, wall: 0.5 } }],
+    // Annex C item 67: a wall of zero or below.
+    ...[['zero', 0], ['negative zero', -0], ['negative', -0.1]].flatMap(([what, wall]) => [
+      [`rectangleHollow wall ${what}`, { op: 'extrude', depth: 1, profile: { op: 'rectangleHollow', x: 2, y: 1, wall } }],
+      [`circleHollow wall ${what}`, { op: 'extrude', depth: 1, profile: { op: 'circleHollow', radius: 1, wall } }],
+    ]),
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
     ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],

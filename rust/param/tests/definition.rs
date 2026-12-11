@@ -70,9 +70,34 @@ fn at<'a>(v: &'a Value, path: &[&str]) -> &'a Value {
     })
 }
 
-fn unsupported(text: &str) -> String {
+/// The one load error of `text`: a document with one mistake reports it once (E2).
+fn load_error(text: &str) -> LoadError {
     match Definition::load(text) {
-        Err(LoadError::Unsupported { path, .. }) => path,
+        Err(mut errors) if errors.len() == 1 => errors.remove(0),
+        Err(errors) => panic!("not one load error: {errors:?}"),
+        Ok(_) => panic!("loads"),
+    }
+}
+
+/// Every load error of `text` as `invalid <path>` or `unsupported <path>`, in the order the
+/// loader reports them.
+fn load_errors(text: &str) -> Vec<String> {
+    match Definition::load(text) {
+        Err(errors) => errors
+            .iter()
+            .map(|e| match e {
+                LoadError::Invalid { path, .. } => format!("invalid {path}"),
+                LoadError::Unsupported { path, .. } => format!("unsupported {path}"),
+                _ => panic!("{e:?}"),
+            })
+            .collect(),
+        Ok(_) => panic!("loads"),
+    }
+}
+
+fn unsupported(text: &str) -> String {
+    match load_error(text) {
+        LoadError::Unsupported { path, .. } => path,
         other => panic!("not unsupported: {other:?}"),
     }
 }
@@ -111,8 +136,8 @@ fn a_derived_cycle_is_a_load_error() {
         r("b"),
         r("a")
     ));
-    match Definition::load(&text) {
-        Err(LoadError::Invalid { path, .. }) => assert!(path.starts_with("/derived/")),
+    match load_error(&text) {
+        LoadError::Invalid { path, .. } => assert!(path.starts_with("/derived/")),
         other => panic!("{other:?}"),
     }
 }
@@ -509,8 +534,8 @@ fn op_members_outside_the_subset() {
 }
 
 fn invalid_at(text: &str) -> String {
-    match Definition::load(text) {
-        Err(LoadError::Invalid { path, .. }) => path,
+    match load_error(text) {
+        LoadError::Invalid { path, .. } => path,
         other => panic!("not invalid: {other:?}"),
     }
 }
@@ -579,7 +604,7 @@ fn members_follow_the_schema() {
     )));
     assert_eq!(invalid_at(&two), "/representations/0/ops/1/id");
     assert_eq!(
-        invalid_at(&definition(&body(&unit_block(r#", "id": "Not""#)))),
+        invalid_at(&definition(&body(&unit_block(r#", "id": "_not""#)))),
         "/representations/0/ops/0/id"
     );
 }
@@ -590,10 +615,7 @@ fn members_follow_the_schema() {
 fn outputs_are_typed_and_evaluated() {
     let with = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     let undeclared = with(&format!(r#""properties": {{"a::P": {}}}"#, r("nope")));
-    assert!(matches!(
-        Definition::load(&undeclared),
-        Err(LoadError::Invalid { .. })
-    ));
+    assert!(matches!(load_error(&undeclared), LoadError::Invalid { .. }));
     let divide = call("/", &r("w"), &lit("0"));
     let f = failure(
         &with(&format!(
@@ -819,8 +841,8 @@ fn outline_points_and_node_limit() {
     // 99,000 nodes, plus the block's.
     assert!(Definition::load(&with_derived(&derived[..99])).is_ok());
     let text = with_derived(&derived);
-    match Definition::load(&text) {
-        Err(LoadError::Invalid { code, .. }) => assert_eq!(code, "limitAstNodes"),
+    match load_error(&text) {
+        LoadError::Invalid { code, .. } => assert_eq!(code, "limitAstNodes"),
         other => panic!("{other:?}"),
     }
 }
@@ -912,18 +934,24 @@ fn load_rules_round_six() {
         m(0.03)
     ));
     assert_eq!(
-        invalid_at(&to_13(flat_origin)),
-        "/interface/ports/p/frame/origin"
+        load_errors(&to_13(flat_origin)),
+        [
+            "invalid /interface/ports/p/frame/origin",
+            "unsupported /interface/ports/p/frame/rotate"
+        ]
     );
-    // With `origin` and `axis` both mistyped, the loader names `origin` first. This pins the
-    // loader's provisional order: which load error comes first is open (E2).
+    // With `origin` and `axis` both mistyped, both are reported, sorted by field path (E2).
     let both_bad = with(&format!(
         r#""interface": {{"ports": {{"p": {{"frame": {{"axis": {0}, "origin": {AXIS}, "refDirection": {AXIS}, "rotate": {good}}}, "flow": "SOURCE", "domain": "PIPE", "size": {0}}}}}}}"#,
         m(0.03)
     ));
     assert_eq!(
-        invalid_at(&to_13(both_bad)),
-        "/interface/ports/p/frame/origin"
+        load_errors(&to_13(both_bad)),
+        [
+            "invalid /interface/ports/p/frame/axis",
+            "invalid /interface/ports/p/frame/origin",
+            "unsupported /interface/ports/p/frame/rotate"
+        ]
     );
     // `rotate`'s members have no types in the spec yet: a length angle is still unsupported.
     let long = format!(r#"{{"axis": {AXIS}, "angle": {}}}"#, m(0.03));
@@ -1077,4 +1105,179 @@ fn a_long_derived_string_is_not_capped() {
     let def = Definition::load(&text).expect("loads");
     def.evaluate(&with_mat("{}"), &[])
         .expect("the check reads the derived string");
+}
+
+/// The 2026-12-07 load rulings: a part without a material (Annex C item 47), half a frame
+/// (item 72), one id grammar (item 46), and every load error reported, sorted by field path
+/// (item 92, E2).
+#[test]
+fn load_rulings() {
+    let no_mat_op = |extra: &str| {
+        unit_block(extra).replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "")
+    };
+    let no_mat = |extra: &str| definition(&body(&no_mat_op(extra)));
+    assert_eq!(
+        load_errors(&no_mat(r#", "part": "frame""#)),
+        ["invalid /representations/0/ops/0/material"]
+    );
+    // Neither member: the object's material, outside the slice.
+    assert_eq!(unsupported(&no_mat("")), "/representations/0/ops/0");
+
+    // Half a frame is a load error at the missing member, on an op and on a port.
+    let v = format!(
+        r#"{{"op": "list", "args": [{0}, {0}, {1}]}}"#,
+        lit("0"),
+        lit("1")
+    );
+    let half = unit_block(&format!(r#", "at": {{"axis": {v}}}"#));
+    let at = |members: &str| definition(&body(&unit_block(&format!(r#", "at": {{{members}}}"#))));
+    assert_eq!(
+        load_errors(&at(&format!(r#""axis": {v}"#))),
+        ["invalid /representations/0/ops/0/at/refDirection"]
+    );
+    assert_eq!(
+        load_errors(&at(&format!(r#""refDirection": {v}"#))),
+        ["invalid /representations/0/ops/0/at/axis"]
+    );
+    let port = |frame: &str, extra: &str| {
+        definition(&format!(
+            r#""interface": {{"ports": {{"p": {{"frame": {{{frame}}}, "flow": "SINK", "domain": "CABLE"{extra}}}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    assert_eq!(
+        load_errors(&port(&format!(r#""axis": {v}"#), "")),
+        ["invalid /interface/ports/p/frame/refDirection"]
+    );
+    // A later release's entry: its release error and its own `when`'s error, not its ops.
+    let axis = definition(&format!(
+        r#""representations": [{{"identifier": "Body", "ops": [{}]}}, {{"identifier": "Axis", "when": {}, "ops": []}}]"#,
+        unit_block(""),
+        lit("1")
+    ));
+    assert_eq!(
+        load_errors(&axis),
+        [
+            "invalid /representations/1/identifier",
+            "invalid /representations/1/when",
+        ]
+    );
+    // A 1.0 frame with `rotate` and half a frame: both errors.
+    assert_eq!(
+        load_errors(&at(&format!(
+            r#""axis": {v}, "rotate": {{"axis": {AXIS}, "angle": {ANGLE}}}"#
+        ))),
+        [
+            "invalid /representations/0/ops/0/at/refDirection",
+            "invalid /representations/0/ops/0/at/rotate",
+        ]
+    );
+
+    // Port phases: 1 to 3 (item 42 of #34's list).
+    for (phases, ok) in [("0", false), ("1", true), ("3", true), ("4", false)] {
+        let text = port("", &format!(r#", "phases": {}"#, lit(phases)));
+        let def = Definition::load(&text).expect("loads");
+        match def.evaluate(&with_mat("{}"), &[]) {
+            Ok(_) => assert!(ok, "{phases}"),
+            Err(f) => {
+                assert!(!ok, "{phases}");
+                assert_eq!(
+                    evaluation(&f),
+                    ("portPhases", "#/interface/ports/p/phases", None)
+                );
+            }
+        }
+    }
+
+    // One id grammar for every id: upper case and `_` inside, never a leading `_`.
+    let ids = definition(&format!(
+        r#""enums": {{"DN": [{{"id": "DN15"}}]}}, "derived": {{"Area_m": {{"type": "length", "expr": {}}}}}, "checks": {{"Fits": {{"expr": {}, "severity": "error", "message": {{"en": "m"}}}}}}, {}"#,
+        r("w"),
+        lit("true"),
+        body(&unit_block(r#", "id": "Leaf_1""#))
+    ));
+    assert!(Definition::load(&ids).is_ok());
+    let check = definition(&format!(
+        r#""checks": {{"_c": {{"expr": {}, "severity": "error", "message": {{"en": "m"}}}}}}, {}"#,
+        lit("true"),
+        body(&unit_block(""))
+    ));
+    assert_eq!(load_errors(&check), ["invalid /checks/_c"]);
+
+    // Every load error, sorted by field path; a reader of a failed declaration is not reported
+    // again, and each derived cycle is reported once.
+    let many = definition(&format!(
+        r#""derived": {{"a": {{"type": "length", "expr": {}}}, "b": {{"type": "length", "expr": {}}}, "c": {{"type": "length", "expr": {}}}}}, "properties": {{"x::P": {}}}, "representations": [{{"identifier": "Body", "ops": [{}, {}]}}]"#,
+        r("b"),
+        r("a"),
+        r("c"),
+        r("e"),
+        no_mat_op(r#", "part": "p""#),
+        half,
+    ))
+    .replace(
+        r#""inputs":{"#,
+        r#""inputs":{"e":{"optional":true,"type":{"enum":"Missing"}},"#,
+    );
+    assert_eq!(
+        load_errors(&many),
+        [
+            "invalid /derived/b/expr",
+            "invalid /derived/c/expr",
+            "invalid /inputs/e/type",
+            "invalid /representations/0/ops/0/material",
+            "invalid /representations/0/ops/1/at/refDirection",
+        ]
+    );
+    // A reader of a name an unsupported member declares is not reported either.
+    let datum = definition(&format!(
+        r#""datums": {{"left": {{"plane": "x", "at": {}}}}}, "derived": {{"d": {{"type": "length", "expr": {}}}}}, {}"#,
+        m(0.0),
+        r("left"),
+        body(&unit_block(""))
+    ))
+    .replace("ifcx-param/1.0", "ifcx-param/1.1");
+    assert_eq!(load_errors(&datum), ["unsupported /datums"]);
+    // A broken enum read through its literal, a broken material input and a broken read in
+    // `connectionTypes` are each reported once, at the declaration.
+    let bad_enum = definition(&format!(
+        r#""enums": {{"_DN": [{{"id": "dn15"}}]}}, "derived": {{"d": {{"type": "boolean", "expr": {}}}}}, {}"#,
+        call(
+            "==",
+            r#"{"op": "lit", "args": [{"enum": "_DN", "member": "dn15"}]}"#,
+            r#"{"op": "lit", "args": [{"enum": "_DN", "member": "dn15"}]}"#
+        ),
+        body(&unit_block(""))
+    ));
+    assert_eq!(load_errors(&bad_enum), ["invalid /enums/_DN"]);
+    let bad_mat = definition(&body(&unit_block("").replace(r#"["mat"]"#, r#"["_m"]"#))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"_m":{"default":{"uri":"https://example.org/x"},"type":"material"},"#,
+    );
+    assert_eq!(load_errors(&bad_mat), ["invalid /inputs/_m"]);
+    let bad_codes = port("", &format!(r#", "connectionTypes": {}"#, r("_c"))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"_c":{"default":"x","type":"string"},"#,
+    );
+    assert_eq!(load_errors(&bad_codes), ["invalid /inputs/_c"]);
+    // An envelope's `part` is one unknown member, not two errors at one path.
+    let env = definition(&format!(
+        r#""interface": {{"envelopes": {{"e": {}}}}}, {}"#,
+        no_mat_op(r#", "kind": "functional", "part": 5"#),
+        body(&unit_block(""))
+    ));
+    assert_eq!(load_errors(&env), ["invalid /interface/envelopes/e/part"]);
+    // Paths sort by their code units, so `/representations/10` comes before `/representations/2`.
+    let entry = |ops: &str| format!(r#"{{"identifier": "Body", "ops": [{ops}]}}"#);
+    let mut entries = vec![entry(&unit_block("")); 11];
+    entries[2] = entry(&half);
+    entries[10] = entry(&half);
+    let eleven = definition(&format!(r#""representations": [{}]"#, entries.join(", ")));
+    assert_eq!(
+        load_errors(&eleven),
+        [
+            "invalid /representations/10/ops/0/at/refDirection",
+            "invalid /representations/2/ops/0/at/refDirection",
+        ]
+    );
 }

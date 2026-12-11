@@ -326,6 +326,87 @@
       "error": "wall not below half the smaller side"
     },
     {
+      "name": "rectangleHollow wall zero",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "rectangleHollow",
+          "x": "2",
+          "y": "1",
+          "wall": "0"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
+      "name": "circleHollow wall zero",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "circleHollow",
+          "radius": "1",
+          "wall": "0"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
+      "name": "rectangleHollow wall negative zero",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "rectangleHollow",
+          "x": "2",
+          "y": "1",
+          "wall": "-0"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
+      "name": "circleHollow wall negative zero",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "circleHollow",
+          "radius": "1",
+          "wall": "-0"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
+      "name": "rectangleHollow wall negative",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "rectangleHollow",
+          "x": "2",
+          "y": "1",
+          "wall": "-0.1"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
+      "name": "circleHollow wall negative",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "circleHollow",
+          "radius": "1",
+          "wall": "-0.1"
+        }
+      },
+      "error": "wall not positive"
+    },
+    {
       "name": "polygon of two points",
       "op": {
         "op": "extrude",

@@ -645,8 +645,8 @@ fn entries_sharing_a_key_run_in_definition_order() {
     assert_eq!(kernel.levels, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
 }
 
-/// Envelopes bake in id order by UTF-16 code units: U+10000 (a surrogate pair, 0xD800) before
-/// U+FF61, though UTF-8 orders them the other way.
+/// Envelopes bake in id order by code units: `Z` before `a`, so an upper-case id, which the id
+/// grammar allows (Annex C item 46), comes first. Ids outside it, such as U+FF61, do not load.
 #[test]
 fn envelopes_run_in_utf16_id_order() {
     let (_, given, profile) = case("basin B600 (catalog-products.ifcx)");
@@ -656,8 +656,19 @@ fn envelopes_run_in_utf16_id_order() {
     };
     let functional = envelopes.remove("functional").expect("functional");
     let installation = envelopes.remove("installation").expect("installation");
-    envelopes.insert("\u{FF61}".into(), functional);
-    envelopes.insert("\u{10000}".into(), installation);
+    envelopes.insert("\u{FF61}".into(), functional.clone());
+    match Definition::load(&canon(&doc)).err().as_deref() {
+        Some([LoadError::Invalid { path, .. }]) => {
+            assert_eq!(path, "/interface/envelopes/\u{FF61}")
+        }
+        other => panic!("one load error, got {other:?}"),
+    }
+    let Some(Value::Object(envelopes)) = get_mut(&mut doc, &["interface", "envelopes"]) else {
+        panic!("envelopes")
+    };
+    envelopes.remove("\u{FF61}");
+    envelopes.insert("a".into(), functional);
+    envelopes.insert("Z".into(), installation);
     let mut profile = profile;
     if !profile.iter().any(|p| p == "Clearance") {
         profile.push("Clearance".into());
@@ -754,10 +765,39 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     }
     entries.push(clearance);
     let at = format!("/representations/{}/identifier", entries.len() - 1);
-    match Definition::load(&canon(&doc)) {
-        Err(LoadError::Invalid { code, path, .. }) => assert_eq!((code, path), ("load", at)),
-        other => panic!("a load error, got {:?}", other.err()),
+    match Definition::load(&canon(&doc)).err().as_deref() {
+        Some([LoadError::Invalid { code, path, .. }]) => {
+            assert_eq!((*code, path.as_str()), ("load", at.as_str()))
+        }
+        other => panic!("one load error, got {other:?}"),
     }
+    // Envelopes that fail to load still reserve `Clearance`: half a frame on each.
+    let axis = parse(r#"{"axis": {"op": "list", "args": [{"op": "lit", "args": [0]}, {"op": "lit", "args": [0]}, {"op": "lit", "args": [1]}]}}"#)
+        .expect("parses");
+    let Some(Value::Object(envelopes)) = get_mut(&mut doc, &["interface", "envelopes"]) else {
+        panic!("envelopes")
+    };
+    let mut want: Vec<String> = envelopes
+        .keys()
+        .map(|id| format!("/interface/envelopes/{id}/at/refDirection"))
+        .collect();
+    for e in envelopes.values_mut() {
+        if let Value::Object(e) = e {
+            e.insert("at".into(), axis.clone());
+        }
+    }
+    want.push(at);
+    let got: Vec<String> = Definition::load(&canon(&doc))
+        .expect_err("load errors")
+        .iter()
+        .map(|e| match e {
+            LoadError::Invalid {
+                code: "load", path, ..
+            } => path.clone(),
+            other => panic!("a load error, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(got, want);
 }
 
 fn number(v: &Value) -> f64 {

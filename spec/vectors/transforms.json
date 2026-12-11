@@ -248,6 +248,20 @@
         "refDirection": ["3", "-0.3", "0"]
       },
       "error": "not orthogonal"
+    },
+    {
+      "name": "axis without refDirection",
+      "frame": {
+        "axis": ["0", "0", "1"]
+      },
+      "error": "axis without refDirection, or the reverse"
+    },
+    {
+      "name": "refDirection without axis",
+      "frame": {
+        "refDirection": ["1", "0", "0"]
+      },
+      "error": "axis without refDirection, or the reverse"
     }
   ]
 }

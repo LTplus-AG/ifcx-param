@@ -32,8 +32,12 @@ const BASE: &str = r#"{"form": "canonical", "kind": "definition", "id": "example
         "y": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]},
         "z": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]}}]}]}"#;
 
+/// Loads a document; a failure is its one load error, since a schema failure stops loading.
 fn load(doc: &Value) -> Result<Definition, LoadError> {
-    Definition::load(&canonical_string(doc).expect("canonical"))
+    Definition::load(&canonical_string(doc).expect("canonical")).map_err(|mut errors| {
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        errors.remove(0)
+    })
 }
 
 /// The base document with `json` set at `path`, a list of member names from the root.

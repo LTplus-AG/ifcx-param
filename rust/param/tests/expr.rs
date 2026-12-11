@@ -291,7 +291,7 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
             ErrorCode::MalformedNode,
         ),
         (
-            r#"{"op":"lit","args":[{"enum":"DN","member":"Dn15"}]}"#,
+            r#"{"op":"lit","args":[{"enum":"DN","member":"_dn15"}]}"#,
             ErrorCode::MalformedNode,
         ),
     ] {
@@ -381,7 +381,7 @@ fn scope_rejects_reserved_and_duplicate_names() {
         ErrorCode::InvalidId
     );
     assert_eq!(
-        scope.declare_enum("E", ["Upper"]).unwrap_err().code,
+        scope.declare_enum("E", ["_lower"]).unwrap_err().code,
         ErrorCode::InvalidId
     );
     assert_eq!(

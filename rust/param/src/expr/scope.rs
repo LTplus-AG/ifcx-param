@@ -68,23 +68,37 @@ impl Scope {
         Self::default()
     }
 
-    /// Declares a name of the shared namespace. A name declared twice, `handedness`, a name text
-    /// cannot write, and an input id outside the id grammar `[a-z][A-Za-z0-9]*` are errors. The
-    /// patterns of the other names are open (Annex C item 46); any name text can write is taken.
+    /// Declares a name of the shared namespace. A name declared twice, `handedness`, and a name
+    /// outside the id grammar `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) are errors.
     pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
         self.check_new(name)?;
-        if kind.is_input() && !is_id(name) {
-            return Err(Error::new(
-                ErrorCode::InvalidId,
-                format!("input id {name:?} is outside the id grammar"),
-            ));
-        }
         self.names.insert(name.to_string(), kind);
         Ok(())
     }
 
-    /// Declares an enum and its member ids. Member ids follow the id grammar
-    /// `[a-z][A-Za-z0-9]*`, which excludes `true` and `false`.
+    /// Holds `name`, any name text can write that nothing holds yet, as `kind` without the id
+    /// check: the conformance runner's stand-in for a name whose declaration failed, so an
+    /// expression that reads it still lowers. False when the name cannot be held.
+    #[cfg(feature = "conformance")]
+    pub(crate) fn stand_in(&mut self, name: &str, kind: NameKind) -> bool {
+        let free = match self.check_new(name) {
+            Ok(()) => true,
+            // The id check comes before the duplicate check: repeat that one.
+            Err(e) => {
+                e.code == ErrorCode::InvalidId
+                    && is_identifier(name)
+                    && !self.names.contains_key(name)
+                    && !self.enums.contains_key(name)
+            }
+        };
+        if free {
+            self.names.insert(name.to_string(), kind);
+        }
+        free
+    }
+
+    /// Declares an enum and its member ids. The enum's name and its member ids follow the id
+    /// grammar `[A-Za-z][A-Za-z0-9_]*`, which excludes `true` and `false`.
     pub fn declare_enum<I, S>(&mut self, name: &str, members: I) -> Result<(), Error>
     where
         I: IntoIterator<Item = S>,
@@ -146,10 +160,10 @@ impl Scope {
                 format!("{name} is reserved"),
             ));
         }
-        if !is_identifier(name) {
+        if !is_id(name) {
             return Err(Error::new(
                 ErrorCode::InvalidId,
-                format!("{name:?} is not a name text can write"),
+                format!("{name:?} is outside the id grammar"),
             ));
         }
         if self.names.contains_key(name) || self.enums.contains_key(name) {
