@@ -300,7 +300,19 @@ fn a_bad_range_and_step_are_both_reported() {
     );
 }
 
-/// `allowed` finds a value given twice in another unit or as `-0`, and a long list loads.
+/// Each load error of `text` as `<path>: <message>`.
+fn load_messages(text: &str) -> Vec<String> {
+    match Document::load(text) {
+        Err(errors) => errors
+            .iter()
+            .map(|d| format!("{}: {}", d.path.as_deref().unwrap_or(""), d.message))
+            .collect(),
+        Ok(_) => Vec::new(),
+    }
+}
+
+/// `allowed` finds a value given twice in another unit or as `-0`, reports every bad item, and
+/// loads a long list.
 #[test]
 fn allowed_finds_a_value_twice_in_any_unit() {
     for twice in [
@@ -311,12 +323,30 @@ fn allowed_finds_a_value_twice_in_any_unit() {
             r#""type": "length", "default": {}, "allowed": {twice}"#,
             m("0")
         );
-        assert_eq!(
-            load_paths(&one(&decl)),
-            Some(vec!["#/inputs/w/allowed/1".to_string()]),
-            "{twice}"
+        let messages = load_messages(&one(&decl));
+        assert!(
+            matches!(&messages[..], [only] if only.starts_with("#/inputs/w/allowed/1: ") && only.contains("twice")),
+            "{messages:?}"
         );
     }
+    let bad = format!(
+        r#""type": "length", "default": {}, "allowed": [{}, {{"q": "1", "u": "s"}}, {}, {{"q": "1", "u": "kg"}}]"#,
+        m("0"),
+        m("0"),
+        m("0")
+    );
+    assert_eq!(
+        load_paths(&one(&bad)),
+        Some(
+            [
+                "#/inputs/w/allowed/1",
+                "#/inputs/w/allowed/2",
+                "#/inputs/w/allowed/3"
+            ]
+            .map(String::from)
+            .to_vec()
+        )
+    );
     let many: Vec<String> = (0..50_000).map(|i| m(&i.to_string())).collect();
     let decl = format!(
         r#""type": "length", "default": {}, "allowed": [{}]"#,
@@ -324,4 +354,34 @@ fn allowed_finds_a_value_twice_in_any_unit() {
         many.join(", ")
     );
     assert_eq!(load_paths(&one(&decl)), None);
+}
+
+/// Every bad segment of `steps` is reported, and one that starts before the loaded segment
+/// before it ends; a segment after one that failed is not compared with it.
+#[test]
+fn every_bad_segment_is_reported() {
+    let seg = |a: &str, b: &str, s: &str| {
+        format!(r#"{{"range": [{}, {}], "step": {}}}"#, m(a), m(b), m(s))
+    };
+    let decl = format!(
+        r#""type": "length", "default": {}, "steps": [{}, {}, {}, {}, {}]"#,
+        m("0"),
+        seg("0", "1", "0.1"),
+        seg("3", "2", "0.1"),
+        seg("0.5", "3", "0"),
+        seg("2", "4", "0.5"),
+        seg("3.5", "5", "0.5")
+    );
+    assert_eq!(
+        load_paths(&one(&decl)),
+        Some(
+            [
+                "#/inputs/w/steps/1/range",
+                "#/inputs/w/steps/2/step",
+                "#/inputs/w/steps/4/range"
+            ]
+            .map(String::from)
+            .to_vec()
+        )
+    );
 }

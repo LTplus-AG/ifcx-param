@@ -58,6 +58,22 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     if let Err(e) = check_case(file, case, CASE, Shape::Any, &["definition", "nodes"]) {
         return Outcome::Fail(e);
     }
+    // `expect` holds only its status's members (`spec/evaluation.md`, Vectors), checked before a
+    // case waits, so a malformed vector never hides behind a wait.
+    let expect = get(case, "expect").unwrap_or(&Value::Null);
+    let status = string(get(expect, "status")).unwrap_or_default();
+    let members: &[&str] = match status {
+        "current" => &["status", "values", "uses", "checks"],
+        "failed" => &["status", "diagnostic", "values", "checks"],
+        "notEvaluable" => &["status", "diagnostics"],
+        _ => return Outcome::Fail(format!("an expect status {status:?}")),
+    };
+    if let Some((k, _)) = entries(Some(expect))
+        .into_iter()
+        .find(|(k, _)| !members.contains(&k.as_str()))
+    {
+        return Outcome::Fail(format!("expect.{k} is not a member of a {status} case"));
+    }
     if get(case, "nodes").is_some() {
         return Outcome::NotYet(NotYet::Resolution);
     }
@@ -80,20 +96,6 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             return Err(format!("{pin} does not load: {}", ds.join("; ")));
         }
     };
-    // `expect` holds only its status's members (`spec/evaluation.md`, Vectors), each compared.
-    let expect = get(case, "expect").unwrap_or(&Value::Null);
-    let status = string(get(expect, "status")).unwrap_or_default();
-    let members: &[&str] = match status {
-        "current" => &["status", "values", "uses", "checks"],
-        "failed" => &["status", "diagnostic", "values", "checks"],
-        _ => return Err(format!("a flex case that is {status:?}")),
-    };
-    if let Some((k, _)) = entries(Some(expect))
-        .into_iter()
-        .find(|(k, _)| !members.contains(&k.as_str()))
-    {
-        return Err(format!("expect.{k} is not a member of a {status} case"));
-    }
     let given = owned(get(case, "flex").and_then(|f| get(f, "values")));
     let mut trace = Trace {
         values: Some(BTreeMap::new()),
@@ -103,6 +105,8 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     let result = doc
         .definition()
         .flex_traced(&given, &["Body".to_string()], &mut trace);
+    let expect = get(case, "expect").unwrap_or(&Value::Null);
+    let status = string(get(expect, "status")).unwrap_or_default();
     let values = Value::Object(trace.values.take().unwrap_or_default());
     match (result, status) {
         (Err(Failure::Unsupported { .. }), _) => return Ok(Outcome::NotYet(NotYet::Subset)),
@@ -150,26 +154,42 @@ fn diagnostic(f: &Failure) -> Option<Value> {
 fn same(what: &str, got: &Value, want: Option<&Value>) -> Result<(), String> {
     let want = want.ok_or_else(|| format!("no expected {what}"))?;
     let want = real(want)?;
-    match bitwise(got, &want) {
-        true => Ok(()),
-        false => Err(format!("{what} {}, expected {}", canon(got), canon(&want))),
+    match differ(got, &want, "") {
+        None => Ok(()),
+        Some(at) => Err(format!(
+            "{what} {}, expected {}: {at}",
+            canon(got),
+            canon(&want)
+        )),
     }
 }
 
-/// Whether `a` and `b` are equal, each number bit for bit (`-0` is not `0`).
-fn bitwise(a: &Value, b: &Value) -> bool {
+/// Where `a` and `b` first differ, each number compared bit for bit (`-0` is not `0`): the JSON
+/// Pointer and both sides, a number as its `f64` debug form; `None` when equal.
+fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
+    let here = || Some(format!("at {at:?}, {} against {}", show(a), show(b)));
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.to_bits() == y.to_bits(),
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .zip(y)
-                    .all(|((k, v), (l, w))| k == l && bitwise(v, w))
-        }
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| bitwise(v, w))
-        }
-        _ => a == b,
+        (Value::Number(x), Value::Number(y)) if x.to_bits() != y.to_bits() => here(),
+        (Value::Number(_), Value::Number(_)) => None,
+        (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => x
+            .iter()
+            .zip(y.values())
+            .find_map(|((k, v), w)| differ(v, w, &format!("{at}/{k}"))),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (v, w))| differ(v, w, &format!("{at}/{i}"))),
+        _ if a == b => None,
+        _ => here(),
+    }
+}
+
+/// A value for a message: a number as its `f64` debug form, which keeps `-0.0`.
+fn show(v: &Value) -> String {
+    match v {
+        Value::Number(x) => format!("{x:?}"),
+        other => canon(other),
     }
 }
 

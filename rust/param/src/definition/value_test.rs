@@ -162,46 +162,57 @@ impl Loader {
                 self.report(invalid(&p("allowed"), "not a list"));
                 return None;
             };
-            let mut values = BTreeSet::new();
+            // Every item is checked, so each reports its own error.
+            let (mut values, mut ok) = (BTreeSet::new(), true);
             for (i, item) in items.iter().enumerate() {
                 let at = format!("{path}/allowed/{i}");
-                if !values.insert(bits(self.bound(item, ty, &at)?.si())) {
+                let Some(v) = self.bound(item, ty, &at) else {
+                    ok = false;
+                    continue;
+                };
+                if !values.insert(bits(v.si())) {
                     self.report(invalid(&at, "a value allowed twice"));
-                    return None;
+                    ok = false;
                 }
             }
-            return Some(ValueTest(Form::Allowed(values)));
+            return ok.then_some(ValueTest(Form::Allowed(values)));
         }
         if let Some(steps) = decl.get("steps") {
             let Value::Array(items) = steps else {
                 self.report(invalid(&p("steps"), "not a list"));
                 return None;
             };
-            let mut segments: Vec<([Bound; 2], Bound)> = Vec::with_capacity(items.len());
+            // Every segment, its range and its step are checked, so each reports its own error;
+            // a segment is compared with the one before it when both loaded.
+            let mut segments: Vec<Option<([Bound; 2], Bound)>> = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
                 let at = format!("{path}/steps/{i}");
                 let (Some(range), Some(step)) = (item.get_member("range"), item.get_member("step"))
                 else {
                     self.report(invalid(&at, "a segment is {range, step}"));
-                    return None;
+                    segments.push(None);
+                    continue;
                 };
-                // Both are checked, so each reports its own error.
                 let range = self.range(range, ty, &format!("{at}/range"));
                 let step = self.step(step, ty, &format!("{at}/step"));
-                let (range, step) = (range?, step?);
-                if segments
+                let segment = range.zip(step);
+                let previous_end = segments
                     .last()
-                    .is_some_and(|([_, end], _)| range[0].si() < end.si())
-                {
-                    self.report(invalid(
-                        &format!("{at}/range"),
-                        "a segment that starts before the previous one ends",
-                    ));
-                    return None;
+                    .and_then(|s| s.as_ref())
+                    .map(|([_, e], _)| e.si());
+                match (&segment, previous_end) {
+                    (Some(([start, _], _)), Some(end)) if start.si() < end => {
+                        self.report(invalid(
+                            &format!("{at}/range"),
+                            "a segment that starts before the previous one ends",
+                        ));
+                        segments.push(None);
+                    }
+                    _ => segments.push(segment),
                 }
-                segments.push((range, step));
             }
-            return Some(ValueTest(Form::Steps(segments)));
+            let segments: Option<Vec<_>> = segments.into_iter().collect();
+            return segments.map(|s| ValueTest(Form::Steps(s)));
         }
         if !decl.contains_key("range") && !decl.contains_key("step") {
             return None;
@@ -273,5 +284,19 @@ impl Loader {
             }
             _ => unreachable!("an input of quantity or integer type"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `-0` equals `0` in `allowed`, whichever side holds it.
+    #[test]
+    fn allowed_takes_negative_zero_as_zero() {
+        let zero = ValueTest(Form::Allowed(BTreeSet::from([bits(0.0)])));
+        assert_eq!(zero.test(-0.0), None);
+        let negative = ValueTest(Form::Allowed(BTreeSet::from([bits(-0.0)])));
+        assert_eq!(negative.test(0.0), None);
     }
 }

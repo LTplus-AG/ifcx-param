@@ -1471,11 +1471,17 @@ fn a_resolution_case_compares_every_member() {
     );
     let negative_zero = values("-0");
     assert!(fails(
-        "values ",
+        r#"at "/fine", 0.0 against -0.0"#,
         &resolution_case(
             "flex-step-difference-overflows",
             expecting("values", &negative_zero)
         )
+    ));
+    // A node case is checked before it waits.
+    let node_diagnostic = expecting("diagnostic", r#"{"kind": "evaluation"}"#);
+    assert!(fails(
+        "not a member",
+        &resolution_case("defaults", node_diagnostic)
     ));
     let listed = expecting("diagnostics", "[]");
     assert!(fails(
