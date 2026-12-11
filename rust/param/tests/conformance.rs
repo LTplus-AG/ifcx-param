@@ -1451,15 +1451,40 @@ fn a_resolution_case_compares_every_member() {
         "checks ",
         &resolution_case("order-flex-derived", wrong_checks)
     ));
-    // A member the runner does not compare fails the case.
+    // `expect` holds only its status's members: anything else fails the case.
+    let current_diagnostic = expecting("diagnostic", r#"{"kind": "evaluation"}"#);
+    assert!(fails(
+        "not a member",
+        &resolution_case("use-merges-its-key", current_diagnostic)
+    ));
+    // Values compare bit for bit: `-0` is not the `0` the default holds.
+    let big = format!("1{}", "0".repeat(308));
+    let values = |fine: &str| {
+        format!(
+            r#"{{"far": {{"real": "{big}"}}, "fine": {{"real": "{fine}"}}, "tenth": {{"real": "0"}}}}"#
+        )
+    };
+    let zero = values("0");
+    assert_eq!(
+        resolution_case("flex-step-difference-overflows", expecting("values", &zero)),
+        Pass
+    );
+    let negative_zero = values("-0");
+    assert!(fails(
+        "values ",
+        &resolution_case(
+            "flex-step-difference-overflows",
+            expecting("values", &negative_zero)
+        )
+    ));
     let listed = expecting("diagnostics", "[]");
     assert!(fails(
-        "does not compare",
+        "not a member",
         &resolution_case("flex-range", listed)
     ));
     let failed_uses = expecting("uses", "{}");
     assert!(fails(
-        "does not compare",
+        "not a member",
         &resolution_case("flex-range", failed_uses)
     ));
     // A node case waits for carrier composition.

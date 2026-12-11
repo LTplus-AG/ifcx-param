@@ -177,8 +177,8 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs value resolution**: every `Resolution` case, and every `Hashes` `dependencies` case.
-  The `Resolution` diagnostics are the only vectors that pin a field path today.
+- **needs value resolution**: every `Resolution` node case, and every `Hashes` `dependencies`
+  case.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.

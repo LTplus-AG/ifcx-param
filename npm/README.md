@@ -45,7 +45,9 @@ evaluator does not implement yet: the document is valid as far as it checked. `p
 present, names the member whose work tripped the kernel-steps watchdog: the instance is pending,
 which is no failure.
 
-Value tests (`range`, `step`, `allowed`, `steps`) are not applied yet.
+Value tests (`range`, `step`, `allowed`, `steps`) apply to each `default` at load and to each
+value given, so a value outside them fails with `range`, `step` or `allowed` at
+`#/inputs/<id>`.
 
 ## Build and test
 

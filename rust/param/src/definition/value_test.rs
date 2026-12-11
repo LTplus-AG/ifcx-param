@@ -7,10 +7,10 @@
 //! test of a stored SI value against them. Load tests each `default`; evaluation tests a flex
 //! case's values and each value a `use` binds; value resolution tests a node's stored values.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{expr_error, invalid, length, Loader, Member};
-use crate::expr::{input_literal, ExactQuantity, Lit, Type, Val};
+use crate::expr::{input_literal, norm, ExactQuantity, Lit, Type, Val};
 use crate::jcs::Value;
 
 /// A `range` bound or `step`: an integer, or a quantity held exactly for the step test.
@@ -45,8 +45,8 @@ enum Form {
         range: Option<[Bound; 2]>,
         step: Option<Bound>,
     },
-    /// `allowed`: the SI values a value must equal one of.
-    Allowed(Vec<f64>),
+    /// `allowed`: the bits of the SI values a value must equal one of, `-0` as `0`.
+    Allowed(BTreeSet<u64>),
     /// `steps`: segments `{range, step}`, in order.
     Steps(Vec<([Bound; 2], Bound)>),
 }
@@ -58,7 +58,7 @@ impl ValueTest {
     pub(super) fn test(&self, v: f64) -> Option<&'static str> {
         let inside = |[lo, hi]: &[Bound; 2]| lo.si() <= v && v <= hi.si();
         match &self.0 {
-            Form::Allowed(values) => (!values.contains(&v)).then_some("allowed"),
+            Form::Allowed(values) => (!values.contains(&bits(v))).then_some("allowed"),
             Form::Steps(segments) => {
                 let mut within = segments.iter().filter(|(r, _)| inside(r)).peekable();
                 if within.peek().is_none() {
@@ -82,6 +82,11 @@ impl ValueTest {
     pub(super) fn test_val(&self, v: &Val) -> Option<&'static str> {
         v.num().ok().and_then(|x| self.test(x))
     }
+}
+
+/// The bits of an SI value, `-0` as `0`, so equal values have equal bits.
+fn bits(v: f64) -> u64 {
+    norm(v).to_bits()
 }
 
 /// The step test of the spec sketch's Inputs: integers compare integers; a quantity takes the
@@ -157,15 +162,13 @@ impl Loader {
                 self.report(invalid(&p("allowed"), "not a list"));
                 return None;
             };
-            let mut values: Vec<f64> = Vec::with_capacity(items.len());
+            let mut values = BTreeSet::new();
             for (i, item) in items.iter().enumerate() {
                 let at = format!("{path}/allowed/{i}");
-                let v = self.bound(item, ty, &at)?.si();
-                if values.contains(&v) {
+                if !values.insert(bits(self.bound(item, ty, &at)?.si())) {
                     self.report(invalid(&at, "a value allowed twice"));
                     return None;
                 }
-                values.push(v);
             }
             return Some(ValueTest(Form::Allowed(values)));
         }
@@ -182,8 +185,10 @@ impl Loader {
                     self.report(invalid(&at, "a segment is {range, step}"));
                     return None;
                 };
-                let range = self.range(range, ty, &format!("{at}/range"))?;
-                let step = self.step(step, ty, &format!("{at}/step"))?;
+                // Both are checked, so each reports its own error.
+                let range = self.range(range, ty, &format!("{at}/range"));
+                let step = self.step(step, ty, &format!("{at}/step"));
+                let (range, step) = (range?, step?);
                 if segments
                     .last()
                     .is_some_and(|([_, end], _)| range[0].si() < end.si())
@@ -201,13 +206,12 @@ impl Loader {
         if !decl.contains_key("range") && !decl.contains_key("step") {
             return None;
         }
-        let range = match decl.get("range") {
-            Some(r) => Some(self.range(r, ty, &p("range"))?),
-            None => None,
-        };
-        let step = match decl.get("step") {
-            Some(s) => Some(self.step(s, ty, &p("step"))?),
-            None => None,
+        // Both are checked, so each reports its own error; the unit check needs both.
+        let range = decl.get("range").map(|r| self.range(r, ty, &p("range")));
+        let step = decl.get("step").map(|s| self.step(s, ty, &p("step")));
+        let (range, step) = match (range, step) {
+            (Some(None), _) | (_, Some(None)) => return None,
+            (range, step) => (range.flatten(), step.flatten()),
         };
         let mut bounds = range.iter().flatten().chain(&step);
         if let Some(first) = bounds.next() {

@@ -80,6 +80,20 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             return Err(format!("{pin} does not load: {}", ds.join("; ")));
         }
     };
+    // `expect` holds only its status's members (`spec/evaluation.md`, Vectors), each compared.
+    let expect = get(case, "expect").unwrap_or(&Value::Null);
+    let status = string(get(expect, "status")).unwrap_or_default();
+    let members: &[&str] = match status {
+        "current" => &["status", "values", "uses", "checks"],
+        "failed" => &["status", "diagnostic", "values", "checks"],
+        _ => return Err(format!("a flex case that is {status:?}")),
+    };
+    if let Some((k, _)) = entries(Some(expect))
+        .into_iter()
+        .find(|(k, _)| !members.contains(&k.as_str()))
+    {
+        return Err(format!("expect.{k} is not a member of a {status} case"));
+    }
     let given = owned(get(case, "flex").and_then(|f| get(f, "values")));
     let mut trace = Trace {
         values: Some(BTreeMap::new()),
@@ -89,13 +103,6 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     let result = doc
         .definition()
         .flex_traced(&given, &["Body".to_string()], &mut trace);
-    let expect = get(case, "expect").unwrap_or(&Value::Null);
-    let status = string(get(expect, "status")).unwrap_or_default();
-    // Members this runner does not compare fail the case rather than pass unchecked.
-    if get(expect, "diagnostics").is_some() || (status == "failed" && get(expect, "uses").is_some())
-    {
-        return Err("expects a member the runner does not compare yet".into());
-    }
     let values = Value::Object(trace.values.take().unwrap_or_default());
     match (result, status) {
         (Err(Failure::Unsupported { .. }), _) => return Ok(Outcome::NotYet(NotYet::Subset)),
@@ -142,11 +149,27 @@ fn diagnostic(f: &Failure) -> Option<Value> {
 /// Compares `got` with `want`, each `{"real": "<decimal>"}` in it read as its double.
 fn same(what: &str, got: &Value, want: Option<&Value>) -> Result<(), String> {
     let want = want.ok_or_else(|| format!("no expected {what}"))?;
-    let want = canon(&real(want)?);
-    let got = canon(got);
-    match got == want {
+    let want = real(want)?;
+    match bitwise(got, &want) {
         true => Ok(()),
-        false => Err(format!("{what} {got}, expected {want}")),
+        false => Err(format!("{what} {}, expected {}", canon(got), canon(&want))),
+    }
+}
+
+/// Whether `a` and `b` are equal, each number bit for bit (`-0` is not `0`).
+fn bitwise(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.to_bits() == y.to_bits(),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .zip(y)
+                    .all(|((k, v), (l, w))| k == l && bitwise(v, w))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| bitwise(v, w))
+        }
+        _ => a == b,
     }
 }
 

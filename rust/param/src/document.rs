@@ -14,8 +14,8 @@
 //! source document, the pointer of its text and offsets in UTF-16 code units (D5, D12).
 //!
 //! What the slice evaluator covers is what loads; a member past it is reported as `unsupported`,
-//! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) are not applied
-//! yet ([`Definition::evaluate`]).
+//! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) apply to each
+//! `default` at load and to each value [`Document::flex`] and [`Definition::evaluate`] are given.
 
 use std::collections::BTreeMap;
 

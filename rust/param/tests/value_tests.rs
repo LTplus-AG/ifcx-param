@@ -265,3 +265,63 @@ fn flex_values_are_tested_in_input_id_order() {
         fails("step", "#/inputs/b")
     );
 }
+
+/// A reversed range and a zero step are both reported, at the input and in a segment: a source
+/// document is checked before its schema, which would reject the step.
+#[test]
+fn a_bad_range_and_step_are_both_reported() {
+    let both = format!(
+        r#""type": "length", "default": {}, "range": [{}, {}], "step": {}"#,
+        m("1"),
+        m("3"),
+        m("1"),
+        m("0")
+    );
+    assert_eq!(
+        load_paths(&one(&both)),
+        Some(vec![
+            "#/inputs/w/range".to_string(),
+            "#/inputs/w/step".to_string()
+        ])
+    );
+    let segment = format!(
+        r#""type": "length", "default": {}, "steps": [{{"range": [{}, {}], "step": {}}}]"#,
+        m("1"),
+        m("3"),
+        m("1"),
+        m("0")
+    );
+    assert_eq!(
+        load_paths(&one(&segment)),
+        Some(vec![
+            "#/inputs/w/steps/0/range".to_string(),
+            "#/inputs/w/steps/0/step".to_string()
+        ])
+    );
+}
+
+/// `allowed` finds a value given twice in another unit or as `-0`, and a long list loads.
+#[test]
+fn allowed_finds_a_value_twice_in_any_unit() {
+    for twice in [
+        format!(r#"[{}, {{"q": "600", "u": "mm"}}]"#, m("0.6")),
+        format!(r#"[{}, {{"q": "-0", "u": "mm"}}]"#, m("0")),
+    ] {
+        let decl = format!(
+            r#""type": "length", "default": {}, "allowed": {twice}"#,
+            m("0")
+        );
+        assert_eq!(
+            load_paths(&one(&decl)),
+            Some(vec!["#/inputs/w/allowed/1".to_string()]),
+            "{twice}"
+        );
+    }
+    let many: Vec<String> = (0..50_000).map(|i| m(&i.to_string())).collect();
+    let decl = format!(
+        r#""type": "length", "default": {}, "allowed": [{}]"#,
+        m("0"),
+        many.join(", ")
+    );
+    assert_eq!(load_paths(&one(&decl)), None);
+}
