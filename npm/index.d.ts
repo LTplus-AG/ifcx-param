@@ -36,7 +36,7 @@ export interface Entry {
 export interface Diagnostic {
   /** Absent for `unsupported`, which has no kind. */
   kind?: 'load' | 'evaluation' | 'validation';
-  /** A registry code; absent for a failed check. */
+  /** A registry code; absent for a failed check and a pending instance. */
   code?: string;
   /** The field path where the failure arose, `#/derived/area/expr`. */
   path?: string;
@@ -73,6 +73,9 @@ export interface Flex extends Report {
   derived: Record<string, unknown>;
   /** Each root check evaluated. */
   checks: Record<string, 'pass' | 'fail'>;
+  /** Present when a watchdog left the instance pending: the member whose work tripped it.
+   * Neither a failure nor unsupported; its diagnostic has no kind and no code. */
+  pending?: Entry[];
   /** Present when the instance evaluated. */
   sourceHash?: string;
   /** The record set, present when the instance evaluated. */

@@ -78,7 +78,12 @@ it emits no record of its own where it stands, only within its boolean's `operan
 ## Watchdogs and per-file limits
 
 These have no code and are not errors. A watchdog is an implementation limit and is not
-conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. When
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. A
+`polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)) run in step 6
+and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
+work, which grows faster than the points (ruled 2026-12-11). What one step is, is the
+implementation's; the reference evaluator charges one per point or corner an ear test reads and one
+per pair of edges compared. When
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
 partial results and, like the remaining ones, keeps its stored geometry and is

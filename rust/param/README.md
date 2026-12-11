@@ -30,7 +30,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block` and `extrude` ops composed through `group`, `switch` and `repeat`, block
+  entries of `block` and `extrude` ops, `polygon` profiles among them, composed through
+  `group`, `switch` and `repeat`, block
   envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
   the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
   at its use site, merging the nested entries of the key that holds it. A construct of a
@@ -41,7 +42,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest, or a
   `Failure` (`Failure::Unsupported` for a construct it does not evaluate yet, not a document
-  failure).
+  failure; `Failure::Pending` when the kernel-steps watchdog trips).
   `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
   check and the record walk are iterative. `Evaluation::bake` meshes the records through a
   `kernel::Kernel` into the baked children (`usd::usdgeom::mesh`, the marker, the material

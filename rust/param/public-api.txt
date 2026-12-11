@@ -39,6 +39,8 @@ pub ifcx_param::definition::Failure::Limit::code: &'static str
 pub ifcx_param::definition::Failure::NestedCheck
 pub ifcx_param::definition::Failure::NestedCheck::id: alloc::string::String
 pub ifcx_param::definition::Failure::NestedCheck::site: alloc::string::String
+pub ifcx_param::definition::Failure::Pending
+pub ifcx_param::definition::Failure::Pending::path: alloc::string::String
 pub ifcx_param::definition::Failure::Unsupported
 pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String

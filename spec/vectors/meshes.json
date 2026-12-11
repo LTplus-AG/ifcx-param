@@ -443,6 +443,66 @@
       "error": "zero area"
     },
     {
+      "name": "polygon whose edges cross",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["3","2"], ["3","0"], ["0","3"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with a point on another edge",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["4","0"], ["4","4"], ["2","0"], ["0","4"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with an edge folding back along the one before it",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["4","0"], ["2","0"], ["2","2"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon whose last edge folds back along its first",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["2","0"], ["1","0"], ["1","2"], ["0","0"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
+      "name": "polygon with two edges overlapping along a line",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["3","0"], ["3","1"], ["2","1"], ["2","0"], ["1","0"], ["1","2"], ["0","2"]]
+        }
+      },
+      "error": "outline intersects itself"
+    },
+    {
       "name": "revolve profile reaching x < 0",
       "op": {
         "op": "revolve",

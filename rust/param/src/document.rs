@@ -53,9 +53,9 @@ pub struct Document {
 #[non_exhaustive]
 pub struct Diagnostic {
     /// `load`, `evaluation` or `validation`; `None` for `unsupported`, which has no kind and is
-    /// not a failure of the document.
+    /// not a failure of the document, and for an instance a watchdog left pending.
     pub kind: Option<&'static str>,
-    /// The registry code; `None` for a failed check.
+    /// The registry code; `None` for a failed check and a pending instance.
     pub code: Option<&'static str>,
     /// The field path of the member where the failure arose, `#/derived/area/expr`.
     pub path: Option<String>,
@@ -245,16 +245,21 @@ impl Flex {
 }
 
 /// `{"diagnostics": [...], "unsupported": [...]}`: the failures, then apart from them the
-/// constructs not implemented yet, each as [`Diagnostic::to_json`] writes it.
+/// constructs not implemented yet, each as [`Diagnostic::to_json`] writes it, and `pending`
+/// when a watchdog left the instance pending, which is neither.
 pub fn report(diagnostics: &[Diagnostic]) -> Value {
-    let (failures, unsupported): (Vec<_>, Vec<_>) =
-        diagnostics.iter().partition(|d| d.kind.is_some());
+    let (failures, rest): (Vec<_>, Vec<_>) = diagnostics.iter().partition(|d| d.kind.is_some());
+    let (unsupported, pending): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| d.code.is_some());
     let list =
         |ds: Vec<&Diagnostic>| Value::Array(ds.into_iter().map(Diagnostic::to_json).collect());
-    Value::Object(BTreeMap::from([
+    let mut out = BTreeMap::from([
         ("diagnostics".into(), list(failures)),
         ("unsupported".into(), list(unsupported)),
-    ]))
+    ]);
+    if !pending.is_empty() {
+        out.insert("pending".into(), list(pending));
+    }
+    Value::Object(out)
 }
 
 impl Diagnostic {
@@ -321,6 +326,10 @@ impl Diagnostic {
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
             Failure::Limit { code } => vec![Self::new(Some("evaluation"), Some(code), message)],
+            Failure::Pending { path } => vec![Self {
+                path: Some(path.clone()),
+                ..Self::new(None, None, message)
+            }],
             Failure::Unsupported {
                 path, at, source, ..
             } => vec![Self {

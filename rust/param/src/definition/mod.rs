@@ -9,7 +9,7 @@
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
+//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
 //! not applied yet, as below), slot inputs and non-shared `use` by `slot` (which load, and a
 //! definition with a slot input does not evaluate yet), and `block` envelopes. The ops load into an op graph and evaluation
@@ -20,7 +20,7 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. Anything else (shared `use`, `revolve`,
-//! booleans, `mesh`, `polygon`, lookup tables) is [`LoadError::Unsupported`], and a
+//! booleans, `mesh`, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
 //!
@@ -432,13 +432,17 @@ struct Profile {
     members: Vec<(&'static str, Node)>,
 }
 
-/// Profile ops and their length members.
-const PROFILES: [(&str, &[&str]); 4] = [
+/// Profile ops and their members: lengths, or a polygon's `points`.
+const PROFILES: [(&str, &[&str]); 5] = [
     ("rectangle", &["x", "y"]),
     ("rectangleHollow", &["x", "y", "wall"]),
     ("circle", &["radius"]),
     ("circleHollow", &["radius", "wall"]),
+    ("polygon", &["points"]),
 ];
+
+/// `limitPoints`: the points of one `polygon`, the length of its `points` list.
+const MAX_POINTS: usize = 10_000;
 
 /// Top-level members that load and are not read by records or stamps.
 const NOT_READ: &[&str] = &[
@@ -1841,6 +1845,35 @@ impl Loader {
         Some(node)
     }
 
+    /// A polygon's `points`: a list of 2D points, each a list of two lengths, at most
+    /// `limitPoints` of them. The length is part of the list's type, so it is known here.
+    fn points(&mut self, v: Option<&Value>, path: &str) -> Option<Node> {
+        let node = self.typed(v, path, None, true)?;
+        let ty = typecheck(&node, &self.env).ok().flatten()?.ty;
+        let point = Type::List(vec![length(); 2].into());
+        let n = match &ty {
+            Type::List(items) if items.iter().all(|t| t.fits(&point)) => items.len(),
+            _ => {
+                self.report(LoadError::Invalid {
+                    code: ErrorCode::Type.registry_code().unwrap_or("load"),
+                    path: path.to_string(),
+                    message: "not a list of 2D points".into(),
+                    source: SourceSpan::of(path.to_string(), node.span),
+                });
+                return None;
+            }
+        };
+        if n > MAX_POINTS {
+            self.report(coded(
+                "limitPoints",
+                path,
+                format!("{n} points, more than {MAX_POINTS}"),
+            ));
+            return None;
+        }
+        Some(node)
+    }
+
     /// A list of `n` members of type `want`.
     fn list(&mut self, v: Option<&Value>, path: &str, n: usize, want: Type) -> Option<Node> {
         self.expr(v, path, &Type::List(vec![want; n].into()))
@@ -2072,7 +2105,7 @@ impl Loader {
                 ));
                 return None;
             }
-            _ if !envelope && (name == "polygon" || PROFILES.iter().any(|(n, _)| *n == name)) => {
+            _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
                 // Its id still takes part in the uniqueness check.
                 self.op_id(m, path);
                 self.report(invalid(
@@ -2191,11 +2224,10 @@ impl Loader {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
         let Some(&(op, lengths)) = PROFILES.iter().find(|(n, _)| *n == name) else {
-            self.report(if name == "polygon" {
-                unsupported(&format!("{path}/op"), format!("the profile {name:?}"))
-            } else {
-                invalid(&format!("{path}/op"), format!("{name:?} is not a profile"))
-            });
+            self.report(invalid(
+                &format!("{path}/op"),
+                format!("{name:?} is not a profile"),
+            ));
             return None;
         };
         for k in ["at", "emit"] {
@@ -2206,19 +2238,13 @@ impl Loader {
                 ));
             }
         }
+        // A polygon has no `origin`: its points place it.
+        let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
         self.only(
             m,
             &[
-                &[
-                    "op",
-                    "origin",
-                    "id",
-                    "label",
-                    "description",
-                    "when",
-                    "at",
-                    "emit",
-                ],
+                &["op", "id", "label", "description", "when", "at", "emit"],
+                origin,
                 lengths,
             ]
             .concat(),
@@ -2233,7 +2259,14 @@ impl Loader {
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()));
         let members: Vec<_> = lengths
             .iter()
-            .map(|&k| (k, self.expr(m.get(k), &format!("{path}/{k}"), &length())))
+            .map(|&k| {
+                let p = format!("{path}/{k}");
+                let node = match k {
+                    "points" => self.points(m.get(k), &p),
+                    _ => self.expr(m.get(k), &p, &length()),
+                };
+                (k, node)
+            })
             .collect();
         let mut members = members
             .into_iter()

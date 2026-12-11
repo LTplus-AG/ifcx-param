@@ -36,6 +36,18 @@
   unsupported, as for `ref`. At load a slot use counts 0 in Uses(d) and its own members in
   Cost(d), and adds no level to Depth(d) (`spec/limits.md`). A use of a slot input that failed
   to load reports nothing more.
+- `definition`: `polygon` profiles load, evaluate and bake. `points` is a list of 2D points,
+  each a list of two lengths, at most `limitPoints` (10,000) of them, a load error past it.
+  Evaluation tests its conditions in O7's order at `points`: fewer than 3 points, two equal
+  points (`polygon`), a point or the signed area not finite (`nonFinite`), zero area, the new
+  self-intersection test (any contact between two edges, ruled 2026-12-11 on O3) and ear
+  clipping (`polygon`). The record holds the outline, its closing point dropped and
+  counter-clockwise. The self-intersection test and ear clipping are charged to the
+  kernel-steps watchdog, 10,000,000 steps per instance over every use it expands; a trip is
+  the new `Failure::Pending` at `points`, which writes no marker and which a flex report lists
+  under `pending`. Ear clipping skips corners already known not to be ears, so it gives the
+  text's triangles at a fraction of the work: a comb of 3,000 points takes under half the
+  budget.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
   `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
   loads before the document that uses it, once per pin however many sites use it. A pin found

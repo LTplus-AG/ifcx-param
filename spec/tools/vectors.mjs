@@ -167,6 +167,12 @@ const meshes = {
     ['polygon of two points', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0]] } }],
     ['polygon with a repeated point that is not the closing one', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [1, 1], [1, 0], [0, 1]] } }],
     ['polygon of zero area', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1, 0], [2, 0]] } }],
+    // O3, ruled 2026-12-11: any contact between two edges.
+    ['polygon whose edges cross', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [3, 2], [3, 0], [0, 3]] } }],
+    ['polygon with a point on another edge', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 0], [0, 4]] } }],
+    ['polygon with an edge folding back along the one before it', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [2, 0], [2, 2]] } }],
+    ['polygon whose last edge folds back along its first', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[2, 0], [1, 0], [1, 2], [0, 0]] } }],
+    ['polygon with two edges overlapping along a line', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [3, 0], [3, 1], [2, 1], [2, 0], [1, 0], [1, 2], [0, 2]] } }],
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
     ['rectangle whose origin plus size overflows', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: 1e308, y: 1, origin: [1e308, 0] } }],
     ['block bounds that overflow when scaled by 10^6', { op: 'block', x: [1e303, 2e303], y: [0, 1], z: [0, 1] }],
