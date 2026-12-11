@@ -9,6 +9,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use super::bake::{marker, profile_outline};
 use super::nest::Resolve;
@@ -25,7 +26,7 @@ use crate::expr::{
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
-use crate::kernel::{segments, Outline, Steps, STEPS};
+use crate::kernel::{segments, Mesh, Outline, Steps, STEPS};
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +73,15 @@ pub enum Failure {
         /// Where the error arose in the expression text, for a definition loaded from source
         /// form; `None` otherwise.
         source: Option<SourceSpan>,
+    },
+    /// A load error that step 6 finds, which leaves the instance not evaluable:
+    /// `meshUnresolved`, a supplied mesh the instance places that is unresolved or whose digest,
+    /// chosen by value, is not on the pin list (`spec/error-codes.md`, Resolution).
+    Load {
+        /// The registry code.
+        code: &'static str,
+        /// The field path of the member that names the mesh, the `mesh` op's `digest`.
+        path: String,
     },
     /// A limit metered per instance tripped: `limitRecords`. Its diagnostic carries no path
     /// (`spec/evaluation.md`, Diagnostics).
@@ -160,6 +170,7 @@ impl fmt::Display for Failure {
                 }
                 Ok(())
             }
+            Self::Load { code, path } => write!(f, "not evaluable: {code} at {path}"),
             Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
             Self::Slot {
                 code,
@@ -189,7 +200,7 @@ impl Failure {
     /// The `ifcxparam::stale` marker a writer sets after this failure: `{"status": "failed",
     /// "reason"}`, the reason being the error's registry code, or the marker reason `checkFailed`
     /// for a failed check, which raises no code (Annex C item 41). `None` for validation
-    /// errors, which leave the instance not evaluable rather than failed, for a pending
+    /// and load errors, which leave the instance not evaluable rather than failed, for a pending
     /// instance, which writes nothing, and for [`Failure::Unsupported`], which is no failure of
     /// the document.
     pub fn marker(&self) -> Option<Value> {
@@ -200,7 +211,7 @@ impl Failure {
             }
             Self::SlotCycle { .. } => Some(marker("failed", "slotCycle")),
             // Kind `load`: the instance is not evaluable, as for a validation error.
-            Self::Slot { .. } => None,
+            Self::Slot { .. } | Self::Load { .. } => None,
             Self::Validation(_) | Self::Pending { .. } | Self::Unsupported { .. } => None,
         }
     }
@@ -244,6 +255,10 @@ impl Failure {
             Self::Pending { path } => Self::Pending {
                 path: under(site, &path),
             },
+            Self::Load { code, path } => Self::Load {
+                code,
+                path: under(site, &path),
+            },
             other => other,
         }
     }
@@ -276,6 +291,8 @@ pub struct Evaluation {
     pub(super) entries: Vec<(String, Range<usize>)>,
     /// The first baked child name two partition entries share, and why (provisional).
     pub(super) collision: Option<String>,
+    /// Each supplied mesh placed, by its digest.
+    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
 impl Evaluation {
@@ -548,6 +565,7 @@ impl Definition {
             materials,
             parts: BTreeMap::new(),
             sites: trace.uses.take(),
+            meshes: BTreeMap::new(),
         };
         run.derive(&mut trace.derived);
         run.checks(&mut trace.checks)?;
@@ -674,6 +692,7 @@ impl Definition {
                 .collect(),
             entries,
             collision,
+            meshes: run.meshes,
         })
     }
 
@@ -876,6 +895,8 @@ pub(super) struct Run<'d> {
     pub(super) parts: BTreeMap<(String, String), Value>,
     /// When traced, the values of each use site this run expanded, by its site here.
     pub(super) sites: Option<BTreeMap<String, BTreeMap<String, Value>>>,
+    /// Each supplied mesh placed so far, by its digest, over every use the instance expands.
+    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
 impl Run<'_> {
@@ -1003,6 +1024,7 @@ impl Run<'_> {
         frames.extend(self.frames.iter().rev().cloned());
         let kind = match solid {
             Solid::Revolve { .. } => "revolve",
+            Solid::Mesh(_) => "mesh",
             _ => "extrude",
         };
         let mut r = BTreeMap::from([
@@ -1055,9 +1077,37 @@ impl Run<'_> {
                 }
                 r.insert("profile".into(), prof);
             }
+            Solid::Mesh(digest) => {
+                let digest = self.mesh(digest, &p("digest"))?;
+                r.insert("digest".into(), Value::String(digest));
+                self.material(op, material, &mut r)?;
+            }
         }
         self.part(op, &r)?;
         Ok(Some(Value::Object(r)))
+    }
+
+    /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
+    /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
+    /// the pin list at load. The mesh is kept for bake.
+    fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
+        // Typed at load as a string.
+        let Val::String(d) = self.eval(digest, path)? else {
+            unreachable!("digest is typed a string at load")
+        };
+        if !super::mesh::is_digest(&d) {
+            return Err(Self::fail(path.to_string(), "meshDigest"));
+        }
+        let Some(mesh) = self.def.meshes.placed(&d) else {
+            return Err(Failure::Load {
+                code: "meshUnresolved",
+                path: path.to_string(),
+            });
+        };
+        if !self.meshes.contains_key(&d) {
+            self.meshes.insert(d.clone(), Arc::clone(mesh));
+        }
+        Ok(d)
     }
 
     /// The record and outlines of the profile an op at `path` holds, or None when its `when`

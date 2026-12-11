@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `definition`: the `mesh` op places a supplied mesh (spec sketch, Supplied meshes; Annex C item
+  51). `Resolve` has a new default method, `meshes`, giving `Meshes`: the pin list of mesh
+  digests and the bytes of each, which the definitions of a load keep for evaluation.
+  `Meshes::insert` resolves bytes once: canonical RFC 8785 bytes of the digest, finite points,
+  integer indices within the points, three per triangle; it refuses bytes over
+  `limitEmbedded` or `limitJsonDepth`. A literal mesh digest off the pin list is `notPinned`
+  at load, in any branch. At step 6 the `digest` is tested in name order: `meshDigest`, then
+  `meshUnresolved` (new `Failure::Load`, kind `load`, not evaluable, no marker) for a digest
+  off the list or bytes that do not resolve. The record is `mesh` with `digest`; bake places
+  the mesh through the record frames and rounds it without a kernel call, `nonFinite` at the
+  op for a point that is not finite; a child with no triangles is not stored. The derived
+  record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
+- `conformance`: `resolution.json` and `load.json` read the top-level `pins` and `meshes`; a
+  flex case with status `notEvaluable` compares the `meshUnresolved` diagnostic.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is

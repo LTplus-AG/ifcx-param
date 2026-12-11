@@ -362,6 +362,10 @@ impl Diagnostic {
                 attribute: key.clone(),
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
+            Failure::Load { code, path } => vec![Self {
+                path: Some(path.clone()),
+                ..Self::new(Some("load"), Some(code), message)
+            }],
             Failure::Pending { path } => vec![Self {
                 path: Some(path.clone()),
                 pending: true,

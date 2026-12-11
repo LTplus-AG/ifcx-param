@@ -98,7 +98,7 @@ pub enum NotYet {
     /// claim.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
+    /// (a shared `use`, tables, booleans and the other ops it does not evaluate yet) or
     /// evaluates as `Unsupported` (a `use` through a slot), a
     /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
@@ -374,7 +374,7 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Resolution => (
             &["cases"],
-            &["format", "description", "definitions"],
+            &["format", "description", "definitions", "pins", "meshes"],
             Cases::Run(|x, _, c| resolution::run(x.file, c)),
         ),
         Kind::Identity => (
@@ -401,8 +401,8 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Load => (
             &["cases"],
-            &["format", "description"],
-            Cases::Run(|_, _, c| load::run(c)),
+            &["format", "description", "pins", "meshes"],
+            Cases::Run(|x, _, c| load::run(x.file, c)),
         ),
     };
     Layout {
@@ -430,6 +430,48 @@ fn bundle_resolver(bundle: Option<&Value>) -> impl Fn(&str, &str) -> Option<Stri
         bundle
             .and_then(|b| get(b, pin))
             .and_then(|d| canonical_string(d).ok())
+    }
+}
+
+/// The definitions of a vector file's `definitions` by pin, as [`bundle_resolver`] finds them,
+/// and its supplied meshes.
+struct Bundle<'a> {
+    definitions: Option<&'a Value>,
+    meshes: crate::definition::Meshes,
+}
+
+impl<'a> Bundle<'a> {
+    /// The bundle of `file`: its `pins` and `meshes` (`spec/evaluation.md`, Vectors), each mesh
+    /// object as its RFC 8785 bytes, and `definitions` when `with_definitions`.
+    fn of(file: &'a Value, with_definitions: bool) -> Result<Self, String> {
+        let mut meshes = crate::definition::Meshes::new();
+        for pin in items(get(file, "pins")) {
+            let pin = string(Some(pin)).ok_or("a pin that is not a string")?;
+            meshes.pin(pin);
+        }
+        if get(file, "pins").is_some_and(|p| !matches!(p, Value::Array(_))) {
+            return Err("pins is not an array".into());
+        }
+        for (digest, mesh) in entries(get(file, "meshes")) {
+            let bytes = canonical_string(mesh).map_err(|e| format!("mesh {digest}: {e}"))?;
+            meshes
+                .insert(digest.as_str(), &bytes)
+                .map_err(|code| format!("mesh {digest}: {code}"))?;
+        }
+        Ok(Self {
+            definitions: get(file, "definitions").filter(|_| with_definitions),
+            meshes,
+        })
+    }
+}
+
+impl crate::definition::Resolve for Bundle<'_> {
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        bundle_resolver(self.definitions)(definition, digest)
+    }
+
+    fn meshes(&self) -> Option<&crate::definition::Meshes> {
+        Some(&self.meshes)
     }
 }
 
@@ -2072,9 +2114,9 @@ mod limits {
 }
 
 mod load {
-    //! `Kind::Load`: a case's canonical `document` must fail to load with exactly the `expect`
-    //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
-    //! root definition (`#` and a pointer). A document that also holds a member this crate does
+    //! `Kind::Load`: a case's canonical `document` must fail to load, against the file's `pins`,
+    //! with exactly the `expect` diagnostics, in order: each `{kind: "load", code, path}`, the
+    //! path a field path of the root definition (`#` and a pointer). A document that also holds a member this crate does
     //! not evaluate waits, since load errors inside that member go unreported.
 
     use super::*;
@@ -2099,10 +2141,14 @@ mod load {
         &["id", "section", "document", "expect"],
     );
 
-    pub(super) fn run(case: &Value) -> Outcome {
+    pub(super) fn run(file: &Value, case: &Value) -> Outcome {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
+        let bundle = match Bundle::of(file, false) {
+            Ok(b) => b,
+            Err(e) => return Outcome::Fail(e),
+        };
         let expect = items(get(case, "expect"));
         let want: Vec<String> = expect
             .iter()
@@ -2125,7 +2171,7 @@ mod load {
             Ok(t) => t,
             Err(fail) => return fail,
         };
-        let errors = match Definition::load(&text) {
+        let errors = match Definition::load_with(&text, &bundle) {
             Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
             Err(errors) => errors,
         };

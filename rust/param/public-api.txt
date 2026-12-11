@@ -108,6 +108,9 @@ pub ifcx_param::definition::Failure::Evaluation::path: alloc::string::String
 pub ifcx_param::definition::Failure::Evaluation::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::Failure::Limit
 pub ifcx_param::definition::Failure::Limit::code: &'static str
+pub ifcx_param::definition::Failure::Load
+pub ifcx_param::definition::Failure::Load::code: &'static str
+pub ifcx_param::definition::Failure::Load::path: alloc::string::String
 pub ifcx_param::definition::Failure::NestedCheck
 pub ifcx_param::definition::Failure::NestedCheck::id: alloc::string::String
 pub ifcx_param::definition::Failure::NestedCheck::site: alloc::string::String
@@ -215,6 +218,20 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+pub struct ifcx_param::definition::Meshes(_)
+impl ifcx_param::definition::Meshes
+pub fn ifcx_param::definition::Meshes::insert(&mut self, digest: impl core::convert::Into<alloc::string::String>, bytes: &str) -> core::result::Result<(), &'static str>
+pub fn ifcx_param::definition::Meshes::new() -> Self
+pub fn ifcx_param::definition::Meshes::pin(&mut self, digest: impl core::convert::Into<alloc::string::String>)
+impl core::clone::Clone for ifcx_param::definition::Meshes
+pub fn ifcx_param::definition::Meshes::clone(&self) -> ifcx_param::definition::Meshes
+impl core::cmp::PartialEq for ifcx_param::definition::Meshes
+pub fn ifcx_param::definition::Meshes::eq(&self, other: &ifcx_param::definition::Meshes) -> bool
+impl core::default::Default for ifcx_param::definition::Meshes
+pub fn ifcx_param::definition::Meshes::default() -> ifcx_param::definition::Meshes
+impl core::fmt::Debug for ifcx_param::definition::Meshes
+pub fn ifcx_param::definition::Meshes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::Meshes
 #[non_exhaustive] pub struct ifcx_param::definition::SourceSpan
 pub ifcx_param::definition::SourceSpan::pointer: alloc::string::String
 pub ifcx_param::definition::SourceSpan::span: ifcx_param::expr::Span
@@ -250,8 +267,10 @@ impl core::fmt::Debug for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
 pub trait ifcx_param::definition::Resolve
+pub fn ifcx_param::definition::Resolve::meshes(&self) -> core::option::Option<&ifcx_param::definition::Meshes>
 pub fn ifcx_param::definition::Resolve::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
 impl<F: core::ops::function::Fn(&str, &str) -> core::option::Option<alloc::string::String>> ifcx_param::definition::Resolve for F
+pub fn F::meshes(&self) -> core::option::Option<&ifcx_param::definition::Meshes>
 pub fn F::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
 pub fn ifcx_param::definition::stale_marker() -> ifcx_param::jcs::Value
 pub mod ifcx_param::document
