@@ -301,3 +301,17 @@ fn a_deep_slot_default_value_loads_on_a_small_stack() {
         );
     });
 }
+
+/// An inline table's `input` column of a slot input waits, as one of a material input does.
+#[test]
+fn a_slot_input_column_is_unsupported() {
+    let table = format!(
+        r#""tables": {{"t": {{"columns": {{"s": {{"role": "input"}}}}, "rows": {{"A": {{"s": {}}}}}}}}}, "representations""#,
+        slot_value("door", "")
+    );
+    let root = holder("root", DOOR, "", "[]").replacen(r#""representations""#, &table, 1);
+    assert_eq!(
+        errors(&root, &[door()]),
+        ["unsupported #/tables/t/columns/s"]
+    );
+}

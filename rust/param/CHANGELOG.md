@@ -25,11 +25,13 @@
   A candidate that does not resolve, or resolves to another id or version, is not checked at
   load: evaluation resolves it again. A literal of an enum other than the input's is
   `valueType`. A type of release 1.2 in `requires.inputs` is a construct later than the
-  document's language. A definition with a slot input does not evaluate yet: `evaluate` and a
+  document's language. An inline table's `input` column of a slot input is unsupported, as
+  one of a material input is. A definition with a slot input does not evaluate yet: `evaluate` and a
   `use` of it by `ref` are `Failure::Unsupported`, at the input or at the use.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
-  it, since the candidate is known only at evaluation. A binding of an enum input is
+  it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,
+  `use` and slots). A binding of an enum input is
   unsupported, as for `ref`. At load a slot use counts 0 in Uses(d) and its own members in
   Cost(d), and adds no level to Depth(d) (`spec/limits.md`). A use of a slot input that failed
   to load reports nothing more.

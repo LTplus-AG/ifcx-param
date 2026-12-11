@@ -1489,7 +1489,7 @@ impl Loader {
     /// `mustMatchRow` is a boolean, each `input` column names a declared input, and each of its
     /// cells is `null` or a literal of that input's type. An `article` cell is not read. An
     /// expression that reads such a table is unsupported: `lookup` reads only `lookup` columns,
-    /// which these tables do not have. A material input column is unsupported.
+    /// which these tables do not have. A material or slot input column is unsupported.
     fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) {
         for table in tables {
             let path = format!("/tables/{}", token(table.name));
@@ -1507,8 +1507,8 @@ impl Loader {
                     }
                     continue;
                 };
-                if input.ty == Type::Material {
-                    self.report(unsupported(&at, "a material input column"));
+                if matches!(input.ty, Type::Material | Type::Slot) {
+                    self.report(unsupported(&at, "a material or slot input column"));
                     continue;
                 }
                 for (row, cells) in table.rows {
