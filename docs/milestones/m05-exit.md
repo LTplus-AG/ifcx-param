@@ -11,7 +11,7 @@ The slice works end to end; the Linux A/A runs and the targets are [open](#open)
 | Every PR passes its gates | Met, with gaps | All [merged](#m05-pull-requests) through their repository's checks. Of the [PR list](../implementation.md#m05-pull-requests) gates: a has no probe numbers and e only macOS ones ([below](#ifcx-load-probe)); the probe A/A needs the Linux bench host ([open](#open)); e's screenshot was taken locally and is not attached to [ifc-lite#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285) or #13035. |
 | A value edit re-evaluates in the ifc-lite viewer | Met | [Automated run](https://github.com/LTplus-AG/ifc-lite/issues/13035#issuecomment-7612500416) on ifc-lite main `f15d032ac9`, a Playwright spec in Chrome on WebGPU: opening `param-slice.ifcx` and adding the layer `param-slice-lever-length.ifcx` takes the handle's lever extent from 0.146 m to 0.226 m. The evaluator worker and the `ifcx-param` wasm load only on the layer commit, not on the base open. |
 | Determinism pins on x86_64, arm64 and wasm32: records from b0 | Met | `record_determinism_pins` in [`tests/definition.rs`](../../rust/param/tests/definition.rs) and the bake pins in [`tests/bake.rs`](../../rust/param/tests/bake.rs) pass on main in [CI run 48738645159](https://github.com/LTplus-AG/ifcx-param/actions/runs/48738645159): x86_64 Linux and wasm32-wasip1 under wasmtime in the ubuntu job, aarch64 in the macos job (image `macos-26-arm64`). wasm32-unknown-unknown is built here, not tested, so the record pins ran on wasip1 only. |
-| Determinism pins: geometry from b0-i | Met | Pins in ifc-lite [`rust/ifcx-kernel/tests/slice/mod.rs`](https://github.com/LTplus-AG/ifc-lite/blob/99cbab139d5bcc14c9f38fdce63bc53b25e6295f/rust/ifcx-kernel/tests/slice/mod.rs), run by `tests/kernel.rs`. x86_64: the [merge queue Rust tests](https://github.com/LTplus-AG/ifc-lite/actions/runs/48059241593/job/147452929066) of the batch that landed #13073. arm64 natively on `ubuntu-24.04-arm`, wasm32-unknown-unknown in Node: [`determinism.yml`](https://github.com/LTplus-AG/ifc-lite/actions/runs/47996622255) dispatched on #13073's head, 6 of 6 tests on each, and [again](https://github.com/LTplus-AG/ifc-lite/actions/runs/48518547114) on a head of b. Not run on main since b0-i landed. |
+| Determinism pins: geometry from b0-i | Met | Pins in ifc-lite [`rust/ifcx-kernel/tests/slice/mod.rs`](https://github.com/LTplus-AG/ifc-lite/blob/99cbab139d5bcc14c9f38fdce63bc53b25e6295f/rust/ifcx-kernel/tests/slice/mod.rs), run by `tests/kernel.rs`. x86_64: the [merge queue Rust tests](https://github.com/LTplus-AG/ifc-lite/actions/runs/48059241593/job/147452929066) of the batch that landed #13073. arm64 natively on `ubuntu-24.04-arm`, wasm32-unknown-unknown in Node: [`determinism.yml`](https://github.com/LTplus-AG/ifc-lite/actions/runs/47996622255) dispatched on #13073's head, 6 of 6 tests on each, and [again](https://github.com/LTplus-AG/ifc-lite/actions/runs/48518547114) on #13183 at `f5468369d6`. Not run on main since b0-i landed. |
 | IFCX load probe numbers, before and after the change | Partial | a has none; e has macOS numbers only ([below](#ifcx-load-probe)). |
 | A Linux commit-cost run with an A/A; targets set from them | Open | [Open](#open). |
 
@@ -36,9 +36,9 @@ The slice works end to end; the Linux A/A runs and the targets are [open](#open)
 Taken from the PR descriptions, not re-run for this record.
 
 a ([ifc-lite#12773](https://github.com/LTplus-AG/ifc-lite/pull/12773)) has none. e
-([ifc-lite#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)): cold open and overlay commit
-with f's readiness rule through `scripts/perf/ifcx-commit-cost.mjs`, not f's probe lanes; base #13219's head, interleaved on an M5 Pro, macOS. Medians in ms, two
-runs each:
+([ifc-lite#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)) measured cold open and overlay
+commit with f's readiness rule through `scripts/perf/ifcx-commit-cost.mjs`, not f's probe lanes.
+Base was #13219's head, run interleaved on an M5 Pro, macOS. Medians in ms, two runs each:
 
 | Fixture | Cold base | Cold branch | Commit base | Commit branch |
 |---|---|---|---|---|
