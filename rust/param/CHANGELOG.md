@@ -24,8 +24,9 @@
   `undeclaredKey`, `valueType` and `enumMember`, at `/inputs/<id>/default/values/<input id>`.
   A candidate that does not resolve, or resolves to another id or version, is not checked at
   load: evaluation resolves it again. A literal of an enum other than the input's is
-  `valueType`. A type of release 1.2 in `requires.inputs` is a construct later than the
-  document's language. An inline table's `input` column of a slot input is unsupported, as
+  `valueType`. A type of release 1.2 in `requires.inputs` is read as an input's own type
+  is: a load error when the document's `language` is earlier than 1.2, and unsupported
+  otherwise. An inline table's `input` column of a slot input is unsupported, as
   one of a material input is. A definition with a slot input does not evaluate yet: `evaluate` and a
   `use` of it by `ref` are `Failure::Unsupported`, at the input or at the use.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
