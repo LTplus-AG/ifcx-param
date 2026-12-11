@@ -78,16 +78,21 @@ for (const [pin, src] of Object.entries(bundle.definitions)) {
 const PINS = new Set(bundle.pins ?? []); const MESHES = bundle.meshes ?? {};
 const MESH_DIGEST = /^sha256-[0-9a-f]{64}$/;
 ok(Array.isArray(bundle.pins ?? []) && [...PINS].every((p) => MESH_DIGEST.test(p)), 'pins is a list of mesh digests');
-// Whether the mesh under `d` resolves: on the pin list, its RFC 8785 bytes of that digest, the
-// object {faceVertexIndices, points} with finite [x, y, z] points and integer indices within them,
-// three per triangle.
+// Whether the mesh under `d` resolves: on the pin list, bytes of that digest that are the RFC 8785
+// form of the object {faceVertexIndices, points} and nothing else, with finite [x, y, z] points and
+// integer indices within them, three per triangle, at least one triangle. A `meshes` value is the
+// bytes as a string, or an object standing for its RFC 8785 bytes.
+const canonicalOrNull = (x) => { try { return jcs(x); } catch { return null; } };
 const resolves = (d) => {
-  const m = PINS.has(d) ? own(MESHES, d) : undefined;
+  const held = PINS.has(d) ? own(MESHES, d) : undefined;
+  const bytes = typeof held === 'string' ? held : held === undefined ? null : canonicalOrNull(held);
+  if (bytes === null || `sha256-${createHash('sha256').update(bytes).digest('hex')}` !== d) return false;
+  let m; try { m = JSON.parse(bytes); } catch { return false; }
+  if (canonicalOrNull(m) !== bytes) return false;
   if (!isPlainObject(m) || !isDeepStrictEqual(Object.keys(m).sort(), ['faceVertexIndices', 'points'])) return false;
-  if (`sha256-${createHash('sha256').update(jcs(m)).digest('hex')}` !== d) return false;
   const { points: P, faceVertexIndices: F } = m;
   return Array.isArray(P) && P.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
-    && Array.isArray(F) && F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length);
+    && Array.isArray(F) && F.length > 0 && F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length);
 };
 // A literal mesh digest off the pin list is `notPinned`: such a definition never loads.
 const literalDigests = (x) => (Array.isArray(x) ? x.flatMap(literalDigests) : isPlainObject(x)

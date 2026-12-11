@@ -43,9 +43,10 @@ impl Meshes {
     }
 
     /// Records `bytes` as the bundle's mesh under `digest`, replacing any earlier bytes. A mesh
-    /// resolves when the bytes are its RFC 8785 form, their SHA-256 digest is `digest`, every
-    /// point is three finite numbers and every index an integer within the points, three per
-    /// triangle; any other bytes are kept as unresolved, which an instance that places them
+    /// resolves when the bytes are its RFC 8785 form, their SHA-256 digest is `digest`, the
+    /// object has only `points` and `faceVertexIndices`, every point is three finite numbers and
+    /// every index an integer within the points, three per triangle, at least one triangle; any
+    /// other bytes are kept as unresolved, which an instance that places them
     /// reports as `meshUnresolved`.
     ///
     /// Fails with the code of an intake limit the bytes exceed, `limitEmbedded` or
@@ -89,8 +90,9 @@ pub(crate) fn is_digest(s: &str) -> bool {
 
 /// The supplied mesh `v`, parsed from `bytes`, when it resolves under `want`: the object
 /// `{"faceVertexIndices": [...], "points": [[x, y, z], ...]}` and nothing else, in canonical
-/// bytes of that digest, each index an integer within the points, three per triangle. The
-/// parser rejects a number that is not finite.
+/// bytes of that digest, each index an integer within the points, three per triangle, and at
+/// least one triangle, since a `mesh` op has no empty result (ruled 2026-12-11). The parser
+/// rejects a number that is not finite.
 fn resolve(v: &Value, bytes: &str, want: &str) -> Option<Mesh> {
     if digest(bytes.as_bytes()) != want || canonical_string(v).ok()? != bytes {
         return None;
@@ -101,6 +103,9 @@ fn resolve(v: &Value, bytes: &str, want: &str) -> Option<Mesh> {
     else {
         return None;
     };
+    if indices.is_empty() {
+        return None;
+    }
     let points = points
         .iter()
         .map(|p| match p {
@@ -158,7 +163,10 @@ mod tests {
         let half = r#"{"faceVertexIndices":[0,1,1.5],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
         let pair = r#"{"faceVertexIndices":[0,1],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
         let infinite = r#"{"faceVertexIndices":[0,1,2],"points":[[1e999,0,0],[1,0,0],[0,1,0]]}"#;
-        for bytes in [spaced, out, half, pair, infinite] {
+        let extra =
+            r#"{"faceVertexIndices":[0,1,2],"normals":[],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
+        let empty = r#"{"faceVertexIndices":[],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;
+        for bytes in [spaced, out, half, pair, infinite, extra, empty] {
             assert_eq!(placed(bytes, &digest(bytes.as_bytes())), None, "{bytes}");
         }
         let other = digest(b"another mesh");

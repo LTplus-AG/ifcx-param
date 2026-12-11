@@ -442,7 +442,8 @@ struct Bundle<'a> {
 
 impl<'a> Bundle<'a> {
     /// The bundle of `file`: its `pins` and `meshes` (`spec/evaluation.md`, Vectors), each mesh
-    /// object as its RFC 8785 bytes, and `definitions` when `with_definitions`.
+    /// object as its RFC 8785 bytes and each string as the bytes it holds, and `definitions`
+    /// when `with_definitions`.
     fn of(file: &'a Value, with_definitions: bool) -> Result<Self, String> {
         let mut meshes = crate::definition::Meshes::new();
         for pin in items(get(file, "pins")) {
@@ -453,7 +454,10 @@ impl<'a> Bundle<'a> {
             return Err("pins is not an array".into());
         }
         for (digest, mesh) in entries(get(file, "meshes")) {
-            let bytes = canonical_string(mesh).map_err(|e| format!("mesh {digest}: {e}"))?;
+            let bytes = match mesh {
+                Value::String(bytes) => bytes.clone(),
+                object => canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
+            };
             meshes
                 .insert(digest.as_str(), &bytes)
                 .map_err(|code| format!("mesh {digest}: {code}"))?;

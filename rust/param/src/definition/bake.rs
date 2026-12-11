@@ -230,12 +230,7 @@ impl Evaluation {
         within_bytes(meshes.iter().map(|(k, m)| (*k, m)), LIMIT_BYTES)?;
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
-            // A child with no triangles, as of supplied meshes without any, is not stored
-            // (`spec/ops.md`, Geometry calls).
-            let Some(mesh) = meshes
-                .remove(name.as_str())
-                .filter(|m| !m.triangles.is_empty())
-            else {
+            let Some(mesh) = meshes.remove(name.as_str()) else {
                 continue;
             };
             let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))

@@ -1877,6 +1877,35 @@
           ]
         }
       ]
+    },
+    "example.org/test/basin-malformed@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/basin-malformed",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {
+        "ceramic": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/ceramic"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "mesh",
+              "id": "bowl",
+              "digest": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "material": "=ceramic"
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -1884,13 +1913,27 @@
     "sha256-17b5b60c3ab213729b96f733ac2f361c2127633b5ea69ac4758c247394e54be7",
     "sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05",
     "sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0",
-    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44"
+    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44",
+    "sha256-8411f5b4a41b2d9954dd33c218aedc9d7e5f520001e2dd2a0b71e6b5825481e4",
+    "sha256-bea64808119b24f3f06b99fa48612585d9152ec0cfa06722d50722d08daefee5",
+    "sha256-7b890b9bd893491f13c6cec776a0683b910b94ee7ec18bf6f2efa3c4a1a1a10f",
+    "sha256-f4ba72251f1ee8665e2b76e350e8c46381c0b67b269435f89d9f03e88a03e030",
+    "sha256-d166c55ce7b4b64f2a13dbaf138ad9a3f2ebb4af2bbcc0f63d3cddb6e257c11b",
+    "sha256-6d94cb44394ab6cbdbe74952220e091007451b958d3410364d232593db80a139",
+    "sha256-327f0ab412fdf825dfb8832ba3dfb919496e8400f62d34d836608d645a5e02fa"
   ],
   "meshes": {
     "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178": {"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]},
     "sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05": {"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]},
     "sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0": {"faceVertexIndices":[0,1,3],"points":[[0,0,0],[1,0,0],[0,1,0]]},
-    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44": {"faceVertexIndices":[0,1,0.5],"points":[[0,0,0],[1,0,0],[0,1,0]]}
+    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44": {"faceVertexIndices":[0,1,0.5],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-8411f5b4a41b2d9954dd33c218aedc9d7e5f520001e2dd2a0b71e6b5825481e4": {"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]],"normals":[[0,0,1],[0,0,1],[0,0,1]]},
+    "sha256-bea64808119b24f3f06b99fa48612585d9152ec0cfa06722d50722d08daefee5": {"faceVertexIndices":[0,1,2,0],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-7b890b9bd893491f13c6cec776a0683b910b94ee7ec18bf6f2efa3c4a1a1a10f": {"faceVertexIndices":[],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-f4ba72251f1ee8665e2b76e350e8c46381c0b67b269435f89d9f03e88a03e030": "{\"faceVertexIndices\": [0,1,2], \"points\": [[0,0,0],[1,0,0],[0,1,0]]}",
+    "sha256-d166c55ce7b4b64f2a13dbaf138ad9a3f2ebb4af2bbcc0f63d3cddb6e257c11b": "{\"points\":[[0,0,0],[1,0,0],[0,1,0]],\"faceVertexIndices\":[0,1,2]}",
+    "sha256-6d94cb44394ab6cbdbe74952220e091007451b958d3410364d232593db80a139": "{\"faceVertexIndices\":[0,1,2],\"points\":[[1e999,0,0],[1,0,0],[0,1,0]]}",
+    "sha256-327f0ab412fdf825dfb8832ba3dfb919496e8400f62d34d836608d645a5e02fa": "{\"faceVertexIndices\":[0,2,1],\"points\":[[0,0,0],[2,0,0],[0,2,0]]}"
   },
   "cases": [
     {"id":"defaults","section":"value-resolution.md#resolution-table","note":"every input but the material resolves to its default; the optional tag is unset, and isSet keeps the check from reading it","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"},"checks":{"tagged":"pass"}}},
@@ -2059,6 +2102,14 @@
     {"id":"mesh-no-bytes","section":"../docs/spec-sketch.md#supplied-meshes","note":"a pinned digest whose bytes the bundle does not hold","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-17b5b60c3ab213729b96f733ac2f361c2127633b5ea69ac4758c247394e54be7"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
     {"id":"mesh-digest-mismatch","section":"../docs/spec-sketch.md#supplied-meshes","note":"bytes whose SHA-256 is not the digest they are filed under","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
     {"id":"mesh-index-outside","section":"../docs/spec-sketch.md#supplied-meshes","note":"an index past the last point","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
-    {"id":"mesh-index-fraction","section":"../docs/spec-sketch.md#supplied-meshes","note":"an index that is not an integer","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}}
+    {"id":"mesh-index-fraction","section":"../docs/spec-sketch.md#supplied-meshes","note":"an index that is not an integer","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-extra-member","section":"../docs/spec-sketch.md#supplied-meshes","note":"a mesh object with a member besides points and faceVertexIndices (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-8411f5b4a41b2d9954dd33c218aedc9d7e5f520001e2dd2a0b71e6b5825481e4"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-index-count","section":"../docs/spec-sketch.md#supplied-meshes","note":"four indices, not a multiple of three (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-bea64808119b24f3f06b99fa48612585d9152ec0cfa06722d50722d08daefee5"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-no-triangles","section":"../docs/spec-sketch.md#supplied-meshes","note":"an empty faceVertexIndices: a mesh op has no empty result (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-7b890b9bd893491f13c6cec776a0683b910b94ee7ec18bf6f2efa3c4a1a1a10f"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-bytes-string","section":"../docs/spec-sketch.md#supplied-meshes","note":"a meshes value given as a string of canonical bytes resolves","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-327f0ab412fdf825dfb8832ba3dfb919496e8400f62d34d836608d645a5e02fa"}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic","model":"sha256-327f0ab412fdf825dfb8832ba3dfb919496e8400f62d34d836608d645a5e02fa"}}},
+    {"id":"mesh-bytes-whitespace","section":"../docs/spec-sketch.md#supplied-meshes","note":"bytes with whitespace are not canonical (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-f4ba72251f1ee8665e2b76e350e8c46381c0b67b269435f89d9f03e88a03e030"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-bytes-reordered","section":"../docs/spec-sketch.md#supplied-meshes","note":"bytes with points before faceVertexIndices are not canonical (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-d166c55ce7b4b64f2a13dbaf138ad9a3f2ebb4af2bbcc0f63d3cddb6e257c11b"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-point-not-finite","section":"../docs/spec-sketch.md#supplied-meshes","note":"bytes holding 1e999, a point that is not finite (ruled 2026-12-11)","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-6d94cb44394ab6cbdbe74952220e091007451b958d3410364d232593db80a139"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-literal-malformed","section":"../docs/spec-sketch.md#supplied-meshes","note":"a literal that is not a mesh digest loads, with no notPinned, and is meshDigest at step 6 (ruled 2026-12-11)","definition":"example.org/test/basin-malformed@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDigest","path":"#/representations/0/ops/0/digest"},"values":{"ceramic":"https://example.org/ceramic"}}}
   ]
 }
