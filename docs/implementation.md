@@ -29,10 +29,10 @@ module.
   │   properties, outputs, diagnostics, hashes       │
   │ bake(records, kernel) → meshes, outputDigest     │
   └──────────────┬───────────────────────────────────┘
-                 │ Kernel trait (proposed seam)
+                 │ Kernel trait (seam)
   ═══════════════╪═══════════════ below: ifc-lite
                  ▼
-  rust/ifcx-kernel (adapter, proposed): implements Kernel
+  rust/ifcx-kernel (adapter): implements Kernel
                  │ existing public decoder-free API
                  ▼
   rust/geometry (ifc-lite-geometry) → mesh
@@ -49,10 +49,10 @@ module.
 
 | Module | Where | Interface | Owns | Status |
 |---|---|---|---|---|
-| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (proposed) | expressions: lowering, typing, evaluation (m0a to m0f) |
-| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | proposed |
+| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (0.2.0) | expressions: lowering, typing, evaluation (m0a to m0f) |
+| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists (M0.5 b0-i): `extrude`, and the `write_slice` bake writer in its tests |
 | [`rust/geometry`](https://github.com/LTplus-AG/ifc-lite/tree/main/rust/geometry) (`ifc-lite-geometry`) | ifc-lite | existing public decoder-free API | meshing | exists |
-| `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | proposed |
+| `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | exists (M0.5 d): worker client and `src/ifcx-evaluator.ts`; the rest proposed |
 | [`packages/ifcx`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/ifcx) (IFCX adapter) | ifc-lite | `Evaluator` interface in parse options; key mapping | `ifcxparam::*` keys, `inputs-hash.ts`, baked-node verifier | extends existing |
 | [`packages/create`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/create) (export adapter) | ifc-lite | IFC4 and IFC4.3 emit modules | types, maps, library references, keyed GlobalIds | extends existing |
 | `param-ts` | this repository (path not chosen) | same data shapes as `rust/param` | second evaluator | proposed (M4 parity) |
@@ -105,7 +105,7 @@ calls a `Kernel` trait with one method per kernel op (`extrude`, `difference`, c
 `union`), each returning the success and failure variants that M0 deliverable 8 fixes. What the
 spec fixes exactly stays in the core: `revolve` tessellation under the segment-count rule and the
 `mesh` op's transforms. ifc-lite implements `Kernel` in a new adapter crate, `ifc-lite-ifcx-kernel`
-in ifc-lite `rust/ifcx-kernel` (proposed), over the published `ifc-lite-geometry`. Callers of the
+in ifc-lite `rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the
 trait learn records in, mesh or typed failure out; they never see `ClippingProcessor`, `GroupCut`
 or the kernel budget. Another implementation brings its own kernel and still passes the suite. The
 cost is a trait that must stay stable across `ifcx-param` minor versions.
@@ -173,12 +173,12 @@ written.
 (`createImportedGeometryKernel` in `packages/ifcx/src/generated/imported-geometry-static.js`, wrapped
 by `imported-kernel.ts`). It must not pull in the
 full `@ifc-lite/wasm`. So `packages/ifcx` declares an async `Evaluator` interface in its parse
-options. The implementing module is `packages/param-runtime/src/ifcx-evaluator.ts` (proposed), which
+options. The implementing module is `packages/param-runtime/src/ifcx-evaluator.ts` (M0.5 d), which
 depends on `@ifc-lite/ifcx` types and wraps the worker client. Loaders (viewer ingest, CLI) inject
 it. The `evaluator` option goes on `IfcxParseOptions` (`packages/ifcx/src/parse-result.ts`) so it
 reaches all three entries; PRs c and d below stage its export. With none injected, a reader shows
 baked geometry and compares
-`inputsHash`, computed by `packages/ifcx/src/param/inputs-hash.ts` (proposed). These loaders inject
+`inputsHash`, computed by `packages/ifcx/src/param/inputs-hash.ts` (M0.5 c). These loaders inject
 none: `loadIfcModelFromBytes` in `packages/mcp/src/loader.ts`, `elementsFromIfcx` in
 `packages/clash/src/adapters/ifcx.ts`, and the two `parseIfcxViewerModel` calls in `startCollab`
 (`apps/viewer/src/store/slices/collabSlice.ts`): the owner seed, and the parser passed to
@@ -407,7 +407,7 @@ criterion plus one ifc-lite check: two exports of the same model give identical 
 | M1a | v1.0 | Core: definitions, typed and optional values with allowed lists and segmented steps, core and generated schemas, `use`, the `mesh` op and embedded meshes, materials, `when` and the `switch` op, geometric types, parameter ids, `ui`, classification, hashes and stamp dependencies, baked bodies, stale handling, `checkBakedNodes`, resolution and trust, resource profile with kernel weights. Revolve tessellation. Extension shape checks and duplicate-key rejection; stale detection from composed inputs, placement and stamps; root filtering of removed nodes. Authoring: the 0.3.0 [release scope](#publishing-the-crate), npm package 0.x, read-only MCP tools with a standalone server, agent skill, first authoring eval (lever handle). The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) carries the 2026-12-07 follow-ups beyond the viewer slice. ifc-lite: `packages/mcp` registers the tools, definition diagnostics with source ranges in the code editor, MEP type classes as types, type-node geometry suppressed, parameter values as properties, `unverified` reader status in the viewer. | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N. Stale detection by `inputsHash` without an evaluator. Rust passes the record suite for M1a scope. Every M1a semantic limit has a case. `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors. Nothing here needs M1b. | XL + L | Breadth of the core and the record suite |
 | M1b | v1.0 | Catalog: tables and data packages, `lookup`, package identity checks, ports with codes and cable fields, baked-only port validation contract, `Clearance` envelopes with `cutOut`, catalog roles and accessories, `frameConvention` lint, package splitting. Three ETIM MC reference definitions, for classes picked by ETIM or another third party; until a third party picks them, three provisional classes chosen by ifc-lite, marked provisional and swapped before v1.0 is announced. ETIM MC importer (exchange format unverified). Batch CLI that writes rows and bakes types. Authoring evals over the v1.0 examples. Draft host exchange contract schema. Legal review of the output grant before the first published definitions. | `catalog-products.ifcx` evaluates and its stamps match. A package change (article, GTIN, status) repins type nodes and changes no definition pin and no `sourceHash`. The basin and its package render in the viewer. Three ETIM MC definitions pass their flex cases; the importer and the batch CLI produce them from MC data. Contract draft published. | L | Table semantics, ETIM mapping, importer |
 | M1c | ifc-lite product work | Runtime and collab, alongside or after the v1.0 work: binding graph, cache, CRDT merge and scope rules, seed without mesh payloads, deletion of collab `parametric.ts` and `determinism.ts`, IFCX instancing in ingest, incremental recompose if commit cost misses. | A parameter edit merges across two peers. Equal baked nodes upload once. Commit cost meets the M0.5 target. | L | Recompose and instancing |
-| M1d | v1.0 | The draft [export mapping](export-ifc4.md) confirmed first; an expected IFC4 export of the catalog example published with its IDS; the validation rules version pinned; export applying the M0 settable-attribute allowlist, and ISO 10303-21 string encoding; IFC4 and IFC4.3 export in sibling modules beside `IfcCreator`, checked against the EN 17549-2 subset; viewer flex panel; instance placement tools through ifc-lite's draft layers, never publishing; wheel, with the suite in it and in the npm package. **v1.0 is announced at this exit, after M1a and M1b.** | The [export acceptance bar](#export-acceptance-bar) holds for the v1.0 reference definitions (basin, elbow, three ETIM MC classes). | L | `IfcCreator` gaps |
+| M1d | v1.0 | The draft [export mapping](export-ifc4.md) confirmed first; an expected IFC4 export of the catalog example published with its IDS; the validation rules version pinned; export applying the M0 settable-attribute allowlist, and ISO 10303-21 string encoding; IFC4 and IFC4.3 export in sibling modules beside `IfcCreator`, checked against the EN 17549-2 subset; viewer flex panel; instance placement tools through ifc-lite's draft layers, never publishing; wheel with a baked layer writer ([ADR 0022](adr/implementation/0022-python-exposure.md)), with the suite in it and in the npm package. **v1.0 is announced at this exit, after M1a and M1b.** | The [export acceptance bar](#export-acceptance-bar) holds for the v1.0 reference definitions (basin, elbow, three ETIM MC classes). | L | `IfcCreator` gaps |
 | M2 | v1.1 | Hosted openings: parent hosting, `BodyBase`/`Body` cutting, cut pending detection from composed voids, placements and cut stamps, keeping the old host body until the party that wrote the host recuts, datums, voids, the ops `place`, `mirror` and `element` and the builtins `switch`, `len`, `at`, `sum` and `flatten`, with their specification (what the ops produce, the builtins' signatures, empty `sum`; [Annex C](spec-sketch.md#annex-c-open-items) items 4 and 6), keyed `repeat` producing shared-use children, authored 2D, grips, and a native and wasm32 parity case for `subtract_mesh` ([uncovered in M0](milestones/m0-exit.md)). Tests datums on a set of door, window and casework products, not yet chosen. | A door in a plain IFCX wall cuts it, re-cuts on move and thickness change, and exports uncut with openings. Plan symbol from authored 2D. Datum report. | XL | Mesh-operand booleans, re-cut writer |
 | M3 | v1.2 | Paths and path functions, `get`, lambdas with `range` and `map`, `sweep`, `sweepLayers`, `polyline3`, the `Axis` identifier, layer and profile sets, `level` and `joins` contexts, join records, IFCX-native join seam. | Wall and railing along a polyline; L joins resolve in evaluation; `sourceHash` changes when a neighbour does. | L | Sweeps, clips, joins |
 | M4 | v1.3 | `repeat` over `element`, frame datums with `in`, and `rotate`; curtain wall, stair, stud frame. Report the cases the core cannot express. | Data on a generated panel survives a count change. `param-ts` at record-level parity over the whole suite. | L | Identity rules; second evaluator |
@@ -436,7 +436,7 @@ release: `ifc-lite-wasm` is published, and a published crate's dependencies must
 crates.io (the `ifc-lite-landxml` comment in `CRATES`, ifc-lite
 [`scripts/lib/crates-io.mjs`](https://github.com/LTplus-AG/ifc-lite/blob/main/scripts/lib/crates-io.mjs)).
 `ifcx-param` is a registry dependency there, not a workspace member, so it is not in `CRATES`. The
-adapter crate `ifc-lite-ifcx-kernel` (proposed, [Kernel seam](#kernel-seam-proposed)) is a
+adapter crate `ifc-lite-ifcx-kernel` (M0.5 b0-i, [Kernel seam](#kernel-seam-proposed)) is a
 `publish = false` workspace member until the PR that first publishes it, as `rust/param` was in
 ifc-lite #12756: an unpublished `CRATES` entry makes `check:rust-semver` report `NO_BASELINE`. That
 PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` constants, because
@@ -451,9 +451,11 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package (0.x from M1a) and the Python wheel (M1d) are built from this repository and carry
-the kernel-free evaluator, and from M1d the suite. ifc-lite's wasm links `ifcx-param` and the
-adapter from crates.io. Its `packages/mcp` registers the tool functions of the npm package, which
-call that wasm export, the build the viewer uses.
+the kernel-free evaluator, and from M1d the suite. The wheel adds a baked layer writer, and a
+kernel returning `kernel::spec_mesh` while `Evaluation::bake` takes one
+([ADR 0022](adr/implementation/0022-python-exposure.md)). ifc-lite's wasm links `ifcx-param` from
+crates.io and the adapter from its own workspace. Its `packages/mcp` registers the tool functions
+of the npm package, which call that wasm export, the build the viewer uses.
 
 ## M0.5 pull requests
 
@@ -501,7 +503,7 @@ production file, `mutation`, `test`; `discoverOracles` in `scripts/revert-oracle
 | c | `Evaluator` interface in `packages/ifcx`, not yet exported from `index.ts` and reached through an internal options type, not `IfcxParseOptions`; `src/param/inputs-hash.ts` on the TypeScript canonicaliser, stale check, masking of re-evaluated occurrences' baked references before `extractImportedScene` | ifc-lite | ~800 lines | test script widened from `tsx --test src/*.test.ts` to cover `src/param/`; shared hash vectors; `pnpm check:test-wiring`; `pnpm check:api-surface`; oracle manifest under `tests/evidence/` for `src/param/`; changeset |
 | d | `packages/param-runtime`: worker client and `src/ifcx-evaluator.ts`; `packages/ifcx` exports `Evaluator` in this PR, with its first consumer, and adds the `evaluator` option to `IfcxParseOptions` | ifc-lite | ~1,200 lines | `pnpm docs:check-readmes`; `pnpm check:test-wiring`; `pnpm check:api-surface` with `scripts/api-surface.json`; `pnpm docs:check-generated`; oracle manifest under `tests/evidence/`; changeset |
 | e | Viewer injects the evaluator in ingest; commits `apps/viewer/public/samples/param-slice.ifcx` from b0-i's bake writer and a layer that changes one value | ifc-lite | ~300 lines | tests at `models.size` 1 and N (ifc-lite guidelines, Models & federation); `pnpm check:asset-usage`; reviewed counts in `check-single-load-path`; probe numbers before and after the change, and perf verdict; a screenshot |
-| h | Recorded decision on exposing `ifcx-param` through ifc-lite `rust/python`, given this repository's own wheel in M1d | this repository (implementation ADR) | small | CI |
+| h | Recorded decision on exposing `ifcx-param` through ifc-lite `rust/python`, given this repository's own wheel in M1d: [ADR 0022](adr/implementation/0022-python-exposure.md) | this repository (implementation ADR) | small | CI |
 
 The probe landed first so a and e each get a before-and-after number. ifc-lite's IFCX branch emits
 neither `geometry.streamComplete` nor `parser.complete`, which `interactiveProbe` waits for
