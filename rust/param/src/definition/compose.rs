@@ -173,12 +173,9 @@ impl Loader {
         let scope = inner.unwrap_or_else(|| self.scope.clone());
         let scope = self.new_scope(Scoped { scope, keyless });
         self.use_scope(scope);
-        let nodes = self.nodes;
         let key = m
             .get("key")
             .map(|key| self.expr(Some(key), &p("key"), &Type::String));
-        // Cost(d) counts the key once per iteration, apart from the op's own nodes.
-        self.key_nodes = (self.nodes - nodes) as u64;
         self.use_scope(outer);
         let body = match m.get("body") {
             Some(body) => Some(self.body(body, p("body"), scope, work)),

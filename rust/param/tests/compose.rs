@@ -457,21 +457,39 @@ fn records_past_the_limit_fail_the_instance() {
 #[test]
 fn work_past_limit_cost_fails_to_load() {
     let empty = r#"{"op": "group", "id": "g", "ops": []}"#;
-    let nest = |maxes: &[u32]| {
+    // The outermost repeat holds `outer` as well.
+    let nest = |maxes: &[u32], outer: &str| {
         let mut op = empty.to_string();
         for (i, max) in maxes.iter().enumerate().rev() {
-            op = repeat(
-                &format!("r{i}"),
-                &format!("i{i}"),
-                *max,
-                r#", "count": 1"#,
-                &op,
-            );
+            let members = match i {
+                0 => format!(r#", "count": 1{outer}"#),
+                _ => r#", "count": 1"#.to_string(),
+            };
+            op = repeat(&format!("r{i}"), &format!("i{i}"), *max, &members, &op);
         }
-        format!("[{op}]")
+        op
     };
-    assert_eq!(load_errors(&nest(&[10_000; 3])), ["limitCost #"]);
+    assert_eq!(
+        load_errors(&format!("[{}]", nest(&[10_000; 3], ""))),
+        ["limitCost #"]
+    );
     // 2 + a × (2 + b) for the two repeats; the entry adds nothing outside its ops.
-    load(&nest(&[1000, 9997]));
-    assert_eq!(load_errors(&nest(&[1000, 9998])), ["limitCost #"]);
+    load(&format!("[{}]", nest(&[1000, 9997], "")));
+    assert_eq!(
+        load_errors(&format!("[{}]", nest(&[1000, 9998], ""))),
+        ["limitCost #"]
+    );
+    // A string literal of n code points counts 1 + n / 64: three nodes more fit, 1,003 do not.
+    let when = |n| format!(r#", "when": "= \"{}\" == \"\"""#, "x".repeat(n));
+    load(&format!("[{}]", nest(&[1000, 9997], &when(63))));
+    assert_eq!(
+        load_errors(&format!("[{}]", nest(&[1000, 9997], &when(64_000)))),
+        ["limitCost #"]
+    );
+    // Reported next to the document's other load errors.
+    let bad = r#"{"op": "group", "id": "bad", "when": "= w", "ops": []}"#;
+    assert_eq!(
+        load_errors(&format!("[{}, {bad}]", nest(&[10_000; 3], ""))),
+        ["limitCost #", "load #/representations/0/ops/1/when"]
+    );
 }
