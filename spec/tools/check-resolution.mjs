@@ -41,8 +41,14 @@ const anchors = (file) => {
   }
   return anchorCache.get(file);
 };
-const CODES = new Set([...readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8').matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
+const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
+const codesIn = (text) => new Set([...text.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
+// Marker reasons (`stale`, `checkFailed`) are registry codes that no diagnostic carries, so neither
+// a flex `error` nor an expected diagnostic may name one (Annex C item 41).
+const MARKER_REASONS = codesIn(REGISTRY.split(/^### Marker reasons$/m)[1]?.split(/^#/m)[0] ?? '');
+const CODES = new Set([...codesIn(REGISTRY)].filter((c) => !MARKER_REASONS.has(c)));
 
+ok(['stale', 'checkFailed'].every((c) => MARKER_REASONS.has(c)) && CODES.has('range'), 'error-codes.md: the marker reasons are read apart from the diagnostic codes');
 ok(bundle.format === 'ifcx-param-resolution-vectors/1', 'format is ifcx-param-resolution-vectors/1');
 const defs = {};
 for (const [pin, src] of Object.entries(bundle.definitions)) {
@@ -465,7 +471,7 @@ for (const c of bundle.cases) {
   const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
   // `unsupported` is in the registry but is no expected outcome: a case that meets it does not pass.
-  for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code) && d.code !== 'unsupported', `${name}: code ${d.code} is not an expected code of error-codes.md`);
+  for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code) && d.code !== 'unsupported', `${name}: code ${d.code} is ${MARKER_REASONS.has(d.code) ? 'a marker reason, which no diagnostic carries' : 'not an expected code of error-codes.md'}`);
   let got; let want;
   try { want = unwrap(c.expect); got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
     ok(false, `${name}: ${e instanceof Unsupported ? 'unsupported: ' : ''}${e.message}`); continue;

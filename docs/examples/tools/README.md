@@ -234,8 +234,8 @@ A malformed file gives failed checks and exit 1, not a crash.
 - Generated children under a second `repeat`, or under an ancestor op with its own `when` or
   `cases`: such a shared `use` or `element` fails with "cannot check generated children of ...
   under a nested repeat or a conditional ancestor". No carrier has one.
-- The values of record stamp fields `evaluator` and `tolerance`, and that the `*Type` edge name
-  matches the class.
+- The value of the record stamp field `evaluator` beyond its form, which the record schema
+  checks, and that the `*Type` edge name matches the class.
 - `Clearance` visibility, part material edges, and that generated children carry every
   resolved input.
 - Catalog field rules: a type node from a definition that lacks `manufacturer` or `uri` fails,

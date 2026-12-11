@@ -215,7 +215,12 @@ if (!basinSet) { console.log('FAIL records.json has no basin B600 example'); pro
 const bowl = (s) => s.representations.Body[0];
 const tail = (s) => s.representations.Body[1];
 const recordCases = [
-  ['a derived record without tolerance', occurrence, (r) => { delete r.tolerance; }, validateDerived],
+  ['a derived record with tolerance (Annex C item 20)', occurrence, (r) => { r.tolerance = 0.000001; }, validateDerived],
+  ['an evaluator without @<semver> (Annex C item 21)', occurrence, (r) => { r.evaluator = 'ifcx-param-example-build/1'; }, validateDerived],
+  ['a plain host evaluator with a version that is not semver', plainHost, (r) => { r.evaluator = 'ifcx-param@1.0'; }, validateDerived],
+  ['an evaluator with a pre-release version', occurrence, (r) => { r.evaluator = 'ifcx-param@0.3.0-rc.1'; }, validateDerived, true],
+  ['a scoped npm evaluator name', occurrence, (r) => { r.evaluator = '@ifcx/param@0.3.0'; }, validateDerived, true],
+  ['an evaluator with no name', occurrence, (r) => { r.evaluator = '@0.3.0'; }, validateDerived],
   ['a derived record with an unknown member', occurrence, (r) => { r.colour = 'white'; }, validateDerived],
   ['a derived record with cuts but no baseKnown', occurrence, (r) => { r.cuts = []; }, validateDerived],
   ['a cut host record (1.1)', occurrence, (r) => { r.cuts = []; r.baseKnown = true; }, validateDerived, true],

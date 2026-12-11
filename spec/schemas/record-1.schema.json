@@ -5,6 +5,11 @@
   "description": "Procedural records, the record set of one evaluation, and the derived record (ifcxparam::derived) by role. Canonical records are these values serialised under RFC 8785. See spec/hashes-records.md.",
   "$defs": {
     "digest": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
+    "evaluator": {
+      "description": "<name>@<semver>, as ifcx-param@0.2.0: the evaluator and its version; informational, in no hash (Annex C item 21).",
+      "type": "string",
+      "pattern": "^\\S+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
+    },
     "number": { "type": "number" },
     "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
     "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
@@ -155,9 +160,8 @@
         "sourceHash": { "$ref": "#/$defs/digest" },
         "dependencies": { "$ref": "#/$defs/dependencies" },
         "outputDigest": { "$ref": "#/$defs/outputDigest" },
-        "evaluator": { "type": "string" },
+        "evaluator": { "$ref": "#/$defs/evaluator" },
         "language": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/language" },
-        "tolerance": { "type": "number" },
         "ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/port" } },
         "context": { "$ref": "#/$defs/context" },
         "outputs": { "type": "object" }
@@ -169,12 +173,12 @@
         { "description": "Occurrence or generated child.",
           "type": "object",
           "$ref": "#/$defs/instanceMembers",
-          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language", "tolerance"],
+          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language"],
           "unevaluatedProperties": false },
         { "description": "Cut host (1.1).",
           "type": "object",
           "$ref": "#/$defs/instanceMembers",
-          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language", "tolerance", "cuts", "baseKnown"],
+          "required": ["inputsHash", "sourceHash", "dependencies", "outputDigest", "evaluator", "language", "cuts", "baseKnown"],
           "properties": { "cuts": { "$ref": "#/$defs/cuts" }, "baseKnown": { "type": "boolean" } },
           "unevaluatedProperties": false },
         { "description": "Plain host (1.1).",
@@ -186,7 +190,7 @@
             "outputDigest": { "$ref": "#/$defs/outputDigest" },
             "cuts": { "$ref": "#/$defs/cuts" },
             "baseKnown": { "type": "boolean" },
-            "evaluator": { "type": "string" }
+            "evaluator": { "$ref": "#/$defs/evaluator" }
           } }
       ]
     }

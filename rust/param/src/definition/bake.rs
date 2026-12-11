@@ -114,11 +114,38 @@ impl Bake {
 pub struct Stamp<'a> {
     /// The composed node's `inputsHash` ([`crate::hash::inputs_hash`]).
     pub inputs_hash: &'a str,
-    /// The evaluator, `<name>@<semver>` as `ifcx-param@0.2.0` (Annex C item 21).
+    /// The evaluator, `<name>@<semver>` as `ifcx-param@0.2.0` (Annex C item 21). It is
+    /// informational and in no hash; the record schema checks its form.
     pub evaluator: &'a str,
-    /// The record's `tolerance`. Annex C item 20 drops it from v1.0 records; it stays until
-    /// the record schema and the example records are regenerated without it (#25).
-    pub tolerance: f64,
+}
+
+/// The `ifcxparam::stale` marker a writer sets on a node whose inputs or effective bake profile
+/// changed and that it has not re-evaluated: `{"status": "stale", "reason": "stale"}`, the marker
+/// reason that names no error (Annex C item 41). A writer clears the marker on any successful
+/// emit in its own layer.
+pub fn stale_marker() -> Value {
+    marker("stale", "stale")
+}
+
+pub(super) fn marker(status: &str, reason: &str) -> Value {
+    Value::Object(BTreeMap::from([
+        ("status".to_string(), Value::String(status.into())),
+        ("reason".into(), Value::String(reason.into())),
+    ]))
+}
+
+impl BakeError {
+    /// The `ifcxparam::stale` marker a writer sets after this failure, as
+    /// [`Failure::marker`](super::Failure::marker):
+    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, and for
+    /// a failure with no registry code yet.
+    pub fn marker(&self) -> Option<Value> {
+        match self {
+            Self::Evaluation { code, .. } => Some(marker("failed", code)),
+            Self::LimitOutput => Some(marker("failed", "limitOutput")),
+            _ => None,
+        }
+    }
 }
 
 impl Evaluation {
@@ -203,8 +230,8 @@ impl Evaluation {
 
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
     /// (`spec/hashes-records.md`, Derived record). In the slice `uses` and `packages` are
-    /// empty and no supplied mesh is placed. `bake` must come from this evaluation, and
-    /// `stamp.tolerance` must be finite for the record to canonicalise.
+    /// empty and no supplied mesh is placed. `bake` must come from this evaluation. v1.0
+    /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
         let output = bake
@@ -226,7 +253,6 @@ impl Evaluation {
             ("outputDigest".into(), Value::Object(output)),
             ("evaluator".into(), string(stamp.evaluator)),
             ("language".into(), string(&self.language)),
-            ("tolerance".into(), Value::Number(stamp.tolerance)),
         ]);
         if let Some(ports) = &self.ports {
             record.insert("ports".into(), ports.clone());

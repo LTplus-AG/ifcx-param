@@ -74,7 +74,8 @@ handle110.inputs.projection.default = { q: '70', u: 'mm' };
 // The elbow's lookup package, metadata-only release.
 const dims101 = clone(dims); Object.assign(dims101, { version: '1.0.1', licence: 'CC-BY-4.0' });
 
-// A definition holding every metadata location the evaluation digest removes, and some that stay.
+// A definition holding every metadata location the evaluation digest removes, and entries of id-keyed
+// maps named `label` and `description`, which stay (Annex C item 45).
 const projectionSource = {
   form: 'source', kind: 'definition', id: 'example.org/test/projection', version: '2.1.0', language: 'ifcx-param/1.0',
   class: 'IfcBuildingElementProxy', manufacturer: 'Example Ltd', uri: 'https://example.org/ifcx-param/test/projection/2.1.0.json',
@@ -88,20 +89,25 @@ const projectionSource = {
     mountHeight: { type: 'length', default: { q: '900', u: 'mm' }, scope: 'instance' },
     finish: { type: { enum: 'Finish' }, default: { enum: 'Finish', member: 'matt' } },
     bracket: { type: 'boolean', default: false },
+    description: { type: 'boolean', default: false, label: { en: 'An input named description' } },
     spare: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, default: { ...ref(handle), values: {} } },
   },
   tables: {
     sizes: {
-      columns: { w: { role: 'lookup', type: 'length' }, art: { role: 'article' }, pw: { role: 'property', type: 'length', property: 'bsi::ifc::prop::Width', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Width', displayUnit: 'mm' } },
-      keys: ['w'],
-      rows: { r1: { w: { q: '1', u: 'm' }, art: 'A-1', pw: { q: '1', u: 'm' } } },
+      label: { en: 'Sizes' }, description: { en: 'An inline table' },
+      columns: { w: { role: 'lookup', type: 'length' }, label: { role: 'lookup', type: 'length' }, art: { role: 'article' }, pw: { role: 'property', type: 'length', property: 'bsi::ifc::prop::Width', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Width', displayUnit: 'mm' } },
+      keys: ['w', 'label'],
+      rows: { r1: { w: { q: '1', u: 'm' }, label: { q: '2', u: 'm' }, art: 'A-1', pw: { q: '1', u: 'm' } } },
     },
     dims: { package: pin(dims), digest: sha(dimsText) },
   },
-  derived: { area: { type: 'area', expr: '= width * width', label: { en: 'Area, stays' } } },
-  checks: { fits: { expr: '= width > 0 m', severity: 'error', message: { en: 'Too narrow' } } },
-  representations: [{ identifier: 'Body', ops: [
-    { id: 'box', op: 'block', label: { en: 'Box, stays' }, x: ['= -width / 2', '= width / 2'], y: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }], z: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }] },
+  derived: {
+    area: { type: 'area', expr: '= width * width', label: { en: 'Area' } },
+    label: { type: 'length', expr: '= width', description: { en: 'A derived value named label' } },
+  },
+  checks: { fits: { expr: '= width > 0 m', severity: 'error', message: { en: 'Too narrow' }, label: { en: 'Fits' } } },
+  representations: [{ identifier: 'Body', label: { en: 'Body' }, ops: [
+    { id: 'box', op: 'block', label: { en: 'Box' }, description: { en: 'The box' }, x: ['= -width / 2', '= width / 2'], y: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }], z: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }] },
     { id: 'grip', op: 'use', ref: ref(handle), values: { projection: '= 50 mm' } },
   ] }],
   properties: { 'bsi::ifc::prop::Width': { expr: '= width', displayUnit: 'mm' } },
@@ -143,6 +149,41 @@ const bendSource = {
   representations: [{ identifier: 'Body', ops: [{ id: 'bend', op: 'use', ref: ref(elbow), values: { angle: '= 45 deg' } }] }],
 };
 const bend = lower(bendSource).doc;
+
+// A holder whose slot `frame` takes a frame candidate, which has its own slot `bracket`, read only
+// in a branch its default does not take. Bracket 1.0.1 changes metadata only; 2.0.0 a default. A
+// definition's slot default holds scalar literals only, so the nested slot value is the instance's.
+const unit = [{ q: '0', u: 'm' }, { q: '1', u: 'm' }];
+const bracketSource = (version, depth, extra = {}) => ({
+  form: 'source', kind: 'definition', id: 'example.org/test/bracket', version, language: 'ifcx-param/1.0', class: 'IfcDiscreteAccessory', ...extra,
+  inputs: { depth: { type: 'length', default: { q: depth, u: 'mm' } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'plate', op: 'block', x: unit, y: unit, z: [{ q: '0', u: 'm' }, '= depth'] }] }],
+});
+const bracket = lower(bracketSource('1.0.0', '20')).doc;
+const bracket101 = lower(bracketSource('1.0.1', '20', { label: { en: 'Bracket, renamed' } })).doc;
+const bracket200 = lower(bracketSource('2.0.0', '30')).doc;
+const slotType = (cls) => ({ slot: { class: cls, requires: {} } });
+const frame = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/frame', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {
+    braced: { type: 'boolean', default: false },
+    bracket: { type: slotType('IfcDiscreteAccessory'), default: { ...ref(bracket), values: {} } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'rail', op: 'block', x: unit, y: unit, z: unit },
+    { id: 'brace', op: 'use', slot: 'bracket', when: '= braced' },
+  ] }],
+}).doc;
+// The frame slot value with its nested bracket pinned to `b`; braced, the bracket is expanded at
+// the nested use site `mount/brace`.
+const framed = (b, braced) => ({ ...ref(frame), values: { ...(braced && { braced: true }), bracket: { ...ref(b), values: {} } } });
+const holder = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/holder', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: { frame: { type: slotType('IfcBuildingElementProxy'), default: { ...ref(frame), values: {} } } },
+  representations: [{ identifier: 'Body', ops: [{ id: 'mount', op: 'use', slot: 'frame' }] }],
+}).doc;
+const candidates = Object.fromEntries([frame, bracket, bracket101, bracket200].map((d) => [pin(d), d]));
+const BRACKETS = [['1.0.0', bracket], ['1.0.1, metadata only', bracket101], ['2.0.0, a default changed', bracket200]];
 
 // ---- hashes.json ----
 
@@ -238,6 +279,8 @@ const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), ...(opts.
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
+// The holder with its frame slot set on the instance.
+const holderOpts = (b, braced) => ({ values: { frame: framed(b, braced) }, profile, uses: { mount: evalOf(frame), ...(braced && { 'mount/brace': evalOf(b) }) }, documents: candidates });
 const sash1 = attrs(casement, P.sash1);
 // A metadata-only patch release of the elbow, its `dims` table repinned to the package release. As
 // in the handle 1.0.0 and 1.0.1 cases, the root version is dropped and the package pin is reduced
@@ -264,6 +307,8 @@ const source = [
   sourceCase('handle pair, 1.0.0 and 1.0.1 at two sites', pairRepin, pairOpts(pairRepin, { left: evalOf(handle), right: evalOf(handle101), extra: evalOf(handle) })),
   sourceCase('handle pair, a slot value with its own values', pairSame, pairOpts(pairSame, { left: evalOf(handle), right: evalOf(handle), extra: evalOf(handle110) }, { ...ref(handle110), values: { projection: 0.07 } })),
   sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
+  ...BRACKETS.map(([tag, b]) => sourceCase(`holder, a slot value with a nested bracket ${tag}`, holder, holderOpts(b))),
+  sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
@@ -306,6 +351,8 @@ const bodyKey = [
   bodyCase('basin B600 with tapHoleOffset 100 mm, Body', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }, 'Body'),
   bodyCase('basin B600 Clearance', basin, { values: B6, profile }, 'Clearance'),
   bodyCase('elbow Body', elbow, { values: E, profile, packages: { dims: dimsEval } }, 'Body'),
+  ...BRACKETS.map(([tag, b]) => bodyCase(`holder Body, nested bracket ${tag}`, holder, holderOpts(b), 'Body')),
+  bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -361,6 +408,14 @@ const scenarios = [
     ['inputsHash', 'an own instance value at its default', 'an instance value left at its default has no key', 'differ'],
     ['sourceHash', 'every metadata location, defaults', 'every metadata location, an own instance value at its default', 'same'],
     ['inputsHash', 'inherited type value and an own instance value', 'the same instance value inherited from the type node', 'same'],
+  ] },
+  { name: 'metadata-only repin of a nested slot candidate', compare: [
+    ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a slot value with a nested bracket 1.0.1, metadata only', 'same'],
+    ['bodyKey', 'holder Body, nested bracket 1.0.0', 'holder Body, nested bracket 1.0.1, metadata only', 'same'],
+  ] },
+  { name: 'a nested slot candidate in an untaken branch (H6)', compare: [
+    ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a slot value with a nested bracket 2.0.0, a default changed', 'same'],
+    ['bodyKey', 'holder Body, nested bracket 1.0.0', 'holder Body, nested bracket 2.0.0, a default changed', 'differ'],
   ] },
   { name: 'body key against sourceHash', compare: [
     ['sourceHash', 'basin B600 (catalog-products.ifcx)', 'basin B600 with tapHoleOffset 100 mm', 'differ'],
@@ -426,6 +481,13 @@ const REQUIRED = {
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
   bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
 };
+const SLOT_PATH = /^(?:[^/]+\/)*[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$/;
+const pinsReduced = (x) => {
+  if (Array.isArray(x)) return x.every(pinsReduced);
+  if (!x || typeof x !== 'object') return true;
+  if (typeof x.definition === 'string' && (x.definition.includes('@') || x.digest !== undefined)) return false;
+  return Object.values(x).every(pinsReduced);
+};
 function selfCheck(h, r) {
   const found = [];
   const byName = {};
@@ -440,6 +502,10 @@ function selfCheck(h, r) {
       // A generated child always states handedness, and a stated one is normal or mirrored (sourceHash `context`).
       const hand = c.preimage?.context?.handedness;
       if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${hand === undefined ? 'a useSite case with no handedness' : `handedness ${JSON.stringify(hand)} not normal or mirrored`}`);
+      // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
+      if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest`);
+      // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
+      if (s === 'bodyKey' && c.preimage?.slots !== undefined) ok(Object.keys(c.preimage.slots).length > 0 && Object.keys(c.preimage.slots).every((k) => SLOT_PATH.test(k)), `${s} "${c.name}": slot paths`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.preimage !== undefined) { ok(jcs(c.preimage) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
       if (c.text !== undefined) {
@@ -540,7 +606,8 @@ function carrierCheck() {
     }
   }
   const { validate } = load();
-  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101]) {
+  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
+    bracket, bracket101, bracket200, frame, holder]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }
 }
@@ -575,6 +642,10 @@ const MUTATIONS = [
   ['an outputDigest preimage that drops an empty inherits', (h) => { delete h.outputDigest[2].preimage.inherits; }],
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
+  ['a sourceHash slot value that keeps a nested pin', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); c.preimage.values.frame.values.bracket.definition += '@1.0.0'; Object.assign(c, vec(c.preimage)); }],
+  ['body keys that drop slots, so a nested candidate change goes unseen', (h) => { for (const c of h.bodyKey.filter((x) => x.preimage.slots)) { delete c.preimage.slots; Object.assign(c, vec(c.preimage)); } }],
+  ['a body key slot path joined with /', (h) => { const c = h.bodyKey.find((x) => x.preimage.slots); c.preimage.slots = { 'frame/bracket': c.preimage.slots['frame.bracket'] }; Object.assign(c, vec(c.preimage)); }],
+  ['a metadata-location vector that keeps an op label', (h) => { const c = h.evaluation.find((x) => x.name === 'every metadata location'); c.preimage.representations[0].ops[0].label = { en: 'Box' }; Object.assign(c, vec(c.preimage)); }],
   ['a partition child that names another part\'s record', (h, r) => { r.examples[0].partition.Body.part = 'other'; }],
   ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
   ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],

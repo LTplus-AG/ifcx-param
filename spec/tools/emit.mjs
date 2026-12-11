@@ -8,7 +8,7 @@
 // on any other, so a vector can never rest on a rule this file does not implement.
 
 import { isDeepStrictEqual } from 'node:util';
-import { evaluator, effectiveProfile, sourcePreimage, isName } from '../../docs/examples/tools/lib.mjs';
+import { evaluator, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
 import { profileLoops } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
@@ -137,27 +137,66 @@ function names(x, out) {
   return out;
 }
 
+// The use ops in `x`, at any depth; an AST node's `op` is never `use`.
+function useOps(x, out = []) {
+  if (Array.isArray(x)) x.forEach((v) => useOps(v, out));
+  else if (x && typeof x === 'object') {
+    if (x.op === 'use') out.push(x);
+    Object.values(x).forEach((v) => useOps(v, out));
+  }
+  return out;
+}
+
 // The body key preimage of one representation: the sourceHash fields restricted to what the
 // representation's entries (and, for Clearance, the envelopes) read, statically and through
-// derived values, with `representation` in place of `bakeProfile`.
+// derived values, with `representation` in place of `bakeProfile`. A non-shared `use` through
+// `slot` reads its use site and its slot input, and adds `slots`: the slot path of the slot and of
+// every slot value nested in its `values`, at any depth, to that candidate's evaluation digest
+// (H6). A slot the candidate reads and its slot value sets is keyed by its nested path
+// (`frame.bracket`), not under the expanding use site; `<site>/` prefixes the slots of a definition
+// a non-shared `use` pins by `ref` (ruled 2026-12-11). Every `uses` entry under such a site, and
+// every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document. A
+// `use` through `ref` or a shared one throws, and so does a candidate that reads a slot its slot
+// value does not set, whose path is open (Annex C item 120).
 export function bodyKeyPreimage(doc, opts, representation) {
-  const hasUse = (x) => !!x && typeof x === 'object' && (x.op === 'use' || Object.values(x).some(hasUse));
-  if (hasUse(doc.representations)) throw new Error('the reference emitter does not restrict use sites');
   const pre = sourcePreimage(doc, opts);
   const seen = new Set(); const todo = [];
   const parts = (doc.representations || []).filter((e) => e.identifier === representation);
   if (representation === 'Clearance') parts.push(...Object.values(doc.interface?.envelopes || {}));
   if (!parts.length) throw new Error(`no ${representation} in the definition`);
-  todo.push(...names(parts, new Set()));
+  const uses = useOps(parts);
+  if (uses.some((u) => u.slot === undefined || u.shared)) throw new Error('the reference emitter reads only a non-shared use through slot');
+  todo.push(...names(parts, new Set()), ...uses.map((u) => u.slot));
   while (todo.length) {
     const n = todo.pop();
     if (seen.has(n)) continue;
     seen.add(n);
     if (Object.hasOwn(doc.derived || {}, n)) todo.push(...names(doc.derived[n].expr, new Set()));
   }
-  const keep = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => seen.has(k)));
+  const slots = {};
+  const addSlot = (path, value) => {
+    const candidate = opts.documents?.[value.definition];
+    if (!candidate) throw new Error(`no document for the slot candidate ${value.definition}`);
+    slots[path] = evaluationDigest(candidate);
+    const unset = useOps(candidate.representations).find((u) => u.slot !== undefined && !Object.hasOwn(value.values || {}, u.slot));
+    if (unset) throw new Error(`the candidate ${value.definition} reads slot ${unset.slot}, which its slot value does not set: its path is open (Annex C item 120)`);
+    for (const [id, v] of Object.entries(value.values || {})) if (candidate.inputs?.[id]?.type?.slot) addSlot(`${path}.${id}`, v);
+  };
+  for (const u of uses) {
+    const value = own(opts.values, u.slot) ?? doc.inputs[u.slot].default;
+    if (!value) throw new Error(`slot ${u.slot} is unset`);
+    addSlot(u.slot, value);
+  }
+  // A use site's first step is the op id, before `:<key>` inside a repeat and `/` before a nested site.
+  const sites = new Set(uses.map((u) => u.id));
+  const underSite = (k) => sites.has(k.split(/[:/]/)[0]);
+  const pick = (o, f) => Object.fromEntries(Object.entries(o).filter(([k]) => f(k)));
+  const read = (k) => seen.has(k);
+  // A root table and a use op may share a name, so only a nested package key goes by its site.
   return {
-    v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: {},
-    packages: keep(pre.packages), representation, values: keep(pre.values), context: keep(pre.context), cuts: pre.cuts,
+    v: 'ifcx-param-body/1', language: pre.language, definition: pre.definition, uses: pick(pre.uses, underSite),
+    packages: pick(pre.packages, (k) => read(k) || (k.includes('/') && underSite(k))), representation,
+    values: pick(pre.values, read), context: pick(pre.context, read), cuts: pre.cuts,
+    ...(Object.keys(slots).length && { slots }),
   };
 }

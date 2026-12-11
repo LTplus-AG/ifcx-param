@@ -63,8 +63,11 @@ Every pin, at any depth, reduces to its id, the pin's `<id>` with its `@<version
 another slot value's `values` (ruled 2026-12-07, maintainer), keeps `definition` as the id and
 drops `digest`, and a lookup table keeps `package` as the id and drops `digest`. The resolved evaluation digests enter `sourceHash` through `uses` and `packages`, so a
 metadata-only repin never changes `sourceHash`. `label` and `description` members are
-metadata everywhere, an id-keyed map's keys excepted (Annex C item 45). The vector "every metadata location" still keeps an op's
-`label` and a derived value's `label`; it is regenerated under this rule in M0.5.
+metadata everywhere, an id-keyed map's keys excepted (Annex C item 45): the vector "every metadata
+location" drops an op's, a derived value's, a check's, a table's and a representation entry's, and
+keeps a derived value named `label`, an input named `description` and a table column named `label`.
+A definition's slot default holds scalar literals only, so a nested slot value, and a pin inside
+one, arises only in a stored slot value; the vectors "holder" hold one.
 
 **Package evaluation digest.** The projection is the canonical package without `version`,
 `licence`, `outputGrant`, `migrations`, `label`, `description` and `accessories`, and without every
@@ -191,9 +194,13 @@ through `slot` enters the key with its candidate pin and stored `values`, in the
 path to its candidate's evaluation digest, for every such slot and every slot value nested in its
 `values`, at any depth, whether or not the branch that would expand it is taken. A slot path is the
 slot input's id, and for a nested slot the outer path, `.` and the nested input's id, as
-`frame.bracket`; for a slot read inside a non-shared `use`, its use site and `/` come first, as
-`packages` keys a nested table, as `leaf:left/frame.bracket`. Ids contain neither `.` nor `/`, so
-the part after the last `/` is the slot path. Members are sorted by code units, as every preimage object
+`frame.bracket`; for a slot read inside a definition that a non-shared `use` pins by `ref`, its use
+site and `/` come first, as `packages` keys a nested table, as `leaf:left/frame.bracket`. Ids
+contain neither `.` nor `/`, so the part after the last `/` is the slot path. A slot that a slot
+candidate reads and the slot value sets is keyed by its nested path, as `frame.bracket`, not under
+the use site that expands the candidate (ruled 2026-12-11). The path
+of a candidate's slot that the slot value does not set is open
+([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 120). Members are sorted by code units, as every preimage object
 is ([Preimages](#preimages)). `slots` is absent when the representation reads no slot through `slot`,
 so the bytes of a key without one are unchanged. The key then changes with the slot, and two
 versions of one candidate that evaluate differently get different keys ([H6](#decisions)).
@@ -207,8 +214,7 @@ two basins that differ only there share a `Body` key and have different `sourceH
 ([Wire schemas](wire-schemas.md#core-schema)); the role table fixes the members, and
 [record-1.schema.json](schemas/record-1.schema.json) `#/$defs/derived` encodes it. A record that
 lacks a member its role requires, or holds one its role does not list, is a validation error.
-v1.0 records have no `tolerance` (Annex C item 20); record-1.schema.json still requires one until
-it is regenerated in M0.5.
+v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 | Role | Release | Required | Optional |
 |---|---|---|---|
@@ -356,11 +362,11 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
-| `bodyKey` | restricted preimages |
+| `bodyKey` | restricted preimages; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)) |
 | `dependencies` | the record member for each kind of read |
-| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root and of a nested definition, nested versions per use site, a metadata-only package release, bake profiles, inherited values and the body key |
+| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
 
 Each case that states `preimage` (or `json`, or `text`) and `bytes` is checked from the file alone;
 the cases taken from the example carriers equal the stamps there. [vectors/records.json](vectors/records.json)
@@ -387,7 +393,7 @@ shared code. A second implementation (ADR 0013) is that check.
 
 ## Decisions
 
-The maintainer decided each item on 2026-12-07. Each is in
+The maintainer decided each item on 2026-12-07; H6 has a later ruling, dated in its row. Each is in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given.
 
 | Id | Annex C | Point | Decision |
@@ -397,7 +403,7 @@ The maintainer decided each item on 2026-12-07. Each is in
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
-| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and, in the `slots` member, the evaluation digest of every candidate in the slot value, nested ones included, keyed by slot path (ruled 2026-12-07, maintainer). The reference emitter has no record for `use`, so vectors follow in M1a |
+| H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and, in the `slots` member, the evaluation digest of every candidate in the slot value, nested ones included, keyed by slot path (ruled 2026-12-07, maintainer). A slot a candidate reads and the slot value sets is keyed by its nested path (`frame.bracket`), not under the use site that expands the candidate; the use site prefix is for a definition a non-shared `use` pins by `ref` (`leaf:left/frame.bracket`) (ruled 2026-12-11). The reference emitter computes the key for a non-shared `use` through `slot`; it does not follow a `ref`, and it throws for a candidate's slot the slot value does not set (Annex C item 120) |
 | H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default. The reference emitter throws for it today, so vectors follow in M1a |
 
 H2 sets aside three alternatives. Operand chains measured from the boolean, with the kernel

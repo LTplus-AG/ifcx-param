@@ -222,10 +222,6 @@
             "language": {
               "dataType": "String",
               "optional": true
-            },
-            "tolerance": {
-              "dataType": "Real",
-              "optional": true
             }
           }
         }

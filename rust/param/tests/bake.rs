@@ -13,7 +13,9 @@ use std::sync::OnceLock;
 
 use common::{canon, get};
 
-use ifcx_param::definition::{BakeError, Definition, Evaluation, LoadError, Stamp};
+use ifcx_param::definition::{
+    stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
+};
 use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
@@ -160,8 +162,7 @@ fn the_lever_handle_bakes_as_the_example() {
     };
     let stamp = Stamp {
         inputs_hash: text(want.get("inputsHash")),
-        evaluator: "ifcx-param-example-build/1",
-        tolerance: 0.000001,
+        evaluator: "ifcx-param-example-build@1.0.0",
     };
     let Value::Object(mut got) = eval.derived(&bake, stamp) else {
         panic!("an object")
@@ -194,7 +195,6 @@ fn the_basin_bakes_as_the_example() {
     let stamp = Stamp {
         inputs_hash: text(get(&want, "inputsHash")),
         evaluator: text(get(&want, "evaluator")),
-        tolerance: 0.000001,
     };
     let got = eval.derived(&bake, stamp);
     for m in [
@@ -478,8 +478,7 @@ fn ports_follow_the_definition() {
     let bake = eval.bake(&mut Rules).expect("bakes");
     let stamp = Stamp {
         inputs_hash: "sha256-x",
-        evaluator: "test",
-        tolerance: 0.0,
+        evaluator: "test@0.0.0",
     };
     assert!(get(&eval.derived(&bake, stamp), "ports").is_none());
 
@@ -964,4 +963,46 @@ fn the_byte_limit_sums_the_parts() {
     body.insert("ops".into(), ops);
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     assert_eq!(eval.bake(&mut Rules), Err(BakeError::LimitOutput));
+}
+
+/// The `ifcxparam::stale` marker a writer sets (Annex C item 41): `failed` with the registry
+/// code, `checkFailed` for a failed check, `stale` for a changed node; none for an instance that
+/// is not evaluable or pending, for an unsupported construct, or for a bake failure with no
+/// registry code yet.
+#[test]
+fn markers_carry_registry_reasons() {
+    let m = |v: Option<Value>| v.map(|v| canon(&v));
+    let failed = |r: &str| Some(format!(r#"{{"reason":"{r}","status":"failed"}}"#));
+    assert_eq!(
+        canon(&stale_marker()),
+        r#"{"reason":"stale","status":"stale"}"#
+    );
+    assert_eq!(
+        m(Failure::Check("fits".into()).marker()),
+        failed("checkFailed")
+    );
+    let evaluation = |code| Failure::Evaluation {
+        code,
+        path: "#/derived/a/expr".into(),
+        at: None,
+    };
+    assert_eq!(
+        m(evaluation("divisionByZero").marker()),
+        failed("divisionByZero")
+    );
+    let unsupported = Failure::Unsupported {
+        path: "#/derived/a/expr".into(),
+        what: "a construct".into(),
+        at: None,
+    };
+    assert_eq!(m(unsupported.marker()), None);
+    assert_eq!(m(Failure::Validation(Vec::new()).marker()), None);
+    assert_eq!(m(BakeError::LimitOutput.marker()), failed("limitOutput"));
+    let path = "#/representations/0/ops/0".to_string();
+    let nonfinite = BakeError::Evaluation {
+        code: "nonFinite",
+        path: path.clone(),
+    };
+    assert_eq!(m(nonfinite.marker()), failed("nonFinite"));
+    assert_eq!(m(BakeError::Pending { path }.marker()), None);
 }

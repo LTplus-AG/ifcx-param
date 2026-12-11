@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
+Breaking: `Definition::load` reports every load error; `Stamp` loses `tolerance`; evaluation
+digests drop every `label` and `description`; expression text that wrote a unit, an
 unspaced `/` or `.` and a name that is also a unit lowers to a different node, whether that name
 was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` or `2 m/(s)` with an
 input `s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
@@ -88,6 +89,19 @@ so a pattern that names every field needs `..` (ifc-lite's `rust/wasm-bindings`
   has no spans; one loaded from source form through `document` reports them as a `SourceSpan`.
 - `expr`: typing errors name the unit of a quantity type: `length (m)`, `quantity (m3/s)`, in
   place of `Q(m^1)`.
+- `hash`: `evaluation_projection` removes every `label` and `description` member wherever it
+  stands, an op's and a derived value's included; an entry of an id-keyed map named `label` or
+  `description` (an input, a derived value, a table column or cell) stays (Annex C item 45). A
+  definition with such members gets a new evaluation digest and `sourceHash`; the example
+  definitions have none, so no determinism pin moved.
+- `definition`: `Stamp::tolerance` and the derived record's `tolerance` are gone (Annex C item
+  20); `Stamp::evaluator` is `<name>@<semver>` (item 21), which `record-1.schema.json` now checks.
+- `definition`, new: `stale_marker`, `Failure::marker` and `BakeError::marker`, the
+  `ifcxparam::stale` value a writer sets: `stale` with the marker reason `stale`, or `failed`
+  with the registry code, `checkFailed` for a failed check (Annex C item 41).
+- Not in the crate yet: a slot value's pins in the `sourceHash` `values` member and the body
+  key's `slots` (rulings 2 and 3 of #31). The loader rejects slot inputs and `use`, so neither
+  can arise; `spec/tools` implements both, with vectors.
 
 ## 0.2.1 (2026-12-07)
 

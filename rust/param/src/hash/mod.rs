@@ -25,7 +25,8 @@ pub fn value_digest(value: &Value) -> Result<String, JcsError> {
 }
 
 /// The evaluation projection of a canonical definition (Evaluation digest): the definition with
-/// metadata removed at the stated locations only, and every pin reduced to its id.
+/// metadata removed at the stated locations only, every `label` and `description` member
+/// included wherever it stands (Annex C item 45), and every pin reduced to its id.
 pub fn evaluation_projection(definition: &Value) -> Value {
     let mut d = definition.clone();
     remove(
@@ -37,21 +38,20 @@ pub fn evaluation_projection(definition: &Value) -> Value {
             "disclaimer",
             "migrations",
             "flex",
-            "label",
-            "description",
             "manufacturer",
             "uri",
             "classification",
             "frameConvention",
         ],
     );
+    drop_text(&mut d, Keys::Members);
     let Value::Object(top) = &mut d else {
         return d;
     };
     for members in values_mut(top.get_mut("enums")) {
         if let Value::Array(members) = members {
             for m in members {
-                remove(m, &["label", "code"]);
+                remove(m, &["code"]);
             }
         }
     }
@@ -59,7 +59,7 @@ pub fn evaluation_projection(definition: &Value) -> Value {
         bare_properties(props);
     }
     for input in values_mut(top.get_mut("inputs")) {
-        remove(input, &["label", "description", "ui", "displayUnit"]);
+        remove(input, &["ui", "displayUnit"]);
         let Value::Object(input) = input else {
             continue;
         };
@@ -280,6 +280,63 @@ fn remove(v: &mut Value, keys: &[&str]) {
         for k in keys {
             m.remove(*k);
         }
+    }
+}
+
+/// Members whose value maps ids, or property, attribute and column names, to entries. A key of
+/// such a map is an entry, never a member, so an entry named `label` stays (Annex C item 45).
+/// `rows` is keyed too, and each of its rows again by column id ([`Keys::Rows`]).
+const KEYED: [&str; 17] = [
+    "inputs",
+    "enums",
+    "tables",
+    "context",
+    "derived",
+    "checks",
+    "datums",
+    "cases",
+    "values",
+    "anchors",
+    "ports",
+    "envelopes",
+    "outputs",
+    "voids",
+    "properties",
+    "provides",
+    "columns",
+];
+
+/// How [`drop_text`] reads an object: as one with members, as a keyed map, or as `rows`, a map
+/// whose entries are themselves keyed by column id.
+#[derive(Clone, Copy)]
+enum Keys {
+    Members,
+    Map,
+    Rows,
+}
+
+/// Removes every `label` and `description` member at any depth and leaves the entries of keyed
+/// maps. The depth is that of a parsed document, which `jcs::parse_document` caps.
+fn drop_text(v: &mut Value, keys: Keys) {
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(|x| drop_text(x, Keys::Members)),
+        Value::Object(m) => {
+            if let Keys::Members = keys {
+                m.remove("label");
+                m.remove("description");
+            }
+            for (k, x) in m.iter_mut() {
+                let child = match keys {
+                    Keys::Rows => Keys::Map,
+                    Keys::Map => Keys::Members,
+                    Keys::Members if k == "rows" => Keys::Rows,
+                    Keys::Members if KEYED.contains(&k.as_str()) => Keys::Map,
+                    Keys::Members => Keys::Members,
+                };
+                drop_text(x, child);
+            }
+        }
+        _ => {}
     }
 }
 

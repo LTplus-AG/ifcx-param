@@ -1241,9 +1241,8 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
       "evaluator": "ifcx-param-example-build@1.0.0", "language": "ifcx-param/1.0" } } }
 ```
 
-The record follows items 20 and 21 of [Annex C](#annex-c-open-items). The example files and hash
-vectors still write `tolerance` and the old `evaluator` form until the M0.5 regeneration of
-record-1.
+The record follows items 20 and 21 of [Annex C](#annex-c-open-items): no `tolerance`, and
+`evaluator` as `<name>@<semver>`.
 
 The baked `Body` node `734254ad-…`, shared by both `B600` occurrences, holds
 `usd::usdgeom::mesh`, inherits `material`, and carries `ifcxparam::baked` with
@@ -1414,7 +1413,8 @@ Each item names the section it belongs to.
 113. **Decided 2026-12-07 (maintainer).** The digits of a numeral or a `q` are bounded by `limitDigits`, which stays 400 ([Limits](../spec/limits.md#decisions) L3).
 114. **Decided 2026-12-07 (maintainer).** The static recurrence stands as written, a string `lit` charged by its length, with `limitRepeat` on `repeat` `max`; a bound on the walks' work follows with calibration ([Limits](../spec/limits.md#decisions) L4).
 115. **Decided 2026-12-07 (maintainer).** The limit table rows whose scope or number M0 set stand as written, with JSON nesting counted on canonical form ([Limits](../spec/limits.md#decisions) L5).
-116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form. Ruled 2026-12-07 (maintainer): the key also takes the evaluation digest of every candidate in the slot value, nested ones included ([Hashes and records](../spec/hashes-records.md#decisions) H6).
+116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form. Ruled 2026-12-07 (maintainer): the key also takes the evaluation digest of every candidate in the slot value, nested ones included ([Hashes and records](../spec/hashes-records.md#decisions) H6). Ruled 2026-12-11: a slot that a slot candidate reads and the slot value sets is keyed by its nested path (`frame.bracket`), not under the use site that expands the candidate; the use site prefix is for a definition a non-shared `use` pins by `ref`; item 120 holds the open case.
 117. **Decided 2026-12-07 (maintainer).** A part whose `material` is the default URI inherits no material node, and the writer reports it, as the export mapping does for `{uri}` defaults ([Hashes and records](../spec/hashes-records.md#decisions) H7).
 118. **Decided 2026-12-07 (maintainer).** A flex case that a watchdog or a boolean's work-budget trip leaves pending gives no result: it is reported as pending, and none of its `derived`, `checks`, `ports` and `properties` is compared ([Flex cases](#flex-cases)).
 119. **Decided 2026-12-07 (maintainer).** An instance whose boolean trips its work budget before an evaluation error in the [canonical order](../spec/evaluation.md#canonical-order) is pending; a tool stops at the trip ([Evaluation order](../spec/evaluation.md#decisions) E3).
+120. The body key slot path of a slot that a slot candidate reads through `slot` and its slot value does not set in `values`: it resolves from the candidate input's `default` or a binding and has no nested path such as `frame.bracket`. The reference emitter throws for it ([Hashes and records](../spec/hashes-records.md#body-key), H6).
