@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
-    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Loader, Op,
-    OpKind, Scoped, Work, MAX_REPEAT,
+    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
+    Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
@@ -197,11 +197,17 @@ impl Loader {
     }
 
     /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
-    /// scope as the nested input it binds. Only a non-shared `use` by `ref` loads; `slot` and
-    /// `shared: true` are unsupported for now. A pin that did not resolve to a definition that
+    /// scope as the nested input it binds: an input of the definition `ref` pins, or one the
+    /// slot input `slot` names requires, since its candidate is known only at evaluation.
+    /// `shared: true` is unsupported for now. A pin that did not resolve to a definition that
     /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
     /// `limitUseCount` or `limitCost` and this one passes it too, that is reported at `#`.
-    pub(super) fn use_op(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
+    pub(super) fn use_op(
+        &mut self,
+        m: &BTreeMap<String, Value>,
+        path: &str,
+        inputs: &BTreeMap<String, Input>,
+    ) -> Option<Op> {
         let p = |k: &str| format!("{path}/{k}");
         let members = ["ref", "slot", "values", "shared", "context"];
         let common = self.common(m, path, &members, false);
@@ -228,10 +234,19 @@ impl Loader {
             }
             Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
         }
-        let definition = match (m.get("ref"), m.contains_key("slot")) {
-            (Some(r), false) => self.pinned(r, &p("ref")),
-            (None, true) => {
-                self.report(unsupported(&p("slot"), "a use through a slot"));
+        let target = match (m.get("ref"), m.get("slot")) {
+            (Some(r), None) => self.pinned(r, &p("ref")).map(Target::Ref),
+            (None, Some(Value::String(s))) => match inputs.get(s) {
+                Some(input) if input.slot.is_some() => Some(Target::Slot(s.clone())),
+                // A slot input that failed to load has reported its error.
+                None if self.broken.contains(s) => None,
+                _ => {
+                    self.report(invalid(&p("slot"), format!("{s:?} is not a slot input")));
+                    None
+                }
+            },
+            (None, Some(_)) => {
+                self.report(invalid(&p("slot"), "not a string"));
                 None
             }
             _ => {
@@ -239,23 +254,32 @@ impl Loader {
                 None
             }
         };
-        let values = match (m.get("values"), &definition) {
-            (Some(Value::Object(v)), Some(d)) => {
+        let values = match (m.get("values"), &target) {
+            (Some(Value::Object(v)), Some(target)) => {
+                let what = match target {
+                    Target::Ref(_) => "the nested definition has",
+                    Target::Slot(s) => {
+                        let bound = self.slot_bound.entry(s.clone()).or_default();
+                        bound.extend(v.keys().cloned());
+                        "the slot requires"
+                    }
+                };
+                let type_of = |id: &str| match target {
+                    Target::Ref(d) => d.inputs.get(id).map(|i| &i.ty),
+                    Target::Slot(s) => inputs[s].slot.as_ref().and_then(|spec| spec.inputs.get(id)),
+                };
                 let mut out = BTreeMap::new();
                 for (id, v) in utf16_order(v) {
                     let at = format!("{}/{}", p("values"), token(id));
-                    let Some(input) = d.inputs.get(id) else {
-                        self.report(invalid(
-                            &at,
-                            format!("the nested definition has no input {id:?}"),
-                        ));
+                    let Some(ty) = type_of(id) else {
+                        self.report(invalid(&at, format!("{what} no input {id:?}")));
                         continue;
                     };
-                    if let Type::Enum(_) = input.ty {
+                    if let Type::Enum(_) = ty {
                         self.report(unsupported(&at, "a binding of a nested enum input"));
                         continue;
                     }
-                    if let Some(node) = self.expr(Some(v), &at, &input.ty) {
+                    if let Some(node) = self.expr(Some(v), &at, ty) {
                         out.insert(id.clone(), node);
                     }
                 }
@@ -271,20 +295,16 @@ impl Loader {
             Some(Value::String(id)) => Some(id.clone()),
             _ => None,
         };
-        match (common, definition, values, id) {
-            (Some((when, at)), Some(definition), Some(values), Some(id)) => Some(Op {
+        match (common, target, values, id) {
+            (Some((when, at)), Some(target), Some(values), Some(id)) => Some(Op {
                 path: format!("#{path}"),
                 when,
                 at,
-                kind: OpKind::Use {
-                    id,
-                    definition,
-                    values,
-                },
+                kind: OpKind::Use { id, target, values },
             }),
-            (_, definition, _, _) => {
+            (_, target, _, _) => {
                 // The empty slot still counts a definition that loaded.
-                if let Some(d) = definition {
+                if let Some(Target::Ref(d)) = target {
                     let (uses, cost) = (d.uses, d.cost);
                     let bounds = Bounds { uses, cost };
                     self.use_past = Some(Past {

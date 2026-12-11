@@ -520,7 +520,9 @@ computed value is checked for range, key format and duplicate keys ([Annex C](#a
 `use` inserts another definition. It has a required `id` and exactly one of `ref`
 (`{definition: "<id>@<version>", digest}`) and `slot` (the name of a slot input); both or neither is a
 load error. `values` binds the
-nested inputs with expressions in the parent scope; the op's `at` places it. `shared: true` makes the result
+nested inputs with expressions in the parent scope; the op's `at` places it. Through `slot` the
+candidate is known only at evaluation, so each `values` member names an input of the slot's
+`requires.inputs` and types as that input; any other id is a load error (ruled 2026-12-11). `shared: true` makes the result
 a child element with its own class, pin, values and baked `Body`; otherwise its geometry merges into
 the parent's representations. A slot input's `type` is
 `{"slot": {"class": "<IFC class>", "requires": {"inputs"?: {<input id>: <value type>}, "ports"?: [<port id>, …]}}}`:

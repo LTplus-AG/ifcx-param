@@ -14,6 +14,28 @@
   and an `input` column of a material input, are unsupported. Other tables stay unsupported.
   Nothing compares values with the rows yet: `rowUnknown`, `rowMismatch` and the Annex C
   item 83 check come with value resolution.
+- `definition`: slot inputs load. The `slot` type's `requires.inputs` take value types; a slot
+  type there is a load error at it. A `default` is a slot value, `{definition, digest,
+  values?}`, whose `values` hold typed literals. The resolver supplies the candidate it names,
+  which is parsed and read but not loaded, so a cycle through slot defaults does not recurse at
+  load; each slot default's candidate resolves once per root load. The load checks of the default against it
+  (`spec/value-resolution.md`, Slots and nested values) are `slotClass`, then `slotRequires`,
+  at `/inputs/<id>/default`; then for each `values` member in id order one of `slotBound`,
+  `undeclaredKey`, `valueType` and `enumMember`, at `/inputs/<id>/default/values/<input id>`.
+  A candidate that does not resolve, or resolves to another id or version, is not checked at
+  load: evaluation resolves it again. A literal of an enum other than the input's is
+  `valueType`. A type of release 1.2 in `requires.inputs` is read as an input's own type
+  is: a load error when the document's `language` is earlier than 1.2, and unsupported
+  otherwise. An inline table's `input` column of a slot input is unsupported, as
+  one of a material input is. A definition with a slot input does not evaluate yet: `evaluate` and a
+  `use` of it by `ref` are `Failure::Unsupported`, at the input or at the use.
+- `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
+  definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
+  it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,
+  `use` and slots). A binding of an enum input is
+  unsupported, as for `ref`. At load a slot use counts 0 in Uses(d) and its own members in
+  Cost(d), and adds no level to Depth(d) (`spec/limits.md`). A use of a slot input that failed
+  to load reports nothing more.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
   `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
   loads before the document that uses it, once per pin however many sites use it. A pin found
@@ -21,7 +43,7 @@
   `ref`; a definition that fails to load is reported at `ref` with its own error's code, and a
   cycle through `ref` is a load error there, found before the depth bound however long it is.
   A cycle is found by `<id>@<version>`, whatever the digests. Each binding of `values` types as
-  the nested input it binds; a binding of a nested enum input is unsupported. `slot` and `shared: true` are
+  the nested input it binds; a binding of a nested enum input is unsupported. `shared: true` is
   unsupported, except that a shared use in a `repeat`'s body is 1.1, a load error in a 1.0
   document. A use with both `ref` and `slot` resolves no pin. Depth(d) past `limitUseDepth` (8)
   and Uses(d) past `limitUseCount` (4,096) fail to load at `#`. Uses(d) and Cost(d) count each

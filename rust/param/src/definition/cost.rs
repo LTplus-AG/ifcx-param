@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{LoadError, Op, OpKind, Solid};
+use super::{LoadError, Op, OpKind, Solid, Target};
 use crate::expr::{Lit, Node, NodeKind};
 
 /// `limitCost`: the weighted cost of the root definition.
@@ -115,7 +115,11 @@ pub(super) fn bounds(
                 let reached = max.saturating_mul(sum(&uses, body));
                 (n.saturating_sub(key), max.saturating_mul(each), reached)
             }
-            Some(OpKind::Use { definition: d, .. }) => (n, d.cost, d.uses.saturating_add(1)),
+            Some(OpKind::Use { target, .. }) => match target {
+                Target::Ref(d) => (n, d.cost, d.uses.saturating_add(1)),
+                // Counted as its own nodes until step 4 knows its candidate (`spec/limits.md`).
+                Target::Slot(_) => (n, 0, 0),
+            },
         };
         cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
         uses[slot] = reached;

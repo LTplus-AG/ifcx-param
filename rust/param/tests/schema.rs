@@ -332,8 +332,14 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
                 &format!(r#"{{"type": {ty}, "default": {default}}}"#),
             )
         };
+        // It passes the schema; a slot type in `requires.inputs` is then a load error.
         let passing = nested(r#""length""#);
-        assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
+        match load(&passing) {
+            Err(LoadError::Invalid { path, .. }) => {
+                assert_eq!(path, "/inputs/s/type/slot/requires/inputs/a")
+            }
+            other => panic!("{other:?}"),
+        }
         let failing = rejected_at(&nested("5"));
         assert!(
             failing.contains("/requires/inputs/a/slot/requires/inputs/a"),
