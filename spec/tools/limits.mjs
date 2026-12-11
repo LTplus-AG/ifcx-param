@@ -104,6 +104,18 @@ pair('limitPoints', (n) => {
     profile: { op: 'polygon', id: 'p', points: `= [${pts.map(([x, y]) => `[${x} m,${y} m]`).join(',')}]` } })) }]];
 });
 pair('limitRepeat', (n) => [['repeat', { document: doc(`repeat-${n}`, body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, body: block })) }]]);
+// Weighted cost, every op weighing 1 until the M1a kernel weights (limits.md, 2026-12-11): two
+// nested repeats over an empty group, work no record meters, cost 2 + a × (2 + b); a derived
+// value of k nodes makes up the rest.
+pair('limitCost', (n) => {
+  const [a, b] = [1000, 9997];
+  const k = n - (2 + a * (2 + b));
+  const inner = { op: 'repeat', id: 's', index: 'j', count: 1, max: b, body: { op: 'group', id: 'g', ops: [] } };
+  return [['cost', { document: doc(`cost-${n}`, {
+    derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
+    ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
+  }) }]];
+});
 pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
 } } }) }]]);
@@ -185,6 +197,12 @@ const recount = {
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
+  // The derived max call and its arguments, then each repeat's weight, count and max times its
+  // body, the group weighing 1.
+  limitCost: (c) => {
+    const r = c.document.representations[0].ops[0];
+    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max);
+  },
   limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
   // Uses: max × (1 + Uses of the leaf, which holds no use).
   limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),

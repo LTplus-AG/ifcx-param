@@ -218,8 +218,8 @@ the result.
       repeat's `key` and `body`. A repeat index equal to a name of the
       [shared namespace](../docs/spec-sketch.md#definition-documents), `handedness` included, is
       an error. Two repeats that are not nested may use the same index name; a nested repeat whose
-      index equals an enclosing repeat's is an error (Annex C item 46). Vectors for it follow in
-      M1a.
+      index equals an enclosing repeat's is an error (Annex C item 46; vector
+      `repeat-index-nested`).
    4. Such a name followed by `.` and fields is a field path, which lowers to one `ref` whose args
       are the name and then each field: `host.thickness` is
       `{"op": "ref", "args": ["host", "thickness"]}`. A field path is allowed only on a context

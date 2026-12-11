@@ -8,14 +8,14 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`) composed through `group` and `switch`, `when`
-//! on every op and profile, and `block` envelopes. The ops load into an op graph and evaluation
+//! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
+//! `repeat`, `when` on every op and profile, and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
-//! tables) load and are not read. Anything else (`use`, `repeat`, `revolve`,
+//! tables) load and are not read. Anything else (`use`, `revolve`,
 //! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -37,6 +37,7 @@
 
 mod bake;
 mod compose;
+mod cost;
 mod eval;
 mod expand;
 mod settable;
@@ -286,6 +287,16 @@ enum OpKind {
         on: Node,
         cases: BTreeMap<String, Vec<usize>>,
     },
+    /// Its body once per index 0 to `count` − 1, with `index` bound, each iteration's `key`
+    /// first.
+    Repeat {
+        count: Node,
+        /// The literal `max`, at most `limitRepeat`.
+        max: i64,
+        index: String,
+        key: Option<Node>,
+        body: Vec<usize>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -297,8 +308,17 @@ struct Frame {
 /// The envelopes in id order, each with its op in the graph.
 type Envelopes = Vec<(String, usize)>;
 
-/// Ops still to load, depth first: the graph slot each fills, its value and its path.
-type Work<'v> = Vec<(usize, &'v Value, String)>;
+/// Ops still to load, depth first: the graph slot each fills, its value, its path and the
+/// [`Loader::scopes`] entry it lowers in.
+type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
+
+/// The names an op's expressions may read where a `repeat` encloses it, and the innermost
+/// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error.
+#[derive(Default)]
+struct Scoped {
+    scope: Scope,
+    keyless: Option<String>,
+}
 
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
 #[derive(Debug, Clone)]
@@ -426,6 +446,9 @@ const OPS: &[(&str, &str)] = &[
 /// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
 /// document, summed.
 const MAX_AST_NODES: usize = 100_000;
+
+/// `limitRepeat`: the largest `max` of a `repeat`.
+const MAX_REPEAT: i64 = 10_000;
 
 /// The nodes of a lowered expression, a `lit` counting one. Its depth is capped at
 /// `limitAstDepth` by lowering.
@@ -716,6 +739,15 @@ struct Loader {
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
+    /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
+    /// The entry in use is held in `scope` and its place here is empty.
+    scopes: Vec<Scoped>,
+    /// The entry of `scopes` in use.
+    scope_id: usize,
+    /// The expression nodes lowered so far as Cost(d) counts them.
+    weight: u64,
+    /// For Cost(d): the part of `weight` each graph slot's own members hold.
+    own_weight: BTreeMap<usize, u64>,
 }
 
 impl Loader {
@@ -908,6 +940,20 @@ impl Loader {
                     "Clearance is reserved for the envelopes this definition declares",
                 ));
             }
+        }
+        let roots = envelopes.iter().map(|(_, slot)| slot);
+        let roots = roots.chain(entries.iter().flat_map(|e| &e.ops));
+        let total = cost::total(&self.graph, &self.own_weight, self.weight, roots);
+        if total > cost::MAX_COST {
+            self.report(LoadError::Invalid {
+                code: "limitCost",
+                path: String::new(),
+                message: format!(
+                    "a cost of at least {total} units, past limitCost ({}), with every op weighing 1",
+                    cost::MAX_COST
+                ),
+                source: None,
+            });
         }
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
@@ -1443,6 +1489,7 @@ impl Loader {
         }
         let was_within = self.nodes <= MAX_AST_NODES;
         self.nodes += count(&node);
+        self.weight += cost::nodes(&node);
         if self.nodes > MAX_AST_NODES {
             // Reported once, where the count first passes the limit.
             if was_within {
@@ -1576,11 +1623,39 @@ impl Loader {
         inputs: &BTreeMap<String, Input>,
     ) -> Vec<usize> {
         let mut work = Vec::new();
-        let slots = self.reserve(list, path, &mut work);
-        while let Some((slot, v, path)) = work.pop() {
+        let slots = self.reserve(list, path, 0, &mut work);
+        while let Some((slot, v, path, scope)) = work.pop() {
+            self.use_scope(scope);
+            let weight = self.weight;
             self.graph[slot] = self.op(v, &path, inputs, &mut work);
+            self.own_weight.insert(slot, self.weight - weight);
         }
+        self.use_scope(0);
         slots
+    }
+
+    /// Makes entry `id` of [`Loader::scopes`] the scope expressions lower and resolve in.
+    fn use_scope(&mut self, id: usize) {
+        if id != self.scope_id {
+            std::mem::swap(&mut self.scope, &mut self.scopes[self.scope_id].scope);
+            std::mem::swap(&mut self.scope, &mut self.scopes[id].scope);
+            self.scope_id = id;
+        }
+    }
+
+    /// A new entry of [`Loader::scopes`], for a `repeat` body.
+    fn new_scope(&mut self, scoped: Scoped) -> usize {
+        if self.scopes.is_empty() {
+            // The document's scope, held in `scope` while it is in use.
+            self.scopes.push(Scoped::default());
+        }
+        self.scopes.push(scoped);
+        self.scopes.len() - 1
+    }
+
+    /// The innermost enclosing `repeat` without a `key`, in the scope in use.
+    fn keyless(&self) -> Option<&String> {
+        self.scopes.get(self.scope_id)?.keyless.as_ref()
     }
 
     /// A slot in the graph for `op`, or for an op still to load.
@@ -1589,25 +1664,39 @@ impl Loader {
         self.graph.len() - 1
     }
 
-    /// The slots of a member holding one op or a list (a `switch` case), queued in `work`: a
-    /// list's ops at `path/<i>`, a single op at `path` itself.
-    fn body<'v>(&mut self, v: &'v Value, path: String, work: &mut Work<'v>) -> Vec<usize> {
+    /// The slots of a member holding one op or a list (a `switch` case, a `repeat` body),
+    /// queued in `work` to lower in scope `scope`: a list's ops at `path/<i>`, a single op at
+    /// `path` itself.
+    fn body<'v>(
+        &mut self,
+        v: &'v Value,
+        path: String,
+        scope: usize,
+        work: &mut Work<'v>,
+    ) -> Vec<usize> {
         match v {
-            Value::Array(ops) => self.reserve(ops, &path, work),
+            Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
-                work.push((slot, op, path));
+                work.push((slot, op, path, scope));
                 vec![slot]
             }
         }
     }
 
-    /// A graph slot for each op of `list`, at `<path>/<i>`, queued to load in list order.
-    fn reserve<'v>(&mut self, list: &'v [Value], path: &str, work: &mut Work<'v>) -> Vec<usize> {
+    /// A graph slot for each op of `list`, at `<path>/<i>`, queued to load in list order in
+    /// scope `scope`.
+    fn reserve<'v>(
+        &mut self,
+        list: &'v [Value],
+        path: &str,
+        scope: usize,
+        work: &mut Work<'v>,
+    ) -> Vec<usize> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
         let queued = list.iter().enumerate().rev();
-        work.extend(queued.map(|(i, v)| (first + i, v, format!("{path}/{i}"))));
+        work.extend(queued.map(|(i, v)| (first + i, v, format!("{path}/{i}"), scope)));
         (first..self.graph.len()).collect()
     }
 
@@ -1623,7 +1712,18 @@ impl Loader {
         let m = self.keep(obj(v, path))?;
         let name = self.keep(str_member(m, "op", path))?;
         match name {
-            "group" | "switch" => self.structure(name, m, path, work),
+            "group" | "switch" | "repeat" => self.structure(name, m, path, work),
+            "use" | "element" => match self.keyless().cloned() {
+                Some(repeat) => {
+                    self.op_id(m, path);
+                    self.report(invalid(
+                        &format!("{path}/op"),
+                        format!("a {name} in the body of the repeat at {repeat}, which has no key"),
+                    ));
+                    None
+                }
+                None => self.solid(name, m, path, inputs, false),
+            },
             _ => self.solid(name, m, path, inputs, false),
         }
     }
@@ -1974,8 +2074,11 @@ impl Loader {
                 for (id, env) in utf16_order(e) {
                     let path = format!("/interface/envelopes/{}", token(id));
                     self.id(id, &path);
+                    let weight = self.weight;
                     if let Some(op) = self.envelope(env, &path, inputs) {
-                        envelopes.push((id.clone(), self.slot(Some(op))));
+                        let slot = self.slot(Some(op));
+                        self.own_weight.insert(slot, self.weight - weight);
+                        envelopes.push((id.clone(), slot));
                     }
                 }
             }

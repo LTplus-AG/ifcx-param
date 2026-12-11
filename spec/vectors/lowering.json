@@ -8,6 +8,7 @@
     "repeat-after": [{"op":"repeat","id":"r","index":"i","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box","x":"= [0 m, 1 m]","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}},{"op":"block","id":"next","x":"$value","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}],
     "repeat-a-body": [{"op":"repeat","id":"r","index":"a","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box","x":"$value","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}}],
     "repeat-handedness-body": [{"op":"repeat","id":"r","index":"handedness","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box","x":"$value","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}}],
+    "repeat-nested-same-index": [{"op":"repeat","id":"r","index":"i","count":2,"max":2,"key":"= \"k\"","body":{"op":"repeat","id":"r2","index":"i","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box","x":"$value","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}}}],
     "repeat-sibling-body": [{"op":"repeat","id":"r","index":"i","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box","x":"= [0 m, 1 m]","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}},{"op":"repeat","id":"r2","index":"i","count":2,"max":2,"key":"= \"k\"","body":{"op":"block","id":"box2","x":"$value","y":"= [0 m, 1 m]","z":"= [0 m, 1 m]"}}]
   },
   "cases": [
@@ -222,6 +223,7 @@
     {"id":"field-on-profile-set","rule":"rule-5","text":"= ps.profiles","note":"pending (Annex C item 37); lowers","ast":{"op":"ref","args":["ps","profiles"]}},
     {"id":"repeat-index-sibling","rule":"rule-5","text":"= [0 m, i * 1 m]","host":"repeat-sibling-body","note":"two repeats that are not nested may share an index name","ast":{"op":"list","args":[{"op":"lit","args":[0,{"m":1}]},{"op":"*","args":[{"op":"ref","args":["i"]},{"op":"lit","args":[1,{"m":1}]}]}]}},
     {"id":"repeat-index-handedness","rule":"rule-5","text":"= [0 m, 1 m]","host":"repeat-handedness-body","error":"load","why":"handedness is reserved, so not an index name"},
+    {"id":"repeat-index-nested","rule":"rule-5","text":"= [0 m, i * 1 m]","host":"repeat-nested-same-index","error":"load","why":"a nested repeat's index may not equal an enclosing repeat's (Annex C item 46)"},
     {"id":"lambda-shadows-index","rule":"rule-5","text":"= map([1], i => i)","host":"repeat-body","ast":{"op":"map","args":[{"op":"list","args":[{"op":"lit","args":[1]}]},{"op":"lambda","args":["i",{"op":"ref","args":["i"]}]}]}},
     {"id":"repeat-index-count","rule":"rule-5","text":"= i + 1","host":"repeat-count","error":"load","why":"the index is not in scope in count"},
     {"id":"repeat-index-after","rule":"rule-5","text":"= [0 m, i * 1 m]","host":"repeat-after","error":"load","why":"the index is not in scope after the repeat"},

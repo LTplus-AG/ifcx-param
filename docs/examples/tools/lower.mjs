@@ -694,6 +694,8 @@ function loadChecks(d, checkNames) {
       if (x.op === 'repeat' && Object.hasOwn(x, 'index')) {
         if (typeof x.index !== 'string') throw new Error(`expected a repeat index name, got ${JSON.stringify(x.index)}`);
         identifier(x.index, 'a repeat index name');
+        // Past the shared namespace, a name in scope is an enclosing repeat's index (Annex C item 46).
+        if (scope.has(x.index)) throw new Error(`repeat index ${x.index} equals an enclosing repeat's`);
       }
       if (Object.hasOwn(x, 'id')) {
         if (!isId(x.id) || opIds.has(x.id)) throw new Error(`op id ${JSON.stringify(x.id)} is outside the id grammar or not unique`);

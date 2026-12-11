@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- `definition`: `repeat` loads and evaluates. `count` must type as an integer and `key` as a
+  string at load, computed or not (Annex C item 58); `max` is an integer literal up to
+  `limitRepeat` (10,000), past which loading fails with `limitRepeat`. The index is bound in
+  `key` and `body` only, as an integer. At evaluation the repeat's `at` comes first (E4), then
+  `count`, which outside `0..max` is `repeatCount`; then each index in order, its key first: a
+  key outside `[A-Za-z0-9_.-]{1,64}` is `malformedKey` and one equal to an earlier key of the
+  same repeat is `duplicateKey`, both at `key`. A `use` or `element` in the body of a repeat
+  without `key` is a load error at its `op`. `keyKind` takes `ordinal`; any other value is
+  unsupported until Annex C item 42 lists the set.
+- `definition`: a definition whose Cost(d) (`spec/limits.md`, The static recurrence) passes
+  `limitCost` (10,000,000) fails to load with `limitCost` at `#`, next to any other load error.
+  A string literal of n code points counts 1 + n / 64 nodes. Every op weighs 1 until the M1a
+  kernel weights land (provisional), which bounds nested repeats over ops that emit nothing.
+- `definition`, new: `Failure::Limit`, a limit metered per instance, with no path. An instance
+  that emits more than 100,000 records fails with `limitRecords`.
+- `expr`: `Scope::with_repeat_index` rejects an index equal to an enclosing repeat's
+  (`duplicateName`, Annex C item 46), where it replaced it. The scope it returns shares the
+  namespace instead of copying it, so a definition with many inputs and many repeats loads in
+  memory linear in its size. Two scopes are equal when their names match and their repeat
+  indices match in nesting order.
 - `definition`: `group` and `switch` load and evaluate (`spec/ops.md`, Structure). The ops of a
   definition load into an op graph, and evaluation expands it into flat records in the
   canonical order, each record's `frames` its own `at` and then each enclosing op's `at`,

@@ -34,6 +34,8 @@ pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc:
 pub ifcx_param::definition::Failure::Evaluation::code: &'static str
 pub ifcx_param::definition::Failure::Evaluation::path: alloc::string::String
 pub ifcx_param::definition::Failure::Evaluation::source: core::option::Option<ifcx_param::definition::SourceSpan>
+pub ifcx_param::definition::Failure::Limit
+pub ifcx_param::definition::Failure::Limit::code: &'static str
 pub ifcx_param::definition::Failure::Unsupported
 pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
