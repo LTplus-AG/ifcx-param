@@ -1,0 +1,30 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The JavaScript bindings of the document API (ADR 0020, D1 and D16), built with wasm-bindgen
+# into the npm package in `npm/`. Not published: `@ifc-lite/wasm` links `ifcx-param` itself.
+[package]
+name = "ifcx-param-wasm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MPL-2.0 AND MIT"
+repository.workspace = true
+description = "JavaScript bindings of the ifcx-param document API"
+publish = false
+
+# No unit tests: the bindings are tested under Node (`npm/test`). A test binary would also link
+# the wasm-bindgen imports, which wasmtime cannot satisfy on wasm32-wasip1.
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+# The CLI in CI (`.github/workflows/ci.yml`) and `npm/build.mjs` must be this exact version.
+[dependencies]
+ifcx-param = { path = "../param" }
+wasm-bindgen = "=0.2.130"
+
+[lints]
+workspace = true

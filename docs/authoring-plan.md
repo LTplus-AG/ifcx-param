@@ -238,7 +238,7 @@ ifc-lite kernel adapter and comes later.
 | Registry code `unsupported` | `param_check`, `param_flex` | done ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)): `Failure::Unsupported`, `LoadError::registry_code` | M1a |
 | Text form for every AST that loads | print, formatting, graph to text | compound units in text and printer done ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)), within `limitUnitNames` in the printer's form ([D15][decided], amended 2026-12-11) | M1a |
 | Span for each diagnostic, in UTF-16 code units | editor squiggles | done for expression errors, through typing and evaluation ([D5][decided], [D12][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); document diagnostics with the loader | M1a, with editor diagnostics |
-| Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M1a |
+| Kernel-free wasm build and npm package with a document API | browser editor, MCP | `rust/param-wasm` and `npm/`, built and tested under Node in CI; unpublished until the 0.x release ([Sequencing](#5-sequencing)) | M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
 | Signing, index | publish | distribution work | M5 |

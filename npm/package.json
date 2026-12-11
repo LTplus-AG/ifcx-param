@@ -1,0 +1,33 @@
+{
+  "name": "ifcx-param",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ifcx-param document API for JavaScript: load, describe and flex parametric definitions (wasm, no geometry kernel)",
+  "license": "MPL-2.0 AND MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LTplus-AG/ifcx-param.git",
+    "directory": "npm"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./wasm": "./pkg/ifcx_param_wasm_bg.wasm"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "pkg/ifcx_param_wasm.js",
+    "pkg/ifcx_param_wasm_bg.wasm"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
