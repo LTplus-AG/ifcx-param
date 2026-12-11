@@ -335,8 +335,8 @@ impl Nodes<'_> {
         let Some(code) = failed(depth[0], bounds[0]) else {
             return Ok(());
         };
-        // The instance's slot key whose candidates the charge fails through: the one key
-        // without whose slot value the instance would pass (`spec/evaluation.md`, Diagnostics).
+        // The instance's slot key whose candidates the charge fails through: the one key with
+        // whose slot left unset the charge would pass (`spec/evaluation.md`, Diagnostics).
         let root = &self.nodes[0];
         let keys: BTreeSet<&str> = root
             .uses
@@ -346,7 +346,7 @@ impl Nodes<'_> {
         let mut passing = keys.into_iter().filter(|&k| {
             let kept = |c: usize| self.nodes[c].key.as_deref() != Some(k);
             let (d, b) = self.measure(0, &depth, &bounds, kept);
-            failed(d, b).is_none()
+            failed(d, b) != Some(code)
         });
         let key = match (passing.next(), passing.next()) {
             (Some(k), None) => Some(k.to_string()),

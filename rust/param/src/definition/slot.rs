@@ -103,8 +103,11 @@ impl SlotValue {
         {
             return None;
         }
-        // A pin and digest of the wire schema's forms (`pin`, `digest`), as for `ifcxparam::ref`.
-        let pin = super::nest::pin(v).filter(|(d, g)| pattern::pin(d) && pattern::digest(g))?;
+        // A stored pin and digest take the wire schema's forms (`pin`, `digest`), as an
+        // `ifcxparam::ref`'s do. A `default`'s are left to the schema check, which names the
+        // member that breaks the rule.
+        let pin = super::nest::pin(v)
+            .filter(|(d, g)| form == Form::Literal || (pattern::pin(d) && pattern::digest(g)))?;
         let values = match m.get("values") {
             None => BTreeMap::new(),
             Some(Value::Object(values)) => values.clone(),

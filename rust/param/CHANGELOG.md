@@ -74,7 +74,7 @@
   value is the new `Failure::SlotCycle`, with the slot path of that chain and the instance's
   slot key that selects it, and `limitUseDepth`, `limitUseCount` and `limitCost` count each slot
   use with its candidate (`spec/limits.md`), as the new `Failure::Charge`, whose diagnostic
-  carries as `attribute` the one slot key of the instance without whose slot value the instance
+  carries as `attribute` the one slot key of the instance with whose slot left unset the charge
   would pass. A slot input holds only a presence marker, which `isSet` reads; its `sourceHash`
   `values` member is `{"definition": "<id>", "values": {...}}`, with every pin inside `values`
   reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`, and `null`

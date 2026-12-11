@@ -690,6 +690,27 @@ fn a_slot_use_counts_its_candidate_in_step_4() {
     // 1000 × a candidate of about 10^5 units passes limitCost.
     assert_eq!(uses("costly", 1000, false), charge("limitCost", None));
     assert_eq!(uses("costly", 1000, true), charge("limitCost", Some("s")));
+    // Slot `a` alone fails the depth charge; unset, the instance still fails, on Uses through
+    // the `default` of `b`. The depth charge is `a`'s.
+    let uses_b = repeat(1000, r#"{"op": "use", "id": "u", "slot": "b"}"#);
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"a": {{"type": {WALL}, "optional": true}},
+            "b": {{"type": {WALL}, "default": {}}}}},
+        "representations": [{{"identifier": "Body", "ops": [
+            {{"op": "use", "id": "v", "slot": "a"}}, {uses_b}]}}]}}"#,
+        slot_value("many", "")
+    );
+    let chain = slot_chain(10);
+    let mut both: Vec<(&str, String)> =
+        chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    both.extend(bundle.iter().cloned());
+    let given = format!(r#"{{"a": {}}}"#, slot_value("c0", ""));
+    assert_eq!(
+        evaluate(&root, &both, &given).err(),
+        charge("limitUseDepth", Some("a"))
+    );
 }
 
 /// A slot value nested near `limitJsonDepth`, each level setting the next candidate's slot, is
@@ -852,5 +873,16 @@ fn a_malformed_pin_or_digest_is_value_type() {
             "s",
             Some("/values/bracket")
         )]))
+    );
+}
+
+/// A source-form slot `default` whose pin is not of the wire schema's form fails to load at the
+/// member that breaks the rule, as in canonical form.
+#[test]
+fn a_malformed_default_pin_fails_at_its_member() {
+    let default = format!(r#"{{"definition": "example.org/test/c@1", "digest": "{ZEROS}"}}"#);
+    assert_eq!(
+        errors(&holder("root", WALL, &default, "[]"), &[]),
+        ["load #/inputs/s/default/definition"]
     );
 }

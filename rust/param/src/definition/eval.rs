@@ -91,7 +91,7 @@ pub enum Failure {
     Charge {
         /// The registry code.
         code: &'static str,
-        /// The instance's slot input without whose slot value the charge would pass, when
+        /// The instance's slot input with whose slot left unset the charge would pass, when
         /// exactly one is.
         key: Option<String>,
     },
