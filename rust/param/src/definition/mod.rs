@@ -701,31 +701,32 @@ impl Definition {
         }
         let bytes = canonical_string(&parsed).map_err(|e| vec![LoadError::from_json(e)])?;
         let nested = nest.prepare(&parsed);
-        let def = Self::load_prepared(&bytes, parsed.clone(), nested)?;
+        let def = Self::load_prepared(&bytes, &parsed, nested)?;
         Ok((def, bytes, parsed))
     }
 
     fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, Vec<LoadError>> {
         let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
-        let nested = nest.prepare(&document);
-        Self::load_prepared(bytes, document, nested)
-    }
-
-    /// Loads canonical `bytes`, parsed as `document`, its nested definitions already resolved.
-    fn load_prepared(
-        bytes: &str,
-        document: Value,
-        nested: nest::Prepared,
-    ) -> Result<Self, Vec<LoadError>> {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(vec![invalid("", "the bytes are not in canonical form")]);
         }
-        check_definition(&document).map_err(|f| vec![invalid(&f.path, f.message)])?;
+        let nested = nest.prepare(&document);
+        Self::load_prepared(bytes, &document, nested)
+    }
+
+    /// Loads `document`, whose canonical bytes are `bytes`, its nested definitions already
+    /// resolved.
+    fn load_prepared(
+        bytes: &str,
+        document: &Value,
+        nested: nest::Prepared,
+    ) -> Result<Self, Vec<LoadError>> {
+        check_definition(document).map_err(|f| vec![invalid(&f.path, f.message)])?;
         let loader = Loader {
             nested,
             ..Loader::default()
         };
-        loader.load(&document, digest(bytes.as_bytes()))
+        loader.load(document, digest(bytes.as_bytes()))
     }
 
     /// Loads a source-form definition document (`form: source`): expression positions hold
@@ -757,7 +758,7 @@ impl Definition {
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
         let parsed = parse_document(&bytes).map_err(|e| vec![LoadError::from_json(e)])?;
-        let stored = Self::load_prepared(&bytes, parsed, nested)?;
+        let stored = Self::load_prepared(&bytes, &parsed, nested)?;
         Ok((
             Self {
                 evaluation_digest: stored.evaluation_digest,

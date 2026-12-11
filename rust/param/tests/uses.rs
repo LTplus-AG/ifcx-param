@@ -461,3 +461,146 @@ fn a_decomposed_ref_resolves_once() {
     let _ = load_counting(&root, &bundle, &calls);
     assert_eq!(calls.get(), n);
 }
+
+/// A use of `example.org/test/<name>@1.0.0` pinned with a digest of `d` repeated.
+fn use_at(id: &str, name: &str, d: char) -> String {
+    let digest: String = std::iter::repeat_n(d, 64).collect();
+    format!(
+        r#"{{"op": "use", "id": "{id}", "ref": {{"definition": "example.org/test/{name}@1.0.0", "digest": "sha256-{digest}"}}}}"#
+    )
+}
+
+/// The errors of loading `root` from `defs`, each `(name, digest char, document)`; a pin not in
+/// `defs` is unresolved. Counts the resolver's calls.
+fn load_digests(root: &str, defs: &[(String, char, String)], calls: &Cell<usize>) -> Vec<String> {
+    let bundle: BTreeMap<(String, String), String> = defs
+        .iter()
+        .map(|(n, d, doc)| {
+            let digest: String = std::iter::repeat_n(*d, 64).collect();
+            (
+                (
+                    format!("example.org/test/{n}@1.0.0"),
+                    format!("sha256-{digest}"),
+                ),
+                doc.clone(),
+            )
+        })
+        .collect();
+    let resolve = |pin: &str, digest: &str| {
+        calls.set(calls.get() + 1);
+        bundle.get(&(pin.to_string(), digest.to_string())).cloned()
+    };
+    match Document::load_with(root, &resolve) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} {}",
+                    d.code.unwrap_or("-"),
+                    d.path.as_deref().unwrap_or("")
+                )
+            })
+            .collect(),
+    }
+}
+
+/// Two digests of one `<id>@<version>` are two pins: reaching the second after the first is
+/// placed is no cycle, in either op order.
+#[test]
+fn a_second_digest_of_a_placed_definition_is_no_cycle() {
+    let leaf = |d: char| ("x".to_string(), d, definition("x", BLOCK));
+    for s_ops in [
+        [use_at("u0", "x", 'a'), use_at("u1", "y", 'a')],
+        [use_at("u0", "y", 'a'), use_at("u1", "x", 'a')],
+    ] {
+        let defs = vec![
+            leaf('a'),
+            leaf('b'),
+            (
+                "s".to_string(),
+                'a',
+                definition("s", &format!("[{}]", s_ops.join(", "))),
+            ),
+            (
+                "y".to_string(),
+                'a',
+                definition("y", &format!("[{}]", use_at("u", "x", 'b'))),
+            ),
+        ];
+        let root = definition("root", &format!("[{}]", use_at("u", "s", 'a')));
+        let calls = Cell::new(0);
+        assert_eq!(load_digests(&root, &defs, &calls), Vec::<String>::new());
+        assert_eq!(calls.get(), 4);
+    }
+}
+
+/// Depth runs through a second digest of a definition already placed, in either op order:
+/// root → p1 → p2 → d → x(b) → c1 … c6 is 10 deep.
+#[test]
+fn depth_runs_through_a_second_digest() {
+    let mut chain: Vec<(String, char, String)> = (1..=6)
+        .map(|i| {
+            let ops = match i {
+                6 => BLOCK.to_string(),
+                _ => format!("[{}]", use_at("u", &format!("c{}", i + 1), 'a')),
+            };
+            (format!("c{i}"), 'a', definition(&format!("c{i}"), &ops))
+        })
+        .collect();
+    chain.push(("x".into(), 'a', definition("x", BLOCK)));
+    chain.push((
+        "x".into(),
+        'b',
+        definition("x", &format!("[{}]", use_at("u", "c1", 'a'))),
+    ));
+    chain.push((
+        "p1".into(),
+        'a',
+        definition("p1", &format!("[{}]", use_at("u", "p2", 'a'))),
+    ));
+    chain.push((
+        "p2".into(),
+        'a',
+        definition("p2", &format!("[{}]", use_at("u", "d", 'a'))),
+    ));
+    for d_ops in [
+        [use_at("u0", "x", 'a'), use_at("u1", "x", 'b')],
+        [use_at("u0", "x", 'b'), use_at("u1", "x", 'a')],
+    ] {
+        let mut defs = chain.clone();
+        defs.push((
+            "d".into(),
+            'a',
+            definition("d", &format!("[{}]", d_ops.join(", "))),
+        ));
+        let root = definition("root", &format!("[{}]", use_at("u", "p1", 'a')));
+        let calls = Cell::new(0);
+        assert_eq!(load_digests(&root, &defs, &calls), ["limitUseDepth #"]);
+    }
+}
+
+/// A chain whose every level uses the next under two digests loads without recursing, each
+/// pin resolved once.
+#[test]
+fn two_digests_per_level_do_not_recurse() {
+    let n = 3000;
+    let defs: Vec<(String, char, String)> = (0..n)
+        .flat_map(|i| {
+            let ops = match i + 1 < n {
+                true => format!(
+                    "[{}, {}]",
+                    use_at("u0", &format!("x{}", i + 1), 'a'),
+                    use_at("u1", &format!("x{}", i + 1), 'b')
+                ),
+                false => BLOCK.to_string(),
+            };
+            let doc = definition(&format!("x{i}"), &ops);
+            [('a', doc.clone()), ('b', doc)].map(|(d, doc)| (format!("x{i}"), d, doc))
+        })
+        .collect();
+    let root = definition("root", &format!("[{}]", use_at("u", "x0", 'a')));
+    let calls = Cell::new(0);
+    assert_eq!(load_digests(&root, &defs, &calls), ["limitUseDepth #"]);
+    assert_eq!(calls.get(), 2 * n - 1);
+}

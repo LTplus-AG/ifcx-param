@@ -71,8 +71,8 @@ pub(crate) struct Nest<'r> {
     /// Depth(d) of each pin read, None for one that reaches a cycle: the cycle check comes
     /// first, and through a cycle there is no depth.
     depths: BTreeMap<Pin, Option<u32>>,
-    /// The `<id>@<version>` of each document being loaded, the root first.
-    loading: Vec<String>,
+    /// The root's `<id>@<version>`, once its load prepares.
+    root: Option<String>,
 }
 
 impl<'r> Nest<'r> {
@@ -81,21 +81,23 @@ impl<'r> Nest<'r> {
             resolver,
             loaded: BTreeMap::new(),
             depths: BTreeMap::new(),
-            loading: Vec::new(),
+            root: None,
         }
     }
 
     /// What each pin of `doc`'s `use` ops resolves to, loading every one not loaded yet. `doc`
-    /// is the document about to load.
+    /// is the document about to load, the root first. A nested document's pins are all loaded
+    /// by then, since the walk loads each definition after the pins it names.
     pub(super) fn prepare(&mut self, doc: &Value) -> Prepared {
-        self.loading.push(pin_of(doc).unwrap_or_default());
+        if self.root.is_none() {
+            self.root = Some(pin_of(doc).unwrap_or_default());
+        }
         let pins = ref_pins(doc);
         for pin in &pins {
             if !self.loaded.contains_key(pin) {
                 self.walk(pin.clone());
             }
         }
-        self.loading.pop();
         Prepared {
             depth: self.depth(&pins).unwrap_or(0),
             uses: pins
@@ -122,20 +124,21 @@ impl<'r> Nest<'r> {
 
     /// Resolves every pin reachable from `start` that is not loaded yet, depth first, then
     /// loads each after the pins it names. Every definition on a cycle of refs is one: each
-    /// member of a strongly connected component with a cycle, by Tarjan's algorithm, a
-    /// definition being loaded counting as reachable from every pin of the walk, since the walk
-    /// starts from its pins. Iterative, and each document is resolved and parsed once.
+    /// member of a strongly connected component with a cycle, by Tarjan's algorithm, the root
+    /// counting as reachable from every pin of the walk, since the walk starts from its pins.
+    /// Iterative, and each document is resolved and parsed once.
     fn walk(&mut self, start: Pin) {
-        let loading: BTreeSet<String> = self.loading.iter().cloned().collect();
-        if loading.contains(&start.0) {
+        let root = self.root.clone().unwrap_or_default();
+        if start.0 == root {
             self.loaded.insert(start, Nested::Cycle);
             return;
         }
-        // Tarjan's index, from 1: 0 stands for the definitions being loaded.
+        // Tarjan's index, from 1: 0 stands for the root.
         let mut count = 0;
         let mut frames: Vec<Frame> = Vec::new();
-        // The pins visited and not yet placed in a component, and each one's index by
-        // `<id>@<version>`, the identity a cycle is found by.
+        // The pins visited and not yet placed in a component, and the index of each by
+        // `<id>@<version>`, the identity a cycle is found by. A placed pin leaves `index`, so a
+        // ref with its `<id>@<version>` and another digest is a pin of its own.
         let mut unplaced: Vec<Pin> = Vec::new();
         let mut index: BTreeMap<String, usize> = BTreeMap::new();
         let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
@@ -167,7 +170,7 @@ impl<'r> Nest<'r> {
                         f.low = f.low.min(i);
                         f.to_itself |= i == f.index;
                     }
-                    None if loading.contains(&child.0) => f.low = 0,
+                    None if child.0 == root => f.low = 0,
                     None => next = Some(child),
                 }
                 continue;
@@ -179,10 +182,13 @@ impl<'r> Nest<'r> {
             if f.low == f.index {
                 let at = unplaced.iter().rposition(|p| *p == f.pin).expect("visited");
                 let component = unplaced.split_off(at);
+                for pin in &component {
+                    index.remove(&pin.0);
+                }
                 self.place(component, f.to_itself, &mut docs);
             }
         }
-        // What is left reaches a definition being loaded, which reaches it: one cycle.
+        // What is left reaches the root, which reaches it: one cycle.
         self.place(unplaced, true, &mut docs);
     }
 

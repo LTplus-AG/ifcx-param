@@ -213,7 +213,7 @@ impl Loader {
             Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
         }
         let definition = match (m.get("ref"), m.contains_key("slot")) {
-            (Some(r), false) => self.nested(r, &p("ref")),
+            (Some(r), false) => self.pinned(r, &p("ref")),
             (None, true) => {
                 self.report(unsupported(&p("slot"), "a use through a slot"));
                 None
@@ -239,7 +239,7 @@ impl Loader {
                         self.report(unsupported(&at, "a binding of a nested enum input"));
                         continue;
                     }
-                    if let Some(node) = self.expr(Some(v), &at, &input.ty.clone()) {
+                    if let Some(node) = self.expr(Some(v), &at, &input.ty) {
                         out.insert(id.clone(), node);
                     }
                 }
@@ -265,7 +265,7 @@ impl Loader {
 
     /// The definition a `ref` pins, loaded before this document, or None with the reason
     /// reported.
-    fn nested(&mut self, r: &Value, path: &str) -> Option<std::sync::Arc<super::Definition>> {
+    fn pinned(&mut self, r: &Value, path: &str) -> Option<std::sync::Arc<super::Definition>> {
         let Some((pin, digest)) = super::nest::pin(r) else {
             self.report(invalid(path, "not a {definition, digest} pin"));
             return None;
