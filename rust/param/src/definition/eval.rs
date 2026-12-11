@@ -226,26 +226,40 @@ impl Evaluation {
 /// Load rejects a mix among a definition's own solids, so a mix comes from the records a
 /// non-shared `use` merges in: `mixedPartition` (`spec/hashes-records.md`, Material partition).
 #[derive(Default)]
-struct Mixes(BTreeMap<String, (bool, bool, Option<String>)>);
+struct Mixes(BTreeMap<String, Mix>);
+
+#[derive(Default)]
+struct Mix {
+    split: bool,
+    unsplit: bool,
+    /// The `ops` of the first entry whose records made the key mixed.
+    at: Option<String>,
+}
 
 impl Mixes {
     /// Notes the records an entry at field path `entry` gave its key.
     fn note(&mut self, key: &str, entry: &str, records: &[Value]) {
-        let (split, unsplit, at) = self.0.entry(key.to_string()).or_default();
+        if records.is_empty() {
+            return;
+        }
+        if !self.0.contains_key(key) {
+            self.0.insert(key.to_string(), Mix::default());
+        }
+        let mix = self.0.get_mut(key).expect("inserted");
         for r in records {
             match r.get_member("part") {
-                Some(_) => *split = true,
-                None => *unsplit = true,
+                Some(_) => mix.split = true,
+                None => mix.unsplit = true,
             }
         }
-        if *split && *unsplit && at.is_none() {
-            *at = Some(format!("{entry}/ops"));
+        if mix.split && mix.unsplit && mix.at.is_none() {
+            mix.at = Some(format!("{entry}/ops"));
         }
     }
 
     /// The `ops` of the first entry whose records made `key` mixed, if any did.
     fn mixed(&mut self, key: &str) -> Option<String> {
-        self.0.remove(key).and_then(|(_, _, at)| at)
+        self.0.remove(key).and_then(|m| m.at)
     }
 }
 
@@ -394,6 +408,12 @@ impl Definition {
             .collect();
         let mut representations = BTreeMap::new();
         let mut entries = Vec::new();
+        // The last listed entry of each key, after which its partition is tested.
+        let last: BTreeMap<&str, usize> = listed
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.key.as_str(), i))
+            .collect();
         let mut mixes = Mixes::default();
         for (i, entry) in listed.iter().enumerate() {
             let holds = match &entry.when {
@@ -415,7 +435,7 @@ impl Definition {
             }
             // Tested after the last entry sharing the key, so an op error in any of them comes
             // first (`spec/evaluation.md`, step 6).
-            if listed[i + 1..].iter().all(|e| e.key != entry.key) {
+            if last[entry.key.as_str()] == i {
                 if let Some(path) = mixes.mixed(&entry.key) {
                     return Err(Run::fail(path, "mixedPartition"));
                 }
@@ -981,11 +1001,12 @@ fn partition(
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Each part's records and the first record's material, by part name.
-        let mut parts: BTreeMap<String, (Vec<Value>, Option<Value>)> = BTreeMap::new();
+        // Records without a part take the object's material: no `part`, no `material`.
+        let mut parts: BTreeMap<Option<String>, (Vec<Value>, Option<Value>)> = BTreeMap::new();
         for (i, r) in list.iter().enumerate() {
             let name = match r.get_member("part") {
-                Some(Value::String(s)) => s.clone(),
-                _ => String::new(),
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
             };
             let (records, _) = parts.entry(name).or_insert_with(|| {
                 let material = r.get_member("material").and_then(|m| m.get_member("ref"));
@@ -999,10 +1020,10 @@ fn partition(
                 Some(m) => obj([("material", m)]),
                 None => obj([]),
             };
-            let name = if split {
-                format!("{key}.{part}")
-            } else {
-                key.clone()
+            // A split key's records all have a part: evaluation fails a mix (`mixedPartition`).
+            let name = match (&part, split) {
+                (Some(part), true) => format!("{key}.{part}"),
+                _ => key.clone(),
             };
             if children.contains_key(&name) {
                 collision.get_or_insert_with(|| name.clone());
@@ -1012,8 +1033,7 @@ fn partition(
                 ("records".to_string(), Value::Array(records)),
                 ("inherits".to_string(), inherits),
             ]);
-            // Records without a part take the object's material: no `part`, no `material`.
-            if !part.is_empty() {
+            if let Some(part) = part {
                 child.insert("part".into(), Value::String(part));
             }
             children.insert(name, Value::Object(child));

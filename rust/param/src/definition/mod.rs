@@ -288,6 +288,14 @@ struct Entry {
     ops: Vec<usize>,
 }
 
+/// An inline table of `input` and `article` columns, as [`Loader::tables`] found it.
+struct RowTable<'v> {
+    name: &'v str,
+    must_match: Option<&'v Value>,
+    columns: &'v BTreeMap<String, Value>,
+    rows: &'v BTreeMap<String, Value>,
+}
+
 /// One op of the op graph: a solid, or an op that expands others.
 #[derive(Debug, Clone)]
 struct Op {
@@ -1353,16 +1361,13 @@ impl Loader {
     }
 
     /// Catalog tables load and are not read. An inline table whose columns all have the role
-    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`]: it holds rows a
-    /// writer expands into a type node, and nothing evaluation reads. Any other table is
-    /// unsupported.
-    fn tables<'v>(
-        &mut self,
-        tables: Option<&'v Value>,
-    ) -> Vec<(&'v str, &'v BTreeMap<String, Value>)> {
-        let mut rows = Vec::new();
+    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`] with its
+    /// `mustMatchRow`, columns and rows: it holds rows a writer expands into a type node, and
+    /// nothing evaluation reads. Any other table is unsupported.
+    fn tables<'v>(&mut self, tables: Option<&'v Value>) -> Vec<RowTable<'v>> {
+        let mut out = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {
-            return rows;
+            return out;
         };
         for (name, t) in tables {
             let path = format!("/tables/{}", token(name));
@@ -1394,20 +1399,31 @@ impl Loader {
             );
             let has = |ks: &[&str]| ks.iter().any(|k| t.contains_key(*k));
             let all = |ks: &[&str]| ks.iter().all(|k| t.contains_key(*k));
+            let row_roles = |c: &Value| matches!(c.get_member("role"), Some(Value::String(r)) if r == "input" || r == "article");
             // The three exclusive forms: catalog, inline, pinned package.
             if t.contains_key("catalog") && !has(&["package", "digest", "columns", "rows", "keys"])
             {
                 // Not read by records or stamps.
-            } else if all(&["columns", "rows"])
-                && !has(&["catalog", "package", "digest", "keys"])
-                && matches!(t.get("columns"), Some(Value::Object(c)) if c.values().all(|c| {
-                    matches!(c.get_member("role"), Some(Value::String(r)) if r == "input" || r == "article")
-                }))
-            {
-                rows.push((name.as_str(), t));
-            } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"])
-                || all(&["package", "digest"])
-                    && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
+            } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
+                match (t.get("columns"), t.get("rows")) {
+                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
+                        if !t.contains_key("keys") && columns.values().all(row_roles) =>
+                    {
+                        self.data_tables.insert(name.clone());
+                        out.push(RowTable {
+                            name,
+                            must_match: t.get("mustMatchRow"),
+                            columns,
+                            rows,
+                        });
+                    }
+                    _ => {
+                        self.report(unsupported(&path, "a lookup table"));
+                        self.broken.insert(name.clone());
+                    }
+                }
+            } else if all(&["package", "digest"])
+                && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
             {
                 self.report(unsupported(&path, "a lookup table"));
                 self.broken.insert(name.clone());
@@ -1416,32 +1432,21 @@ impl Loader {
                 self.broken.insert(name.clone());
             }
         }
-        rows
+        out
     }
 
     /// Checks the inline tables [`Loader::tables`] returned (`spec/value-resolution.md`, Rows):
     /// `mustMatchRow` is a boolean, each `input` column names a declared input, and each of its
     /// cells is `null` or a literal of that input's type. An `article` cell is not read. An
     /// expression that reads such a table is unsupported: `lookup` reads only `lookup` columns,
-    /// which these tables do not have. A material or slot input column is unsupported.
-    fn rows(
-        &mut self,
-        tables: &[(&str, &BTreeMap<String, Value>)],
-        inputs: &BTreeMap<String, Input>,
-    ) {
-        for &(name, t) in tables {
-            let path = format!("/tables/{}", token(name));
-            self.data_tables.insert(name.to_string());
-            if !matches!(t.get("mustMatchRow"), None | Some(Value::Bool(_))) {
+    /// which these tables do not have. A material input column is unsupported.
+    fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) {
+        for table in tables {
+            let path = format!("/tables/{}", token(table.name));
+            if !matches!(table.must_match, None | Some(Value::Bool(_))) {
                 self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
             }
-            let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
-                (t.get("columns"), t.get("rows"))
-            else {
-                self.report(invalid(&path, "columns or rows not an object"));
-                continue;
-            };
-            for (column, c) in columns {
+            for (column, c) in table.columns {
                 if c.get_member("role") != Some(&Value::String("input".into())) {
                     continue;
                 }
@@ -1456,12 +1461,13 @@ impl Loader {
                     self.report(unsupported(&at, "a material input column"));
                     continue;
                 }
-                for (row, cells) in rows {
+                for (row, cells) in table.rows {
                     let cell = cells.get_member(column).unwrap_or(&Value::Null);
                     if *cell != Value::Null {
-                        let at = format!("{path}/rows/{}/{}", token(row), token(column));
-                        let lit = input_literal(cell, &input.ty, &self.scope);
-                        self.keep(lit.map_err(|e| expr_error(&at, e)));
+                        let lit = input_literal(cell, &input.ty, &self.scope).map_err(|e| {
+                            expr_error(&format!("{path}/rows/{}/{}", token(row), token(column)), e)
+                        });
+                        self.keep(lit);
                     }
                 }
             }

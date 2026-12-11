@@ -275,12 +275,12 @@ function geometry(ctx, only) {
   reps.forEach(({ rep, ri, key }, i) => {
     const sub = { ...ctx, key };
     const base = `/representations/${ri}`;
-    if (rep.when === undefined || evalAt(sub, rep.when, `${base}/when`)) {
-      rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
-      const m = ctx.mixes.get(key);
-      if (only === undefined && m?.split && m.unsplit && m.at === null) m.at = `${base}/ops`;
-    }
-    if (only === undefined && !reps.slice(i + 1).some((r) => r.key === key) && ctx.mixes.get(key)?.at) fail(ctx, 'mixedPartition', ctx.mixes.get(key).at);
+    const holds = rep.when === undefined || evalAt(sub, rep.when, `${base}/when`);
+    if (holds) rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
+    if (only !== undefined) return;
+    const m = ctx.mixes.get(key);
+    if (holds && m?.split && m.unsplit && m.at === null) m.at = `${base}/ops`;
+    if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
   });
 }
 function outputs(ctx) {
