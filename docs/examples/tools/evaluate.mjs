@@ -372,13 +372,14 @@ export function runFlex(doc, packages = {}) {
     return { index: i + 1, problems: tool.length ? tool : problems, derived: r.derived, checks: r.checks };
   });
 }
-// Evaluated port record: optional fields (system, code, connectionTypes, nominalSize, size) are
-// written only when the definition declares them; `code` and `connectionTypes` are expressions.
+// Evaluated port record: optional fields (system, code, connectionTypes, nominalSize, size and a
+// cable's voltage, phases and crossSection) are written only when the definition declares them;
+// all but `system` are expressions.
 export function evalPort(p, ev) {
   const r = { frame: { origin: ev(p.frame.origin), axis: ev(p.frame.axis), refDirection: ev(p.frame.refDirection) },
     domain: p.domain, flow: p.flow };
   if (p.system !== undefined) r.system = p.system;
-  for (const k of ['code', 'connectionTypes', 'nominalSize', 'size']) if (p[k] !== undefined) r[k] = ev(p[k]);
+  for (const k of ['code', 'connectionTypes', 'nominalSize', 'size', 'voltage', 'phases', 'crossSection']) if (p[k] !== undefined) r[k] = ev(p[k]);
   return r;
 }
 // A port whose `when` is false is absent. `each` runs each port's evaluation; a port it returns

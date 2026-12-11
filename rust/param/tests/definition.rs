@@ -1149,6 +1149,16 @@ fn load_rulings() {
         load_errors(&port(&format!(r#""axis": {v}"#), "")),
         ["invalid /interface/ports/p/frame/refDirection"]
     );
+    // A 1.0 frame with `rotate` and half a frame: both errors.
+    assert_eq!(
+        load_errors(&at(&format!(
+            r#""axis": {v}, "rotate": {{"axis": {AXIS}, "angle": {ANGLE}}}"#
+        ))),
+        [
+            "invalid /representations/0/ops/0/at/refDirection",
+            "invalid /representations/0/ops/0/at/rotate",
+        ]
+    );
 
     // Port phases: 1 to 3 (item 42 of #34's list).
     for (phases, ok) in [("0", false), ("1", true), ("3", true), ("4", false)] {

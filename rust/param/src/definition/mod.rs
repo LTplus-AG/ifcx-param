@@ -523,7 +523,8 @@ impl Loader {
     /// order the spec gives ids and keys. Errors at one path keep the order they were found in.
     fn finish(mut self) -> Vec<LoadError> {
         // An unsupported member that already holds a load error is not reported as unsupported.
-        let invalid: Vec<String> = self
+        // Every path starting with `{path}/` sorts at or after it, so the first one there decides.
+        let invalid: BTreeSet<String> = self
             .errors
             .iter()
             .filter(|e| matches!(e, LoadError::Invalid { .. }))
@@ -532,7 +533,10 @@ impl Loader {
         self.errors.retain(|e| match e {
             LoadError::Unsupported { path, .. } => {
                 let inside = format!("{path}/");
-                !invalid.iter().any(|i| i.starts_with(&inside))
+                !invalid
+                    .range(inside.clone()..)
+                    .next()
+                    .is_some_and(|i| i.starts_with(&inside))
             }
             _ => true,
         });
@@ -651,10 +655,15 @@ impl Loader {
         }
         let interface = top.get("interface");
         let declares_ports = interface.and_then(|i| i.get_member("ports")).is_some();
+        // Declared, not loaded: an envelope with its own load error still reserves `Clearance`.
+        let declares_envelopes = matches!(
+            interface.and_then(|i| i.get_member("envelopes")),
+            Some(Value::Object(e)) if !e.is_empty()
+        );
         let (envelopes, ports) = self.interface(interface, &inputs);
         // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
         // only a `Clearance` entry can give a child name an envelope's could collide with.
-        if !envelopes.is_empty() {
+        if declares_envelopes {
             for path in clearance {
                 self.report(invalid(
                     &path,
@@ -1439,11 +1448,12 @@ impl Loader {
             self.report(unsupported(path, "a frame written as an expression"));
             return None;
         }
-        let rotate = m.get("rotate");
+        let mut rotate = m.get("rotate");
         if rotate.is_some() && after("1.3", self.release) {
+            // A load error; the frame's other members are still checked.
             let e = self.beyond("1.3", &format!("{path}/rotate"), "a rotated frame");
             self.report(e);
-            return None;
+            rotate = None;
         }
         self.only(m, &["origin", "axis", "refDirection", "rotate"], path);
         match (m.contains_key("axis"), m.contains_key("refDirection")) {

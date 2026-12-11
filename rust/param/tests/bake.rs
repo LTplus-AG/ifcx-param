@@ -771,6 +771,29 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
         }
         other => panic!("one load error, got {other:?}"),
     }
+    // Envelopes that fail to load still reserve `Clearance`: half a frame on each.
+    let axis = parse(r#"{"axis": {"op": "list", "args": [{"op": "lit", "args": [0]}, {"op": "lit", "args": [0]}, {"op": "lit", "args": [1]}]}}"#)
+        .expect("parses");
+    let Some(Value::Object(envelopes)) = get_mut(&mut doc, &["interface", "envelopes"]) else {
+        panic!("envelopes")
+    };
+    let mut want: Vec<String> = envelopes
+        .keys()
+        .map(|id| format!("/interface/envelopes/{id}/at/refDirection"))
+        .collect();
+    for e in envelopes.values_mut() {
+        if let Value::Object(e) = e {
+            e.insert("at".into(), axis.clone());
+        }
+    }
+    want.push(at);
+    let got: Vec<String> = Definition::load(&canon(&doc))
+        .err()
+        .expect("load errors")
+        .iter()
+        .map(|e| e.path().to_string())
+        .collect();
+    assert_eq!(got, want);
 }
 
 fn number(v: &Value) -> f64 {
