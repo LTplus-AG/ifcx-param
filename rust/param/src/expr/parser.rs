@@ -9,8 +9,8 @@
 use super::ast::{Lit, Node};
 use super::builtins::{builtin, check_args, Builtin};
 use super::lexer::{tokenize, Tok, Token};
-use super::lower::{check_enum, check_ref};
-use super::units::{self, Decimal, Dimension};
+use super::lower::{check_enum, check_ref, unit_error};
+use super::units::{self, Decimal, Dimension, Unit};
 use super::{Error, ErrorCode, Scope, MAX_AST_DEPTH};
 
 /// Binding power of a binary operator, lowest first; `=>` is handled by [`Parser::expr`].
@@ -189,6 +189,7 @@ impl<'t> Parser<'_, 't> {
             Some(Token {
                 tok: Tok::Name(var),
                 at,
+                ..
             }),
             Some(Token {
                 tok: Tok::Sym("=>"),
@@ -502,7 +503,7 @@ impl<'t> Parser<'_, 't> {
     /// A primary that does not nest: a number (signed by a minus before it, rule 4), a string,
     /// a boolean, or a bare name.
     fn leaf(&mut self) -> Result<Primary<'t>, Error> {
-        let Token { tok, at } = self.next()?;
+        let Token { tok, at, .. } = self.next()?;
         let negative = tok == Tok::Sym("-");
         let tok = if negative { self.next()?.tok } else { tok };
         let value = match tok {
@@ -595,13 +596,9 @@ impl<'t> Parser<'_, 't> {
         Ok((Node::Ref(path), fields.len()))
     }
 
-    /// `Number ::= "-"? Numeral Unit?`, lowered by rules 1 to 3. A unit name directly after the
-    /// numeral is its unit (rule 6).
+    /// `Number ::= "-"? Numeral Unit?`, lowered by rules 1 to 3. The unit after the numeral is
+    /// read by [`Self::unit`] (rule 6).
     fn number(&mut self, decimal: Decimal<'_>, at: usize) -> Result<Parsed, Error> {
-        let unit = match self.peek() {
-            Some(Tok::Name(u)) => units::named(u),
-            _ => None,
-        };
         let range = || {
             Error::at(
                 ErrorCode::NumberRange,
@@ -609,11 +606,10 @@ impl<'t> Parser<'_, 't> {
                 "the literal rounds past the largest finite binary64",
             )
         };
-        let lit = if let Some(unit) = unit {
-            self.i += 1;
+        let lit = if let Some(unit) = self.unit()? {
             Lit::Quantity {
                 value: unit.to_si(&decimal).ok_or_else(range)?,
-                dim: unit.dimension(),
+                dim: unit.dim,
             }
         } else if decimal.frac.is_empty() {
             Lit::Integer(decimal.integer().ok_or_else(|| {
@@ -630,6 +626,70 @@ impl<'t> Parser<'_, 't> {
             }
         };
         Ok((Node::Lit(lit), 1))
+    }
+
+    /// `Unit` after a numeral (rule 6): a unit name, then every unit part glued to it, read as
+    /// one unit. `None` when no unit name follows the numeral.
+    fn unit(&mut self) -> Result<Option<Unit>, Error> {
+        if !self.unit_name(self.i) {
+            return Ok(None);
+        }
+        let start = self.i;
+        self.i += 1;
+        while let Some(n) = self.unit_part(self.i) {
+            self.i += n;
+        }
+        let text: String = self.toks[start..self.i]
+            .iter()
+            .map(|t| match t.tok {
+                Tok::Name(s) | Tok::Sym(s) => s,
+                _ => unreachable!("a unit holds names and symbols"),
+            })
+            .collect();
+        Unit::parse(&text)
+            .map(Some)
+            .map_err(|e| unit_error(e, &text, ErrorCode::UnknownUnit).located(self.toks[start].at))
+    }
+
+    /// Whether token `k` is a unit name: a named unit not followed by `(`, which makes it a call
+    /// (grammar rule 4).
+    fn unit_name(&self, k: usize) -> bool {
+        matches!(self.toks.get(k), Some(Token { tok: Tok::Name(u), .. }) if units::named(u).is_some())
+            && self.toks.get(k + 1).is_none_or(|t| t.tok != Tok::Sym("("))
+    }
+
+    /// Whether token `k` exists and follows token `k - 1` with no whitespace between them.
+    fn glued(&self, k: usize) -> bool {
+        k > 0
+            && matches!((self.toks.get(k - 1), self.toks.get(k)), (Some(a), Some(b)) if a.end == b.at)
+    }
+
+    fn glued_sym(&self, k: usize, sym: &str) -> bool {
+        self.glued(k) && matches!(self.toks[k].tok, Tok::Sym(s) if s == sym)
+    }
+
+    /// The number of tokens of the unit part `UnitPart` at token `k`, every token glued to the one
+    /// before it: `.` or `/` and a unit name, or `/(`, unit names joined by `.`, and `)`. `None`
+    /// when no whole part starts there.
+    fn unit_part(&self, k: usize) -> Option<usize> {
+        let unit = |j| self.glued(j) && self.unit_name(j);
+        if (self.glued_sym(k, ".") || self.glued_sym(k, "/")) && unit(k + 1) {
+            return Some(2);
+        }
+        if !(self.glued_sym(k, "/") && self.glued_sym(k + 1, "(")) {
+            return None;
+        }
+        let mut j = k + 2;
+        while unit(j) {
+            if self.glued_sym(j + 1, ")") {
+                return Some(j + 2 - k);
+            }
+            if !self.glued_sym(j + 1, ".") {
+                return None;
+            }
+            j += 2;
+        }
+        None
     }
 }
 

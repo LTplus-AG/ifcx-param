@@ -74,7 +74,7 @@ What an author sees: the JSON document, with
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
   and, for values, the evaluator.
 - **Formatting**: whitespace and key order only, and never the spaces around a `/` after a unit:
-  once text takes compound units, `1 l/s` is one litre per second and `1 l / s` divides by `s`
+  text takes compound units, so `1 l/s` is one litre per second and `1 l / s` divides by `s`
   ([D15][decided]). Reprinting an expression through the AST would replace the author's units with
   SI, as above. A printer option writes a quantity in a preferred unit (the input's `displayUnit`,
   or mm for lengths) and keeps it only if it lowers to the same node ([D4][decided]).
@@ -160,9 +160,9 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |
 
 A tool given a definition with a member past what it covers returns `ok: false` and the members
-under `unsupported`, in place of its result. The registry code `unsupported`, not yet added, names
-this ([D15][decided]). It is not reported as a document failure, so these members are not
-`diagnostics`; its registry kind is settled in [#34](https://github.com/LTplus-AG/ifcx-param/issues/34).
+under `unsupported`, in place of its result. The registry code
+[`unsupported`](../spec/error-codes.md#not-implemented) names this ([D15][decided]). It is not
+reported as a document failure and has no error kind, so these members are not `diagnostics`.
 
 Not listed on purpose: `param_publish`. ADR 0020 puts publish in M5 behind human confirmation in
 the host, with id, version and digest shown, and later a signature. Until then the tools write
@@ -233,8 +233,8 @@ ifc-lite kernel adapter and comes later.
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
-| Registry code `unsupported` | `param_check`, `param_flex` | new work ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
-| Text form for every AST that loads | print, formatting, graph to text | compound units in grammar, lowering, vectors and printer ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
+| Registry code `unsupported` | `param_check`, `param_flex` | done ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)): `Failure::Unsupported`, `LoadError::registry_code` | M1a |
+| Text form for every AST that loads | print, formatting, graph to text | compound units in text and printer done ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)), within `limitUnitNames` ([D15][decided], amended 2026-12-11) | M1a |
 | Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
 | Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M1a |

@@ -296,7 +296,7 @@ impl EvalError {
 
 impl fmt::Display for EvalError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let code = self.code.registry_code().unwrap_or("unsupported");
+        let code = self.code.registry_code();
         match &self.path {
             Some(path) => write!(f, "{code} at {path}: {}", self.message),
             None => write!(f, "{code}: {}", self.message),
@@ -306,8 +306,9 @@ impl fmt::Display for EvalError {
 
 impl std::error::Error for EvalError {}
 
-/// The condition of an [`EvalError`]. Each but [`EvalErrorCode::Unsupported`] is a row of the
-/// spec's registry (`spec/error-codes.md`) of kind evaluation.
+/// The condition of an [`EvalError`]. Each maps to one row of the spec's registry
+/// (`spec/error-codes.md`): a code of kind evaluation, or `unsupported` for
+/// [`EvalErrorCode::Unsupported`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum EvalErrorCode {
@@ -329,17 +330,19 @@ pub enum EvalErrorCode {
     LimitString,
     /// `lookup` work past the meter of [`evaluate_metered`]: `limitLookup`.
     LimitLookup,
-    /// Not a condition of the spec: the [`Values`] lack a name or a table the expression reads,
-    /// or hold a value of another type than the expression was typed against, or the node is one
-    /// typing leaves pending; or the spec leaves the outcome open, as for a `null` cell in a
-    /// lookup's result column (Annex C item 60).
+    /// Registry code `unsupported`: the expression is valid, as far as this evaluator checked
+    /// it, and reaches what it does not evaluate yet: a node typing leaves pending, or an outcome
+    /// the spec leaves open, as for a `null` cell in a lookup's result column (Annex C item 60).
+    /// Also given when the [`Values`] lack a name or a table the expression reads, or hold a
+    /// value of another type than the expression was typed against. Not a failure of the
+    /// document.
     Unsupported,
 }
 
 impl EvalErrorCode {
-    /// The registry code; `None` for [`EvalErrorCode::Unsupported`].
-    pub fn registry_code(self) -> Option<&'static str> {
-        Some(match self {
+    /// The registry code.
+    pub fn registry_code(self) -> &'static str {
+        match self {
             Self::NonFinite => "nonFinite",
             Self::DivisionByZero => "divisionByZero",
             Self::SqrtNegative => "sqrtNegative",
@@ -349,8 +352,8 @@ impl EvalErrorCode {
             Self::LookupMiss => "lookupMiss",
             Self::LimitString => "limitString",
             Self::LimitLookup => "limitLookup",
-            Self::Unsupported => return None,
-        })
+            Self::Unsupported => "unsupported",
+        }
     }
 }
 

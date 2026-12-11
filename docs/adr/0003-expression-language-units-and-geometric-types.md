@@ -64,7 +64,16 @@ length. `derived` expressions form a DAG; cycles are a load error.
 * **Units** ([unit table](../../spec/types-numerics.md#units)). A quantity has integer exponents over
   the SI base units plus a separate angle base, the radian. Catalog units such as `kPa` and `kWh`
   are named units; `kg/m3` and `W/(m2.K)` are compound units, written only in a quantity literal's
-  `u` and in `displayUnit`, never after a numeral in expression text. `sqrt` needs even exponents.
+  `u` and in `displayUnit`, never after a numeral in expression text (superseded by the
+  amendment that follows). Amended 2026-12-11
+  ([ADR 0020](implementation/0020-authoring-surfaces.md#decisions-d1-to-d17) D15): expression
+  text writes a compound unit after a numeral with no whitespace inside it, so `1 l/s` is one
+  litre per second and `1 l / s` divides by the name `s`
+  ([lowering rule 6](../../spec/grammar-and-lowering.md#lowering)). The change is not only an
+  addition: with an input `s`, `1 l/s` divided by `s` before the amendment and is one quantity
+  after it, as is any declared name that is also a unit, enums and lambda variables included.
+  Implementations on either side of it give different ASTs and digests for that text. `sqrt`
+  needs even exponents.
   Affine units are banned; temperature differences only. A literal's value is the binary64
   nearest the exact `decimal × factor` for rational factors (`mm`, `in`, `ft`); a `deg`
   literal is `double(decimal) × 0.017453292519943295`, one multiplication. IFCX stores SI

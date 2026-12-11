@@ -35,7 +35,8 @@ use std::fmt;
 
 use crate::expr::{
     evaluate_metered, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode,
-    EvalError, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv, Val, Values,
+    EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv,
+    Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
 use crate::kernel::{Mesh, Outline};
@@ -478,6 +479,7 @@ fn evaluate_case(
         .collect();
     match def.evaluate(&owned(values), &profile) {
         Ok(eval) => Ok(Ok(eval)),
+        Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
             Ok(Err(NotYet::Subset))
         }
@@ -1054,9 +1056,9 @@ mod expressions {
             ) => Some(e),
             (None, Some("evaluation"), Loaded::Typed(_, Some(result))) => match result {
                 Ok(v) => Some(format!("evaluates to {v:?}, expected an evaluation error")),
-                Err(e) => match e.code.registry_code() {
-                    Some(code) => check_code(case, Some(code)),
-                    None => Some(format!("evaluation stops short of a registry code: {e}")),
+                Err(e) => match e.code {
+                    EvalErrorCode::Unsupported => Some(format!("evaluation stops short: {e}")),
+                    _ => check_code(case, Some(e.code.registry_code())),
                 },
             },
             (
@@ -1927,8 +1929,9 @@ mod limits {
             }
             (Want::Error(kind, want), Verdict::Raised(e)) => {
                 let code = e.code.registry_code();
-                let matched =
-                    kind == "evaluation" && code.is_some() && want.is_none_or(|w| Some(w) == code);
+                let matched = kind == "evaluation"
+                    && e.code != EvalErrorCode::Unsupported
+                    && want.is_none_or(|w| w == code);
                 (!matched).then(|| format!("{e}, expected a {kind} error {want:?}"))
             }
         };

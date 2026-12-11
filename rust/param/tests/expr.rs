@@ -301,10 +301,24 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
             "{bad}"
         );
     }
-    // A dimension no unit of factor 1 names has no literal text form.
-    let lps =
-        Node::from_json(&parse(r#"{"op":"lit","args":[0.005,{"m":3,"s":-1}]}"#).unwrap()).unwrap();
-    assert_eq!(to_text(&lps).unwrap_err().code, ErrorCode::NoTextForm);
+    // A dimension no named unit of factor 1 has prints as a compound unit of factor 1; one past
+    // limitUnitNames unit names has no literal text form.
+    let lit = |json: &str| Node::from_json(&parse(json).unwrap()).unwrap();
+    let lps = lit(r#"{"op":"lit","args":[0.005,{"m":3,"s":-1}]}"#);
+    assert_eq!(to_text(&lps).unwrap(), "= 0.005 m3/s");
+    let at_limit = lit(r#"{"op":"lit","args":[1,{"m":192}]}"#);
+    assert_eq!(
+        to_text(&at_limit).unwrap(),
+        format!("= 1 {}", ["m3"; 64].join("."))
+    );
+    for over in [r#"{"m":193}"#, r#"{"m":2147483647}"#, r#"{"K":-64}"#] {
+        let node = lit(&format!(r#"{{"op":"lit","args":[1,{over}]}}"#));
+        assert_eq!(
+            to_text(&node).unwrap_err().code,
+            ErrorCode::NoTextForm,
+            "{over}"
+        );
+    }
     // Inside a lambda whose variable is DN, `DN.dn25` would read a field of the variable,
     // anywhere in the body: directly, under a get, an operator, a nested lambda.
     let dn = r#"{"op":"lit","args":[{"enum":"DN","member":"dn25"}]}"#;
@@ -323,7 +337,72 @@ fn wire_nodes_round_trip_and_reject_bad_shapes() {
             ErrorCode::NoTextForm,
             "{wire}"
         );
+        // So such a node does not load.
+        let mut scope = Scope::new();
+        scope.declare("xs", NameKind::Input).unwrap();
+        scope.declare_enum("DN", ["dn25"]).unwrap();
+        let wire = parse(&wire).unwrap();
+        assert_eq!(
+            lower(&wire, &scope).unwrap_err().code,
+            ErrorCode::ShadowedEnum
+        );
+        // With no enum DN declared, the member is unknown, not shadowed.
+        let mut scope = Scope::new();
+        scope.declare("xs", NameKind::Input).unwrap();
+        assert_ne!(
+            lower(&wire, &scope).unwrap_err().code,
+            ErrorCode::ShadowedEnum
+        );
     }
+}
+
+#[test]
+fn compound_units_in_text() {
+    let mut scope = Scope::new();
+    for n in ["a", "s"] {
+        scope.declare(n, NameKind::Input).unwrap();
+    }
+    let canon_of = |t: &str| canon(&lower(&Value::String(t.into()), &scope).unwrap().to_json());
+    // Glued, a `/` or `.` and a unit name continue the unit; whitespace on either side divides.
+    assert_eq!(
+        canon_of("= 1 l/s"),
+        r#"{"args":[0.001,{"m":3,"s":-1}],"op":"lit"}"#
+    );
+    assert_eq!(
+        canon_of("= -6 l/min"),
+        r#"{"args":[-0.0001,{"m":3,"s":-1}],"op":"lit"}"#
+    );
+    assert_eq!(canon_of("= 1 l / s"), canon_of("= 1 l / (s)"));
+    assert_eq!(canon_of("= 1 l/ s"), canon_of("= 1 l / s"));
+    assert_eq!(canon_of("= 1 l /s"), canon_of("= 1 l / s"));
+    assert_eq!(canon_of("= 1 kg.m/(s.s)"), canon_of("= 1 N"));
+    assert_eq!(
+        canon_of("= [1 m/s, 2]"),
+        r#"{"args":[{"args":[1,{"m":1,"s":-1}],"op":"lit"},{"args":[2],"op":"lit"}],"op":"list"}"#
+    );
+    assert_eq!(
+        canon_of("= max(1 m/(s), 1 m/s)"),
+        canon_of("= max(1 m/s, 1 m/s)")
+    );
+    // A part that is not whole leaves the `/` a division.
+    assert_eq!(canon_of("= 2 m/a"), canon_of("= 2 m / a"));
+    assert_eq!(canon_of("= 2 m/(a)"), canon_of("= 2 m / a"));
+    assert_eq!(canon_of("= 2 m/(s + a)"), canon_of("= 2 m / (s + a)"));
+    // The whole run must be a unit; the error names it and stands at its first name.
+    for (text, code, at) in [
+        ("= 1 m/s/s", ErrorCode::UnknownUnit, 4),
+        ("= 1 deg/s", ErrorCode::UnknownUnit, 4),
+        ("= 1 m.deg", ErrorCode::UnknownUnit, 4),
+        ("= 1 W/m2.K", ErrorCode::UnknownUnit, 4),
+    ] {
+        let e = lower(&Value::String(text.into()), &scope).unwrap_err();
+        assert_eq!((e.code, e.at), (code, Some(at)), "{text}: {e}");
+        assert!(e.message.contains(&text[4..]), "{e}");
+    }
+    let names = |k: usize| vec!["m"; k].join(".");
+    assert!(lower(&Value::String(format!("= 1 {}", names(64))), &scope).is_ok());
+    let e = lower(&Value::String(format!("= 1 {}", names(65))), &scope).unwrap_err();
+    assert_eq!(e.code, ErrorCode::UnitNamesLimit);
 }
 
 #[test]
@@ -348,6 +427,10 @@ fn printer_parenthesises_where_text_would_fold_or_rebind() {
         ("= map([a], v => w => v)", "= map([a], v => w => v)"),
         ("= 1.0", "= 1.0"),
         ("= 2 mm2", "= 0.000002 m2"),
+        ("= 3.6 m3/h", "= 0.001 m3/s"),
+        ("= 2 W/(m2.K)", "= 2 kg/(K.s.s.s)"),
+        ("= 1 Hz/s", "= 1 m/(s.s.m)"),
+        ("= 1 m2.m2/(kg.A)", "= 1 m3.m/(A.kg)"),
         ("= 90 deg", "= 1.5707963267948966 rad"),
         ("= host.cut.height", "= host.cut.height"),
     ] {

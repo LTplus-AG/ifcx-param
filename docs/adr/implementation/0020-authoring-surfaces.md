@@ -59,6 +59,15 @@ gives their context.
 `unsupported` (D15), and expression offsets through typing and evaluation (D5) in 0.3.0.
 The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) holds the work.
 
+**2026-12-11.** D15's registry code `unsupported` has no error kind: a tool reports it apart from
+its diagnostics, and it claims validity only as far as the implementation checked
+([error codes](../../../spec/error-codes.md#not-implemented)).
+
+**2026-12-11.** D15 reads: every AST that loads has a text form within `limitUnitNames`. A
+quantity literal whose dimension needs more than 64 unit names in the printer's form keeps
+loading ([L1](../../../spec/limits.md#decisions) unchanged), and the printer reports
+`NoTextForm` for it.
+
 | # | Decision |
 |---|---|
 | D1 | The wasm build and its document API (check, explain, print, flex) move up from M1d: JavaScript bindings, the document loader and `flex` at M0.5 (M1a since 2026-12-10), the npm package at M1a as 0.x |

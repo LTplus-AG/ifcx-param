@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-A breaking change: `Definition::load` reports every load error.
+Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
+unspaced `/` or `.` and a declared name, enum or lambda variable that is also a unit (`1 l/s`
+with an input `s`, `2 m/(s)`, `2 m.s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`)
+lowers to a different node, and such text whose run is no unit (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
+`EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
+unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
+`Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose
+variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
 
 - `definition`: `Definition::load` returns `Err(Vec<LoadError>)`, every load error of the
   document sorted by field path, by the pointer's UTF-16 code units (E2, Annex C item 92); never
@@ -23,6 +30,26 @@ A breaking change: `Definition::load` reports every load error.
   name they declare.
 - `definition`: a port `phases` above 3 is `portPhases`, as one below 1 already was.
 - `conformance`: `Kind::Load` runs `spec/vectors/load.json`, the load error vectors.
+- `expr`: expression text takes a compound unit after a numeral, glued with no whitespace inside
+  it: `1 l/s` is one litre per second, `2 W/(m2.K)` one unit, and `1 l / s` divides by the name
+  `s` (lowering rule 6, amended 2026-12-11). A `/` or `.` continues the unit only when a whole
+  unit part follows, so `2 m/a` still divides and `2 mm.x` is still a field. A run that is not a
+  unit (`1 m/s/s`, `1 deg/s`) is the new `ErrorCode::UnknownUnit`. A unit name followed by `(`
+  is a call, so `2 m/min(3, 4)` divides by the call.
+- `expr`: `to_text` writes a quantity whose dimension has no named unit of factor 1 with a
+  compound unit (`0.005 m3/s`) of base unit names. Among nodes that load, `NoTextForm` remains
+  only for a dimension whose printed form passes 64 unit names, which text written with derived
+  units can reach (`1 W.W.W.W.W.W.W.W.W.W.W.W.W.W` prints as 66 names).
+  ADR 0020 D15 now reads that every AST that loads has a text form within `limitUnitNames`
+  (amended 2026-12-11); such literals keep loading.
+- `expr`: an enum member in a wire AST under a lambda whose variable is the enum's name is the
+  new load error `ErrorCode::ShadowedEnum`, since text cannot write it.
+- `expr`: `EvalErrorCode::Unsupported` maps to the new registry code `unsupported`; every
+  `EvalErrorCode` now has one, so `registry_code` returns `&'static str`.
+- `definition`, new: `Failure::Unsupported`, for an expression that reaches a construct the crate
+  does not implement yet. It was `Failure::Evaluation` with code `evaluation`, or
+  `Failure::Check` in a root check.
+- `definition`, new: `LoadError::registry_code`, `unsupported` for `LoadError::Unsupported`.
 
 ## 0.2.1 (2026-12-07)
 

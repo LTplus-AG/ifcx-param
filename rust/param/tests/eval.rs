@@ -188,7 +188,7 @@ fn values_that_do_not_match_the_types_are_unsupported() {
     values.input("n", Some(Val::String("seven".into())));
     let e = eval_in("= n + 1", &scope, &env, &values).unwrap_err();
     assert_eq!(e.code, EvalErrorCode::Unsupported);
-    assert_eq!(e.code.registry_code(), None);
+    assert_eq!(e.code.registry_code(), "unsupported");
     // A name the values lack, for a read and for isSet.
     let missing = Values::new();
     for text in [
@@ -368,7 +368,7 @@ fn lookups_charge_one_meter() {
     assert_eq!(meter.left(), 1);
     let e = run(one, &mut meter).unwrap_err();
     assert_eq!(e.code, EvalErrorCode::LimitLookup);
-    assert_eq!(e.code.registry_code(), Some("limitLookup"));
+    assert_eq!(e.code.registry_code(), "limitLookup");
     assert_eq!(meter.left(), 0, "spent");
     let lazy = format!("= if(false, {}, 0)", &one[2..]);
     assert_eq!(run(&lazy, &mut LookupMeter::new(0)), Ok(Val::Integer(0)));

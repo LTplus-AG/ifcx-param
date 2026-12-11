@@ -464,7 +464,8 @@ for (const c of bundle.cases) {
   const ds = c.expect?.diagnostic ? [c.expect.diagnostic] : Array.isArray(c.expect?.diagnostics) ? c.expect.diagnostics : [];
   const wellFormed = typeof c.expect?.status === 'string' && only(c.expect, Object.hasOwn(EXPECT, c.expect.status) ? EXPECT[c.expect.status] : []) && (Object.hasOwn(REQUIRED, c.expect.status) && REQUIRED[c.expect.status](c.expect)) && ds.every((d) => only(d, DIAG));
   if (!ok(wellFormed, `${name}: expect has unknown or missing members`)) continue;
-  for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code), `${name}: code ${d.code} is not in error-codes.md`);
+  // `unsupported` is in the registry but is no expected outcome: a case that meets it does not pass.
+  for (const d of ds) if (d.code !== undefined) ok(CODES.has(d.code) && d.code !== 'unsupported', `${name}: code ${d.code} is not an expected code of error-codes.md`);
   let got; let want;
   try { want = unwrap(c.expect); got = shape === 'nodes' ? runNodes(c) : runFlex(c); } catch (e) {
     ok(false, `${name}: ${e instanceof Unsupported ? 'unsupported: ' : ''}${e.message}`); continue;

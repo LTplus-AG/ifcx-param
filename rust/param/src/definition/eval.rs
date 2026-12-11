@@ -11,7 +11,7 @@ use std::fmt;
 use std::ops::Range;
 
 use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
-use crate::expr::{evaluate, typecheck, EvalError, Node, Type, Val, Values};
+use crate::expr::{evaluate, typecheck, EvalError, EvalErrorCode, Node, Type, Val, Values};
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::math;
@@ -40,11 +40,20 @@ pub enum Failure {
     Evaluation {
         /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `nonFinite` (an
         /// outline point, at the profile, or a value the `sourceHash` preimage cannot hold, at
-        /// `#/inputs`), `frameAxis`, `portPhases`, or the code an expression raises
-        /// (`evaluation` when it has no registry code).
+        /// `#/inputs`), `frameAxis`, `portPhases`, or the registry code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
+        /// The field path of the vertex that read the derived value, when one did.
+        at: Option<String>,
+    },
+    /// An expression reached a construct the crate does not implement yet (registry code
+    /// `unsupported`). Not a failure of the document: it is valid as far as the crate checked it.
+    Unsupported {
+        /// The field path where the expression stopped.
+        path: String,
+        /// What it reached.
+        what: String,
         /// The field path of the vertex that read the derived value, when one did.
         at: Option<String>,
     },
@@ -63,6 +72,10 @@ impl fmt::Display for Failure {
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::Evaluation { code, path, at } => {
                 write!(f, "{code} at {path}")?;
+                at.iter().try_for_each(|at| write!(f, ", read at {at}"))
+            }
+            Self::Unsupported { path, what, at } => {
+                write!(f, "unsupported at {path}: {what}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
             }
         }
@@ -340,10 +353,6 @@ struct Run<'d> {
     stored: &'d BTreeMap<String, Value>,
 }
 
-fn code(e: &EvalError) -> &'static str {
-    e.code.registry_code().unwrap_or("evaluation")
-}
-
 impl Run<'_> {
     /// Evaluates a node typed at load.
     fn value(&self, node: &Node) -> Result<Val, EvalError> {
@@ -376,17 +385,20 @@ impl Run<'_> {
     /// keeps that value's path and takes effect here.
     fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
         self.value(node).map_err(|e| {
-            let code = code(&e);
-            match e.path {
-                Some(p) => Failure::Evaluation {
-                    code,
-                    path: p,
-                    at: Some(path.to_string()),
+            let (path, at) = match e.path {
+                Some(p) => (p, Some(path.to_string())),
+                None => (path.to_string(), None),
+            };
+            match e.code {
+                EvalErrorCode::Unsupported => Failure::Unsupported {
+                    path,
+                    what: e.message,
+                    at,
                 },
-                None => Failure::Evaluation {
-                    code,
-                    path: path.to_string(),
-                    at: None,
+                code => Failure::Evaluation {
+                    code: code.registry_code(),
+                    path,
+                    at,
                 },
             }
         })
@@ -403,6 +415,7 @@ impl Run<'_> {
             let fails_as_error = match self.eval(node, &path) {
                 Ok(Val::Boolean(true)) => false,
                 Ok(_) => *error,
+                Err(f @ Failure::Unsupported { .. }) => return Err(f),
                 Err(_) => true,
             };
             if fails_as_error {

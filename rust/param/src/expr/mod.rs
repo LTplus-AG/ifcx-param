@@ -15,7 +15,8 @@
 //! but the printer's [`ErrorCode::NoTextForm`] is a load error.
 //!
 //! [`evaluate`] gives a typed node's value against [`Values`], the values of the names in scope,
-//! or an [`EvalError`] whose [`EvalErrorCode`] is a registry code of kind evaluation.
+//! or an [`EvalError`] whose [`EvalErrorCode`] is a registry code of kind evaluation, or
+//! `unsupported` for a construct the crate does not evaluate yet.
 //!
 //! ```
 //! use ifcx_param::expr::{lower, to_text, NameKind, Scope};
@@ -118,6 +119,9 @@ pub enum ErrorCode {
     BareEnum,
     /// A member the enum does not declare.
     UnknownMember,
+    /// In a wire AST node, an enum member whose enum name a lambda variable around it shadows.
+    /// Text cannot write it: there `DN.dn25` reads a field of the variable (rule 5.1).
+    ShadowedEnum,
     /// A field path on a name that takes none (rule 5.4).
     FieldPath,
     /// A call to a name that is not a builtin (rule 10).
@@ -133,6 +137,9 @@ pub enum ErrorCode {
     /// A numeral in expression text or a quantity literal's `q` with more than 400 decimal
     /// digits, `limitDigits` (provisional in spec/limits.md). Registry code `limitDigits`.
     DigitsLimit,
+    /// A unit after a numeral in expression text that is not a named or compound unit, such as
+    /// `m/s/s` or `deg/s` (rule 6).
+    UnknownUnit,
     /// A unit string holding more than 64 unit names on both sides of its `/` together,
     /// `limitUnitNames` (provisional in spec/limits.md). Registry code `limitUnitNames`.
     UnitNamesLimit,
@@ -160,8 +167,10 @@ pub enum ErrorCode {
     Type,
     /// A `lookup` whose table, keys, column or mode its table does not allow.
     Lookup,
-    /// A node the printer cannot write as text: a quantity whose dimension no unit of factor 1
-    /// names. Not a load error.
+    /// A node the printer cannot write as text: a quantity whose dimension needs more than
+    /// `limitUnitNames` unit names, a call text cannot make, or an enum member under a lambda
+    /// whose variable shadows its enum. A node that loads has none of the last two. Not a load
+    /// error.
     NoTextForm,
 }
 
@@ -181,12 +190,14 @@ impl ErrorCode {
             Self::ReservedName => "reservedName",
             Self::BareEnum => "bareEnum",
             Self::UnknownMember => "unknownMember",
+            Self::ShadowedEnum => "shadowedEnum",
             Self::FieldPath => "fieldPath",
             Self::UnknownFunction => "unknownFunction",
             Self::Arity => "arity",
             Self::LiteralArgument => "literalArgument",
             Self::PowLimit => "limitPow",
             Self::DigitsLimit => "limitDigits",
+            Self::UnknownUnit => "unknownUnit",
             Self::UnitNamesLimit => "limitUnitNames",
             Self::ExponentLimit => "limitExponent",
             Self::LambdaPosition => "lambdaPosition",

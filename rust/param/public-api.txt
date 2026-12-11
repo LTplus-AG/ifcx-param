@@ -31,6 +31,10 @@ pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Evaluation::code: &'static str
 pub ifcx_param::definition::Failure::Evaluation::path: alloc::string::String
+pub ifcx_param::definition::Failure::Unsupported
+pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
+pub ifcx_param::definition::Failure::Unsupported::what: alloc::string::String
 pub ifcx_param::definition::Failure::Validation(alloc::vec::Vec<ifcx_param::definition::ValidationError>)
 impl core::clone::Clone for ifcx_param::definition::Failure
 pub fn ifcx_param::definition::Failure::clone(&self) -> ifcx_param::definition::Failure
@@ -53,6 +57,8 @@ pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
 impl ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::path(&self) -> &str
+impl ifcx_param::definition::LoadError
+pub fn ifcx_param::definition::LoadError::registry_code(&self) -> &'static str
 impl core::clone::Clone for ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::clone(&self) -> ifcx_param::definition::LoadError
 impl core::cmp::Eq for ifcx_param::definition::LoadError
@@ -156,6 +162,7 @@ pub ifcx_param::expr::ErrorCode::Null
 pub ifcx_param::expr::ErrorCode::NumberRange
 pub ifcx_param::expr::ErrorCode::PowLimit
 pub ifcx_param::expr::ErrorCode::ReservedName
+pub ifcx_param::expr::ErrorCode::ShadowedEnum
 pub ifcx_param::expr::ErrorCode::TooDeep
 pub ifcx_param::expr::ErrorCode::Type
 pub ifcx_param::expr::ErrorCode::UndeclaredName
@@ -164,6 +171,7 @@ pub ifcx_param::expr::ErrorCode::UnexpectedToken
 pub ifcx_param::expr::ErrorCode::UnitNamesLimit
 pub ifcx_param::expr::ErrorCode::UnknownFunction
 pub ifcx_param::expr::ErrorCode::UnknownMember
+pub ifcx_param::expr::ErrorCode::UnknownUnit
 impl ifcx_param::expr::ErrorCode
 pub fn ifcx_param::expr::ErrorCode::as_str(self) -> &'static str
 pub fn ifcx_param::expr::ErrorCode::registry_code(self) -> core::option::Option<&'static str>
@@ -194,7 +202,7 @@ pub ifcx_param::expr::EvalErrorCode::SqrtNegative
 pub ifcx_param::expr::EvalErrorCode::UnsetInput
 pub ifcx_param::expr::EvalErrorCode::Unsupported
 impl ifcx_param::expr::EvalErrorCode
-pub fn ifcx_param::expr::EvalErrorCode::registry_code(self) -> core::option::Option<&'static str>
+pub fn ifcx_param::expr::EvalErrorCode::registry_code(self) -> &'static str
 impl core::clone::Clone for ifcx_param::expr::EvalErrorCode
 pub fn ifcx_param::expr::EvalErrorCode::clone(&self) -> ifcx_param::expr::EvalErrorCode
 impl core::cmp::Eq for ifcx_param::expr::EvalErrorCode
