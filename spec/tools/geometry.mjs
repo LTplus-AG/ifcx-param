@@ -122,12 +122,19 @@ export function earClip(L) {
 
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
-// Outline loops of a profile op with evaluated members, in the profile plane. Outline points are
-// checked before a cap is clipped; polygonal outlines get their cap here.
-export function profileLoops(p, trig) {
+// Outline loops of a profile op with evaluated members, in the profile plane, each point checked
+// finite, before any cap is clipped. A polygon carries its cap, since ear clipping is one of its
+// conditions (O7); a rectangle's cap is clipped only for a mesh that has one.
+export function profileOutlines(p, trig) {
   const lp = outlines(p, trig);
   for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
-  return lp.capped ? { outer: lp.outer, cap: earClip(lp.outer) } : lp;
+  return lp;
+}
+
+// As profileOutlines, polygonal outlines with their cap.
+export function profileLoops(p, trig) {
+  const lp = profileOutlines(p, trig);
+  return lp.capped ? { outer: lp.outer, cap: lp.cap ?? earClip(lp.outer) } : lp;
 }
 
 function outlines(p, trig) {
@@ -167,7 +174,7 @@ function outlines(p, trig) {
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)
-      return solid(L);
+      return { ...solid(L), cap: earClip(L) };
     }
     default: return fail(`not a profile: ${p.op}`);
   }
@@ -215,8 +222,9 @@ export function extrude(e, trig) {
 // Whether an outline point of the loops lies at local x < 0 (ops.md, Solids, revolve).
 export const reachesNegativeX = (lp) => [lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0));
 
+// A full turn has no caps, so a rectangle's cap is clipped only for a partial one.
 export function revolve(r, trig) {
-  const lp = profileLoops(r.profile, trig);
+  const lp = profileOutlines(r.profile, trig);
   const m = sweepSegments(r.angle);
   if (reachesNegativeX(lp)) fail('profile reaches x < 0');
   const full = r.angle === TWO_PI;
@@ -241,7 +249,7 @@ export function revolve(r, trig) {
     const c0 = turn(lp.centre, 0); const cm = turn(lp.centre, m);
     for (let k = 0; k < n; k++) F.push(c0, O(0, k), O(0, k + 1), cm, O(m, k + 1), O(m, k));
   } else {
-    const T = lp.cap;
+    const T = lp.cap ?? earClip(lp.outer);
     for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
     for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
   }

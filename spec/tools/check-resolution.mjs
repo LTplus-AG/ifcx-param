@@ -17,7 +17,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { normalAxis, orthogonal, profileLoops, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
+import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
@@ -254,8 +254,10 @@ function walkOp(ctx, op, ptr) {
       try { return f(); } catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, code, path); }
     };
     const trig = { sin: Math.sin, cos: Math.cos };
+    // The outline points only: evaluation clips no rectangle cap, for a revolve as for an
+    // extrude, and a full turn has none.
     const lp = profile === false ? null
-      : geometry('nonFinite', `${ptr}/profile`, () => profileLoops({ op: op.profile.op, ...profile }, trig));
+      : geometry('nonFinite', `${ptr}/profile`, () => profileOutlines({ op: op.profile.op, ...profile }, trig));
     geometry('revolveAngle', `${ptr}/angle`, () => sweepSegments(v.angle));
     if (lp && reachesNegativeX(lp)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
   }
