@@ -7,7 +7,7 @@ D1 and D16) for browsers and Node: the `document` module of the Rust crate
 geometry kernel, so flex returns procedural records, not meshes. `@ifc-lite/wasm` links the same
 crate module, so both expose the same functions.
 
-Unpublished: the package is `private` until the 0.x release that ADR 0020 plans for M1a.
+Released to npm as `ifcx-param` at the crate's version ([Releasing](#releasing)).
 
 ## Use
 
@@ -54,3 +54,42 @@ Needs the Rust toolchain of `rust-toolchain.toml` and the `wasm-bindgen` CLI at 
 npm run build   # rust/param-wasm to pkg/
 npm test        # node --test
 ```
+
+## Releasing
+
+`.github/workflows/release-npm.yml` publishes through npm trusted publishing: no token, with
+provenance. A tag `ifcx-param-npm-v<version>` on a commit of `main` runs it: it builds and tests as
+CI does, checks the tag against `package.json` and runs `npm publish`. It can also be started by
+hand on such a tag.
+
+`package.json` carries the crate's version; a test fails when they differ, so the PR that bumps
+the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
+
+```sh
+git tag ifcx-param-npm-v0.3.0 && git push origin ifcx-param-npm-v0.3.0
+```
+
+To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to
+the fixed commit on `main` (`git tag -f`, `git push -f origin <tag>`) while the version is
+unpublished.
+
+### First release
+
+npm can only trust a workflow for a package that exists, so a maintainer does this once before
+pushing the first tag. A placeholder `0.0.0` claims the name; every real version then comes from
+the workflow.
+
+1. Create the GitHub environment `npm-publish` in the repository settings, with a required
+   reviewer and a deployment rule that allows only tags `ifcx-param-npm-v*`. npm trusts any run of
+   the workflow in that environment, so these rules are what stop a writer from publishing alone.
+2. Logged in to npm with npm 11.15 or later:
+
+   ```sh
+   mkdir ifcx-param-placeholder && cd ifcx-param-placeholder
+   printf '{"name":"ifcx-param","version":"0.0.0","description":"Placeholder that reserves the name; use 0.3.0 or later","license":"MPL-2.0","repository":{"type":"git","url":"git+https://github.com/LTplus-AG/ifcx-param.git"}}\n' > package.json
+   npm publish --access public
+   npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.3.0 or later"
+   npm trust github ifcx-param --file release-npm.yml --repo LTplus-AG/ifcx-param --env npm-publish --allow-publish
+   ```
+
+3. Push the tag as above.

@@ -104,18 +104,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      # The CLI must equal the wasm-bindgen version Cargo.lock pins; npm/build.mjs checks it.
-      - name: Install wasm-bindgen
-        env:
-          VERSION: 0.2.130
-          SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL -o wasm-bindgen.tar.gz \
-            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$VERSION/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl.tar.gz"
-          echo "$SHA256  wasm-bindgen.tar.gz" | sha256sum -c -
-          tar -xzf wasm-bindgen.tar.gz
-          echo "$RUNNER_TEMP/wasm-bindgen-$VERSION-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/install-wasm-bindgen
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22

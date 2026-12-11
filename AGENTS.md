@@ -13,7 +13,7 @@ implementation and the first consumer. This repository must not depend on ifc-li
 | `spec/` | Normative text written for M0, one file per deliverable, with its schemas and checks |
 | `rust/param/` | `ifcx-param`, the reference evaluator crate |
 | `rust/param-wasm/` | Its JavaScript bindings (wasm-bindgen), unpublished |
-| `npm/` | The npm package over those bindings, tested under Node |
+| `npm/` | The npm package `ifcx-param` over those bindings, tested under Node, released by tag |
 
 In `docs/implementation.md` and the implementation ADRs, a path the text does not place in this
 repository (for example `rust/geometry`, `packages/ifcx`) names a file in ifc-lite.
