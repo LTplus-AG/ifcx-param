@@ -1,0 +1,141 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The npm package under Node: the wasm build against the reference tools and the basin's own
+// flex cases, and diagnostic offsets that slice JavaScript strings.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { lower } from '../../docs/examples/tools/lower.mjs';
+import { jcs } from '../../docs/examples/tools/canon.mjs';
+import { initSync, load, version } from '../index.js';
+
+initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
+
+const examples = new URL('../../docs/examples/', import.meta.url);
+const read = (name) => readFileSync(new URL(name, examples), 'utf8');
+const basin = read('wall-basin.json');
+
+/** A source document with a length input `w` and the given members. */
+const source = (members) => ({
+  form: 'source', kind: 'definition', id: 'example.org/test/box', version: '1.0.0', language: 'ifcx-param/1.0',
+  inputs: { w: { type: 'length', default: { q: '1', u: 'm' } } },
+  representations: [],
+  ...members,
+});
+
+const loaded = (doc) => {
+  const r = load(doc);
+  assert.ok(r.ok, JSON.stringify(r));
+  return r.document;
+};
+
+test('version is the crate version', () => {
+  const cargo = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8');
+  assert.equal(version(), /\nversion = "([^"]+)"/.exec(cargo)[1]);
+});
+
+test('every source example lowers as the reference tools lower it, or stops at unsupported', () => {
+  for (const name of readdirSync(examples).filter((f) => f.endsWith('.json'))) {
+    const text = read(name);
+    const doc = JSON.parse(text);
+    if (doc.form !== 'source') continue;
+    const r = load(text);
+    if (r.ok) {
+      assert.equal(r.document.form, 'source');
+      assert.equal(r.document.canonical, jcs(lower(doc).doc), name);
+    } else {
+      assert.deepEqual(r.diagnostics, [], name);
+      assert.ok(r.unsupported.length > 0, name);
+    }
+  }
+});
+
+test('describe lists inputs with their types and ranges', () => {
+  const d = loaded(basin).describe();
+  assert.equal(d.form, 'source');
+  assert.equal(d.inputs.width.type, 'length');
+  assert.deepEqual(d.inputs.width.range, [{ q: '400', u: 'mm' }, { q: '900', u: 'mm' }]);
+  assert.deepEqual(d.derived.wasteY, { type: 'length' });
+  assert.equal(d.checks.wasteFits.severity, 'error');
+  assert.deepEqual(d.representations, ['Body']);
+});
+
+test("flex passes the basin's own flex cases", () => {
+  const doc = loaded(basin);
+  const cases = JSON.parse(basin).flex;
+  assert.ok(cases.length > 0);
+  for (const c of cases) {
+    const r = doc.flex(c.values);
+    for (const [id, want] of Object.entries(c.expect.derived ?? {})) {
+      assert.equal(want.u, 'm');
+      assert.equal(r.derived[id], Number(want.q), id);
+    }
+    for (const [id, want] of Object.entries(c.expect.checks ?? {})) assert.equal(r.checks[id], want, id);
+    assert.equal(r.records === undefined, c.expect.geometry === 'none');
+    assert.equal(r.sourceHash === undefined, c.expect.geometry === 'none');
+  }
+});
+
+test('source and canonical forms flex to the same records and sourceHash', () => {
+  const fromSource = loaded(basin);
+  const fromCanonical = loaded(fromSource.canonical);
+  assert.equal(fromCanonical.form, 'canonical');
+  const values = { width: { q: '550', u: 'mm' } };
+  const a = fromSource.flex(values, { representations: ['Clearance'] });
+  const b = fromCanonical.flex(values, { representations: ['Clearance'] });
+  assert.ok(a.sourceHash);
+  assert.deepEqual(a, b);
+});
+
+test('a diagnostic offset slices the expression string in UTF-16 code units', () => {
+  // Two UTF-16 code units for the emoji before the undeclared name.
+  const expr = '=concat("😀", zz)';
+  const r = load(source({ derived: { s: { type: 'string', expr } } }));
+  assert.equal(r.ok, false);
+  assert.equal(r.diagnostics.length, 1);
+  const [e] = r.diagnostics;
+  assert.deepEqual(e.diagnostic, { kind: 'load', code: 'load', path: '#/derived/s/expr' });
+  assert.equal(e.pointer, '/derived/s/expr');
+  assert.equal(expr.slice(e.start, e.end), 'zz');
+});
+
+test('an error inside one item of an interval points at that item', () => {
+  const op = { op: 'block', x: ['=0 m', '=w + 1'], y: ['=0 m', '=1 m'], z: ['=0 m', '=1 m'] };
+  const r = load(source({ representations: [{ identifier: 'Body', ops: [op] }] }));
+  assert.equal(r.ok, false);
+  const [e] = r.diagnostics;
+  assert.equal(e.diagnostic.path, '#/representations/0/ops/0/x');
+  assert.equal(e.pointer, '/representations/0/ops/0/x/1');
+  assert.equal(op.x[1].slice(e.start, e.end), 'w + 1');
+});
+
+test('flex reports rejected values, a failed check and evaluation errors', () => {
+  const doc = loaded(basin);
+  const rejected = doc.flex({ nope: 1, width: { q: '2', u: 's' } });
+  assert.deepEqual(rejected.diagnostics.map((e) => [e.diagnostic.code, e.diagnostic.attribute]), [
+    ['undeclaredKey', 'nope'],
+    ['valueType', 'width'],
+  ]);
+  assert.deepEqual(rejected.derived, {});
+
+  const failed = doc.flex({ depth: { q: '300', u: 'mm' }, wasteDiameter: { q: '90', u: 'mm' } });
+  assert.deepEqual(failed.diagnostics, [
+    { diagnostic: { kind: 'evaluation', check: '#/checks/wasteFits' }, message: 'check wasteFits failed' },
+  ]);
+  assert.deepEqual(failed.checks, { tapHoleOnRim: 'pass', wasteFits: 'fail' });
+});
+
+test('a document that does not parse gives one load diagnostic', () => {
+  const r = load('{');
+  assert.equal(r.ok, false);
+  assert.equal(r.diagnostics.length, 1);
+  assert.equal(r.diagnostics[0].diagnostic.kind, 'load');
+});
+
+test('flex values must be an object', () => {
+  const doc = loaded(basin);
+  assert.throws(() => doc.flex([]), /not a JSON object/);
+});

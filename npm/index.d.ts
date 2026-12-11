@@ -1,0 +1,93 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/** Loads the wasm module; by default from `pkg/ifcx_param_wasm_bg.wasm` through `fetch`. */
+export function init(source?: URL | string | Response | BufferSource | WebAssembly.Module): Promise<void>;
+
+/** Loads the wasm module synchronously from its bytes or a compiled module. */
+export function initSync(module: BufferSource | WebAssembly.Module): void;
+
+/** The version of the `ifcx-param` crate in the wasm module. */
+export function version(): string;
+
+/** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
+export function load(doc: string | object): Loaded;
+
+export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report);
+
+/** The failures, then apart from them the constructs this evaluator does not implement yet. */
+export interface Report {
+  diagnostics: Entry[];
+  unsupported: Entry[];
+}
+
+/** One diagnostic: the spec's members, a message, and for an error inside expression text the
+ * JSON Pointer of the string and offsets in UTF-16 code units, as JavaScript strings count. */
+export interface Entry {
+  diagnostic: Diagnostic;
+  message: string;
+  pointer?: string;
+  start?: number;
+  end?: number;
+}
+
+/** The members of `spec/evaluation.md`, Diagnostics, that apply. */
+export interface Diagnostic {
+  /** Absent for `unsupported`, which has no kind. */
+  kind?: 'load' | 'evaluation' | 'validation';
+  /** A registry code; absent for a failed check. */
+  code?: string;
+  /** The field path where the failure arose, `#/derived/area/expr`. */
+  path?: string;
+  /** For an error in a derived value, the field path that read it. */
+  at?: string;
+  /** For a failed check, its field path. */
+  check?: string;
+  /** For a rejected flex value, its key. */
+  attribute?: string;
+}
+
+/** What `Document.describe` returns. Declarations are as the canonical form writes them. */
+export interface Description {
+  form: 'source' | 'canonical';
+  id?: string;
+  version?: string;
+  language?: string;
+  class?: string;
+  /** Each input's declaration without `ui`: `type`, `default`, `range`, `step`, ... */
+  inputs: Record<string, Record<string, unknown>>;
+  /** Each derived value's declaration without `expr`. */
+  derived: Record<string, Record<string, unknown>>;
+  /** Each check's declaration without `expr`. */
+  checks: Record<string, Record<string, unknown>>;
+  /** The identifier of each representation entry, in order. */
+  representations: string[];
+  /** The envelope ids. */
+  envelopes: string[];
+}
+
+/** What `Document.flex` returns. */
+export interface Flex extends Report {
+  /** Each derived value that evaluated, in its stored form: a quantity in SI. */
+  derived: Record<string, unknown>;
+  /** Each root check evaluated. */
+  checks: Record<string, 'pass' | 'fail'>;
+  /** Present when the instance evaluated. */
+  sourceHash?: string;
+  /** The record set, present when the instance evaluated. */
+  records?: Record<string, unknown>;
+}
+
+/** A value as a flex case writes it: a typed literal, a stored value, or a material's URI. */
+export type FlexValue = number | boolean | string | { q: string; u: string } | { enum: string; member: string } | { ref: string };
+
+/** A loaded definition document. */
+export class Document {
+  private constructor();
+  readonly form: 'source' | 'canonical';
+  readonly canonical: string;
+  describe(): Description;
+  flex(values?: Record<string, FlexValue>, options?: { representations?: string[] }): Flex;
+  free(): void;
+}

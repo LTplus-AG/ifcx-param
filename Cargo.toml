@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/param"]
+members = ["rust/param", "rust/param-wasm"]
 
 [workspace.package]
 version = "0.2.1"
