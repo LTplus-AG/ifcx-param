@@ -379,12 +379,12 @@ fn nesting_limit_matches_typescript_body() {
         fails(&obj(MAX_DEPTH + 1)),
         JcsError::TooDeep { limit: MAX_DEPTH }
     );
-    // A clone copies every level and member.
+    // A clone copies every level and member. Compared through the writer: the derived `==`
+    // still recurses and would overflow wasm32's default stack at this depth.
     let mixed = (0..MAX_DEPTH / 2).fold("1".to_string(), |v, i| {
         format!(r#"{{"a":[{i},{v}],"b":"x"}}"#)
     });
     let value = parse(&mixed).unwrap();
-    assert_eq!(value.clone(), value);
     assert_eq!(canonical_string(&value.clone()).unwrap(), canon(&mixed));
     // The parser stops at the limit before nesting further.
     assert_eq!(
