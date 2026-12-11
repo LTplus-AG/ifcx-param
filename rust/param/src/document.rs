@@ -305,6 +305,10 @@ impl Diagnostic {
                 check: Some(format!("#/checks/{}", crate::definition::token(id))),
                 ..Self::new(Some("evaluation"), None, message)
             }],
+            Failure::NestedCheck { site, id } => vec![Self {
+                check: Some(format!("{site}#/checks/{}", crate::definition::token(id))),
+                ..Self::new(Some("evaluation"), None, message)
+            }],
             Failure::Evaluation {
                 code,
                 path,

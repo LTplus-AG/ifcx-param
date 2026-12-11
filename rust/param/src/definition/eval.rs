@@ -41,6 +41,14 @@ pub enum Failure {
     Validation(Vec<ValidationError>),
     /// The first root check in id order that failed with severity `error`.
     Check(String),
+    /// The first check in id order, of a definition a non-shared `use` expands, that failed
+    /// with severity `error`.
+    NestedCheck {
+        /// The use site, `handle:sash1` (`spec/evaluation.md`, Field paths).
+        site: String,
+        /// The check id.
+        id: String,
+    },
     /// An evaluation error: its registry code, the field path where it arose and, for an
     /// error in a derived value, the field path where it took effect.
     Evaluation {
@@ -88,6 +96,7 @@ impl fmt::Display for Failure {
                 write!(f, "not evaluable: {}", all.join(", "))
             }
             Self::Check(id) => write!(f, "check {id} failed"),
+            Self::NestedCheck { site, id } => write!(f, "check {id} failed at {site}"),
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
@@ -111,10 +120,59 @@ impl Failure {
     /// [`Failure::Unsupported`], which is no failure of the document.
     pub fn marker(&self) -> Option<Value> {
         match self {
-            Self::Check(_) => Some(marker("failed", "checkFailed")),
+            Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
             Self::Evaluation { code, .. } | Self::Limit { code } => Some(marker("failed", code)),
             Self::Validation(_) | Self::Unsupported { .. } => None,
         }
+    }
+}
+
+impl Failure {
+    /// This failure of a definition a `use` expands at `site`, its field paths under the site.
+    pub(super) fn under(self, site: &str) -> Self {
+        let at = |p: Option<String>| p.map(|p| under(site, &p));
+        match self {
+            Self::Check(id) => Self::NestedCheck {
+                site: site.to_string(),
+                id,
+            },
+            Self::NestedCheck { site: s, id } => Self::NestedCheck {
+                site: format!("{site}/{s}"),
+                id,
+            },
+            Self::Evaluation {
+                code,
+                path,
+                at: read,
+                source,
+            } => Self::Evaluation {
+                code,
+                path: under(site, &path),
+                at: at(read),
+                source,
+            },
+            Self::Unsupported {
+                path,
+                what,
+                at: read,
+                source,
+            } => Self::Unsupported {
+                path: under(site, &path),
+                what,
+                at: at(read),
+                source,
+            },
+            other => other,
+        }
+    }
+}
+
+/// A field path of a definition a `use` expands at `site`, written from the parent: `#/x` at
+/// `u` is `u#/x`, and `v#/x` is `u/v#/x`.
+pub(super) fn under(site: &str, path: &str) -> String {
+    match path.starts_with('#') {
+        true => format!("{site}{path}"),
+        false => format!("{site}/{path}"),
     }
 }
 
@@ -129,6 +187,8 @@ pub struct Evaluation {
     pub(super) ports: Option<Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
+    /// Each use site expanded to the document digest pinned there.
+    pub(super) uses: BTreeMap<String, String>,
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
     pub(super) entries: Vec<(String, Range<usize>)>,
@@ -170,7 +230,7 @@ fn obj<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
 
-fn json(v: &Val) -> Value {
+pub(super) fn json(v: &Val) -> Value {
     match v {
         Val::Number(x) => Value::Number(*x),
         Val::Integer(i) => Value::Number(*i as f64),
@@ -257,9 +317,12 @@ impl Definition {
         let mut run = Run {
             def: self,
             values: resolved,
-            stored: &source_values,
+            stored: source_values,
             frames: Vec::new(),
             records: 0,
+            keys: Vec::new(),
+            key: String::new(),
+            uses: BTreeMap::new(),
         };
         run.derive(derived);
         run.checks(checks)?;
@@ -277,6 +340,7 @@ impl Definition {
                 }
             }
             let mut list = Vec::new();
+            run.key.clone_from(&entry.key);
             run.ops(&entry.ops, &mut list)?;
             if !list.is_empty() {
                 let records: &mut Vec<Value> =
@@ -287,6 +351,7 @@ impl Definition {
             }
         }
         let mut envelopes = BTreeMap::new();
+        run.key.clear();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {
                 let mut one = Vec::new();
@@ -329,7 +394,15 @@ impl Definition {
             ("v", Value::String("ifcx-param-source/1".into())),
             ("language", Value::String(self.language.clone())),
             ("definition", Value::String(self.evaluation_digest.clone())),
-            ("uses", obj([])),
+            (
+                "uses",
+                Value::Object(
+                    run.uses
+                        .iter()
+                        .map(|(site, d)| (site.clone(), Value::String(d.evaluation_digest.clone())))
+                        .collect(),
+                ),
+            ),
             ("packages", obj([])),
             (
                 "bakeProfile",
@@ -338,7 +411,7 @@ impl Definition {
                     Value::Array(profile.into_iter().map(Value::String).collect()),
                 )]),
             ),
-            ("values", Value::Object(source_values)),
+            ("values", Value::Object(std::mem::take(&mut run.stored))),
             ("context", context),
             ("cuts", Value::Array(Vec::new())),
         ]);
@@ -352,6 +425,11 @@ impl Definition {
             ports: self.declares_ports.then_some(Value::Object(ports)),
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
+            uses: run
+                .uses
+                .into_iter()
+                .map(|(site, d)| (site, d.document_digest.clone()))
+                .collect(),
             entries,
             collision,
         })
@@ -456,11 +534,17 @@ pub(super) struct Run<'d> {
     /// enclosing `repeat` while its body evaluates.
     pub(super) values: Values,
     /// The inputs' `sourceHash` forms; a material's is its node path.
-    stored: &'d BTreeMap<String, Value>,
+    pub(super) stored: BTreeMap<String, Value>,
     /// The evaluated `at` of each op enclosing the one being evaluated, outermost first.
     pub(super) frames: Vec<Value>,
-    /// The records emitted so far, for `limitRecords`.
+    /// The records emitted so far, for `limitRecords`, over every use the instance expands.
     pub(super) records: usize,
+    /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
+    pub(super) keys: Vec<String>,
+    /// The record-set key of the representation entry being expanded.
+    pub(super) key: String,
+    /// Each use site expanded so far, nested ones under their site, to its definition.
+    pub(super) uses: BTreeMap<String, &'d Definition>,
 }
 
 impl Run<'_> {
@@ -476,7 +560,7 @@ impl Run<'_> {
     /// Computes every derived value in the order load fixed, each after those it reads, and
     /// returns those that evaluated. A value whose expression fails is stored as failed, with
     /// its field path, and raises only where an evaluated expression reads it.
-    fn derive(&mut self, out: &mut BTreeMap<String, Value>) {
+    pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) {
         for name in &self.def.derived_order {
             match self.value(&self.def.derived[name]) {
                 Ok(v) => {
@@ -543,7 +627,7 @@ impl Run<'_> {
     /// `outcomes`, and the result: the first check that fails with severity `error`, or reaches
     /// an unsupported construct. An evaluation error that reaches a check fails it; a check that
     /// reaches an unsupported construct has no outcome, and only the first failure is kept.
-    fn checks(&mut self, outcomes: &mut BTreeMap<String, bool>) -> Result<(), Failure> {
+    pub(super) fn checks(&mut self, outcomes: &mut BTreeMap<String, bool>) -> Result<(), Failure> {
         let mut result = Ok(());
         for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));

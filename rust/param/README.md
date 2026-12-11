@@ -32,8 +32,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops composed through `group`, `switch` and `repeat`, block
   envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
-  the definition it pins found through a `Resolve` the caller gives; expanding one at evaluation
-  is not implemented yet. A construct of a
+  the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
+  at its use site, merging the nested entries of the key that holds it. A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. It reports every load error of a
@@ -128,8 +128,9 @@ The runner relies on these members:
   follow from the digest; a case with `filePath`, a node from a carrier, states a `marker` equal
   to its digest. An `inputsHash` case's `type` and occurrence attributes compose, and their
   `inputsHash` for the pinned definition must be its digest. A `sourceHash` case whose preimage
-  states `uses`, `packages` and `cuts` empty and no `base` is evaluated from its `given` values
-  under the preimage's `bakeProfile`, and must give its preimage and digest. A case with `useSite`, a child
+  states `packages` and `cuts` empty and no `base` is evaluated from its `given` values
+  under the preimage's `bakeProfile`, each `use` resolved to the vectors' document of its
+  `<id>@<version>`, and must give its preimage and digest. A case with `useSite`, a child
   a `use` produced, must have a preimage `context` object stating handedness; any stated
   handedness must be `normal` or `mirrored`. Where the slice cannot state it, the preimage is
   compared without it and the case waits; a mirrored child whose definition names `handedness`

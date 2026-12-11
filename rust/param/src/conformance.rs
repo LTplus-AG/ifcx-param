@@ -1631,7 +1631,7 @@ mod hashes {
             Some(Value::Array(a)) => a.is_empty(),
             _ => false,
         };
-        if !["uses", "packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
+        if !["packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
             return Ok(Outcome::NotYet(NotYet::Subset));
         }
         // A mirrored child that reads handedness, evaluated as `normal`, may fail where its

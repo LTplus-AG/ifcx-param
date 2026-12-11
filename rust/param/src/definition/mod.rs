@@ -320,6 +320,7 @@ enum OpKind {
     /// A non-shared `use` by `ref`: the definition pinned, held once however many sites use it,
     /// and each binding of `values` by nested input id, typed as that input.
     Use {
+        id: String,
         definition: Arc<Definition>,
         values: BTreeMap<String, Node>,
     },
@@ -1129,7 +1130,12 @@ impl Loader {
             envelopes,
             ports,
             declares_ports,
-            reads_handedness: names_handedness(doc),
+            // A nested definition's expressions evaluate in this instance.
+            reads_handedness: names_handedness(doc)
+                || self.nested.uses.values().any(|n| match n {
+                    nest::Nested::Loaded(d) => d.reads_handedness,
+                    _ => false,
+                }),
             uses: bounds.uses,
             cost: bounds.cost,
         };

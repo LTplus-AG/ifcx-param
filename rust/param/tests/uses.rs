@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Failure;
+use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
 
@@ -579,29 +579,174 @@ fn each_pin_loads_once_per_root_load() {
     assert_eq!(calls.get(), 2);
 }
 
+/// Evaluates `root` loaded over `bundle`, with `mat` given, in the `Body` profile.
+fn evaluate(root: &str, bundle: &[(&str, String)]) -> Result<Evaluation, Failure> {
+    let doc = load(root, bundle).expect("loads");
+    let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+    doc.definition().evaluate(&given, &[])
+}
+
+/// The `Body` records of an evaluation.
+fn body(eval: &Evaluation) -> Vec<Value> {
+    match get(get(Some(eval.records()), "representations"), "Body") {
+        Some(Value::Array(records)) => records.clone(),
+        other => panic!("no Body records: {other:?}"),
+    }
+}
+
+fn get<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+    match v {
+        Some(Value::Object(m)) => m.get(k),
+        _ => None,
+    }
+}
+
+fn text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        other => panic!("not a string: {other:?}"),
+    }
+}
+
+/// A keyed repeat of `count` iterations, keyed by index, over `body`.
+fn repeat(count: u32, body: &str) -> String {
+    format!(
+        r#"{{"op": "repeat", "id": "r", "index": "i", "count": {count}, "max": {count}, "key": "= format(i, \"0\")", "keyKind": "ordinal", "body": {body}}}"#
+    )
+}
+
+/// A use emits its definition's records where it stands, its bindings and defaults resolved,
+/// with its frame appended and `path` under its use site; `sourceHash` `uses` names the site.
 #[test]
-fn evaluating_a_use_evaluates_its_bindings_then_waits() {
+fn a_use_emits_its_definitions_records_at_its_site() {
+    let at =
+        r#", "at": {"origin": [{"q": "5", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}]}"#;
+    let root = definition(
+        "root",
+        &format!(
+            r#"[{{"op": "block", "material": "= mat", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}, {}]"#,
+            use_op(
+                "u",
+                "leaf",
+                &format!(r#"{at}, "values": {{"w": "= w * 2"}}"#)
+            )
+        ),
+    );
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let records = body(&eval);
+    assert_eq!(records.len(), 2);
+    let nested = Some(&records[1]);
+    assert_eq!(text(get(nested, "path")), "u#/representations/0/ops/0");
+    assert_eq!(
+        get(get(nested, "block"), "x"),
+        Some(&Value::Array(vec![Value::Number(0.0), Value::Number(2.0)]))
+    );
+    // The nested `mat` is unbound: its default URI.
+    assert_eq!(
+        text(get(get(nested, "material"), "ref")),
+        "https://example.org/steel"
+    );
+    let Some(Value::Array(frames)) = get(nested, "frames") else {
+        panic!("frames")
+    };
+    assert_eq!(frames.len(), 1);
+    let uses = get(Some(eval.source_preimage()), "uses");
+    let Some(Value::Object(uses)) = uses else {
+        panic!("uses")
+    };
+    assert_eq!(uses.keys().collect::<Vec<_>>(), ["u"]);
+}
+
+/// A use site names each enclosing keyed repeat's key, and a nested site is joined by `/`.
+#[test]
+fn use_sites_carry_repeat_keys_and_nesting() {
+    let mid = (
+        "mid",
+        definition("mid", &format!("[{}]", use_op("v", "leaf", ""))),
+    );
+    let root = definition("root", &format!("[{}]", repeat(2, &use_op("u", "mid", ""))));
+    let eval = evaluate(&root, &[mid, leaf()]).expect("evaluates");
+    let paths: Vec<String> = body(&eval)
+        .iter()
+        .map(|r| text(get(Some(r), "path")))
+        .collect();
+    let Some(Value::Object(uses)) = get(Some(eval.source_preimage()), "uses") else {
+        panic!("uses")
+    };
+    let sites: Vec<&String> = uses.keys().collect();
+    assert_eq!(
+        paths,
+        [
+            "u:0/v#/representations/0/ops/0",
+            "u:1/v#/representations/0/ops/0"
+        ]
+    );
+    assert_eq!(sites, ["u:0", "u:0/v", "u:1", "u:1/v"]);
+}
+
+/// A use merges only the nested entries of its own key: a nested entry of another view is
+/// not evaluated, so its failure does not fail the instance (ruled 2026-12-11).
+#[test]
+fn a_use_merges_only_entries_of_its_key() {
+    let latch = definition("latch", BLOCK).replace(
+        r#"[{"identifier": "Body", "ops": "#,
+        r#"[{"identifier": "Body", "targetView": "PLAN_VIEW", "ops": [{"op": "block", "material": "= mat", "x": "= [1 m, 0 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]}, {"identifier": "Body", "ops": "#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "latch", "")));
+    let eval = evaluate(&root, &[("latch", latch)]).expect("evaluates");
+    let paths: Vec<String> = body(&eval)
+        .iter()
+        .map(|r| text(get(Some(r), "path")))
+        .collect();
+    assert_eq!(paths, ["u#/representations/1/ops/0"]);
+}
+
+/// A failure inside a used definition is reported at its field path under the use site, and a
+/// failed nested check names its site.
+#[test]
+fn a_nested_failure_is_reported_under_its_use_site() {
     let root = definition(
         "root",
         &format!(
             "[{}]",
-            use_op("u", "leaf", r#", "values": {"w": "= w / 0"}"#)
+            use_op("u", "leaf", r#", "values": {"w": "= 0 m - w"}"#)
         ),
     );
-    let doc = load(&root, &[leaf()]).expect("loads");
-    let given: BTreeMap<String, Value> =
-        BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
-    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    let failure = evaluate(&root, &[leaf()]).unwrap_err();
     assert!(
-        matches!(&failure, Failure::Evaluation { path, .. } if path == "#/representations/0/ops/0/values/w"),
+        matches!(&failure, Failure::Evaluation { code: "interval", path, .. } if path == "u#/representations/0/ops/0/x"),
         "{failure:?}"
     );
-    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
-    let doc = load(&root, &[leaf()]).expect("loads");
-    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
-    assert!(
-        matches!(failure, Failure::Unsupported { .. }),
-        "{failure:?}"
+    let checked = definition("checked", BLOCK).replace(
+        r#""representations""#,
+        r#""checks": {"wide": {"expr": "= w > 2 m", "severity": "error", "message": {"en": "too narrow"}}}, "representations""#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "checked", "")));
+    let failure = evaluate(&root, &[("checked", checked)]).unwrap_err();
+    assert_eq!(
+        failure,
+        Failure::NestedCheck {
+            site: "u".into(),
+            id: "wide".into()
+        }
+    );
+}
+
+/// `limitRecords` counts every record the instance emits, nested ones included.
+#[test]
+fn limit_records_spans_the_uses() {
+    let six = format!("[{}]", [&BLOCK[1..BLOCK.len() - 1]; 6].join(", "));
+    let many = definition("many", &format!("[{}]", repeat(10_000, &six)));
+    let root = definition(
+        "root",
+        &format!("[{}, {}]", use_op("a", "many", ""), use_op("b", "many", "")),
+    );
+    let failure = evaluate(&root, &[("many", many)]).unwrap_err();
+    assert_eq!(
+        failure,
+        Failure::Limit {
+            code: "limitRecords"
+        }
     );
 }
 
@@ -1011,4 +1156,62 @@ fn an_unresolved_ref_to_the_roots_id_closes_no_cycle() {
         load_digests(&root, &defs, &calls),
         ["unresolved #/representations/0/ops/0/ref"]
     );
+}
+
+/// The conforming kernel: the spec's mesh rules.
+struct Rules;
+
+impl ifcx_param::kernel::Kernel for Rules {
+    fn extrude(
+        &mut self,
+        outline: &ifcx_param::kernel::Outline,
+        levels: [f64; 2],
+    ) -> Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure> {
+        ifcx_param::kernel::spec_mesh(outline, levels)
+    }
+}
+
+/// `sourceHash` `uses` maps each site to the evaluation digest of the definition there, and
+/// the derived record's `dependencies.uses` to its document digest.
+#[test]
+fn uses_enter_source_hash_and_dependencies() {
+    let derived = |eval: &Evaluation| {
+        let bake = eval.bake(&mut Rules).expect("bakes");
+        let stamp = ifcx_param::definition::Stamp {
+            inputs_hash: "sha256-0",
+            evaluator: "test@1.0.0",
+        };
+        eval.derived(&bake, stamp)
+    };
+    let leaf_eval = evaluate(&leaf().1, &[]).expect("evaluates");
+    let leaf_derived = derived(&leaf_eval);
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let uses = get(Some(eval.source_preimage()), "uses");
+    assert_eq!(
+        text(get(uses, "u")),
+        text(get(Some(leaf_eval.source_preimage()), "definition"))
+    );
+    let root_derived = derived(&eval);
+    assert_eq!(
+        text(get(
+            get(get(Some(&root_derived), "dependencies"), "uses"),
+            "u"
+        )),
+        text(get(get(Some(&leaf_derived), "dependencies"), "definition"))
+    );
+}
+
+/// A nested definition's expressions evaluate in the instance, so one that names `handedness`
+/// puts it in the root's `sourceHash` context.
+#[test]
+fn a_nested_handedness_read_enters_the_context() {
+    let handed = definition("handed", BLOCK).replace(
+        r#""representations""#,
+        r#""checks": {"h": {"expr": "= handedness == \"normal\"", "severity": "warning", "message": {"en": "h"}}}, "representations""#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "handed", "")));
+    let eval = evaluate(&root, &[("handed", handed)]).expect("evaluates");
+    let context = get(Some(eval.source_preimage()), "context");
+    assert_eq!(text(get(context, "handedness")), "normal");
 }
