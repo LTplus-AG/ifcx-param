@@ -158,6 +158,9 @@ function useOps(x, out = []) {
 // every nested package (`<site>/<table>`), is read too. `opts.documents` maps a candidate's pin to its document. A
 // `use` through `ref` or a shared one throws, and so does a candidate that reads a slot its slot
 // value does not set, whose path is open (Annex C item 120).
+// A `use` the reference emitter does not read: through `ref`, or shared.
+const unreadUse = (u) => u.slot === undefined || u.shared;
+
 export function bodyKeyPreimage(doc, opts, representation) {
   const pre = sourcePreimage(doc, opts);
   const seen = new Set(); const todo = [];
@@ -165,7 +168,7 @@ export function bodyKeyPreimage(doc, opts, representation) {
   if (representation === 'Clearance') parts.push(...Object.values(doc.interface?.envelopes || {}));
   if (!parts.length) throw new Error(`no ${representation} in the definition`);
   const uses = useOps(parts);
-  if (uses.some((u) => u.slot === undefined || u.shared)) throw new Error('the reference emitter reads only a non-shared use through slot');
+  if (uses.some(unreadUse)) throw new Error('the reference emitter reads only a non-shared use through slot');
   todo.push(...names(parts, new Set()), ...uses.map((u) => u.slot));
   while (todo.length) {
     const n = todo.pop();
@@ -178,7 +181,9 @@ export function bodyKeyPreimage(doc, opts, representation) {
     const candidate = opts.documents?.[value.definition];
     if (!candidate) throw new Error(`no document for the slot candidate ${value.definition}`);
     slots[path] = evaluationDigest(candidate);
-    const unset = useOps(candidate.representations).find((u) => u.slot !== undefined && !Object.hasOwn(value.values || {}, u.slot));
+    const candidateUses = useOps(candidate.representations);
+    if (candidateUses.some(unreadUse)) throw new Error(`the candidate ${value.definition} has a use through ref or a shared use, which the reference emitter does not read`);
+    const unset = candidateUses.find((u) => u.slot !== undefined && !Object.hasOwn(value.values || {}, u.slot));
     if (unset) throw new Error(`the candidate ${value.definition} reads slot ${unset.slot}, which its slot value does not set: its path is open (Annex C item 120)`);
     for (const [id, v] of Object.entries(value.values || {})) if (candidate.inputs?.[id]?.type?.slot) addSlot(`${path}.${id}`, v);
   };
