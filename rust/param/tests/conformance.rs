@@ -43,7 +43,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 92, 50),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 43, 38),
+    ("limits.json", Limits, 43, 40),
     ("load.json", Load, 10, 10),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 56, 0),

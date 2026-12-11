@@ -8,7 +8,8 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
-//! expression reads), representation entries of `block`, `extrude` and `revolve` ops (profiles `rectangle`,
+//! expression reads), inline lookup tables, whose `lookup` calls charge one `limitLookup`
+//! meter per instance, representation entries of `block`, `extrude` and `revolve` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and non-shared `use` by `slot`, which
@@ -20,7 +21,7 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. Anything else (shared `use`,
-//! booleans, `mesh`, lookup tables) is [`LoadError::Unsupported`], and a
+//! booleans, `mesh`, package tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
@@ -53,6 +54,7 @@ mod resolve;
 mod settable;
 mod slot;
 mod step4;
+mod table;
 mod value_test;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,7 +70,7 @@ pub use nest::Resolve;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, Val, AREA,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Row, Scope, Span, Type, TypeEnv, Val, AREA,
     VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
@@ -898,6 +900,8 @@ struct Loader {
     broken: BTreeSet<String>,
     /// The inline tables that hold only rows, which no expression may read yet.
     data_tables: BTreeSet<String>,
+    /// The inline lookup tables that loaded, which `lookup` reads: each one's name, key columns and rows.
+    lookup_tables: Vec<(String, Vec<String>, Vec<Row>)>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
@@ -1202,7 +1206,8 @@ impl Loader {
                     .or_else(uri)
                     .or_else(slot),
             )
-        }));
+        }))
+        .with_tables(std::mem::take(&mut self.lookup_tables));
         let def = Definition {
             defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
@@ -1480,10 +1485,13 @@ impl Loader {
         }
     }
 
-    /// Catalog tables load and are not read. An inline table whose columns all have the role
-    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`] with its
-    /// `mustMatchRow`, columns and rows: it holds rows a writer expands into a type node, and
-    /// nothing evaluation reads. Any other table is unsupported.
+    /// Catalog tables load and are not read. An inline table past `limitTable` is a load error,
+    /// and its other load errors are still reported. An inline table whose columns all have the
+    /// role `lookup`, without `mustMatchRow`, loads into the type env and the tables `lookup`
+    /// reads. An inline table whose columns all have the role `input` or `article`, with no
+    /// `keys`, is returned to [`Loader::rows`] with its `mustMatchRow`, columns and rows: it
+    /// holds rows a writer expands into a type node, and nothing evaluation reads. Any other
+    /// table is unsupported.
     fn tables<'v>(&mut self, tables: Option<&'v Value>) -> Vec<RowTable<'v>> {
         let mut out = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {
@@ -1525,22 +1533,42 @@ impl Loader {
             {
                 // Not read by records or stamps.
             } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
-                match (t.get("columns"), t.get("rows")) {
-                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
-                        if !t.contains_key("keys") && columns.values().all(row_roles) =>
-                    {
-                        self.data_tables.insert(name.clone());
-                        out.push(RowTable {
-                            name,
-                            must_match: t.get("mustMatchRow"),
-                            columns,
-                            rows,
-                        });
+                let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
+                    (t.get("columns"), t.get("rows"))
+                else {
+                    self.report(unsupported(&path, "a lookup table"));
+                    self.broken.insert(name.clone());
+                    continue;
+                };
+                // Past the limit, the table's other load errors are still found (`spec/limits.md`,
+                // Rules).
+                if !table::within_limit(self, columns, rows, &path) {
+                    self.broken.insert(name.clone());
+                }
+                if table::is_lookup(columns) && !t.contains_key("mustMatchRow") {
+                    match table::lookup_table(self, t.get("keys"), columns, rows, &path) {
+                        // A name that failed to declare or is past the limit is not a table.
+                        Some(_) if self.broken.contains(name) => {}
+                        Some((table, rows)) => {
+                            let keys = table.keys.clone();
+                            self.env.table(name, table);
+                            self.lookup_tables.push((name.clone(), keys, rows));
+                        }
+                        None => {
+                            self.broken.insert(name.clone());
+                        }
                     }
-                    _ => {
-                        self.report(unsupported(&path, "a lookup table"));
-                        self.broken.insert(name.clone());
-                    }
+                } else if !t.contains_key("keys") && columns.values().all(row_roles) {
+                    self.data_tables.insert(name.clone());
+                    out.push(RowTable {
+                        name,
+                        must_match: t.get("mustMatchRow"),
+                        columns,
+                        rows,
+                    });
+                } else {
+                    self.report(unsupported(&path, "a lookup table"));
+                    self.broken.insert(name.clone());
                 }
             } else if all(&["package", "digest"])
                 && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])

@@ -5,6 +5,7 @@
 //! One evaluation of a [`Definition`]: resolved values, checks, procedural records, the material
 //! partition and `sourceHash`, in the canonical order of `spec/evaluation.md`.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -20,7 +21,8 @@ use super::{
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate, input_literal, typecheck, EvalError, EvalErrorCode, Node, Scope, Type, Val, Values,
+    evaluate_metered, evaluate_recorded, input_literal, typecheck, EvalError, EvalErrorCode,
+    LookupMeter, Node, Scope, Type, Typed, Val, Values,
 };
 use crate::hash::value_digest;
 use crate::jcs::Value;
@@ -73,8 +75,8 @@ pub enum Failure {
         /// form; `None` otherwise.
         source: Option<SourceSpan>,
     },
-    /// A limit metered per instance tripped: `limitRecords`. Its diagnostic carries no path
-    /// (`spec/evaluation.md`, Diagnostics).
+    /// A limit metered per instance tripped: `limitRecords` or `limitLookup`. Its diagnostic
+    /// carries no path (`spec/evaluation.md`, Diagnostics).
     Limit {
         /// The registry code.
         code: &'static str,
@@ -542,6 +544,7 @@ impl Definition {
             frames: Vec::new(),
             records: 0,
             steps: Steps::new(STEPS),
+            lookups: RefCell::new(LookupMeter::new(MAX_LOOKUP)),
             keys: Vec::new(),
             key: String::new(),
             uses: BTreeMap::new(),
@@ -755,7 +758,8 @@ impl Definition {
             .filter(|(k, _)| !self.inputs.contains_key(*k))
             .map(|(k, _)| error("undeclaredKey", k))
             .collect();
-        let mut values = Values::new();
+        // Every input is set below; the defaults carry the tables `lookup` reads.
+        let mut values = Values::over(&self.defaults);
         let mut source = BTreeMap::new();
         let mut slots = BTreeMap::new();
         for (id, input) in &self.inputs {
@@ -849,6 +853,9 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     })
 }
 
+/// `limitLookup` (`spec/limits.md`): the `lookup` units of one instance.
+pub(super) const MAX_LOOKUP: u64 = 10_000_000;
+
 pub(super) struct Run<'d> {
     pub(super) def: &'d Definition,
     /// The inputs, then every derived value or the error it raised, and the index of each
@@ -862,6 +869,8 @@ pub(super) struct Run<'d> {
     pub(super) records: usize,
     /// The kernel-steps watchdog, over every use the instance expands.
     pub(super) steps: Steps,
+    /// `limitLookup`, over every use the instance expands.
+    pub(super) lookups: RefCell<LookupMeter>,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
     pub(super) keys: Vec<String>,
     /// The record-set key of the representation entry being expanded.
@@ -881,11 +890,18 @@ pub(super) struct Run<'d> {
 impl Run<'_> {
     /// Evaluates a node typed at load.
     fn value(&self, node: &Node) -> Result<Val, EvalError> {
-        let typed = typecheck(node, &self.def.env)
+        self.value_metered(node, &mut self.lookups.borrow_mut())
+    }
+
+    fn value_metered(&self, node: &Node, lookups: &mut LookupMeter) -> Result<Val, EvalError> {
+        evaluate_metered(&self.typed(node), &self.values, lookups)
+    }
+
+    fn typed<'n>(&self, node: &'n Node) -> Typed<'n> {
+        typecheck(node, &self.def.env)
             .ok()
             .flatten()
-            .expect("typed at load");
-        evaluate(&typed, &self.values)
+            .expect("typed at load")
     }
 
     /// Computes every derived value in the order load fixed, each after those it reads, and
@@ -893,7 +909,20 @@ impl Run<'_> {
     /// its field path, and raises only where an evaluated expression reads it.
     pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) {
         for name in &self.def.derived_order {
-            match self.value(&self.def.derived[name]) {
+            // Evaluated now for the derived record; its lookups are charged where it is first
+            // read (`spec/evaluation.md`, rule 3). Its own work stops at what the instance has
+            // left: past that, it owes more than is left, so its first read trips the meter.
+            let left = self.lookups.borrow().left();
+            let mut meter = LookupMeter::new(left);
+            let mut reads = Vec::new();
+            let typed = self.typed(&self.def.derived[name]);
+            let result = evaluate_recorded(&typed, &self.values, &mut meter, &mut reads);
+            let units = match &result {
+                Err(e) if e.code == EvalErrorCode::LimitLookup => left.saturating_add(1),
+                _ => left - meter.left(),
+            };
+            self.values.owe(name, units, reads);
+            match result {
                 Ok(v) => {
                     out.insert(name.clone(), json(&v));
                     self.values.value(name, v);
@@ -918,7 +947,15 @@ impl Run<'_> {
     /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
     /// field path for a property written as an object.
     fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
+        let lookups = self.lookups.borrow().fork();
         self.value(node).map_err(|e| {
+            // A limit metered per instance carries only its code (`spec/evaluation.md`,
+            // Diagnostics).
+            if e.code == EvalErrorCode::LimitLookup {
+                return Failure::Limit {
+                    code: e.code.registry_code(),
+                };
+            }
             let (path, at, source) = match e.path {
                 // A derived value's expression is one string: it has no list type.
                 Some(p) => {
@@ -927,7 +964,19 @@ impl Run<'_> {
                 }
                 None => {
                     let source = e.span.and_then(|span| {
-                        let at = item(node, |n| self.value(n).is_err());
+                        // The items replay on the meter as it was before them, each level
+                        // descending into its failing item with the meter as it was before that
+                        // item. A derived value the first pass paid for costs nothing again, so
+                        // the replay charges no more than the first pass did.
+                        let mut lookups = lookups.fork();
+                        let at = item(node, |n| {
+                            let before = lookups.fork();
+                            let fails = self.value_metered(n, &mut lookups).is_err();
+                            if fails {
+                                lookups = before;
+                            }
+                            fails
+                        });
                         SourceSpan::of(format!("{pointer}{at}"), Some(span))
                     });
                     (path.to_string(), None, source)
@@ -968,6 +1017,9 @@ impl Run<'_> {
                 Ok(Val::Boolean(true)) => (Some(true), None),
                 Ok(_) => (Some(false), error.then(|| Failure::Check(id.clone()))),
                 Err(f @ Failure::Unsupported { .. }) => (None, Some(f)),
+                // A `limitLookup` that reaches the check is the failure in its place
+                // (`spec/evaluation.md`, Canonical order item 2).
+                Err(f @ Failure::Limit { .. }) => (Some(false), Some(f)),
                 Err(_) => (Some(false), Some(Failure::Check(id.clone()))),
             };
             if let Some(holds) = holds {

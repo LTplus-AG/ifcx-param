@@ -29,10 +29,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   here, in integer arithmetic.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
-  slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block`, `extrude` and `revolve` ops, `polygon` profiles among them, composed through
-  `group`, `switch` and `repeat`, block
-  envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
+  slice subset (inputs without slots, enums, derived values, checks, inline lookup tables,
+  Body and Clearance entries of `block`, `extrude` and `revolve` ops, `polygon` profiles among
+  them, composed through `group`, `switch` and `repeat`, block envelopes, ports, anchors).
+  `Definition::load_with` also loads a non-shared `use` by `ref`,
   the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
   at its use site, merging the nested entries of the key that holds it. A construct of a
   later release than the document's `language` is a load error, and anything else is

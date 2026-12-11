@@ -9,12 +9,13 @@
 //! the frames that enclose it, so bake sees no structure. The walk is iterative, since ops nest
 //! as deep as the document does; a `use` recurses once per level, at most `limitUseDepth`.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{json, under, Failure, Run};
 use super::token;
 use super::{Definition, Op, OpKind, Target};
-use crate::expr::{Node, NodeKind, Type, Val, Values};
+use crate::expr::{LookupMeter, Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
 
 /// `limitRecords`: the procedural records one instance emits.
@@ -264,6 +265,7 @@ impl<'d> Run<'d> {
             frames,
             records: self.records,
             steps: self.steps,
+            lookups: RefCell::new(self.lookups.replace(LookupMeter::new(0))),
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
             uses: BTreeMap::new(),
@@ -275,6 +277,7 @@ impl<'d> Run<'d> {
         let result = nested.entries(&mut records);
         self.records = nested.records;
         self.steps = nested.steps;
+        self.lookups = nested.lookups;
         self.key = nested.key;
         self.parts = nested.parts;
         self.frames = nested.frames;

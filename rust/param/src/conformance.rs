@@ -34,9 +34,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::expr::{
-    evaluate_metered, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode,
-    EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, NodeKind, Row, Scope, Table, Type,
-    TypeEnv, Val, Values,
+    cell_literal, duplicate_key, evaluate_metered, input_literal, is_id, lower, nfc, to_text,
+    typecheck, Column, ErrorCode, EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, Row,
+    Scope, Table, Type, TypeEnv, Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
 use crate::kernel::{Mesh, Outline};
@@ -735,21 +735,6 @@ fn slot_shape(v: &Value) -> bool {
     pin && digest && rest
 }
 
-/// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
-/// compound unit, since only an input's literals are held to named units (open item T1).
-fn cell_literal(cell: &Value, ty: &Type, scope: &Scope) -> Result<Lit, crate::expr::Error> {
-    if let (Type::Quantity(dim), Some(_)) = (ty, get(cell, "u")) {
-        if let Ok(NodeKind::Lit(Lit::Quantity { value, dim: d })) =
-            lower(cell, scope).map(|n| n.kind)
-        {
-            if d == *dim {
-                return Ok(Lit::Quantity { value, dim: d });
-            }
-        }
-    }
-    input_literal(cell, ty, scope)
-}
-
 /// Declares the enums of an `enums` member. An enum with a member id outside the grammar fails
 /// and is declared with its other members, so an expression naming it still lowers.
 fn declare_enums(scope: &mut Scope, enums: Option<&Value>, failed: &mut Failed) {
@@ -1288,17 +1273,10 @@ mod expressions {
             }
             // Key tuples are unique among the rows whose key cells are all set (spec/builtins.md,
             // Rows); the loader checks it (spec/wire-schemas.md).
-            let mut tuples = Vec::new();
-            for row in &rows {
-                let tuple: Option<Vec<&Val>> = keys.iter().map(|k| row.get(k)).collect();
-                match tuple {
-                    Some(t) if !keys.is_empty() && tuples.contains(&t) => {
-                        failed.reject(name, format!("two rows with the key tuple {t:?}"));
-                        break;
-                    }
-                    Some(t) => tuples.push(t),
-                    None => {}
-                }
+            let keyed = matches!(get(t, "keys"), Some(Value::Array(_)));
+            if let Some(row) = duplicate_key(&keys, &rows).filter(|_| keyed) {
+                let tuple: Vec<_> = keys.iter().map(|k| &rows[row][k]).collect();
+                failed.reject(name, format!("two rows with the key tuple {tuple:?}"));
             }
             let table = Table::new(keys, columns);
             values.table(name, &table, rows);
