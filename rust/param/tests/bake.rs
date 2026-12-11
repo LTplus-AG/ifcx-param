@@ -788,8 +788,7 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     }
     want.push(at);
     let got: Vec<String> = Definition::load(&canon(&doc))
-        .err()
-        .expect("load errors")
+        .expect_err("load errors")
         .iter()
         .map(|e| e.path().to_string())
         .collect();
