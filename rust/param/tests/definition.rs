@@ -1215,6 +1215,35 @@ fn load_rulings() {
     ))
     .replace("ifcx-param/1.0", "ifcx-param/1.1");
     assert_eq!(load_errors(&datum), ["unsupported /datums"]);
+    // A broken enum read through its literal, a broken material input and a broken read in
+    // `connectionTypes` are each reported once, at the declaration.
+    let bad_enum = definition(&format!(
+        r#""enums": {{"_DN": [{{"id": "dn15"}}]}}, "derived": {{"d": {{"type": "boolean", "expr": {}}}}}, {}"#,
+        call(
+            "==",
+            r#"{"op": "lit", "args": [{"enum": "_DN", "member": "dn15"}]}"#,
+            r#"{"op": "lit", "args": [{"enum": "_DN", "member": "dn15"}]}"#
+        ),
+        body(&unit_block(""))
+    ));
+    assert_eq!(load_errors(&bad_enum), ["invalid /enums/_DN"]);
+    let bad_mat = definition(&body(&unit_block("").replace(r#"["mat"]"#, r#"["_m"]"#))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"_m":{"default":{"uri":"https://example.org/x"},"type":"material"},"#,
+    );
+    assert_eq!(load_errors(&bad_mat), ["invalid /inputs/_m"]);
+    let bad_codes = port("", &format!(r#", "connectionTypes": {}"#, r("_c"))).replace(
+        r#""inputs":{"#,
+        r#""inputs":{"_c":{"default":"x","type":"string"},"#,
+    );
+    assert_eq!(load_errors(&bad_codes), ["invalid /inputs/_c"]);
+    // An envelope's `part` is one unknown member, not two errors at one path.
+    let env = definition(&format!(
+        r#""interface": {{"envelopes": {{"e": {}}}}}, {}"#,
+        no_mat_op(r#", "kind": "functional", "part": 5"#),
+        body(&unit_block(""))
+    ));
+    assert_eq!(load_errors(&env).len(), 1, "{:?}", load_errors(&env));
     // Paths sort by their code units, so `/representations/10` comes before `/representations/2`.
     let entry = |ops: &str| format!(r#"{{"identifier": "Body", "ops": [{ops}]}}"#);
     let mut entries = vec![entry(&unit_block("")); 11];

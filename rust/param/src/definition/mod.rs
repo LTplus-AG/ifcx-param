@@ -541,6 +541,11 @@ impl Loader {
         self.errors
     }
 
+    /// Whether `node` reads a broken name, an enum's through its literals included.
+    fn reads_broken(&self, node: &Node) -> bool {
+        self.broken.iter().any(|name| node.reads(name))
+    }
+
     /// Reports each member of `m` outside `allowed` as unknown.
     fn only(&mut self, m: &BTreeMap<String, Value>, allowed: &[&str], path: &str) {
         for k in m.keys().filter(|k| !allowed.contains(&k.as_str())) {
@@ -809,7 +814,13 @@ impl Loader {
                     continue;
                 }
                 let path = format!("/ifc/{node}/{}", token(name));
-                self.keep(settable::check(class, node, name, v, &path));
+                // A key the class does not allow is reported once, its value not typed.
+                if self
+                    .keep(settable::check(class, node, name, v, &path))
+                    .is_none()
+                {
+                    continue;
+                }
                 let Some(typed) = self.typed(Some(v), &path, None, node == "occurrence") else {
                     continue;
                 };
@@ -1106,11 +1117,7 @@ impl Loader {
             return None;
         };
         let node = self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?;
-        let reads_broken = !self.broken.is_empty() && {
-            let mut names = BTreeSet::new();
-            refs(&node, &mut names);
-            names.iter().any(|n| self.broken.contains(n))
-        };
+        let reads_broken = self.reads_broken(&node);
         // Names and releases are checked whether typing covers the expression or not (lowering
         // rules 5 and 10).
         if !reads_broken {
@@ -1300,12 +1307,14 @@ impl Loader {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
-        let part = m.get("part");
+        // An envelope's `part`, `emit` and `material` are reported as unknown members only.
+        let get = |k: &str| m.get(k).filter(|_| !envelope);
+        let part = get("part");
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
         }
         self.only(m, &[common, members].concat(), path);
-        match m.get("emit") {
+        match get("emit") {
             None | Some(Value::Bool(true)) => {}
             Some(Value::Bool(false)) => self.report(unsupported(&p("emit"), "emit: false")),
             Some(_) => self.report(invalid(&p("emit"), "not a boolean")),
@@ -1318,7 +1327,7 @@ impl Loader {
         // limit of that decided rule: the slice evaluates only a bare material input reference,
         // which also names the part, so any other material and a solid with neither member (it
         // takes the object's material) are unsupported.
-        let material = match m.get("material") {
+        let material = match get("material") {
             None if envelope => Some(None),
             None if part.is_some() => {
                 self.report(invalid(&p("material"), "a part without a material"));
@@ -1338,6 +1347,8 @@ impl Loader {
                 {
                     Some(Some(names[0].clone()))
                 }
+                // A broken input is reported at its declaration.
+                Some(Node::Ref(names)) if self.broken.contains(&names[0]) => None,
                 Some(_) => {
                     self.report(unsupported(
                         &p("material"),
@@ -1654,7 +1665,7 @@ impl Loader {
             let Some(node) = self.typed(Some(v), &p(k), want.as_ref(), true) else {
                 continue;
             };
-            if k == "connectionTypes" {
+            if k == "connectionTypes" && !self.reads_broken(&node) {
                 let strings = typecheck(&node, &self.env).ok().flatten().is_some_and(
                     |t| matches!(&t.ty, Type::List(items) if items.iter().all(|i| *i == Type::String)),
                 );
