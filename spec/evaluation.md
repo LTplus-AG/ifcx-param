@@ -238,14 +238,16 @@ is in [Annex C](../docs/spec-sketch.md#annex-c-open-items) under that number.
 { "format": "ifcx-param-resolution-vectors/1",
   "definitions": { "<id>@<version>": <a source-form definition> },
   "pins": [ "<mesh digest>", ... ],
-  "meshes": { "<mesh digest>": { "points": [[x, y, z], ...], "faceVertexIndices": [...] } },
+  "meshes": { "<mesh digest>": { "points": [[x, y, z], ...], "faceVertexIndices": [...] } or "<bytes>" },
   "cases": [ <case>, ... ] }
 ```
 
 `pins` and `meshes` are optional and shared by every case: the fixed pin list of a conformance
-run, absent meaning empty, and the supplied meshes of the file bundle, each mesh object standing
-for its RFC 8785 bytes ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11,
-Annex C item 51). A mesh resolves from them only, never from a cache.
+run, absent meaning empty, and the supplied meshes of the file bundle. A `meshes` value is a mesh
+object, standing for its RFC 8785 bytes, or a string holding the bytes as they stand, which can be
+non-canonical or hold a number that is not finite, such as `1e999`
+([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11, Annex C item 51). A
+mesh resolves from them only, never from a cache.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members
