@@ -23,23 +23,35 @@ pub(super) struct SlotSpec {
     pub(super) ports: BTreeSet<String>,
 }
 
+/// What is wrong with a slot type.
+pub(super) enum BadSpec {
+    Invalid(&'static str),
+    /// A type of a later release than 1.1 in `requires.inputs`.
+    Later,
+}
+
 impl SlotSpec {
-    /// The spec a slot input's `type` declares, or the member path suffix and message of what
-    /// is wrong with it. The wire schema has checked its members' JSON types.
-    pub(super) fn parse(ty: &Value) -> Result<Self, (String, String)> {
+    /// The spec a slot input's `type` declares, or the member path suffix of what is wrong with
+    /// it. A canonical document's members have passed the wire schema; a source document's are
+    /// checked against it after loading.
+    pub(super) fn parse(ty: &Value) -> Result<Self, (String, BadSpec)> {
         let slot = ty.get_member("slot");
         let class = match slot.and_then(|s| s.get_member("class")) {
             Some(Value::String(c)) => c.clone(),
-            _ => return Err(("/slot/class".into(), "not a string".into())),
+            _ => return Err(("/slot/class".into(), BadSpec::Invalid("not a string"))),
         };
         let requires = slot.and_then(|s| s.get_member("requires"));
         let mut inputs = BTreeMap::new();
         if let Some(Value::Object(m)) = requires.and_then(|r| r.get_member("inputs")) {
             for (id, t) in m {
+                let at = || format!("/slot/requires/inputs/{}", super::token(id));
                 match Type::declared(t) {
+                    None if matches!(t, Value::String(s) if super::LATER_TYPES.contains(&s.as_str())) =>
+                    {
+                        return Err((at(), BadSpec::Later));
+                    }
                     Some(Type::Slot) | None => {
-                        let at = format!("/slot/requires/inputs/{}", super::token(id));
-                        return Err((at, "not a value type".into()));
+                        return Err((at(), BadSpec::Invalid("not a value type")));
                     }
                     Some(t) => {
                         inputs.insert(id.clone(), t);
@@ -137,7 +149,9 @@ pub(super) fn check(
             Some(None) => Some(VALUE_TYPE),
             Some(Some(t)) => match input_literal(v, t, &scope) {
                 Ok(_) => None,
-                Err(e) if e.code == ErrorCode::UnknownMember => {
+                // A literal of the input's own enum naming no member of it; a literal of another
+                // enum is of another type.
+                Err(e) if e.code == ErrorCode::UnknownMember && names_enum(v, t) => {
                     Some(("enumMember", "not a member of the candidate input's enum"))
                 }
                 Err(_) => Some(VALUE_TYPE),
@@ -148,6 +162,11 @@ pub(super) fn check(
         }
     }
     out
+}
+
+/// Whether `v` is an enum literal of `t`'s enum.
+fn names_enum(v: &Value, t: &Type) -> bool {
+    matches!((v.get_member("enum"), t), (Some(Value::String(e)), Type::Enum(name)) if e == name)
 }
 
 /// Each input the candidate declares, with its type when the declaration reads as one.

@@ -99,7 +99,7 @@ pub enum NotYet {
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
     /// (a shared `use`, tables, `revolve` and the other ops it does not evaluate yet) or
-    /// evaluates as `Unsupported` (a `use` by `slot`), a
+    /// evaluates as `Unsupported` (a slot input), a
     /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,

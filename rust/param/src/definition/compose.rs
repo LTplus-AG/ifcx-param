@@ -238,6 +238,8 @@ impl Loader {
             (Some(r), None) => self.pinned(r, &p("ref")).map(Target::Ref),
             (None, Some(Value::String(s))) => match inputs.get(s) {
                 Some(input) if input.slot.is_some() => Some(Target::Slot(s.clone())),
+                // A slot input that failed to load has reported its error.
+                None if self.broken.contains(s) => None,
                 _ => {
                     self.report(invalid(&p("slot"), format!("{s:?} is not a slot input")));
                     None

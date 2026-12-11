@@ -11,8 +11,8 @@
 //! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
-//! not applied yet, as below), slot inputs and non-shared `use` by `slot` (which loads and does
-//! not evaluate yet), and `block` envelopes. The ops load into an op graph and evaluation
+//! not applied yet, as below), slot inputs and non-shared `use` by `slot` (which load, and a
+//! definition with a slot input does not evaluate yet), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
@@ -233,6 +233,9 @@ pub struct Definition {
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
     inputs: BTreeMap<String, Input>,
+    /// The first slot input, by id: its value and the `sourceHash` form of it wait for the
+    /// evaluation of slots, so the definition does not evaluate yet.
+    slot_input: Option<String>,
     derived: BTreeMap<String, Node>,
     /// The derived values, each after those it reads.
     derived_order: Vec<String>,
@@ -452,6 +455,9 @@ const NOT_READ: &[&str] = &[
     "classification",
     "frameConvention",
 ];
+
+/// The input types of release 1.2.
+const LATER_TYPES: [&str; 3] = ["path", "layerSet", "profileSet"];
 
 fn length() -> Type {
     Type::declared(&Value::String("length".into())).expect("length is a type")
@@ -1150,6 +1156,10 @@ impl Loader {
             language,
             env: self.env,
             enums: self.enums,
+            slot_input: inputs
+                .iter()
+                .find(|(_, input)| input.slot.is_some())
+                .map(|(id, _)| id.clone()),
             inputs,
             derived,
             derived_order,
@@ -1560,8 +1570,7 @@ impl Loader {
                 return None;
             }
             Some(ty) => ty,
-            None if matches!(ty_json, Value::String(s) if ["path", "layerSet", "profileSet"].contains(&s.as_str())) =>
-            {
+            None if matches!(ty_json, Value::String(s) if LATER_TYPES.contains(&s.as_str())) => {
                 let e = self.beyond("1.2", &format!("{path}/type"), "an input type");
                 self.report(e);
                 return None;
@@ -1589,8 +1598,13 @@ impl Loader {
         let slot = match ty {
             Type::Slot => match slot::SlotSpec::parse(ty_json) {
                 Ok(spec) => Some(spec),
-                Err((at, message)) => {
-                    self.report(invalid(&format!("{path}/type{at}"), message));
+                Err((at, bad)) => {
+                    let at = format!("{path}/type{at}");
+                    let e = match bad {
+                        slot::BadSpec::Invalid(message) => invalid(&at, message),
+                        slot::BadSpec::Later => self.beyond("1.2", &at, "an input type"),
+                    };
+                    self.report(e);
                     return None;
                 }
             },

@@ -18,18 +18,21 @@
   type there is a load error at it. A `default` is a slot value, `{definition, digest,
   values?}`, whose `values` hold typed literals. The resolver supplies the candidate it names,
   which is parsed and read but not loaded, so a cycle through slot defaults does not recurse at
-  load; each candidate resolves once per root load. The load checks of the default against it
+  load; each slot default's candidate resolves once per root load. The load checks of the default against it
   (`spec/value-resolution.md`, Slots and nested values) are `slotClass`, then `slotRequires`,
   at `/inputs/<id>/default`; then for each `values` member in id order one of `slotBound`,
   `undeclaredKey`, `valueType` and `enumMember`, at `/inputs/<id>/default/values/<input id>`.
   A candidate that does not resolve, or resolves to another id or version, is not checked at
-  load: evaluation resolves it again.
+  load: evaluation resolves it again. A literal of an enum other than the input's is
+  `valueType`. A type of release 1.2 in `requires.inputs` is a construct later than the
+  document's language. A definition with a slot input does not evaluate yet: `evaluate` and a
+  `use` of it by `ref` are `Failure::Unsupported`, at the input or at the use.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation. A binding of an enum input is
   unsupported, as for `ref`. At load a slot use counts 0 in Uses(d) and its own members in
-  Cost(d), and adds no level to Depth(d) (`spec/limits.md`). Evaluating it is
-  `Failure::Unsupported` for now, at the op; a slot use that does not run evaluates.
+  Cost(d), and adds no level to Depth(d) (`spec/limits.md`). A use of a slot input that failed
+  to load reports nothing more.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
   `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
   loads before the document that uses it, once per pin however many sites use it. A pin found

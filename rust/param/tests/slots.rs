@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::Failure;
-use ifcx_param::jcs::Value;
+use ifcx_param::document::Document;
 
 mod common;
 use common::{load, load_counting, on_a_small_stack};
@@ -95,6 +95,18 @@ fn a_slot_type_requires_value_types() {
     );
 }
 
+/// A type of release 1.2 in `requires.inputs` is a construct later than the document's
+/// language. A use of a slot input that failed to load reports nothing more.
+#[test]
+fn a_later_required_type_is_reported_once() {
+    let slot = r#"{"slot": {"class": "IfcDoor", "requires": {"inputs": {"x": "path"}}}}"#;
+    let ops = r#"[{"op": "use", "id": "u", "slot": "s"}]"#;
+    assert_eq!(
+        errors(&holder("root", slot, "", ops), &[]),
+        ["load #/inputs/s/type/slot/requires/inputs/x"]
+    );
+}
+
 #[test]
 fn a_slot_default_is_a_slot_value() {
     let root = holder("root", DOOR, r#"{"q": "1", "u": "m"}"#, "[]");
@@ -142,6 +154,15 @@ fn a_slot_default_is_checked_against_its_candidate() {
             format!("valueType {at}/values/w"),
             format!("undeclaredKey {at}/values/zz"),
         ]
+    );
+    // A literal of an enum other than the input's is of another type.
+    assert_eq!(
+        with(
+            &slot_value("door", r#"{"side": {"enum": "Nope", "member": "up"}}"#),
+            "[]",
+            &[door()]
+        ),
+        [format!("valueType {at}/values/side")]
     );
     // A member a use naming the slot binds, in any branch.
     let ops =
@@ -224,28 +245,32 @@ fn a_slot_use_counts_no_candidate_at_load() {
     load(&root, &[("costly", costly)]).expect("loads");
 }
 
-/// Expansion through a slot is not in the evaluator yet.
+/// A slot input's value and its `sourceHash` form wait for the evaluation of slots, so a
+/// definition with a slot input does not evaluate yet, used by `ref` or at the root, and
+/// whether or not a use of the slot runs.
 #[test]
-fn a_use_by_slot_does_not_evaluate_yet() {
-    let ops = r#"[{"op": "use", "id": "u", "slot": "s"}]"#;
-    let doc = load(
-        &holder("root", DOOR, &slot_value("door", ""), ops),
-        &[door()],
-    )
-    .expect("loads");
-    match doc.definition().evaluate(&BTreeMap::new(), &[]) {
-        Err(Failure::Unsupported { path, .. }) => assert_eq!(path, "#/representations/0/ops/0"),
+fn a_definition_with_a_slot_input_does_not_evaluate_yet() {
+    let unsupported_at = |doc: &Document| match doc.definition().evaluate(&BTreeMap::new(), &[]) {
+        Err(Failure::Unsupported { path, .. }) => path,
         other => panic!("{other:?}"),
+    };
+    for ops in ["[]", r#"[{"op": "use", "id": "u", "slot": "s"}]"#] {
+        let root = holder("root", DOOR, &slot_value("door", ""), ops);
+        let doc = load(&root, &[door()]).expect("loads");
+        assert_eq!(unsupported_at(&doc), "#/inputs/s");
     }
-    // A slot use that does not run evaluates.
-    let ops = r#"[{"op": "use", "id": "u", "slot": "s", "when": "= false"}]"#;
-    let doc = load(
-        &holder("root", DOOR, &slot_value("door", ""), ops),
-        &[door()],
-    )
-    .expect("loads");
-    let given: BTreeMap<String, Value> = BTreeMap::new();
-    doc.definition().evaluate(&given, &[]).expect("evaluates");
+    let nested = (
+        "inner",
+        holder("inner", DOOR, &slot_value("door", ""), "[]"),
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u",
+            "ref": {{"definition": "example.org/test/inner@1.0.0", "digest": "{ZEROS}"}}}}]}}]}}"#
+    );
+    let doc = load(&root, &[nested, door()]).expect("loads");
+    assert_eq!(unsupported_at(&doc), "#/representations/0/ops/0");
 }
 
 /// A keyed repeat of `max` iterations, keyed by index, over `body`.

@@ -556,6 +556,14 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
     ) -> Result<(Values, BTreeMap<String, Value>), Failure> {
+        if let Some(id) = &self.slot_input {
+            return Err(Failure::Unsupported {
+                path: format!("#/inputs/{}", token(id)),
+                what: "the evaluation of a slot input".into(),
+                at: None,
+                source: None,
+            });
+        }
         let error = |code, input: &str| ValidationError {
             code,
             input: input.to_string(),
