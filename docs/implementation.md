@@ -29,10 +29,10 @@ module.
   │   properties, outputs, diagnostics, hashes       │
   │ bake(records, kernel) → meshes, outputDigest     │
   └──────────────┬───────────────────────────────────┘
-                 │ Kernel trait (proposed seam)
+                 │ Kernel trait (seam)
   ═══════════════╪═══════════════ below: ifc-lite
                  ▼
-  rust/ifcx-kernel (adapter, proposed): implements Kernel
+  rust/ifcx-kernel (adapter): implements Kernel
                  │ existing public decoder-free API
                  ▼
   rust/geometry (ifc-lite-geometry) → mesh
@@ -105,7 +105,7 @@ calls a `Kernel` trait with one method per kernel op (`extrude`, `difference`, c
 `union`), each returning the success and failure variants that M0 deliverable 8 fixes. What the
 spec fixes exactly stays in the core: `revolve` tessellation under the segment-count rule and the
 `mesh` op's transforms. ifc-lite implements `Kernel` in a new adapter crate, `ifc-lite-ifcx-kernel`
-in ifc-lite `rust/ifcx-kernel` (proposed), over the published `ifc-lite-geometry`. Callers of the
+in ifc-lite `rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the
 trait learn records in, mesh or typed failure out; they never see `ClippingProcessor`, `GroupCut`
 or the kernel budget. Another implementation brings its own kernel and still passes the suite. The
 cost is a trait that must stay stable across `ifcx-param` minor versions.
@@ -173,12 +173,12 @@ written.
 (`createImportedGeometryKernel` in `packages/ifcx/src/generated/imported-geometry-static.js`, wrapped
 by `imported-kernel.ts`). It must not pull in the
 full `@ifc-lite/wasm`. So `packages/ifcx` declares an async `Evaluator` interface in its parse
-options. The implementing module is `packages/param-runtime/src/ifcx-evaluator.ts` (proposed), which
+options. The implementing module is `packages/param-runtime/src/ifcx-evaluator.ts` (M0.5 d), which
 depends on `@ifc-lite/ifcx` types and wraps the worker client. Loaders (viewer ingest, CLI) inject
 it. The `evaluator` option goes on `IfcxParseOptions` (`packages/ifcx/src/parse-result.ts`) so it
 reaches all three entries; PRs c and d below stage its export. With none injected, a reader shows
 baked geometry and compares
-`inputsHash`, computed by `packages/ifcx/src/param/inputs-hash.ts` (proposed). These loaders inject
+`inputsHash`, computed by `packages/ifcx/src/param/inputs-hash.ts` (M0.5 c). These loaders inject
 none: `loadIfcModelFromBytes` in `packages/mcp/src/loader.ts`, `elementsFromIfcx` in
 `packages/clash/src/adapters/ifcx.ts`, and the two `parseIfcxViewerModel` calls in `startCollab`
 (`apps/viewer/src/store/slices/collabSlice.ts`): the owner seed, and the parser passed to
@@ -436,7 +436,7 @@ release: `ifc-lite-wasm` is published, and a published crate's dependencies must
 crates.io (the `ifc-lite-landxml` comment in `CRATES`, ifc-lite
 [`scripts/lib/crates-io.mjs`](https://github.com/LTplus-AG/ifc-lite/blob/main/scripts/lib/crates-io.mjs)).
 `ifcx-param` is a registry dependency there, not a workspace member, so it is not in `CRATES`. The
-adapter crate `ifc-lite-ifcx-kernel` (proposed, [Kernel seam](#kernel-seam-proposed)) is a
+adapter crate `ifc-lite-ifcx-kernel` (M0.5 b0-i, [Kernel seam](#kernel-seam-proposed)) is a
 `publish = false` workspace member until the PR that first publishes it, as `rust/param` was in
 ifc-lite #12756: an unpublished `CRATES` entry makes `check:rust-semver` report `NO_BASELINE`. That
 PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` constants, because
