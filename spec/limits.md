@@ -226,7 +226,6 @@ No vectors exist yet for the limits below; their cases follow in M1a unless the 
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
 * `limitTable` cells, whose smallest case is a table of over 6 MB;
-* `limitCost`, whose weights are M1a's;
 * `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
 * `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
