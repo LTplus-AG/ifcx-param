@@ -519,7 +519,9 @@ impl Run<'_> {
         let mut result = Ok(());
         for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
-            let (holds, failure) = match self.eval(node, &path) {
+            // The offsets count in the check's `expr` string, not in the check object.
+            let pointer = format!("{}/expr", path.trim_start_matches('#'));
+            let (holds, failure) = match self.eval_at(node, &path, &pointer) {
                 Ok(Val::Boolean(true)) => (Some(true), None),
                 Ok(_) => (Some(false), error.then(|| Failure::Check(id.clone()))),
                 Err(f @ Failure::Unsupported { .. }) => (None, Some(f)),
