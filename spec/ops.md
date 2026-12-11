@@ -240,7 +240,7 @@ of remaining point indices, initially 0 to n − 1:
 
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
 cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
-clipping among them, as do the finite test of its outline points and the x < 0 test (ruled
+clipping among them, as do the `revolve`'s other conditions in [O7](#decisions)'s order (ruled
 2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`).
 
 A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle list is T.
@@ -386,3 +386,5 @@ item 99).
   is e ≤ 9.480751908109176e153 m; [meshes.json](vectors/meshes.json) holds a polygon at it, one
   just over it, and a triangle whose area is finite but whose orient at its first corner is
   inf − inf. A stricter rule can be relaxed later without failing a document that passes it.
+  Ruled 2026-12-11: a full-turn `revolve` builds no caps, so it clips no cap
+  ([Cap triangulation](#cap-triangulation)); the rest of this order still applies to it.
