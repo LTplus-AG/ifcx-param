@@ -23,9 +23,10 @@ editor and publish stay in M5.
   state (graph layout, comments) has no place in a definition. The few members that take free
   JSON, `ui` members other than `enabled` and `visible` among them, are provisional.
 - `rust/param` lowers, types, evaluates and prints expressions (M0). A load error carries a
-  crate code (`leadingZero`, finer than the registry's, which here is `load`). Lexing and parsing
-  errors also carry a byte offset into the expression string (`Error` in
-  `rust/param/src/expr/mod.rs`); type and evaluation errors carry none. The printer writes SI:
+  crate code (`leadingZero`, finer than the registry's, which here is `load`). Errors in text, and
+  typing and evaluation errors on nodes lowered from text, carry a span in UTF-16 code units of
+  the expression string (`Error::span`, `EvalError::span` in `rust/param/src/expr`). A failure
+  read from a derived value keeps that value's path instead. The printer writes SI:
   `= depth - 2mm` prints as `= depth - 0.002 m`. The crate also loads and evaluates the slice
   subset of a canonical definition (b0, #27).
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
@@ -36,8 +37,8 @@ editor and publish stay in M5.
 - [Error codes](../spec/error-codes.md) is the stable code registry;
   [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
   and field paths such as `#/representations/0/ops/1/depth`. A field path names a member, never a
-  position inside an expression; a diagnostic there adds start and end character offsets in the
-  expression text ([D5][decided]).
+  position inside an expression; a diagnostic there adds start and end offsets in the
+  expression text, in UTF-16 code units ([D5][decided]).
 - Definitions carry their own tests: flex cases (`flex`, [spec sketch](spec-sketch.md#flex-cases))
   with input values and the derived values, checks or error code they must produce.
 - PARAM-O compiles a graph one way to GDL, and the two drift once someone edits the GDL
@@ -68,7 +69,7 @@ What an author sees: the JSON document, with
 - **Live diagnostics** from the crate: one call that loads the document and returns every
   diagnostic with its code (none for a failed check) and, where the spec gives one, its field
   path (`check` for a failed check), plus, for an error inside an expression, its start and end
-  character offsets ([D5][decided]). The crate returns each diagnostic's byte span in the source
+  offsets in UTF-16 code units ([D5][decided]). The crate returns a span with each diagnostic
   ([D12][decided]).
 - **Hover**: the type and dimension of an expression or name (`length`, `{"m": 1}`), the
   input's `displayUnit`, and for a derived value its value at the defaults. Needs the typechecker
@@ -226,7 +227,7 @@ ifc-lite kernel adapter and comes later.
 
 | Need | Surfaces | Crate or spec item | Milestone today |
 |---|---|---|---|
-| Parse and lower expressions, byte offsets | text form, all | m0b, done (#13) | M0 |
+| Parse and lower expressions | text form, all | m0b, done (#13) | M0 |
 | Error registry, field paths, diagnostic shape | text form, MCP | W1.6, done (#12) | M0 |
 | Typechecker | hover, check | m0c, done (#16) | M0 |
 | Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M1a to M1b |
@@ -235,8 +236,7 @@ ifc-lite kernel adapter and comes later.
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |
 | Registry code `unsupported` | `param_check`, `param_flex` | done ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)): `Failure::Unsupported`, `LoadError::registry_code` | M1a |
 | Text form for every AST that loads | print, formatting, graph to text | compound units in text and printer done ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)), within `limitUnitNames` in the printer's form ([D15][decided], amended 2026-12-11) | M1a |
-| Start and end offsets for errors inside an expression | editor squiggles | new work ([D5][decided]): only lexing and parsing errors have an offset today, so the crate must keep source spans through typing and evaluation ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)) | M1a |
-| Byte span for each diagnostic | editor squiggles | new work in the crate ([D12][decided]) | M1a, with editor diagnostics |
+| Span for each diagnostic, in UTF-16 code units | editor squiggles | done for expression errors, through typing and evaluation ([D5][decided], [D12][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); document diagnostics with the loader | M1a, with editor diagnostics |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | [Sequencing](#5-sequencing) | M1a |
 | Repair hints by code and schema location | MCP, editor | kept with the registry ([D11][decided]) | none |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |

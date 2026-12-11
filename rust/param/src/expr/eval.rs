@@ -14,10 +14,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use super::ast::{Lit, Node};
-use super::nfc;
+use super::ast::{Lit, Node, NodeKind};
 use super::types::{Table, Type, Typed};
 use super::units::{norm, Big, MAX_INTEGER};
+use super::{nfc, Span};
 use crate::math;
 
 /// The string cap of the spec sketch's Resource limits, in code points.
@@ -272,6 +272,11 @@ pub struct EvalError {
     /// [`evaluate`] does not know which member it evaluates and leaves it `None`; the caller sets
     /// it with [`EvalError::with_path`].
     pub path: Option<String>,
+    /// Where the failure arose in the expression text: the span of the innermost node that has
+    /// one ([`Node::span`]). `None` for an expression read from JSON; in a JSON array of expression
+    /// strings, relative to one element's string. An error raised by a derived
+    /// value an expression reads keeps that value's path and span.
+    pub span: Option<Span>,
     /// A human-readable description, not compared.
     pub message: String,
 }
@@ -281,7 +286,20 @@ impl EvalError {
         Self {
             code,
             path: None,
+            span: None,
             message: message.into(),
+        }
+    }
+
+    /// This error, at `span` unless it has a span or a path already: a failure read from a
+    /// derived value keeps its own location.
+    fn within(self, span: Option<Span>) -> Self {
+        if self.path.is_some() {
+            return self;
+        }
+        Self {
+            span: self.span.or(span),
+            ..self
         }
     }
 
@@ -297,9 +315,10 @@ impl EvalError {
 impl fmt::Display for EvalError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let code = self.code.registry_code();
-        match &self.path {
-            Some(path) => write!(f, "{code} at {path}: {}", self.message),
-            None => write!(f, "{code}: {}", self.message),
+        match (&self.path, self.span) {
+            (Some(path), _) => write!(f, "{code} at {path}: {}", self.message),
+            (None, Some(span)) => write!(f, "{code} at {span}: {}", self.message),
+            (None, None) => write!(f, "{code}: {}", self.message),
         }
     }
 }
@@ -478,27 +497,28 @@ struct Cx<'a> {
 
 /// The recursion behind [`evaluate_metered`].
 fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
-    let v = match expr.node {
-        Node::Call { op, args } => call(expr, op.name, args, cx),
-        Node::List(_) => evaluate_all(expr, cx).map(Val::List),
+    let v = match &expr.node.kind {
+        NodeKind::Call { op, args } => call(expr, op.name, args, cx),
+        NodeKind::List(_) => evaluate_all(expr, cx).map(Val::List),
         _ => leaf(expr, cx.values),
     };
     // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
     // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
     v.and_then(|v| v.at_type(&expr.ty))
+        .map_err(|e| e.within(expr.node.span))
 }
 
 /// A node with no typed arguments to evaluate.
 #[inline(never)]
 fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
-    match expr.node {
-        Node::Lit(lit) => Ok(Val::from_lit(lit)),
-        Node::Ref(path) if path.len() == 1 => values.read(&path[0]),
-        Node::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
-        Node::Get(..) | Node::Lambda(..) => {
+    match &expr.node.kind {
+        NodeKind::Lit(lit) => Ok(Val::from_lit(lit)),
+        NodeKind::Ref(path) if path.len() == 1 => values.read(&path[0]),
+        NodeKind::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
+        NodeKind::Get(..) | NodeKind::Lambda(..) => {
             Err(unsupported("get or a lambda, which typing leaves pending"))
         }
-        Node::Call { .. } | Node::List(_) => Err(unsupported("a node with arguments")),
+        NodeKind::Call { .. } | NodeKind::List(_) => Err(unsupported("a node with arguments")),
     }
 }
 
@@ -581,7 +601,13 @@ fn second(op: &str, v: Val) -> Result<Val, EvalError> {
 #[inline(never)]
 fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
     match (op, args) {
-        ("isSet", [Node::Ref(path)]) => match values.names.get(&path[0]) {
+        (
+            "isSet",
+            [Node {
+                kind: NodeKind::Ref(path),
+                ..
+            }],
+        ) => match values.names.get(&path[0]) {
             Some(v) => Ok(Val::Boolean(!matches!(v, Slot::Input(None)))),
             None => Err(unbound(&path[0])),
         },
@@ -686,7 +712,7 @@ fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val,
             finite(x.sqrt())
         }
         ("pow", [a, _]) => {
-            let Some(Node::Lit(Lit::Integer(n))) = args.get(1) else {
+            let Some(NodeKind::Lit(Lit::Integer(n))) = args.get(1).map(|a| &a.kind) else {
                 return Err(unsupported("pow without an integer literal exponent"));
             };
             let x = a.num()?;
@@ -716,8 +742,8 @@ fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val,
             }
             capped(nfc(&joined))
         }
-        ("format", [x, _]) => match args.get(1) {
-            Some(Node::Lit(Lit::String(pattern))) => format(x, pattern),
+        ("format", [x, _]) => match args.get(1).map(|a| &a.kind) {
+            Some(NodeKind::Lit(Lit::String(pattern))) => format(x, pattern),
             _ => Err(unsupported("format without a pattern literal")),
         },
         _ => Err(unsupported(format!("{op}, which typing leaves pending"))),
@@ -781,7 +807,14 @@ fn approx(expr: &Typed<'_>, a: &Val, b: &Val, tol: &Val) -> Result<Val, EvalErro
 /// `lookup(table, keys, column, mode)` with the keys' values (`spec/builtins.md`, `lookup`, Rows).
 #[inline(never)]
 fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
-    let [Node::Ref(table), _, Node::Lit(Lit::String(column)), Node::Lit(Lit::String(mode))] = args
+    let [table, _, column, mode] = args else {
+        return Err(unsupported("lookup with arguments of the wrong forms"));
+    };
+    let (
+        NodeKind::Ref(table),
+        NodeKind::Lit(Lit::String(column)),
+        NodeKind::Lit(Lit::String(mode)),
+    ) = (&table.kind, &column.kind, &mode.kind)
     else {
         return Err(unsupported("lookup with arguments of the wrong forms"));
     };
@@ -1031,6 +1064,24 @@ mod tests {
         assert_eq!(fmt(Val::Integer(0), "0.00"), "0.00");
         assert_eq!(fmt(Val::Number(1e21), "0"), "1000000000000000000000");
         assert_eq!(fmt(Val::Number(f64::MAX), "0").len(), 309);
+    }
+
+    #[test]
+    fn a_failed_derived_value_keeps_its_own_span() {
+        use crate::expr::{lower, typecheck, NameKind, Scope, TypeEnv};
+        let mut scope = Scope::new();
+        scope.declare("d", NameKind::Derived).unwrap();
+        let mut env = TypeEnv::new();
+        env.value("d", Type::Integer);
+        let mut values = Values::new();
+        let failure =
+            EvalError::new(EvalErrorCode::DivisionByZero, "1 / 0").with_path("#/derived/d/expr");
+        values.failed("d", failure);
+        let text = crate::jcs::Value::String("= d + 1".into());
+        let node = lower(&text, &scope).unwrap();
+        let e = evaluate(&typecheck(&node, &env).unwrap().unwrap(), &values).unwrap_err();
+        assert_eq!(e.path.as_deref(), Some("#/derived/d/expr"));
+        assert_eq!(e.span, None, "no span from the expression that read d");
     }
 
     #[test]

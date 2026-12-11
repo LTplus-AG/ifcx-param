@@ -18,6 +18,10 @@
 //! or an [`EvalError`] whose [`EvalErrorCode`] is a registry code of kind evaluation, or
 //! `unsupported` for a construct the crate does not evaluate yet.
 //!
+//! A node lowered from expression text carries its [`Span`] in that text, in UTF-16 code units.
+//! Lexing and parsing errors carry the span of the token or node they stop at; typing and
+//! evaluation errors the span of the innermost node that has one.
+//!
 //! ```
 //! use ifcx_param::expr::{lower, to_text, NameKind, Scope};
 //! use ifcx_param::jcs::{canonical_string, Value};
@@ -47,7 +51,7 @@ use std::fmt;
 
 use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 
-pub use ast::{Lit, Node};
+pub use ast::{Lit, Node, NodeKind};
 pub(crate) use builtins::builtin;
 pub use builtins::Builtin;
 pub use eval::{
@@ -79,11 +83,46 @@ pub const MAX_AST_DEPTH: usize = 256;
 pub struct Error {
     /// What went wrong, as a stable code.
     pub code: ErrorCode,
-    /// The byte offset into the expression string (its leading `=` is offset 0) where the error
-    /// was found, for errors in expression text.
-    pub at: Option<usize>,
+    /// Where the error stands in the expression text, for an error in text or in a node lowered
+    /// from text: the token or node it was found at. In a JSON array of expression strings, the
+    /// span is relative to one element's string.
+    pub span: Option<Span>,
     /// A human-readable description.
     pub message: String,
+}
+
+/// A range of an expression string, in UTF-16 code units from its leading `=` (offset 0) to just
+/// past the last unit; `start == end` marks a point, such as the end of the text. UTF-16 to match
+/// JavaScript strings and CodeMirror positions (ADR 0020 D5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct Span {
+    /// The first code unit.
+    pub start: usize,
+    /// The code unit just past the end.
+    pub end: usize,
+}
+
+impl Span {
+    pub(crate) fn new(start: usize, end: usize) -> Self {
+        Self { start, end }
+    }
+
+    /// The empty span at `p`.
+    pub(crate) fn point(p: usize) -> Self {
+        Self::new(p, p)
+    }
+
+    /// The span from this one's start to `other`'s end.
+    pub(crate) fn to(self, other: Span) -> Self {
+        Self::new(self.start, other.end)
+    }
+}
+
+impl fmt::Display for Span {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}..{}", self.start, self.end)
+    }
 }
 
 /// The kind of an [`Error`]. These codes are this crate's, finer than the spec's and kept stable
@@ -237,19 +276,28 @@ impl Error {
     pub(crate) fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
-            at: None,
+            span: None,
             message: message.into(),
         }
     }
 
-    pub(crate) fn at(code: ErrorCode, at: usize, message: impl Into<String>) -> Self {
-        Self::new(code, message).located(at)
+    pub(crate) fn at(code: ErrorCode, span: Span, message: impl Into<String>) -> Self {
+        Self::new(code, message).located(span)
     }
 
-    /// This error at a byte offset of the expression string.
-    pub(crate) fn located(self, at: usize) -> Self {
+    /// This error at `span` of the expression string.
+    pub(crate) fn located(self, span: Span) -> Self {
         Self {
-            at: Some(at),
+            span: Some(span),
+            ..self
+        }
+    }
+
+    /// This error, at `span` unless it has a span already: a node's error keeps the span of the
+    /// innermost node that has one.
+    pub(crate) fn within(self, span: Option<Span>) -> Self {
+        Self {
+            span: self.span.or(span),
             ..self
         }
     }
@@ -312,8 +360,8 @@ pub(crate) fn nfc(s: &str) -> String {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.at {
-            Some(at) => write!(f, "{} at byte {at}: {}", self.code.as_str(), self.message),
+        match self.span {
+            Some(at) => write!(f, "{} at {at}: {}", self.code.as_str(), self.message),
             None => write!(f, "{}: {}", self.code.as_str(), self.message),
         }
     }

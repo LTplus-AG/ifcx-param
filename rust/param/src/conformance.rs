@@ -35,8 +35,8 @@ use std::fmt;
 
 use crate::expr::{
     evaluate_metered, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode,
-    EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv,
-    Val, Values,
+    EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, NodeKind, Row, Scope, Table, Type,
+    TypeEnv, Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
 use crate::kernel::{Mesh, Outline};
@@ -714,7 +714,9 @@ fn slot_shape(v: &Value) -> bool {
 /// compound unit, since only an input's literals are held to named units (open item T1).
 fn cell_literal(cell: &Value, ty: &Type, scope: &Scope) -> Result<Lit, crate::expr::Error> {
     if let (Type::Quantity(dim), Some(_)) = (ty, get(cell, "u")) {
-        if let Ok(Node::Lit(Lit::Quantity { value, dim: d })) = lower(cell, scope) {
+        if let Ok(NodeKind::Lit(Lit::Quantity { value, dim: d })) =
+            lower(cell, scope).map(|n| n.kind)
+        {
             if d == *dim {
                 return Ok(Lit::Quantity { value, dim: d });
             }

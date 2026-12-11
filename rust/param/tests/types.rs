@@ -7,8 +7,8 @@
 //! typing rules, declared types and registry codes.
 
 use ifcx_param::expr::{
-    input_literal, lower, typecheck, Column, ErrorCode, EvalErrorCode, Lit, NameKind, Node, Scope,
-    Table, Type, TypeEnv,
+    input_literal, lower, typecheck, Column, ErrorCode, EvalErrorCode, Lit, NameKind, Node,
+    NodeKind, Scope, Table, Type, TypeEnv,
 };
 use ifcx_param::jcs::{parse, parse_document, JcsError, Value};
 
@@ -19,8 +19,8 @@ use common::canon;
 
 fn quantity(q: &str, u: &str) -> Result<(f64, String), ErrorCode> {
     let v = parse(&format!(r#"{{"q": "{q}", "u": "{u}"}}"#)).unwrap();
-    match lower(&v, &Scope::new()).map_err(|e| e.code)? {
-        Node::Lit(Lit::Quantity { value, dim }) => {
+    match lower(&v, &Scope::new()).map_err(|e| e.code)?.kind {
+        NodeKind::Lit(Lit::Quantity { value, dim }) => {
             Ok((value, canon(&Type::Quantity(dim).to_json())))
         }
         other => panic!("{other:?}"),
@@ -113,7 +113,7 @@ fn every_named_unit_lowers_in_text_and_json() {
     for u in names {
         let from_json = quantity("2.5", u).unwrap();
         let node = lower(&Value::String(format!("= 2.5 {u}")), &Scope::new()).unwrap();
-        let Node::Lit(Lit::Quantity { value, .. }) = node else {
+        let NodeKind::Lit(Lit::Quantity { value, .. }) = node.kind else {
             panic!("{u}")
         };
         assert_eq!(value.to_bits(), from_json.0.to_bits(), "{u}");
@@ -456,16 +456,16 @@ fn exponent_overflow_is_a_load_error() {
     )
     .unwrap();
     let lit = |e: i32| {
-        Node::Lit(Lit::Quantity {
+        Node::from(NodeKind::Lit(Lit::Quantity {
             value: 1.0,
             dim: [("m".to_string(), e)].into(),
-        })
+        }))
     };
     let env = TypeEnv::new();
     let cases = [(1, i32::MIN), (i32::MIN, 1), (-2, i32::MAX), (-i32::MAX, 1)];
     for (a, b) in cases {
         let mut node = Node::from_json(&template).unwrap();
-        if let Node::Call { args, .. } = &mut node {
+        if let NodeKind::Call { args, .. } = &mut node.kind {
             *args = vec![lit(a), lit(b)];
         }
         assert_eq!(
@@ -494,4 +494,27 @@ fn exponent_overflow_is_a_load_error() {
     assert_eq!(lit("1.5"), Err(ErrorCode::MalformedNode));
     // A malformed object stays malformed whatever its exponents and their order.
     assert_eq!(lit(r#"2147483648, "x": 1"#), Err(ErrorCode::MalformedNode));
+}
+
+#[test]
+fn type_errors_carry_the_span_of_their_node_and_name_the_unit() {
+    let mut scope = Scope::new();
+    let mut env = TypeEnv::new();
+    for (name, ty) in [("a", "length"), ("b", "area"), ("m", "material")] {
+        scope.declare(name, NameKind::Input).unwrap();
+        env.input(name, Type::declared(&Value::String(ty.into())));
+    }
+    let error = |text: &str| {
+        let node = lower(&Value::String(text.into()), &scope).unwrap();
+        typecheck(&node, &env).unwrap_err()
+    };
+    let e = error("= 1 + (a + b)");
+    assert_eq!(e.code, ErrorCode::Type);
+    assert_eq!(e.span.map(|s| (s.start, s.end)), Some((6, 13)));
+    assert!(e.message.contains("length (m), area (m2)"), "{e}");
+    let e = error("= [a * a / 1 s] == [b]");
+    assert!(e.message.contains("quantity (m2/s)"), "{e}");
+    // A material input read as a value: the error stands at the name.
+    let e = error("= [1, m]");
+    assert_eq!(e.span.map(|s| (s.start, s.end)), Some((6, 7)));
 }

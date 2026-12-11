@@ -4,7 +4,7 @@
 
 //! Lowering one expression value: expression text, or a JSON value (spec, JSON values).
 
-use super::ast::{self, members, Lit, Node};
+use super::ast::{self, members, Lit, Node, NodeKind};
 use super::units::{check_digits, Decimal, Unit, UnitError, MAX_UNIT_NAMES};
 use super::{excerpt, nfc, parser, Error, ErrorCode, Scope, MAX_AST_DEPTH};
 use crate::jcs::Value;
@@ -27,30 +27,31 @@ fn lower_at(value: &Value, scope: &Scope, depth: usize) -> Result<Node, Error> {
     }
     Ok(match value {
         Value::String(s) if s.starts_with('=') => parser::parse(s, scope, depth - 1)?,
-        Value::String(s) => Node::Lit(Lit::String(nfc(s))),
-        Value::Number(v) => Node::Lit(Lit::number(*v)?),
-        Value::Bool(b) => Node::Lit(Lit::Bool(*b)),
+        Value::String(s) => NodeKind::Lit(Lit::String(nfc(s))).into(),
+        Value::Number(v) => NodeKind::Lit(Lit::number(*v)?).into(),
+        Value::Bool(b) => NodeKind::Lit(Lit::Bool(*b)).into(),
         Value::Null => {
             return Err(Error::new(
                 ErrorCode::Null,
                 "null in an expression position",
             ))
         }
-        Value::Array(items) => Node::List(
+        Value::Array(items) => NodeKind::List(
             items
                 .iter()
                 .map(|v| lower_at(v, scope, depth + 1))
                 .collect::<Result<_, _>>()?,
-        ),
+        )
+        .into(),
         Value::Object(_) => {
             if let Some([q, u]) = members(value, ["q", "u"]) {
-                Node::Lit(quantity(q, u)?)
+                NodeKind::Lit(quantity(q, u)?).into()
             } else if let Some(lit @ Lit::Enum { name, member }) = Lit::enum_member(value).as_ref()
             {
                 // `Scope::declare_enum` admits only names and members in their grammars, so
                 // this also rejects malformed ones as unknown members.
                 check_enum(scope, name, member)?;
-                Node::Lit(lit.clone())
+                NodeKind::Lit(lit.clone()).into()
             } else if members(value, ["op", "args"]).is_some() {
                 let node = ast::from_json_at(value, depth, false)?;
                 check_names(&node, scope, &mut Vec::new())?;
@@ -164,8 +165,8 @@ pub(crate) fn resolve_names(node: &Node, scope: &Scope) -> Result<(), Error> {
 /// enums. An enum member under a lambda whose variable is the enum's name is an error, since
 /// text would read `E.m` there as a field of the variable (rule 5.1).
 fn check_names(node: &Node, scope: &Scope, bound: &mut Vec<String>) -> Result<(), Error> {
-    match node {
-        Node::Lit(Lit::Enum { name, .. })
+    match &node.kind {
+        NodeKind::Lit(Lit::Enum { name, .. })
             if bound.contains(name) && scope.enum_members(name).is_some() =>
         {
             Err(Error::new(
@@ -177,17 +178,17 @@ fn check_names(node: &Node, scope: &Scope, bound: &mut Vec<String>) -> Result<()
                 ),
             ))
         }
-        Node::Lit(Lit::Enum { name, member }) => check_enum(scope, name, member),
-        Node::Lit(_) => Ok(()),
-        Node::Ref(path) => check_ref(path, scope, bound),
-        Node::Lambda(var, body) => {
+        NodeKind::Lit(Lit::Enum { name, member }) => check_enum(scope, name, member),
+        NodeKind::Lit(_) => Ok(()),
+        NodeKind::Ref(path) => check_ref(path, scope, bound),
+        NodeKind::Lambda(var, body) => {
             bound.push(var.clone());
             let r = check_names(body, scope, bound);
             bound.pop();
             r
         }
-        Node::Get(value, _) => check_names(value, scope, bound),
-        Node::List(args) | Node::Call { args, .. } => {
+        NodeKind::Get(value, _) => check_names(value, scope, bound),
+        NodeKind::List(args) | NodeKind::Call { args, .. } => {
             args.iter().try_for_each(|a| check_names(a, scope, bound))
         }
     }

@@ -446,3 +446,33 @@ fn a_value_of_another_kind_is_unsupported() {
         Ok(Val::Number(2.0))
     );
 }
+
+#[test]
+fn errors_carry_the_span_of_their_node() {
+    let (scope, env, values) = setup();
+    let span = |text: &str| {
+        let e = eval_in(text, &scope, &env, &values).unwrap_err();
+        (e.code, e.span.map(|s| (s.start, s.end)))
+    };
+    // The innermost node that fails, its parentheses included; UTF-16 code units.
+    assert_eq!(
+        span("= 1 + 1 / (n - n)"),
+        (EvalErrorCode::DivisionByZero, Some((6, 17)))
+    );
+    assert_eq!(
+        span("= 1 m + opt"),
+        (EvalErrorCode::UnsetInput, Some((8, 11)))
+    );
+    assert_eq!(
+        span("= concat(\"\u{1F600}\", \"x\") == \"y\" || sqrt(-len * len) > 0 m"),
+        (EvalErrorCode::SqrtNegative, Some((30, 46)))
+    );
+    // A node read from JSON has no span.
+    let json = ifcx_param::jcs::parse(
+        r#"{"op":"/","args":[{"op":"lit","args":[1]},{"op":"lit","args":[0]}]}"#,
+    )
+    .unwrap();
+    let node = lower(&json, &scope).unwrap();
+    let e = evaluate(&typecheck(&node, &env).unwrap().unwrap(), &values).unwrap_err();
+    assert_eq!((e.code, e.span), (EvalErrorCode::DivisionByZero, None));
+}

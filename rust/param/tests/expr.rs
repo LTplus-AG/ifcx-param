@@ -90,29 +90,51 @@ fn error(text: &str) -> ifcx_param::expr::Error {
 }
 
 #[test]
-fn error_codes_and_offsets() {
-    let cases: &[(&str, ErrorCode, usize)] = &[
-        ("= a & a", ErrorCode::UnexpectedCharacter, 4),
-        ("= 012", ErrorCode::LeadingZero, 2),
-        ("= \"abc", ErrorCode::InvalidString, 6),
-        ("= \"\\ud800\"", ErrorCode::InvalidString, 3),
-        ("= a a", ErrorCode::UnexpectedToken, 4),
-        ("=", ErrorCode::UnexpectedToken, 1),
-        ("= 9007199254740992", ErrorCode::IntegerRange, 2),
-        ("= nope + 1", ErrorCode::UndeclaredName, 2),
-        ("= a + DN", ErrorCode::BareEnum, 6),
-        ("= DN.dn99", ErrorCode::UnknownMember, 5),
-        ("= a.x", ErrorCode::FieldPath, 2),
-        ("= host.true", ErrorCode::ReservedName, 7),
-        ("= foo(a)", ErrorCode::UnknownFunction, 2),
-        ("= 1 + sin()", ErrorCode::Arity, 6),
-        ("= pow(a, a)", ErrorCode::LiteralArgument, 2),
-        ("= [v => v]", ErrorCode::LambdaPosition, 2),
-        ("= map([a], (v => v) + 1)", ErrorCode::LambdaPosition, 20),
+fn error_codes_and_spans() {
+    // Spans in UTF-16 code units of the expression string, its `=` at 0: the token or node the
+    // error stands at, or a point.
+    let cases: &[(&str, ErrorCode, usize, usize)] = &[
+        ("= a & a", ErrorCode::UnexpectedCharacter, 4, 5),
+        ("= 012", ErrorCode::LeadingZero, 2, 5),
+        ("= \"abc", ErrorCode::InvalidString, 6, 6),
+        ("= \"\\ud800\"", ErrorCode::InvalidString, 3, 3),
+        ("= a a", ErrorCode::UnexpectedToken, 4, 5),
+        ("=", ErrorCode::UnexpectedToken, 1, 1),
+        ("= 9007199254740992", ErrorCode::IntegerRange, 2, 18),
+        ("= nope + 1", ErrorCode::UndeclaredName, 2, 6),
+        ("= a + DN", ErrorCode::BareEnum, 6, 8),
+        ("= DN.dn99", ErrorCode::UnknownMember, 5, 9),
+        ("= a.x", ErrorCode::FieldPath, 2, 5),
+        ("= host.true", ErrorCode::ReservedName, 7, 11),
+        ("= foo(a)", ErrorCode::UnknownFunction, 2, 5),
+        ("= 1 + sin()", ErrorCode::Arity, 6, 11),
+        ("= pow(a, a)", ErrorCode::LiteralArgument, 9, 10),
+        ("= [v => v]", ErrorCode::LambdaPosition, 3, 9),
+        (
+            "= map([a], (v => v) + 1)",
+            ErrorCode::LambdaPosition,
+            11,
+            19,
+        ),
+        ("= -1 m/s/s", ErrorCode::UnknownUnit, 5, 10),
+        // Past a string holding characters outside the BMP, offsets count UTF-16 code units.
+        (
+            "= \"\u{1F600}\u{e9}\" + nope",
+            ErrorCode::UndeclaredName,
+            10,
+            14,
+        ),
+        (
+            "= \"\u{1F600}\" \u{a0}",
+            ErrorCode::UnexpectedCharacter,
+            7,
+            8,
+        ),
     ];
-    for &(text, code, at) in cases {
+    for &(text, code, start, end) in cases {
         let e = error(text);
-        assert_eq!((e.code, e.at), (code, Some(at)), "{text:?}: {e}");
+        let span = e.span.map(|s| (s.start, s.end));
+        assert_eq!((e.code, span), (code, Some((start, end))), "{text:?}: {e}");
     }
 }
 
@@ -153,7 +175,11 @@ fn depth_limits() {
     // operators, calls, lists, lambdas, and text inside JSON arrays, at the limit and past it.
     let too_deep = |v: Value| {
         let e = lower(&v, &scope).unwrap_err();
-        assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(2)), "{e}");
+        assert_eq!(
+            (e.code, e.span.map(|s| s.start)),
+            (ErrorCode::TooDeep, Some(2)),
+            "{e}"
+        );
     };
     // 255 negations and a ref are 256 nodes deep: the limit.
     assert!(lowers(Value::String(deep(255))));
@@ -227,10 +253,16 @@ fn depth_limits() {
     too_deep(Value::String(format!("= {})", "-(".repeat(300))));
     // The start is the first token, wherever it is.
     let e = error(&format!("=   {}", &deep(256)[2..]));
-    assert_eq!((e.code, e.at), (ErrorCode::TooDeep, Some(4)));
+    assert_eq!(
+        (e.code, e.span.map(|s| s.start)),
+        (ErrorCode::TooDeep, Some(4))
+    );
     // An unclosed group fails at the end of the text.
     let e = error("= ((a");
-    assert_eq!((e.code, e.at), (ErrorCode::UnexpectedToken, Some(5)));
+    assert_eq!(
+        (e.code, e.span.map(|s| s.start)),
+        (ErrorCode::UnexpectedToken, Some(5))
+    );
 }
 
 #[test]
@@ -396,7 +428,11 @@ fn compound_units_in_text() {
         ("= 1 W/m2.K", ErrorCode::UnknownUnit, 4),
     ] {
         let e = lower(&Value::String(text.into()), &scope).unwrap_err();
-        assert_eq!((e.code, e.at), (code, Some(at)), "{text}: {e}");
+        assert_eq!(
+            (e.code, e.span.map(|s| s.start)),
+            (code, Some(at)),
+            "{text}: {e}"
+        );
         assert!(e.message.contains(&text[4..]), "{e}");
     }
     let names = |k: usize| vec!["m"; k].join(".");
