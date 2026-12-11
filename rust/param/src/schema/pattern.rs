@@ -66,7 +66,7 @@ fn positive_decimal(s: &str) -> bool {
 }
 
 /// `-?[0-9]+(?:\.[0-9]+)?`.
-fn decimal(s: &str) -> bool {
+pub(crate) fn decimal(s: &str) -> bool {
     let s = s.strip_prefix('-').unwrap_or(s);
     match s.split_once('.') {
         Some((w, f)) => digits(w) && digits(f),

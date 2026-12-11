@@ -15,8 +15,8 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Profile, Solid,
-    SourceSpan,
+    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
+    Solid, SourceSpan,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -485,7 +485,7 @@ impl Definition {
     }
 
     /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
-    fn run(
+    pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
         uris: &BTreeSet<&str>,
@@ -515,14 +515,9 @@ impl Definition {
         }
         // The value tests of the values given, in input id order; a default passed its test at
         // load (`spec/value-resolution.md`, Range, step and allowed).
-        for (id, input) in &self.inputs {
-            let (Some(test), true) = (&input.test, values.contains_key(id)) else {
-                continue;
-            };
-            if let Some(Value::Number(v)) = source_values.get(id) {
-                if let Some(code) = test.test(*v) {
-                    return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
-                }
+        for (id, v) in &source_values {
+            if let (true, Some(code)) = (values.contains_key(id), self.value_test(id, v)) {
+                return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
             }
         }
         if let Some(nodes) = nodes {
@@ -790,22 +785,8 @@ impl Definition {
                 continue;
             }
             let v = match (given.get(id), &input.ty) {
-                (Some(Value::Null), _) => Err("nullValue"),
-                (Some(Value::Object(m)), Type::Material) => match m.get("ref") {
-                    Some(Value::String(r)) if m.len() == 1 => Ok(Some(Val::String(r.clone()))),
-                    _ => Err("valueType"),
-                },
+                (Some(v), _) => self.stored_value(input, v).map(Some),
                 (None, Type::Material) => Err("missingMaterial"),
-                (Some(v), ty) => match stored(v, ty) {
-                    Some(Val::Enum(m))
-                        if !matches!(ty, Type::Enum(e)
-                            if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
-                    {
-                        Err("enumMember")
-                    }
-                    Some(v) => Ok(Some(v)),
-                    None => Err("valueType"),
-                },
                 (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
             match v {
@@ -820,11 +801,44 @@ impl Definition {
     }
 }
 
+impl Definition {
+    /// `v` read as `input`'s stored form (`spec/value-resolution.md`, Stored values): a
+    /// material's `{ref}` as its node path, or the code of the rule it breaks.
+    pub(super) fn stored_value(&self, input: &Input, v: &Value) -> Result<Val, &'static str> {
+        match (v, &input.ty) {
+            (Value::Null, _) => Err("nullValue"),
+            (Value::Object(m), Type::Material) => match m.get("ref") {
+                Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
+                _ => Err("valueType"),
+            },
+            (v, ty) => match stored(v, ty) {
+                Some(Val::Enum(m))
+                    if !matches!(ty, Type::Enum(e)
+                        if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
+                {
+                    Err("enumMember")
+                }
+                Some(v) => Ok(v),
+                None => Err("valueType"),
+            },
+        }
+    }
+
+    /// The value test `input` `id` fails with its stored value `v`, if any.
+    pub(super) fn value_test(&self, id: &str, v: &Value) -> Option<&'static str> {
+        match (&self.inputs[id].test, v) {
+            (Some(test), Value::Number(x)) => test.test(*x),
+            _ => None,
+        }
+    }
+}
+
 /// A stored value of an input type, in the form expressions read.
 pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     Some(match (v, ty) {
-        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x),
+        // A stored `-0` reads as `+0` (`spec/types-numerics.md`, T3).
+        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x + 0.0),
         (Value::Number(x), Type::Integer) if x.fract() == 0.0 && x.abs() <= MAX_SAFE => {
             Val::Integer(*x as i64)
         }

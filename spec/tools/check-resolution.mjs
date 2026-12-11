@@ -84,7 +84,10 @@ const unwrap = (x) => {
   if (Array.isArray(x)) return x.map(unwrap);
   if (!isPlainObject(x)) return x;
   const k = Object.keys(x);
-  if (k.length === 1 && k[0] === 'real' && typeof x.real === 'string') return decimalToDouble(x.real);
+  if (k.length === 1 && k[0] === 'real') {
+    if (typeof x.real !== 'string') throw new Error(`a real that is not a string: ${JSON.stringify(x.real)}`);
+    return decimalToDouble(x.real);
+  }
   return Object.fromEntries(Object.entries(x).map(([a, b]) => [a, unwrap(b)]));
 };
 const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
@@ -138,8 +141,12 @@ const hashValues = (doc, vals) => Object.fromEntries(Object.entries(doc.inputs).
 // neither edge.
 function compose(nodes, name, depth = 0) {
   const n = own(nodes, name);
-  if (!n || depth > 8) unsupported(`node ${name}`);
-  const ownAttrs = unwrap(n.attributes || {}); const inherited = {}; const holder = {}; const here = new Set();
+  if (n === undefined || depth > 8) unsupported(`node ${name}`);
+  // A reached node, its attributes and inherits are objects; an edge names a node.
+  if (!isPlainObject(n)) throw new Error(`node ${name}: not an object`);
+  for (const m of ['attributes', 'inherits']) if (n[m] != null && !isPlainObject(n[m])) throw new Error(`node ${name}: ${m} that are not an object`);
+  for (const [e, t] of Object.entries(n.inherits || {})) if (typeof t !== 'string') throw new Error(`node ${name}: an edge ${e} that names no node`);
+  const ownAttrs = Object.fromEntries(Object.entries(n.attributes || {}).map(([k, v]) => [k, unwrap(v)])); const inherited = {}; const holder = {}; const here = new Set();
   const conflicts = new Map(); // JSON [node, key] to the pair, so a diamond reports each once
   for (const target of Object.values(n.inherits || {})) {
     const sub = compose(nodes, target, depth + 1);
@@ -448,7 +455,7 @@ function runNodes(c) {
     // Rows: inline tables only. Row codes name the node that holds the key they report on.
     const row = tc.attrs[ROW];
     if (typeof row === 'string') {
-      if (tc.attrs[CAT]?.package) unsupported('catalog package rows');
+      if (isPlainObject(tc.attrs[CAT]) && Object.hasOwn(tc.attrs[CAT], 'package')) unsupported('catalog package rows');
       const holdersOfRow = Object.values(doc.tables || {}).filter((t) => t.rows && Object.hasOwn(t.rows, row));
       if (!holdersOfRow.length) diag(tHolder(ROW), ROW, 'rowUnknown');
       else if (holdersOfRow.length > 1) diag(tHolder(ROW), ROW, 'rowAmbiguous');
