@@ -434,12 +434,8 @@ fn malformed_cases_fail_whatever_they_expect() {
 /// an unsupported member.
 #[test]
 fn a_load_case_expects_load_diagnostics_only() {
-    let file = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../spec/vectors/load.json"
-    ))
-    .expect("load.json");
-    let file = parse(&file).expect("parses");
+    let file = include_str!("../../../spec/vectors/load.json");
+    let file = parse(file).expect("parses");
     let Value::Object(file) = file else {
         panic!("an object")
     };

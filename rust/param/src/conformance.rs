@@ -2014,7 +2014,8 @@ mod load {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
-        let want: Vec<String> = items(get(case, "expect"))
+        let expect = items(get(case, "expect"));
+        let want: Vec<String> = expect
             .iter()
             .map(|d| {
                 let s = |k| string(get(d, k)).unwrap_or_default();
@@ -2025,8 +2026,11 @@ mod load {
             return Outcome::Fail("an empty expect: a load case fails to load".into());
         }
         // Checked before loading, so a malformed vector fails rather than waits.
-        if let Some(w) = want.iter().find(|w| !w.starts_with("load ")) {
-            return Outcome::Fail(format!("{w:?}: a load case expects load diagnostics only"));
+        if let Some(d) = expect
+            .iter()
+            .find(|d| string(get(d, "kind")) != Some("load"))
+        {
+            return Outcome::Fail(format!("{d:?}: a load case expects load diagnostics only"));
         }
         let text = match canonical_string(get(case, "document").unwrap_or(&Value::Null)) {
             Ok(t) => t,

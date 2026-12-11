@@ -373,14 +373,18 @@ export function runFlex(doc, packages = {}) {
   });
 }
 // Evaluated port record: `system` and the PORT_VALUES are written only when the definition
-// declares them; the PORT_VALUES are expressions. Members evaluate in name order, as in the crate
-// and check-resolution.mjs, so the first failure is the same; a phases outside 1 to 3 is portPhases.
+// declares them; the PORT_VALUES are expressions. Members, and a frame's members, evaluate in name
+// order as in the crate, so the first failure is the same; a phases outside 1 to 3 is portPhases.
+// The record keeps `frame` first, the key order the committed .ifcx files were written in.
 export function evalPort(p, ev) {
-  const r = { domain: p.domain, flow: p.flow };
+  const r = { frame: undefined, domain: p.domain, flow: p.flow };
   if (p.system !== undefined) r.system = p.system;
   for (const k of ['frame', ...PORT_VALUES].sort()) {
     if (p[k] === undefined) continue;
-    r[k] = k === 'frame' ? { origin: ev(p.frame.origin), axis: ev(p.frame.axis), refDirection: ev(p.frame.refDirection) } : ev(p[k]);
+    if (k === 'frame') {
+      const axis = ev(p.frame.axis); const origin = ev(p.frame.origin); const refDirection = ev(p.frame.refDirection);
+      r.frame = { origin, axis, refDirection };
+    } else r[k] = ev(p[k]);
     if (k === 'phases' && !(r[k] >= 1 && r[k] <= 3)) fail(`phases ${r[k]} is outside 1 to 3`, 'portPhases');
   }
   return r;
