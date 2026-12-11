@@ -2074,8 +2074,9 @@ mod limits {
 mod load {
     //! `Kind::Load`: a case's canonical `document` must fail to load with exactly the `expect`
     //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
-    //! root definition (`#` and a pointer). A document that also holds a member this crate does
-    //! not evaluate waits, since load errors inside that member go unreported.
+    //! root definition (`#` and a pointer). The case's `bundle` resolves the definitions its
+    //! uses name. A document that also holds a member this crate does not evaluate waits, since
+    //! load errors inside that member go unreported.
 
     use super::*;
     use crate::definition::{Definition, LoadError};
@@ -2094,6 +2095,7 @@ mod load {
             ("section", Shape::Str),
             ("note", Shape::Str),
             ("document", Shape::Any),
+            ("bundle", Shape::Any),
             ("expect", Shape::List(&DIAGNOSTIC)),
         ],
         &["id", "section", "document", "expect"],
@@ -2125,7 +2127,8 @@ mod load {
             Ok(t) => t,
             Err(fail) => return fail,
         };
-        let errors = match Definition::load(&text) {
+        let resolve = bundle_resolver(get(case, "bundle"));
+        let errors = match Definition::load_with(&text, &resolve) {
             Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
             Err(errors) => errors,
         };

@@ -607,6 +607,95 @@ fn a_chain_of_candidates_counts_toward_limit_use_depth() {
     on_a_small_stack(|| assert_eq!(at(9), None));
 }
 
+/// A candidate the instance gives, passed down by a `use` by `ref` to a nested slot, carries
+/// the depth charge through that `use`: its key is still the attribute.
+#[test]
+fn a_passed_candidate_carries_its_key_into_the_charge() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let at = |n: usize| {
+        let chain = slot_chain(n);
+        let mut bundle: Vec<(&str, String)> =
+            chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+        bundle.push(("relay", relay.clone()));
+        let given = format!(r#"{{"frame": {}}}"#, slot_value("c0", ""));
+        evaluate(&root, &bundle, &given).err()
+    };
+    assert_eq!(
+        at(8),
+        Some(Failure::Charge {
+            code: "limitUseDepth",
+            key: Some("frame".into())
+        })
+    );
+    assert_eq!(at(7), None);
+}
+
+/// A cycle through a candidate the instance gives, passed down by a `use` by `ref`, names the
+/// key that selects it.
+#[test]
+fn a_cycle_through_a_passed_candidate_names_its_key() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let back = format!(
+        r#"[{{"op": "use", "id": "b", "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}}}}]"#
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let bundle = [("relay", relay), ("lp", holder("lp", WALL, "", &back))];
+    let given = format!(r#"{{"frame": {}}}"#, slot_value("lp", ""));
+    match evaluate(&root, &bundle, &given).err() {
+        Some(Failure::SlotCycle { key, .. }) => assert_eq!(key.as_deref(), Some("frame")),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A slot value nested in a member of another is a value of its own: its `slotClass` at the
+/// member's pointer stands beside the member's own `slotBound`.
+#[test]
+fn a_nested_value_keeps_its_own_diagnostic_beside_its_members() {
+    let needs_s = r#"{"slot": {"class": "IfcWall", "requires": {"inputs": {"s": "length"}}}}"#;
+    let door = r#"{"slot": {"class": "IfcDoor", "requires": {}}}"#;
+    let ops = r#"[{"op": "use", "id": "u", "slot": "s", "values": {"s": "= w"}}]"#;
+    let root = holder("root", needs_s, "", ops);
+    let bundle = [
+        ("mid", holder("mid", door, "", "[]")),
+        ("window", holder("window", WALL, "", "[]")),
+    ];
+    let inner = format!(r#"{{"s": {}}}"#, slot_value("window", ""));
+    let given = format!(r#"{{"s": {}}}"#, slot_value("mid", &inner));
+    assert_eq!(
+        evaluate(&root, &bundle, &given).err(),
+        Some(Failure::Validation(vec![
+            invalid("slotRequires", "s", None),
+            invalid("slotBound", "s", Some("/values/s")),
+            invalid("slotClass", "s", Some("/values/s")),
+        ]))
+    );
+}
+
 /// Uses and Cost count a slot use as 1 + Uses(c) and its own nodes + Cost(c).
 #[test]
 fn a_slot_use_counts_its_candidate_in_step_4() {
@@ -848,28 +937,6 @@ fn a_malformed_default_pin_fails_at_its_member() {
     assert_eq!(
         errors(&holder("root", WALL, &default, "[]"), &[]),
         ["load #/inputs/s/default/definition"]
-    );
-}
-
-/// A `use` by `ref` that binds a nested slot input is unsupported: the bound slot value's
-/// precedence over the nested `default` comes with expansion through a slot.
-#[test]
-fn a_binding_of_a_nested_slot_input_is_unsupported() {
-    let inner = (
-        "inner",
-        holder("inner", WALL, &slot_value("door", ""), "[]"),
-    );
-    let root = format!(
-        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
-        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
-        "inputs": {{"s": {{"type": {WALL}, "optional": true}}}},
-        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u",
-            "ref": {{"definition": "example.org/test/inner@1.0.0", "digest": "{ZEROS}"}},
-            "values": {{"s": "= s"}}}}]}}]}}"#
-    );
-    assert_eq!(
-        errors(&root, &[inner]),
-        ["unsupported #/representations/0/ops/0/values/s"]
     );
 }
 

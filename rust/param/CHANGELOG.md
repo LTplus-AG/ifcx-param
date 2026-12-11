@@ -82,8 +82,7 @@
   typed literals in stored form, SI for a quantity, an enum's member id), with every pin inside
   `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`,
   and `null` when unset. A candidate that loads as unsupported is `Failure::Unsupported` under
-  the slot path (`s#/representations/0/ops/0/shared`). A `use` by `ref` that binds a nested slot
-  input is unsupported at load.
+  the slot path (`s#/representations/0/ops/0/shared`).
 - `definition`: a non-shared `use` by `slot` expands the candidate in effect at its use site
   (`spec/evaluation.md`, step 6): its `at`, then the slot, `unsetInput` at the op's `slot` when
   it is unset, then the bindings, then the value tests of the nested inputs in input id order. A
@@ -95,6 +94,18 @@
   diagnostic carries the slot key as `attribute` and the member's `pointer`
   (`/values/knob/values/projection`). The site enters `sourceHash` `uses` with the candidate's
   evaluation digest.
+- `definition`: a `use` by `ref` binds a nested slot input with a bare reference to a slot
+  input of the parent (`"= frame"`), which passes the parent's slot value in effect over the
+  nested `default`; any other binding of a slot input is a load error at the binding (ruled
+  2026-12-11, `spec/value-resolution.md`, Slots and nested values). Step 4 checks the passed
+  value against the nested slot input and names its candidate by the nested slot path; its key
+  and each member get one diagnostic however often it is passed, the first in table order, and
+  a charge or `slotCycle` through the candidate names that key. A value
+  test of a passed member reports as the parent's: `Failure::SlotMember` on the key that holds
+  it, or `at` the parent's `default` member. An unset parent slot is `unsetInput` at the
+  binding.
+- `conformance`: a `load.json` case may carry a `bundle` of the canonical definitions its uses
+  name.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,

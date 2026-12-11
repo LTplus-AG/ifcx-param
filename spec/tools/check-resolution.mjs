@@ -187,6 +187,19 @@ function materialOf(ctx, node, ptr) {
   if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
   return { part: id, material: v };
 }
+// A nested slot input's binding, a bare reference to a slot input of the parent, passes the slot
+// value in effect with its holder: the node and key, or `{at}` the `default` that holds it. An
+// unset one is `unsetInput` at `ptr` (value-resolution.md, Slots and nested values).
+function slotOf(ctx, node, ptr, inp) {
+  const id = node?.op === 'ref' && node.args.length === 1 && isSlot(own(ctx.doc.inputs, node.args[0]) ?? {}) ? node.args[0] : unsupported('a slot binding that is not a bare slot input reference');
+  const v = ctx.values[id];
+  if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
+  // The carrier checks of a passed value against the nested slot input run in the Rust runner only.
+  if (defOf(v.definition).class !== inp.type.slot.class) unsupported('a passed slot value of another class');
+  return { value: v, holder: holderOf(ctx, id) };
+}
+// The node and key that hold a slot input's value, else `{at}` its `default`.
+const holderOf = (ctx, id) => ctx.holders[id] ?? { at: fp(ctx, `/inputs/${id}/default`) };
 // The records of one part name one material: a record whose part already holds another is
 // `partMaterial` at its path (hashes-records.md, Material partition, ruled 2026-12-11).
 function notePart(ctx, { part, material }, ptr) {
@@ -323,21 +336,22 @@ function expandUse(ctx, op, ptr) {
   else {
     sv = ctx.values[op.slot];
     if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
-    pin = sv.definition; holder = ctx.holders[op.slot];
+    pin = sv.definition; holder = holderOf(ctx, op.slot);
   }
   const nd = defOf(pin);
-  const bound = {};
+  const bound = {}; const holders = {};
   // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
   for (const k of sorted(op.values)) {
-    const p = `${ptr}/values/${k}`;
-    bound[k] = nd.inputs[k]?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
+    const p = `${ptr}/values/${k}`; const inp = own(nd.inputs, k);
+    if (inp && isSlot(inp)) ({ value: bound[k], holder: holders[k] } = slotOf(ctx, op.values[k], p, inp));
+    else bound[k] = inp?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
   }
   const vals = {}; const tests = {};
   for (const [id, inp] of Object.entries(nd.inputs)) {
     if (Object.hasOwn(bound, id)) { vals[id] = bound[id]; tests[id] = { at: fp(ctx, `${ptr}/values/${id}`) }; }
     else if (sv && Object.hasOwn(sv.values || {}, id)) {
-      if (holder) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
-      else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: fp(ctx, `/inputs/${op.slot}/default/values/${id}`) }; }
+      if (holder.node) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
+      else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: `${holder.at}/values/${id}` }; }
     } else vals[id] = literal(inp, inp.default);
   }
   for (const id of sorted(tests)) {
@@ -345,7 +359,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs

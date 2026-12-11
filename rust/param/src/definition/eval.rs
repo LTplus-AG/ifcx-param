@@ -589,6 +589,8 @@ impl Definition {
             parts: BTreeMap::new(),
             sites: trace.uses.take(),
             node: nodes.as_ref().map(|nodes| (nodes, 0)),
+            passed: BTreeMap::new(),
+            lifted: None,
         };
         run.derive(&mut trace.derived);
         run.checks(&mut trace.checks)?;
@@ -901,6 +903,13 @@ pub(super) struct Run<'d> {
     /// The step 4 nodes and this run's node among them, when the instance reaches a slot: the
     /// slot values in effect and the node each `use` reaches.
     pub(super) node: Option<(&'d step4::Nodes<'d>, usize)>,
+    /// The slot inputs of this run's definition that a binding passed a slot `default` held
+    /// further up: how many runs up its holder is, and the slot input there whose `default` it
+    /// is.
+    pub(super) passed: BTreeMap<&'d str, (usize, &'d str)>,
+    /// The `at` of the failure being returned, when it is a field path of the run that many
+    /// runs up, which sets it once the failure has been re-rooted that far.
+    pub(super) lifted: Option<(usize, String)>,
 }
 
 impl Run<'_> {

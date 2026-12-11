@@ -334,6 +334,20 @@ pub(super) fn read(
     }
 }
 
+/// A carrier check code's place in the table, which settles the one diagnostic of a key or
+/// member that several slots check, as when a `use` by `ref` passes the value on.
+pub(super) fn rank(code: &str) -> usize {
+    const TABLE: [&str; 6] = [
+        "slotClass",
+        "slotRequires",
+        "slotBound",
+        "undeclaredKey",
+        "valueType",
+        "enumMember",
+    ];
+    TABLE.iter().position(|c| *c == code).unwrap_or(TABLE.len())
+}
+
 /// The carrier checks of slot value `value` against what its candidate declares
 /// (`spec/value-resolution.md`, Slots and nested values): at most one of `slotClass` and
 /// `slotRequires`, in that order, with no pointer; then for each member of `values`, in input id
