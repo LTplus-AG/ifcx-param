@@ -18,7 +18,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { intakeError, LIMIT_EMBEDDED, LIMIT_JSON_DEPTH } from './supplied-meshes.mjs';
+import { supplied } from './supplied-meshes.mjs';
 import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -78,16 +78,7 @@ const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(commo
 // The fixed pin list and the file bundle's supplied meshes (spec-sketch.md, Supplied meshes). Every
 // `meshes` value, pinned or not, passes the intake limits (evaluation.md, Vectors): one that does
 // not fails the file, as in the crate's runner.
-const pinsOk = ok(Array.isArray(bundle.pins ?? []) && (bundle.pins ?? []).every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');
-const PINS = new Set(pinsOk ? bundle.pins ?? [] : []);
-const meshesOk = ok(isPlainObject(bundle.meshes ?? {}), 'meshes is an object');
-const MESHES = meshesOk ? bundle.meshes ?? {} : {};
-for (const [d, v] of Object.entries(MESHES)) { const e = intakeError(v); ok(e === null, `meshes ${d}: within the intake limits, not ${e}`); }
-const nest = (n) => '['.repeat(n) + ']'.repeat(n);
-ok(intakeError(nest(LIMIT_JSON_DEPTH)) === null && intakeError(nest(LIMIT_JSON_DEPTH + 1)) === 'limitJsonDepth'
-  && intakeError(`"${'['.repeat(LIMIT_JSON_DEPTH + 1)}"`) === null && intakeError({ a: JSON.parse(nest(LIMIT_JSON_DEPTH)) }) === 'limitJsonDepth'
-  && intakeError(' '.repeat(LIMIT_EMBEDDED)) === null && intakeError('é'.repeat(LIMIT_EMBEDDED / 2 + 1)) === 'limitEmbedded',
-'self-check: the intake limits count nesting outside strings and UTF-8 bytes');
+const { pins: PINS, meshes: MESHES } = supplied(bundle, ok, DIGEST);
 // Whether the mesh under `d` resolves: on the pin list, bytes of that digest that are the RFC 8785
 // form of the object {faceVertexIndices, points} and nothing else, with finite [x, y, z] points and
 // integer indices within them, three per triangle, at least one triangle. A `meshes` value is the

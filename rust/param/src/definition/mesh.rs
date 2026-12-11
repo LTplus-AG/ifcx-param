@@ -57,20 +57,30 @@ impl Meshes {
     pub fn insert(&mut self, digest: impl Into<String>, bytes: &str) -> Result<(), &'static str> {
         let digest = digest.into();
         // The size is checked before the bytes are parsed.
-        let mesh = match bytes.len() > MAX_BYTES {
-            true => Err("limitEmbedded"),
-            false => match parse_document(bytes) {
+        let mesh = if bytes.len() > MAX_BYTES {
+            Err("limitEmbedded")
+        } else {
+            match parse_document(bytes) {
                 Err(JcsError::TooDeep { .. }) => Err("limitJsonDepth"),
                 Err(_) => Ok(None),
                 Ok(v) => Ok(resolve(&v, bytes, &digest)),
-            },
+            }
         };
-        let found = &mut Arc::make_mut(&mut self.0).bytes;
-        found.remove(&digest);
-        if let Some(mesh) = mesh? {
-            found.insert(digest, Arc::new(mesh));
+        match mesh {
+            Ok(Some(mesh)) => {
+                Arc::make_mut(&mut self.0)
+                    .bytes
+                    .insert(digest, Arc::new(mesh));
+                Ok(())
+            }
+            other => {
+                // Earlier bytes are replaced, so the digest is left unresolved.
+                if self.0.bytes.contains_key(&digest) {
+                    Arc::make_mut(&mut self.0).bytes.remove(&digest);
+                }
+                other.map(|_| ())
+            }
         }
-        Ok(())
     }
 
     /// Whether `digest` is on the pin list.

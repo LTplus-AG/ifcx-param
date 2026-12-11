@@ -30,6 +30,7 @@
 //! assert_eq!(report.tally().pass, 2);
 //! ```
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -458,20 +459,22 @@ impl<'a> Bundle<'a> {
                 .ok_or("a pin that is not a mesh digest")?;
             meshes.pin(pin);
         }
-        let supplied: Vec<_> = match get(file, "meshes") {
-            None => Vec::new(),
-            Some(Value::Object(m)) => m.iter().collect(),
-            Some(_) => return Err("meshes is not an object".into()),
-        };
         // Every entry passes the intake limits, pinned or not: one over a limit fails the file.
-        for (digest, mesh) in supplied {
-            let bytes = match mesh {
-                Value::String(bytes) => bytes.clone(),
-                object => canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
+        if let Some(supplied) = get(file, "meshes") {
+            let Value::Object(supplied) = supplied else {
+                return Err("meshes is not an object".into());
             };
-            meshes
-                .insert(digest.as_str(), &bytes)
-                .map_err(|code| format!("mesh {digest}: {code}"))?;
+            for (digest, mesh) in supplied {
+                let bytes = match mesh {
+                    Value::String(bytes) => Cow::Borrowed(bytes.as_str()),
+                    object => Cow::Owned(
+                        canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
+                    ),
+                };
+                meshes
+                    .insert(digest.as_str(), &bytes)
+                    .map_err(|code| format!("mesh {digest}: {code}"))?;
+            }
         }
         Ok(Self {
             definitions: get(file, "definitions"),

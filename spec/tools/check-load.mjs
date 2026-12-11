@@ -21,7 +21,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { intakeError } from './supplied-meshes.mjs';
+import { supplied } from './supplied-meshes.mjs';
 
 const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
@@ -57,12 +57,7 @@ const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replac
 
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
-const pinsOk = ok(Array.isArray(bundle.pins ?? []) && (bundle.pins ?? []).every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');
-const pins = new Set(pinsOk ? bundle.pins ?? [] : []);
-const meshes = bundle.meshes ?? {};
-if (ok(meshes !== null && typeof meshes === 'object' && !Array.isArray(meshes), 'meshes is an object')) {
-  for (const [d, v] of Object.entries(meshes)) { const e = intakeError(v); ok(e === null, `meshes ${d}: within the intake limits, not ${e}`); }
-}
+const { pins } = supplied(bundle, ok, DIGEST);
 ok(LOAD_CODES.has('notPinned') && LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes are read as kind load');
 const ids = new Set();
 for (const c of bundle.cases) {
