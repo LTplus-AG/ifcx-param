@@ -1126,8 +1126,28 @@ fn load_rulings() {
         load_errors(&no_mat(r#", "part": "frame""#)),
         ["invalid /representations/0/ops/0/material"]
     );
-    // Neither member: the object's material, outside the slice.
-    assert_eq!(unsupported(&no_mat("")), "/representations/0/ops/0");
+    // Neither member: the object's material. A representation whose own solids mix split and
+    // unsplit is a load error at the first solid that mixes them, through a `group` too.
+    assert!(Definition::load(&no_mat("")).is_ok());
+    let mixed = |ops: &str| definition(&body(ops));
+    let group = format!(r#"{{"op": "group", "ops": [{}]}}"#, no_mat_op(""));
+    assert_eq!(
+        load_errors(&mixed(&format!("{}, {group}", unit_block("")))),
+        ["invalid /representations/0/ops/1/ops/0"]
+    );
+    // Two entries that share a key share its partition; other keys do not.
+    let entries = |view: &str| {
+        definition(&format!(
+            r#""representations": [{{"identifier": "Body", "ops": [{}]}}, {{"identifier": "Body"{view}, "ops": [{}]}}]"#,
+            unit_block(""),
+            no_mat_op("")
+        ))
+    };
+    assert_eq!(
+        load_errors(&entries("")),
+        ["invalid /representations/1/ops/0"]
+    );
+    assert!(Definition::load(&entries(r#", "targetView": "PLAN_VIEW""#)).is_ok());
 
     // Half a frame is a load error at the missing member, on an op and on a port.
     let v = format!(
@@ -1286,4 +1306,60 @@ fn load_rulings() {
             "invalid /representations/2/ops/0/at/refDirection",
         ]
     );
+}
+
+/// A solid with neither `material` nor `part` takes the object's material: its records and its
+/// partition entry have no `part`, and its baked child no `material` edge (Annex C item 47).
+#[test]
+fn an_unsplit_solid_takes_the_objects_material() {
+    let block = unit_block("").replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "");
+    let def = Definition::load(&definition(&body(&block))).expect("loads");
+    let eval = def.evaluate(&with_mat("{}"), &[]).expect("evaluates");
+    let record = at(eval.records(), &["representations", "Body", "0"]);
+    let has = |v: &Value, k: &str| matches!(v, Value::Object(m) if m.contains_key(k));
+    assert!(!has(record, "part") && !has(record, "material"));
+    let child = at(eval.partition(), &["Body"]);
+    assert!(!has(child, "part"));
+    assert_eq!(at(child, &["inherits"]), &Value::Object(BTreeMap::new()));
+}
+
+/// An inline table of `input` and `article` columns holds rows a writer expands: it loads, its
+/// cells are typed as their inputs, and an expression that reads it is unsupported.
+#[test]
+fn an_inline_table_of_rows_loads() {
+    let table = |columns: &str, cell: &str| {
+        definition(&format!(
+            r#""tables": {{"t": {{"mustMatchRow": true, "columns": {{{columns}}}, "rows": {{"A": {{"w": {cell}, "art": "A-1"}}, "B": {{"w": null}}}}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    let columns = r#""w": {"role": "input"}, "art": {"role": "article"}"#;
+    let cell = r#"{"q": "2", "u": "m"}"#;
+    assert!(Definition::load(&table(columns, cell)).is_ok());
+    assert_eq!(
+        load_errors(&table(columns, "true")),
+        ["invalid /tables/t/rows/A/w"]
+    );
+    assert_eq!(
+        load_errors(&table(
+            r#""v": {"role": "input"}, "art": {"role": "article"}"#,
+            cell
+        )),
+        ["invalid /tables/t/columns/v"]
+    );
+    assert_eq!(
+        unsupported(&table(r#""mat": {"role": "input"}"#, cell)),
+        "/tables/t/columns/mat"
+    );
+    // A `lookup` column is a lookup table, outside the slice.
+    assert_eq!(
+        unsupported(&table(r#""w": {"role": "lookup", "type": "length"}"#, cell)),
+        "/tables/t"
+    );
+    let read = definition(&format!(
+        r#""tables": {{"t": {{"columns": {{{columns}}}, "rows": {{}}}}}}, "derived": {{"n": {{"type": "boolean", "expr": {{"op": "isSet", "args": [{}]}}}}}}, {}"#,
+        r("t"),
+        body(&unit_block(""))
+    ));
+    assert_eq!(unsupported(&read), "/derived/n/expr");
 }

@@ -7,7 +7,8 @@
 //! through a [`crate::kernel::Kernel`] into baked children and a derived record.
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
-//! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
+//! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
+//! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
 //! not applied yet, as below), and `block` envelopes. The ops load into an op graph and evaluation
@@ -16,7 +17,8 @@
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
-//! tables) load and are not read. Anything else (`use` by `slot` or shared, `revolve`,
+//! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
+//! material. Anything else (`use` by `slot` or shared, `revolve`,
 //! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -300,7 +302,7 @@ struct Op {
 enum OpKind {
     Solid {
         /// The material input a bare reference names, which also names the part; none on an
-        /// envelope.
+        /// envelope, or on a solid that takes the object's material, whose records have no part.
         material: Option<String>,
         solid: Solid,
     },
@@ -822,6 +824,8 @@ struct Loader {
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
     broken: BTreeSet<String>,
+    /// The inline tables that hold only rows, which no expression may read yet.
+    data_tables: BTreeSet<String>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
@@ -986,8 +990,9 @@ impl Loader {
             }
         }
         self.enums(top.get("enums"));
-        self.tables(top.get("tables"));
+        let rows = self.tables(top.get("tables"));
         let inputs = self.inputs(top.get("inputs"));
+        self.rows(&rows, &inputs);
         let derived = self.derived(top.get("derived"));
         let derived_order = acyclic(&derived, &mut self.errors);
         self.ui(top.get("inputs"));
@@ -1100,6 +1105,13 @@ impl Loader {
                 });
             }
         };
+        if let Some(e) = mixed_solids(&graph, &entries) {
+            self.report(e);
+            return Err(LoadFailure {
+                errors: self.finish(),
+                bounds,
+            });
+        }
         let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
             let uri = || input.default_uri.clone().map(Val::String);
             (
@@ -1340,10 +1352,17 @@ impl Loader {
         }
     }
 
-    /// Catalog tables load and are not read; any other table is unsupported.
-    fn tables(&mut self, tables: Option<&Value>) {
+    /// Catalog tables load and are not read. An inline table whose columns all have the role
+    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`]: it holds rows a
+    /// writer expands into a type node, and nothing evaluation reads. Any other table is
+    /// unsupported.
+    fn tables<'v>(
+        &mut self,
+        tables: Option<&'v Value>,
+    ) -> Vec<(&'v str, &'v BTreeMap<String, Value>)> {
+        let mut rows = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {
-            return;
+            return rows;
         };
         for (name, t) in tables {
             let path = format!("/tables/{}", token(name));
@@ -1379,6 +1398,13 @@ impl Loader {
             if t.contains_key("catalog") && !has(&["package", "digest", "columns", "rows", "keys"])
             {
                 // Not read by records or stamps.
+            } else if all(&["columns", "rows"])
+                && !has(&["catalog", "package", "digest", "keys"])
+                && matches!(t.get("columns"), Some(Value::Object(c)) if c.values().all(|c| {
+                    matches!(c.get_member("role"), Some(Value::String(r)) if r == "input" || r == "article")
+                }))
+            {
+                rows.push((name.as_str(), t));
             } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"])
                 || all(&["package", "digest"])
                     && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
@@ -1388,6 +1414,56 @@ impl Loader {
             } else {
                 self.report(invalid(&path, "not a catalog, inline or package table"));
                 self.broken.insert(name.clone());
+            }
+        }
+        rows
+    }
+
+    /// Checks the inline tables [`Loader::tables`] returned (`spec/value-resolution.md`, Rows):
+    /// `mustMatchRow` is a boolean, each `input` column names a declared input, and each of its
+    /// cells is `null` or a literal of that input's type. An `article` cell is not read. An
+    /// expression that reads such a table is unsupported: `lookup` reads only `lookup` columns,
+    /// which these tables do not have. A material or slot input column is unsupported.
+    fn rows(
+        &mut self,
+        tables: &[(&str, &BTreeMap<String, Value>)],
+        inputs: &BTreeMap<String, Input>,
+    ) {
+        for &(name, t) in tables {
+            let path = format!("/tables/{}", token(name));
+            self.data_tables.insert(name.to_string());
+            if !matches!(t.get("mustMatchRow"), None | Some(Value::Bool(_))) {
+                self.report(invalid(&format!("{path}/mustMatchRow"), "not a boolean"));
+            }
+            let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
+                (t.get("columns"), t.get("rows"))
+            else {
+                self.report(invalid(&path, "columns or rows not an object"));
+                continue;
+            };
+            for (column, c) in columns {
+                if c.get_member("role") != Some(&Value::String("input".into())) {
+                    continue;
+                }
+                let at = format!("{path}/columns/{}", token(column));
+                let Some(input) = inputs.get(column) else {
+                    if !self.broken.contains(column) {
+                        self.report(invalid(&at, "an input column that names no input"));
+                    }
+                    continue;
+                };
+                if input.ty == Type::Material {
+                    self.report(unsupported(&at, "a material input column"));
+                    continue;
+                }
+                for (row, cells) in rows {
+                    let cell = cells.get_member(column).unwrap_or(&Value::Null);
+                    if *cell != Value::Null {
+                        let at = format!("{path}/rows/{}/{}", token(row), token(column));
+                        let lit = input_literal(cell, &input.ty, &self.scope);
+                        self.keep(lit.map_err(|e| expr_error(&at, e)));
+                    }
+                }
             }
         }
     }
@@ -1651,6 +1727,10 @@ impl Loader {
         }
         // The broken declaration is already reported: nothing more to say about this reader.
         if reads_broken {
+            return None;
+        }
+        if !self.data_tables.is_empty() && node.reads_any(&|n| self.data_tables.contains(n)) {
+            self.report(unsupported(path, "a read of an inline table"));
             return None;
         }
         let typed = match typecheck(&node, &self.env) {
@@ -1954,23 +2034,16 @@ impl Loader {
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
         }
-        // A solid with a `part` and no `material` is a load error (Annex C item 47). A slice
-        // limit of that decided rule: the slice evaluates only a bare material input reference,
-        // which also names the part, so any other material and a solid with neither member (it
-        // takes the object's material) are unsupported.
+        // A solid with a `part` and no `material` is a load error, and one with neither takes
+        // the object's material: its records have no `part` (Annex C item 47). A slice limit of
+        // that decided rule: the slice evaluates only a bare material input reference, which
+        // also names the part, so any other material is unsupported.
         let material = match get("material") {
-            None if envelope => Some(None),
             None if part.is_some() => {
                 self.report(invalid(&p("material"), "a part without a material"));
                 None
             }
-            None => {
-                self.report(unsupported(
-                    path,
-                    "a solid without material (Annex C item 47)",
-                ));
-                None
-            }
+            None => Some(None),
             Some(v) => match self
                 .expr(Some(v), &p("material"), &Type::Material)
                 .map(|n| n.kind)
@@ -2419,6 +2492,43 @@ fn instance_read(
             let mut read = BTreeSet::new();
             refs(&d.node, &mut read);
             stack.extend(read);
+        }
+    }
+    None
+}
+
+/// The first of the definition's own solids that mixes split and unsplit in its record-set key,
+/// as a load error at that solid (`spec/hashes-records.md`, Material partition; Annex C item 47).
+/// A key's own solids are those of its entries, in `representations` order and depth first in
+/// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
+/// mix it merges in is the evaluation error `mixedPartition`.
+fn mixed_solids(graph: &[Op], entries: &[Entry]) -> Option<LoadError> {
+    let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
+    for entry in entries {
+        let mut stack: Vec<usize> = entry.ops.iter().rev().copied().collect();
+        while let Some(slot) = stack.pop() {
+            let op = &graph[slot];
+            let held: &[usize] = match &op.kind {
+                OpKind::Solid { material, .. } => {
+                    let split = material.is_some();
+                    if *split_of.entry(&entry.key).or_insert(split) != split {
+                        let path = op.path.trim_start_matches('#');
+                        return Some(invalid(
+                            path,
+                            "split and unsplit solids in one representation",
+                        ));
+                    }
+                    &[]
+                }
+                OpKind::Group(ops) => ops,
+                OpKind::Repeat { body, .. } => body,
+                OpKind::Switch { cases, .. } => {
+                    stack.extend(cases.values().rev().flat_map(|ops| ops.iter().rev()));
+                    &[]
+                }
+                OpKind::Use { .. } => &[],
+            };
+            stack.extend(held.iter().rev());
         }
     }
     None

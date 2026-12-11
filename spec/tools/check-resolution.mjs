@@ -245,6 +245,14 @@ function walkOp(ctx, op, ptr) {
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (part && emits) notePart(ctx, part, ptr);
+  if (emits) noteMix(ctx, part !== null);
+}
+// Whether a key holds split records (with a part) and unsplit ones (a solid with neither
+// `material` nor `part`). A definition's own solids cannot mix (a load error), so a mix comes from
+// a non-shared use: `mixedPartition` (hashes-records.md, Material partition).
+function noteMix(ctx, split) {
+  if (!ctx.mixes.has(ctx.key)) ctx.mixes.set(ctx.key, { split: false, unsplit: false, at: null });
+  ctx.mixes.get(ctx.key)[split ? 'split' : 'unsplit'] = true;
 }
 // The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
 function runChecks(ctx) {
@@ -258,15 +266,21 @@ function runChecks(ctx) {
   return { checks: out, failure: first === null ? null : new Failure({ kind: 'evaluation', check: fp(ctx, `/checks/${first}`) }) };
 }
 // Step 6. At a use site only the nested entries with the key of the entry holding the `use` (ruled 2026-12-11).
+// An instance's own geometry (`only` undefined) tests `mixedPartition` for a key right after the last
+// entry sharing it, at the `ops` of the first entry whose records made it mixed (evaluation.md).
 function geometry(ctx, only) {
-  ctx.doc.representations.forEach((rep, ri) => {
-    if (!PROFILE.includes(rep.identifier)) return;
-    const key = rep.targetView === undefined ? rep.identifier : `${rep.identifier}@${rep.targetView}`;
-    if (only !== undefined && key !== only) return;
+  const keyOf = (rep) => (rep.targetView === undefined ? rep.identifier : `${rep.identifier}@${rep.targetView}`);
+  const reps = ctx.doc.representations.map((rep, ri) => ({ rep, ri, key: keyOf(rep) }))
+    .filter(({ rep, key }) => PROFILE.includes(rep.identifier) && (only === undefined || key === only));
+  reps.forEach(({ rep, ri, key }, i) => {
     const sub = { ...ctx, key };
     const base = `/representations/${ri}`;
-    if (rep.when !== undefined && !evalAt(sub, rep.when, `${base}/when`)) return;
-    rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
+    if (rep.when === undefined || evalAt(sub, rep.when, `${base}/when`)) {
+      rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
+      const m = ctx.mixes.get(key);
+      if (only === undefined && m?.split && m.unsplit && m.at === null) m.at = `${base}/ops`;
+    }
+    if (only === undefined && !reps.slice(i + 1).some((r) => r.key === key) && ctx.mixes.get(key)?.at) fail(ctx, 'mixedPartition', ctx.mixes.get(key).at);
   });
 }
 function outputs(ctx) {
@@ -311,7 +325,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -323,7 +337,7 @@ function expandUse(ctx, op, ptr) {
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map() };
+  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;

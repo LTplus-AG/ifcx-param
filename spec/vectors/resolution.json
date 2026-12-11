@@ -1468,6 +1468,55 @@
           ]
         }
       ]
+    },
+    "example.org/test/mixed@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/mixed",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "reach": {
+          "type": "length",
+          "default": {
+            "q": "40",
+            "u": "mm"
+          }
+        },
+        "core": {
+          "type": "material",
+          "default": {
+            "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "carcass",
+              "op": "block",
+              "material": "= core",
+              "x": "= [0 m, 600 mm]",
+              "y": "= [0 m, 500 mm]",
+              "z": "= [0 m, 800 mm]"
+            },
+            {
+              "id": "latch",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/latch@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "reach": "= reach"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "cases": [
@@ -1610,6 +1659,7 @@
     {"id":"shared-use-every-key","section":"hashes-records.md#procedural-records","note":"a shared child is evaluated as its own instance, so its Body@PLAN_VIEW entry, whose block fails interval, is evaluated, unlike a non-shared use's","definition":"example.org/test/rack@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"latch#/representations/1/ops/0/x"}}},
     {"id":"part-material-unemitted","section":"hashes-records.md#material-partition","note":"a solid whose profile's when is false emits no record, so its material joins no part","definition":"example.org/test/shelf-hidden@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://example.org/oak"},"uses":{"a":{"mat":"https://example.org/oak"},"b":{"mat":"https://example.org/brass","show":false}}}},
     {"id":"part-material-shared-child","section":"hashes-records.md#material-partition","note":"a shared child is its own instance: its part mat is not the parent's part mat","definition":"example.org/test/stand@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/oak"},"uses":{"t":{"mat":"https://example.org/brass"}}}},
-    {"id":"shared-use-port-phases-0","section":"evaluation.md#decisions","note":"a shared child's outputs evaluate after its geometry at its use site (E1), so its port's phases 0 is portPhases","definition":"example.org/test/feeder@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"tube#/interface/ports/feed/phases"}}}
+    {"id":"shared-use-port-phases-0","section":"evaluation.md#decisions","note":"a shared child's outputs evaluate after its geometry at its use site (E1), so its port's phases 0 is portPhases","definition":"example.org/test/feeder@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"tube#/interface/ports/feed/phases"}}},
+    {"id":"mixed-partition-through-use","section":"hashes-records.md#material-partition","note":"a key whose own records are split gets unsplit records from a non-shared use: mixedPartition at the ops of the entry that mixed it (Annex C item 47)","definition":"example.org/test/mixed@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"},"values":{"reach":{"real":"0.04"},"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}}
   ]
 }

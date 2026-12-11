@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `definition`: a solid with neither `material` nor `part` loads and takes the object's
+  material: its records have no `part`, and its partition entry has no `part` and no
+  `material` edge (Annex C item 47). A record-set key whose own solids mix split and unsplit
+  is a load error at the first solid that mixes them, through `group`, `switch` and `repeat`;
+  a mix that only a non-shared `use` merges in is the new evaluation error `mixedPartition`,
+  tested after the last entry of the key, at the `ops` of the entry that mixed it.
+- `definition`: an inline table whose columns all have the role `input` or `article`, with no
+  `keys`, loads: `mustMatchRow` is a boolean, an `input` column names a declared input and its
+  cells are `null` or literals of that input's type. An expression that reads such a table,
+  and an `input` column of a material input, are unsupported. Other tables stay unsupported.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
   `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
   loads before the document that uses it, once per pin however many sites use it. A pin found

@@ -1418,3 +1418,34 @@ fn a_flex_default_material_is_its_uri_at_the_root_too() {
         .collect();
     assert_eq!(got, [Some(uri.clone()), Some(uri)]);
 }
+
+/// A `use` that merges unsplit records into a key whose own records are split is
+/// `mixedPartition` at the `ops` of the entry that mixed it, after the last entry of that key
+/// (`spec/hashes-records.md`, Material partition).
+#[test]
+fn a_use_that_mixes_a_partition_is_mixed_partition() {
+    let bare = BLOCK.replace(r#""material": "= mat", "#, "");
+    let unsplit = ("unsplit", definition("unsplit", &bare));
+    let ops = format!(
+        "[{}, {}]",
+        &BLOCK[1..BLOCK.len() - 1],
+        use_op("u", "unsplit", "")
+    );
+    match evaluate(&definition("root", &ops), std::slice::from_ref(&unsplit)) {
+        Err(Failure::Evaluation { code, path, .. }) => {
+            assert_eq!(
+                (code, path.as_str()),
+                ("mixedPartition", "#/representations/0/ops")
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    // Unsplit on both sides is one part.
+    let ops = format!(
+        "[{}, {}]",
+        &bare[1..bare.len() - 1],
+        use_op("u", "unsplit", "")
+    );
+    let eval = evaluate(&definition("root", &ops), &[unsplit]).expect("evaluates");
+    assert_eq!(body(&eval).len(), 2);
+}
