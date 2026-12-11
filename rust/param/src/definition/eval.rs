@@ -202,8 +202,9 @@ impl Evaluation {
         &self.records
     }
 
-    /// The material partition: each baked child name to its `representation`, `part`,
-    /// `records` (indices into that representation's list) and `inherits`, or for an envelope
+    /// The material partition: each baked child name to its `representation`, `part` (absent
+    /// when its records take the object's material), `records` (indices into that
+    /// representation's list) and `inherits`, or for an envelope
     /// its `envelope` and empty `inherits`. Where two entries share a name the later replaces
     /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
     pub fn partition(&self) -> &Value {
@@ -218,6 +219,47 @@ impl Evaluation {
     /// `sourceHash`.
     pub fn source_hash(&self) -> &str {
         &self.source_hash
+    }
+}
+
+/// Whether each record-set key holds split records, with a `part`, and unsplit ones, without.
+/// Load rejects a mix among a definition's own solids, so a mix comes from the records a
+/// non-shared `use` merges in: `mixedPartition` (`spec/hashes-records.md`, Material partition).
+#[derive(Default)]
+struct Mixes(BTreeMap<String, Mix>);
+
+#[derive(Default)]
+struct Mix {
+    split: bool,
+    unsplit: bool,
+    /// The `ops` of the first entry whose records made the key mixed.
+    at: Option<String>,
+}
+
+impl Mixes {
+    /// Notes the records an entry at field path `entry` gave its key.
+    fn note(&mut self, key: &str, entry: &str, records: &[Value]) {
+        if records.is_empty() {
+            return;
+        }
+        if !self.0.contains_key(key) {
+            self.0.insert(key.to_string(), Mix::default());
+        }
+        let mix = self.0.get_mut(key).expect("inserted");
+        for r in records {
+            match r.get_member("part") {
+                Some(_) => mix.split = true,
+                None => mix.unsplit = true,
+            }
+        }
+        if mix.split && mix.unsplit && mix.at.is_none() {
+            mix.at = Some(format!("{entry}/ops"));
+        }
+    }
+
+    /// The `ops` of the first entry whose records made `key` mixed, if any did.
+    fn mixed(&mut self, key: &str) -> Option<String> {
+        self.0.remove(key).and_then(|m| m.at)
     }
 }
 
@@ -359,27 +401,44 @@ impl Definition {
         run.derive(derived);
         run.checks(checks)?;
         let profile = self.effective_profile(profile);
-        let mut representations = BTreeMap::new();
-        let mut entries = Vec::new();
-        for entry in self
+        let listed: Vec<_> = self
             .entries
             .iter()
             .filter(|e| profile.contains(&e.identifier))
-        {
-            if let Some(when) = &entry.when {
-                if !run.boolean(when, &format!("{}/when", entry.path))? {
-                    continue;
+            .collect();
+        let mut representations = BTreeMap::new();
+        let mut entries = Vec::new();
+        // The last listed entry of each key, after which its partition is tested.
+        let last: BTreeMap<&str, usize> = listed
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.key.as_str(), i))
+            .collect();
+        let mut mixes = Mixes::default();
+        for (i, entry) in listed.iter().enumerate() {
+            let holds = match &entry.when {
+                Some(when) => run.boolean(when, &format!("{}/when", entry.path))?,
+                None => true,
+            };
+            if holds {
+                let mut list = Vec::new();
+                run.key.clone_from(&entry.key);
+                run.ops(&entry.ops, &mut list)?;
+                mixes.note(&entry.key, &entry.path, &list);
+                if !list.is_empty() {
+                    let records: &mut Vec<Value> =
+                        representations.entry(entry.key.clone()).or_default();
+                    let start = records.len();
+                    records.extend(list);
+                    entries.push((entry.key.clone(), start..records.len()));
                 }
             }
-            let mut list = Vec::new();
-            run.key.clone_from(&entry.key);
-            run.ops(&entry.ops, &mut list)?;
-            if !list.is_empty() {
-                let records: &mut Vec<Value> =
-                    representations.entry(entry.key.clone()).or_default();
-                let start = records.len();
-                records.extend(list);
-                entries.push((entry.key.clone(), start..records.len()));
+            // Tested after the last entry sharing the key, so an op error in any of them comes
+            // first (`spec/evaluation.md`, step 6).
+            if last[entry.key.as_str()] == i {
+                if let Some(path) = mixes.mixed(&entry.key) {
+                    return Err(Run::fail(path, "mixedPartition"));
+                }
             }
         }
         let mut envelopes = BTreeMap::new();
@@ -942,11 +1001,12 @@ fn partition(
     let mut children = BTreeMap::new();
     for (key, list) in representations {
         // Each part's records and the first record's material, by part name.
-        let mut parts: BTreeMap<String, (Vec<Value>, Option<Value>)> = BTreeMap::new();
+        // Records without a part take the object's material: no `part`, no `material`.
+        let mut parts: BTreeMap<Option<String>, (Vec<Value>, Option<Value>)> = BTreeMap::new();
         for (i, r) in list.iter().enumerate() {
             let name = match r.get_member("part") {
-                Some(Value::String(s)) => s.clone(),
-                _ => String::new(),
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
             };
             let (records, _) = parts.entry(name).or_insert_with(|| {
                 let material = r.get_member("material").and_then(|m| m.get_member("ref"));
@@ -960,23 +1020,23 @@ fn partition(
                 Some(m) => obj([("material", m)]),
                 None => obj([]),
             };
-            let name = if split {
-                format!("{key}.{part}")
-            } else {
-                key.clone()
+            // A split key's records all have a part: evaluation fails a mix (`mixedPartition`).
+            let name = match (&part, split) {
+                (Some(part), true) => format!("{key}.{part}"),
+                _ => key.clone(),
             };
             if children.contains_key(&name) {
                 collision.get_or_insert_with(|| name.clone());
             }
-            children.insert(
-                name,
-                obj([
-                    ("representation", Value::String(key.clone())),
-                    ("part", Value::String(part)),
-                    ("records", Value::Array(records)),
-                    ("inherits", inherits),
-                ]),
-            );
+            let mut child = BTreeMap::from([
+                ("representation".to_string(), Value::String(key.clone())),
+                ("records".to_string(), Value::Array(records)),
+                ("inherits".to_string(), inherits),
+            ]);
+            if let Some(part) = part {
+                child.insert("part".into(), Value::String(part));
+            }
+            children.insert(name, Value::Object(child));
         }
     }
     for id in envelopes.keys() {
