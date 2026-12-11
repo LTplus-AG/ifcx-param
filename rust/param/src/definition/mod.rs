@@ -632,39 +632,22 @@ fn normalise_source(doc: &Value) -> Value {
 
 /// `v` with every string in NFC but those beginning with `=`. Member names are left as written,
 /// as the reference lowering leaves them, so one not in NFC fails the canonical load.
-/// Recursive: the document was parsed under the document depth cap.
 fn nfc_except_text(v: &Value) -> Value {
-    match v {
-        Value::String(s) if !s.starts_with('=') => Value::String(nfc(s)),
-        Value::Array(items) => Value::Array(items.iter().map(nfc_except_text).collect()),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), nfc_except_text(v)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    v.rebuild(|v| match v {
+        Value::String(s) if !s.starts_with('=') => Some(Value::String(nfc(s))),
+        _ => None,
+    })
 }
 
 /// The canonical form of a normalised source document: each expression position lowering
 /// visited (keyed by the address of its value in `source`) replaced by its AST, then every
 /// remaining string in NFC (a `=` string in a literal position is a string).
 fn canonical_form(source: &Value, lowered: &BTreeMap<usize, Value>) -> Value {
-    if let Some(node) = lowered.get(&address(source)) {
-        return node.clone();
-    }
-    match source {
-        Value::String(s) => Value::String(nfc(s)),
-        Value::Array(items) => {
-            Value::Array(items.iter().map(|v| canonical_form(v, lowered)).collect())
-        }
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), canonical_form(v, lowered)))
-                .collect(),
-        ),
-        _ => source.clone(),
-    }
+    source.rebuild(|v| match (lowered.get(&address(v)), v) {
+        (Some(node), _) => Some(node.clone()),
+        (None, Value::String(s)) => Some(Value::String(nfc(s))),
+        _ => None,
+    })
 }
 
 /// The address of a value inside the document being loaded, which stays borrowed and unmoved

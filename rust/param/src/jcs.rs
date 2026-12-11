@@ -22,11 +22,9 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
-/// Nesting limit of [`parse`] and the writers, equal to the TypeScript `JCS_MAX_DEPTH`. It guards
-/// against runaway recursion and is not a normative limit: [`parse_document`] applies the spec's
+/// Nesting limit of [`parse`] and the writers, equal to the TypeScript `JCS_MAX_DEPTH`. It bounds
+/// their work stacks and is not a normative limit: [`parse_document`] applies the spec's
 /// limit, [`MAX_DOCUMENT_DEPTH`]. A scalar at the root has depth 0; each container adds one.
-/// The recursive parser and writer need about 0.5 MiB of stack at this depth in a release
-/// build and 2 MiB in a debug build.
 pub const MAX_DEPTH: usize = 1024;
 
 /// The JSON nesting depth limit of a document, 600, a load error past it (`limitJsonDepth`,
@@ -35,7 +33,7 @@ pub const MAX_DEPTH: usize = 1024;
 pub const MAX_DOCUMENT_DEPTH: usize = 600;
 
 /// A JSON value. Object members are keyed by name, so a name cannot repeat.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Value {
     /// `null`.
     Null,
@@ -50,6 +48,81 @@ pub enum Value {
     Array(Vec<Value>),
     /// An object, its members sorted by name.
     Object(BTreeMap<String, Value>),
+}
+
+/// Clones without recursing: a document nests up to [`MAX_DEPTH`] levels, and a derived clone
+/// took a few stack frames per level, past a 1 MB stack at [`MAX_DOCUMENT_DEPTH`].
+impl Clone for Value {
+    fn clone(&self) -> Value {
+        self.rebuild(|_| None)
+    }
+}
+
+impl Value {
+    /// A copy of `self` with each value for which `replace` returns a replacement replaced,
+    /// and not entered; `replace` sees each value from the root down, each container before
+    /// its items. Walks with a stack of its own; [`Clone`] is built on it.
+    pub(crate) fn rebuild(&self, mut replace: impl FnMut(&Value) -> Option<Value>) -> Value {
+        // An array or object being copied: what is copied so far, what is left, and for an
+        // object the name of the member being copied.
+        enum Open<'a> {
+            Array(Vec<Value>, std::slice::Iter<'a, Value>),
+            Object(
+                BTreeMap<String, Value>,
+                std::collections::btree_map::Iter<'a, String, Value>,
+                Option<&'a String>,
+            ),
+        }
+        // An array or object to open, or the copy of any other value or the replacement.
+        fn open<'a>(
+            v: &'a Value,
+            replace: &mut impl FnMut(&Value) -> Option<Value>,
+        ) -> Result<Open<'a>, Value> {
+            if let Some(r) = replace(v) {
+                return Err(r);
+            }
+            match v {
+                Value::Array(a) => Ok(Open::Array(Vec::with_capacity(a.len()), a.iter())),
+                Value::Object(m) => Ok(Open::Object(BTreeMap::new(), m.iter(), None)),
+                Value::Null => Err(Value::Null),
+                Value::Bool(b) => Err(Value::Bool(*b)),
+                Value::Number(n) => Err(Value::Number(*n)),
+                Value::String(s) => Err(Value::String(s.clone())),
+            }
+        }
+        let mut stack = match open(self, &mut replace) {
+            Ok(o) => vec![o],
+            Err(copy) => return copy,
+        };
+        loop {
+            let next = match stack.last_mut().expect("an open value") {
+                Open::Array(_, items) => items.next(),
+                Open::Object(_, members, name) => members.next().map(|(k, v)| {
+                    *name = Some(k);
+                    v
+                }),
+            };
+            // A copy finished: a member that needs no opening, or the open value on top.
+            let copy = match next.map(|v| open(v, &mut replace)) {
+                Some(Ok(o)) => {
+                    stack.push(o);
+                    continue;
+                }
+                Some(Err(copy)) => copy,
+                None => match stack.pop().expect("an open value") {
+                    Open::Array(items, _) => Value::Array(items),
+                    Open::Object(members, ..) => Value::Object(members),
+                },
+            };
+            match stack.last_mut() {
+                None => return copy,
+                Some(Open::Array(items, _)) => items.push(copy),
+                Some(Open::Object(members, _, name)) => {
+                    members.insert(name.expect("a member being copied").clone(), copy);
+                }
+            }
+        }
+    }
 }
 
 /// A value or input that has no RFC 8785 serialisation.
@@ -135,7 +208,7 @@ impl std::error::Error for JcsError {}
 /// The RFC 8785 canonical form of a value, as a string.
 pub fn canonical_string(value: &Value) -> Result<String, JcsError> {
     let mut out = String::new();
-    write_value(&mut out, value, 0)?;
+    write_value(&mut out, value)?;
     Ok(out)
 }
 
@@ -144,44 +217,69 @@ pub fn canonical_bytes(value: &Value) -> Result<Vec<u8>, JcsError> {
     canonical_string(value).map(String::into_bytes)
 }
 
-fn write_value(out: &mut String, value: &Value, depth: usize) -> Result<(), JcsError> {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Number(x) => write_number(out, *x)?,
-        Value::String(s) => write_string(out, s),
-        Value::Array(items) => {
-            enter(depth)?;
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_value(out, item, depth + 1)?;
+/// Writes `value` without recursing, the arrays and objects open around it kept on a stack, so a
+/// value as deep as [`MAX_DEPTH`] allows writes on a small stack.
+fn write_value(out: &mut String, value: &Value) -> Result<(), JcsError> {
+    // The items or members left of an array or object being written.
+    enum Rest<'a> {
+        Array(std::slice::Iter<'a, Value>),
+        Object(std::vec::IntoIter<(&'a String, &'a Value)>),
+    }
+    // Each open array or object, and whether one of its items or members was written yet.
+    let mut open: Vec<(Rest, bool)> = Vec::new();
+    let mut value = value;
+    loop {
+        match value {
+            Value::Null => out.push_str("null"),
+            Value::Bool(true) => out.push_str("true"),
+            Value::Bool(false) => out.push_str("false"),
+            Value::Number(x) => write_number(out, *x)?,
+            Value::String(s) => write_string(out, s),
+            Value::Array(items) => {
+                enter(open.len())?;
+                out.push('[');
+                open.push((Rest::Array(items.iter()), false));
             }
-            out.push(']');
+            Value::Object(members) => {
+                enter(open.len())?;
+                // RFC 8785 section 3.2.3: sort by UTF-16 code units, not by code point or UTF-8
+                // byte. They differ when a name holds a character above U+FFFF next to one in
+                // U+E000..=U+FFFF. Names are unique (`BTreeMap`), so there is no tie to break.
+                let mut sorted: Vec<(&String, &Value)> = members.iter().collect();
+                sorted.sort_by_cached_key(|(name, _)| name.encode_utf16().collect::<Vec<u16>>());
+                out.push('{');
+                open.push((Rest::Object(sorted.into_iter()), false));
+            }
         }
-        Value::Object(members) => {
-            enter(depth)?;
-            // RFC 8785 section 3.2.3: sort by UTF-16 code units, not by code point or UTF-8
-            // byte. They differ when a name holds a character above U+FFFF next to one in
-            // U+E000..=U+FFFF. Names are unique (`BTreeMap`), so there is no tie to break.
-            let mut sorted: Vec<(&String, &Value)> = members.iter().collect();
-            sorted.sort_by_cached_key(|(name, _)| name.encode_utf16().collect::<Vec<u16>>());
-            out.push('{');
-            for (i, (key, member)) in sorted.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                write_string(out, key);
-                out.push(':');
-                write_value(out, member, depth + 1)?;
+        // The next item or member of the innermost open value, closing each one that is done.
+        loop {
+            let Some((rest, written)) = open.last_mut() else {
+                return Ok(());
+            };
+            let next = match rest {
+                Rest::Array(items) => items.next().map(|item| (None, item)),
+                Rest::Object(members) => members.next().map(|(k, v)| (Some(k), v)),
+            };
+            let Some((name, next)) = next else {
+                out.push(if matches!(rest, Rest::Array(_)) {
+                    ']'
+                } else {
+                    '}'
+                });
+                open.pop();
+                continue;
+            };
+            if std::mem::replace(written, true) {
+                out.push(',');
             }
-            out.push('}');
+            if let Some(name) = name {
+                write_string(out, name);
+                out.push(':');
+            }
+            value = next;
+            break;
         }
     }
-    Ok(())
 }
 
 fn enter(depth: usize) -> Result<(), JcsError> {
@@ -328,7 +426,7 @@ fn parse_within(json: &str, max_depth: usize) -> Result<Value, JcsError> {
         max_depth,
     };
     p.skip_ws();
-    let value = p.value(0)?;
+    let value = p.value()?;
     p.skip_ws();
     if p.pos != p.bytes.len() {
         return Err(p.syntax("unexpected text after the value"));
@@ -393,79 +491,108 @@ impl Parser<'_> {
         }
     }
 
-    fn value(&mut self, depth: usize) -> Result<Value, JcsError> {
-        match self.peek() {
-            None => Err(self.syntax("unexpected end of input")),
-            Some(b'n') => self.literal("null", Value::Null),
-            Some(b't') => self.literal("true", Value::Bool(true)),
-            Some(b'f') => self.literal("false", Value::Bool(false)),
-            Some(b'"') => self.string().map(Value::String),
-            Some(b'[') => self.array(depth),
-            Some(b'{') => self.object(depth),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            Some(_) => Err(self.syntax("unexpected character")),
+    /// The value at the cursor, read without recursing: the arrays and objects open around the
+    /// cursor are kept on a stack, since a document nests up to [`MAX_DEPTH`] levels and a frame
+    /// per level ran past a 1 MB stack. Problems are found in document order.
+    fn value(&mut self) -> Result<Value, JcsError> {
+        // An array or object being read, and for an object the name of the member being read.
+        enum Open {
+            Array(Vec<Value>),
+            Object(BTreeMap<String, Value>, String),
+        }
+        let mut open: Vec<Open> = Vec::new();
+        loop {
+            // A value starts at the cursor: a scalar, an empty array or object, or the first
+            // member of one, which is read next.
+            let mut done = match self.peek() {
+                None => return Err(self.syntax("unexpected end of input")),
+                Some(b'n') => self.literal("null", Value::Null)?,
+                Some(b't') => self.literal("true", Value::Bool(true))?,
+                Some(b'f') => self.literal("false", Value::Bool(false))?,
+                Some(b'"') => Value::String(self.string()?),
+                Some(b'-' | b'0'..=b'9') => self.number()?,
+                Some(c @ (b'[' | b'{')) => {
+                    enter_within(open.len(), self.max_depth)?;
+                    self.pos += 1;
+                    self.skip_ws();
+                    match (c, self.peek()) {
+                        (b'[', Some(b']')) => {
+                            self.pos += 1;
+                            Value::Array(Vec::new())
+                        }
+                        (b'{', Some(b'}')) => {
+                            self.pos += 1;
+                            Value::Object(BTreeMap::new())
+                        }
+                        (b'[', _) => {
+                            open.push(Open::Array(Vec::new()));
+                            continue;
+                        }
+                        _ => {
+                            let name = self.member_name(&BTreeMap::new())?;
+                            open.push(Open::Object(BTreeMap::new(), name));
+                            continue;
+                        }
+                    }
+                }
+                Some(_) => return Err(self.syntax("unexpected character")),
+            };
+            // `done` is the next item or member of the innermost open value; each value it
+            // closes is in turn the next of the one around it.
+            loop {
+                match open.last_mut() {
+                    None => return Ok(done),
+                    Some(Open::Array(items)) => {
+                        items.push(done);
+                        self.skip_ws();
+                        match self.peek() {
+                            Some(b',') => {
+                                self.pos += 1;
+                                self.skip_ws();
+                                break;
+                            }
+                            Some(b']') => self.pos += 1,
+                            _ => return Err(self.syntax("expected ',' or ']'")),
+                        }
+                    }
+                    Some(Open::Object(members, name)) => {
+                        members.insert(std::mem::take(name), done);
+                        self.skip_ws();
+                        match self.peek() {
+                            Some(b',') => {
+                                self.pos += 1;
+                                *name = self.member_name(members)?;
+                                break;
+                            }
+                            Some(b'}') => self.pos += 1,
+                            _ => return Err(self.syntax("expected ',' or '}'")),
+                        }
+                    }
+                }
+                done = match open.pop().expect("an open value") {
+                    Open::Array(items) => Value::Array(items),
+                    Open::Object(members, _) => Value::Object(members),
+                };
+            }
         }
     }
 
-    fn array(&mut self, depth: usize) -> Result<Value, JcsError> {
-        enter_within(depth, self.max_depth)?;
-        self.pos += 1; // [
-        let mut items = Vec::new();
+    /// A member name and its `:`, the cursor then at its value. A name `members` already holds
+    /// is reported before the value is read, so the first problem in document order wins over
+    /// a malformed or too deeply nested value after the repeated name.
+    fn member_name(&mut self, members: &BTreeMap<String, Value>) -> Result<String, JcsError> {
         self.skip_ws();
-        if self.peek() == Some(b']') {
-            self.pos += 1;
-            return Ok(Value::Array(items));
+        if self.peek() != Some(b'"') {
+            return Err(self.syntax("expected a member name"));
         }
-        loop {
-            self.skip_ws();
-            items.push(self.value(depth + 1)?);
-            self.skip_ws();
-            match self.peek() {
-                Some(b',') => self.pos += 1,
-                Some(b']') => {
-                    self.pos += 1;
-                    return Ok(Value::Array(items));
-                }
-                _ => return Err(self.syntax("expected ',' or ']'")),
-            }
-        }
-    }
-
-    fn object(&mut self, depth: usize) -> Result<Value, JcsError> {
-        enter_within(depth, self.max_depth)?;
-        self.pos += 1; // {
-        let mut members = BTreeMap::new();
+        let key = self.string()?;
         self.skip_ws();
-        if self.peek() == Some(b'}') {
-            self.pos += 1;
-            return Ok(Value::Object(members));
+        self.expect(b':', "expected ':'")?;
+        if members.contains_key(&key) {
+            return Err(JcsError::DuplicateKey { key });
         }
-        loop {
-            self.skip_ws();
-            if self.peek() != Some(b'"') {
-                return Err(self.syntax("expected a member name"));
-            }
-            let key = self.string()?;
-            self.skip_ws();
-            self.expect(b':', "expected ':'")?;
-            if members.contains_key(&key) {
-                // Reported before the value is read, so the first problem in document order
-                // wins over a malformed or too deeply nested value after the repeated name.
-                return Err(JcsError::DuplicateKey { key });
-            }
-            self.skip_ws();
-            let member = self.value(depth + 1)?;
-            members.insert(key, member);
-            self.skip_ws();
-            match self.peek() {
-                Some(b',') => self.pos += 1,
-                Some(b'}') => {
-                    self.pos += 1;
-                    return Ok(Value::Object(members));
-                }
-                _ => return Err(self.syntax("expected ',' or '}'")),
-            }
-        }
+        self.skip_ws();
+        Ok(key)
     }
 
     /// RFC 8259 number grammar: `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.

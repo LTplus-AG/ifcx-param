@@ -71,6 +71,10 @@
   (O5), where it was unsupported.
 - `definition`: loading and evaluating nested ops no longer recurse, so ops nested to the JSON
   depth limit load on a 1 MB stack.
+- `jcs`: parsing, writing and cloning a `Value` no longer recurse, and neither does turning a
+  source document into canonical form, so a `use` and its definition, each nested to the JSON
+  depth limit, load and expand on a 1 MB stack on Windows too. Dropping a `Value` still
+  recurses, about 1 KB of stack per level in a debug build.
 - `conformance` (unstable feature): the `limits.json` document cases run, at load only: a
   document loads as either form, and a load error passes when one of its diagnostics has the
   code the outcome names and the case's own limit did not trip. Cases whose document needs

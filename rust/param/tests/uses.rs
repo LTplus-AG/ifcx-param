@@ -1252,3 +1252,58 @@ fn is_set_reads_unbound_nested_inputs() {
     let root = definition("root", &format!("[{}]", use_op("u", "probe", "")));
     evaluate(&root, &[("probe", probe)]).expect("evaluates");
 }
+
+/// `n` keyed repeats of one iteration each, nested around `op`.
+fn nested_repeats(n: usize, op: &str) -> String {
+    (0..n).fold(op.to_string(), |body, i| {
+        keyed(&format!("r{i}"), &format!("i{i}"), 1, &body)
+    })
+}
+
+/// A use under repeats nested to the document depth limit, of a definition nested as deep,
+/// loads from source form, expands and fails on a 1 MB stack, a Windows main thread's size:
+/// 590 repeats around a block and 589 around the use put each document at depth 600.
+#[test]
+fn a_use_nested_to_the_depth_limit_expands_on_a_small_stack() {
+    let (n, m) = (590, 589);
+    let block = &BLOCK[1..BLOCK.len() - 1];
+    let deep = [(
+        "deep",
+        definition("deep", &format!("[{}]", nested_repeats(n, block))),
+    )];
+    let root = |values: &str| {
+        let op = nested_repeats(m, &use_op("u", "deep", values));
+        definition("root", &format!("[{op}]"))
+    };
+    let passing = root(r#", "values": {"w": "= w + 0 m"}"#);
+    let failing = root(r#", "values": {"w": "= 0 m - w"}"#);
+    let site = format!(
+        "u{}#/representations/0/ops/0{}",
+        ":0".repeat(m),
+        "/body".repeat(n)
+    );
+    on_a_small_stack(move || {
+        let eval = evaluate(&passing, &deep).expect("evaluates");
+        let records = body(&eval);
+        assert_eq!(records.len(), 1);
+        assert_eq!(text(get(Some(&records[0]), "path")), site);
+        let failure = evaluate(&failing, &deep).unwrap_err();
+        assert!(
+            matches!(&failure, Failure::Evaluation { code: "interval", path, .. } if *path == format!("{site}/x")),
+            "{failure:?}"
+        );
+    });
+}
+
+/// Runs `f` on a 1 MB stack natively. wasm32-wasip1 has no threads, so there `f` runs on the
+/// engine's default stack.
+fn on_a_small_stack(f: impl FnOnce() + Send) {
+    if cfg!(target_family = "wasm") {
+        return f();
+    }
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 20);
+        let joined = t.spawn_scoped(s, f).expect("a thread").join();
+        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
