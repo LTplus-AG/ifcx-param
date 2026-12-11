@@ -33,8 +33,9 @@ pub(super) fn nodes(node: &Node) -> u64 {
 
 /// Cost(d) of a definition whose expressions weigh `weight` in all, given each graph slot's own
 /// weight (a `repeat`'s key included) and the slots of its envelopes and entries' ops. A slot an
-/// error left empty weighs its own nodes and one op, so the total is a lower bound that can be
-/// reported next to that error. Saturates rather than overflow.
+/// error left empty weighs one op and none of its nodes, which may be a key a `max` of 0 never
+/// charges, so the total is a lower bound that can be reported next to that error. Saturates
+/// rather than overflow.
 pub(super) fn total<'a>(
     graph: &[Option<Op>],
     own: &BTreeMap<usize, u64>,
@@ -48,7 +49,13 @@ pub(super) fn total<'a>(
     for (slot, op) in graph.iter().enumerate().rev() {
         let n = own.get(&slot).copied().unwrap_or_default();
         let (n, inner) = match op.as_ref().map(|op| &op.kind) {
-            None | Some(OpKind::Solid { .. }) => (n, 0),
+            None => (0, 0),
+            // An `extrude` adds its profile op's weight.
+            Some(OpKind::Solid {
+                solid: Solid::Extrude { .. },
+                ..
+            }) => (n, WEIGHT),
+            Some(OpKind::Solid { .. }) => (n, 0),
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops)),
             Some(OpKind::Switch { cases, .. }) => {
                 (n, cases.values().map(|c| sum(&cost, c)).max().unwrap_or(0))
@@ -60,15 +67,7 @@ pub(super) fn total<'a>(
                 (n.saturating_sub(key), (*max as u64).saturating_mul(each))
             }
         };
-        // An `extrude` adds its profile op's weight.
-        let profile = match op.as_ref().map(|op| &op.kind) {
-            Some(OpKind::Solid {
-                solid: Solid::Extrude { .. },
-                ..
-            }) => WEIGHT,
-            _ => 0,
-        };
-        cost[slot] = (WEIGHT + profile).saturating_add(n).saturating_add(inner);
+        cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
     }
     // The nodes outside the ops (derived values, checks, entries' `when`, ...) count once.
     let outside = weight - own.values().sum::<u64>();

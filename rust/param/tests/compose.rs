@@ -492,4 +492,11 @@ fn work_past_limit_cost_fails_to_load() {
         load_errors(&format!("[{}, {bad}]", nest(&[10_000; 3], ""))),
         ["limitCost #", "load #/representations/0/ops/1/when"]
     );
+    // An op that failed weighs one op: a key that `max` 0 never charges does not count.
+    let key = format!(r#", "count": "= w", "key": "= \"{}\"""#, "x".repeat(64_000));
+    let failed = repeat("bad", "j", 0, &key, "[]");
+    assert_eq!(
+        load_errors(&format!("[{}, {failed}]", nest(&[1000, 9997], ""))),
+        ["load #/representations/0/ops/1/count"]
+    );
 }
