@@ -98,11 +98,11 @@ function dropText(x, keys = 'members') {
 const isSlotValue = (v) => isPlainObject(v) && typeof v.definition === 'string';
 // A slot value in sourceHash form: its pin reduced to the id, `digest` dropped, and each slot value
 // in its `values`, at any depth, reduced the same way (ruled 2026-12-07, maintainer). `values` is
-// kept as stored; `emptyValues` writes {} for a slot value that has none.
+// kept as stored; `emptyValues` writes {} for a slot value that has none, at every depth.
 export function slotSource(s, emptyValues = false) {
   const out = { definition: stripPin(s.definition) };
   const values = s.values ?? (emptyValues ? {} : undefined);
-  if (values !== undefined) out.values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, isSlotValue(v) ? slotSource(v) : v]));
+  if (values !== undefined) out.values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, isSlotValue(v) ? slotSource(v, emptyValues) : v]));
   return out;
 }
 // Evaluation digest: metadata removed only at schema-defined locations, every `label` and

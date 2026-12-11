@@ -309,6 +309,8 @@ const source = [
   sourceCase('elbow nested at a use site, its package read there', bend, { values: {}, profile, uses: { bend: evalOf(elbow) }, packages: { 'bend/dims': dimsEval } }),
   ...BRACKETS.map(([tag, b]) => sourceCase(`holder, a slot value with a nested bracket ${tag}`, holder, holderOpts(b))),
   sourceCase('holder, a braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true)),
+  sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
+    { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
@@ -413,6 +415,9 @@ const scenarios = [
     ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a slot value with a nested bracket 1.0.1, metadata only', 'same'],
     ['bodyKey', 'holder Body, nested bracket 1.0.0', 'holder Body, nested bracket 1.0.1, metadata only', 'same'],
   ] },
+  { name: 'a nested slot value with no values', compare: [
+    ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a nested bracket 1.0.0 slot value with no values', 'same'],
+  ] },
   { name: 'a nested slot candidate in an untaken branch (H6)', compare: [
     ['sourceHash', 'holder, a slot value with a nested bracket 1.0.0', 'holder, a slot value with a nested bracket 2.0.0, a default changed', 'same'],
     ['bodyKey', 'holder Body, nested bracket 1.0.0', 'holder Body, nested bracket 2.0.0, a default changed', 'differ'],
@@ -485,7 +490,7 @@ const SLOT_PATH = /^(?:[^/]+\/)*[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)
 const pinsReduced = (x) => {
   if (Array.isArray(x)) return x.every(pinsReduced);
   if (!x || typeof x !== 'object') return true;
-  if (typeof x.definition === 'string' && (x.definition.includes('@') || x.digest !== undefined)) return false;
+  if (typeof x.definition === 'string' && (x.definition.includes('@') || x.digest !== undefined || !x.values || typeof x.values !== 'object' || Array.isArray(x.values))) return false;
   return Object.values(x).every(pinsReduced);
 };
 function selfCheck(h, r) {
@@ -503,7 +508,7 @@ function selfCheck(h, r) {
       const hand = c.preimage?.context?.handedness;
       if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${hand === undefined ? 'a useSite case with no handedness' : `handedness ${JSON.stringify(hand)} not normal or mirrored`}`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
-      if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest`);
+      if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
       // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
       if (s === 'bodyKey' && c.preimage?.slots !== undefined) ok(Object.keys(c.preimage.slots).length > 0 && Object.keys(c.preimage.slots).every((k) => SLOT_PATH.test(k)), `${s} "${c.name}": slot paths`);
       if (c.json !== undefined) { ok(jcs(JSON.parse(c.json)) === c.bytes, `${s} "${c.name}": bytes`); ok(sha(c.bytes) === c.digest, `${s} "${c.name}": digest`); }
@@ -643,6 +648,7 @@ const MUTATIONS = [
   ['a scenario that claims a metadata-only repin changes the evaluation digest', (h) => { h.scenarios[0].compare[1][3] = 'differ'; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
   ['a sourceHash slot value that keeps a nested pin', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); c.preimage.values.frame.values.bracket.definition += '@1.0.0'; Object.assign(c, vec(c.preimage)); }],
+  ['a sourceHash nested slot value with no values', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); delete c.preimage.values.frame.values.bracket.values; Object.assign(c, vec(c.preimage)); }],
   ['body keys that drop slots, so a nested candidate change goes unseen', (h) => { for (const c of h.bodyKey.filter((x) => x.preimage.slots)) { delete c.preimage.slots; Object.assign(c, vec(c.preimage)); } }],
   ['a body key slot path joined with /', (h) => { const c = h.bodyKey.find((x) => x.preimage.slots); c.preimage.slots = { 'frame/bracket': c.preimage.slots['frame.bracket'] }; Object.assign(c, vec(c.preimage)); }],
   ['a metadata-location vector that keeps an op label', (h) => { const c = h.evaluation.find((x) => x.name === 'every metadata location'); c.preimage.representations[0].ops[0].label = { en: 'Box' }; Object.assign(c, vec(c.preimage)); }],

@@ -124,9 +124,10 @@ The preimage is `{"v": "ifcx-param-source/1", "language", "definition", "uses", 
 `values` maps every declared input id to: a quantity's SI double; an integer, boolean or string as
 typed; an enum member's id; a material's bare node path string, never `{ref}` and never a URI,
 except where [V5](value-resolution.md#decisions) writes the default URI string; a slot's
-`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot value's own `values` as stored, pins reduced as above (`{}` when it
-has none); and `null` for an unset input without a default. A generated child's own stamp has its
-use site's resolved values: the `use` op's bindings and the child's defaults.
+`{"definition": "<id>", "values": {...}}` with the pin reduced to its id as above, the slot
+value's own `values` as stored, pins reduced as above, and `{}` for the `values` of a slot value
+at any depth that has none; and `null` for an unset input without a default. A generated child's
+own stamp has its use site's resolved values: the `use` op's bindings and the child's defaults.
 
 The plain host's `sourceHash` is a different preimage, in the sketch's
 [Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting).
@@ -362,11 +363,11 @@ vector of the stored node, not a claim about the mesh.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, a generated child, a cut host. A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `bodyKey` | restricted preimages; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)) |
 | `dependencies` | the record member for each kind of read |
-| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
+| `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
 
 Each case that states `preimage` (or `json`, or `text`) and `bytes` is checked from the file alone;
 the cases taken from the example carriers equal the stamps there. [vectors/records.json](vectors/records.json)

@@ -5567,6 +5567,49 @@
       "digest": "sha256-9d98fa614aa08be2a7257a35f4cb95e8531bc2fa954af6526704e82ace1a93f3"
     },
     {
+      "name": "holder, a nested bracket 1.0.0 slot value with no values",
+      "definition": "example.org/test/holder@1.0.0",
+      "given": {
+        "frame": {
+          "definition": "example.org/test/frame@1.0.0",
+          "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279",
+          "values": {
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.0",
+              "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+            }
+          }
+        }
+      },
+      "preimage": {
+        "v": "ifcx-param-source/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-ec5b20248acbc149501e9ecdbc0c46a442c23660f7ce3df98c85c73271dfd40f",
+        "uses": {
+          "mount": "sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39"
+        },
+        "packages": {},
+        "bakeProfile": {
+          "representations": ["Body"]
+        },
+        "values": {
+          "frame": {
+            "definition": "example.org/test/frame",
+            "values": {
+              "bracket": {
+                "definition": "example.org/test/bracket",
+                "values": {}
+              }
+            }
+          }
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-ec5b20248acbc149501e9ecdbc0c46a442c23660f7ce3df98c85c73271dfd40f\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"mount\":\"sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"frame\":{\"definition\":\"example.org/test/frame\",\"values\":{\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{}}}}}}",
+      "digest": "sha256-c688343cda14c1fbee6667418caa304ebd5ef33ba56ff0d69cdcec08032418b3"
+    },
+    {
       "name": "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "handle:sash1",
@@ -6158,6 +6201,10 @@
     {
       "name": "metadata-only repin of a nested slot candidate",
       "compare": [["sourceHash","holder, a slot value with a nested bracket 1.0.0","holder, a slot value with a nested bracket 1.0.1, metadata only","same"], ["bodyKey","holder Body, nested bracket 1.0.0","holder Body, nested bracket 1.0.1, metadata only","same"]]
+    },
+    {
+      "name": "a nested slot value with no values",
+      "compare": [["sourceHash","holder, a slot value with a nested bracket 1.0.0","holder, a nested bracket 1.0.0 slot value with no values","same"]]
     },
     {
       "name": "a nested slot candidate in an untaken branch (H6)",
