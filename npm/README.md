@@ -19,7 +19,7 @@ import { initSync, load } from 'ifcx-param';
 initSync(readFileSync(new URL(import.meta.resolve('ifcx-param/wasm'))));
 
 const r = load(readFileSync('wall-basin.json', 'utf8'));
-if (!r.ok) console.log(r.diagnostics, r.unsupported);
+if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
 const doc = r.document;
 doc.describe().inputs.width; // { type: 'length', default: { q: '600', u: 'mm' }, range: [...], ... }
 doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, sourceHash?, records? }

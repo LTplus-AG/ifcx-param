@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString();
 
 const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
-const pinned = /\[\[package\]\]\nname = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];
+const pinned = /\[\[package\]\]\r?\nname = "wasm-bindgen"\r?\nversion = "([^"]+)"/.exec(lock)?.[1];
 const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen';
 let cli;
 try {
