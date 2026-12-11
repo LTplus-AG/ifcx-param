@@ -851,28 +851,6 @@ fn a_malformed_default_pin_fails_at_its_member() {
     );
 }
 
-/// A `use` by `ref` that binds a nested slot input is unsupported: the bound slot value's
-/// precedence over the nested `default` comes with expansion through a slot.
-#[test]
-fn a_binding_of_a_nested_slot_input_is_unsupported() {
-    let inner = (
-        "inner",
-        holder("inner", WALL, &slot_value("door", ""), "[]"),
-    );
-    let root = format!(
-        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
-        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
-        "inputs": {{"s": {{"type": {WALL}, "optional": true}}}},
-        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u",
-            "ref": {{"definition": "example.org/test/inner@1.0.0", "digest": "{ZEROS}"}},
-            "values": {{"s": "= s"}}}}]}}]}}"#
-    );
-    assert_eq!(
-        errors(&root, &[inner]),
-        ["unsupported #/representations/0/ops/0/values/s"]
-    );
-}
-
 /// A candidate valid as far as the crate checks it, using what the crate does not implement
 /// yet, is unsupported at its member under the slot path, as a nested definition is, and
 /// `Document` reports it apart from the diagnostics. With a load error as well, the candidate

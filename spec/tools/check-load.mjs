@@ -7,7 +7,8 @@
 // runner checks the outcomes.
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
-// 2. Every document passes the wire schemas as a canonical definition.
+// 2. Every document passes the wire schemas as a canonical definition, and so does each
+//    definition of a case's `bundle`, keyed by its `id@version`: the definitions its uses name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice.
@@ -46,10 +47,13 @@ const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;
   ok(typeof id === 'string' && !ids.has(id), `case ${id}: a unique string id`); ids.add(id);
-  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'expect'].includes(k)), `case ${id}: only id, section, note, document and expect`);
+  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect'].includes(k)), `case ${id}: only id, section, note, document, bundle and expect`);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
   ok(c.document?.form === 'canonical' && validate(c.document), `case ${id}: a canonical document the schemas accept: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  for (const [pin, d] of Object.entries(c.bundle ?? {})) {
+    ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  }
   if (!ok(Array.isArray(c.expect) && c.expect.length > 0, `case ${id}: expect is a non-empty list`)) continue;
   c.expect.forEach((d, i) => {
     ok(isDeepStrictEqual(Object.keys(d).sort(), ['code', 'kind', 'path']) && d.kind === 'load', `case ${id} expect[${i}]: {kind: "load", code, path}`);

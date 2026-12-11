@@ -225,6 +225,17 @@ At each expanded `use`, the nested inputs resolve by the Use site row of the
 [resolution table](#resolution-table), bindings evaluated in the parent scope, and a nested
 definition's own uses resolve the same way at their use sites.
 
+A `use` by `ref` may bind a nested slot input. The binding is a bare reference to a slot input
+of the parent, as `"= frame"`; any other binding of a slot input is a load error (`load`) at the
+binding. It passes the parent's slot value in effect whole, its candidate and `values`, so the
+nested slot input's `default` does not apply. Step 4 runs the carrier checks of the passed value
+against the nested slot input's type, on the node that holds it, or as load checks of the
+`default` that holds it, and names its candidate by the nested slot path (`leaf/frame`). A test of
+a member of its `values` is reported as one of the parent's slot value would be: on the key that
+holds it with its `pointer`, or with `at` the parent's `default` member. When the parent's slot is
+unset, the binding is `unsetInput` at the binding when step 6 expands the `use`, as reading any
+unset input is (ruled 2026-12-11, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 121).
+
 ## Generated children
 
 A generated child carries output, not overrides

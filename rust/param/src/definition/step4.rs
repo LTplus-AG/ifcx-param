@@ -22,6 +22,7 @@ use super::eval::{under, Failure, ValidationError};
 use super::nest::{self, NotLoaded, Pin, Resolve};
 use super::slot::{self, Facts, SlotValue};
 use super::{token, Definition, OpKind, Target};
+use crate::expr::NodeKind;
 use crate::jcs::{canonical_string, Value};
 
 /// A node's definition: the root, borrowed, or one a `use` or slot value reaches.
@@ -316,14 +317,32 @@ impl<'d> Walker<'d, '_> {
         }
         let mut uses = BTreeMap::new();
         for (graph_slot, op) in def.graph.iter().enumerate() {
-            let OpKind::Use { id, target, .. } = &op.kind else {
+            let OpKind::Use { id, target, values } = &op.kind else {
                 continue;
             };
             let reached = match target {
                 Target::Ref(d) => {
                     let prefix = format!("{prefix}{id}/");
+                    // A binding of a nested slot input, a bare reference to a slot input here,
+                    // passes that slot's value in effect with its origin; an unset one leaves
+                    // the nested slot unset, its `default` out.
+                    let passed = values
+                        .iter()
+                        .filter(|(k, _)| d.inputs.get(*k).is_some_and(|i| i.slot.is_some()))
+                        .filter_map(|(k, node)| match &node.kind {
+                            NodeKind::Ref(names) => Some((k, &names[0])),
+                            _ => None,
+                        })
+                        .map(|(k, from)| {
+                            let given = match in_effect.get(from) {
+                                Some((v, origin, _)) => (Some(v.clone()), origin.clone()),
+                                None => (None, None),
+                            };
+                            (k.clone(), given)
+                        })
+                        .collect();
                     let def = Held::Shared(Arc::clone(d));
-                    Some(self.node(def, prefix, None, BTreeMap::new()))
+                    Some(self.node(def, prefix, None, passed))
                 }
                 Target::Slot(s) => in_effect.get(s).map(|&(_, _, child)| child),
             };

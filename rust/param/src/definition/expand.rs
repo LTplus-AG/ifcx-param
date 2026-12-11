@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{json, under, Failure, Run};
-use super::slot;
+use super::slot::{self, Form};
 use super::step4::Origin;
 use super::token;
 use super::{Definition, Op, OpKind, Target};
@@ -228,26 +228,47 @@ impl<'d> Run<'d> {
             .join(":");
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
         // The nested value tests that fail, by input, the first in input id order reported once
-        // every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests).
+        // every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests),
+        // each with the `at` it lifts to a run further up.
         let mut failed = BTreeMap::new();
+        // The nested slot inputs bound to a slot here whose value is a `default`, here or
+        // further up, so a test of its member is reported `at` that `default` member.
+        let mut passed = BTreeMap::new();
         // When traced, each value set on the use site in its `sourceHash` form.
         let mut bound = BTreeMap::new();
         for (input, node) in bindings {
             let path = format!("{}/values/{input}", op.path);
             let v = self.eval(node, &path)?;
-            if self.sites.is_some() {
+            let ty = &def.inputs[input].ty;
+            // A slot's `sourceHash` form is its slot value's, from the node below.
+            if self.sites.is_some() && *ty != Type::Slot {
                 bound.insert(input.as_str(), json(&v));
+            }
+            if let (Type::Slot, NodeKind::Ref(names)) = (ty, &node.kind) {
+                let from = &names[0];
+                let held = match self.passed.get(from) {
+                    Some((up, at)) => Some((up + 1, at.clone())),
+                    None => self
+                        .node
+                        .and_then(|(nodes, n)| nodes.slot(n, from))
+                        .filter(|(v, _)| v.form == Form::Literal)
+                        .map(|_| (1, format!("#/inputs/{}/default", token(from)))),
+                };
+                passed.extend(held.map(|h| (input.clone(), h)));
             }
             if let Some(code) = def.inputs[input].test.as_ref().and_then(|t| t.test_val(&v)) {
                 // At the nested input, under the site; read at the binding, in this run.
                 failed.insert(
                     input.as_str(),
-                    Failure::Evaluation {
-                        code,
-                        path: nested(input),
-                        at: Some(path.clone()),
-                        source: None,
-                    },
+                    (
+                        Failure::Evaluation {
+                            code,
+                            path: nested(input),
+                            at: Some(path.clone()),
+                            source: None,
+                        },
+                        None,
+                    ),
                 );
             }
             // A material binding is a bare reference to a material input, typed at load: it
@@ -272,28 +293,45 @@ impl<'d> Run<'d> {
                 };
                 if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
                     let path = nested(input);
-                    let failure = match origin.map(|o| o.member(input)) {
+                    let member = |at: &str| format!("{at}/values/{}", token(input));
+                    let failure = match (origin.map(|o| o.member(input)), self.passed.get(holder)) {
                         // Given to the instance: on its slot key, at the member.
-                        Some(Origin::Given {
-                            input: key,
-                            pointer,
-                        }) => Failure::SlotMember {
-                            code,
-                            path,
-                            key,
-                            pointer,
-                        },
+                        (
+                            Some(Origin::Given {
+                                input: key,
+                                pointer,
+                            }),
+                            _,
+                        ) => (
+                            Failure::SlotMember {
+                                code,
+                                path,
+                                key,
+                                pointer,
+                            },
+                            None,
+                        ),
+                        // A `default` further up, passed down by bindings: `at` its member
+                        // there.
+                        (_, Some((up, at))) => (
+                            Failure::Evaluation {
+                                code,
+                                path,
+                                at: None,
+                                source: None,
+                            },
+                            Some((*up, member(at))),
+                        ),
                         // The slot's `default` in this run's definition, `at` its member.
-                        _ => Failure::Evaluation {
-                            code,
-                            path,
-                            at: Some(format!(
-                                "#/inputs/{}/default/values/{}",
-                                token(holder),
-                                token(input)
-                            )),
-                            source: None,
-                        },
+                        (_, None) => (
+                            Failure::Evaluation {
+                                code,
+                                path,
+                                at: Some(member(&format!("#/inputs/{}/default", token(holder)))),
+                                source: None,
+                            },
+                            None,
+                        ),
                     };
                     failed.insert(input.as_str(), failure);
                 }
@@ -307,7 +345,8 @@ impl<'d> Run<'d> {
             }
         }
         // An input set by neither reads its default, which passed its test at load.
-        if let Some(failure) = failed.into_values().next() {
+        if let Some((failure, lifted)) = failed.into_values().next() {
+            self.lifted = lifted;
             return Err(failure);
         }
         if let Some(sites) = &mut self.sites {
@@ -334,6 +373,8 @@ impl<'d> Run<'d> {
             parts: std::mem::take(&mut self.parts),
             sites: self.sites.as_ref().map(|_| BTreeMap::new()),
             node: reached,
+            passed,
+            lifted: None,
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
@@ -345,7 +386,20 @@ impl<'d> Run<'d> {
         if placed {
             self.frames.pop();
         }
-        result.map_err(|f| f.under(&site))?;
+        if let Err(f) = result {
+            let mut f = f.under(&site);
+            match nested.lifted.take() {
+                // The member is this run's `default`: its `at` is set here.
+                Some((1, member)) => {
+                    if let Failure::Evaluation { at, .. } = &mut f {
+                        *at = Some(member);
+                    }
+                }
+                Some((up, member)) => self.lifted = Some((up - 1, member)),
+                None => {}
+            }
+            return Err(f);
+        }
         for mut record in records {
             if let Value::Object(m) = &mut record {
                 if let Some(Value::String(path)) = m.get_mut("path") {
