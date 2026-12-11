@@ -58,11 +58,9 @@ npm test        # node --test
 ## Releasing
 
 `.github/workflows/release-npm.yml` publishes through npm trusted publishing: no token, with
-provenance. It runs on a tag `ifcx-param-npm-v<version>` on `main`, builds and tests as CI does,
-checks the tag against `package.json` and runs `npm publish`. To retry a failed release, re-run
-the tag's run; if the failure is in the workflow or the build, fix it on `main` and move the tag to
-the fixed commit (`git tag -f`, `git push -f origin <tag>`) while the version is unpublished. A run
-by hand on `main` publishes only when that tag is on `main`'s head.
+provenance. A tag `ifcx-param-npm-v<version>` on a commit of `main` runs it: it builds and tests as
+CI does, checks the tag against `package.json` and runs `npm publish`. It can also be started by
+hand on such a tag.
 
 `package.json` carries the crate's version; a test fails when they differ, so the PR that bumps
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
@@ -71,6 +69,10 @@ the crate bumps it too. To release, tag the merged commit on `main` and push the
 git tag ifcx-param-npm-v0.3.0 && git push origin ifcx-param-npm-v0.3.0
 ```
 
+To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to
+the fixed commit on `main` (`git tag -f`, `git push -f origin <tag>`) while the version is
+unpublished.
+
 ### First release
 
 npm can only trust a workflow for a package that exists, so a maintainer does this once before
@@ -78,10 +80,8 @@ pushing the first tag. A placeholder `0.0.0` claims the name; every real version
 the workflow.
 
 1. Create the GitHub environment `npm-publish` in the repository settings, with a required
-   reviewer and deployment rules that allow only the branch `main` and tags `ifcx-param-npm-v*`.
-   npm trusts any run of the workflow in that environment, so these rules are what stop a writer
-   from publishing alone. Create them before step 2: until the environment exists, a run that
-   names it creates it without rules.
+   reviewer and a deployment rule that allows only tags `ifcx-param-npm-v*`. npm trusts any run of
+   the workflow in that environment, so these rules are what stop a writer from publishing alone.
 2. Logged in to npm with npm 11.15 or later:
 
    ```sh
