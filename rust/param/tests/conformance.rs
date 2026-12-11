@@ -1513,7 +1513,8 @@ fn a_resolution_case_compares_every_member() {
         "not a member",
         &resolution_case("use-merges-its-key", current_diagnostic)
     ));
-    // Values compare bit for bit: `-0` is not the `0` the default holds.
+    // Values compare bit for bit: `-0`, from a negative decimal that rounds to zero, is not the
+    // `0` the default holds. A written `-0` is an exact zero, `+0`.
     let big = format!("1{}", "0".repeat(308));
     let values = |fine: &str| {
         format!(
@@ -1525,7 +1526,7 @@ fn a_resolution_case_compares_every_member() {
         resolution_case("flex-step-difference-overflows", expecting("values", &zero)),
         Pass
     );
-    let negative_zero = values("-0");
+    let negative_zero = values(&format!("-0.{}1", "0".repeat(400)));
     assert!(fails(
         r#"at "/fine", 0.0 against -0.0"#,
         &resolution_case(
@@ -1624,6 +1625,106 @@ fn a_malformed_node_case_fails() {
         "before its checks",
         &resolution_case("flex-range", with_checks)
     ));
+}
+
+/// An expected real of an exact zero, `-0` included, reads as `+0`, as check-resolution.mjs
+/// reads it (`decimalToDouble`); node attributes go through the same reader.
+#[test]
+fn an_expected_negative_zero_real_reads_as_zero() {
+    let reach_zero = |reach: &'static str| {
+        move |case: &mut BTreeMap<String, Value>| {
+            set("flex", r#"{"values": {"reach": {"q": "0", "u": "m"}}}"#)(case);
+            let expect = format!(
+                r#"{{"status": "failed", "diagnostic": {{"kind": "evaluation", "code": "interval",
+                "path": "latch#/representations/0/ops/0/y"}}, "values": {{"reach": {{"real": "{reach}"}}}}}}"#
+            );
+            case.insert("expect".into(), parse(&expect).unwrap());
+        }
+    };
+    for reach in ["0", "-0", "-0.00"] {
+        assert_eq!(
+            resolution_case("use-merges-its-key", reach_zero(reach)),
+            Pass,
+            "{reach}"
+        );
+    }
+}
+
+/// An edit that sets the case member `member` to `text`.
+fn set(member: &'static str, text: &'static str) -> impl Fn(&mut BTreeMap<String, Value>) {
+    move |case| {
+        case.insert(member.into(), parse(text).unwrap());
+    }
+}
+
+/// A case states the member its status needs, even when it waits (CodeRabbit on #58).
+#[test]
+fn a_waiting_case_needs_its_expected_members() {
+    // Two type edges are outside the slice's composition: the case waits.
+    let two_types = set(
+        "nodes",
+        r#"{"type": {"attributes": {"ifcxparam::ref": {"definition": "example.org/test/panel@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},
+            "occ": {"inherits": {"aType": "type", "bType": "type"}}}"#,
+    );
+    assert_eq!(
+        resolution_case("defaults", &two_types),
+        Wait(NotYet::Subset)
+    );
+    let bare = |case: &mut BTreeMap<String, Value>| {
+        two_types(case);
+        set("expect", r#"{"status": "current"}"#)(case);
+    };
+    assert!(fails(
+        "a current case without expect.values",
+        &resolution_case("defaults", bare)
+    ));
+}
+
+/// A node case names its instance, even one at the empty path (CodeRabbit on #58).
+#[test]
+fn a_node_case_names_its_instance() {
+    let unnamed = |case: &mut BTreeMap<String, Value>| {
+        case.remove("instance");
+        let Some(Value::Object(nodes)) = case.get_mut("nodes") else {
+            panic!("nodes")
+        };
+        let occ = nodes.remove("occ").unwrap();
+        nodes.insert(String::new(), occ);
+    };
+    assert!(fails(
+        "without a string instance",
+        &resolution_case("defaults", unnamed)
+    ));
+}
+
+/// A node attribute writes a real as a finite decimal, as check-resolution.mjs reads it, even
+/// one value resolution does not read (CodeRabbit on #58).
+#[test]
+fn a_node_real_is_a_finite_decimal() {
+    let real = |x: String| {
+        move |case: &mut BTreeMap<String, Value>| {
+            let Some(Value::Object(nodes)) = case.get_mut("nodes") else {
+                panic!("nodes")
+            };
+            let Some(Value::Object(occ)) = nodes.get_mut("occ") else {
+                panic!("occ")
+            };
+            let attributes = BTreeMap::from([("x".to_string(), parse(&x).unwrap())]);
+            occ.insert("attributes".into(), Value::Object(attributes));
+        }
+    };
+    let text = |x: &str| format!(r#"{{"real": "{x}"}}"#);
+    assert_eq!(resolution_case("defaults", real(text("0.8"))), Pass);
+    for x in ["NaN", "inf", "1e5", "+1", "1.", "1e400"] {
+        assert!(
+            fails(
+                "not a finite decimal",
+                &resolution_case("defaults", real(text(x)))
+            ),
+            "{x}"
+        );
+    }
 }
 
 /// A node case compares its diagnostics as a set, and its values and diagnostic: each one wrong

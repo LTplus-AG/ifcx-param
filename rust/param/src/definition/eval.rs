@@ -837,7 +837,8 @@ impl Definition {
 pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     Some(match (v, ty) {
-        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x),
+        // A stored `-0` reads as `+0` (`spec/types-numerics.md`, T3).
+        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x + 0.0),
         (Value::Number(x), Type::Integer) if x.fract() == 0.0 && x.abs() <= MAX_SAFE => {
             Val::Integer(*x as i64)
         }

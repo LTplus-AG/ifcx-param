@@ -16,11 +16,18 @@
   integer to the binary64 quotient (v - base) / step, and base + k × step is summed exactly
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
-- `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`, checks,
-  the diagnostic, and a node case's diagnostics as a set, are compared. Cases with a slot input
-  or a shared `use` wait for the subset. 130 of 159 pass. A node case whose edge targets a
-  node it does not hold, that holds no `ref`, or that writes a bare real fails, as does a failed
-  case, flex or node, that expects `checks` when it failed at its inputs, before its checks.
+- `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
+  whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
+  flex case whose slot candidate the vectors do not hold waits for its definition. 130 of 159
+  pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
+  does a case without the `expect` member its status needs, even one that waits, and a failed
+  case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An
+  expected real of an exact zero, `-0` included, reads as `+0`, as check-resolution.mjs reads
+  it.
+- `definition`: a stored quantity of `-0` is `+0` in the `sourceHash` preimage's `values` too
+  (`spec/types-numerics.md`, T3); evaluation already read it as `+0`.
 - `carrier` (new): an occurrence's composition (`spec/value-resolution.md`, Composition).
   `Composition::new` composes the occurrence and its type node through `inherits` edges, eight
   deep, a key two edges supply read from neither; `Composition::pin` reads its
@@ -30,9 +37,10 @@
   occurrence's own keys, the type node's row, the type node's values against their value
   tests, every validation error reported as `NodeFailure::NotEvaluable`. A value an own key
   holds is tested at step 4, in input id order, and a failure names that key
-  (`NodeFailure::Value`). A definition that reaches a slot input, its own or a used
-  definition's, a list input's stored value and a catalog package's rows are unsupported. A definition, or version, other than the one the
-  composition pins is `NodeFailure::OtherDefinition`.
+  (`NodeFailure::Value`). A definition that reaches a slot input (its own or a used
+  definition's) is unsupported, as are a list input's stored value and a catalog package's
+  rows. A definition, or version, other than the one the composition pins is
+  `NodeFailure::OtherDefinition`.
 - `spec/tools/check-resolution.mjs`: a well-formed `ifcxparam::ref` takes the schema's pin and
   digest patterns, so a version that is not SemVer is malformed (vector `ref-not-semver`); a
   catalog pins a package when it has a `package` member.

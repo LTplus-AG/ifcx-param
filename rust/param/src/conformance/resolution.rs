@@ -13,6 +13,7 @@ use super::*;
 use crate::carrier::{Composition, CompositionError, Node, NodeError, NodeFailure};
 use crate::definition::{Failure, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
+use crate::schema::pattern::decimal;
 
 const DIAGNOSTIC: Shape = Shape::Object(
     &[
@@ -65,12 +66,15 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     // case waits, so a malformed vector never hides behind a wait.
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
-    let members: &[&str] = match status {
-        "current" => &["status", "values", "uses", "checks"],
-        "failed" => &["status", "diagnostic", "values", "checks"],
-        "notEvaluable" => &["status", "diagnostics"],
+    let (members, required): (&[&str], _) = match status {
+        "current" => (&["status", "values", "uses", "checks"], "values"),
+        "failed" => (&["status", "diagnostic", "values", "checks"], "diagnostic"),
+        "notEvaluable" => (&["status", "diagnostics"], "diagnostics"),
         _ => return Outcome::Fail(format!("an expect status {status:?}")),
     };
+    if get(expect, required).is_none() {
+        return Outcome::Fail(format!("a {status} case without expect.{required}"));
+    }
     if let Some((k, _)) = entries(Some(expect))
         .into_iter()
         .find(|(k, _)| !members.contains(&k.as_str()))
@@ -104,7 +108,9 @@ fn load(resolve: &dyn Resolve, pin: &str) -> Result<Result<Document, Outcome>, S
 /// A node case: the occurrence at `instance` composed among `nodes`, its values resolved
 /// against the definition its `ifcxparam::ref` pins, evaluated, and compared with `expect`.
 fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, String> {
-    let instance = string(get(case, "instance")).unwrap_or_default();
+    let Some(instance) = string(get(case, "instance")) else {
+        return Err("a node case without a string instance".into());
+    };
     // The nodes the instance reaches: they exist, their edges name nodes, and their attributes
     // are an object that writes each real as `{"real": "<decimal>"}`. No other node is read.
     let mut todo = vec![instance];
@@ -381,10 +387,16 @@ fn show(v: &Value) -> String {
 fn real(v: &Value) -> Result<Value, String> {
     Ok(match v {
         Value::Object(m) if m.len() == 1 && m.contains_key("real") => match &m["real"] {
-            Value::String(d) => Value::Number(
-                d.parse::<f64>()
-                    .map_err(|e| format!("{{\"real\": {d:?}}}: {e}"))?,
-            ),
+            // An exact decimal, as check-resolution.mjs reads it: an exact zero is `+0`, a
+            // negative one that rounds to zero `-0`, and one past the largest finite double an
+            // error.
+            Value::String(d) => match d.parse::<f64>() {
+                Ok(x) if decimal(d) && x.is_finite() => {
+                    let zero = d.bytes().all(|b| matches!(b, b'-' | b'0' | b'.'));
+                    Value::Number(if zero { 0.0 } else { x })
+                }
+                _ => return Err(format!("{{\"real\": {d:?}}}: not a finite decimal")),
+            },
             other => return Err(format!("a real that is not a string: {}", canon(other))),
         },
         Value::Object(m) => Value::Object(

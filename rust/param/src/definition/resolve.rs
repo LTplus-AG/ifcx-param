@@ -47,7 +47,8 @@ impl Definition {
             return Err(NodeFailure::OtherDefinition(pin.to_string()));
         }
         // Slot values on nodes are the composition lane's: a definition that reaches a slot
-        // input, its own or a used definition's, waits.
+        // input, its own or a used definition's, waits. The guard runs before the carrier
+        // checks, which do not yet check a slot value's stored form.
         if self.reaches_slots {
             let slot = self.inputs.iter().find(|(_, i)| i.slot.is_some());
             return Err(NodeFailure::Evaluation(Failure::Unsupported {
@@ -98,8 +99,10 @@ struct Resolver<'d, 'c, 'n> {
     type_node: Option<(&'n str, &'c Composed<'n>)>,
     value_prefix: String,
     slot_prefix: String,
-    /// At most one per node and key.
+    /// At most one per node and key, the first reported.
     errors: Vec<NodeError>,
+    /// The node and key of each of `errors`.
+    reported: BTreeSet<(String, String)>,
 }
 
 impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
@@ -112,11 +115,12 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             value_prefix: format!("ifcxparam::value::{}::", def.key),
             slot_prefix: format!("ifcxparam::slot::{}::", def.key),
             errors: Vec::new(),
+            reported: BTreeSet::new(),
         }
     }
 
     fn report(&mut self, code: &'static str, node: &str, key: &str) {
-        if !(self.errors.iter()).any(|e| e.node == node && e.attribute == key) {
+        if self.reported.insert((node.to_string(), key.to_string())) {
             self.errors.push(NodeError::validation(code, node, key));
         }
     }
