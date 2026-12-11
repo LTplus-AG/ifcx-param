@@ -5,7 +5,7 @@
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
-  positive, a range is not reversed, an angle writes all or none of its bounds and step in
+  positive, its SI value too (a step that rounds to 0 is a load error, clarified 2026-12-11), a range is not reversed, an angle writes all or none of its bounds and step in
   `deg`, `allowed` holds no value twice, and a segment starts at or after the previous one's
   end. A `default` that fails its test is a load error at `default`. `evaluate` and `flex`
   test each value given, in input id order, at `#/inputs/<id>`, before derived values; each
