@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{canon, get, items, text};
+use common::{canon, get, items, number, pair, text};
 
 use ifcx_param::definition::{Definition, Failure, LoadError};
 use ifcx_param::jcs::{parse, Value};
@@ -57,20 +57,17 @@ fn extrude(id: &str, depth: f64, polygon: &str, at: Option<&str>) -> String {
     )
 }
 
-fn number(v: &Value) -> f64 {
-    match v {
-        Value::String(s) => s.parse().expect("a number"),
-        Value::Number(x) => *x,
-        other => panic!("not a number: {other:?}"),
-    }
+fn pairs(v: Option<&Value>) -> Vec<[f64; 2]> {
+    items(v).iter().map(|p| pair(Some(p))).collect()
 }
 
-fn pairs(v: Option<&Value>) -> Vec<[f64; 2]> {
+/// A list of numbers or of lists of numbers, flattened.
+fn flat(v: Option<&Value>) -> Vec<f64> {
     items(v)
         .iter()
-        .map(|p| match items(Some(p)) {
-            [a, b] => [number(a), number(b)],
-            _ => panic!("a 2D point"),
+        .flat_map(|p| match p {
+            Value::Array(a) => a.iter().map(number).collect(),
+            n => vec![number(n)],
         })
         .collect()
 }
@@ -126,24 +123,9 @@ fn polygon_vectors_bake_as_the_reference_tool() {
             .bake(&mut Rules)
             .expect("bakes");
         let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
-        let got: Vec<f64> = items(get(mesh, "points"))
-            .iter()
-            .flat_map(|p| items(Some(p)).iter().map(number))
-            .collect();
-        let want: Vec<f64> = items(get(case, "points"))
-            .iter()
-            .flat_map(|p| items(Some(p)).iter().map(number))
-            .collect();
-        assert_eq!(got, want, "{name}");
-        let got: Vec<f64> = items(get(mesh, "faceVertexIndices"))
-            .iter()
-            .map(number)
-            .collect();
-        let want: Vec<f64> = items(get(case, "faceVertexIndices"))
-            .iter()
-            .map(number)
-            .collect();
-        assert_eq!(got, want, "{name}");
+        for k in ["points", "faceVertexIndices"] {
+            assert_eq!(flat(get(mesh, k)), flat(get(case, k)), "{name}: {k}");
+        }
     }
 }
 
@@ -204,11 +186,6 @@ fn load_errors(text: &str) -> Vec<(&'static str, String)> {
 fn polygon_load_rules() {
     let path = "/representations/0/ops/0/profile/points".to_string();
     // limitPoints: the length of the list, a closing point included.
-    let comb = |n: usize| -> Vec<[f64; 2]> {
-        (0..n)
-            .map(|k| [k as f64, if k % 2 == 0 { 0.0 } else { 1.0 }])
-            .collect()
-    };
     let doc = |p: &[[f64; 2]]| definition(&[extrude("e", 1.0, &points(p), None)]);
     assert!(Definition::load(&doc(&comb(10_000))).is_ok());
     assert_eq!(
@@ -253,16 +230,8 @@ fn the_watchdog_leaves_the_instance_pending() {
     };
     let two = evaluate(&definition(&ops(2))).expect("two combs fit");
     two.bake(&mut Rules).expect("and bake");
-    match evaluate(&definition(&ops(3))) {
-        Err(f @ Failure::Pending { .. }) => {
-            assert_eq!(
-                f,
-                Failure::Pending {
-                    path: "#/representations/0/ops/2/profile/points".into()
-                }
-            );
-            assert_eq!(f.marker(), None);
-        }
-        other => panic!("{other:?}"),
-    }
+    let f = evaluate(&definition(&ops(3))).expect_err("a third trips the watchdog");
+    let path = "#/representations/0/ops/2/profile/points".to_string();
+    assert_eq!(f, Failure::Pending { path });
+    assert_eq!(f.marker(), None);
 }

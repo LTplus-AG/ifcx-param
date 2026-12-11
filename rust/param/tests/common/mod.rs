@@ -40,6 +40,23 @@ pub fn text(v: &Value) -> &str {
     }
 }
 
+/// A vector number: a string in shortest round-trip form, or a JSON number.
+pub fn number(v: &Value) -> f64 {
+    match v {
+        Value::String(s) => s.parse().expect("a number"),
+        Value::Number(x) => *x,
+        other => panic!("not a number: {other:?}"),
+    }
+}
+
+/// A list of two vector numbers.
+pub fn pair(v: Option<&Value>) -> [f64; 2] {
+    match items(v) {
+        [a, b] => [number(a), number(b)],
+        _ => panic!("a pair"),
+    }
+}
+
 pub fn canon(v: &Value) -> String {
     canonical_string(v).unwrap()
 }

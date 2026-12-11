@@ -190,6 +190,7 @@ pub ifcx_param::document::Diagnostic::code: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::kind: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::message: alloc::string::String
 pub ifcx_param::document::Diagnostic::path: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::pending: bool
 pub ifcx_param::document::Diagnostic::source: core::option::Option<ifcx_param::definition::SourceSpan>
 impl ifcx_param::document::Diagnostic
 pub fn ifcx_param::document::Diagnostic::to_json(&self) -> ifcx_param::jcs::Value

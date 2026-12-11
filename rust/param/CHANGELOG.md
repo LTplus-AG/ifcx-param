@@ -44,8 +44,8 @@
   clipping (`polygon`). The record holds the outline, its closing point dropped and
   counter-clockwise. The self-intersection test and ear clipping are charged to the
   kernel-steps watchdog, 10,000,000 steps per instance over every use it expands; a trip is
-  the new `Failure::Pending` at `points`, which writes no marker and which a flex report lists
-  under `pending`. Ear clipping skips corners already known not to be ears, so it gives the
+  the new `Failure::Pending` at `points`, which writes no marker; its diagnostic has the new
+  `Diagnostic::pending` set and a flex report lists it under `pending`. Ear clipping skips corners already known not to be ears, so it gives the
   text's triangles at a fraction of the work: a comb of 3,000 points takes under half the
   budget.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared

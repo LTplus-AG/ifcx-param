@@ -21,7 +21,8 @@ use crate::expr::{
 };
 use crate::hash::value_digest;
 use crate::jcs::Value;
-use crate::kernel::polygon::{self, Invalid, Steps};
+use crate::kernel::polygon::{self, Invalid};
+use crate::kernel::{Steps, STEPS};
 use crate::math;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
@@ -406,7 +407,7 @@ impl Definition {
             stored: source_values,
             frames: Vec::new(),
             records: 0,
-            steps: Steps::new(polygon::STEPS),
+            steps: Steps::new(STEPS),
             keys: Vec::new(),
             key: String::new(),
             uses: BTreeMap::new(),
@@ -836,8 +837,9 @@ impl Run<'_> {
     /// in name order, then the conditions between them and its outline points (O7).
     fn profile(&mut self, profile: &Profile, path: &str) -> Result<Value, Failure> {
         let pp = |m: &str| format!("{path}/profile/{m}");
-        if let [("points", points)] = profile.members.as_slice() {
-            return self.polygon(points, &pp("points"));
+        if profile.op == "polygon" {
+            // Its one member, `points` (`PROFILES`).
+            return self.polygon(&profile.members[0].1, &pp("points"));
         }
         let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
         let (origin, o) = match &profile.origin {
@@ -883,15 +885,28 @@ impl Run<'_> {
     fn polygon(&mut self, points: &Node, path: &str) -> Result<Value, Failure> {
         // Typed at load as a list of lists of two lengths.
         let given = match self.eval(points, path)? {
-            Val::List(items) => items.iter().map(numbers).map(|p| [p[0], p[1]]).collect(),
+            Val::List(items) => items
+                .iter()
+                .map(|p| match p {
+                    Val::List(p) => match p.as_slice() {
+                        [Val::Number(u), Val::Number(v)] => [*u, *v],
+                        _ => [f64::NAN; 2],
+                    },
+                    _ => [f64::NAN; 2],
+                })
+                .collect(),
             _ => Vec::new(),
         };
-        let outline = polygon::outline(given, &mut self.steps).map_err(|e| match e {
-            Invalid::Polygon(_) => Self::fail(path.to_string(), "polygon"),
-            Invalid::NonFinite => Self::fail(path.to_string(), "nonFinite"),
-            Invalid::Tripped => Failure::Pending {
-                path: path.to_string(),
-            },
+        let outline = polygon::outline(given, &mut self.steps).map_err(|e| {
+            let code = match e {
+                Invalid::Polygon(_) => "polygon",
+                Invalid::NonFinite => "nonFinite",
+                Invalid::Tripped => {
+                    let path = path.to_string();
+                    return Failure::Pending { path };
+                }
+            };
+            Self::fail(path.to_string(), code)
         })?;
         let points = outline
             .iter()

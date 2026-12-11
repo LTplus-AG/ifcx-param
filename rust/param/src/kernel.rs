@@ -20,6 +20,51 @@
 
 pub(crate) mod polygon;
 
+/// The kernel-steps watchdog of one instance (`spec/limits.md`, Watchdogs, a placeholder).
+pub(crate) const STEPS: u64 = 10_000_000;
+
+/// The steps left on the kernel-steps watchdog of one instance. What a step is, is the
+/// implementation's: a `polygon` charges one per corner or point an ear test reads and one per
+/// pair of edges its self-intersection test compares. Once a charge is refused the watchdog
+/// stays spent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Steps {
+    left: u64,
+    spent: bool,
+}
+
+/// The watchdog tripped: the instance stays pending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tripped;
+
+impl Steps {
+    pub(crate) const fn new(steps: u64) -> Self {
+        Self {
+            left: steps,
+            spent: false,
+        }
+    }
+
+    /// The steps left; 0 once the watchdog is spent.
+    #[cfg(test)]
+    pub(crate) fn left(&self) -> u64 {
+        self.left
+    }
+
+    pub(crate) fn charge(&mut self, n: u64) -> Result<(), Tripped> {
+        match self.left.checked_sub(n).filter(|_| !self.spent) {
+            Some(left) => {
+                self.left = left;
+                Ok(())
+            }
+            None => {
+                (self.left, self.spent) = (0, true);
+                Err(Tripped)
+            }
+        }
+    }
+}
+
 /// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -117,7 +162,7 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
             m.points.extend(level(o, z0).chain(level(o, z1)));
             // Bake meshes only outlines whose clipping evaluation already paid for (step 6), and
             // the clipping is deterministic, so its cost here is bounded by what was charged.
-            let caps = polygon::ears(o, &mut polygon::Steps::new(u64::MAX)).ok()?;
+            let caps = polygon::ears(o, &mut Steps::new(u64::MAX)).ok()?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
             m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
             for k in 0..n {

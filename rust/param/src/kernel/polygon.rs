@@ -8,42 +8,13 @@
 
 use std::collections::BTreeSet;
 
-/// The kernel-steps watchdog of one instance (`spec/limits.md`, Watchdogs, a placeholder).
-pub(crate) const STEPS: u64 = 10_000_000;
-
-/// The steps left on the kernel-steps watchdog. A step is one corner or point an ear test reads
-/// (Cap triangulation) or one pair of edges the self-intersection test compares. Once a charge
-/// is refused the watchdog stays spent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Steps(u64);
-
-/// The watchdog tripped: the instance stays pending.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Tripped;
-
-impl Steps {
-    pub(crate) const fn new(steps: u64) -> Self {
-        Self(steps)
-    }
-
-    fn charge(&mut self, n: u64) -> Result<(), Tripped> {
-        match self.0.checked_sub(n) {
-            Some(left) => {
-                self.0 = left;
-                Ok(())
-            }
-            None => {
-                self.0 = 0;
-                Err(Tripped)
-            }
-        }
-    }
-}
+use super::{Steps, Tripped};
 
 /// Why a polygon gives no outline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Invalid {
-    /// The registry code `polygon`, with the condition it breaks.
+    /// The registry code `polygon`, with the condition it breaks, as the reference tool's
+    /// vectors word it.
     Polygon(&'static str),
     /// A point that is not finite, or a signed area that overflows: `nonFinite`.
     NonFinite,
@@ -93,13 +64,10 @@ pub(crate) fn outline(
         points[1..].reverse();
     }
     if self_intersects(&points, steps)? {
-        return Err(Invalid::Polygon("the outline intersects itself"));
+        return Err(Invalid::Polygon("outline intersects itself"));
     }
-    match ears(&points, steps) {
-        Ok(_) => Ok(points),
-        Err(Clip::NoEar) => Err(Invalid::Polygon("ear clipping finds no ear")),
-        Err(Clip::Tripped) => Err(Invalid::Tripped),
-    }
+    ears(&points, steps)?;
+    Ok(points)
 }
 
 /// Whether two points are equal as binary64 compares them (`-0` equals `0`, NaN equals
@@ -128,11 +96,7 @@ pub(crate) fn self_intersects(o: &[[f64; 2]], steps: &mut Steps) -> Result<bool,
     let n = o.len();
     let bounds = |k: usize, axis: usize| {
         let (a, b) = (o[k][axis], o[(k + 1) % n][axis]);
-        if a < b {
-            [a, b]
-        } else {
-            [b, a]
-        }
+        [a.min(b), a.max(b)]
     };
     let u: Vec<[f64; 2]> = (0..n).map(|k| bounds(k, 0)).collect();
     let v: Vec<[f64; 2]> = (0..n).map(|k| bounds(k, 1)).collect();
@@ -175,14 +139,7 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
     let (d3, d4) = (orient(p, q, r), orient(p, q, s));
     let across = |a: f64, b: f64| (a > 0.0 && b < 0.0) || (a < 0.0 && b > 0.0);
     let within = |a: [f64; 2], b: [f64; 2], x: [f64; 2]| {
-        (0..2).all(|k| {
-            let (lo, hi) = if a[k] < b[k] {
-                (a[k], b[k])
-            } else {
-                (b[k], a[k])
-            };
-            lo <= x[k] && x[k] <= hi
-        })
+        (0..2).all(|k| a[k].min(b[k]) <= x[k] && x[k] <= a[k].max(b[k]))
     };
     (across(d1, d2) && across(d3, d4))
         || (d1 == 0.0 && within(r, s, p))
@@ -191,23 +148,8 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
         || (d4 == 0.0 && within(p, q, s))
 }
 
-/// Why ear clipping gives no triangles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Clip {
-    /// A pass finds no ear.
-    NoEar,
-    /// The watchdog tripped.
-    Tripped,
-}
-
-impl From<Tripped> for Clip {
-    fn from(_: Tripped) -> Self {
-        Clip::Tripped
-    }
-}
-
 /// Cap triangulation by ear clipping (`spec/ops.md`): the list T, each triangle (a, b, c) as
-/// indices into `o`.
+/// indices into `o`, or `Invalid::Polygon` when a pass finds no ear.
 ///
 /// Each pass gives the triangle the text's pass gives, at less cost. R stays in ascending index
 /// order, since removing an entry keeps the order of the rest, so a pass tests R[1], R[2], …,
@@ -216,58 +158,46 @@ impl From<Tripped> for Clip {
 /// that point remains. Such a corner is skipped; the others are tested in the pass's order, and
 /// the first ear among them is the pass's first ear. Each corner or point a test reads is a
 /// step.
-pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Clip> {
+pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
     let mut prev: Vec<usize> = (0..n).map(|i| (i + n - 1) % n).collect();
-    let mut alive = vec![true; n];
     // R[0]: the least index left.
     let mut head = 0;
-    let mut left = n;
     // Corners still to test; every other corner is known not to be an ear.
     let mut dirty: BTreeSet<usize> = (0..n).collect();
-    // The point that blocked each corner when it was last tested, and the reverse.
+    // The point that blocked each corner when it was last tested, and the reverse. A removed
+    // corner was last tested as an ear, so it has no blocker.
     let mut blocker: Vec<Option<usize>> = vec![None; n];
     let mut blocks: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut out = Vec::with_capacity(n.saturating_sub(2));
-    while left >= 3 {
+    // Each ear removes one corner of n; the last leaves two.
+    while out.len() + 2 < n {
         let mut ear = None;
         let mut from = head + 1;
-        loop {
-            let b = match dirty.range(from..).next() {
-                Some(&b) => b,
-                None if dirty.contains(&head) => head,
-                None => break,
-            };
+        while let Some(b) = dirty
+            .range(from..)
+            .next()
+            .copied()
+            .or(dirty.contains(&head).then_some(head))
+        {
             dirty.remove(&b);
             from = b + 1;
             let (a, c) = (prev[b], next[b]);
             steps.charge(1)?;
             blocker[b] = None;
             if orient(o[a], o[b], o[c]) > 0.0 {
-                let mut read = 0;
-                let mut q = head;
-                loop {
-                    if q != a && q != b && q != c {
-                        read += 1;
-                        if orient(o[a], o[b], o[q]) >= 0.0
-                            && orient(o[b], o[c], o[q]) >= 0.0
-                            && orient(o[c], o[a], o[q]) >= 0.0
-                        {
-                            blocker[b] = Some(q);
-                            blocks[q].push(b);
-                            break;
-                        }
+                let (q, read) = blocking(o, &next, head, [a, b, c]);
+                steps.charge(read)?;
+                match q {
+                    Some(q) => {
+                        blocker[b] = Some(q);
+                        blocks[q].push(b);
                     }
-                    q = next[q];
-                    if q == head {
+                    None => {
+                        ear = Some((a, b, c));
                         break;
                     }
-                }
-                steps.charge(read)?;
-                if blocker[b].is_none() {
-                    ear = Some((a, b, c));
-                    break;
                 }
             }
             if b == head {
@@ -275,20 +205,18 @@ pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, C
             }
         }
         let Some((a, b, c)) = ear else {
-            return Err(Clip::NoEar);
+            return Err(Invalid::Polygon("no ear"));
         };
         // Outline point counts are bounded far below u32::MAX (`limitPoints`).
         out.push([a, b, c].map(|i| i as u32));
         next[a] = c;
         prev[c] = a;
-        alive[b] = false;
-        left -= 1;
         if b == head {
             head = c;
         }
         dirty.extend([a, c]);
         for w in std::mem::take(&mut blocks[b]) {
-            if alive[w] && blocker[w] == Some(b) {
+            if blocker[w] == Some(b) {
                 dirty.insert(w);
             }
         }
@@ -296,9 +224,37 @@ pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, C
     Ok(out)
 }
 
+/// The first remaining point, walking R from `head`, that blocks the ear (a, b, c), and the
+/// points read.
+fn blocking(
+    o: &[[f64; 2]],
+    next: &[usize],
+    head: usize,
+    [a, b, c]: [usize; 3],
+) -> (Option<usize>, u64) {
+    let mut read = 0;
+    let mut q = head;
+    loop {
+        if q != a && q != b && q != c {
+            read += 1;
+            if orient(o[a], o[b], o[q]) >= 0.0
+                && orient(o[b], o[c], o[q]) >= 0.0
+                && orient(o[c], o[a], o[q]) >= 0.0
+            {
+                return (Some(q), read);
+            }
+        }
+        q = next[q];
+        if q == head {
+            return (None, read);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kernel::STEPS;
 
     /// The text's ear clipping, as written: every pass from s = 1.
     fn ears_as_written(o: &[[f64; 2]]) -> Option<Vec<[u32; 3]>> {
@@ -377,8 +333,7 @@ mod tests {
                     })
                     .collect()
             };
-            let mut unlimited = Steps::new(u64::MAX);
-            let fast = ears(&o, &mut unlimited).ok();
+            let fast = ears(&o, &mut Steps::new(u64::MAX)).ok();
             assert_eq!(fast, ears_as_written(&o), "{o:?}");
             clipped += usize::from(fast.is_some());
             let mut unlimited = Steps::new(u64::MAX);
@@ -397,7 +352,7 @@ mod tests {
         let mut check = |points: &[[f64; 2]]| outline(points.to_vec(), &mut steps);
         let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
         assert!(check(&square).is_ok());
-        let crossing = Err(Invalid::Polygon("the outline intersects itself"));
+        let crossing = Err(Invalid::Polygon("outline intersects itself"));
         // A bow tie.
         assert_eq!(
             check(&[[0.0, 0.0], [3.0, 2.0], [3.0, 0.0], [0.0, 3.0]]),
@@ -445,17 +400,17 @@ mod tests {
         let comb = |n: usize| {
             let w = (n - 2) as f64;
             let mut o = vec![[0.0, 0.0], [w, 0.0]];
-            for k in 0..n - 2 {
-                o.push([w - k as f64, if k % 2 == 0 { 2.0 } else { 1.0 }]);
-            }
+            o.extend((0..n - 2).map(|k| [w - k as f64, if k % 2 == 0 { 2.0 } else { 1.0 }]));
             o
         };
         let mut steps = Steps::new(STEPS);
         let o = outline(comb(3_000), &mut steps).expect("a comb");
         assert_eq!(o.len(), 3_000);
-        assert!(steps.0 > STEPS / 2, "{} steps left", steps.0);
+        assert!(steps.left() > STEPS / 2, "{} steps left", steps.left());
         let mut steps = Steps::new(STEPS);
         assert_eq!(outline(comb(10_000), &mut steps), Err(Invalid::Tripped));
-        assert_eq!(steps.0, 0);
+        assert_eq!(steps.left(), 0);
+        // A spent watchdog refuses every later charge, even of nothing.
+        assert_eq!(steps.charge(0), Err(Tripped));
     }
 }
