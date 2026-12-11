@@ -1104,7 +1104,7 @@ impl Loader {
     /// Lowers and types one expression member, which must fit `want` when given. Typing that
     /// stays pending (a 1.1 builtin, a field path) is unsupported for a member the slice
     /// evaluates, and no obstacle for one it only types (`evaluated` false). An expression that
-    /// reads a broken name is lowered and counted, and not checked further.
+    /// reads a broken name is lowered and counted, then gives None with nothing more reported.
     fn typed(
         &mut self,
         v: Option<&Value>,
@@ -1142,8 +1142,9 @@ impl Loader {
             }
             return None;
         }
+        // The broken declaration is already reported: nothing more to say about this reader.
         if reads_broken {
-            return Some(node);
+            return None;
         }
         let typed = self.keep(typecheck(&node, &self.env).map_err(|e| expr_error(path, e)))?;
         match (typed, want) {
@@ -1347,8 +1348,6 @@ impl Loader {
                 {
                     Some(Some(names[0].clone()))
                 }
-                // A broken input is reported at its declaration.
-                Some(Node::Ref(names)) if self.broken.contains(&names[0]) => None,
                 Some(_) => {
                     self.report(unsupported(
                         &p("material"),
@@ -1665,7 +1664,7 @@ impl Loader {
             let Some(node) = self.typed(Some(v), &p(k), want.as_ref(), true) else {
                 continue;
             };
-            if k == "connectionTypes" && !self.reads_broken(&node) {
+            if k == "connectionTypes" {
                 let strings = typecheck(&node, &self.env).ok().flatten().is_some_and(
                     |t| matches!(&t.ty, Type::List(items) if items.iter().all(|i| *i == Type::String)),
                 );
