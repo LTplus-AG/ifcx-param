@@ -7,8 +7,9 @@ unspaced `/` or `.` and a name that is also a unit lowers to a different node, w
 was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` or `2 m/(s)` with an
 input `s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
 (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads; `Node` is a struct of a `NodeKind` and a
-span; `Error::at` is replaced by `Error::span`, and `Error` displays `code at 4..5: message`
-(UTF-16 offsets), not `code at byte 4: message`;
+span; `Error::at` is replaced by `Error::span`; `Error` displays `code at 4..5: message`
+(UTF-16 offsets), not `code at byte 4: message`, and an `EvalError` with a span and no path
+displays `code at 4..5: message`;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
 `Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose

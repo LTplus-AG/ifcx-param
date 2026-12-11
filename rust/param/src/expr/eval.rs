@@ -277,7 +277,7 @@ pub struct EvalError {
     /// strings, relative to one element's string. An error raised by a derived
     /// value an expression reads keeps that value's path and span.
     pub span: Option<Span>,
-    /// A human-readable description, not compared.
+    /// A human-readable description.
     pub message: String,
 }
 
