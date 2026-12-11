@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use ifcx_param::definition::Failure;
 use ifcx_param::document::{report, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
@@ -446,4 +447,37 @@ fn a_typed_enum_literal_outside_the_enum_is_enum_member() {
         &[],
     );
     assert!(ok.evaluation().is_some(), "{:?}", ok.diagnostics());
+}
+
+/// A flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex cases): an optional
+/// material input it leaves out, with no default, is unset, and a solid that reads it is
+/// `unsetInput`; `Definition::evaluate`, which takes a node's values, still requires it.
+#[test]
+fn a_flex_case_leaves_an_optional_material_unset() {
+    let text = source(&block(r#"["=0 m", "=1 m"]"#)).replace(
+        r#""mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}"#,
+        r#""mat": {"type": "material", "optional": true}"#,
+    );
+    let doc = load(&text);
+    let d = doc.flex(&BTreeMap::new(), &[]).diagnostics();
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("unsetInput"));
+    assert_eq!(
+        d[0].path.as_deref(),
+        Some("#/representations/0/ops/0/material")
+    );
+    // Nothing reads it: the instance evaluates, and `sourceHash` holds it as null.
+    let guarded = load(&text.replace(
+        r#""op": "block","#,
+        r#""op": "block", "when": "=w < 1.5 m","#,
+    ));
+    let unread = guarded.flex(&values(r#"{"w": {"q": "2", "u": "m"}}"#), &[]);
+    let eval = unread.evaluation().expect("evaluates");
+    let hashed = get(eval.source_preimage(), "values").and_then(|v| get(v, "mat"));
+    assert_eq!(hashed, Some(&Value::Null));
+    let Err(Failure::Validation(errors)) = doc.definition().evaluate(&BTreeMap::new(), &[]) else {
+        panic!("not a validation failure");
+    };
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
+    assert_eq!(got, [("missingMaterial", "mat")]);
 }

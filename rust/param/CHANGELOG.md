@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `definition`, fix: a flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex
+  cases). An optional material input it leaves out, with no default, is unset, and a solid that
+  reads it is `unsetInput`, as the reference tool gives. `Definition::evaluate`, which takes a
+  node's values, still reports `missingMaterial`.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
@@ -19,7 +23,7 @@
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
   checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
   whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
-  flex case whose slot candidate the vectors do not hold waits for its definition. 130 of 159
+  flex case whose slot candidate the vectors do not hold waits for its definition. 132 of 161
   pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
