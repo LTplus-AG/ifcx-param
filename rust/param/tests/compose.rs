@@ -500,3 +500,23 @@ fn work_past_limit_cost_fails_to_load() {
         ["load #/representations/0/ops/1/count"]
     );
 }
+
+/// The scopes of many repeats share the namespace (`expr::Scope`): 10,000 inputs under 10,000
+/// sibling repeats load at once, where a copy per repeat held 10^8 names.
+#[test]
+fn many_repeats_under_many_inputs_load() {
+    let inputs: Vec<String> = (0..10_000)
+        .map(|i| format!(r#""in{i}": {{"type": "integer", "default": 0}}"#))
+        .collect();
+    let ops: Vec<String> = (0..10_000)
+        .map(|k| repeat(&format!("r{k}"), "i", 1, r#", "count": 1"#, "[]"))
+        .collect();
+    let doc = source(&format!("[{}]", ops.join(", "))).replacen(
+        r#""inputs": {"#,
+        &format!(r#""inputs": {{{}, "#, inputs.join(", ")),
+        1,
+    );
+    let started = std::time::Instant::now();
+    Document::load(&doc).expect("loads");
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+}

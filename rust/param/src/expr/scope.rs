@@ -5,6 +5,7 @@
 //! The names in scope at one expression position (lowering rule 5).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::{is_id, is_identifier, Error, ErrorCode};
 
@@ -54,10 +55,27 @@ impl NameKind {
 /// The names in scope at one expression position: the definition's shared namespace (inputs,
 /// derived values, tables, enums, datums, contexts), `handedness`, and any repeat indices
 /// around the position. Lambda variables are not here; lowering binds them itself.
+///
+/// The scopes of a definition's repeats share one copy of the namespace and each hold only their
+/// index, so a scope per repeat costs the same however many names the definition declares.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scope {
+    shared: Arc<Namespace>,
+    /// The innermost enclosing repeat's index, linked to the ones around it.
+    index: Option<Arc<Index>>,
+}
+
+/// The shared namespace: every declared name but the repeat indices.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Namespace {
     names: BTreeMap<String, NameKind>,
     enums: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Index {
+    name: String,
+    outer: Option<Arc<Index>>,
 }
 
 const HANDEDNESS: &str = "handedness";
@@ -72,7 +90,8 @@ impl Scope {
     /// outside the id grammar `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) are errors.
     pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
         self.check_new(name)?;
-        self.names.insert(name.to_string(), kind);
+        let shared = Arc::make_mut(&mut self.shared);
+        shared.names.insert(name.to_string(), kind);
         Ok(())
     }
 
@@ -87,12 +106,13 @@ impl Scope {
             Err(e) => {
                 e.code == ErrorCode::InvalidId
                     && is_identifier(name)
-                    && !self.names.contains_key(name)
-                    && !self.enums.contains_key(name)
+                    && self.get(name).is_none()
+                    && !self.shared.enums.contains_key(name)
             }
         };
         if free {
-            self.names.insert(name.to_string(), kind);
+            let shared = Arc::make_mut(&mut self.shared);
+            shared.names.insert(name.to_string(), kind);
         }
         free
     }
@@ -112,7 +132,8 @@ impl Scope {
                 format!("enum member id {bad:?} of {name} is outside the id grammar"),
             ));
         }
-        self.enums.insert(name.to_string(), members);
+        let shared = Arc::make_mut(&mut self.shared);
+        shared.enums.insert(name.to_string(), members);
         Ok(())
     }
 
@@ -124,6 +145,7 @@ impl Scope {
             Some(NameKind::RepeatIndex) => Some("an enclosing repeat's index"),
             Some(_) => Some("a name of the shared namespace"),
             None => self
+                .shared
                 .enums
                 .contains_key(index)
                 .then_some("a name of the shared namespace"),
@@ -140,9 +162,13 @@ impl Scope {
                 format!("repeat index {index:?} is not a name"),
             ));
         }
-        let mut inner = self.clone();
-        inner.names.insert(index.to_string(), NameKind::RepeatIndex);
-        Ok(inner)
+        Ok(Self {
+            shared: Arc::clone(&self.shared),
+            index: Some(Arc::new(Index {
+                name: index.to_string(),
+                outer: self.index.clone(),
+            })),
+        })
     }
 
     /// What a declared name is; `handedness` is always in scope. Enum names are not values and
@@ -151,12 +177,19 @@ impl Scope {
         if name == HANDEDNESS {
             return Some(NameKind::Handedness);
         }
-        self.names.get(name).copied()
+        let mut index = self.index.as_deref();
+        while let Some(i) = index {
+            if i.name == name {
+                return Some(NameKind::RepeatIndex);
+            }
+            index = i.outer.as_deref();
+        }
+        self.shared.names.get(name).copied()
     }
 
     /// The member ids of a declared enum.
     pub fn enum_members(&self, name: &str) -> Option<&[String]> {
-        self.enums.get(name).map(Vec::as_slice)
+        self.shared.enums.get(name).map(Vec::as_slice)
     }
 
     fn check_new(&self, name: &str) -> Result<(), Error> {
@@ -172,12 +205,39 @@ impl Scope {
                 format!("{name:?} is outside the id grammar"),
             ));
         }
-        if self.names.contains_key(name) || self.enums.contains_key(name) {
+        if self.get(name).is_some() || self.shared.enums.contains_key(name) {
             return Err(Error::new(
                 ErrorCode::DuplicateName,
                 format!("{name} is declared twice"),
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A repeat's scope shares the namespace rather than copying it: thousands of inputs under
+    /// thousands of repeats hold the names once.
+    #[test]
+    fn repeat_scopes_share_the_namespace() {
+        let mut scope = Scope::new();
+        for i in 0..10_000 {
+            scope.declare(&format!("in{i}"), NameKind::Input).unwrap();
+        }
+        let siblings: Vec<Scope> = (0..10_000)
+            .map(|_| scope.with_repeat_index("i").unwrap())
+            .collect();
+        let nested = siblings[0].with_repeat_index("j").unwrap();
+        assert!(siblings
+            .iter()
+            .all(|s| Arc::ptr_eq(&s.shared, &scope.shared)));
+        assert!(Arc::ptr_eq(&nested.shared, &scope.shared));
+        assert_eq!(Arc::strong_count(&scope.shared), 10_002);
+        assert_eq!(nested.get("i"), Some(NameKind::RepeatIndex));
+        assert_eq!(nested.get("in9999"), Some(NameKind::Input));
+        assert_eq!(scope.get("i"), None);
     }
 }
