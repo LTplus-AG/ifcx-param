@@ -93,7 +93,8 @@ const scopeOf = (inp) => inp.scope ?? 'type';
 // Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
 const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
 // A pin and digest pair, as in `ifcxparam::ref` and a slot value.
-const pinned = (v) => isPlainObject(v) && PIN.test(v.definition) && DIGEST.test(v.digest);
+const pinned = (v) => isPlainObject(v) && typeof v.definition === 'string' && typeof v.digest === 'string'
+  && PIN.test(v.definition) && DIGEST.test(v.digest);
 function storedError(doc, inp, v) {
   const t = inp.type;
   const vt = (good) => (good ? null : 'valueType');

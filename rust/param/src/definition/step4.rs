@@ -18,8 +18,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::cost::{self, Bounds};
-use super::eval::{Failure, ValidationError};
-use super::nest::{self, Pin, Resolve};
+use super::eval::{under, Failure, ValidationError};
+use super::nest::{self, NotLoaded, Pin, Resolve};
 use super::slot::{self, Facts, SlotValue};
 use super::{token, Definition, OpKind, Target};
 use crate::jcs::{canonical_string, Value};
@@ -116,9 +116,10 @@ pub(super) struct Nodes<'d> {
 /// Walks the nodes from `root`, whose instance gives `given`. Fails with the first candidate,
 /// in walk order, that does not resolve, resolves to another definition or fails to load, or
 /// with the first failed load check of a slot `default` found once its candidate loads (both
-/// kind `load`). Otherwise returns the nodes and the validation errors of the carrier checks of
-/// the instance's own slot values, `given` by slot input (`None` for a value that is not a slot
-/// value, which resolution reports), each on the input that holds it.
+/// kind `load`), or with a candidate that is unsupported (`Failure::Unsupported` at its member
+/// under the slot path). Otherwise returns the nodes and the validation errors of the carrier
+/// checks of the instance's own slot values, `given` by slot input (`None` for a value that is
+/// not a slot value, which resolution reports), each on the input that holds it.
 pub(super) fn walk<'d>(
     root: &'d Definition,
     given: BTreeMap<String, Option<SlotValue>>,
@@ -159,9 +160,9 @@ struct Walker<'d, 'r> {
     /// Each node by its definition's address, its key and the slot values set from above with
     /// their origins, so a node reached again is expanded once.
     index: BTreeMap<(usize, String), usize>,
-    /// Each candidate loaded so far, with the facts its carrier checks read, or its registry
-    /// code.
-    candidates: BTreeMap<Pin, Result<Candidate, &'static str>>,
+    /// Each candidate loaded so far, with the facts its carrier checks read, or why it does not
+    /// load.
+    candidates: BTreeMap<Pin, Result<Candidate, NotLoaded>>,
     errors: Vec<ValidationError>,
 }
 
@@ -212,7 +213,7 @@ impl<'d> Walker<'d, '_> {
     }
 
     /// The candidate `pin` names, loaded on first use.
-    fn candidate(&mut self, pin: &Pin) -> Result<Candidate, &'static str> {
+    fn candidate(&mut self, pin: &Pin) -> Result<Candidate, NotLoaded> {
         let resolver = self.resolver;
         self.candidates
             .entry(pin.clone())
@@ -268,7 +269,17 @@ impl<'d> Walker<'d, '_> {
                     path,
                 }
             };
-            let (candidate, facts) = self.candidate(&value.pin).map_err(|code| at(code, None))?;
+            // A candidate that uses what the crate does not implement yet is reported as a
+            // nested definition is, its member under the slot path.
+            let (candidate, facts) = self.candidate(&value.pin).map_err(|e| match e {
+                NotLoaded::Code(code) => at(code, None),
+                NotLoaded::Unsupported { path, what } => Failure::Unsupported {
+                    path: under(&slot, &format!("#{path}")),
+                    what: format!("the slot candidate {}: {what}", value.pin.0),
+                    at: None,
+                    source: None,
+                },
+            })?;
             for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
                 match &origin {
                     // A value the instance gives: a validation error on the input holding it.

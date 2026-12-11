@@ -303,12 +303,16 @@ fn resolver(bundle: &[(&str, String)]) -> impl Fn(&str, &str) -> Option<String> 
 /// its slot candidates.
 fn evaluate(root: &str, bundle: &[(&str, String)], json: &str) -> Result<Evaluation, Failure> {
     let doc = load(root, bundle).expect("loads");
-    let values = match parse(json).expect("test JSON") {
+    doc.definition()
+        .evaluate_with(&object(json), &[], &resolver(bundle))
+}
+
+/// The values `json`, an object.
+fn object(json: &str) -> BTreeMap<String, Value> {
+    match parse(json).expect("test JSON") {
         Value::Object(m) => m,
         _ => panic!("values are an object"),
-    };
-    doc.definition()
-        .evaluate_with(&values, &[], &resolver(bundle))
+    }
 }
 
 /// The `sourceHash` `values` member of input `id`, canonical.
@@ -508,11 +512,8 @@ fn nested_slot_values_reduce_their_pins() {
             r#"{{"s": {{"definition": "example.org/test/frame@1.0.0", "digest": "{ZEROS}", "values": {{"bracket": {bracket}}}}}}}"#
         );
         let doc = load(&root, &[]).expect("loads");
-        let values = match parse(&given).unwrap() {
-            Value::Object(m) => m,
-            _ => unreachable!(),
-        };
-        doc.definition().evaluate_with(&values, &[], &resolve)
+        doc.definition()
+            .evaluate_with(&object(&given), &[], &resolve)
     };
     let first = hash("1.0.0", "{}").expect("evaluates");
     assert_eq!(
@@ -906,5 +907,37 @@ fn a_binding_of_a_nested_slot_input_is_unsupported() {
     assert_eq!(
         errors(&root, &[inner]),
         ["unsupported #/representations/0/ops/0/values/s"]
+    );
+}
+
+/// A candidate valid as far as the crate checks it, using what the crate does not implement
+/// yet, is unsupported at its member under the slot path, as a nested definition is, and
+/// `Document` reports it apart from the diagnostics. With a load error as well, the candidate
+/// is not evaluable.
+#[test]
+fn an_unsupported_candidate_is_unsupported() {
+    let shared = r#"{"op": "use", "id": "u", "slot": "s", "shared": true}"#;
+    let waits = ("c", holder("c", WALL, "", &format!("[{shared}]")));
+    let root = holder("root", WALL, "", "[]");
+    let given = format!(r#"{{"s": {}}}"#, slot_value("c", ""));
+    match evaluate(&root, std::slice::from_ref(&waits), &given).err() {
+        Some(Failure::Unsupported { path, .. }) => {
+            assert_eq!(path, "s#/representations/0/ops/0/shared")
+        }
+        other => panic!("{other:?}"),
+    }
+    let doc = load(&root, &[]).expect("loads");
+    let flex = doc.flex_with(&object(&given), &[], &resolver(&[waits]));
+    let found: Vec<_> = flex
+        .diagnostics()
+        .iter()
+        .map(|d| (d.kind, d.code))
+        .collect();
+    assert_eq!(found, [(None, Some("unsupported"))]);
+    let broken = r#"{"op": "use", "id": "v", "slot": "zz"}"#;
+    let broken = ("c", holder("c", WALL, "", &format!("[{shared}, {broken}]")));
+    assert_eq!(
+        evaluate(&root, &[broken], &given).err(),
+        Some(slot_failure("load", "s", Some("s"), None))
     );
 }
