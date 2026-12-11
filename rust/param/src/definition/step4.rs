@@ -152,7 +152,8 @@ pub(super) fn walk<'d>(
         w.expand(next)?;
         next += 1;
     }
-    Ok((Nodes { nodes: w.nodes }, w.errors))
+    let errors = w.errors.into_iter().map(|(_, e)| e).collect();
+    Ok((Nodes { nodes: w.nodes }, errors))
 }
 
 /// A loaded candidate and the facts its carrier checks read.
@@ -167,7 +168,8 @@ struct Walker<'d, 'r> {
     /// Each candidate loaded so far, with the facts its carrier checks read, or why it does not
     /// load.
     candidates: BTreeMap<Pin, Result<Candidate, NotLoaded>>,
-    errors: Vec<ValidationError>,
+    /// The validation errors, each with the pointer to the given value whose check found it.
+    errors: Vec<(String, ValidationError)>,
 }
 
 impl<'d> Walker<'d, '_> {
@@ -287,23 +289,27 @@ impl<'d> Walker<'d, '_> {
             })?;
             for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
                 match &origin {
-                    // A value the instance gives: a validation error on the input holding it, one
-                    // for the key or member, the first in table order, though a `use` by `ref`
-                    // passes it on to another slot (`spec/value-resolution.md`, Slots and nested
-                    // values).
+                    // A value the instance gives: a validation error on the input holding it. A
+                    // `use` by `ref` that passes the value on checks it against another slot too;
+                    // its key and each member still get one, the first in table order
+                    // (`spec/value-resolution.md`, Slots and nested values).
                     Some(Origin::Given { input, pointer: to }) => {
                         let pointer = Some(format!("{to}{}", pointer.unwrap_or_default()))
                             .filter(|p| !p.is_empty());
-                        let on =
-                            |e: &&mut ValidationError| e.input == *input && e.pointer == pointer;
-                        match self.errors.iter_mut().find(on) {
-                            Some(e) if slot::rank(code) < slot::rank(e.code) => e.code = code,
+                        let again = |(from, e): &&mut (String, ValidationError)| {
+                            from == to && e.input == *input && e.pointer == pointer
+                        };
+                        match self.errors.iter_mut().find(again) {
+                            Some((_, e)) if slot::rank(code) < slot::rank(e.code) => e.code = code,
                             Some(_) => {}
-                            None => self.errors.push(ValidationError {
-                                code,
-                                input: input.clone(),
-                                pointer,
-                            }),
+                            None => self.errors.push((
+                                to.clone(),
+                                ValidationError {
+                                    code,
+                                    input: input.clone(),
+                                    pointer,
+                                },
+                            )),
                         }
                     }
                     // A `default`, or a slot value inside one: a load check of the definition

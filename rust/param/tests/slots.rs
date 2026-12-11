@@ -672,6 +672,30 @@ fn a_cycle_through_a_passed_candidate_names_its_key() {
     }
 }
 
+/// A slot value nested in a member of another is a value of its own: its `slotClass` at the
+/// member's pointer stands beside the member's own `slotBound`.
+#[test]
+fn a_nested_value_keeps_its_own_diagnostic_beside_its_members() {
+    let needs_s = r#"{"slot": {"class": "IfcWall", "requires": {"inputs": {"s": "length"}}}}"#;
+    let door = r#"{"slot": {"class": "IfcDoor", "requires": {}}}"#;
+    let ops = r#"[{"op": "use", "id": "u", "slot": "s", "values": {"s": "= w"}}]"#;
+    let root = holder("root", needs_s, "", ops);
+    let bundle = [
+        ("mid", holder("mid", door, "", "[]")),
+        ("window", holder("window", WALL, "", "[]")),
+    ];
+    let inner = format!(r#"{{"s": {}}}"#, slot_value("window", ""));
+    let given = format!(r#"{{"s": {}}}"#, slot_value("mid", &inner));
+    assert_eq!(
+        evaluate(&root, &bundle, &given).err(),
+        Some(Failure::Validation(vec![
+            invalid("slotRequires", "s", None),
+            invalid("slotBound", "s", Some("/values/s")),
+            invalid("slotClass", "s", Some("/values/s")),
+        ]))
+    );
+}
+
 /// Uses and Cost count a slot use as 1 + Uses(c) and its own nodes + Cost(c).
 #[test]
 fn a_slot_use_counts_its_candidate_in_step_4() {
