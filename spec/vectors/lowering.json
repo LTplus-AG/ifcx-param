@@ -142,6 +142,7 @@
     {"id":"unit-slash-name","rule":"rule-6","text":"= 2 m/a","note":"a is not a unit name, so / divides","ast":{"op":"/","args":[{"op":"lit","args":[2,{"m":1}]},{"op":"ref","args":["a"]}]}},
     {"id":"unit-slash-number","rule":"rule-6","text":"= 2 m/2","ast":{"op":"/","args":[{"op":"lit","args":[2,{"m":1}]},{"op":"lit","args":[2]}]}},
     {"id":"unit-slash-call","rule":"rule-6","text":"= 2 m/min(3, 4)","note":"min followed by ( is a call (grammar rule 4), not a unit name, so / divides","ast":{"op":"/","args":[{"op":"lit","args":[2,{"m":1}]},{"op":"min","args":[{"op":"lit","args":[3]},{"op":"lit","args":[4]}]}]}},
+    {"id":"unit-slash-bare-enum","rule":"rule-6","text":"= 2 m/K","scope":{"enums":{"K":["x"]}},"note":"m/K is one unit; spaced, K would be a bare enum name and an error","ast":{"op":"lit","args":[2,{"K":-1,"m":1}]}},
     {"id":"unit-slash-enum","rule":"rule-6","text":"= 2 m/K.x","scope":{"enums":{"K":["x"]}},"note":"m/K is one unit, so .x is a field of the quantity","ast":{"op":"get","args":[{"op":"lit","args":[2,{"K":-1,"m":1}]},"x"]}},
     {"id":"unit-slash-underscore-id","rule":"rule-6","text":"= 2 m/s_1","scope":{"inputs":{"s_1":"length"}},"note":"s_1 is an id, not a unit name, so / divides","ast":{"op":"/","args":[{"op":"lit","args":[2,{"m":1}]},{"op":"ref","args":["s_1"]}]}},
     {"id":"unit-slash-group","rule":"rule-6","text":"= 2 m/(a)","note":"(a) holds no unit name, so / divides","ast":{"op":"/","args":[{"op":"lit","args":[2,{"m":1}]},{"op":"ref","args":["a"]}]}},

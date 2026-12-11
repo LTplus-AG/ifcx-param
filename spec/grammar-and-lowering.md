@@ -209,7 +209,8 @@ the result.
       ADR 0020 D15).
    2. A declared enum's name followed by `.` and a field is an enum member:
       `DN.dn25` is `{"op": "lit", "args": [{"enum": "DN", "member": "dn25"}]}`. A field that is
-      not a member of the enum, and an enum name not followed by `.`, are errors.
+      not a member of the enum, and an enum name not followed by `.`, are errors. A unit part
+      glued after a numeral's unit is not a `Name` (rule 6), so `2 m/K` is a unit.
    3. Input, derived value and table names, datum names (1.1), context names (1.1), `handedness`,
       and a `repeat` index name within that repeat's `key` and `body`, lower to
       `{"op": "ref", "args": ["depth"]}`. A name that is none of these, and not bound by a

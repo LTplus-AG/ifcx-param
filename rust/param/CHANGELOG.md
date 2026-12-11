@@ -5,9 +5,8 @@
 Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
 unspaced `/` or `.` and a name that is also a unit lowers to a different node, whether that name
 was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` with an input `s`,
-`2 m/(s)`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); `2 m/K` with an enum `K` now
-loads where it was an error; such text whose run is no unit (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`)
-no longer loads;
+`2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
+(`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
 `Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose
@@ -37,7 +36,8 @@ variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
   `s` (lowering rule 6, amended 2026-12-11). A `/` or `.` continues the unit only when a whole
   unit part follows, so `2 m/a` still divides and `2 mm.x` is still a field. A run that is not a
   unit (`1 m/s/s`, `1 deg/s`) is the new `ErrorCode::UnknownUnit`. A unit name followed by `(`
-  is a call, so `2 m/min(3, 4)` divides by the call.
+  is a call, so `2 m/min(3, 4)` divides by the call. `2 m/K` with an enum `K` now loads, where a
+  bare enum name was an error.
 - `expr`: `to_text` writes a quantity whose dimension has no named unit of factor 1 with a
   compound unit (`0.005 m3/s`) of base unit names. Among nodes that load, `NoTextForm` remains
   only for a dimension whose printed form passes 64 unit names, which text written with derived
