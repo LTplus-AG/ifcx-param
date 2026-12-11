@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- `definition`: `group` and `switch` load and evaluate (`spec/ops.md`, Structure). The ops of a
+  definition load into an op graph, and evaluation expands it into flat records in the
+  canonical order, each record's `frames` its own `at` and then each enclosing op's `at`,
+  innermost first. A `switch` evaluates its `at` right after `when`, then `on`, then the case
+  it selects; a member with no case gives an empty result. Every case is checked at load: a
+  case key that is not a member of `on`'s enum, or an `on` of another type, is a load error.
+  Op ids are unique through nested ops.
+- `definition`: a profile's `when` loads and is evaluated after the solid's `depth` (O1); false
+  gives an empty result. A profile op outside a `profile` member is a load error at its `op`
+  (O5), where it was unsupported.
+- `definition`: loading and evaluating nested ops no longer recurse, so ops nested to the JSON
+  depth limit load on a 1 MB stack.
+- `conformance` (unstable feature): the `limits.json` document cases run, at load only: a
+  document loads as either form, and a load error passes when one of its diagnostics has the
+  code the outcome names and the case's own limit did not trip. Cases whose document needs
+  `repeat`, `use`, `polygon` or lookup tables wait, and so do a document case that expects an
+  evaluation error and the canonical-depth `limitJsonDepth` cases. `NotYet::Loader` is gone.
+
 ## 0.3.0 (2026-12-11)
 
 Breaking: `Definition::load` reports every load error; `Stamp` loses `tolerance`; evaluation

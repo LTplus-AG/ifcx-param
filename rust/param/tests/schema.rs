@@ -238,24 +238,37 @@ fn literal_enumeration_values_are_members() {
 
 /// Alternatives nested near the document depth limit, a `switch` in each case of the one above,
 /// open a probe scope per level and still fit the stack on every target, passing or failing.
+/// Loading and evaluating them walk the op graph without recursion.
 #[test]
 fn alternatives_nested_to_the_depth_limit_walk() {
-    let nested = |leaf: &str| {
-        let on = r#"{"op": "lit", "args": ["a"]}"#;
-        let mut op = leaf.to_string();
-        for i in 0..290 {
-            op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
-        }
-        with(
-            &["representations"],
-            &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
-        )
-    };
-    // The schema passes it, so the loader answers: `switch` is outside the slice.
-    let passing = nested(r#"{"op": "group", "id": "g", "ops": []}"#);
-    assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
-    let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
-    assert!(failing.ends_with("/cases/a/ops"), "{failing}");
+    on_a_small_stack(|| {
+        let nested = |leaf: &str| {
+            let on = r#"{"op": "lit", "args": [{"enum": "E", "member": "a"}]}"#;
+            let mut op = leaf.to_string();
+            for i in 0..290 {
+                op = format!(
+                    r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#
+                );
+            }
+            let mut doc = with(
+                &["representations"],
+                &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
+            );
+            if let Value::Object(m) = &mut doc {
+                m.insert("enums".into(), parse(r#"{"E": [{"id": "a"}]}"#).unwrap());
+            }
+            doc
+        };
+        let passing = load(&nested(r#"{"op": "group", "id": "g", "ops": []}"#)).expect("loads");
+        let values = [("mat".to_string(), parse(r#"{"ref": "m"}"#).unwrap())].into();
+        let eval = passing.evaluate(&values, &[]).expect("evaluates");
+        assert_eq!(
+            canonical_string(eval.records()).unwrap(),
+            r#"{"representations":{}}"#
+        );
+        let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
+        assert!(failing.ends_with("/cases/a/ops"), "{failing}");
+    });
 }
 
 /// Runs `f` on a 1 MB stack, a Windows main thread's size, natively. wasm32-wasip1 has no

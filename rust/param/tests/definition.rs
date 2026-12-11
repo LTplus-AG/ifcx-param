@@ -568,9 +568,10 @@ fn members_follow_the_schema() {
         )))
     };
     assert!(Definition::load(&extrude(&format!(", {label}"))).is_ok());
+    assert!(Definition::load(&extrude(&format!(r#", "when": {}"#, lit("true")))).is_ok());
     assert_eq!(
-        unsupported(&extrude(&format!(r#", "when": {}"#, lit("true")))),
-        "/representations/0/ops/0/profile/when"
+        unsupported(&extrude(r#", "emit": true"#)),
+        "/representations/0/ops/0/profile/emit"
     );
     let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());

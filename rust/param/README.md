@@ -30,7 +30,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
+  entries of `block` and `extrude` ops composed through `group` and `switch`, block
+  envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. It reports every load error of a
@@ -184,14 +185,16 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   document given to `run_with`.
 - **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
   definition loads as `Unsupported`, a `Load` case whose document reports a member as
-  `Unsupported`, a `sourceHash` preimage whose `uses`, `packages` or `cuts`
-  is not empty (or missing) or that has a `base`, and a generated child whose handedness the
-  slice cannot state.
-- **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the
-  limit, whose outcome is any other load error.
-- **needs the limit or its code**: a `Limits` expression case expecting an error this crate does
-  not raise; no case of the current vectors is one (a `typing` case must still lower, and none
-  may leave a type pending).
+  `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
+  and no error with the code its outcome names (else its own), or that names other definitions
+  in a `bundle`, a `sourceHash`
+  preimage whose `uses`, `packages` or `cuts` is not empty (or missing) or that has a `base`,
+  and a generated child whose handedness the slice cannot state.
+- **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
+  document case is checked at load only) or counting the canonical depth of a source document
+  (the crate counts the form it parses), or a `Limits` expression case expecting an error this
+  crate does not raise; no case of the current vectors is one (a `typing` case must still
+  lower, and none may leave a type pending).
 
 The test files read the vectors at compile time from the repository, so the tests run on
 wasm32-wasip1 without file access, and run from a checkout rather than from the package. The crate
