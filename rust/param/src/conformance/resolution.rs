@@ -187,19 +187,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
         (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
             let got: Vec<Value> = errors.iter().map(node_error).collect();
-            let want = match get(expect, "diagnostics") {
-                Some(Value::Array(want)) => want.clone(),
-                _ => return Err("no expected diagnostics".into()),
-            };
-            let sorted = |v: Vec<Value>| {
-                let mut v: Vec<String> = v.iter().map(canon).collect();
-                v.sort();
-                v
-            };
-            let (got, want) = (sorted(got), sorted(want));
-            if got != want {
-                return Err(format!("diagnostics {got:?}, expected {want:?}"));
-            }
+            same_diagnostics(&got, get(expect, "diagnostics"))?;
         }
         (Err(f), "failed") => {
             let got = match &f {
@@ -322,8 +310,7 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
         // A failure that writes no marker leaves the instance not evaluable.
         (Err(f), "notEvaluable") if f.marker().is_none() => {
-            let got = Value::Array(diagnostics(&f));
-            same("diagnostics", &got, get(expect, "diagnostics"))?;
+            same_diagnostics(&diagnostics(&f), get(expect, "diagnostics"))?;
         }
         (Err(f), "failed") => {
             let got = diagnostic(&f).ok_or_else(|| format!("failed with {f}"))?;
@@ -343,6 +330,24 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
 fn diagnostic(f: &Failure) -> Option<Value> {
     f.marker()?;
     diagnostics(f).into_iter().next()
+}
+
+/// Compares the diagnostics `got` with the expected list `want` as sets (`spec/evaluation.md`,
+/// Vectors).
+fn same_diagnostics(got: &[Value], want: Option<&Value>) -> Result<(), String> {
+    let Some(Value::Array(want)) = want else {
+        return Err("no expected diagnostics".into());
+    };
+    let sorted = |v: &[Value]| {
+        let mut v: Vec<String> = v.iter().map(canon).collect();
+        v.sort();
+        v
+    };
+    let (got, want) = (sorted(got), sorted(want));
+    if got != want {
+        return Err(format!("diagnostics {got:?}, expected {want:?}"));
+    }
+    Ok(())
 }
 
 /// A failure's diagnostics as `spec/evaluation.md` writes them.

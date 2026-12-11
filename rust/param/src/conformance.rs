@@ -40,6 +40,7 @@ use crate::expr::{
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value};
 use crate::kernel::{Mesh, Outline};
+use crate::schema::pattern;
 
 /// [`crate::kernel::spec_mesh`] as an `Option`: None when a polygonal cap has no ear.
 #[deprecated(since = "0.2.1", note = "use kernel::spec_mesh, which is stable")]
@@ -94,8 +95,8 @@ pub enum NotYet {
     Geometry,
     /// The stamps a body key preimage is built from.
     Stamps,
-    /// A definition document the vectors name and do not hold, or a pin two different documents
-    /// claim.
+    /// A definition document the vectors name and do not hold, a pin two different documents
+    /// claim, or a supplied mesh in a format with no pin list.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
     /// (a shared `use`, tables, booleans and the other ops it does not evaluate yet) or
@@ -452,10 +453,18 @@ impl<'a> Bundle<'a> {
             Some(_) => return Err("pins is not an array".into()),
         };
         for pin in pins {
-            let pin = string(Some(pin)).ok_or("a pin that is not a string")?;
+            let pin = string(Some(pin))
+                .filter(|p| pattern::digest(p))
+                .ok_or("a pin that is not a mesh digest")?;
             meshes.pin(pin);
         }
-        for (digest, mesh) in entries(get(file, "meshes")) {
+        let supplied: Vec<_> = match get(file, "meshes") {
+            None => Vec::new(),
+            Some(Value::Object(m)) => m.iter().collect(),
+            Some(_) => return Err("meshes is not an object".into()),
+        };
+        // Every entry passes the intake limits, pinned or not: one over a limit fails the file.
+        for (digest, mesh) in supplied {
             let bytes = match mesh {
                 Value::String(bytes) => bytes.clone(),
                 object => canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
@@ -528,7 +537,10 @@ fn evaluate_case(
     let def = match Definition::load_with(doc, &resolve) {
         Ok(d) => d,
         Err(errors) => {
-            let unresolved = |e: &&LoadError| e.registry_code() == "unresolved";
+            // A document the vectors do not hold waits, and so does a literal mesh digest: these
+            // formats have no pin list.
+            let unresolved =
+                |e: &&LoadError| matches!(e.registry_code(), "unresolved" | "notPinned");
             let invalid: Vec<String> = errors
                 .iter()
                 .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))

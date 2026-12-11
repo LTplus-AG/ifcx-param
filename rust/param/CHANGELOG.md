@@ -16,10 +16,12 @@
   the mesh through the record frames and rounds it without a kernel call, `nonFinite` at the
   op for a point that is not finite. The derived
   record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
-- `conformance`: `resolution.json` and `load.json` read the top-level `pins` and `meshes`, a
-  `meshes` value an object or a string of bytes; a
-  flex case with status `notEvaluable` compares the diagnostics of a failure that writes no
-  marker, `meshUnresolved` among them.
+- `conformance`: `resolution.json` and `load.json` read the top-level `pins`, each a mesh
+  digest, and `meshes`, an object whose values are mesh objects or strings of bytes; a value over
+  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file. A flex case
+  with status `notEvaluable` compares, as a set, the diagnostics of a failure that writes no
+  marker, `meshUnresolved` among them. A records or hashes case whose definition has a literal
+  mesh digest waits, since those formats have no pin list.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is

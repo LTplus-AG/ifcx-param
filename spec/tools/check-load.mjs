@@ -11,14 +11,17 @@
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice.
-// 4. `notPinned` is expected exactly at each `mesh` op's literal digest that is not in the file's
-//    `pins`, wherever the op stands (spec-sketch.md, Supplied meshes).
+// 4. `pins` is a list of mesh digests and `meshes` an object whose values pass the intake limits
+//    (evaluation.md, Vectors). `notPinned` is expected exactly at each representation `mesh` op's
+//    literal digest that is not in `pins`, wherever the op stands (spec-sketch.md, Supplied
+//    meshes); an envelope takes no mesh.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
+import { intakeError } from './supplied-meshes.mjs';
 
 const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
@@ -40,20 +43,26 @@ const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
 const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
 const DIGEST = new RegExp(common.digest.pattern, 'u');
-// The pointer of each `mesh` op's literal digest in `v` that is not in `pins`.
-const unpinned = (v, pins, at = '') => {
+// The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
+const unpinnedIn = (v, pins, at) => {
   if (v === null || typeof v !== 'object') return [];
   const here = v.op === 'mesh' && v.digest?.op === 'lit' && DIGEST.test(v.digest.args?.[0]) && !pins.has(v.digest.args[0]) ? [`${at}/digest`] : [];
-  return [...here, ...Object.entries(v).flatMap(([k, x]) => unpinned(x, pins, `${at}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`))];
+  return [...here, ...Object.entries(v).flatMap(([k, x]) => unpinnedIn(x, pins, `${at}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`))];
 };
+// Those of a document's representation op trees, sorted by UTF-16 code units as `expect` is.
+const unpinned = (doc, pins) => unpinnedIn(doc?.representations, pins, '/representations').sort();
 // The member a JSON Pointer names, or undefined.
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
 
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
-const pins = new Set(bundle.pins ?? []);
-ok(Array.isArray(bundle.pins ?? []) && [...pins].every((p) => DIGEST.test(p)), 'pins is a list of mesh digests');
+const pinsOk = ok(Array.isArray(bundle.pins ?? []) && (bundle.pins ?? []).every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');
+const pins = new Set(pinsOk ? bundle.pins ?? [] : []);
+const meshes = bundle.meshes ?? {};
+if (ok(meshes !== null && typeof meshes === 'object' && !Array.isArray(meshes), 'meshes is an object')) {
+  for (const [d, v] of Object.entries(meshes)) { const e = intakeError(v); ok(e === null, `meshes ${d}: within the intake limits, not ${e}`); }
+}
 ok(LOAD_CODES.has('notPinned') && LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes are read as kind load');
 const ids = new Set();
 for (const c of bundle.cases) {

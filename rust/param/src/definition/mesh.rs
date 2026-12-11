@@ -51,24 +51,25 @@ impl Meshes {
     /// reports as `meshUnresolved`.
     ///
     /// Fails with the code of an intake limit the bytes exceed, `limitEmbedded` or
-    /// `limitJsonDepth` (`spec/limits.md`), and records nothing: a validation error of the file
-    /// that carries them. `limitMesh` cannot trip within `limitEmbedded`, and the per-file sums
-    /// are the carrier reader's.
+    /// `limitJsonDepth` (`spec/limits.md`), leaving the digest unresolved: a validation error of
+    /// the file that carries them. `limitMesh` cannot trip within `limitEmbedded`, and the
+    /// per-file sums are the carrier reader's.
     pub fn insert(&mut self, digest: impl Into<String>, bytes: &str) -> Result<(), &'static str> {
         let digest = digest.into();
-        if bytes.len() > MAX_BYTES {
-            return Err("limitEmbedded");
-        }
-        let mesh = match parse_document(bytes) {
-            Err(JcsError::TooDeep { .. }) => return Err("limitJsonDepth"),
-            Err(_) => None,
-            Ok(v) => resolve(&v, bytes, &digest),
+        // The size is checked before the bytes are parsed.
+        let mesh = match bytes.len() > MAX_BYTES {
+            true => Err("limitEmbedded"),
+            false => match parse_document(bytes) {
+                Err(JcsError::TooDeep { .. }) => Err("limitJsonDepth"),
+                Err(_) => Ok(None),
+                Ok(v) => Ok(resolve(&v, bytes, &digest)),
+            },
         };
         let found = &mut Arc::make_mut(&mut self.0).bytes;
-        match mesh {
-            Some(mesh) => found.insert(digest, Arc::new(mesh)),
-            None => found.remove(&digest),
-        };
+        found.remove(&digest);
+        if let Some(mesh) = mesh? {
+            found.insert(digest, Arc::new(mesh));
+        }
         Ok(())
     }
 
@@ -172,5 +173,11 @@ mod tests {
             Err("limitEmbedded")
         );
         assert_eq!(m, Meshes::new());
+        // Bytes over a limit replace earlier bytes too, leaving the digest unresolved.
+        let d = digest(TRIANGLE.as_bytes());
+        m.pin(d.clone());
+        m.insert(d.clone(), TRIANGLE).expect("within the limits");
+        assert_eq!(m.insert(d.clone(), &deep), Err("limitJsonDepth"));
+        assert!(m.placed(&d).is_none());
     }
 }
