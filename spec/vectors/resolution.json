@@ -962,6 +962,60 @@
         }
       }
     },
+    "example.org/test/rows@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/rows",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "n": {
+          "type": "integer",
+          "scope": "instance",
+          "default": 1,
+          "range": [
+            0,
+            3
+          ]
+        },
+        "lean": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "row",
+              "op": "repeat",
+              "index": "i",
+              "count": "= n",
+              "max": 3,
+              "at": {
+                "axis": "= if(lean, [0, 0, 1], [0, 0, 0])",
+                "refDirection": [
+                  1,
+                  0,
+                  0
+                ]
+              },
+              "key": "= concat(\"r\", format(i, \"0\"))",
+              "body": {
+                "id": "cell",
+                "op": "block",
+                "x": "= [0 m, 1 m]",
+                "y": "= [0 m, 1 m]",
+                "z": "= [0 m, 1 m]"
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/turn@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1163,6 +1217,8 @@
     {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"switch-at-no-case","section":"evaluation.md#canonical-order","note":"a switch's at is evaluated after when and before on, even when no case is selected (E4)","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"},"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
     {"id":"switch-at-before-case","section":"evaluation.md#canonical-order","note":"the at fails before the selected case is reached","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"right"},"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
-    {"id":"switch-no-case","section":"evaluation.md#canonical-order","note":"a member with no case gives an empty result","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"}}},"expect":{"status":"current","values":{"side":"none","lean":true}}}
+    {"id":"switch-no-case","section":"evaluation.md#canonical-order","note":"a member with no case gives an empty result","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"}}},"expect":{"status":"current","values":{"side":"none","lean":true}}},
+    {"id":"repeat-at-count-0","section":"evaluation.md#canonical-order","note":"a repeat's at is evaluated after when and before count, even when count is 0 (E4)","definition":"example.org/test/rows@1.0.0","flex":{"values":{"n":0,"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
+    {"id":"repeat-count-0","section":"evaluation.md#canonical-order","note":"a count of 0 expands nothing","definition":"example.org/test/rows@1.0.0","flex":{"values":{"n":0}},"expect":{"status":"current","values":{"n":0,"lean":true}}}
   ]
 }

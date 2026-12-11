@@ -221,8 +221,14 @@ impl Values {
     /// The value of a name that is not an input: a derived value, `handedness`, a repeat index.
     /// Reading it does not apply `limitString`.
     pub fn value(&mut self, name: &str, value: Val) {
-        self.names
-            .insert(name.to_string(), Slot::Computed(value.normalised()));
+        let slot = Slot::Computed(value.normalised());
+        // A repeat index is set once per iteration: overwrite rather than allocate its name.
+        match self.names.get_mut(name) {
+            Some(old) => *old = slot,
+            None => {
+                self.names.insert(name.to_string(), slot);
+            }
+        }
     }
 
     /// A derived value whose evaluation raised `error`. An expression that reads it raises the

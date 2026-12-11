@@ -30,7 +30,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block` and `extrude` ops composed through `group` and `switch`, block
+  entries of `block` and `extrude` ops composed through `group`, `switch` and `repeat`, block
   envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;

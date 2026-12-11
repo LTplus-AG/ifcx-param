@@ -56,6 +56,12 @@ pub enum Failure {
         /// form; `None` otherwise.
         source: Option<SourceSpan>,
     },
+    /// A limit metered per instance tripped: `limitRecords`. Its diagnostic carries no path
+    /// (`spec/evaluation.md`, Diagnostics).
+    Limit {
+        /// The registry code.
+        code: &'static str,
+    },
     /// An expression reached a construct the crate does not implement yet (registry code
     /// `unsupported`). Not a failure of the document: it is valid as far as the crate checked it.
     Unsupported {
@@ -82,6 +88,7 @@ impl fmt::Display for Failure {
                 write!(f, "not evaluable: {}", all.join(", "))
             }
             Self::Check(id) => write!(f, "check {id} failed"),
+            Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
@@ -105,7 +112,7 @@ impl Failure {
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) => Some(marker("failed", "checkFailed")),
-            Self::Evaluation { code, .. } => Some(marker("failed", code)),
+            Self::Evaluation { code, .. } | Self::Limit { code } => Some(marker("failed", code)),
             Self::Validation(_) | Self::Unsupported { .. } => None,
         }
     }
@@ -252,6 +259,7 @@ impl Definition {
             values: resolved,
             stored: &source_values,
             frames: Vec::new(),
+            records: 0,
         };
         run.derive(derived);
         run.checks(checks)?;
@@ -444,12 +452,15 @@ fn stored(v: &Value, ty: &Type) -> Option<Val> {
 
 pub(super) struct Run<'d> {
     pub(super) def: &'d Definition,
-    /// The inputs, then every derived value or the error it raised.
-    values: Values,
+    /// The inputs, then every derived value or the error it raised, and the index of each
+    /// enclosing `repeat` while its body evaluates.
+    pub(super) values: Values,
     /// The inputs' `sourceHash` forms; a material's is its node path.
     stored: &'d BTreeMap<String, Value>,
     /// The evaluated `at` of each op enclosing the one being evaluated, outermost first.
     pub(super) frames: Vec<Value>,
+    /// The records emitted so far, for `limitRecords`.
+    pub(super) records: usize,
 }
 
 impl Run<'_> {
@@ -554,7 +565,7 @@ impl Run<'_> {
         result
     }
 
-    fn fail(path: String, code: &'static str) -> Failure {
+    pub(super) fn fail(path: String, code: &'static str) -> Failure {
         Failure::Evaluation {
             code,
             path,

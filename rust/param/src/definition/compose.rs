@@ -2,13 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loading the ops that expand others (`spec/ops.md`, Structure): `group` and `switch`. Each
-//! loads into the op graph as an [`OpKind`] naming the ops it expands by their graph slots; those
-//! ops are queued and load after it, depth first.
+//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch` and
+//! `repeat`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
+//! graph slots; those ops are queued and load after it, depth first.
 
 use std::collections::BTreeMap;
 
-use super::{expr_error, invalid, token, Loader, Op, OpKind, Work};
+use super::{
+    expr_error, invalid, present, str_member, token, unsupported, LoadError, Loader, Op, OpKind,
+    Scoped, Work, MAX_REPEAT,
+};
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
 
@@ -24,7 +27,11 @@ impl Loader {
     ) -> Option<Op> {
         let (kind, members): (_, &[&str]) = match name {
             "group" => (self.group(m, path, work), &["ops"]),
-            _ => (self.switch(m, path, work), &["on", "cases"]),
+            "switch" => (self.switch(m, path, work), &["on", "cases"]),
+            _ => (
+                self.repeat(m, path, work),
+                &["count", "max", "index", "key", "keyKind", "body"],
+            ),
         };
         let (when, at) = self.common(m, path, members, false)?;
         Some(Op {
@@ -44,7 +51,10 @@ impl Loader {
     ) -> Option<OpKind> {
         let ops_path = format!("{path}/ops");
         match m.get("ops") {
-            Some(Value::Array(ops)) => Some(OpKind::Group(self.reserve(ops, &ops_path, work))),
+            Some(Value::Array(ops)) => {
+                let scope = self.scope_id;
+                Some(OpKind::Group(self.reserve(ops, &ops_path, scope, work)))
+            }
             _ => {
                 self.report(invalid(&ops_path, "missing or not an array"));
                 None
@@ -93,11 +103,92 @@ impl Loader {
                 ));
                 keys = false;
             }
-            out.insert(member.clone(), self.body(case, case_path, work));
+            let scope = self.scope_id;
+            out.insert(member.clone(), self.body(case, case_path, scope, work));
         }
         match (on, members, keys) {
             (Some(on), Some(_), true) => Some(OpKind::Switch { on, cases: out }),
             _ => None,
         }
+    }
+
+    /// A `repeat` (`spec/ops.md`, Structure; the sketch's `repeat`): `count` an integer, `max`
+    /// an integer literal from 0 to `limitRepeat`, `key` a string, each type checked at load
+    /// whether computed or not (Annex C item 58). `index` is bound in `key` and `body` only, and
+    /// may not equal a name of the shared namespace or an enclosing repeat's index (Annex C
+    /// item 46). A `use` or `element` in the body of a repeat without `key` is a load error.
+    fn repeat<'v>(
+        &mut self,
+        m: &'v BTreeMap<String, Value>,
+        path: &str,
+        work: &mut Work<'v>,
+    ) -> Option<OpKind> {
+        let p = |k: &str| format!("{path}/{k}");
+        let count = self.expr(m.get("count"), &p("count"), &Type::Integer);
+        let max = match m.get("max") {
+            Some(Value::Number(n)) if n.fract() == 0.0 && *n >= 0.0 => {
+                if *n > MAX_REPEAT as f64 {
+                    self.report(LoadError::Invalid {
+                        code: "limitRepeat",
+                        path: p("max"),
+                        message: format!("a max past limitRepeat ({MAX_REPEAT})"),
+                        source: None,
+                    });
+                    None
+                } else {
+                    Some(*n as i64)
+                }
+            }
+            _ => {
+                self.report(invalid(&p("max"), "not an integer literal of 0 or more"));
+                None
+            }
+        };
+        match m.get("keyKind") {
+            None => {}
+            Some(Value::String(kind)) if kind == "ordinal" => {}
+            Some(Value::String(_)) => self.report(unsupported(
+                &p("keyKind"),
+                "a keyKind other than \"ordinal\": the set is not listed yet (Annex C item 42)",
+            )),
+            Some(_) => self.report(invalid(&p("keyKind"), "not a string")),
+        }
+        let index = self.keep(str_member(m, "index", path)).map(str::to_string);
+        // The index is in scope in `key` and `body`; where it cannot be, they lower in the
+        // enclosing scope, so the error is reported once, at `index`.
+        let inner = index.as_ref().and_then(|i| {
+            let scope = self.scope.with_repeat_index(i);
+            let scope = self.keep(scope.map_err(|e| expr_error(&p("index"), e)))?;
+            // An index is an integer wherever it is in scope; two repeats that share an index
+            // name are never nested, so the type environment can hold it throughout.
+            self.env.value(i, Type::Integer);
+            Some(scope)
+        });
+        let keyless = match m.contains_key("key") {
+            true => self.keyless().cloned(),
+            false => Some(format!("#{path}")),
+        };
+        let outer = self.scope_id;
+        let scope = inner.unwrap_or_else(|| self.scope.clone());
+        let scope = self.new_scope(Scoped { scope, keyless });
+        self.use_scope(scope);
+        let key = m
+            .get("key")
+            .map(|key| self.expr(Some(key), &p("key"), &Type::String));
+        self.use_scope(outer);
+        let body = match m.get("body") {
+            Some(body) => Some(self.body(body, p("body"), scope, work)),
+            None => {
+                self.report(invalid(&p("body"), "missing"));
+                None
+            }
+        };
+        Some(OpKind::Repeat {
+            count: count?,
+            max: max?,
+            index: index?,
+            key: present(key)?,
+            body: body?,
+        })
     }
 }

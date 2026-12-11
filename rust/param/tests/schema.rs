@@ -285,7 +285,8 @@ fn on_a_small_stack(f: impl FnOnce() + Send) {
 }
 
 /// `repeat` nests the densest: its body is an `anyOf` directly under the op, so each JSON level
-/// opens a probe. 594 of them put the document at depth 599, under `limitJsonDepth`.
+/// opens a probe. 594 of them put the document at depth 599, under `limitJsonDepth`, and load
+/// and evaluate on a small stack.
 #[test]
 fn repeats_nested_to_the_depth_limit_walk() {
     on_a_small_stack(|| {
@@ -293,7 +294,7 @@ fn repeats_nested_to_the_depth_limit_walk() {
             let mut op = leaf.to_string();
             for i in 0..594 {
                 op = format!(
-                    r#"{{"op": "repeat", "id": "r{i}", "count": {{"op": "lit", "args": [2]}}, "max": 3, "index": "i{i}", "body": {op}}}"#
+                    r#"{{"op": "repeat", "id": "r{i}", "count": {{"op": "lit", "args": [1]}}, "max": 3, "index": "i{i}", "body": {op}}}"#
                 );
             }
             with(
@@ -301,8 +302,13 @@ fn repeats_nested_to_the_depth_limit_walk() {
                 &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
             )
         };
-        let passing = nested(r#"{"op": "group", "id": "g", "ops": []}"#);
-        assert!(matches!(load(&passing), Err(LoadError::Unsupported { .. })));
+        let passing = load(&nested(r#"{"op": "group", "id": "g", "ops": []}"#)).expect("loads");
+        let values = [("mat".to_string(), parse(r#"{"ref": "m"}"#).unwrap())].into();
+        let eval = passing.evaluate(&values, &[]).expect("evaluates");
+        assert_eq!(
+            canonical_string(eval.records()).unwrap(),
+            r#"{"representations":{}}"#
+        );
         let failing = rejected_at(&nested(r#"{"op": "group", "id": "g", "ops": 5}"#));
         assert!(failing.ends_with("/body/body/ops"), "{failing}");
     });

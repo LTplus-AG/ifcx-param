@@ -307,6 +307,7 @@ impl Diagnostic {
                 source: source.clone(),
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
+            Failure::Limit { code } => vec![Self::new(Some("evaluation"), Some(code), message)],
             Failure::Unsupported {
                 path, at, source, ..
             } => vec![Self {
