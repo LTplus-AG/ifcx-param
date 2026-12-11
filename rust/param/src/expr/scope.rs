@@ -72,10 +72,44 @@ struct Namespace {
     enums: BTreeMap<String, Vec<String>>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// A repeat index and the enclosing ones. Dropping, comparing and printing walk the chain in a
+/// loop, so a chain as long as a caller makes it never overflows the stack.
 struct Index {
     name: String,
     outer: Option<Arc<Index>>,
+}
+
+impl Index {
+    fn chain(&self) -> impl Iterator<Item = &Index> {
+        std::iter::successors(Some(self), |i| i.outer.as_deref())
+    }
+}
+
+impl Drop for Index {
+    fn drop(&mut self) {
+        let mut outer = self.outer.take();
+        while let Some(i) = outer {
+            outer = Arc::into_inner(i).and_then(|mut i| i.outer.take());
+        }
+    }
+}
+
+impl PartialEq for Index {
+    fn eq(&self, other: &Self) -> bool {
+        self.chain()
+            .map(|i| &i.name)
+            .eq(other.chain().map(|i| &i.name))
+    }
+}
+
+impl Eq for Index {}
+
+impl std::fmt::Debug for Index {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.chain().map(|i| &i.name))
+            .finish()
+    }
 }
 
 const HANDEDNESS: &str = "handedness";
@@ -90,8 +124,9 @@ impl Scope {
     /// outside the id grammar `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) are errors.
     pub fn declare(&mut self, name: &str, kind: NameKind) -> Result<(), Error> {
         self.check_new(name)?;
-        let shared = Arc::make_mut(&mut self.shared);
-        shared.names.insert(name.to_string(), kind);
+        Arc::make_mut(&mut self.shared)
+            .names
+            .insert(name.to_string(), kind);
         Ok(())
     }
 
@@ -111,8 +146,9 @@ impl Scope {
             }
         };
         if free {
-            let shared = Arc::make_mut(&mut self.shared);
-            shared.names.insert(name.to_string(), kind);
+            Arc::make_mut(&mut self.shared)
+                .names
+                .insert(name.to_string(), kind);
         }
         free
     }
@@ -132,8 +168,9 @@ impl Scope {
                 format!("enum member id {bad:?} of {name} is outside the id grammar"),
             ));
         }
-        let shared = Arc::make_mut(&mut self.shared);
-        shared.enums.insert(name.to_string(), members);
+        Arc::make_mut(&mut self.shared)
+            .enums
+            .insert(name.to_string(), members);
         Ok(())
     }
 
@@ -177,12 +214,13 @@ impl Scope {
         if name == HANDEDNESS {
             return Some(NameKind::Handedness);
         }
-        let mut index = self.index.as_deref();
-        while let Some(i) = index {
-            if i.name == name {
-                return Some(NameKind::RepeatIndex);
-            }
-            index = i.outer.as_deref();
+        if self
+            .index
+            .iter()
+            .flat_map(|i| i.chain())
+            .any(|i| i.name == name)
+        {
+            return Some(NameKind::RepeatIndex);
         }
         self.shared.names.get(name).copied()
     }
@@ -239,5 +277,32 @@ mod tests {
         assert_eq!(nested.get("i"), Some(NameKind::RepeatIndex));
         assert_eq!(nested.get("in9999"), Some(NameKind::Input));
         assert_eq!(scope.get("i"), None);
+    }
+
+    /// A chain of indices far deeper than a document can nest drops, compares and prints in a
+    /// loop rather than by recursion.
+    #[test]
+    fn a_deep_index_chain_never_recurses() {
+        // Linked directly: `with_repeat_index` walks the chain for its clash check.
+        let deep = |n| {
+            let index = (0..n).fold(None, |outer, i| {
+                Some(Arc::new(Index {
+                    name: format!("i{i}"),
+                    outer,
+                }))
+            });
+            Scope {
+                shared: Arc::default(),
+                index,
+            }
+        };
+        let (a, b) = (deep(200_000), deep(200_000));
+        assert_eq!(a, b);
+        assert_ne!(a, deep(199_999));
+        assert!(format!("{a:?}").contains(r#"["i199999", "i199998", "#));
+        assert_eq!(
+            a.with_repeat_index("i0").unwrap_err().code,
+            ErrorCode::DuplicateName
+        );
     }
 }

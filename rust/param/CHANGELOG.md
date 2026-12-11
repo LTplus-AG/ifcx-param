@@ -20,7 +20,8 @@
 - `expr`: `Scope::with_repeat_index` rejects an index equal to an enclosing repeat's
   (`duplicateName`, Annex C item 46), where it replaced it. The scope it returns shares the
   namespace instead of copying it, so a definition with many inputs and many repeats loads in
-  memory linear in its size.
+  memory linear in its size. Two scopes are equal when their names match and their repeat
+  indices match in nesting order.
 - `definition`: `group` and `switch` load and evaluate (`spec/ops.md`, Structure). The ops of a
   definition load into an op graph, and evaluation expands it into flat records in the
   canonical order, each record's `frames` its own `at` and then each enclosing op's `at`,
