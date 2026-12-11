@@ -58,31 +58,36 @@ npm test        # node --test
 ## Releasing
 
 `.github/workflows/release-npm.yml` publishes through npm trusted publishing: no token, with
-provenance. It runs on a tag `ifcx-param-npm-v<version>` (or by hand), builds and tests as CI does,
-checks the tag against `package.json` and runs `npm publish`. A run by hand publishes `main`.
+provenance. It runs on a tag `ifcx-param-npm-v<version>` on `main`, builds and tests as CI does,
+checks the tag against `package.json` and runs `npm publish`. A run by hand on `main` publishes
+only when that tag is on `main`'s head, to retry a failed release.
 
-1. Set `version` in `package.json` to the crate's version and merge.
-2. Tag that commit on `main` and push the tag:
+`package.json` carries the crate's version; a test fails when they differ, so the PR that bumps
+the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
 
-   ```sh
-   git tag ifcx-param-npm-v0.3.0 && git push origin ifcx-param-npm-v0.3.0
-   ```
+```sh
+git tag ifcx-param-npm-v0.3.0 && git push origin ifcx-param-npm-v0.3.0
+```
 
 ### First release
 
-npm can only trust a workflow for a package that exists, so a maintainer does this once, logged in
-to npm with npm 11.15 or later, before pushing the first tag. A placeholder `0.0.0` claims the
-name; every real version then comes from the workflow.
+npm can only trust a workflow for a package that exists, so a maintainer does this once before
+pushing the first tag. A placeholder `0.0.0` claims the name; every real version then comes from
+the workflow.
 
-```sh
-mkdir ifcx-param-placeholder && cd ifcx-param-placeholder
-printf '{"name":"ifcx-param","version":"0.0.0","description":"Placeholder that reserves the name; use 0.3.0 or later","license":"MPL-2.0","repository":{"type":"git","url":"git+https://github.com/LTplus-AG/ifcx-param.git"}}\n' > package.json
-npm publish --access public
-npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.3.0 or later"
-npm trust github ifcx-param --file release-npm.yml --repo LTplus-AG/ifcx-param --env npm-publish --allow-publish
-```
+1. Create the GitHub environment `npm-publish` in the repository settings, with a required
+   reviewer and deployment rules that allow only the branch `main` and tags `ifcx-param-npm-v*`.
+   npm trusts any run of the workflow in that environment, so these rules are what stop a writer
+   from publishing alone. Create them before step 2: until the environment exists, a run that
+   names it creates it without rules.
+2. Logged in to npm with npm 11.15 or later:
 
-Then create the GitHub environment `npm-publish` in the repository settings with a required
-reviewer and deployment rules that allow only the branch `main` and tags `ifcx-param-npm-v*`.
-npm trusts any run of the workflow in that environment, so these rules are what stop a writer from
-publishing alone. Push the tag as above.
+   ```sh
+   mkdir ifcx-param-placeholder && cd ifcx-param-placeholder
+   printf '{"name":"ifcx-param","version":"0.0.0","description":"Placeholder that reserves the name; use 0.3.0 or later","license":"MPL-2.0","repository":{"type":"git","url":"git+https://github.com/LTplus-AG/ifcx-param.git"}}\n' > package.json
+   npm publish --access public
+   npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.3.0 or later"
+   npm trust github ifcx-param --file release-npm.yml --repo LTplus-AG/ifcx-param --env npm-publish --allow-publish
+   ```
+
+3. Push the tag as above.

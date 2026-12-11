@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 
-# One run per ref; a second tag gets its own group, so a pending run is never dropped.
+# One group per ref, so each tag gets its own run. Within a ref GitHub keeps one pending run.
 concurrency:
   group: release-npm-${{ github.ref }}
   cancel-in-progress: false
@@ -35,8 +35,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A tag must name the version in npm/package.json and point at a commit on main; a run by
-      # hand publishes main only.
+      # A tag must name the version in npm/package.json and point at a commit on main. A run by
+      # hand (a retry) publishes main only, and only when that tag is on main's head.
       - name: Check ref and version
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -54,6 +54,9 @@ jobs:
             fi
           elif [ "$REF_NAME" != main ]; then
             echo "::error::a run by hand publishes main, not $REF_NAME"
+            exit 1
+          elif [ "$(git rev-parse -q --verify "refs/tags/ifcx-param-npm-v$VERSION^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "::error::main's head $GITHUB_SHA does not carry the tag ifcx-param-npm-v$VERSION"
             exit 1
           fi
       # The same steps as the `npm package` job in ci.yml (no rust-cache: a release builds from
