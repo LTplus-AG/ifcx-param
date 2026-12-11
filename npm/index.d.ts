@@ -88,6 +88,8 @@ export class Document {
   readonly form: 'source' | 'canonical';
   readonly canonical: string;
   describe(): Description;
+  /** Values a definition rejects come back as diagnostics; throws an Error only when `values`
+   * is not a JSON object. */
   flex(values?: Record<string, FlexValue>, options?: { representations?: string[] }): Flex;
   free(): void;
 }

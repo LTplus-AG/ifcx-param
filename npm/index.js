@@ -4,7 +4,10 @@
 
 // The ifcx-param document API (ADR 0020, D1 and D16) over the wasm build of the crate's
 // `document` module. Values cross as JSON text; this wrapper parses them.
-import initWasm, { initSync as initWasmSync, ParamDocument, version as wasmVersion } from './pkg/ifcx_param_wasm.js';
+import initWasm, { initSync as initWasmSync, ParamDocument } from './pkg/ifcx_param_wasm.js';
+
+/** The version of the `ifcx-param` crate in the wasm module. */
+export { version } from './pkg/ifcx_param_wasm.js';
 
 /** Loads the wasm module: from `source` (a URL, a Response, bytes or a WebAssembly.Module), or
  * by default from `pkg/ifcx_param_wasm_bg.wasm` next to this file through `fetch`. */
@@ -18,11 +21,6 @@ export function initSync(module) {
   initWasmSync({ module });
 }
 
-/** The version of the `ifcx-param` crate in the wasm module. */
-export function version() {
-  return wasmVersion();
-}
-
 /** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
 export function load(doc) {
   const text = typeof doc === 'string' ? doc : JSON.stringify(doc);
@@ -34,6 +32,15 @@ export function load(doc) {
     throw e;
   }
   return { ok: true, document: new Document(inner) };
+}
+
+/** Runs a binding call, turning the message string it throws into an Error. */
+function call(f) {
+  try {
+    return f();
+  } catch (e) {
+    throw typeof e === 'string' ? new Error(e) : e;
+  }
 }
 
 /** A loaded definition document. */
@@ -56,12 +63,12 @@ export class Document {
 
   /** The inputs, derived values, checks and representations. */
   describe() {
-    return JSON.parse(this.#inner.describe());
+    return JSON.parse(call(() => this.#inner.describe()));
   }
 
   /** Evaluates with `values` over the defaults, under the bake profile `representations`. */
   flex(values = {}, { representations = [] } = {}) {
-    return JSON.parse(this.#inner.flex(JSON.stringify(values), representations));
+    return JSON.parse(call(() => this.#inner.flex(JSON.stringify(values), representations)));
   }
 
   /** Frees the wasm memory now, rather than when the object is collected. */

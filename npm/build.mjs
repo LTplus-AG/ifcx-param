@@ -16,14 +16,21 @@ const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: ['ignore'
 const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
 const pinned = /\[\[package\]\]\nname = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];
 const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen';
-const cli = run(bindgen, ['--version']).trim().split(' ')[1];
+let cli;
+try {
+  cli = run(bindgen, ['--version']).trim().split(' ')[1];
+} catch {
+  console.error(`cannot run the wasm-bindgen CLI \`${bindgen}\`; install ${pinned} or set WASM_BINDGEN`);
+  process.exit(1);
+}
 if (cli !== pinned) {
   console.error(`wasm-bindgen CLI ${cli} does not match the crate ${pinned} in Cargo.lock`);
   process.exit(1);
 }
 
 run('cargo', ['build', '-p', 'ifcx-param-wasm', '--release', '--locked', '--target', 'wasm32-unknown-unknown']);
-const target = process.env.CARGO_TARGET_DIR || join(root, 'target');
+// Cargo's own answer, so CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR and build.target-dir all count.
+const target = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'])).target_directory;
 const wasm = join(target, 'wasm32-unknown-unknown', 'release', 'ifcx_param_wasm.wasm');
 run(bindgen, ['--target', 'web', '--out-dir', join(root, 'npm', 'pkg'), wasm]);
 console.log('built npm/pkg');

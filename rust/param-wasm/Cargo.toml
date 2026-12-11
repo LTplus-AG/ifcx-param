@@ -17,7 +17,7 @@ publish = false
 # No unit tests: the bindings are tested under Node (`npm/test`). A test binary would also link
 # the wasm-bindgen imports, which wasmtime cannot satisfy on wasm32-wasip1.
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 test = false
 doctest = false
 

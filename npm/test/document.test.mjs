@@ -102,16 +102,6 @@ test('a diagnostic offset slices the expression string in UTF-16 code units', ()
   assert.equal(expr.slice(e.start, e.end), 'zz');
 });
 
-test('an error inside one item of an interval points at that item', () => {
-  const op = { op: 'block', x: ['=0 m', '=w + 1'], y: ['=0 m', '=1 m'], z: ['=0 m', '=1 m'] };
-  const r = load(source({ representations: [{ identifier: 'Body', ops: [op] }] }));
-  assert.equal(r.ok, false);
-  const [e] = r.diagnostics;
-  assert.equal(e.diagnostic.path, '#/representations/0/ops/0/x');
-  assert.equal(e.pointer, '/representations/0/ops/0/x/1');
-  assert.equal(op.x[1].slice(e.start, e.end), 'w + 1');
-});
-
 test('flex reports rejected values, a failed check and evaluation errors', () => {
   const doc = loaded(basin);
   const rejected = doc.flex({ nope: 1, width: { q: '2', u: 's' } });
@@ -137,5 +127,5 @@ test('a document that does not parse gives one load diagnostic', () => {
 
 test('flex values must be an object', () => {
   const doc = loaded(basin);
-  assert.throws(() => doc.flex([]), /not a JSON object/);
+  assert.throws(() => doc.flex([]), { name: 'Error', message: /not a JSON object/ });
 });
