@@ -197,7 +197,8 @@ impl Document {
     /// bake profile `representations` (`Body` is always in it). A value is a typed literal, as a
     /// flex case writes it (`{"q": "900", "u": "mm"}`, `3`, `true`, `"text"`,
     /// `{"enum": "Hand", "member": "left"}`), or its stored form; a material is its URI, and a
-    /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5), or is unset without one.
+    /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5), or is
+    /// unset without one.
     ///
     /// A slot candidate resolves nowhere: [`Document::flex_with`] resolves it.
     pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {

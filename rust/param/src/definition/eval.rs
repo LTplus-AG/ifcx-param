@@ -486,7 +486,9 @@ impl Definition {
         self.run(&values, Some(&uris), profile, resolver, trace)
     }
 
-    /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
+    /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
+    /// URI, not a node path, and one left out with no default is unset. `None` is a node's values,
+    /// where a material left out is `missingMaterial`.
     pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
