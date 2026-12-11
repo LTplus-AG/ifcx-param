@@ -62,9 +62,10 @@ The [M1a tracker](https://github.com/LTplus-AG/ifcx-param/issues/34) holds the w
 **2026-12-11.** D15's registry code `unsupported` has no error kind: a tool reports it apart from
 its diagnostics, and it claims validity only as far as the implementation checked
 ([error codes](../../../spec/error-codes.md#not-implemented)). D15 reads: every AST that loads
-has a text form within `limitUnitNames`. A quantity literal whose dimension needs more than 64 unit names in the printer's form keeps
-loading ([L1](../../../spec/limits.md#decisions) unchanged), and the printer reports
-`NoTextForm` for it.
+has a text form within `limitUnitNames`, that is, when each quantity literal's dimension fits in
+64 unit names in the printer's form. A literal past that keeps loading
+([L1](../../../spec/limits.md#decisions) unchanged; loading bounds its exponents only by
+`limitExponent`), and the printer reports `NoTextForm` for it.
 
 | # | Decision |
 |---|---|

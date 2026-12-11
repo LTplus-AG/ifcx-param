@@ -3,7 +3,8 @@
 ## Unreleased
 
 Breaking: `Definition::load` reports every load error; expression text that wrote a unit, an
-unspaced `/` or `.` and a declared name, enum or lambda variable that is also a unit (`1 l/s`
+unspaced `/` or `.` and any declared name (input, table, context, enum) or lambda variable that
+is also a unit (`1 l/s`
 with an input `s`, `2 m/(s)`, `2 m.s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`)
 lowers to a different node, and such text whose run is no unit (`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
@@ -40,8 +41,9 @@ variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
   compound unit (`0.005 m3/s`) of base unit names. Among nodes that load, `NoTextForm` remains
   only for a dimension whose printed form passes 64 unit names, which text written with derived
   units can reach (`1 W.W.W.W.W.W.W.W.W.W.W.W.W.W` prints as 66 names).
-  ADR 0020 D15 now reads that every AST that loads has a text form within `limitUnitNames`
-  (amended 2026-12-11); such literals keep loading.
+  ADR 0020 D15 now reads that every AST that loads has a text form when each literal's dimension
+  fits in `limitUnitNames` unit names in the printer's form (amended 2026-12-11); literals past
+  that keep loading.
 - `expr`: an enum member in a wire AST under a lambda whose variable is the enum's name is the
   new load error `ErrorCode::ShadowedEnum`, since text cannot write it.
 - `expr`: `EvalErrorCode::Unsupported` maps to the new registry code `unsupported`; every

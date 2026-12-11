@@ -250,8 +250,8 @@ the result.
    rule read "A literal takes one unit and no compound: `1 l/s` is `1 l` divided by the name
    `s`". A glued unit part is read before names are resolved, whatever the scope binds, so text
    with a declared name that is also a unit after an unspaced `/` or `.` lowers to a different
-   node under the two readings: an input (`1 l/s` with an input `s`), a lambda variable or an
-   enum (`2 m/K.x` with an enum `K`). After a unit, `(` groups a denominator and `.` joins
+   node under the two readings. That holds for any declared name and for a lambda variable: an
+   input (`1 l/s` with an input `s`), a table or context, or an enum (`2 m/K.x` with an enum `K`). After a unit, `(` groups a denominator and `.` joins
    units only as part of a whole `UnitPart`; otherwise they keep their meaning as grouping and field access (`2 m/(a)`, `2 mm.x`). A
    unit name followed by `(` is a call (grammar rule 4) and starts no unit or part: `2 m/min(3, 4)`
    divides by the call.

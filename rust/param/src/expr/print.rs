@@ -22,10 +22,10 @@ const LAMBDA: u8 = 1;
 /// single spaces around binary operators, `, ` between arguments, and each literal written as
 /// its shortest round-trip decimal in a unit of factor 1 for its dimension, compound where no
 /// named unit has it (`m3/s`). A quantity whose dimension needs more than `limitUnitNames` unit
-/// names (`{"m": 200}`, for one) has no literal text form and is an error, as is a call to a name
-/// text cannot call, as is a member of an enum whose name a lambda variable around it shadows.
-/// Lowering rejects the last two, so only the first is an error for a node that loads. Like
-/// [`Node::to_json`], it recurses once per level.
+/// names in that form (`{"m": 200}`, for one) has no literal text form here and is an error, as
+/// is a call to a name text cannot call, as is a member of an enum whose name a lambda variable
+/// around it shadows. Lowering rejects the last two, so only the first is an error for a node
+/// that loads. Like [`Node::to_json`], it recurses once per level.
 pub fn to_text(node: &Node) -> Result<String, Error> {
     Ok(format!("= {}", print(node, &mut Vec::new())?.0))
 }
