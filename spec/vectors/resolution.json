@@ -1565,6 +1565,83 @@
           ]
         }
       ]
+    },
+    "example.org/test/huge-step@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/huge-step",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "far": {
+          "type": "length",
+          "default": {
+            "q": "0",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "-100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "u": "m"
+            },
+            {
+              "q": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "u": "m"
+            }
+          ],
+          "step": {
+            "q": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "u": "m"
+          }
+        },
+        "tenth": {
+          "type": "length",
+          "default": {
+            "q": "0",
+            "u": "m"
+          },
+          "step": {
+            "q": "0.1",
+            "u": "m"
+          }
+        },
+        "fine": {
+          "type": "length",
+          "default": {
+            "q": "0",
+            "u": "m"
+          },
+          "range": [
+            {
+              "q": "0",
+              "u": "m"
+            },
+            {
+              "q": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "u": "m"
+            }
+          ],
+          "step": {
+            "q": "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+            "u": "m"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "board",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
     }
   },
   "cases": [
@@ -1611,6 +1688,9 @@
     {"id":"row-without-must-match","section":"value-resolution.md#rows","note":"the table has no mustMatchRow, so the type node's values stand","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel-pair@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"C1","ifcxparam::value::org.example::test.panel-pair::width":{"real":"0.65"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.65"}}}},
     {"id":"flex-type-scoped","section":"value-resolution.md#flex-cases","note":"no type node, so a type-scoped value is no override","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"800","u":"mm"}}},"expect":{"status":"current","values":{"width":{"real":"0.8"}}}},
     {"id":"flex-range","section":"value-resolution.md#flex-cases","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"1500","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"#/inputs/width"}}},
+    {"id":"flex-step-difference-overflows","section":"value-resolution.md#range-step-and-allowed","note":"v - base overflows to infinity, so the value is off its step","definition":"example.org/test/huge-step@1.0.0","flex":{"values":{"far":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"#/inputs/far"}}},
+    {"id":"flex-step-quotient-overflows","section":"value-resolution.md#range-step-and-allowed","note":"(v - base) / step overflows to infinity, so the value is off its step","definition":"example.org/test/huge-step@1.0.0","flex":{"values":{"fine":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"#/inputs/fine"}}},
+    {"id":"flex-step-midpoint","section":"value-resolution.md#range-step-and-allowed","note":"an exact multiple of the step whose binary64 quotient (v - base) / step is 4074037767877553.5, midway between two integers, so the value is off its step","definition":"example.org/test/huge-step@1.0.0","flex":{"values":{"tenth":{"q":"407403776787755.4","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"#/inputs/tenth"}}},
     {"id":"flex-no-row","section":"value-resolution.md#flex-cases","note":"a value no row holds, under mustMatchRow: flex cases run without row validation","definition":"example.org/test/panel-pair@1.0.0","flex":{"values":{"width":{"q":"750","u":"mm"}}},"expect":{"status":"current","values":{"width":{"real":"0.75"}}}},
     {"id":"nested-defaults","section":"value-resolution.md#slots-and-nested-values","note":"the slot input reads its default; side binds projection, fixed binds nothing","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.07"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.07"},"grip":"round"}}}},
     {"id":"nested-binding","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.08"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.08"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":true},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"},"side:h1":{"projection":{"real":"0.08"},"grip":"round"}}}},

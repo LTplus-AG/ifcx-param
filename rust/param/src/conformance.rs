@@ -84,7 +84,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Value resolution and the evaluation of an instance.
+    /// Value resolution of a node: carrier composition, stored values and rows.
     Resolution,
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
     Identity,
@@ -375,7 +375,7 @@ fn layout(kind: Kind) -> Layout {
         Kind::Resolution => (
             &["cases"],
             &["format", "description", "definitions"],
-            Cases::NotYet(NotYet::Resolution),
+            Cases::Run(|x, _, c| resolution::run(x.file, c)),
         ),
         Kind::Identity => (
             &["cases", "errors", "globalIds"],
@@ -421,6 +421,16 @@ fn layout(kind: Kind) -> Layout {
 fn document_text(case: &Value) -> Result<String, Outcome> {
     canonical_string(get(case, "document").unwrap_or(&Value::Null))
         .map_err(|e| Outcome::Fail(format!("document does not serialise: {e}")))
+}
+
+/// A resolver over a bundle of definitions by pin, each given as its canonical bytes; the
+/// digest is not read.
+fn bundle_resolver(bundle: Option<&Value>) -> impl Fn(&str, &str) -> Option<String> + '_ {
+    move |pin, _| {
+        bundle
+            .and_then(|b| get(b, pin))
+            .and_then(|d| canonical_string(d).ok())
+    }
 }
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -767,6 +777,8 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
         .first()
         .map(|e| format!("the file's scope fails to load: {e}"))
 }
+
+mod resolution;
 
 mod lowering {
     //! `Kind::Lowering`: a case lowers in a definition that declares the file's scope, with the
@@ -1998,12 +2010,7 @@ mod limits {
     fn document(case: &Value, own: &str, code: &str) -> Result<Verdict, Outcome> {
         let text = document_text(case)?;
         // The bundle resolves each pin; its digests are all zeros, step 2 being outside these.
-        let bundle = get(case, "bundle");
-        let resolve = |pin: &str, _: &str| {
-            bundle
-                .and_then(|b| get(b, pin))
-                .and_then(|d| canonical_string(d).ok())
-        };
+        let resolve = bundle_resolver(get(case, "bundle"));
         let Err(diagnostics) = crate::document::Document::load_with(&text, &resolve) else {
             return Ok(Verdict::Accepted);
         };

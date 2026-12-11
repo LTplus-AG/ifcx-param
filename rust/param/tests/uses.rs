@@ -1371,6 +1371,39 @@ fn a_flex_default_material_is_its_uri_at_the_root_too() {
     assert_eq!(got, [Some(uri.clone()), Some(uri)]);
 }
 
+/// A value a `use` binds is tested against the nested input's range once every binding has
+/// evaluated (`spec/value-resolution.md`, Range, step and allowed).
+#[test]
+fn a_bound_value_is_tested_at_the_nested_input() {
+    let ranged = definition("leaf", BLOCK).replace(
+        r#""n": {"type": "integer", "default": 1}"#,
+        r#""n": {"type": "integer", "default": 1, "range": [1, 3]}"#,
+    );
+    let root = |values: &str| {
+        let values = format!(r#", "values": {{{values}, "mat": "= mat"}}"#);
+        definition("root", &format!("[{}]", use_op("u", "leaf", &values)))
+    };
+    let run = |values: &str| match evaluate(&root(values), &[("leaf", ranged.clone())]) {
+        Ok(_) => None,
+        Err(Failure::Evaluation { code, path, at, .. }) => Some((code, path, at)),
+        Err(other) => panic!("{other:?}"),
+    };
+    assert_eq!(run(r#""n": "= 3""#), None);
+    // At the nested input under the use site, read at its binding.
+    assert_eq!(
+        run(r#""n": "= 4""#),
+        Some((
+            "range",
+            "u#/inputs/n".to_string(),
+            Some("#/representations/0/ops/0/values/n".to_string())
+        ))
+    );
+    // Every binding evaluates before the tests: `w`, after `n`, fails as it evaluates.
+    let (code, path, _) = run(r#""n": "= 4", "w": "= w / 0""#).expect("fails");
+    assert_ne!(code, "range");
+    assert_eq!(path, "#/representations/0/ops/0/values/w");
+}
+
 /// A `use` that merges unsplit records into a key whose own records are split is
 /// `mixedPartition` at the `ops` of the entry that mixed it, after the last entry of that key
 /// (`spec/hashes-records.md`, Material partition).

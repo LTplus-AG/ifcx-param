@@ -147,6 +147,10 @@ tested:
 | A nested value from a binding or a slot value's `values`, the slot `default`'s included | when step 6 expands the `use` | evaluation error of the top-level instance |
 | A flex case value | as an own key of an occurrence, whatever the input's scope | the case's `error` |
 
+A `step`, a segment's included, is positive as an exact decimal (the schema's `positiveDecimal`),
+and its SI binary64 by lowering rule 2 must be positive too: a step whose SI value rounds to 0,
+such as 10^-330 m, is a load error at the `step`, as a zero step is (clarified 2026-12-11).
+
 A binding is evaluated when step 6 expands its `use`, whether or not the nested definition reads
 the input it binds: the value test and the child's stored values both need it. An error in a binding
 is an evaluation error of the instance.

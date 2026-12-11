@@ -45,7 +45,11 @@ evaluator does not implement yet: the document is valid as far as it checked. `p
 present, names the member whose work tripped the kernel-steps watchdog: the instance is pending,
 which is no failure.
 
-Value tests (`range`, `step`, `allowed`, `steps`) are not applied yet.
+Value tests (`range`, `step`, `allowed`, `steps`) apply at load and in `flex`. A `default`
+outside them is a load error at `#/inputs/<id>/default`; a flex value outside them fails with
+`range`, `step` or `allowed` at `#/inputs/<id>`, and a value a `use` by `ref` binds at
+`<site>#/inputs/<id>`, where `<site>` is the use's id joined with its repeat keys by `:`, and
+the sites of nested uses are joined by `/`, outermost first.
 
 ## Build and test
 

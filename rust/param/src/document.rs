@@ -14,8 +14,10 @@
 //! source document, the pointer of its text and offsets in UTF-16 code units (D5, D12).
 //!
 //! What the slice evaluator covers is what loads; a member past it is reported as `unsupported`,
-//! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) are not applied
-//! yet ([`Definition::evaluate`]).
+//! apart from the diagnostics. Value tests (`range`, `step`, `allowed`, `steps`) apply to each
+//! `default` at load (failing at `#/inputs/<id>/default`), to each value [`Document::flex`] and
+//! [`Definition::evaluate`] are given (at `#/inputs/<id>`), and to each value a `use` by `ref`
+//! binds (at `<site>#/inputs/<id>`).
 
 use std::collections::BTreeMap;
 
@@ -226,26 +228,29 @@ impl Flex {
     /// (the record set, `spec/hashes-records.md`) when the instance evaluated. Each check is
     /// `"pass"` or `"fail"`, as a flex case expects them.
     pub fn to_json(&self) -> Value {
-        let checks = self
-            .checks
-            .iter()
-            .map(|(id, holds)| {
-                let outcome = if *holds { "pass" } else { "fail" };
-                (id.clone(), Value::String(outcome.into()))
-            })
-            .collect();
         let mut out = match report(&self.diagnostics()) {
             Value::Object(m) => m,
             _ => BTreeMap::new(),
         };
         out.insert("derived".into(), Value::Object(self.derived.clone()));
-        out.insert("checks".into(), Value::Object(checks));
+        out.insert("checks".into(), checks_json(&self.checks));
         if let Ok(e) = &self.result {
             out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
             out.insert("records".into(), e.records().clone());
         }
         Value::Object(out)
     }
+}
+
+/// Each root check's outcome, `"pass"` or `"fail"`, as a flex case expects them.
+pub(crate) fn checks_json(checks: &BTreeMap<String, bool>) -> Value {
+    let outcome = |holds: bool| if holds { "pass" } else { "fail" };
+    Value::Object(
+        checks
+            .iter()
+            .map(|(id, holds)| (id.clone(), Value::String(outcome(*holds).into())))
+            .collect(),
+    )
 }
 
 /// `{"diagnostics": [...], "unsupported": [...]}`: the failures, then apart from them the
@@ -299,7 +304,7 @@ impl Diagnostic {
         }
     }
 
-    fn evaluation(f: &Failure) -> Vec<Self> {
+    pub(crate) fn evaluation(f: &Failure) -> Vec<Self> {
         let message = f.to_string();
         match f {
             Failure::Validation(errors) => errors

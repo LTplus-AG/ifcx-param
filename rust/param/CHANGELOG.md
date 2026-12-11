@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
+  input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
+  integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
+  positive, and so is its SI value (a step that rounds to 0 is a load error, clarified
+  2026-12-11); a range is not reversed, an angle writes all or none of its bounds and step in
+  `deg`, `allowed` holds no value twice, and a segment starts at or after the previous one's
+  end. A `default` that fails its test is a load error at `default`. `evaluate` and `flex`
+  test each value given, in input id order, at `#/inputs/<id>`, before derived values; each
+  value a non-shared `use` by `ref` binds is tested once every binding has evaluated, at
+  `<site>#/inputs/<id>`, read at its binding. Codes: `range`, `step`, `allowed`; a value
+  outside its range and off its step is `range`. The step test is exact: k is the nearest
+  integer to the binary64 quotient (v - base) / step, and base + k × step is summed exactly
+  and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
+  is not finite, is off the step.
+- `conformance`: `resolution.json` runs its flex cases: status, values, `uses`, checks and the
+  diagnostic are compared. Node cases wait for carrier composition, and cases with a shared
+  `use` for the subset.
 - `definition`: a solid with neither `material` nor `part` loads and takes the object's
   material: its records have no `part`, and its partition entry has no `part` and no
   `material` edge (Annex C item 47). A record-set key whose own solids mix split and unsplit
