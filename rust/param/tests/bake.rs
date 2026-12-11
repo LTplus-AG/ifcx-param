@@ -985,6 +985,7 @@ fn markers_carry_registry_reasons() {
         code,
         path: "#/derived/a/expr".into(),
         at: None,
+        source: None,
     };
     assert_eq!(
         m(evaluation("divisionByZero").marker()),
@@ -994,6 +995,7 @@ fn markers_carry_registry_reasons() {
         path: "#/derived/a/expr".into(),
         what: "a construct".into(),
         at: None,
+        source: None,
     };
     assert_eq!(m(unsupported.marker()), None);
     assert_eq!(m(Failure::Validation(Vec::new()).marker()), None);
