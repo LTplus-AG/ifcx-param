@@ -567,9 +567,14 @@ fn evaluate_case(
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
         Err(Failure::Pending { .. }) => Ok(Err(NotYet::Limit)),
-        // A slot candidate the vectors do not hold waits, as a `use` of one does.
+        // A slot candidate the vectors do not hold waits, as a `use` of one does, and so does a
+        // supplied mesh: these formats have no pin list or mesh bytes.
         Err(Failure::Slot {
             code: "unresolved", ..
+        })
+        | Err(Failure::Load {
+            code: "meshUnresolved",
+            ..
         }) => Ok(Err(NotYet::Definition)),
         Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
             Ok(Err(NotYet::Subset))

@@ -45,8 +45,9 @@ export function supplied(bundle, ok, DIGEST) {
   ok(Number.isInteger(LIMIT_EMBEDDED) && Number.isInteger(LIMIT_JSON_DEPTH)
     && intakeError('[]', 9, 1) === null && intakeError('[[]]', 9, 1) === 'limitJsonDepth'
     && intakeError('"[["', 9, 1) === null && intakeError({ a: [] }, 9, 1) === 'limitJsonDepth'
-    && intakeError('éa', 3, 9) === null && intakeError('éé', 3, 9) === 'limitEmbedded',
-  'self-check: the intake limits are read from limits.md and count nesting outside strings and UTF-8 bytes');
+    && intakeError('éa', 3, 9) === null && intakeError('éé', 3, 9) === 'limitEmbedded'
+    && intakeError(`x${'['.repeat(LIMIT_JSON_DEPTH + 1)}`) === 'limitJsonDepth',
+  'self-check: the intake limits are read from limits.md and count nesting outside strings, in bytes that are not JSON too, and UTF-8 bytes');
   const list = bundle.pins ?? [];
   const pinsOk = ok(Array.isArray(list) && list.every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');
   const held = bundle.meshes ?? {};

@@ -1093,7 +1093,7 @@ impl Run<'_> {
     /// the pin list at load. The mesh is kept for bake.
     fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
         let Val::String(d) = self.eval(digest, path)? else {
-            unreachable!("digest is typed a string at load")
+            return Err(Self::fail(path.to_string(), "meshDigest"));
         };
         if !pattern::digest(&d) {
             return Err(Self::fail(path.to_string(), "meshDigest"));

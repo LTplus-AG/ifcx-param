@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use super::bake::triple;
 use crate::hash::digest;
-use crate::jcs::{canonical_string, parse_document, JcsError, Value};
+use crate::jcs::{canonical_string, parse_document, Value, MAX_DOCUMENT_DEPTH};
 use crate::kernel::Mesh;
 
 /// `limitEmbedded`: the bytes of one embedded supplied mesh. A point takes at least 8 bytes
@@ -52,19 +52,20 @@ impl Meshes {
     ///
     /// Fails with the code of an intake limit the bytes exceed, `limitEmbedded` or
     /// `limitJsonDepth` (`spec/limits.md`), leaving the digest unresolved: a validation error of
-    /// the file that carries them. `limitMesh` cannot trip within `limitEmbedded`, and the
+    /// the file that carries them. The depth counts brackets outside strings, whether or not the
+    /// bytes are JSON (`spec/evaluation.md`, Vectors). `limitMesh` cannot trip within `limitEmbedded`, and the
     /// per-file sums are the carrier reader's.
     pub fn insert(&mut self, digest: impl Into<String>, bytes: &str) -> Result<(), &'static str> {
         let digest = digest.into();
-        // The size is checked before the bytes are parsed.
+        // Both limits are checked before the bytes are parsed.
         let mesh = if bytes.len() > MAX_BYTES {
             Err("limitEmbedded")
+        } else if deeper_than(bytes, MAX_DOCUMENT_DEPTH) {
+            Err("limitJsonDepth")
         } else {
-            match parse_document(bytes) {
-                Err(JcsError::TooDeep { .. }) => Err("limitJsonDepth"),
-                Err(_) => Ok(None),
-                Ok(v) => Ok(resolve(&v, bytes, &digest)),
-            }
+            Ok(parse_document(bytes)
+                .ok()
+                .and_then(|v| resolve(&v, bytes, &digest)))
         };
         match mesh {
             Ok(Some(mesh)) => {
@@ -92,6 +93,35 @@ impl Meshes {
     pub(crate) fn placed(&self, digest: &str) -> Option<&Arc<Mesh>> {
         self.0.bytes.get(digest).filter(|_| self.pinned(digest))
     }
+}
+
+/// Whether `s` nests deeper than `limit`, counting `[` and `{` up and `]` and `}` down outside
+/// strings, a backslash in a string escaping the next character. Valid JSON or not, as
+/// `spec/tools/supplied-meshes.mjs` counts it.
+fn deeper_than(s: &str, limit: usize) -> bool {
+    let (mut depth, mut quoted, mut escaped) = (0isize, false, false);
+    for b in s.bytes() {
+        if escaped {
+            escaped = false;
+        } else if quoted {
+            match b {
+                b'\\' => escaped = true,
+                b'"' => quoted = false,
+                _ => {}
+            }
+        } else {
+            match b {
+                b'"' => quoted = true,
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth > limit as isize {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// The supplied mesh `v`, parsed from `bytes`, when it resolves under `want`: the object
@@ -183,6 +213,11 @@ mod tests {
             Err("limitEmbedded")
         );
         assert_eq!(m, Meshes::new());
+        // Depth is counted outside strings, in bytes that are not JSON too.
+        let broken = format!("x{}", "[".repeat(601));
+        assert_eq!(m.insert("d", &broken), Err("limitJsonDepth"));
+        let quoted = format!("\"\\\"{}\"", "[".repeat(601));
+        assert_eq!(m.insert("d", &quoted), Ok(()));
         // Bytes over a limit replace earlier bytes too, leaving the digest unresolved.
         let d = digest(TRIANGLE.as_bytes());
         m.pin(d.clone());

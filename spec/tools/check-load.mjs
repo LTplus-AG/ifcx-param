@@ -38,10 +38,11 @@ const anchors = (file) => {
   try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 };
-// Registry codes of kind load: a row `| `code` | load | ...`, and every row under Resolution.
+// Registry codes of kind load: a row `| `code` | load | ...`, and every row under Resolution but
+// `meshUnresolved`, which step 6 finds and no loader raises.
 const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
-const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
+const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -58,7 +59,7 @@ const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replac
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
-ok(LOAD_CODES.has('notPinned') && LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes are read as kind load');
+ok(['notPinned', 'unresolved', 'pinMismatch'].every((c) => LOAD_CODES.has(c)) && !LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes a loader raises are read as kind load');
 const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;

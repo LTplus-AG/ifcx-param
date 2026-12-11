@@ -249,7 +249,9 @@ non-canonical or hold a number that is not finite, such as `1e999`
 ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11, Annex C item 51). A
 mesh resolves from them only, never from a cache. Every `meshes` value, pinned or not, passes the
 intake limits `limitEmbedded` and `limitJsonDepth` ([limits.md](limits.md)) on the bytes it stands
-for; one that does not is a validation error of the file, which fails every case.
+for; one that does not is a validation error of the file, which fails every case. Its depth
+counts `[` and `{` up and `]` and `}` down outside strings, a backslash in a string escaping the
+next character, whether or not the bytes are JSON.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members

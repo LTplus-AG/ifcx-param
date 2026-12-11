@@ -49,7 +49,7 @@ const VECTORS: &[Vectors] = vectors![
     ("meshes.json", Meshes, 56, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 5),
-    ("resolution.json", Resolution, 175, 146),
+    ("resolution.json", Resolution, 176, 147),
     ("transforms.json", Transforms, 19, 0),
 ];
 
@@ -1295,32 +1295,34 @@ fn limit_cases_check_what_they_pin() {
     assert!(failed(&case("limitUseDepth", &unresolved)));
 }
 
-/// A worked example that places a supplied mesh waits: the records format has no pin list, so
-/// its literal digest is off the list.
+/// A worked example that places a supplied mesh waits: the records format has no pin list or
+/// mesh bytes, so a literal digest is off the list at load and one chosen by value is
+/// `meshUnresolved` at step 6.
 #[test]
 fn an_example_with_a_mesh_waits() {
-    let mesh = format!(
-        r#"{{"op": "mesh", "id": "m", "digest": {{"op": "lit", "args": ["sha256-{}"]}},
-        "material": {{"op": "ref", "args": ["mat"]}}}}"#,
-        "1".repeat(64)
-    );
-    let root = format!(
-        r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/basin",
-        "version": "1.0.0", "language": "ifcx-param/1.0",
-        "inputs": {{"mat": {{"type": "material", "default": {{"uri": "https://example.org/m"}}}}}},
-        "representations": [{{"identifier": "Body", "ops": [{mesh}]}}]}}"#
-    );
-    let root = canonical_string(&parse(&root).unwrap()).unwrap();
-    let digest = ifcx_param::hash::digest(root.as_bytes());
-    let file = format!(
-        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
-    );
-    let report = run_with(Kind::Records, &file, &[&root]).unwrap();
-    assert!(
-        matches!(&report.cases[..], [c] if c.outcome == Wait(NotYet::Definition)),
-        "{:?}",
-        report.cases[0].outcome
-    );
+    let outcome = |digest: &str| {
+        let root = format!(
+            r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/basin",
+            "version": "1.0.0", "language": "ifcx-param/1.0",
+            "inputs": {{"mat": {{"type": "material", "default": {{"uri": "https://example.org/m"}}}},
+                "model": {{"type": "string", "default": "sha256-{}"}}}},
+            "representations": [{{"identifier": "Body", "ops": [{{"op": "mesh", "id": "m",
+                "digest": {digest}, "material": {{"op": "ref", "args": ["mat"]}}}}]}}]}}"#,
+            "1".repeat(64)
+        );
+        let root = canonical_string(&parse(&root).unwrap()).unwrap();
+        let digest = ifcx_param::hash::digest(root.as_bytes());
+        let file = format!(
+            r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}",
+            "values": {{"mat": {{"ref": "m1"}}}}}}]}}"#
+        );
+        let report = run_with(Kind::Records, &file, &[&root]).unwrap();
+        report.cases[0].outcome.clone()
+    };
+    let literal = format!(r#"{{"op": "lit", "args": ["sha256-{}"]}}"#, "1".repeat(64));
+    assert_eq!(outcome(&literal), Wait(NotYet::Definition));
+    let chosen = r#"{"op": "ref", "args": ["model"]}"#;
+    assert_eq!(outcome(chosen), Wait(NotYet::Definition));
 }
 
 /// A worked example of a definition with a `use` loads it with the vectors' document of its
@@ -1461,23 +1463,35 @@ fn expecting<'a>(member: &'a str, v: &'a str) -> impl FnOnce(&mut BTreeMap<Strin
     }
 }
 
-/// A flex `notEvaluable` case compares its diagnostics as a set (`spec/evaluation.md`, Vectors).
+/// `notEvaluable` diagnostics compare as a set (`spec/evaluation.md`, Vectors): a node case's
+/// listed in reverse still passes.
 #[test]
 fn not_evaluable_diagnostics_compare_as_a_set() {
-    let case = |diagnostics: String| {
-        resolution_case("flex-range", move |case| {
-            let flex = r#"{"values": {"width": true, "height": true}}"#;
-            case.insert("flex".into(), parse(flex).unwrap());
-            let expect = format!(r#"{{"status": "notEvaluable", "diagnostics": {diagnostics}}}"#);
-            case.insert("expect".into(), parse(&expect).unwrap());
-        })
-    };
-    let height = r#"{"attribute": "height", "code": "undeclaredKey", "kind": "validation"}"#;
-    let width = r#"{"attribute": "width", "code": "valueType", "kind": "validation"}"#;
-    assert_eq!(case(format!("[{height}, {width}]")), Pass);
-    assert_eq!(case(format!("[{width}, {height}]")), Pass);
-    assert!(fails("diagnostics ", &case(format!("[{width}, {width}]"))));
-    assert!(fails("diagnostics ", &case(format!("[{width}]"))));
+    assert_eq!(resolution_case("several-validation", |_| {}), Pass);
+    let reversed = resolution_case("several-validation", |case| {
+        let Some(Value::Object(expect)) = case.get_mut("expect") else {
+            panic!("expect")
+        };
+        let Some(Value::Array(d)) = expect.get_mut("diagnostics") else {
+            panic!("diagnostics")
+        };
+        d.reverse();
+    });
+    assert_eq!(reversed, Pass);
+}
+
+/// A flex case is `notEvaluable` only for `meshUnresolved`: one that expects it for a validation
+/// error of its values does not match.
+#[test]
+fn a_flex_case_is_not_evaluable_only_for_a_mesh() {
+    let outcome = resolution_case("flex-range", |case| {
+        let flex = r#"{"values": {"width": true}}"#;
+        case.insert("flex".into(), parse(flex).unwrap());
+        let expect = r#"{"status": "notEvaluable", "diagnostics": [{"attribute": "width",
+            "code": "valueType", "kind": "validation"}]}"#;
+        case.insert("expect".into(), parse(expect).unwrap());
+    });
+    assert!(fails("expected notEvaluable", &outcome), "{outcome:?}");
 }
 
 /// A resolution file's `pins` and `meshes` are read before a case runs: a pin that is not a
@@ -1502,7 +1516,16 @@ fn a_resolution_file_checks_its_pins_and_meshes() {
     let Some(Value::Object(meshes)) = file.get_mut("meshes") else {
         panic!("meshes")
     };
-    meshes.insert(unpinned, Value::String(deep));
+    meshes.insert(unpinned.clone(), Value::String(deep));
+    let outcome = resolution_case_in(file, "mesh-literal-pinned", |_| {});
+    assert!(fails("limitJsonDepth", &outcome), "{outcome:?}");
+    // The depth counts brackets outside strings in bytes that are not JSON too, as
+    // check-resolution.mjs counts it.
+    let mut file = resolution_file();
+    let Some(Value::Object(meshes)) = file.get_mut("meshes") else {
+        panic!("meshes")
+    };
+    meshes.insert(unpinned, Value::String(format!("x{}", "[".repeat(601))));
     let outcome = resolution_case_in(file, "mesh-literal-pinned", |_| {});
     assert!(fails("limitJsonDepth", &outcome), "{outcome:?}");
 }
