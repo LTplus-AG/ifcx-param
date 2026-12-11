@@ -44,12 +44,13 @@ const VECTORS: &[Vectors] = vectors![
     ("hashes.json", Hashes, 79, 49),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 39, 23),
+    ("load.json", Load, 7, 7),
     ("lowering.json", Lowering, 223, 223),
-    ("meshes.json", Meshes, 45, 0),
+    ("meshes.json", Meshes, 51, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 5),
-    ("resolution.json", Resolution, 118, 0),
-    ("transforms.json", Transforms, 17, 0),
+    ("resolution.json", Resolution, 127, 0),
+    ("transforms.json", Transforms, 19, 0),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -532,9 +533,9 @@ fn well_formed_cases_pass() {
         assert_eq!(one_file(kind, bad_enum).unwrap(), ["Pass"]);
     }
     // A name its failed declaration leaves undeclared still counts as read.
-    let lowering_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": "length"}},
+    let lowering_id = r#"{"id": "id", "text": "= _len", "scope": {"inputs": {"_len": "length"}},
         "error": "load"}"#;
-    let expressions_id = r#"{"id": "id", "text": "= Len", "scope": {"inputs": {"Len": {"type": "length"}}},
+    let expressions_id = r#"{"id": "id", "text": "= _len", "scope": {"inputs": {"_len": {"type": "length"}}},
         "error": "load"}"#;
     assert_eq!(one_file(Kind::Lowering, lowering_id).unwrap(), ["Pass"]);
     assert_eq!(
@@ -542,10 +543,10 @@ fn well_formed_cases_pass() {
         ["Pass"]
     );
     // A stand-in keeps a field path, and a pending type does not break the case.
-    let set = r#"{"id": "set", "text": "= Ls.layers", "scope": {"inputs": {"Ls": "layerSet"}},
+    let set = r#"{"id": "set", "text": "= _ls.layers", "scope": {"inputs": {"_ls": "layerSet"}},
         "error": "load"}"#;
     assert_eq!(one_file(Kind::Lowering, set).unwrap(), ["Pass"]);
-    let pending = r#"{"id": "path", "text": "= P", "scope": {"inputs": {"P": {"type": "path"}}},
+    let pending = r#"{"id": "path", "text": "= _p", "scope": {"inputs": {"_p": {"type": "path"}}},
         "error": "load"}"#;
     assert_eq!(one_file(Kind::Expressions, pending).unwrap(), ["Pass"]);
     // An input and a table of one name: the table fails, and the input still types.

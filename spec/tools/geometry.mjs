@@ -118,14 +118,14 @@ function outlines(p, trig) {
   switch (p.op) {
     case 'rectangle': positive(p.x, 'x'); positive(p.y, 'y'); return solid(rect(p.x, p.y));
     case 'rectangleHollow': {
-      positive(p.x, 'x'); positive(p.y, 'y');
+      positive(p.x, 'x'); positive(p.y, 'y'); positive(p.wall, 'wall');
       if (!(p.wall < Math.min(p.x, p.y) / 2)) fail('wall not below half the smaller side');
       const w = p.wall;
       return { outer: rect(p.x, p.y), inner: [[ou + w, ov + w], [ou + p.x - w, ov + w], [ou + p.x - w, ov + p.y - w], [ou + w, ov + p.y - w]] };
     }
     case 'circle': positive(p.radius, 'radius'); return { outer: ring(p.radius), centre: [ou, ov] };
     case 'circleHollow':
-      positive(p.radius, 'radius');
+      positive(p.radius, 'radius'); positive(p.wall, 'wall');
       if (!(p.wall < p.radius)) fail('wall not below radius');
       return { outer: ring(p.radius), inner: ring(p.radius - p.wall) };
     case 'polygon': {
@@ -227,7 +227,8 @@ export const bake = (mesh, frames) => ({
 // ---- Generated identity (transforms-identity.md, Generated identity) ----
 
 const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
-const OP_ID = /^[a-z][A-Za-z0-9]*$/;
+// The id grammar (Annex C item 46).
+const OP_ID = /^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$/;
 
 // steps: [{op, keys: [...]}], the enclosing non-shared uses then the use op itself.
 export function identity(parentPath, steps) {

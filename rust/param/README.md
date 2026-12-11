@@ -30,7 +30,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops, block envelopes, ports, anchors). A construct of a
   later release than the document's `language` is a load error, and anything else is
-  `LoadError::Unsupported`, which makes no claim that the document is valid.
+  `LoadError::Unsupported`, which makes no claim about the member it names. It reports every
+  load error of a document that passes the schema, sorted by field path.
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest.
   `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
@@ -86,6 +87,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `uses`, `packages` and `cuts` empty and no `base`, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
+| `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
 
 The runner relies on these members:
@@ -166,7 +168,8 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   the file, or one two different documents claim; a worked example whose digest names no
   document given to `run_with`.
 - **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
-  definition loads as `Unsupported`, a `sourceHash` preimage whose `uses`, `packages` or `cuts`
+  definition loads as `Unsupported`, a `Load` case whose document reports a member as
+  `Unsupported`, a `sourceHash` preimage whose `uses`, `packages` or `cuts`
   is not empty (or missing) or that has a `base`, and a generated child whose handedness the
   slice cannot state.
 - **needs document loading**: `Limits` document cases, and the raw `limitJsonDepth` case at the

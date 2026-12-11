@@ -43,6 +43,10 @@ node tools/check.mjs ../docs/examples   # validates the examples against the sch
 node tools/schemas.mjs                  # regenerates the canonical definition schema
 ```
 
+`tools/check-load.mjs` checks the shape of the load error vectors
+([Load vectors](evaluation.md#load-vectors)); from this directory, run
+`node tools/check-load.mjs vectors/load.json`.
+
 `tools/vectors.mjs` checks that the files in [vectors/](vectors/) match what `tools/geometry.mjs`,
 the reference computation of the mesh, frame and identity rules, gives; with `--write` it
 regenerates them. It also checks that the example elbow, basin bowl and handle `Body` meshes follow

@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+A breaking change: `Definition::load` reports every load error.
+
+- `definition`: `Definition::load` returns `Err(Vec<LoadError>)`, every load error of the
+  document sorted by field path, by the pointer's UTF-16 code units (E2, Annex C item 92); never
+  empty. A failure in one member no longer stops the members beside it, and an expression that
+  reads a name whose declaration failed is not checked again. Parsing, non-canonical bytes and a
+  schema failure still stop loading and are reported alone. `LoadError::Unsupported` now marks
+  only the member it names: loading goes on past it. New: `LoadError::path`. Known gap: a
+  document the schema rejects reports the first schema failure only.
+- `definition`: a solid with a `part` and no `material` is a load error at its `material` (Annex
+  C item 47; it was `Unsupported`). An `at` or a port `frame` with only one of `axis` and
+  `refDirection` is a load error at the missing one (item 72; it was `Unsupported`). A solid with
+  neither `material` nor `part` stays `Unsupported`: it takes the object's material, which the
+  slice does not evaluate.
+- `definition`: one id grammar, `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false`, for every
+  id (Annex C item 46): inputs, enums and their members, derived values, tables, ops, checks,
+  ports, envelopes and anchors. Upper-case ids such as `DN` and `B600` now load; a leading `_`
+  or a non-ASCII id is a load error. `Scope::declare` and `Scope::declare_enum` apply it to every
+  name they declare.
+- `definition`: a port `phases` above 3 is `portPhases`, as one below 1 already was.
+- `conformance`: `Kind::Load` runs `spec/vectors/load.json`, the load error vectors.
+
 ## 0.2.1 (2026-12-07)
 
 An additive API change: the `block` and `extrude` mesh that bake checks is now stable.
@@ -54,9 +78,9 @@ case of `numerics.json` and `builtins.json` passes.
   in the spec's canonical order: a derived value's error takes effect only
   where an evaluated expression reads it. The ports, the properties and the `ifc.occurrence`
   attributes are evaluated after geometry; the ports are kept for the derived record, the
-  others not yet. Provisional: a solid's
-  `material` must be a material input (Annex C item 47), and an `at` states `axis` and
-  `refDirection` together (item 72). Known gap: the value tests (`range`, `step`, `allowed`,
+  others not yet. A slice limit of a decided rule: a solid's
+  `material` must be a material input (Annex C item 47). An `at` states `axis` and
+  `refDirection` together (item 72, decided). Known gap: the value tests (`range`, `step`, `allowed`,
   `steps`) are not applied, so a value outside them evaluates and gets a `sourceHash`; the
   spec makes such an instance not evaluable. `Definition::load` checks every
   document against the canonical definition JSON Schema first (`spec/wire-schemas.md`, Use): a

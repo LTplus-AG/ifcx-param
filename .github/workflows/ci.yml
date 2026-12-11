@@ -121,6 +121,9 @@ jobs:
       - name: Resolution vectors
         working-directory: spec
         run: node tools/check-resolution.mjs ../docs/examples vectors/resolution.json
+      - name: Load vectors
+        working-directory: spec
+        run: node tools/check-load.mjs vectors/load.json
       - name: Limit vectors
         working-directory: spec
         run: node tools/limits.mjs

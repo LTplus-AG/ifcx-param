@@ -180,8 +180,9 @@ carries `kind` and `code` alone. A validation error found by evaluating a type n
 limit metered per instance, also carries `node` and `attribute`, the attribute being the value key,
 property key or `ifcxparam::ifc` whose value failed.
 A load error carries `kind` `load` and its [registry](error-codes.md) code.
-A loader reports every load error of a document, sorted by field path ([E2](#decisions)); no
-vector holds a load error's diagnostic yet, and vectors follow in M0.5. A step 2 outcome, or a slot candidate that fails to load, whose pin or digest a node
+A loader reports every load error of a document, sorted by field path ([E2](#decisions)): by the
+UTF-16 code units of the pointer, as ids and keys are ordered, so `/representations/10` comes
+before `/representations/2`. [Load vectors](#load-vectors) hold load error diagnostics. A step 2 outcome, or a slot candidate that fails to load, whose pin or digest a node
 key holds carries `node` and `attribute` of that key; any other load error carries `path` to the
 member that breaks the rule, or for a step 2 outcome the member that holds the pin, where there is
 one. A per-instance charge or `slotCycle` of a slot value carries `node` and `attribute` of the slot
@@ -265,3 +266,18 @@ definition.
 `spec/tools/check-resolution.mjs` runs every case with the example evaluator and a resolver
 written from these two files, and checks that every definition passes the source schema and the
 example lowering and that every code in the bundle is in the registry ([Checks](README.md#checks)).
+
+## Load vectors
+
+[vectors/load.json](vectors/load.json) holds load error vectors, in strict JSON with one case per
+line: `format` (`ifcx-param-load-vectors/1`), `description` and `cases`. A case has `id`,
+`section`, an optional `note`, `document`, a canonical definition, and `expect`, the document's
+load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
+field path of the root definition. A runner loads the document from its canonical bytes and
+compares the list. Each document passes the wire schemas, so a schema validator's choice of
+failures does not enter a case.
+
+`spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
+documents the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
+the document, and the order. The JavaScript tools have no full loader; the crate's conformance
+runner checks each case's outcome.

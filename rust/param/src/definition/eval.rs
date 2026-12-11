@@ -509,7 +509,7 @@ impl Run<'_> {
     /// A port's evaluated form, in the object frame: its `when`, then its members in name order.
     /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
     /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
-    /// quantity in SI, unrounded. None when its `when` is false; a `phases` below 1 is
+    /// quantity in SI, unrounded. None when its `when` is false; a `phases` outside 1 to 3 is
     /// `portPhases`.
     fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
@@ -538,7 +538,7 @@ impl Run<'_> {
                 }
                 PortMember::Value(node) => {
                     let v = self.eval(node, &path)?;
-                    if name == "phases" && matches!(v, Val::Integer(n) if n < 1) {
+                    if name == "phases" && matches!(v, Val::Integer(n) if !(1..=3).contains(&n)) {
                         return Err(Self::fail(path, "portPhases"));
                     }
                     json(&v)

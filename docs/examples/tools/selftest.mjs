@@ -1003,7 +1003,7 @@ const direct = [
     const block = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const rep = (index, id = 'r') => ({ op: 'repeat', id, count: 2, max: 2, index, body: block(id + 'b') });
-    return rejects({ inputs: { Width: w.w } }, /id grammar/) && rejects({ inputs: { true: { type: 'boolean', default: true } } }, /shared namespace/)
+    return rejects({ inputs: { _width: w.w } }, /id grammar/) && !throws(() => lowered({ inputs: { Width: w.w, B_600: w.w } })) && rejects({ inputs: { true: { type: 'boolean', default: true } } }, /shared namespace/)
       && rejects(body(block('1wall')), /op id/) && rejects(body(block('b'), block('b')), /op id/)
       && rejects({ inputs: w, derived: { w: { type: 'length', expr: '= 1 m' } } }, /shared namespace/)
       && rejects({ inputs: {}, enums: { DN: ['a'] }, tables: { DN: { rows: {} } } }, /shared namespace/)

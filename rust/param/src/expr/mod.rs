@@ -320,11 +320,11 @@ pub(crate) fn is_identifier(s: &str) -> bool {
         && s != "false"
 }
 
-/// The id grammar: `[a-z][A-Za-z0-9]*` other than `true` and `false`.
+/// The id grammar: `[A-Za-z][A-Za-z0-9_]*` other than `true` and `false` (Annex C item 46).
 pub(crate) fn is_id(s: &str) -> bool {
     let mut bytes = s.bytes();
-    matches!(bytes.next(), Some(b'a'..=b'z'))
-        && bytes.all(|b| b.is_ascii_alphanumeric())
+    matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic())
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && s != "true"
         && s != "false"
 }

@@ -427,17 +427,21 @@ fn document_depth_limit_is_600() {
 
 #[test]
 fn input_ids_follow_the_id_grammar() {
+    // Every name of the shared namespace is an id: `[A-Za-z][A-Za-z0-9_]*`, not `true` or
+    // `false` (Annex C item 46).
     let mut scope = Scope::new();
-    for bad in ["Width", "_w", "w_1"] {
-        assert_eq!(
-            scope.declare(bad, NameKind::Input).unwrap_err().code,
-            ErrorCode::InvalidId,
-            "{bad}"
-        );
-        // Other names keep the identifier grammar while their patterns are open (item 46).
-        scope.declare(bad, NameKind::Derived).unwrap();
+    for bad in ["_w", "1w", "w-1"] {
+        for kind in [NameKind::Input, NameKind::Derived, NameKind::Table] {
+            assert_eq!(
+                scope.declare(bad, kind).unwrap_err().code,
+                ErrorCode::InvalidId,
+                "{bad} {kind:?}"
+            );
+        }
     }
-    scope.declare("w1", NameKind::Input).unwrap();
+    for good in ["w1", "Width", "DN", "w_1"] {
+        scope.declare(good, NameKind::Input).unwrap();
+    }
 }
 
 #[test]
