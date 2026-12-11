@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
 
-use super::bake::marker;
+use super::bake::{marker, profile_outline};
 use super::{
     item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Profile, Solid,
     SourceSpan,
@@ -22,7 +22,7 @@ use crate::expr::{
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
-use crate::kernel::{Steps, STEPS};
+use crate::kernel::{segments, Steps, STEPS};
 use crate::math;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
@@ -889,6 +889,34 @@ impl Run<'_> {
                     }
                 }
                 let prof = self.profile(profile, &op.path)?;
+                r.insert("profile".into(), prof);
+            }
+            Solid::Revolve { profile, angle } => {
+                r.insert("record".into(), Value::String("revolve".into()));
+                let a = self.eval(angle, &p("angle"))?;
+                r.insert("angle".into(), json(&a));
+                self.material(op, material, &mut r)?;
+                let pp = |m: &str| format!("{}/profile/{m}", op.path);
+                let taken = match &profile.when {
+                    Some(when) => self.boolean(when, &pp("when"))?,
+                    None => true,
+                };
+                let prof = taken.then(|| self.profile(profile, &op.path)).transpose()?;
+                // O7: the profile, then the angle, then x < 0. The angle is tested even when
+                // the profile's `when` is false, as an extrude's `depth` is (ruled 2026-12-11).
+                let a = match a {
+                    Val::Number(a) => a,
+                    _ => f64::NAN,
+                };
+                if segments(a).is_none() {
+                    return Err(Self::fail(p("angle"), "revolveAngle"));
+                }
+                let Some(prof) = prof else { return Ok(None) };
+                let negative =
+                    profile_outline(&prof).is_some_and(|o| o.points().any(|&[u, _]| u < 0.0));
+                if negative {
+                    return Err(Self::fail(p("profile"), "revolveProfile"));
+                }
                 r.insert("profile".into(), prof);
             }
         }

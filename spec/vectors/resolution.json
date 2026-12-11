@@ -892,6 +892,62 @@
         "org.example::prop::Ratio": "= a / pr"
       }
     },
+    "example.org/test/bend@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/bend",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "angle": {
+          "type": "angle",
+          "default": {
+            "q": "90",
+            "u": "deg"
+          }
+        },
+        "show": {
+          "type": "boolean",
+          "default": true
+        },
+        "radius": {
+          "type": "length",
+          "default": {
+            "q": "50",
+            "u": "mm"
+          }
+        },
+        "offset": {
+          "type": "length",
+          "default": {
+            "q": "100",
+            "u": "mm"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bend",
+              "op": "revolve",
+              "angle": "= angle",
+              "profile": {
+                "op": "circle",
+                "when": "= show",
+                "radius": "= radius",
+                "origin": [
+                  "= offset",
+                  "= 0 m"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/tube@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1772,6 +1828,13 @@
     {"id":"hollow-wall-circle-negzero","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
     {"id":"hollow-wall-rect-negative","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0.001","u":"m"},"round":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/0/ops/0/profile/wall"}}},
     {"id":"hollow-wall-circle-negative","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0.001","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
+    {"id":"revolve-angle-over","section":"ops.md#solids","note":"an angle over 360 deg is revolveAngle at angle","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
+    {"id":"revolve-angle-zero","section":"ops.md#solids","note":"an angle of 0 is revolveAngle","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"0","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
+    {"id":"revolve-angle-false-profile-when","section":"ops.md#solids","note":"the angle is tested even when the profile's when is false, as an extrude's depth is (O1, O7, ruled 2026-12-11)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"show":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
+    {"id":"revolve-profile-before-angle","section":"ops.md#solids","note":"a revolve reports its profile's failure before its angle (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"radius":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonPositiveSize","path":"#/representations/0/ops/0/profile/radius"}}},
+    {"id":"revolve-x-negative","section":"ops.md#solids","note":"a profile reaching x < 0 is revolveProfile at profile","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.01","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveProfile","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"revolve-angle-before-x","section":"ops.md#solids","note":"a revolve reports its angle before x < 0 (O7)","definition":"example.org/test/bend@1.0.0","flex":{"values":{"angle":{"q":"400","u":"deg"},"offset":{"q":"0.01","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveAngle","path":"#/representations/0/ops/0/angle"}}},
+    {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
     {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
     {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},

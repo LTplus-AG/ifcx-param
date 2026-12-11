@@ -698,7 +698,9 @@ pub fn ifcx_param::kernel::Mesh::fmt(&self, f: &mut core::fmt::Formatter<'_>) ->
 impl core::marker::StructuralPartialEq for ifcx_param::kernel::Mesh
 pub trait ifcx_param::kernel::Kernel
 pub fn ifcx_param::kernel::Kernel::extrude(&mut self, outline: &ifcx_param::kernel::Outline, levels: [f64; 2]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
+pub fn ifcx_param::kernel::Kernel::revolve(&mut self, outline: &ifcx_param::kernel::Outline, angle: f64) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
 pub fn ifcx_param::kernel::spec_mesh(outline: &ifcx_param::kernel::Outline, levels: [f64; 2]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
+pub fn ifcx_param::kernel::spec_revolve(outline: &ifcx_param::kernel::Outline, angle: f64) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
 pub mod ifcx_param::math
 pub fn ifcx_param::math::atan2(y: f64, x: f64) -> f64
 pub fn ifcx_param::math::cos(x: f64) -> f64

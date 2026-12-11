@@ -30,7 +30,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block` and `extrude` ops, `polygon` profiles among them, composed through
+  entries of `block`, `extrude` and `revolve` ops, `polygon` profiles among them, composed through
   `group`, `switch` and `repeat`, block
   envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
   the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
@@ -60,9 +60,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   and the diagnostics. Everything a caller reads is JSON (`jcs::Value`), so a binding passes it
   through as text. No kernel: flex gives records, not meshes.
 - `kernel`, the seam to a mesher (proposed): the `Kernel` trait, one method per kernel op
-  (`extrude` only so far), with `Outline`, `Mesh` and `KernelFailure`. `spec/ops.md` fixes the
-  `block` and `extrude` mesh, points and triangles in order, so bake rejects any other.
-  `kernel::spec_mesh` gives that mesh, so a kernel can return it unchanged.
+  (`extrude`, and `revolve` with a default body), with `Outline`, `Mesh` and `KernelFailure`.
+  `spec/ops.md` fixes the `block`, `extrude` and `revolve` meshes, points and triangles in
+  order, so bake rejects any other. `kernel::spec_mesh` and `kernel::spec_revolve` give those
+  meshes, so a kernel can return them unchanged.
 - `math`, the reference math library of ADR 0004 (`sin`, `cos`, `tan`, `atan2`).
 - `conformance`, with the `conformance` feature (off by default): the runner for the vector files
   of `spec/vectors` (below). It is unstable, outside the API snapshot, and may change in any
@@ -79,6 +80,9 @@ mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash`
 match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
 digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
 rounding, ports and the kernel call order;
+`tests/revolve.rs` checks a revolve's record, its errors in O7's order, the reference tool's
+segment counts, that every profile kind revolves closed and outward, and pins the elbow's
+outputDigest under the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner

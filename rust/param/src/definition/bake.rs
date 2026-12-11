@@ -11,7 +11,7 @@ use super::eval::Evaluation;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest};
 use crate::jcs::{write_number, JcsError, Value};
-use crate::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
+use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -297,15 +297,25 @@ fn solid(
         path: path.clone(),
         reason: reason.to_string(),
     };
-    let (outline, levels) = outline(record)
-        .ok_or_else(|| BakeError::Internal(format!("{path}: not a block or extrude record")))?;
+    let (outline, sweep) = outline(record).ok_or_else(|| {
+        BakeError::Internal(format!("{path}: not a block, extrude or revolve record"))
+    })?;
     let failed = |f| match f {
         KernelFailure::Rejected(reason) => rejected(&reason),
         KernelFailure::Pending => BakeError::Pending { path: path.clone() },
     };
     // A cap with no ear fails the record whatever the kernel would do.
-    let want = spec_mesh(&outline, levels).map_err(failed)?;
-    let local = kernel.extrude(&outline, levels).map_err(failed)?;
+    let (want, local) = match sweep {
+        Sweep::Levels(levels) => (
+            spec_mesh(&outline, levels).map_err(failed)?,
+            kernel.extrude(&outline, levels),
+        ),
+        Sweep::Angle(angle) => (
+            spec_revolve(&outline, angle).map_err(failed)?,
+            kernel.revolve(&outline, angle),
+        ),
+    };
+    let local = local.map_err(failed)?;
     let n = local.points.len();
     budget.vertices = budget.vertices.saturating_add(n);
     let floor = n
@@ -439,18 +449,33 @@ fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
 
 /// A record's outline and levels (`spec/ops.md`, Outlines and Solids): a block's corners at
 /// z0 and z1, or an extrude's profile at 0 and `depth`. None for any other record.
-fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
+/// How a record sweeps its outline: along local z between two levels, or about local y by an
+/// angle in radians.
+enum Sweep {
+    Levels([f64; 2]),
+    Angle(f64),
+}
+
+fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     if let Some(block) = record.get_member("block") {
         let [x0, x1] = pair(block.get_member("x"))?;
         let [y0, y1] = pair(block.get_member("y"))?;
         let z = pair(block.get_member("z"))?;
         return Some((
             Outline::Polygon(vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
-            z,
+            Sweep::Levels(z),
         ));
     }
-    let profile = record.get_member("profile")?;
-    let depth = num(record.get_member("depth"))?;
+    let outline = profile_outline(record.get_member("profile")?)?;
+    let sweep = match text(record.get_member("record")) {
+        "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
+        _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
+    };
+    Some((outline, sweep))
+}
+
+/// The outlines of a profile record (`spec/ops.md`, Outlines), or None when it is malformed.
+pub(super) fn profile_outline(profile: &Value) -> Option<Outline> {
     if text(profile.get_member("profile")) == "polygon" {
         // The record holds the outline itself (`spec/hashes-records.md`).
         let points = items(profile.get_member("points"));
@@ -458,7 +483,7 @@ fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
             .iter()
             .map(|p| pair(Some(p)))
             .collect::<Option<_>>()?;
-        return Some((Outline::Polygon(outline), [0.0, depth]));
+        return Some(Outline::Polygon(outline));
     }
     let [ou, ov] = pair(profile.get_member("origin"))?;
     let get = |k: &str| num(profile.get_member(k));
@@ -478,7 +503,7 @@ fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
             })
             .collect::<Vec<_>>()
     };
-    let outline = match text(profile.get_member("profile")) {
+    Some(match text(profile.get_member("profile")) {
         "rectangle" => Outline::Polygon(rect(ou, ov, get("x")?, get("y")?)),
         "rectangleHollow" => {
             let (x, y) = (get("x")?, get("y")?);
@@ -499,8 +524,7 @@ fn outline(record: &Value) -> Option<(Outline, [f64; 2])> {
             }
         }
         _ => return None,
-    };
-    Some((outline, [0.0, depth]))
+    })
 }
 
 /// A `rectangle`'s outline: (ou, ov), (ou + x, ov), (ou + x, ov + y), (ou, ov + y).

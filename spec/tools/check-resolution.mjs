@@ -17,7 +17,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { normalAxis, orthogonal } from './geometry.mjs';
+import { normalAxis, orthogonal, profileLoops } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
@@ -195,7 +195,7 @@ function notePart(ctx, { part, material }, ptr) {
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
-const SOLIDS = new Set(['block', 'extrude', 'mesh']);
+const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh']);
 // False when the op's `when` is false.
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
@@ -227,13 +227,13 @@ function walkOp(ctx, op, ptr) {
     return;
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
-  if (!['block', 'extrude', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
+  if (!['block', 'extrude', 'revolve', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
   // A solid emits a record unless `emit` is false or its profile's `when` is.
-  const v = {}; let part = null; let emits = op.emit !== false;
+  const v = {}; let part = null; let emits = op.emit !== false; let profile = null;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
     if (m === 'material') part = materialOf(ctx, op.material, p);
-    else if (m === 'profile') emits = walkOp(ctx, op.profile, p) !== false && emits;
+    else if (m === 'profile') { profile = walkOp(ctx, op.profile, p); emits = profile !== false && emits; }
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
     else if (m === 'at') evalFrame(ctx, op.at, p);
     else {
@@ -245,9 +245,20 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  // O7: a revolve's profile, then its angle, then x < 0. The angle is tested even when the
+  // profile's `when` is false (ruled 2026-12-11). V8's trig gives the pinned verdict on x < 0:
+  // a ring's least u is ou − r, at cos(π) = −1 in both, and rounding is monotonic.
+  if (op.op === 'revolve') {
+    if (!(v.angle > 0 && v.angle <= 2 * Math.PI)) fail(ctx, 'revolveAngle', `${ptr}/angle`);
+    if (profile !== false) {
+      const lp = profileLoops({ op: op.profile.op, ...profile }, { sin: Math.sin, cos: Math.cos });
+      if ([...lp.outer, ...(lp.inner ?? [])].some(([u]) => u < 0)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
+    }
+  }
   if (part && emits) notePart(ctx, part, ptr);
   // Only a solid emits a record: a profile and a `group` hold no material and emit none.
   if (emits && SOLIDS.has(op.op)) noteMix(ctx, part !== null);
+  return v;
 }
 // Whether a key holds split records (with a part) and unsplit ones (a solid with neither
 // `material` nor `part`). A definition's own solids cannot mix (a load error), so a mix comes from

@@ -338,7 +338,10 @@ The maintainer decided each item on 2026-12-07. Each is also an
 item 99).
 
 * **O1.** An `extrude` or `revolve` whose profile's `when` is false gives an empty result, like any
-  op whose `when` is false.
+  op whose `when` is false. Ruled 2026-12-11: the op's own conditions still hold, so a `revolve`'s
+  `angle` outside (0, 360 deg] is `revolveAngle` even then, as an `extrude`'s `depth` is
+  `nonPositiveSize`; only the profile and the x < 0 test are skipped
+  ([resolution.json](vectors/resolution.json), `revolve-angle-false-profile-when`).
 * **O2.** An `of` names only ops of the same representation entry in the same scope as the
   boolean; an op in another entry, an op inside a `repeat` body or a `switch` case named from
   outside it, a profile, and an empty `of` are load errors. An op an `of` names is consumed and not
