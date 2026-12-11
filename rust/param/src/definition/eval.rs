@@ -428,9 +428,11 @@ impl Definition {
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
     /// typed literals or stored values, a material as its URI, and a material left out at its
-    /// `default` URI (`spec/value-resolution.md`, V5), or unset without a default. Keeps what a flex panel shows beside
-    /// the result: each derived value and the outcome of every root check, which a failed check
-    /// or a later evaluation error does not discard. Both are empty when a value is rejected.
+    /// `default` URI (`spec/value-resolution.md`, V5), or unset when it has none: a flex case
+    /// has no `missingMaterial`, and a solid that reads it is `unsetInput`. Keeps what a flex
+    /// panel shows beside the result: each derived value and the outcome of every root check,
+    /// which a failed check or a later evaluation error does not discard. Both are empty when a
+    /// value is rejected.
     pub(crate) fn flex(
         &self,
         given: &BTreeMap<String, Value>,
