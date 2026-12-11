@@ -69,7 +69,8 @@ pub struct Diagnostic {
     /// For a failed check, the check's field path.
     pub check: Option<String>,
     /// For a rejected flex value, the key that holds it; for a slot candidate that is not
-    /// evaluable, or `slotCycle`, the slot path (`frame.bracket`).
+    /// evaluable, or `slotCycle`, the instance's slot input key that holds or selects it
+    /// (`frame`).
     pub attribute: Option<String>,
     /// For a diagnostic on a member of a slot value's `values`, at any depth, the JSON Pointer
     /// to it within the key's value: `/values/projection`.

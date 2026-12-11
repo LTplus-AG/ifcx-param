@@ -252,7 +252,11 @@ impl Facts {
     /// Why `v` is not a value of input type `t` in `form`: `valueType` or `enumMember`.
     fn value(&self, v: &Value, t: &Type, form: Form) -> Option<Code> {
         if *t == Type::Slot {
-            return SlotValue::parse(v, form).is_none().then_some(VALUE_TYPE);
+            return match form {
+                // A slot `default` holds scalar literals only (`spec/hashes-records.md`).
+                Form::Literal => Some(VALUE_TYPE),
+                Form::Stored => SlotValue::parse(v, form).is_none().then_some(VALUE_TYPE),
+            };
         }
         let members = |e: &String| self.enums.get(e);
         match (form, t, v) {
@@ -333,4 +337,27 @@ pub(super) fn check(
 /// Whether `v` is an enum literal of `t`'s enum.
 fn names_enum(v: &Value, t: &Type) -> bool {
     matches!((v.get_member("enum"), t), (Some(Value::String(e)), Type::Enum(name)) if e == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slot `default` holds scalar literals only (`spec/hashes-records.md`), so a slot value
+    /// is a typed literal of no input type, a slot input's included; stored, it is one.
+    #[test]
+    fn a_slot_value_is_a_stored_value_only() {
+        let pin = "example.org/test/bracket@1.0.0";
+        let digest = format!("sha256-{}", "0".repeat(64));
+        let v = Value::Object(BTreeMap::from([
+            ("definition".to_string(), Value::String(pin.into())),
+            ("digest".to_string(), Value::String(digest)),
+        ]));
+        let facts = Facts::default();
+        assert_eq!(
+            facts.value(&v, &Type::Slot, Form::Literal),
+            Some(VALUE_TYPE)
+        );
+        assert_eq!(facts.value(&v, &Type::Slot, Form::Stored), None);
+    }
 }

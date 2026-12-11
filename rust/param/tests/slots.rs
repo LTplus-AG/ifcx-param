@@ -748,3 +748,20 @@ fn a_value_that_is_not_a_slot_value_keeps_the_default_out() {
         (Some("s".into()), Some("/values/bracket".into()))
     );
 }
+
+/// A slot `default` holds scalar literals only (`spec/hashes-records.md`): a slot value inside
+/// its `values`, even for a slot input of the candidate, fails to load, whether or not the
+/// candidate resolves.
+#[test]
+fn a_slot_default_holds_no_nested_slot_value() {
+    let bracket = slot_value("bracket", "");
+    let default = slot_value("frame", &format!(r#"{{"bracket": {bracket}}}"#));
+    let root = holder("root", DOOR, &default, "[]");
+    let [(_, frame), (_, bracket)] = frame_and_bracket("1.0.0");
+    let at = "#/inputs/s/default/values/bracket";
+    for bundle in [vec![("frame", frame), ("bracket", bracket)], vec![]] {
+        let found = errors(&root, &bundle);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains(at), "{found:?}");
+    }
+}
