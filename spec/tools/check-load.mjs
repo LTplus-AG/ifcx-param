@@ -11,6 +11,8 @@
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice.
+// 4. `notPinned` is expected exactly at each `mesh` op's literal digest that is not in the file's
+//    `pins`, wherever the op stands (spec-sketch.md, Supplied meshes).
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -33,15 +35,26 @@ const anchors = (file) => {
   try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 };
-// Registry codes of kind load: a row `| `code` | load | ...`.
-const LOAD_CODES = new Set([...readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8')
-  .matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm)].map((m) => m[1]));
+// Registry codes of kind load: a row `| `code` | load | ...`, and every row under Resolution.
+const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
+const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
+const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]));
+const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// The pointer of each `mesh` op's literal digest in `v` that is not in `pins`.
+const unpinned = (v, pins, at = '') => {
+  if (v === null || typeof v !== 'object') return [];
+  const here = v.op === 'mesh' && v.digest?.op === 'lit' && DIGEST.test(v.digest.args?.[0]) && !pins.has(v.digest.args[0]) ? [`${at}/digest`] : [];
+  return [...here, ...Object.entries(v).flatMap(([k, x]) => unpinned(x, pins, `${at}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`))];
+};
 // The member a JSON Pointer names, or undefined.
 const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replace(/~1/g, '/').replace(/~0/g, '~'))
   .reduce((v, t) => (v !== null && typeof v === 'object' && Object.hasOwn(v, t) ? v[t] : undefined), doc);
 
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
-ok(isDeepStrictEqual(Object.keys(bundle).sort(), ['cases', 'description', 'format']), 'top-level members are format, description and cases');
+ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
+const pins = new Set(bundle.pins ?? []);
+ok(Array.isArray(bundle.pins ?? []) && [...pins].every((p) => DIGEST.test(p)), 'pins is a list of mesh digests');
+ok(LOAD_CODES.has('notPinned') && LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes are read as kind load');
 const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;
@@ -60,6 +73,8 @@ for (const c of bundle.cases) {
     // JavaScript compares strings by UTF-16 code units.
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
+  const want = unpinned(c.document, pins).map((p) => `#${p}`);
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), want), `case ${id}: notPinned exactly at ${JSON.stringify(want)}`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

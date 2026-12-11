@@ -10,12 +10,14 @@
 //    expected diagnostic is in error-codes.md.
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
-// It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, group,
-// switch, repeat, use), a solid's material and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
+// It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, mesh,
+// group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
+// unsupported. A supplied mesh resolves from the file's `pins` and `meshes` only. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
 import { load } from './schemas.mjs';
 import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
@@ -72,8 +74,30 @@ for (const [pin, src] of Object.entries(bundle.definitions)) {
   ok(validate(defs[pin]), `${pin} lowered: canonical schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
 }
 
-// A diagnostic, a status outcome or an unsupported construct ends a case run.
+// The fixed pin list and the file bundle's supplied meshes (spec-sketch.md, Supplied meshes).
+const PINS = new Set(bundle.pins ?? []); const MESHES = bundle.meshes ?? {};
+const MESH_DIGEST = /^sha256-[0-9a-f]{64}$/;
+ok(Array.isArray(bundle.pins ?? []) && [...PINS].every((p) => MESH_DIGEST.test(p)), 'pins is a list of mesh digests');
+// Whether the mesh under `d` resolves: on the pin list, its RFC 8785 bytes of that digest, the
+// object {faceVertexIndices, points} with finite [x, y, z] points and integer indices within them,
+// three per triangle.
+const resolves = (d) => {
+  const m = PINS.has(d) ? own(MESHES, d) : undefined;
+  if (!isPlainObject(m) || !isDeepStrictEqual(Object.keys(m).sort(), ['faceVertexIndices', 'points'])) return false;
+  if (`sha256-${createHash('sha256').update(jcs(m)).digest('hex')}` !== d) return false;
+  const { points: P, faceVertexIndices: F } = m;
+  return Array.isArray(P) && P.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+    && Array.isArray(F) && F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length);
+};
+// A literal mesh digest off the pin list is `notPinned`: such a definition never loads.
+const literalDigests = (x) => (Array.isArray(x) ? x.flatMap(literalDigests) : isPlainObject(x)
+  ? [...(x.op === 'mesh' && typeof x.digest === 'string' && MESH_DIGEST.test(x.digest) ? [x.digest] : []), ...Object.values(x).flatMap(literalDigests)] : []);
+for (const [pin, src] of Object.entries(bundle.definitions)) ok(literalDigests(src.representations).every((d) => PINS.has(d)), `${pin}: every literal mesh digest is pinned`);
+
+// A diagnostic, a status outcome or an unsupported construct ends a case run. A NotEvaluable
+// carries the load error step 6 finds, `meshUnresolved`.
 class Failure { constructor(d) { this.diagnostic = d; } }
+class NotEvaluable extends Failure {}
 class Unsupported extends Error {}
 const unsupported = (what) => { throw new Unsupported(what); };
 const sorted = (o) => Object.keys(o || {}).sort();
@@ -249,6 +273,8 @@ function walkOp(ctx, op, ptr) {
       if (op.op === 'block' && !(v[m][0] < v[m][1])) fail(ctx, 'interval', p);
       if (op.op !== 'block' && ['x', 'y', 'radius', 'depth'].includes(m) && !(v[m] > 0)) fail(ctx, 'nonPositiveSize', p);
       if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
+      // Then the pin list and the bytes, at `digest` (evaluation.md, Canonical order).
+      if (m === 'digest' && !resolves(v[m])) throw new NotEvaluable({ kind: 'load', code: 'meshUnresolved', path: fp(ctx, p) });
     }
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
@@ -505,7 +531,11 @@ function evaluateInstance(doc, vals, tested, holders) {
       if (code) throw new Failure({ kind: 'evaluation', code, path: `#/inputs/${id}`, ...holders[id] });
     }
     evaluateRoot(doc, vals, holders, result);
-  } catch (e) { if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result }; throw e; }
+  } catch (e) {
+    if (e instanceof NotEvaluable) return { status: 'notEvaluable', diagnostics: [e.diagnostic] };
+    if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result };
+    throw e;
+  }
   return { status: 'current', ...result };
 }
 // A flex case: no carrier; values over defaults, each tested whatever its scope.

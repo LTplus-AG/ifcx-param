@@ -397,6 +397,7 @@ const OPS = {
   polygon: opRow('1.0', ['points']), block: opRow('1.0', ['x', 'y', 'z'], SOLID),
   extrude: opRow('1.0', ['profile', 'depth'], SOLID), revolve: opRow('1.0', ['profile', 'angle'], SOLID),
   difference: opRow('1.0', ['of'], SOLID), union: opRow('1.0', ['of'], SOLID),
+  mesh: opRow('1.0', ['digest', 'material', 'part']),
   group: opRow('1.0', ['ops']), place: opRow('1.1', ['of']), mirror: opRow('1.1', ['of', 'plane']),
   switch: opRow('1.0', ['on', 'cases']), repeat: opRow('1.0', ['count', 'max', 'index', 'key', 'keyKind', 'body']),
   use: opRow('1.0', ['ref', 'slot', 'values', 'shared'], { context: '1.1' }),

@@ -1812,7 +1812,85 @@
           ]
         }
       ]
+    },
+    "example.org/test/basin-fixed@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/basin-fixed",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {
+        "ceramic": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/ceramic"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "mesh",
+              "id": "bowl",
+              "digest": "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178",
+              "material": "=ceramic",
+              "at": {
+                "origin": "=[0.1 m, 0 m, 0.8 m]"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/basin-chosen@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/basin-chosen",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {
+        "ceramic": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/ceramic"
+          }
+        },
+        "model": {
+          "type": "string",
+          "default": "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "mesh",
+              "id": "bowl",
+              "digest": "=model",
+              "material": "=ceramic"
+            }
+          ]
+        }
+      ]
     }
+  },
+  "pins": [
+    "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178",
+    "sha256-17b5b60c3ab213729b96f733ac2f361c2127633b5ea69ac4758c247394e54be7",
+    "sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05",
+    "sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0",
+    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44"
+  ],
+  "meshes": {
+    "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178": {"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05": {"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0": {"faceVertexIndices":[0,1,3],"points":[[0,0,0],[1,0,0],[0,1,0]]},
+    "sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44": {"faceVertexIndices":[0,1,0.5],"points":[[0,0,0],[1,0,0],[0,1,0]]}
   },
   "cases": [
     {"id":"defaults","section":"value-resolution.md#resolution-table","note":"every input but the material resolves to its default; the optional tag is unset, and isSet keeps the check from reading it","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/panel@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::value::org.example::test.panel::core":{"ref":"mat-wood"}}},"occ":{"attributes":{},"inherits":{"furnitureType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.6"},"height":{"real":"0.9"},"thickness":{"real":"0.018"},"shelf":{"real":"0.3"},"finish":"oak","count":1,"tag":null,"core":"mat-wood"},"checks":{"tagged":"pass"}}},
@@ -1973,6 +2051,14 @@
     {"id":"part-material-shared-child","section":"hashes-records.md#material-partition","note":"a shared child is its own instance: its part mat is not the parent's part mat","definition":"example.org/test/stand@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/oak"},"uses":{"t":{"mat":"https://example.org/brass"}}}},
     {"id":"shared-use-port-phases-0","section":"evaluation.md#decisions","note":"a shared child's outputs evaluate after its geometry at its use site (E1), so its port's phases 0 is portPhases","definition":"example.org/test/feeder@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"tube#/interface/ports/feed/phases"}}},
     {"id":"mixed-partition-through-use","section":"hashes-records.md#material-partition","note":"a key whose own records are split gets unsplit records from a non-shared use: mixedPartition at the ops of the entry that mixed it (Annex C item 47)","definition":"example.org/test/mixed@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"},"values":{"reach":{"real":"0.04"},"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},
-    {"id":"split-group-extrude","section":"hashes-records.md#material-partition","note":"a group and an extrude's profile emit no record, so a key of split solids inside a group and an extrude with a material is not mixed","definition":"example.org/test/split@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}}
+    {"id":"split-group-extrude","section":"hashes-records.md#material-partition","note":"a group and an extrude's profile emit no record, so a key of split solids inside a group and an extrude with a material is not mixed","definition":"example.org/test/split@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},
+    {"id":"mesh-literal-pinned","section":"../docs/spec-sketch.md#supplied-meshes","note":"a literal digest on the pin list, its bytes in the bundle: the mesh is placed","definition":"example.org/test/basin-fixed@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic"}}},
+    {"id":"mesh-chosen","section":"../docs/spec-sketch.md#supplied-meshes","note":"a digest chosen by value, pinned and resolved","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178"}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic","model":"sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178"}}},
+    {"id":"mesh-digest-malformed","section":"../docs/spec-sketch.md#supplied-meshes","note":"a digest that is not sha256- and 64 lowercase hex digits is meshDigest, before the pin list is read","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDigest","path":"#/representations/0/ops/0/digest"},"values":{"ceramic":"https://example.org/ceramic","model":"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}},
+    {"id":"mesh-chosen-not-pinned","section":"../docs/spec-sketch.md#supplied-meshes","note":"a digest chosen by value that is not on the pin list is meshUnresolved at step 6, not notPinned","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-13ee98499f27dae9730e69d9b8f74a5218ba842e9f0874494768f45d3cc2c385"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-no-bytes","section":"../docs/spec-sketch.md#supplied-meshes","note":"a pinned digest whose bytes the bundle does not hold","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-17b5b60c3ab213729b96f733ac2f361c2127633b5ea69ac4758c247394e54be7"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-digest-mismatch","section":"../docs/spec-sketch.md#supplied-meshes","note":"bytes whose SHA-256 is not the digest they are filed under","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-0460e50f009d7b41a45bb2ec29ae7c92adb410c6b8b47e60e0a6b20014f0db05"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-index-outside","section":"../docs/spec-sketch.md#supplied-meshes","note":"an index past the last point","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-a6d8fb7de3487cecd244e993fd28dc1916da48a684925a594eae536633e0b7d0"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}},
+    {"id":"mesh-index-fraction","section":"../docs/spec-sketch.md#supplied-meshes","note":"an index that is not an integer","definition":"example.org/test/basin-chosen@1.0.0","flex":{"values":{"model":"sha256-dc99d50e5152e90dd81b273a75a8783292106266cc9efa33e93f8d200c819b44"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"load","code":"meshUnresolved","path":"#/representations/0/ops/0/digest"}]}}
   ]
 }
