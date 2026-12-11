@@ -9,8 +9,7 @@
   `Meshes::insert` resolves bytes once: canonical RFC 8785 bytes of the digest, exactly the
   members `points` and `faceVertexIndices`, finite points, integer indices within the points,
   three per triangle, at least one triangle; it refuses bytes over
-  `limitEmbedded` or `limitJsonDepth`, the depth counting brackets outside strings whether or
-  not the bytes are JSON. A literal mesh digest off the pin list is `notPinned`
+  `limitEmbedded` or `limitJsonDepth`. A literal mesh digest off the pin list is `notPinned`
   at load, in any branch; a literal that is not a mesh digest is `meshDigest` at step 6. At step 6 the `digest` is tested in name order: `meshDigest`, then
   `meshUnresolved` (new `Failure::Load`, kind `load`, not evaluable, no marker) for a digest
   off the list or bytes that do not resolve. The record is `mesh` with `digest`; bake places
@@ -19,7 +18,8 @@
   record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
 - `conformance`: `resolution.json` and `load.json` read the top-level `pins`, each a mesh
   digest, and `meshes`, an object whose values are mesh objects or strings of bytes; a value over
-  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file. A flex case
+  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file, the depth
+  counting brackets outside strings whether or not the bytes are JSON. A flex case
   or node case with status `notEvaluable` compares its diagnostics as a set; a flex case is
   `notEvaluable` only for `meshUnresolved`. A records or hashes case that places a supplied mesh
   waits, `notPinned` or `meshUnresolved`, since those formats have no pin list or mesh bytes.

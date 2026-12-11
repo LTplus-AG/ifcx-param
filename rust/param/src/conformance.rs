@@ -39,7 +39,7 @@ use crate::expr::{
     EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, NodeKind, Row, Scope, Table, Type,
     TypeEnv, Val, Values,
 };
-use crate::jcs::{canonical_string, parse, parse_document, Value};
+use crate::jcs::{canonical_string, parse, parse_document, Value, MAX_DOCUMENT_DEPTH};
 use crate::kernel::{Mesh, Outline};
 use crate::schema::pattern;
 
@@ -471,8 +471,14 @@ impl<'a> Bundle<'a> {
                         canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
                     ),
                 };
+                // Brackets past the limit fail the file even in bytes that are not JSON, which
+                // `insert` leaves unresolved.
                 meshes
                     .insert(digest.as_str(), &bytes)
+                    .and_then(|()| match deeper_than(&bytes, MAX_DOCUMENT_DEPTH) {
+                        true => Err("limitJsonDepth"),
+                        false => Ok(()),
+                    })
                     .map_err(|code| format!("mesh {digest}: {code}"))?;
             }
         }
@@ -481,6 +487,36 @@ impl<'a> Bundle<'a> {
             meshes,
         })
     }
+}
+
+/// Whether `s` nests deeper than `limit`, counting `[` and `{` up and `]` and `}` down outside
+/// strings, a backslash in a string skipping the next character, in any text, JSON or not: the
+/// depth rule of a vector file's `meshes` (`spec/evaluation.md`, Vectors), as
+/// `spec/tools/supplied-meshes.mjs` counts it.
+fn deeper_than(s: &str, limit: usize) -> bool {
+    let (mut depth, mut quoted, mut escaped) = (0isize, false, false);
+    for b in s.bytes() {
+        if escaped {
+            escaped = false;
+        } else if quoted {
+            match b {
+                b'\\' => escaped = true,
+                b'"' => quoted = false,
+                _ => {}
+            }
+        } else {
+            match b {
+                b'"' => quoted = true,
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth > limit as isize {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 impl crate::definition::Resolve for Bundle<'_> {
@@ -2142,8 +2178,9 @@ mod limits {
 mod load {
     //! `Kind::Load`: a case's canonical `document` must fail to load, against the file's `pins`,
     //! with exactly the `expect` diagnostics, in order: each `{kind: "load", code, path}`, the
-    //! path a field path of the root definition (`#` and a pointer). A document that also holds a member this crate does
-    //! not evaluate waits, since load errors inside that member go unreported.
+    //! path a field path of the root definition (`#` and a pointer). A document that also holds
+    //! a member this crate does not evaluate waits, since load errors inside that member go
+    //! unreported.
 
     use super::*;
     use crate::definition::{Definition, LoadError};
@@ -2213,5 +2250,34 @@ mod load {
         } else {
             Outcome::Fail(format!("got {got:?}, expected {want:?}"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::deeper_than;
+
+    /// The cases where a bracket count and a JSON parser could part ways, each as
+    /// `spec/tools/supplied-meshes.mjs` counts it.
+    #[test]
+    fn the_depth_scan() {
+        let open = "[".repeat(601);
+        let deeper = |prefix: &str| deeper_than(&format!("{prefix}{open}"), 600);
+        assert!(!deeper_than(&"[".repeat(600), 600));
+        // Not JSON.
+        assert!(deeper("x"));
+        // Below zero first: the count reaches 600.
+        assert!(!deeper("]"));
+        // An escaped backslash before the closing quote: the string ends.
+        assert!(deeper(r#""a\\""#));
+        // A backslash outside a string escapes nothing: the quote opens a string.
+        assert!(!deeper(r#"\""#));
+        // A character of several bytes after a backslash in a string: the string still ends.
+        assert!(deeper("\"\\é\""));
+        assert!(deeper("\"\\😀\""));
+        // An escaped quote leaves the string open.
+        assert!(!deeper(r#""\""#));
+        // Brackets inside a string do not count.
+        assert!(!deeper_than(&format!("\"{open}\""), 600));
     }
 }

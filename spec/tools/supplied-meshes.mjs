@@ -16,8 +16,9 @@ const number = (code) => {
 const LIMIT_EMBEDDED = number('limitEmbedded');
 const LIMIT_JSON_DEPTH = number('limitJsonDepth');
 
-// Whether the JSON text `s` nests deeper than `limit`: a scalar has depth 0, an array or object
-// one more than its deepest member. Brackets inside strings do not count.
+// Whether the text `s`, JSON or not, nests deeper than `limit`: `[` and `{` count up and `]` and
+// `}` down outside strings, and a backslash in a string skips the next character. For JSON this is
+// its nesting: a scalar has depth 0, an array or object one more than its deepest member.
 function deeperThan(s, limit) {
   let depth = 0; let quoted = false;
   for (let i = 0; i < s.length; i++) {
@@ -46,7 +47,8 @@ export function supplied(bundle, ok, DIGEST) {
     && intakeError('[]', 9, 1) === null && intakeError('[[]]', 9, 1) === 'limitJsonDepth'
     && intakeError('"[["', 9, 1) === null && intakeError({ a: [] }, 9, 1) === 'limitJsonDepth'
     && intakeError('éa', 3, 9) === null && intakeError('éé', 3, 9) === 'limitEmbedded'
-    && intakeError(`x${'['.repeat(LIMIT_JSON_DEPTH + 1)}`) === 'limitJsonDepth',
+    && [['x', true], [']', false], ['"a\\\\"', true], ['\\"', false], ['"\\é"', true], ['"\\😀"', true], ['"\\"', false]]
+      .every(([prefix, deep]) => (intakeError(prefix + '['.repeat(LIMIT_JSON_DEPTH + 1)) === 'limitJsonDepth') === deep),
   'self-check: the intake limits are read from limits.md and count nesting outside strings, in bytes that are not JSON too, and UTF-8 bytes');
   const list = bundle.pins ?? [];
   const pinsOk = ok(Array.isArray(list) && list.every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');

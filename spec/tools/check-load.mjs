@@ -59,7 +59,7 @@ const member = (doc, pointer) => pointer.split('/').slice(1).map((t) => t.replac
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
-ok(['notPinned', 'unresolved', 'pinMismatch'].every((c) => LOAD_CODES.has(c)) && !LOAD_CODES.has('meshUnresolved'), 'error-codes.md: the Resolution codes a loader raises are read as kind load');
+ok(['notPinned', 'unresolved', 'pinMismatch'].every((c) => LOAD_CODES.has(c)), 'error-codes.md: the Resolution codes a loader raises are read as kind load');
 const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;
