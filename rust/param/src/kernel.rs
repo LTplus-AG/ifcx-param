@@ -270,10 +270,9 @@ pub(crate) fn segments(angle: f64) -> Option<u32> {
 /// The mesh `spec/ops.md` (Solids) gives for `revolve` with `m` sweep segments, or None when a
 /// polygonal cap has no ear.
 fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
-    let (outer, inner, centre) = match outline {
-        Outline::Polygon(o) => (o, None, None),
-        Outline::Circle { ring, centre } => (ring, None, Some(*centre)),
-        Outline::Hollow { outer, inner } => (outer, Some(inner), None),
+    let (outer, inner) = match outline {
+        Outline::Polygon(o) | Outline::Circle { ring: o, .. } => (o, None),
+        Outline::Hollow { outer, inner } => (outer, Some(inner)),
     };
     // A full turn shares ring 0 as ring m.
     let full = angle == std::f64::consts::TAU;
@@ -292,7 +291,11 @@ fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
     let n = outer.len() as u32;
     let o = |j: u32, k: u32| (j % rings) * n + k % n;
     let i = |j: u32, k: u32| rings * n + (j % rings) * n + k % n;
-    let mut mesh = Mesh::default();
+    let surfaces = if inner.is_some() { 2 } else { 1 };
+    let mut mesh = Mesh {
+        points: Vec::with_capacity((surfaces * rings * n + 2) as usize),
+        triangles: Vec::with_capacity((2 * surfaces * (m + 2) * n) as usize),
+    };
     for surface in std::iter::once(outer).chain(inner) {
         for j in 0..rings {
             mesh.points.extend(surface.iter().map(|&p| turn(p, j)));
@@ -315,8 +318,8 @@ fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
     if full {
         return Some(mesh);
     }
-    match (inner, centre) {
-        (Some(_), _) => {
+    match outline {
+        Outline::Hollow { .. } => {
             for k in 0..n {
                 mesh.triangles.extend([
                     [o(0, k), o(0, k + 1), i(0, k + 1)],
@@ -326,15 +329,15 @@ fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
                 ]);
             }
         }
-        (None, Some(centre)) => {
+        Outline::Circle { centre, .. } => {
             let (cs, ce) = (rings * n, rings * n + 1);
-            mesh.points.extend([turn(centre, 0), turn(centre, m)]);
+            mesh.points.extend([turn(*centre, 0), turn(*centre, m)]);
             for k in 0..n {
                 mesh.triangles
                     .extend([[cs, o(0, k), o(0, k + 1)], [ce, o(m, k + 1), o(m, k)]]);
             }
         }
-        (None, None) => {
+        Outline::Polygon(_) => {
             // Unmetered, as in `rules`.
             let caps = polygon::ears(outer, &mut Steps::new(u64::MAX)).ok()?;
             mesh.triangles

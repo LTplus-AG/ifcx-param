@@ -17,7 +17,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { normalAxis, orthogonal, profileLoops } from './geometry.mjs';
+import { normalAxis, orthogonal, profileLoops, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
@@ -196,7 +196,7 @@ function notePart(ctx, { part, material }, ptr) {
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
 const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh']);
-// False when the op's `when` is false.
+// False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
@@ -245,14 +245,17 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
-  // O7: a revolve's profile, then its angle, then x < 0. The angle is tested even when the
-  // profile's `when` is false (ruled 2026-12-11). V8's trig gives the pinned verdict on x < 0:
-  // a ring's least u is ou − r, at cos(π) = −1 in both, and rounding is monotonic.
+  // O7: a revolve's profile, then its angle, then x < 0; the angle even when the profile's
+  // `when` is false (O1). V8's trig gives the pinned verdict on x < 0: a ring's least u is
+  // ou − r, at cos(π) = −1 in both, and rounding is monotonic.
   if (op.op === 'revolve') {
-    if (!(v.angle > 0 && v.angle <= 2 * Math.PI)) fail(ctx, 'revolveAngle', `${ptr}/angle`);
-    if (profile !== false) {
-      const lp = profileLoops({ op: op.profile.op, ...profile }, { sin: Math.sin, cos: Math.cos });
-      if ([...lp.outer, ...(lp.inner ?? [])].some(([u]) => u < 0)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
+    try { sweepSegments(v.angle); } catch (e) {
+      if (!(e instanceof GeometryError)) throw e;
+      fail(ctx, 'revolveAngle', `${ptr}/angle`);
+    }
+    const trig = { sin: Math.sin, cos: Math.cos };
+    if (profile !== false && reachesNegativeX(profileLoops({ op: op.profile.op, ...profile }, trig))) {
+      fail(ctx, 'revolveProfile', `${ptr}/profile`);
     }
   }
   if (part && emits) notePart(ctx, part, ptr);

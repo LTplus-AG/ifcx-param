@@ -22,8 +22,7 @@ use crate::expr::{
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
-use crate::kernel::{segments, Steps, STEPS};
-use crate::math;
+use crate::kernel::{segments, Outline, Steps, STEPS};
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -855,8 +854,12 @@ impl Run<'_> {
         let p = |m: &str| format!("{}/{m}", op.path);
         let mut frames: Vec<Value> = self.at(op)?.into_iter().collect();
         frames.extend(self.frames.iter().rev().cloned());
+        let kind = match solid {
+            Solid::Revolve { .. } => "revolve",
+            _ => "extrude",
+        };
         let mut r = BTreeMap::from([
-            ("record".to_string(), Value::String("extrude".into())),
+            ("record".to_string(), Value::String(kind.into())),
             ("path".to_string(), Value::String(op.path.clone())),
             ("frames".to_string(), Value::Array(frames)),
         ]);
@@ -882,39 +885,25 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let pp = |m: &str| format!("{}/profile/{m}", op.path);
-                if let Some(when) = &profile.when {
-                    if !self.boolean(when, &pp("when"))? {
-                        return Ok(None);
-                    }
-                }
-                let prof = self.profile(profile, &op.path)?;
+                let Some((prof, _)) = self.profile(profile, &op.path)? else {
+                    return Ok(None);
+                };
                 r.insert("profile".into(), prof);
             }
             Solid::Revolve { profile, angle } => {
-                r.insert("record".into(), Value::String("revolve".into()));
                 let a = self.eval(angle, &p("angle"))?;
                 r.insert("angle".into(), json(&a));
                 self.material(op, material, &mut r)?;
-                let pp = |m: &str| format!("{}/profile/{m}", op.path);
-                let taken = match &profile.when {
-                    Some(when) => self.boolean(when, &pp("when"))?,
-                    None => true,
-                };
-                let prof = taken.then(|| self.profile(profile, &op.path)).transpose()?;
-                // O7: the profile, then the angle, then x < 0. The angle is tested even when
-                // the profile's `when` is false, as an extrude's `depth` is (ruled 2026-12-11).
-                let a = match a {
-                    Val::Number(a) => a,
-                    _ => f64::NAN,
-                };
-                if segments(a).is_none() {
+                let prof = self.profile(profile, &op.path)?;
+                // O7: the profile, then the angle, then x < 0; the angle even when the
+                // profile's `when` is false (O1).
+                if !matches!(a, Val::Number(a) if segments(a).is_some()) {
                     return Err(Self::fail(p("angle"), "revolveAngle"));
                 }
-                let Some(prof) = prof else { return Ok(None) };
-                let negative =
-                    profile_outline(&prof).is_some_and(|o| o.points().any(|&[u, _]| u < 0.0));
-                if negative {
+                let Some((prof, outline)) = prof else {
+                    return Ok(None);
+                };
+                if outline.points().any(|&[u, _]| u < 0.0) {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
                 r.insert("profile".into(), prof);
@@ -924,22 +913,28 @@ impl Run<'_> {
         Ok(Some(Value::Object(r)))
     }
 
-    /// The record of the profile an op at `path` holds, its `when` already taken: its members
-    /// in name order, then the conditions between them and its outline points (O7).
-    fn profile(&mut self, profile: &Profile, path: &str) -> Result<Value, Failure> {
+    /// The record and outlines of the profile an op at `path` holds, or None when its `when`
+    /// is false: its members in name order, then the conditions between them and its outline
+    /// points (O7).
+    fn profile(
+        &mut self,
+        profile: &Profile,
+        path: &str,
+    ) -> Result<Option<(Value, Outline)>, Failure> {
         let pp = |m: &str| format!("{path}/profile/{m}");
+        if let Some(when) = &profile.when {
+            if !self.boolean(when, &pp("when"))? {
+                return Ok(None);
+            }
+        }
         if profile.op == "polygon" {
             // Its one member, `points` (`PROFILES`).
-            return self.polygon(&profile.members[0].1, &pp("points"));
+            return self.polygon(&profile.members[0].1, &pp("points")).map(Some);
         }
         let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
-        let (origin, o) = match &profile.origin {
-            Some(o) => {
-                let v = self.eval(o, &pp("origin"))?;
-                let n = numbers(&v);
-                (json(&v), (n[0], n[1]))
-            }
-            None => (Value::Array(vec![Value::Number(0.0); 2]), (0.0, 0.0)),
+        let origin = match &profile.origin {
+            Some(o) => json(&self.eval(o, &pp("origin"))?),
+            None => Value::Array(vec![Value::Number(0.0); 2]),
         };
         prof.insert("origin".into(), origin);
         let mut got = BTreeMap::new();
@@ -965,15 +960,18 @@ impl Run<'_> {
                 return Err(Self::fail(pp("wall"), "hollowWall"));
             }
         }
-        if !outline_finite(profile.op, o, &got) {
-            return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
-        }
-        Ok(Value::Object(prof))
+        // Every outline point finite, after the profile's own conditions, as the reference
+        // tool tests them (O7).
+        let prof = Value::Object(prof);
+        let outline = profile_outline(&prof)
+            .filter(|o| o.points().flatten().all(|v| v.is_finite()))
+            .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
+        Ok(Some((prof, outline)))
     }
 
     /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions
     /// tested at `path`, its `points`, in O7's order.
-    fn polygon(&mut self, points: &Node, path: &str) -> Result<Value, Failure> {
+    fn polygon(&mut self, points: &Node, path: &str) -> Result<(Value, Outline), Failure> {
         // Typed at load as a list of lists of two lengths.
         let given = match self.eval(points, path)? {
             Val::List(items) => items
@@ -1003,10 +1001,11 @@ impl Run<'_> {
             .iter()
             .map(|p| Value::Array(p.map(Value::Number).to_vec()))
             .collect();
-        Ok(obj([
+        let record = obj([
             ("profile", Value::String("polygon".into())),
             ("points", Value::Array(points)),
-        ]))
+        ]);
+        Ok((record, Outline::Polygon(outline)))
     }
 
     /// Notes the material of the part of record `r`: a record whose part already holds another
@@ -1126,32 +1125,6 @@ impl Run<'_> {
             f.insert("refDirection".to_string(), json(&r));
         }
         Ok(Value::Object(f))
-    }
-}
-
-/// Whether every outline point of a profile is finite (`spec/ops.md`, Outlines), each sum
-/// left to right; checked after the profile's own conditions, as the reference tool does (O7).
-fn outline_finite(op: &str, (ou, ov): (f64, f64), m: &BTreeMap<&str, f64>) -> bool {
-    let finite = |points: &[(f64, f64)]| points.iter().all(|(u, v)| u.is_finite() && v.is_finite());
-    let rectangle = |x: f64, y: f64, w: f64| {
-        finite(&[
-            (ou + w, ov + w),
-            (ou + x - w, ov + w),
-            (ou + x - w, ov + y - w),
-            (ou + w, ov + y - w),
-        ])
-    };
-    let ring = |r: f64| {
-        (0..16).all(|k| {
-            let phi = ((2.0 * std::f64::consts::PI) * k as f64) / 16.0;
-            finite(&[(ou + r * math::cos(phi), ov + r * math::sin(phi))])
-        })
-    };
-    match op {
-        "rectangle" => rectangle(m["x"], m["y"], 0.0),
-        "rectangleHollow" => rectangle(m["x"], m["y"], 0.0) && rectangle(m["x"], m["y"], m["wall"]),
-        "circle" => ring(m["radius"]),
-        _ => ring(m["radius"]) && ring(m["radius"] - m["wall"]),
     }
 }
 

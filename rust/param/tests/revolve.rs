@@ -78,9 +78,15 @@ fn profile(p: &Value, when: Option<bool>) -> String {
 }
 
 fn revolve(angle: f64, profile: &str) -> String {
+    placed(angle, profile, None)
+}
+
+/// A `revolve`, with an `at` when given.
+fn placed(angle: f64, profile: &str, at: Option<&str>) -> String {
+    let at = at.map_or(String::new(), |a| format!(r#", "at": {a}"#));
     format!(
         r#"{{"op": "revolve", "id": "r", "material": {{"op": "ref", "args": ["mat"]}},
-        "angle": {}, "profile": {profile}}}"#,
+        "angle": {}, "profile": {profile}{at}}}"#,
         lit(angle, "rad")
     )
 }
@@ -132,7 +138,7 @@ fn the_record_holds_the_profile_and_the_angle() {
 }
 
 /// O7: the profile, then the angle, then x < 0; the angle is tested when the profile's `when`
-/// is false (ruled 2026-12-11), which then gives no record.
+/// is false (O1), which then gives no record.
 #[test]
 fn conditions_in_o7_order() {
     let run = |angle: f64, p: &Value, when: Option<bool>| {
@@ -307,11 +313,7 @@ fn the_elbow_digest_is_pinned() {
         list([0.0, -1.0, 0.0].map(|v| lit(v, ""))),
         list([1.0, 0.0, 0.0].map(|v| lit(v, "")))
     );
-    let op = revolve(FRAC_PI_2, &profile(&p, None)).replacen(
-        r#""id": "r","#,
-        &format!(r#""id": "r", "at": {at},"#),
-        1,
-    );
+    let op = placed(FRAC_PI_2, &profile(&p, None), Some(&at));
     let bake = evaluate(&definition(&[op]))
         .expect("evaluates")
         .bake(&mut Rules)

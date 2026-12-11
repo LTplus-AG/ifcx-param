@@ -308,14 +308,13 @@ fn solid(
     let (want, local) = match sweep {
         Sweep::Levels(levels) => (
             spec_mesh(&outline, levels).map_err(failed)?,
-            kernel.extrude(&outline, levels),
+            kernel.extrude(&outline, levels).map_err(failed)?,
         ),
         Sweep::Angle(angle) => (
             spec_revolve(&outline, angle).map_err(failed)?,
-            kernel.revolve(&outline, angle),
+            kernel.revolve(&outline, angle).map_err(failed)?,
         ),
     };
-    let local = local.map_err(failed)?;
     let n = local.points.len();
     budget.vertices = budget.vertices.saturating_add(n);
     let floor = n
@@ -447,8 +446,6 @@ fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
     Ok(bytes)
 }
 
-/// A record's outline and levels (`spec/ops.md`, Outlines and Solids): a block's corners at
-/// z0 and z1, or an extrude's profile at 0 and `depth`. None for any other record.
 /// How a record sweeps its outline: along local z between two levels, or about local y by an
 /// angle in radians.
 enum Sweep {
@@ -456,6 +453,9 @@ enum Sweep {
     Angle(f64),
 }
 
+/// A record's outline and sweep (`spec/ops.md`, Outlines and Solids): a block's corners from
+/// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`.
+/// None for any other record.
 fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     if let Some(block) = record.get_member("block") {
         let [x0, x1] = pair(block.get_member("x"))?;

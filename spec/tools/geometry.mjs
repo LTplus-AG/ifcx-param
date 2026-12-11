@@ -212,10 +212,13 @@ export function extrude(e, trig) {
   return prism(profileLoops(e.profile, trig), 0, e.depth);
 }
 
+// Whether an outline point of the loops lies at local x < 0 (ops.md, Solids, revolve).
+export const reachesNegativeX = (lp) => [lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0));
+
 export function revolve(r, trig) {
   const lp = profileLoops(r.profile, trig);
   const m = sweepSegments(r.angle);
-  for (const L of [lp.outer, lp.inner ?? []]) for (const [u] of L) if (u < 0) fail('profile reaches x < 0');
+  if (reachesNegativeX(lp)) fail('profile reaches x < 0');
   const full = r.angle === TWO_PI;
   const rings = full ? m : m + 1;
   const n = lp.outer.length; const P = []; const F = [];
