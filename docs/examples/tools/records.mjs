@@ -5,7 +5,7 @@
 // Evaluation projections, digests, hash preimages, the baked node and the ifcx-param key table.
 import { digestOf, uuidv5, ID_NS, own, definitionKey } from './canon.mjs';
 import { si, VALUE_TYPES } from './units.mjs';
-import { propExpr } from './lower.mjs';
+import { propExpr, isPlainObject } from './lower.mjs';
 
 // The ifcx-param key table: the core keys, the value, slot and bind prefixes (each followed by
 // <definition key>::<id>), and the members of ifcxparam::catalog.
@@ -35,7 +35,7 @@ export const CORE_SCHEMAS = {
   [PARAM + 'derived']: { value: obj({
     inputsHash: opt(str), sourceHash: str, dependencies: opt({ dataType: 'Object' }), outputDigest: { dataType: 'Object' },
     context: opt({ dataType: 'Object' }), outputs: opt({ dataType: 'Object' }), ports: opt({ dataType: 'Object' }),
-    cuts: cutsSchema, baseKnown: opt({ dataType: 'Boolean' }), evaluator: str, language: opt(str), tolerance: opt(real),
+    cuts: cutsSchema, baseKnown: opt({ dataType: 'Boolean' }), evaluator: str, language: opt(str),
   }) },
   [PARAM + 'baked']: { value: obj({ outputDigest: str }) },
   [PARAM + 'bakeProfile']: { value: obj({ representations: arr(str), cutHeight: opt({ dataType: 'Real', quantityKind: 'Length' }) }) },
@@ -78,23 +78,50 @@ function stripColumns(t) {
     }
   }
 }
-// Evaluation digest: metadata removed only at schema-defined locations.
+// Members whose value maps ids (or property, attribute and column names) to entries. A key of such
+// a map is an entry, never a member, so an entry named `label` or `description` stays (Annex C item 45).
+// `rows` is keyed too, and each of its rows again by column id.
+const KEYED = new Set(['inputs', 'enums', 'tables', 'context', 'derived', 'checks', 'datums', 'cases', 'values',
+  'anchors', 'ports', 'envelopes', 'outputs', 'voids', 'properties', 'provides', 'columns']);
+// Removes every `label` and `description` member, wherever it stands (Annex C item 45). `keys` says
+// how `x` is keyed: 'members' for an object with members, 'map' for a keyed map, 'rows' for `rows`.
+function dropText(x, keys = 'members') {
+  if (Array.isArray(x)) { x.forEach((v) => dropText(v)); return; }
+  if (!isPlainObject(x)) return;
+  if (keys === 'members') { delete x.label; delete x.description; }
+  for (const [k, v] of Object.entries(x)) {
+    const child = keys === 'rows' ? 'map' : keys === 'map' ? 'members' : k === 'rows' ? 'rows' : KEYED.has(k) ? 'map' : 'members';
+    dropText(v, child);
+  }
+}
+// A stored slot value is the one stored value form with a `definition` member.
+const isSlotValue = (v) => isPlainObject(v) && typeof v.definition === 'string';
+// A slot value in sourceHash form: its pin reduced to the id, `digest` dropped, and each slot value
+// in its `values`, at any depth, reduced the same way (ruled 2026-12-07, maintainer). `values` is
+// kept as stored; `emptyValues` writes {} for a slot value that has none, at every depth.
+export function slotSource(s, emptyValues = false) {
+  const out = { definition: stripPin(s.definition) };
+  const values = s.values ?? (emptyValues ? {} : undefined);
+  if (values !== undefined) out.values = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, isSlotValue(v) ? slotSource(v, emptyValues) : v]));
+  return out;
+}
+// Evaluation digest: metadata removed only at schema-defined locations, every `label` and
+// `description` member included, and every pin reduced to its id.
 export function evaluationProjection(doc) {
   const d = structuredClone(doc);
-  for (const k of ['version', 'licence', 'outputGrant', 'disclaimer', 'migrations', 'flex', 'label', 'description',
+  for (const k of ['version', 'licence', 'outputGrant', 'disclaimer', 'migrations', 'flex',
     'manufacturer', 'uri', 'classification', 'frameConvention']) delete d[k];
+  dropText(d);
   for (const members of Object.values(d.enums || {})) {
-    for (const m of members) if (typeof m === 'object') { delete m.label; delete m.code; }
+    for (const m of members) if (typeof m === 'object') delete m.code;
   }
   // A property's displayUnit is metadata: {expr, displayUnit} projects to its bare expression,
   // at the top level and in an op's properties.
   const bareProperties = (props) => { for (const k of Object.keys(props)) props[k] = propExpr(props[k]); };
   if (d.properties) bareProperties(d.properties);
   for (const inp of Object.values(d.inputs || {})) {
-    delete inp.label; delete inp.description; delete inp.ui; delete inp.displayUnit;
-    if (inp.type && typeof inp.type === 'object' && inp.type.slot && inp.default) {
-      inp.default = { definition: stripPin(inp.default.definition), values: inp.default.values };
-    }
+    delete inp.ui; delete inp.displayUnit;
+    if (inp.type && typeof inp.type === 'object' && inp.type.slot && inp.default) inp.default = slotSource(inp.default);
   }
   for (const c of Object.values(d.checks || {})) delete c.message;
   for (const t of Object.values(d.tables || {})) {
@@ -147,13 +174,14 @@ export function bakedNode(attributes, inherits) {
   return { node, outputDigest, path };
 }
 // Normalised input values for sourceHash: every declared input after defaults, a material as its
-// node path, a slot as its unpinned definition and values, an unset optional as null.
+// node path, a slot as its unpinned definition and values with every nested pin reduced, an unset
+// optional as null.
 export function normValues(doc, given) {
   const out = {};
   for (const [id, inp] of Object.entries(doc.inputs)) {
     const v = own(given, id);
     if (inp.type === 'material') out[id] = v?.ref;
-    else if (inp.type.slot) { const s = v || inp.default; out[id] = { definition: stripPin(s.definition), values: s.values || {} }; }
+    else if (inp.type.slot) out[id] = slotSource(v || inp.default, true);
     else out[id] = v !== undefined && v !== null ? v : (inp.default !== undefined ? si(inp.default) : null);
   }
   return out;

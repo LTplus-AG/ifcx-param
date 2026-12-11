@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 
+use super::bake::marker;
 use super::{
     item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid, SourceSpan,
 };
@@ -94,6 +95,21 @@ impl fmt::Display for Failure {
 }
 
 impl std::error::Error for Failure {}
+
+impl Failure {
+    /// The `ifcxparam::stale` marker a writer sets after this failure: `{"status": "failed",
+    /// "reason"}`, the reason being the error's registry code, or the marker reason `checkFailed`
+    /// for a failed check, which raises no code (Annex C item 41). `None` for validation
+    /// errors, which leave the instance not evaluable rather than failed, and for
+    /// [`Failure::Unsupported`], which is no failure of the document.
+    pub fn marker(&self) -> Option<Value> {
+        match self {
+            Self::Check(_) => Some(marker("failed", "checkFailed")),
+            Self::Evaluation { code, .. } => Some(marker("failed", code)),
+            Self::Validation(_) | Self::Unsupported { .. } => None,
+        }
+    }
+}
 
 /// A successful evaluation.
 #[derive(Debug, Clone, PartialEq)]

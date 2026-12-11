@@ -60,7 +60,7 @@ const nodeValues = (doc, A) => {
   }
   return { values, given };
 };
-const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language', 'tolerance'];
+const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language'];
 const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports'];
 // Record members of a release after 1.0 (the role table in spec/hashes-records.md).
 const RECORD_SINCE = { outputs: '1.1', cuts: '1.1', baseKnown: '1.1' };

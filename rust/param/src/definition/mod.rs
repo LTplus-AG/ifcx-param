@@ -39,7 +39,7 @@ mod settable;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
-pub use bake::{Bake, BakeError, BakedChild, Stamp};
+pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{

@@ -103,9 +103,10 @@ const cls = (code) => ({ code, uri: `https://identifier.buildingsmart.org/uri/bu
 const mat = (code) => ({ 'bsi::ifc::material': { code, uri: `https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/${code}` } });
 // Reads a named input or derived value through an evaluator.
 const refReader = (ev) => (n) => ev({ op: 'ref', args: [n] });
-// Evaluator, language and tolerance written into every derived record; the language is the definition's.
-const EVALUATOR = 'ifcx-param-example-build/1';
-const stamp = (c) => ({ evaluator: EVALUATOR, language: c.doc.language, tolerance: 1e-6 });
+// Evaluator and language written into every derived record; the language is the definition's. The
+// evaluator is `<name>@<semver>` (Annex C item 21); v1.0 records have no tolerance (item 20).
+const EVALUATOR = 'ifcx-param-example-build@1.0.0';
+const stamp = (c) => ({ evaluator: EVALUATOR, language: c.doc.language });
 const T = (x, y, z) => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, y, z, 1]];
 const meshReport = (label, m) => { const s = stats(m); say(`  mesh ${label}: ${s.vertices} vertices, ${s.triangles} triangles, volume ${s.volume.toFixed(9)} m3, bbox ${JSON.stringify(s.bbox)}`); };
 const header = (id) => ({ id, ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0', author: 'ifcx-param example', timestamp: '2026-12-04T00:00:00Z' });

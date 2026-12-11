@@ -139,8 +139,7 @@
             },
             "baseKnown": {"dataType": "Boolean", "optional": true},
             "evaluator": {"dataType": "String"},
-            "language": {"dataType": "String", "optional": true},
-            "tolerance": {"dataType": "Real", "optional": true}
+            "language": {"dataType": "String", "optional": true}
           }
         }
       }
@@ -233,7 +232,7 @@
             }
           ],
           "baseKnown": true,
-          "evaluator": "ifcx-param-example-build/1"
+          "evaluator": "ifcx-param-example-build@1.0.0"
         }
       }
     },
@@ -351,9 +350,8 @@
           },
           "outputDigest": {"Body": "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"},
           "context": {"handedness": "normal"},
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     },
@@ -386,9 +384,8 @@
           },
           "outputDigest": {"Body": "sha256-df219a9cf01de59581e65bfe7c85fac12bac6268ccffec1cec331fbc27b25c2f"},
           "context": {"handedness": "normal"},
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     },
@@ -427,9 +424,8 @@
           },
           "context": {"host": {"thickness": 0.3}},
           "outputs": {},
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.1",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.1"
         }
       }
     },

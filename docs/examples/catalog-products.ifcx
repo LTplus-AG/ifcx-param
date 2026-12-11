@@ -159,8 +159,7 @@
             },
             "baseKnown": {"dataType": "Boolean", "optional": true},
             "evaluator": {"dataType": "String"},
-            "language": {"dataType": "String", "optional": true},
-            "tolerance": {"dataType": "Real", "optional": true}
+            "language": {"dataType": "String", "optional": true}
           }
         }
       }
@@ -508,9 +507,8 @@
               "size": 0.015
             }
           },
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     },
@@ -561,9 +559,8 @@
               "size": 0.015
             }
           },
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     },
@@ -614,9 +611,8 @@
               "size": 0.015
             }
           },
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     },
@@ -663,9 +659,8 @@
               "size": 0.025
             }
           },
-          "evaluator": "ifcx-param-example-build/1",
-          "language": "ifcx-param/1.0",
-          "tolerance": 0.000001
+          "evaluator": "ifcx-param-example-build@1.0.0",
+          "language": "ifcx-param/1.0"
         }
       }
     }

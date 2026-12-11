@@ -14,6 +14,8 @@ pub ifcx_param::definition::BakeError::Pending::path: alloc::string::String
 pub ifcx_param::definition::BakeError::Rejected
 pub ifcx_param::definition::BakeError::Rejected::path: alloc::string::String
 pub ifcx_param::definition::BakeError::Rejected::reason: alloc::string::String
+impl ifcx_param::definition::BakeError
+pub fn ifcx_param::definition::BakeError::marker(&self) -> core::option::Option<ifcx_param::jcs::Value>
 impl core::clone::Clone for ifcx_param::definition::BakeError
 pub fn ifcx_param::definition::BakeError::clone(&self) -> ifcx_param::definition::BakeError
 impl core::cmp::Eq for ifcx_param::definition::BakeError
@@ -38,6 +40,8 @@ pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::Failure::Unsupported::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::Failure::Unsupported::what: alloc::string::String
 pub ifcx_param::definition::Failure::Validation(alloc::vec::Vec<ifcx_param::definition::ValidationError>)
+impl ifcx_param::definition::Failure
+pub fn ifcx_param::definition::Failure::marker(&self) -> core::option::Option<ifcx_param::jcs::Value>
 impl core::clone::Clone for ifcx_param::definition::Failure
 pub fn ifcx_param::definition::Failure::clone(&self) -> ifcx_param::definition::Failure
 impl core::cmp::Eq for ifcx_param::definition::Failure
@@ -133,7 +137,6 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::SourceSpan
 pub struct ifcx_param::definition::Stamp<'a>
 pub ifcx_param::definition::Stamp::evaluator: &'a str
 pub ifcx_param::definition::Stamp::inputs_hash: &'a str
-pub ifcx_param::definition::Stamp::tolerance: f64
 impl<'a> core::clone::Clone for ifcx_param::definition::Stamp<'a>
 pub fn ifcx_param::definition::Stamp<'a>::clone(&self) -> ifcx_param::definition::Stamp<'a>
 impl<'a> core::cmp::PartialEq for ifcx_param::definition::Stamp<'a>
@@ -153,6 +156,7 @@ pub fn ifcx_param::definition::ValidationError::eq(&self, other: &ifcx_param::de
 impl core::fmt::Debug for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
+pub fn ifcx_param::definition::stale_marker() -> ifcx_param::jcs::Value
 pub mod ifcx_param::document
 #[non_exhaustive] pub enum ifcx_param::document::Form
 pub ifcx_param::document::Form::Canonical
