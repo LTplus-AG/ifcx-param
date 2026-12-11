@@ -93,10 +93,13 @@ impl<'r> Nest<'r> {
             self.root = Some(pin_of(doc).unwrap_or_default());
         }
         let pins = ref_pins(doc);
-        for pin in &pins {
-            if !self.loaded.contains_key(pin) {
-                self.walk(pin.clone());
-            }
+        let new: Vec<Pin> = pins
+            .iter()
+            .filter(|p| !self.loaded.contains_key(*p))
+            .cloned()
+            .collect();
+        if !new.is_empty() {
+            self.walk(new);
         }
         Prepared {
             depth: self.depth(&pins).unwrap_or(0),
@@ -122,96 +125,68 @@ impl<'r> Nest<'r> {
             .try_fold(0, |most, d| d.map(|d| most.max(d)))
     }
 
-    /// Resolves every pin reachable from `start` that is not loaded yet, depth first, then
-    /// loads each after the pins it names. Every definition on a cycle of refs is one: each
-    /// member of a strongly connected component with a cycle, by Tarjan's algorithm, the root
-    /// counting as reachable from every pin of the walk, since the walk starts from its pins.
-    /// Iterative, and each document is resolved and parsed once.
-    fn walk(&mut self, start: Pin) {
+    /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.
+    /// Then each pin whose `<id>@<version>` is on a cycle of refs is one: a cycle is found over
+    /// `<id>@<version>`, whatever the digests, with the root a definition like the others. Then
+    /// the other pins load, each after the pins it names. Iterative, and no outcome depends on
+    /// the order the pins are reached in.
+    fn walk(&mut self, starts: Vec<Pin>) {
         let root = self.root.clone().unwrap_or_default();
-        if start.0 == root {
-            self.loaded.insert(start, Nested::Cycle);
-            return;
-        }
-        // Tarjan's index, from 1: 0 stands for the root.
-        let mut count = 0;
-        let mut frames: Vec<Frame> = Vec::new();
-        // The pins visited and not yet placed in a component, and the index of each by
-        // `<id>@<version>`, the identity a cycle is found by. A placed pin leaves `index`, so a
-        // ref with its `<id>@<version>` and another digest is a pin of its own.
-        let mut unplaced: Vec<Pin> = Vec::new();
-        let mut index: BTreeMap<String, usize> = BTreeMap::new();
         let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
-        let mut next = Some(start);
-        loop {
-            if let Some(pin) = next.take() {
-                if let Some(doc) = self.read(&pin) {
-                    count += 1;
-                    index.insert(pin.0.clone(), count);
-                    unplaced.push(pin.clone());
-                    docs.insert(pin.clone(), (ref_pins(&doc), doc));
-                    frames.push(Frame {
-                        pin,
-                        next: 0,
-                        index: count,
-                        low: count,
-                        to_itself: false,
-                    });
-                }
-            }
-            let Some(f) = frames.last_mut() else { break };
-            if let Some(child) = docs[&f.pin].0.get(f.next).cloned() {
-                f.next += 1;
-                if self.loaded.contains_key(&child) {
-                    continue;
-                }
-                match index.get(&child.0) {
-                    Some(&i) => {
-                        f.low = f.low.min(i);
-                        f.to_itself |= i == f.index;
-                    }
-                    None if child.0 == root => f.low = 0,
-                    None => next = Some(child),
-                }
+        let mut todo = starts.clone();
+        while let Some(pin) = todo.pop() {
+            if self.loaded.contains_key(&pin) || docs.contains_key(&pin) {
                 continue;
             }
-            let f = frames.pop().expect("a pin being walked");
-            if let Some(parent) = frames.last_mut() {
-                parent.low = parent.low.min(f.low);
-            }
-            if f.low == f.index {
-                let at = unplaced.iter().rposition(|p| *p == f.pin).expect("visited");
-                let component = unplaced.split_off(at);
-                for pin in &component {
-                    index.remove(&pin.0);
-                }
-                self.place(component, f.to_itself, &mut docs);
+            if pin.0 == root {
+                self.loaded.insert(pin, Nested::Cycle);
+            } else if let Some(doc) = self.read(&pin) {
+                let refs = ref_pins(&doc);
+                todo.extend(refs.iter().rev().cloned());
+                docs.insert(pin, (refs, doc));
             }
         }
-        // What is left reaches the root, which reaches it: one cycle.
-        self.place(unplaced, true, &mut docs);
-    }
-
-    /// Records a strongly connected component: each member a cycle when it has more than one or
-    /// refs itself, otherwise its one definition loaded.
-    fn place(
-        &mut self,
-        component: Vec<Pin>,
-        to_itself: bool,
-        docs: &mut BTreeMap<Pin, (Vec<Pin>, Value)>,
-    ) {
-        if let ([pin], false) = (&component[..], to_itself) {
-            let (pins, doc) = docs.remove(pin).expect("read");
-            let depth = self.depth(&pins);
-            self.depths.insert(pin.clone(), depth);
-            let nested = self.load(doc);
-            self.loaded.insert(pin.clone(), nested);
-            return;
+        // The refs between the definitions read, and from the root, by `<id>@<version>`. A ref
+        // to a pin that did not read, or loaded earlier, is no edge: it closes no cycle.
+        let edge = |p: &Pin| p.0 == root || docs.contains_key(p);
+        let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        ids.insert(
+            &root,
+            starts.iter().filter(|p| edge(p)).map(|p| &*p.0).collect(),
+        );
+        for (pin, (refs, _)) in &docs {
+            let to = refs.iter().filter(|p| edge(p)).map(|p| &*p.0);
+            ids.entry(&pin.0).or_default().extend(to);
         }
-        for pin in component {
-            docs.remove(&pin);
-            self.depths.insert(pin.clone(), None);
+        let cyclic: BTreeSet<String> = cyclic(&ids).into_iter().map(str::to_string).collect();
+        let (cycle, mut acyclic): (BTreeMap<_, _>, BTreeMap<_, _>) = docs
+            .into_iter()
+            .partition(|(pin, _)| cyclic.contains(&pin.0));
+        for pin in cycle.into_keys() {
             self.loaded.insert(pin, Nested::Cycle);
+        }
+        // The rest form no cycle, so each loads after the pins it names, depth first.
+        let order: Vec<Pin> = acyclic.keys().cloned().collect();
+        for first in order {
+            let mut stack = vec![(first, 0)];
+            while let Some((pin, next)) = stack.pop() {
+                let Some((refs, _)) = acyclic.get(&pin) else {
+                    continue;
+                };
+                match refs.get(next).cloned() {
+                    Some(child) => {
+                        stack.push((pin, next + 1));
+                        stack.push((child, 0));
+                    }
+                    None => {
+                        let (refs, doc) = acyclic.remove(&pin).expect("read");
+                        let depth = self.depth(&refs);
+                        self.depths.insert(pin.clone(), depth);
+                        let nested = self.load(doc);
+                        self.loaded.insert(pin, nested);
+                    }
+                }
+            }
         }
     }
 
@@ -251,14 +226,56 @@ fn source_normalised(doc: Value) -> Value {
     }
 }
 
-/// A pin being walked: the next of its pins to visit, its Tarjan index and low link, and
-/// whether one of its refs names its own `<id>@<version>`.
-struct Frame {
-    pin: Pin,
-    next: usize,
-    index: usize,
-    low: usize,
-    to_itself: bool,
+/// The nodes of `graph` on a cycle: each member of a strongly connected component with more
+/// than one member or an edge to itself, by Tarjan's algorithm, iteratively. Every node an edge
+/// names is a key of `graph`.
+fn cyclic<'a>(graph: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    let mut index: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut stack: Vec<&str> = Vec::new();
+    let mut on_stack: BTreeSet<&str> = BTreeSet::new();
+    for &start in graph.keys() {
+        if index.contains_key(start) {
+            continue;
+        }
+        let mut calls = vec![(start, graph[start].iter())];
+        index.insert(start, (index.len(), index.len()));
+        stack.push(start);
+        on_stack.insert(start);
+        while let Some((v, edges)) = calls.last_mut() {
+            let v = *v;
+            if let Some(&w) = edges.next() {
+                if !index.contains_key(w) {
+                    index.insert(w, (index.len(), index.len()));
+                    stack.push(w);
+                    on_stack.insert(w);
+                    calls.push((w, graph[w].iter()));
+                } else if on_stack.contains(w) {
+                    let i = index[w].0;
+                    let low = &mut index.get_mut(v).expect("visited").1;
+                    *low = (*low).min(i);
+                }
+                continue;
+            }
+            calls.pop();
+            let (i, low) = index[v];
+            if let Some((u, _)) = calls.last() {
+                let up = &mut index.get_mut(u).expect("visited").1;
+                *up = (*up).min(low);
+            }
+            if low == i {
+                let at = stack.iter().rposition(|&n| n == v).expect("on the stack");
+                let component = stack.split_off(at);
+                for n in &component {
+                    on_stack.remove(n);
+                }
+                if component.len() > 1 || graph[v].contains(v) {
+                    out.extend(component);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A document's `<id>@<version>`.

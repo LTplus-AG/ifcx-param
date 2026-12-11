@@ -179,6 +179,12 @@ fn invalid(path: &str, message: impl Into<String>) -> LoadError {
     coded("load", path, message)
 }
 
+/// The definition schema check (`spec/wire-schemas.md`, Use): a failure stops loading and is
+/// reported alone.
+fn schema(document: &Value) -> Result<(), Vec<LoadError>> {
+    check_definition(document).map_err(|f| vec![invalid(&f.path, f.message)])
+}
+
 /// A load error with registry code `code`.
 fn coded(code: &'static str, path: &str, message: impl Into<String>) -> LoadError {
     LoadError::Invalid {
@@ -700,6 +706,7 @@ impl Definition {
             return Self::load_source_in(&parsed, nest);
         }
         let bytes = canonical_string(&parsed).map_err(|e| vec![LoadError::from_json(e)])?;
+        schema(&parsed)?;
         let nested = nest.prepare(&parsed);
         let def = Self::load_prepared(&bytes, &parsed, nested)?;
         Ok((def, bytes, parsed))
@@ -710,18 +717,18 @@ impl Definition {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(vec![invalid("", "the bytes are not in canonical form")]);
         }
+        schema(&document)?;
         let nested = nest.prepare(&document);
         Self::load_prepared(bytes, &document, nested)
     }
 
-    /// Loads `document`, whose canonical bytes are `bytes`, its nested definitions already
-    /// resolved.
+    /// Loads `document`, whose canonical bytes are `bytes`, once it has passed the schema
+    /// check and its nested definitions are resolved.
     fn load_prepared(
         bytes: &str,
         document: &Value,
         nested: nest::Prepared,
     ) -> Result<Self, Vec<LoadError>> {
-        check_definition(document).map_err(|f| vec![invalid(&f.path, f.message)])?;
         let loader = Loader {
             nested,
             ..Loader::default()
@@ -758,6 +765,7 @@ impl Definition {
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
         let parsed = parse_document(&bytes).map_err(|e| vec![LoadError::from_json(e)])?;
+        schema(&parsed)?;
         let stored = Self::load_prepared(&bytes, &parsed, nested)?;
         Ok((
             Self {

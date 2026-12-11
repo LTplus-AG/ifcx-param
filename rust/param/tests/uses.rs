@@ -604,3 +604,131 @@ fn two_digests_per_level_do_not_recurse() {
     assert_eq!(load_digests(&root, &defs, &calls), ["limitUseDepth #"]);
     assert_eq!(calls.get(), 2 * n - 1);
 }
+
+/// A cycle is found over `<id>@<version>`, whatever the digests, so it is the same whichever
+/// pin is reached first: every pin of an `<id>@<version>` on a cycle is one, and a definition
+/// that uses one fails at its ref.
+#[test]
+fn a_cycle_through_two_digests_does_not_depend_on_order() {
+    let def = |n: &str, d: char, uses: &[(&str, char)]| {
+        let ops = match uses.is_empty() {
+            true => BLOCK.to_string(),
+            false => {
+                let ops: Vec<String> = uses
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (u, ud))| use_at(&format!("u{i}"), u, *ud))
+                    .collect();
+                format!("[{}]", ops.join(", "))
+            }
+        };
+        (n.to_string(), d, definition(n, &ops))
+    };
+    let scenarios = [
+        // a#a → b → a#b, a#b a leaf.
+        (
+            vec![
+                def("a", 'a', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'b')]),
+                def("a", 'b', &[]),
+            ],
+            [("a", 'b'), ("a", 'a')],
+        ),
+        // p → a#b and q → a#a over the same graph.
+        (
+            vec![
+                def("a", 'a', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'b')]),
+                def("a", 'b', &[]),
+                def("p", 'a', &[("a", 'b')]),
+                def("q", 'a', &[("a", 'a')]),
+            ],
+            [("p", 'a'), ("q", 'a')],
+        ),
+        // a#b → b → a#a, a#a a leaf.
+        (
+            vec![
+                def("a", 'b', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'a')]),
+                def("a", 'a', &[]),
+            ],
+            [("b", 'a'), ("a", 'b')],
+        ),
+    ];
+    for (defs, roots) in scenarios {
+        for roots in [roots, [roots[1], roots[0]]] {
+            let root = def("root", 'a', &roots).2;
+            let calls = Cell::new(0);
+            assert_eq!(
+                load_digests(&root, &defs, &calls),
+                [
+                    "load #/representations/0/ops/0/ref",
+                    "load #/representations/0/ops/1/ref"
+                ]
+            );
+        }
+    }
+}
+
+/// Over pseudo-random graphs of four definitions at two digests each, the ops that fail and
+/// how do not depend on the order of the root's ops, and each pin resolves at most once.
+#[test]
+fn outcomes_do_not_depend_on_op_order() {
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let names = ["a", "b", "c", "d"];
+    for _ in 0..400 {
+        let mut defs = Vec::new();
+        for name in names {
+            for d in ['a', 'b'] {
+                let uses: Vec<String> = (0..next(3))
+                    .map(|i| {
+                        let to = names[next(4) as usize];
+                        use_at(&format!("u{i}"), to, ['a', 'b'][next(2) as usize])
+                    })
+                    .collect();
+                let ops = match uses.is_empty() {
+                    true => BLOCK.to_string(),
+                    false => format!("[{}]", uses.join(", ")),
+                };
+                defs.push((name.to_string(), d, definition(name, &ops)));
+            }
+        }
+        let roots: Vec<(String, char)> = (0..3)
+            .map(|_| {
+                (
+                    names[next(4) as usize].to_string(),
+                    ['a', 'b'][next(2) as usize],
+                )
+            })
+            .collect();
+        // Each failing root op by its use id, with its code.
+        let failing = |order: &[usize]| {
+            let ops: Vec<String> = order
+                .iter()
+                .map(|&i| use_at(&format!("r{i}"), &roots[i].0, roots[i].1))
+                .collect();
+            let root = definition("root", &format!("[{}]", ops.join(", ")));
+            let calls = Cell::new(0);
+            let mut out: Vec<String> = load_digests(&root, &defs, &calls)
+                .into_iter()
+                .map(|e| match e.split_once(" #/representations/0/ops/") {
+                    Some((code, rest)) => {
+                        let at: usize = rest.split('/').next().unwrap().parse().unwrap();
+                        format!("{code} r{}", order[at])
+                    }
+                    None => e,
+                })
+                .collect();
+            out.sort();
+            assert!(calls.get() <= defs.len(), "a pin resolved twice");
+            out
+        };
+        assert_eq!(failing(&[0, 1, 2]), failing(&[2, 1, 0]));
+    }
+}
