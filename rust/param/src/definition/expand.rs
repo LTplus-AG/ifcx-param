@@ -3,16 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Expanding the op graph of one instance (`spec/evaluation.md`, Expanded per instance): each
-//! op's `when` first, then a solid emits its record and a `group`, `switch` or `repeat` expands
-//! the ops it holds, placed in its frame. The records come out flat, in the assembly order of
-//! `spec/ops.md`, each carrying the frames that enclose it, so bake sees no structure. The walk
-//! is iterative, since ops nest as deep as the document does.
+//! op's `when` first, then a solid emits its record, a `group`, `switch` or `repeat` expands
+//! the ops it holds, placed in its frame, and a non-shared `use` expands its definition at its
+//! use site. The records come out flat, in the assembly order of `spec/ops.md`, each carrying
+//! the frames that enclose it, so bake sees no structure. The walk is iterative, since ops nest
+//! as deep as the document does; a `use` recurses once per level, at most `limitUseDepth`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{Failure, Run};
-use super::{Op, OpKind};
-use crate::expr::Val;
+use super::eval::{under, Failure, Run};
+use super::{Definition, Op, OpKind};
+use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
 
 /// `limitRecords`: the procedural records one instance emits.
@@ -34,7 +35,7 @@ enum Step {
     },
 }
 
-impl Run<'_> {
+impl<'d> Run<'d> {
     /// Appends the records of the ops in these graph slots, in order, to `out`.
     pub(super) fn ops(&mut self, ops: &[usize], out: &mut Vec<Value>) -> Result<(), Failure> {
         let mut steps: Vec<Step> = ops.iter().rev().map(|&i| Step::Op(i)).collect();
@@ -50,7 +51,12 @@ impl Run<'_> {
                     count,
                     keys,
                 } if index < count => self.iterate(op, index, count, keys, &mut steps)?,
-                Step::Iterate { .. } => {}
+                // The last step of a keyed repeat leaves its key.
+                Step::Iterate { op, .. } => {
+                    if let OpKind::Repeat { key: Some(_), .. } = self.def.graph[op].kind {
+                        self.keys.pop();
+                    }
+                }
             }
         }
         Ok(())
@@ -68,7 +74,8 @@ impl Run<'_> {
         out: &mut Vec<Value>,
         steps: &mut Vec<Step>,
     ) -> Result<(), Failure> {
-        let op = &self.def.graph[slot];
+        let def: &'d Definition = self.def;
+        let op = &def.graph[slot];
         let p = |m: &str| format!("{}/{m}", op.path);
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
@@ -100,21 +107,14 @@ impl Run<'_> {
                     }
                 }
             }
-            // `at`, then each binding in input id order; expanding the nested definition is
-            // not implemented yet.
-            OpKind::Use { values, .. } => {
-                self.at(op)?;
-                for (id, node) in values {
-                    self.eval(node, &p(&format!("values/{id}")))?;
-                }
-                return Err(Failure::Unsupported {
-                    path: op.path.clone(),
-                    what: "expanding a use".into(),
-                    at: None,
-                    source: None,
-                });
-            }
-            OpKind::Repeat { count, max, .. } => {
+            OpKind::Use {
+                id,
+                definition,
+                values,
+            } => self.expand(op, id, definition, values, out)?,
+            OpKind::Repeat {
+                count, max, key, ..
+            } => {
                 let frame = self.at(op)?;
                 let Val::Integer(count) = self.eval(count, &p("count"))? else {
                     unreachable!("count is typed an integer at load")
@@ -123,6 +123,9 @@ impl Run<'_> {
                     return Err(Self::fail(p("count"), "repeatCount"));
                 }
                 self.enter(frame, &[], steps);
+                if key.is_some() {
+                    self.keys.push(String::new());
+                }
                 steps.push(Step::Iterate {
                     op: slot,
                     index: 0,
@@ -167,9 +170,10 @@ impl Run<'_> {
             if !well_formed {
                 return Err(Self::fail(path, "malformedKey"));
             }
-            if !keys.insert(key) {
+            if !keys.insert(key.clone()) {
                 return Err(Self::fail(path, "duplicateKey"));
             }
+            *self.keys.last_mut().expect("pushed by the repeat") = key;
         }
         steps.push(Step::Iterate {
             op,
@@ -178,6 +182,103 @@ impl Run<'_> {
             keys,
         });
         steps.extend(body.iter().rev().map(|&i| Step::Op(i)));
+        Ok(())
+    }
+
+    /// Expands a non-shared `use` where it stands (`spec/evaluation.md`, step 6): its `at`,
+    /// then its bindings in input id order, then, at its use site, the nested definition's
+    /// checks and the records of its entries with the key of the entry being expanded, each
+    /// one's `when` first (`spec/hashes-records.md`, Procedural records, ruled 2026-12-11). The
+    /// records carry the use's frame and those enclosing it, and `path` under the use site.
+    fn expand(
+        &mut self,
+        op: &Op,
+        id: &str,
+        def: &'d Definition,
+        bindings: &BTreeMap<String, Node>,
+        out: &mut Vec<Value>,
+    ) -> Result<(), Failure> {
+        let frame = self.at(op)?;
+        // An input it does not bind reads the definition's defaults, shared by every use, so a
+        // use costs its bindings, not its definition's inputs.
+        let mut values = Values::over(&def.defaults);
+        let mut materials = BTreeMap::new();
+        for (input, node) in bindings {
+            let path = format!("{}/values/{input}", op.path);
+            let v = self.eval(node, &path)?;
+            // A material binding is a bare reference to a material input, typed at load: it
+            // passes that input's form, so a default URI stays `{uri}`.
+            if let (Type::Material, NodeKind::Ref(names)) = (&def.inputs[input].ty, &node.kind) {
+                let Some(form) = self.material_form(&names[0]) else {
+                    return Err(Run::fail(path, "unsetInput"));
+                };
+                materials.insert(input.clone(), form);
+            }
+            values.input(input, Some(v));
+        }
+        // TODO(value resolution): the value tests of the nested inputs, in input id order, at
+        // the binding or default that supplied each value.
+        let site: String = std::iter::once(id)
+            .chain(self.keys.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(":");
+        let placed = frame.is_some();
+        let mut frames = std::mem::take(&mut self.frames);
+        frames.extend(frame);
+        let mut nested = Run {
+            def,
+            values,
+            stored: BTreeMap::new(),
+            frames,
+            records: self.records,
+            keys: Vec::new(),
+            key: std::mem::take(&mut self.key),
+            uses: BTreeMap::new(),
+            materials,
+            parts: std::mem::take(&mut self.parts),
+        };
+        let mut records = Vec::new();
+        let result = nested.entries(&mut records);
+        self.records = nested.records;
+        self.key = nested.key;
+        self.parts = nested.parts;
+        self.frames = nested.frames;
+        if placed {
+            self.frames.pop();
+        }
+        result.map_err(|f| f.under(&site))?;
+        for mut record in records {
+            if let Value::Object(m) = &mut record {
+                if let Some(Value::String(path)) = m.get_mut("path") {
+                    *path = under(&site, path);
+                }
+            }
+            out.push(record);
+        }
+        for (inner, d) in nested.uses {
+            self.uses.insert(format!("{site}/{inner}"), d);
+        }
+        self.uses.insert(site, def);
+        Ok(())
+    }
+
+    /// A nested definition's steps 5 and 6: its derived values, its checks, then the ops of its
+    /// entries with the key being expanded, each entry's `when` first.
+    fn entries(&mut self, out: &mut Vec<Value>) -> Result<(), Failure> {
+        self.derive(&mut BTreeMap::new());
+        self.checks(&mut BTreeMap::new())?;
+        let def = self.def;
+        for entry in &def.entries {
+            if entry.key != self.key {
+                continue;
+            }
+            if let Some(when) = &entry.when {
+                if !self.boolean(when, &format!("{}/when", entry.path))? {
+                    continue;
+                }
+            }
+            self.ops(&entry.ops, out)?;
+        }
         Ok(())
     }
 

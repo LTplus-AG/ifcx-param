@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Failure;
+use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
 
@@ -579,29 +579,171 @@ fn each_pin_loads_once_per_root_load() {
     assert_eq!(calls.get(), 2);
 }
 
+/// Evaluates `root` loaded over `bundle`, with `mat` given, in the `Body` profile.
+fn evaluate(root: &str, bundle: &[(&str, String)]) -> Result<Evaluation, Failure> {
+    let doc = load(root, bundle).expect("loads");
+    let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+    doc.definition().evaluate(&given, &[])
+}
+
+/// The `Body` records of an evaluation.
+fn body(eval: &Evaluation) -> Vec<Value> {
+    match get(get(Some(eval.records()), "representations"), "Body") {
+        Some(Value::Array(records)) => records.clone(),
+        other => panic!("no Body records: {other:?}"),
+    }
+}
+
+fn get<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+    match v {
+        Some(Value::Object(m)) => m.get(k),
+        _ => None,
+    }
+}
+
+fn text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        other => panic!("not a string: {other:?}"),
+    }
+}
+
+/// A keyed repeat of `count` iterations, keyed by index, over `body`.
+fn repeat(count: u32, body: &str) -> String {
+    format!(
+        r#"{{"op": "repeat", "id": "r", "index": "i", "count": {count}, "max": {count}, "key": "= format(i, \"0\")", "keyKind": "ordinal", "body": {body}}}"#
+    )
+}
+
+/// A use emits its definition's records where it stands, its bindings resolved, with its frame
+/// appended and `path` under its use site; `sourceHash` `uses` names the site.
 #[test]
-fn evaluating_a_use_evaluates_its_bindings_then_waits() {
+fn a_use_emits_its_definitions_records_at_its_site() {
+    let at =
+        r#", "at": {"origin": [{"q": "5", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}]}"#;
+    let root = definition(
+        "root",
+        &format!(
+            r#"[{{"op": "block", "material": "= mat", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}, {}]"#,
+            use_op(
+                "u",
+                "leaf",
+                &format!(r#"{at}, "values": {{"w": "= w * 2", "mat": "= mat"}}"#)
+            )
+        ),
+    );
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let records = body(&eval);
+    assert_eq!(records.len(), 2);
+    let nested = Some(&records[1]);
+    assert_eq!(text(get(nested, "path")), "u#/representations/0/ops/0");
+    assert_eq!(
+        get(get(nested, "block"), "x"),
+        Some(&Value::Array(vec![Value::Number(0.0), Value::Number(2.0)]))
+    );
+    // The nested `mat` is bound to the root's: its node path.
+    assert_eq!(text(get(get(nested, "material"), "ref")), "steel");
+    let Some(Value::Array(frames)) = get(nested, "frames") else {
+        panic!("frames")
+    };
+    assert_eq!(frames.len(), 1);
+    let uses = get(Some(eval.source_preimage()), "uses");
+    let Some(Value::Object(uses)) = uses else {
+        panic!("uses")
+    };
+    assert_eq!(uses.keys().collect::<Vec<_>>(), ["u"]);
+}
+
+/// A use site names each enclosing keyed repeat's key, and a nested site is joined by `/`.
+#[test]
+fn use_sites_carry_repeat_keys_and_nesting() {
+    let mid = (
+        "mid",
+        definition("mid", &format!("[{}]", use_op("v", "leaf", ""))),
+    );
+    let root = definition("root", &format!("[{}]", repeat(2, &use_op("u", "mid", ""))));
+    let eval = evaluate(&root, &[mid, leaf()]).expect("evaluates");
+    let paths: Vec<String> = body(&eval)
+        .iter()
+        .map(|r| text(get(Some(r), "path")))
+        .collect();
+    let Some(Value::Object(uses)) = get(Some(eval.source_preimage()), "uses") else {
+        panic!("uses")
+    };
+    let sites: Vec<&String> = uses.keys().collect();
+    assert_eq!(
+        paths,
+        [
+            "u:0/v#/representations/0/ops/0",
+            "u:1/v#/representations/0/ops/0"
+        ]
+    );
+    assert_eq!(sites, ["u:0", "u:0/v", "u:1", "u:1/v"]);
+}
+
+/// A use merges only the nested entries of its own key: a nested entry of another view is
+/// not evaluated, so its failure does not fail the instance (ruled 2026-12-11).
+#[test]
+fn a_use_merges_only_entries_of_its_key() {
+    let latch = definition("latch", BLOCK).replace(
+        r#"[{"identifier": "Body", "ops": "#,
+        r#"[{"identifier": "Body", "targetView": "PLAN_VIEW", "ops": [{"op": "block", "material": "= mat", "x": "= [1 m, 0 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]}, {"identifier": "Body", "ops": "#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "latch", "")));
+    let eval = evaluate(&root, &[("latch", latch)]).expect("evaluates");
+    let paths: Vec<String> = body(&eval)
+        .iter()
+        .map(|r| text(get(Some(r), "path")))
+        .collect();
+    assert_eq!(paths, ["u#/representations/1/ops/0"]);
+}
+
+/// A failure inside a used definition is reported at its field path under the use site, and a
+/// failed nested check names its site.
+#[test]
+fn a_nested_failure_is_reported_under_its_use_site() {
     let root = definition(
         "root",
         &format!(
             "[{}]",
-            use_op("u", "leaf", r#", "values": {"w": "= w / 0"}"#)
+            use_op("u", "leaf", r#", "values": {"w": "= 0 m - w"}"#)
         ),
     );
-    let doc = load(&root, &[leaf()]).expect("loads");
-    let given: BTreeMap<String, Value> =
-        BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
-    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    let failure = evaluate(&root, &[leaf()]).unwrap_err();
     assert!(
-        matches!(&failure, Failure::Evaluation { path, .. } if path == "#/representations/0/ops/0/values/w"),
+        matches!(&failure, Failure::Evaluation { code: "interval", path, .. } if path == "u#/representations/0/ops/0/x"),
         "{failure:?}"
     );
-    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
-    let doc = load(&root, &[leaf()]).expect("loads");
-    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
-    assert!(
-        matches!(failure, Failure::Unsupported { .. }),
-        "{failure:?}"
+    let checked = definition("checked", BLOCK).replace(
+        r#""representations""#,
+        r#""checks": {"wide": {"expr": "= w > 2 m", "severity": "error", "message": {"en": "too narrow"}}}, "representations""#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "checked", "")));
+    let failure = evaluate(&root, &[("checked", checked)]).unwrap_err();
+    assert_eq!(
+        failure,
+        Failure::NestedCheck {
+            site: "u".into(),
+            id: "wide".into()
+        }
+    );
+}
+
+/// `limitRecords` counts every record the instance emits, nested ones included.
+#[test]
+fn limit_records_spans_the_uses() {
+    let six = format!("[{}]", [&BLOCK[1..BLOCK.len() - 1]; 6].join(", "));
+    let many = definition("many", &format!("[{}]", repeat(10_000, &six)));
+    let root = definition(
+        "root",
+        &format!("[{}, {}]", use_op("a", "many", ""), use_op("b", "many", "")),
+    );
+    let failure = evaluate(&root, &[("many", many)]).unwrap_err();
+    assert_eq!(
+        failure,
+        Failure::Limit {
+            code: "limitRecords"
+        }
     );
 }
 
@@ -1011,4 +1153,268 @@ fn an_unresolved_ref_to_the_roots_id_closes_no_cycle() {
         load_digests(&root, &defs, &calls),
         ["unresolved #/representations/0/ops/0/ref"]
     );
+}
+
+/// The conforming kernel: the spec's mesh rules.
+struct Rules;
+
+impl ifcx_param::kernel::Kernel for Rules {
+    fn extrude(
+        &mut self,
+        outline: &ifcx_param::kernel::Outline,
+        levels: [f64; 2],
+    ) -> Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure> {
+        ifcx_param::kernel::spec_mesh(outline, levels)
+    }
+}
+
+/// `sourceHash` `uses` maps each site to the evaluation digest of the definition there, and
+/// the derived record's `dependencies.uses` to its document digest.
+#[test]
+fn uses_enter_source_hash_and_dependencies() {
+    let derived = |eval: &Evaluation| {
+        let bake = eval.bake(&mut Rules).expect("bakes");
+        let stamp = ifcx_param::definition::Stamp {
+            inputs_hash: "sha256-0",
+            evaluator: "test@1.0.0",
+        };
+        eval.derived(&bake, stamp)
+    };
+    let leaf_eval = evaluate(&leaf().1, &[]).expect("evaluates");
+    let leaf_derived = derived(&leaf_eval);
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let uses = get(Some(eval.source_preimage()), "uses");
+    assert_eq!(
+        text(get(uses, "u")),
+        text(get(Some(leaf_eval.source_preimage()), "definition"))
+    );
+    let root_derived = derived(&eval);
+    assert_eq!(
+        text(get(
+            get(get(Some(&root_derived), "dependencies"), "uses"),
+            "u"
+        )),
+        text(get(get(Some(&leaf_derived), "dependencies"), "definition"))
+    );
+}
+
+/// A nested definition's expressions evaluate in the instance, so one that names `handedness`
+/// puts it in the root's `sourceHash` context.
+#[test]
+fn a_nested_handedness_read_enters_the_context() {
+    let handed = definition("handed", BLOCK).replace(
+        r#""representations""#,
+        r#""checks": {"h": {"expr": "= handedness == \"normal\"", "severity": "warning", "message": {"en": "h"}}}, "representations""#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "handed", "")));
+    let eval = evaluate(&root, &[("handed", handed)]).expect("evaluates");
+    let context = get(Some(eval.source_preimage()), "context");
+    assert_eq!(text(get(context, "handedness")), "normal");
+}
+
+/// A nested material left at its default URI is written `{uri}` and its part inherits no
+/// material node (H7); an optional one with no default is unset where the solid reads it.
+#[test]
+fn a_nested_default_material_is_its_uri() {
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let records = body(&eval);
+    let material = get(records.first(), "material");
+    assert_eq!(text(get(material, "uri")), "https://example.org/steel");
+    let body = get(Some(eval.partition()), "Body");
+    assert_eq!(get(body, "inherits"), Some(&Value::Object(BTreeMap::new())));
+    let optional = definition("opt", BLOCK).replace(
+        r#""mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}"#,
+        r#""mat": {"type": "material", "optional": true}"#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "opt", "")));
+    let failure = evaluate(&root, &[("opt", optional)]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "unsetInput", path, .. } if path == "u#/representations/0/ops/0/material"),
+        "{failure:?}"
+    );
+}
+
+/// `isSet` reads a nested input a `use` does not bind: true for one with a default, false for
+/// an optional one without.
+#[test]
+fn is_set_reads_unbound_nested_inputs() {
+    let probe = definition("probe", BLOCK)
+        .replace(
+            r#""n": {"type": "integer", "default": 1}"#,
+            r#""n": {"type": "integer", "optional": true}"#,
+        )
+        .replace(
+            r#""representations""#,
+            r#""checks": {"s": {"expr": "= isSet(w) && isSet(mat) && !isSet(n)", "severity": "error", "message": {"en": "s"}}}, "representations""#,
+        );
+    let root = definition("root", &format!("[{}]", use_op("u", "probe", "")));
+    evaluate(&root, &[("probe", probe)]).expect("evaluates");
+}
+
+/// `n` keyed repeats of one iteration each, nested around `op`.
+fn nested_repeats(n: usize, op: &str) -> String {
+    (0..n).fold(op.to_string(), |body, i| {
+        keyed(&format!("r{i}"), &format!("i{i}"), 1, &body)
+    })
+}
+
+/// A use under repeats nested to the document depth limit, of a definition nested as deep,
+/// loads from source form, expands and fails on a 1 MB stack, a Windows main thread's size:
+/// 590 repeats around a block and 589 around the use put each document at depth 600.
+#[test]
+fn a_use_nested_to_the_depth_limit_expands_on_a_small_stack() {
+    let (n, m) = (590, 589);
+    let block = &BLOCK[1..BLOCK.len() - 1];
+    let deep = [(
+        "deep",
+        definition("deep", &format!("[{}]", nested_repeats(n, block))),
+    )];
+    let root = |values: &str| {
+        let op = nested_repeats(m, &use_op("u", "deep", values));
+        definition("root", &format!("[{op}]"))
+    };
+    let passing = root(r#", "values": {"w": "= w + 0 m"}"#);
+    let failing = root(r#", "values": {"w": "= 0 m - w"}"#);
+    let site = format!(
+        "u{}#/representations/0/ops/0{}",
+        ":0".repeat(m),
+        "/body".repeat(n)
+    );
+    on_a_small_stack(move || {
+        let eval = evaluate(&passing, &deep).expect("evaluates");
+        let records = body(&eval);
+        assert_eq!(records.len(), 1);
+        assert_eq!(text(get(Some(&records[0]), "path")), site);
+        let failure = evaluate(&failing, &deep).unwrap_err();
+        assert!(
+            matches!(&failure, Failure::Evaluation { code: "interval", path, .. } if *path == format!("{site}/x")),
+            "{failure:?}"
+        );
+    });
+}
+
+/// Runs `f` on a 1 MB stack natively. wasm32-wasip1 has no threads, so there `f` runs on the
+/// engine's default stack.
+fn on_a_small_stack(f: impl FnOnce() + Send) {
+    if cfg!(target_family = "wasm") {
+        return f();
+    }
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 20);
+        let joined = t.spawn_scoped(s, f).expect("a thread").join();
+        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
+
+/// The material of each record of `root`'s `Body`, or the failure.
+fn materials(root: &str, bundle: &[(&str, String)]) -> Result<Vec<Value>, Failure> {
+    let eval = evaluate(root, bundle)?;
+    Ok(body(&eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned().expect("a material"))
+        .collect())
+}
+
+/// A material binding passes the form of the input it names: one at its default URI stays
+/// `{uri}` through a `use` that binds it on, and a root's stays `{ref}`.
+#[test]
+fn a_bound_material_keeps_its_form() {
+    let mid = (
+        "mid",
+        definition(
+            "mid",
+            &format!(
+                "[{}]",
+                use_op("v", "leaf", r#", "values": {"mat": "= mat"}"#)
+            ),
+        ),
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "mid", "")));
+    let uri = parse(r#"{"uri": "https://example.org/steel"}"#).unwrap();
+    assert_eq!(materials(&root, &[mid.clone(), leaf()]), Ok(vec![uri]));
+    let bound = use_op("u", "mid", r#", "values": {"mat": "= mat"}"#);
+    let root = definition("root", &format!("[{bound}]"));
+    let steel = parse(r#"{"ref": "steel"}"#).unwrap();
+    assert_eq!(materials(&root, &[mid.clone(), leaf()]), Ok(vec![steel]));
+    // An unset optional material passed on is unset at the binding.
+    let unset = mid.1.replace(
+        r#""mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}"#,
+        r#""mat": {"type": "material", "optional": true}"#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "mid", "")));
+    let failure = evaluate(&root, &[("mid", unset), leaf()]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "unsetInput", path, .. } if path == "u#/representations/0/ops/0/values/mat"),
+        "{failure:?}"
+    );
+}
+
+/// The records of one part name one material: a record whose part already holds another,
+/// `{ref}` against `{uri}` or two node paths, is `partMaterial` at its path (ruled 2026-12-11).
+#[test]
+fn records_of_one_part_name_one_material() {
+    let bind = r#", "values": {"mat": "= mat"}"#;
+    let ops =
+        |a: &str, b: &str| format!("[{}, {}]", use_op("a", "leaf", a), use_op("b", "leaf", b));
+    let agree = definition("root", &ops(bind, bind));
+    let steel = parse(r#"{"ref": "steel"}"#).unwrap();
+    assert_eq!(materials(&agree, &[leaf()]), Ok(vec![steel.clone(), steel]));
+    let mixed = definition("root", &ops(bind, ""));
+    let failure = evaluate(&mixed, &[leaf()]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "partMaterial", path, .. } if path == "b#/representations/0/ops/0"),
+        "{failure:?}"
+    );
+    // Two materials of the root, each a node path, in one nested part.
+    let two = definition("root", &ops(bind, r#", "values": {"mat": "= alt"}"#)).replace(
+        r#""inputs": {"#,
+        r#""inputs": {"alt": {"type": "material", "default": {"uri": "https://example.org/oak"}}, "#,
+    );
+    let doc = load(&two, &[leaf()]).expect("loads");
+    let given = BTreeMap::from([
+        ("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap()),
+        ("alt".to_string(), parse(r#"{"ref": "oak"}"#).unwrap()),
+    ]);
+    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "partMaterial", path, .. } if path == "b#/representations/0/ops/0"),
+        "{failure:?}"
+    );
+}
+
+/// In a flex case a root material, left at its default URI or given as one, is `{uri}`, as a
+/// nested one at its default is, so the two share a part when the URIs match.
+#[test]
+fn a_flex_default_material_is_its_uri_at_the_root_too() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}]",
+            &BLOCK[1..BLOCK.len() - 1],
+            use_op("u", "leaf", "")
+        ),
+    );
+    let doc = load(&root, &[leaf()]).expect("loads");
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    let eval = flex.evaluation().expect("evaluates");
+    let uri = parse(r#"{"uri": "https://example.org/steel"}"#).unwrap();
+    let got: Vec<_> = body(eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned())
+        .collect();
+    assert_eq!(got, [Some(uri.clone()), Some(uri.clone())]);
+    // A material given as a URI is one too.
+    let given = BTreeMap::from([(
+        "mat".to_string(),
+        Value::String("https://example.org/steel".into()),
+    )]);
+    let flex = doc.flex(&given, &[]);
+    let eval = flex.evaluation().expect("evaluates");
+    let got: Vec<_> = body(eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned())
+        .collect();
+    assert_eq!(got, [Some(uri.clone()), Some(uri)]);
 }

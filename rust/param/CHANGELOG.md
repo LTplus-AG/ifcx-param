@@ -20,10 +20,30 @@
   counts as a definition without uses, so a deeper chain beside a cycle still fails
   `limitUseDepth`. A nested definition past a limit by its own bounds fails the root with that
   code at `#` rather than at `ref`, unless a `repeat` of `max` 0 or an op that fails to load
-  holds the use (Depth aside, which neither changes). Evaluating a `use` evaluates its `at` and
-  bindings, then stops as unsupported: expanding it comes next.
+  holds the use (Depth aside, which neither changes).
   `Definition::load` and `Document::load` resolve nothing, so a `use` there is now the load
   error `unresolved`, where it was `unsupported`.
+- `definition`: a non-shared `use` expands. After its `at` and its bindings in input id order,
+  the nested definition's derived values and checks run at its use site, then the ops of its
+  entries with the key of the entry holding the `use` (identifier and view), each entry's
+  `when` first; nested entries of other keys and nested envelopes are not merged (ruled
+  2026-12-11). Unbound nested inputs read their defaults, built once per definition, so a use
+  costs its bindings and not its definition's inputs. A material left at its default URI is
+  written `{"uri": ...}`, also where a `use` binds it on to another; in a flex case a root
+  material, left at its default or given as a URI, is `{"uri": ...}` too, where it was
+  `{"ref": <URI>}`. Its part inherits no
+  material node (V5, H7); an optional material with no default is `unsetInput` where a solid
+  reads it. The records of one part, nested ones included, name one material: a record whose
+  part holds another, `{ref}` against `{uri}` or two different values, is the new evaluation
+  error `partMaterial` at its path (ruled 2026-12-11). The
+  records carry the use's frame and those around it, and `path` under the use site: the use
+  id, `:<key>` for each enclosing keyed `repeat`, nested sites joined by `/`
+  (`handle:sash1#/representations/0/ops/0`). A nested evaluation error is reported at its
+  field path under the site, and a failed nested check as the new `Failure::NestedCheck`.
+  `limitRecords` counts the records of the whole instance. `sourceHash` `uses` maps each site
+  to its definition's evaluation digest and the derived record's `dependencies.uses` to its
+  document digest. A nested definition that names `handedness` puts it in the context. The
+  value tests of nested inputs wait for value resolution.
 - `definition`: `repeat` loads and evaluates. `count` must type as an integer and `key` as a
   string at load, computed or not (Annex C item 58); `max` is an integer literal up to
   `limitRepeat` (10,000), past which loading fails with `limitRepeat`. The index is bound in
@@ -56,6 +76,12 @@
   (O5), where it was unsupported.
 - `definition`: loading and evaluating nested ops no longer recurse, so ops nested to the JSON
   depth limit load on a 1 MB stack.
+- `jcs`: parsing, writing and cloning a `Value` no longer recurse, and neither does turning a
+  source document into canonical form, so a `use` and its definition, each nested to the JSON
+  depth limit, load and expand on a 1 MB stack on Windows too. Dropping a `Value` still
+  recurses, about 1 KB of stack per level in a debug build, and so does comparing two deep
+  `Value`s with `==`, about 1.6 KB per level of objects (961 KB at 600 levels on aarch64
+  macOS).
 - `conformance` (unstable feature): the `limits.json` document cases run, at load only: a
   document loads as either form, and a load error passes when one of its diagnostics has the
   code the outcome names and the case's own limit did not trip. Cases whose document needs

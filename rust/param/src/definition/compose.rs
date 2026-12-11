@@ -267,14 +267,22 @@ impl Loader {
                 None
             }
         };
-        match (common, definition, values) {
-            (Some((when, at)), Some(definition), Some(values)) => Some(Op {
+        let id = match m.get("id") {
+            Some(Value::String(id)) => Some(id.clone()),
+            _ => None,
+        };
+        match (common, definition, values, id) {
+            (Some((when, at)), Some(definition), Some(values), Some(id)) => Some(Op {
                 path: format!("#{path}"),
                 when,
                 at,
-                kind: OpKind::Use { definition, values },
+                kind: OpKind::Use {
+                    id,
+                    definition,
+                    values,
+                },
             }),
-            (_, definition, _) => {
+            (_, definition, _, _) => {
                 // The empty slot still counts a definition that loaded.
                 if let Some(d) = definition {
                     let (uses, cost) = (d.uses, d.cost);

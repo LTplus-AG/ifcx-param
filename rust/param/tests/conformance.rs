@@ -173,12 +173,12 @@ fn an_unstated_handedness_fails_unless_generated() {
     ));
     assert_eq!(outcome(&handed(s("mirrored"), 0.12)), Wait(NotYet::Subset));
     assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
-    // The handedness is checked before a case waits for its uses.
+    // The handedness is checked before a case waits for its packages.
     let waiting = |h: Option<Value>| {
         let text = handed(h, 0.12);
         edit_child(&text, |pre| {
             pre.insert(
-                "uses".into(),
+                "packages".into(),
                 Value::Object(BTreeMap::from([(
                     "x".into(),
                     Value::String("sha256-0".into()),
@@ -1296,7 +1296,8 @@ fn limit_cases_check_what_they_pin() {
 }
 
 /// A worked example of a definition with a `use` loads it with the vectors' document of its
-/// digest. One the vectors do not hold waits rather than fails; with it, evaluation goes on.
+/// digest. One the vectors do not hold waits rather than fails; with it, the use expands and
+/// the example's records are checked.
 #[test]
 fn an_example_resolves_its_uses_by_digest() {
     // The canonical form of a source definition, its uses resolved to `leaf`.
@@ -1320,10 +1321,10 @@ fn an_example_resolves_its_uses_by_digest() {
     );
     let root = canonical("root", "{}", &ops, &leaf);
     let digest = ifcx_param::hash::digest(root.as_bytes());
-    let file = format!(
-        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
-    );
-    let outcome = |documents: &[&str]| {
+    let outcome = |example: &str, documents: &[&str]| {
+        let file = format!(
+            r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"{example}}}]}}"#
+        );
         let report = run_with(Kind::Records, &file, documents).unwrap();
         report
             .cases
@@ -1331,11 +1332,20 @@ fn an_example_resolves_its_uses_by_digest() {
             .map(|c| c.outcome)
             .collect::<Vec<_>>()
     };
-    assert!(matches!(&outcome(&[&root])[..], [Wait(NotYet::Definition)]));
     assert!(matches!(
-        &outcome(&[&root, &leaf])[..],
-        [Wait(NotYet::Subset)]
+        &outcome("", &[&root])[..],
+        [Wait(NotYet::Definition)]
     ));
+    let resolve = |_: &str, _: &str| Some(leaf.clone());
+    let definition = ifcx_param::definition::Definition::load_with(&root, &resolve).unwrap();
+    let eval = definition.evaluate(&BTreeMap::new(), &[]).unwrap();
+    let json = |v: &Value| canonical_string(v).unwrap();
+    let example = format!(
+        r#", "records": {}, "partition": {}"#,
+        json(eval.records()),
+        json(eval.partition())
+    );
+    assert!(matches!(&outcome(&example, &[&root, &leaf])[..], [Pass]));
     // An error of its own fails the example, an unresolved use beside it or not.
     let Ok(Value::Object(mut doc)) = parse(&root) else {
         panic!("not an object")

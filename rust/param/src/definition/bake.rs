@@ -229,8 +229,9 @@ impl Evaluation {
     }
 
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
-    /// (`spec/hashes-records.md`, Derived record). In the slice `uses` and `packages` are
-    /// empty and no supplied mesh is placed. `bake` must come from this evaluation. v1.0
+    /// (`spec/hashes-records.md`, Derived record). `uses` maps each use site expanded to the
+    /// document digest pinned there; in the slice `packages` is empty and no supplied mesh is
+    /// placed. `bake` must come from this evaluation. v1.0
     /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
@@ -246,7 +247,15 @@ impl Evaluation {
                 "dependencies".into(),
                 Value::Object(BTreeMap::from([
                     ("definition".to_string(), string(&self.document_digest)),
-                    ("uses".into(), Value::Object(BTreeMap::new())),
+                    (
+                        "uses".into(),
+                        Value::Object(
+                            self.uses
+                                .iter()
+                                .map(|(site, d)| (site.clone(), string(d)))
+                                .collect(),
+                        ),
+                    ),
                     ("packages".into(), Value::Object(BTreeMap::new())),
                 ])),
             ),

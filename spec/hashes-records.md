@@ -281,6 +281,9 @@ stands. An op that a `difference` or `union` names in `of` is consumed: it emits
 stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
 emit none of their own; their ops' records carry their frames. A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
+It merges by key: a `use` inside an entry with key K emits the records of the nested entries with
+key K, in their order, each one's `when` first. Nested entries of other keys and nested envelopes
+are not merged and not evaluated (ruled 2026-12-11).
 A shared `use` emits no record into its parent: its generated child is evaluated as its own
 instance.
 
@@ -306,7 +309,10 @@ solids mix split and unsplit is a load error; a mix that arises only through the
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
-([H7](#decisions)). A part whose records name different materials is open (Annex C item 47).
+([H7](#decisions)). The records of one part name one material: a record whose part already
+holds another material, `{ref}` against `{uri}` or two different values, is the evaluation error
+`partMaterial` at the record's path, the second in the [assembly order](ops.md#assembly), since a
+part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47).
 
 ## Worked examples
 

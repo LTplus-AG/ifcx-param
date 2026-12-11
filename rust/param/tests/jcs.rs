@@ -344,9 +344,9 @@ fn nested_text(depth: usize) -> String {
     format!("{}1{}", "[".repeat(depth), "]".repeat(depth))
 }
 
-/// Runs `f` on a thread with a stack well above what 1024 nested levels need in a debug build
-/// (about 2 MiB), so the default test-thread stack leaves no margin to fail on. wasm32 has no
-/// threads and runs it in place.
+/// Runs `f` on a thread with a stack well above what dropping 1024 nested levels needs in a
+/// debug build (about 1 MiB; parsing, writing and cloning do not recurse), so the default
+/// test-thread stack leaves no margin to fail on. wasm32 has no threads and runs it in place.
 fn on_big_stack(f: impl FnOnce() + Send + 'static) {
     #[cfg(target_arch = "wasm32")]
     f();
@@ -379,7 +379,14 @@ fn nesting_limit_matches_typescript_body() {
         fails(&obj(MAX_DEPTH + 1)),
         JcsError::TooDeep { limit: MAX_DEPTH }
     );
-    // The parser stops at the limit before recursing further.
+    // A clone copies every level and member. Compared through the writer: the derived `==`
+    // still recurses and would overflow wasm32's default stack at this depth.
+    let mixed = (0..MAX_DEPTH / 2).fold("1".to_string(), |v, i| {
+        format!(r#"{{"a":[{i},{v}],"b":"x"}}"#)
+    });
+    let value = parse(&mixed).unwrap();
+    assert_eq!(canonical_string(&value.clone()).unwrap(), canon(&mixed));
+    // The parser stops at the limit before nesting further.
     assert_eq!(
         fails(&"[".repeat(1_000_000)),
         JcsError::TooDeep { limit: MAX_DEPTH }

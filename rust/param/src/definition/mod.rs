@@ -9,8 +9,8 @@
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (loaded; expanding it is
-//! not implemented yet), and `block` envelopes. The ops load into an op graph and evaluation
+//! `repeat`, `when` on every op and profile, non-shared `use` by `ref` (its nested value tests
+//! not applied yet, as below), and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
@@ -54,8 +54,9 @@ pub(crate) use nest::Nest;
 pub use nest::Resolve;
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Error,
-    ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, AREA, VOLTAGE,
+    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, Val, AREA,
+    VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -251,6 +252,9 @@ pub struct Definition {
     /// Cost(d).
     uses: u64,
     cost: u64,
+    /// Each input's default, a material's as its default URI, which a `use` that does not bind
+    /// the input reads; built once, however many sites use the definition.
+    defaults: Defaults,
 }
 
 struct Derived {
@@ -320,6 +324,7 @@ enum OpKind {
     /// A non-shared `use` by `ref`: the definition pinned, held once however many sites use it,
     /// and each binding of `values` by nested input id, typed as that input.
     Use {
+        id: String,
         definition: Arc<Definition>,
         values: BTreeMap<String, Node>,
     },
@@ -627,39 +632,22 @@ fn normalise_source(doc: &Value) -> Value {
 
 /// `v` with every string in NFC but those beginning with `=`. Member names are left as written,
 /// as the reference lowering leaves them, so one not in NFC fails the canonical load.
-/// Recursive: the document was parsed under the document depth cap.
 fn nfc_except_text(v: &Value) -> Value {
-    match v {
-        Value::String(s) if !s.starts_with('=') => Value::String(nfc(s)),
-        Value::Array(items) => Value::Array(items.iter().map(nfc_except_text).collect()),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), nfc_except_text(v)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    v.rebuild(|v| match v {
+        Value::String(s) if !s.starts_with('=') => Some(Value::String(nfc(s))),
+        _ => None,
+    })
 }
 
 /// The canonical form of a normalised source document: each expression position lowering
 /// visited (keyed by the address of its value in `source`) replaced by its AST, then every
 /// remaining string in NFC (a `=` string in a literal position is a string).
 fn canonical_form(source: &Value, lowered: &BTreeMap<usize, Value>) -> Value {
-    if let Some(node) = lowered.get(&address(source)) {
-        return node.clone();
-    }
-    match source {
-        Value::String(s) => Value::String(nfc(s)),
-        Value::Array(items) => {
-            Value::Array(items.iter().map(|v| canonical_form(v, lowered)).collect())
-        }
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), canonical_form(v, lowered)))
-                .collect(),
-        ),
-        _ => source.clone(),
-    }
+    source.rebuild(|v| match (lowered.get(&address(v)), v) {
+        (Some(node), _) => Some(node.clone()),
+        (None, Value::String(s)) => Some(Value::String(nfc(s))),
+        _ => None,
+    })
 }
 
 /// The address of a value inside the document being loaded, which stays borrowed and unmoved
@@ -1112,7 +1100,15 @@ impl Loader {
                 });
             }
         };
+        let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
+            let uri = || input.default_uri.clone().map(Val::String);
+            (
+                id.as_str(),
+                input.default.as_ref().map(Val::from_lit).or_else(uri),
+            )
+        }));
         let def = Definition {
+            defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
             document_digest: String::new(),
@@ -1129,7 +1125,12 @@ impl Loader {
             envelopes,
             ports,
             declares_ports,
-            reads_handedness: names_handedness(doc),
+            // A nested definition's expressions evaluate in this instance.
+            reads_handedness: names_handedness(doc)
+                || self.nested.uses.values().any(|n| match n {
+                    nest::Nested::Loaded(d) => d.reads_handedness,
+                    _ => false,
+                }),
             uses: bounds.uses,
             cost: bounds.cost,
         };

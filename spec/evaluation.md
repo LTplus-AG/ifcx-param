@@ -72,7 +72,9 @@ in parallel. Three rules fix what it observes:
    in the order of `representations`; an entry's `when` first, then its ops in list order. Entries
    with one identifier and view share a record-set key ([Record set](hashes-records.md#procedural-records)), and
    `mixedPartition` for a key is tested right after the ops of the last entry sharing it, so an op
-   error in any of them comes first. Within an op, `when` first;
+   error in any of them comes first. `partMaterial` is tested on a solid's record once all its
+   members have evaluated, so an error in any of them comes first
+   ([Material partition](hashes-records.md#material-partition)). Within an op, `when` first;
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
@@ -81,7 +83,10 @@ in parallel. Three rules fix what it observes:
    * `use`: `at`, then for a slot `use` its slot, read at the `slot` member (an unset slot is
      `unsetInput`), then each binding of `values` in input id order, then the value tests of the
      nested inputs in input id order, then the nested definition's steps 5 and 6 in this order, at
-     its use site;
+     its use site. For a non-shared `use`, step 6 runs over only the nested entries with the key of
+     the entry that holds the `use` ([Procedural records](hashes-records.md#procedural-records),
+     ruled 2026-12-11); a shared `use`'s child is its own instance, so step 6 runs over every entry
+     of the effective profile, then its outputs ([E1](#decisions));
    * any other op: its expression members and op-valued members in name order, an op-valued member
      (`profile`, `ops` in list order) evaluated where its name falls.
 
