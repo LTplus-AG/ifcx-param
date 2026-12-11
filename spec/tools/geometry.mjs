@@ -123,8 +123,8 @@ export function earClip(L) {
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
 // Outline loops of a profile op with evaluated members, in the profile plane, each point checked
-// finite, before any cap is clipped. A polygon carries its cap, since ear clipping is one of its
-// conditions (O7); a rectangle's cap is clipped only for a mesh that has one.
+// finite. A polygon checks its own points and clips its cap inside outlines(), since ear clipping
+// is one of its conditions (O7); a rectangle's cap is clipped only by capOf, for a mesh with caps.
 export function profileOutlines(p, trig) {
   const lp = outlines(p, trig);
   for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
@@ -134,8 +134,11 @@ export function profileOutlines(p, trig) {
 // As profileOutlines, polygonal outlines with their cap.
 export function profileLoops(p, trig) {
   const lp = profileOutlines(p, trig);
-  return lp.capped ? { outer: lp.outer, cap: lp.cap ?? earClip(lp.outer) } : lp;
+  return lp.capped ? { outer: lp.outer, cap: capOf(lp) } : lp;
 }
+
+// A polygonal outline's cap: a polygon's, clipped in outlines(), or a rectangle's, clipped here.
+const capOf = (lp) => lp.cap ?? earClip(lp.outer);
 
 function outlines(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
@@ -249,7 +252,7 @@ export function revolve(r, trig) {
     const c0 = turn(lp.centre, 0); const cm = turn(lp.centre, m);
     for (let k = 0; k < n; k++) F.push(c0, O(0, k), O(0, k + 1), cm, O(m, k + 1), O(m, k));
   } else {
-    const T = lp.cap ?? earClip(lp.outer);
+    const T = capOf(lp);
     for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
     for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
   }
