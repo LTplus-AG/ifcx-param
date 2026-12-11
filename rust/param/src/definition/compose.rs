@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use super::nest::Nested;
 use super::{
-    expr_error, invalid, present, str_member, token, unsupported, utf16_order, LoadError, Loader,
-    Op, OpKind, Scoped, Work, MAX_REPEAT,
+    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Loader, Op,
+    OpKind, Scoped, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
@@ -130,12 +130,8 @@ impl Loader {
         let max = match m.get("max") {
             Some(Value::Number(n)) if n.fract() == 0.0 && *n >= 0.0 => {
                 if *n > MAX_REPEAT as f64 {
-                    self.report(LoadError::Invalid {
-                        code: "limitRepeat",
-                        path: p("max"),
-                        message: format!("a max past limitRepeat ({MAX_REPEAT})"),
-                        source: None,
-                    });
+                    let message = format!("a max past limitRepeat ({MAX_REPEAT})");
+                    self.report(coded("limitRepeat", &p("max"), message));
                     None
                 } else {
                     Some(*n as i64)
@@ -270,23 +266,11 @@ impl Loader {
     /// The definition a `ref` pins, loaded before this document, or None with the reason
     /// reported.
     fn nested(&mut self, r: &Value, path: &str) -> Option<std::sync::Arc<super::Definition>> {
-        let field = |k: &str| match r {
-            Value::Object(m) => match m.get(k) {
-                Some(Value::String(s)) => Some(s.clone()),
-                _ => None,
-            },
-            _ => None,
-        };
-        let (Some(pin), Some(digest)) = (field("definition"), field("digest")) else {
+        let Some((pin, digest)) = super::nest::pin(r) else {
             self.report(invalid(path, "not a {definition, digest} pin"));
             return None;
         };
-        let at = |code, message: String| LoadError::Invalid {
-            code,
-            path: path.to_string(),
-            message,
-            source: None,
-        };
+        let at = |code, message: String| coded(code, path, message);
         match self.uses.get(&(pin.clone(), digest)).cloned() {
             Some(Nested::Loaded(d)) => return Some(d),
             Some(Nested::Unresolved) | None => {
@@ -325,15 +309,9 @@ impl Loader {
             .iter()
             .any(|e| e.registry_code() == "limitUseDepth" && e.path().is_empty());
         if !reported {
-            self.report(LoadError::Invalid {
-                code: "limitUseDepth",
-                path: String::new(),
-                message: format!(
-                    "uses nest deeper than limitUseDepth ({})",
-                    super::nest::MAX_USE_DEPTH
-                ),
-                source: None,
-            });
+            let max = super::nest::MAX_USE_DEPTH;
+            let message = format!("uses nest deeper than limitUseDepth ({max})");
+            self.report(coded("limitUseDepth", "", message));
         }
     }
 }

@@ -50,6 +50,7 @@ use std::sync::Arc;
 
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use eval::{Evaluation, Failure, ValidationError};
+pub(crate) use nest::Nest;
 pub use nest::Resolve;
 
 use crate::expr::{
@@ -175,8 +176,13 @@ impl LoadError {
 }
 
 fn invalid(path: &str, message: impl Into<String>) -> LoadError {
+    coded("load", path, message)
+}
+
+/// A load error with registry code `code`.
+fn coded(code: &'static str, path: &str, message: impl Into<String>) -> LoadError {
     LoadError::Invalid {
-        code: "load",
+        code,
         path: path.to_string(),
         message: message.into(),
         source: None,
@@ -683,6 +689,22 @@ impl Definition {
         Self::load_in(bytes, &mut nest::Nest::new(resolver))
     }
 
+    /// Loads a parsed document in the form its `form` member names, as
+    /// [`crate::document::Document::load`] does: a canonical one need not be in canonical bytes.
+    /// Returns the definition, its canonical bytes and the document they hold.
+    pub(crate) fn load_any(
+        parsed: Value,
+        nest: &mut nest::Nest<'_>,
+    ) -> Result<(Self, String, Value), Vec<LoadError>> {
+        if parsed.get_member("form") == Some(&Value::String("source".into())) {
+            return Self::load_source_in(&parsed, nest);
+        }
+        let bytes = canonical_string(&parsed).map_err(|e| vec![LoadError::from_json(e)])?;
+        let uses = nest.prepare(&parsed);
+        let def = Self::load_prepared(&bytes, parsed.clone(), uses)?;
+        Ok((def, bytes, parsed))
+    }
+
     fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, Vec<LoadError>> {
         let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
         let uses = nest.prepare(&document);
@@ -713,13 +735,6 @@ impl Definition {
     /// expressions keep the spans of their text, and the bytes of its canonical form; the
     /// canonical form loads through [`Definition::load`], so its digests are this definition's.
     /// Errors inside an expression carry a [`SourceSpan`].
-    pub(crate) fn load_source(
-        document: &Value,
-        resolver: &dyn Resolve,
-    ) -> Result<(Self, String, Value), Vec<LoadError>> {
-        Self::load_source_in(document, &mut nest::Nest::new(resolver))
-    }
-
     fn load_source_in(
         document: &Value,
         nest: &mut nest::Nest<'_>,
@@ -1010,31 +1025,17 @@ impl Loader {
         if bounds.depth > nest::MAX_USE_DEPTH {
             self.too_deep();
         }
-        let past = |code, what: String| LoadError::Invalid {
-            code,
-            path: String::new(),
-            message: what,
-            source: None,
-        };
         if bounds.uses > nest::MAX_USE_COUNT {
-            self.report(past(
-                "limitUseCount",
-                format!(
-                    "{} use occurrences, past limitUseCount ({})",
-                    bounds.uses,
-                    nest::MAX_USE_COUNT
-                ),
-            ));
+            let (n, max) = (bounds.uses, nest::MAX_USE_COUNT);
+            let message = format!("{n} use occurrences, past limitUseCount ({max})");
+            self.report(coded("limitUseCount", "", message));
         }
         if bounds.cost > cost::MAX_COST {
-            self.report(past(
-                "limitCost",
-                format!(
-                    "a cost of at least {} units, past limitCost ({}), with every op weighing 1",
-                    bounds.cost,
-                    cost::MAX_COST
-                ),
-            ));
+            let (n, max) = (bounds.cost, cost::MAX_COST);
+            let message = format!(
+                "a cost of at least {n} units, past limitCost ({max}), with every op weighing 1"
+            );
+            self.report(coded("limitCost", "", message));
         }
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)

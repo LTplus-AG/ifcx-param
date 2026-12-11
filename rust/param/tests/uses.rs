@@ -194,6 +194,95 @@ fn uses_nest_at_most_limit_use_depth_deep() {
     assert_eq!(depth(40), Some(vec!["limitUseDepth #".to_string()]));
 }
 
+/// Each definition `(name, uses)`: a `use` of each named one, or a block when it names none.
+fn graph(defs: &[(&str, &[&str])]) -> Vec<(String, String)> {
+    defs.iter()
+        .map(|(name, uses)| {
+            let ops = match uses.is_empty() {
+                true => BLOCK.to_string(),
+                false => {
+                    let ops: Vec<String> = uses
+                        .iter()
+                        .enumerate()
+                        .map(|(i, u)| use_op(&format!("u{i}"), u, ""))
+                        .collect();
+                    format!("[{}]", ops.join(", "))
+                }
+            };
+            (name.to_string(), definition(name, &ops))
+        })
+        .collect()
+}
+
+fn load_graph(root: &str, defs: &[(String, String)]) -> Vec<String> {
+    let doc = defs
+        .iter()
+        .find(|(n, _)| n == root)
+        .expect("root")
+        .1
+        .clone();
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    load(&doc, &bundle).err().unwrap_or_default()
+}
+
+/// The cycle check comes before the depth bound (`spec/limits.md`, The static recurrence): a
+/// cycle through more definitions than `limitUseDepth` allows is still a cycle.
+#[test]
+fn a_cycle_longer_than_the_depth_limit_is_a_cycle() {
+    let names: Vec<String> = (0..12).map(|i| format!("c{i}")).collect();
+    let next: Vec<[&str; 1]> = (0..12).map(|i| [names[(i + 1) % 12].as_str()]).collect();
+    let defs: Vec<(&str, &[&str])> = (0..12).map(|i| (names[i].as_str(), &next[i][..])).collect();
+    let root = graph(&[("root", &["c0"])]);
+    let all = [root, graph(&defs)].concat();
+    assert_eq!(
+        load_graph("root", &all),
+        ["load #/representations/0/ops/0/ref"]
+    );
+}
+
+/// A definition reached first where the depth stop cuts below it loads again where a use
+/// nearer the root reaches it, so the errors do not depend on the order of the ops.
+#[test]
+fn errors_do_not_depend_on_where_a_definition_is_reached_first() {
+    // c1 to c7, then x at level 8, whose use of y is cut; `a` reaches x at level 2.
+    let chain: Vec<(String, [String; 1])> = (1..=7)
+        .map(|i| {
+            (
+                format!("c{i}"),
+                [if i == 7 {
+                    "x".to_string()
+                } else {
+                    format!("c{}", i + 1)
+                }],
+            )
+        })
+        .collect();
+    let mut defs: Vec<(String, String)> = chain
+        .iter()
+        .flat_map(|(n, u)| graph(&[(n.as_str(), &[u[0].as_str()])]))
+        .collect();
+    defs.extend(graph(&[("x", &["y"]), ("y", &[])]));
+    let bad = format!("[{}]", use_op("u", "x", r#", "values": {"w": "= n"}"#));
+    defs.push(("a".into(), definition("a", &bad)));
+    for (first, second, at) in [("c1", "a", 1), ("a", "c1", 0)] {
+        defs.push((
+            "root".into(),
+            definition(
+                "root",
+                &format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, "")),
+            ),
+        ));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "limitUseDepth #".to_string(),
+                format!("load #/representations/0/ops/{at}/ref")
+            ]
+        );
+        defs.pop();
+    }
+}
+
 /// A `repeat` op `id` over `index` up to `max`, keyed by the index, around `body`.
 fn keyed(id: &str, index: &str, max: u32, body: &str) -> String {
     format!(

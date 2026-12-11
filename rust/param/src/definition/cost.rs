@@ -56,8 +56,8 @@ pub(super) fn bounds(
     let mut uses = vec![0u64; graph.len()];
     let mut depth = 0;
     let sum = |of: &[u64], ops: &[usize]| ops.iter().fold(0u64, |s, &i| s.saturating_add(of[i]));
-    let most = |of: &[u64], cases: &mut dyn Iterator<Item = &Vec<usize>>| {
-        cases.map(|c| sum(of, c)).max().unwrap_or(0)
+    let most = |of: &[u64], cases: &BTreeMap<String, Vec<usize>>| {
+        cases.values().map(|c| sum(of, c)).max().unwrap_or(0)
     };
     // An op's children sit in later slots than the op, so one pass from the end sees them first.
     for (slot, op) in graph.iter().enumerate().rev() {
@@ -71,11 +71,7 @@ pub(super) fn bounds(
             }) => (n, WEIGHT, 0),
             Some(OpKind::Solid { .. }) => (n, 0, 0),
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops)),
-            Some(OpKind::Switch { cases, .. }) => (
-                n,
-                most(&cost, &mut cases.values()),
-                most(&uses, &mut cases.values()),
-            ),
+            Some(OpKind::Switch { cases, .. }) => (n, most(&cost, cases), most(&uses, cases)),
             // The key is counted once per iteration, apart from the op's own nodes.
             Some(OpKind::Repeat { max, key, body, .. }) => {
                 let max = *max as u64;

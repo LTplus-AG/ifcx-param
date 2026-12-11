@@ -7,12 +7,13 @@
   loads before the document that uses it, once per pin however many sites use it. A pin found
   nowhere is `unresolved` and one that resolves to another id or version `pinMismatch`, at
   `ref`; a definition that fails to load is reported at `ref` with its own error's code, and a
-  cycle through `ref` is a load error there. Each binding of `values` types as the nested input
+  cycle through `ref` is a load error there, found before the depth bound however long it is. Each binding of `values` types as the nested input
   it binds; a binding of a nested enum input is unsupported. `slot` and `shared: true` are
   unsupported. Depth(d) past `limitUseDepth` (8) and Uses(d) past `limitUseCount` (4,096) fail
   to load at `#`, and Cost(d) counts each use's definition. Evaluating a `use` evaluates its
   `at` and bindings, then stops as unsupported: expanding it comes next.
-  `Definition::load` and `Document::load` resolve nothing, so a `use` there is `unresolved`.
+  `Definition::load` and `Document::load` resolve nothing, so a `use` there is now the load
+  error `unresolved`, where it was `unsupported`.
 - `definition`: `repeat` loads and evaluates. `count` must type as an integer and `key` as a
   string at load, computed or not (Annex C item 58); `max` is an integer literal up to
   `limitRepeat` (10,000), past which loading fails with `limitRepeat`. The index is bound in

@@ -19,8 +19,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::definition::{Definition, Evaluation, Failure, LoadError, Member, Resolve, SourceSpan};
-use crate::jcs::{canonical_string, parse_document, Value};
+use crate::definition::{
+    Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
+};
+use crate::jcs::{parse_document, Value};
 
 /// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
 /// the AST the digests are taken over.
@@ -100,14 +102,7 @@ impl Document {
             }
             _ => Form::Canonical,
         };
-        let loaded = match form {
-            Form::Source => Definition::load_source(&parsed, resolver),
-            Form::Canonical => canonical_string(&parsed)
-                .map_err(|e| vec![LoadError::from_json(e)])
-                .and_then(|bytes| {
-                    Definition::load_with(&bytes, resolver).map(|d| (d, bytes, parsed))
-                }),
-        };
+        let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
         let (definition, canonical, document) = loaded
             .map_err(|errors| errors.into_iter().map(Diagnostic::load).collect::<Vec<_>>())?;
         Ok(Self {
