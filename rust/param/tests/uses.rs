@@ -762,3 +762,48 @@ fn an_unresolved_pin_of_a_cyclic_id_stays_unresolved() {
         ]
     );
 }
+
+/// A pin of the root's own id that resolves to nothing, or to another definition, keeps that
+/// outcome; one that reads is a cycle.
+#[test]
+fn a_pin_of_the_roots_id_keeps_what_it_resolved_to() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}, {}]",
+            use_at("u0", "root", 'a'),
+            use_at("u1", "root", 'b'),
+            use_at("u2", "root", 'c')
+        ),
+    );
+    let defs = vec![
+        ("root".to_string(), 'a', root.clone()),
+        ("root".to_string(), 'b', definition("other", BLOCK)),
+    ];
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        [
+            "load #/representations/0/ops/0/ref",
+            "pinMismatch #/representations/0/ops/1/ref",
+            "unresolved #/representations/0/ops/2/ref"
+        ]
+    );
+}
+
+/// A ref to the root's id that resolves to nothing closes no cycle: the definition holding it
+/// fails as `unresolved`, as it would at any other id.
+#[test]
+fn an_unresolved_ref_to_the_roots_id_closes_no_cycle() {
+    let root = definition("root", &format!("[{}]", use_at("u", "x", 'a')));
+    let defs = vec![(
+        "x".to_string(),
+        'a',
+        definition("x", &format!("[{}]", use_at("u", "root", 'z'))),
+    )];
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        ["unresolved #/representations/0/ops/0/ref"]
+    );
+}

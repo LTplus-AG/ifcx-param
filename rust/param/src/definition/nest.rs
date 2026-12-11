@@ -140,17 +140,26 @@ impl<'r> Nest<'r> {
             if self.loaded.contains_key(&pin) || docs.contains_key(&pin) {
                 continue;
             }
+            let Some(doc) = self.read(&pin) else {
+                continue;
+            };
             if pin.0 == root {
+                // The root's own id under some digest: a cycle, read only so that a pin that
+                // does not read keeps its outcome, as at any other id.
                 self.loaded.insert(pin, Nested::Cycle);
-            } else if let Some(doc) = self.read(&pin) {
+            } else {
                 let refs = ref_pins(&doc);
                 todo.extend(refs.iter().rev().cloned());
                 docs.insert(pin, (refs, doc));
             }
         }
         // The refs between the definitions read, and from the root, by `<id>@<version>`. A ref
-        // to a pin that did not read is no edge: it closes no cycle.
-        let edge = |p: &Pin| p.0 == root || docs.contains_key(p);
+        // to a pin that did not read is no edge: it closes no cycle. A pin of the root's id that
+        // read is a cycle, the root's node.
+        let loaded = &self.loaded;
+        let edge = |p: &Pin| {
+            docs.contains_key(p) || (p.0 == root && matches!(loaded.get(p), Some(Nested::Cycle)))
+        };
         let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         ids.insert(
             &root,
