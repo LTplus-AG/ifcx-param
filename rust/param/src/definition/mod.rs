@@ -338,12 +338,14 @@ type Envelopes = Vec<(String, usize)>;
 /// [`Loader::scopes`] entry it lowers in.
 type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
 
-/// The names an op's expressions may read where a `repeat` encloses it, and the innermost
-/// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error.
+/// The names an op's expressions may read where a `repeat` encloses it, the innermost
+/// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error, and
+/// the innermost enclosing `repeat` of any kind.
 #[derive(Default)]
 struct Scoped {
     scope: Scope,
     keyless: Option<String>,
+    repeat: Option<String>,
 }
 
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
@@ -740,8 +742,10 @@ impl Definition {
     /// `=`-prefixed text or JSON values, lowered by position (`spec/grammar-and-lowering.md`,
     /// Lowering and JSON values). Every string but expression text is normalised to NFC and
     /// string enum members are written as `{id}`, as lowering writes them. Returns the definition, whose
-    /// expressions keep the spans of their text, and the bytes of its canonical form; the
-    /// canonical form loads through [`Definition::load`], so its digests are this definition's.
+    /// expressions keep the spans of their text, and the bytes of its canonical form. The
+    /// canonical form loads in full here, its uses resolved by `nest` as the source's were, so
+    /// its digests are this definition's; a caller reloads it with [`Definition::load_with`] and
+    /// the same resolver, since [`Definition::load`] leaves a `use` unresolved.
     /// Errors inside an expression carry a [`SourceSpan`].
     fn load_source_in(
         document: &Value,
@@ -1751,6 +1755,11 @@ impl Loader {
     /// The innermost enclosing `repeat` without a `key`, in the scope in use.
     fn keyless(&self) -> Option<&String> {
         self.scopes.get(self.scope_id)?.keyless.as_ref()
+    }
+
+    /// The innermost enclosing `repeat`, in the scope in use.
+    fn in_repeat(&self) -> Option<&String> {
+        self.scopes.get(self.scope_id)?.repeat.as_ref()
     }
 
     /// A slot in the graph for `op`, or for an op still to load.

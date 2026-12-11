@@ -10,7 +10,8 @@
   cycle through `ref` is a load error there, found before the depth bound however long it is.
   A cycle is found by `<id>@<version>`, whatever the digests. Each binding of `values` types as
   the nested input it binds; a binding of a nested enum input is unsupported. `slot` and `shared: true` are
-  unsupported. Depth(d) past `limitUseDepth` (8) and Uses(d) past `limitUseCount` (4,096) fail
+  unsupported, except that a shared use in a `repeat`'s body is 1.1, a load error in a 1.0
+  document. Depth(d) past `limitUseDepth` (8) and Uses(d) past `limitUseCount` (4,096) fail
   to load at `#`, and Cost(d) counts each use's definition. Evaluating a `use` evaluates its
   `at` and bindings, then stops as unsupported: expanding it comes next.
   `Definition::load` and `Document::load` resolve nothing, so a `use` there is now the load

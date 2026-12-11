@@ -169,7 +169,11 @@ impl Loader {
         };
         let outer = self.scope_id;
         let scope = inner.unwrap_or_else(|| self.scope.clone());
-        let scope = self.new_scope(Scoped { scope, keyless });
+        let scope = self.new_scope(Scoped {
+            scope,
+            keyless,
+            repeat: Some(format!("#{path}")),
+        });
         self.use_scope(scope);
         let key = m
             .get("key")
@@ -209,7 +213,18 @@ impl Loader {
         }
         match m.get("shared") {
             None | Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => self.report(unsupported(&p("shared"), "a shared use")),
+            // In a repeat's body, at any depth, a shared use is 1.1 (`spec/ops.md`, `repeat`).
+            Some(Value::Bool(true)) => {
+                let e = match self.in_repeat().cloned() {
+                    Some(r) => self.beyond(
+                        "1.1",
+                        &p("shared"),
+                        format!("a shared use in the body of the repeat at {r}"),
+                    ),
+                    None => unsupported(&p("shared"), "a shared use"),
+                };
+                self.report(e);
+            }
             Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
         }
         let definition = match (m.get("ref"), m.contains_key("slot")) {
@@ -280,7 +295,7 @@ impl Loader {
                 self.report(at("pinMismatch", format!("{pin} resolved to {found}")));
             }
             Some(Nested::Cycle) => {
-                self.report(at("load", format!("{pin} uses this definition again")));
+                self.report(at("load", format!("{pin} is on a cycle of refs")));
             }
             Some(Nested::Failed(codes)) => {
                 for code in codes {

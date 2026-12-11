@@ -166,6 +166,14 @@ fn slot_and_shared_uses_wait() {
         load(&root, &[]).err(),
         Some(vec![format!("unsupported {at}/slot")])
     );
+    // In a repeat's body, at any depth, a shared use is 1.1: a load error in a 1.0 document.
+    let shared = use_op("u", "leaf", r#", "shared": true"#);
+    let group = format!(r#"{{"op": "group", "id": "g", "ops": [{shared}]}}"#);
+    let root = definition("root", &format!("[{}]", keyed("r", "i", 2, &group)));
+    assert_eq!(
+        load(&root, &[leaf()]).err(),
+        Some(vec![format!("load {at}/body/ops/0/shared")])
+    );
 }
 
 /// A chain of `n` definitions, each using the next, the last a block: Depth(d) is `n`.
@@ -486,9 +494,16 @@ fn load_digests(root: &str, defs: &[(String, char, String)], calls: &Cell<usize>
             )
         })
         .collect();
+    // Every pin resolves at most once.
+    let seen = std::cell::RefCell::new(std::collections::BTreeSet::new());
     let resolve = |pin: &str, digest: &str| {
         calls.set(calls.get() + 1);
-        bundle.get(&(pin.to_string(), digest.to_string())).cloned()
+        let pair = (pin.to_string(), digest.to_string());
+        assert!(
+            seen.borrow_mut().insert(pair.clone()),
+            "{pair:?} resolved twice"
+        );
+        bundle.get(&pair).cloned()
     };
     match Document::load_with(root, &resolve) {
         Ok(_) => Vec::new(),
