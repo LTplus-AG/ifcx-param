@@ -72,19 +72,60 @@ pub(super) fn counted(graph: &[Option<Op>], entries: &[usize]) -> Vec<bool> {
     counted
 }
 
+/// What Uses(d) and Cost(d) count, kept so that step 4 can count them again with the slot
+/// candidates in effect: each graph slot's own weight, the weight of every expression, and the
+/// slots of the envelopes and of the entries' ops.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Recurrence {
+    pub(super) own: BTreeMap<usize, u64>,
+    pub(super) weight: u64,
+    pub(super) envelopes: Vec<usize>,
+    pub(super) entries: Vec<usize>,
+}
+
+/// A slot of an op graph: an op, or while loading, an op or the gap an error left.
+pub(super) trait GraphSlot {
+    fn op(&self) -> Option<&Op>;
+}
+
+impl GraphSlot for Op {
+    fn op(&self) -> Option<&Op> {
+        Some(self)
+    }
+}
+
+impl GraphSlot for Option<Op> {
+    fn op(&self) -> Option<&Op> {
+        self.as_ref()
+    }
+}
+
+/// What one `use` adds below its own nodes: Cost and Uses of what it reaches, the use itself
+/// included in Uses. At load a `ref` reaches its definition and a `slot` nothing yet.
+pub(super) fn at_load(target: &Target) -> Bounds {
+    match target {
+        Target::Ref(d) => Bounds {
+            uses: d.uses.saturating_add(1),
+            cost: d.cost,
+        },
+        // Counted as its own nodes until step 4 knows its candidate (`spec/limits.md`).
+        Target::Slot(_) => Bounds::default(),
+    }
+}
+
 /// The bounds of a definition whose expressions weigh `weight` in all, given each graph slot's
 /// own weight (a `repeat`'s key included), the slots of its envelopes and those of its entries'
-/// ops. A slot an error left empty weighs one op and none of its nodes, which may be a key a
-/// `max` of 0 never charges, and reaches no use, so each bound is a lower bound that can be
-/// reported next to that error; an empty slot in `past` adds its bounds. Saturates rather than
-/// overflow.
+/// ops, and what the `use` in each slot reaches. A slot an error left empty weighs one op and
+/// none of its nodes, which may be a key a `max` of 0 never charges, and reaches no use, so
+/// each bound is a lower bound that can be reported next to that error; an empty slot in `past`
+/// adds its bounds. Saturates rather than overflow.
 pub(super) fn bounds(
-    graph: &[Option<Op>],
+    graph: &[impl GraphSlot],
     own: &BTreeMap<usize, u64>,
     past: &BTreeMap<usize, Past>,
     weight: u64,
-    envelopes: &[usize],
-    entries: &[usize],
+    (envelopes, entries): (&[usize], &[usize]),
+    reach: impl Fn(usize, &Target) -> Bounds,
 ) -> Bounds {
     let mut cost = vec![0u64; graph.len()];
     let mut uses = vec![0u64; graph.len()];
@@ -95,7 +136,7 @@ pub(super) fn bounds(
     // An op's children sit in later slots than the op, so one pass from the end sees them first.
     for (slot, op) in graph.iter().enumerate().rev() {
         let n = own.get(&slot).copied().unwrap_or_default();
-        let (n, inner, reached) = match op.as_ref().map(|op| &op.kind) {
+        let (n, inner, reached) = match op.op().map(|op| &op.kind) {
             None => past.get(&slot).map_or((0, 0, 0), |p| {
                 (0, p.bounds.cost, p.bounds.uses.saturating_add(1))
             }),
@@ -115,11 +156,10 @@ pub(super) fn bounds(
                 let reached = max.saturating_mul(sum(&uses, body));
                 (n.saturating_sub(key), max.saturating_mul(each), reached)
             }
-            Some(OpKind::Use { target, .. }) => match target {
-                Target::Ref(d) => (n, d.cost, d.uses.saturating_add(1)),
-                // Counted as its own nodes until step 4 knows its candidate (`spec/limits.md`).
-                Target::Slot(_) => (n, 0, 0),
-            },
+            Some(OpKind::Use { target, .. }) => {
+                let b = reach(slot, target);
+                (n, b.cost, b.uses)
+            }
         };
         cost[slot] = WEIGHT.saturating_add(n).saturating_add(inner);
         uses[slot] = reached;

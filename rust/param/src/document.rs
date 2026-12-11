@@ -68,8 +68,12 @@ pub struct Diagnostic {
     pub at: Option<String>,
     /// For a failed check, the check's field path.
     pub check: Option<String>,
-    /// For a rejected flex value, the key that holds it.
+    /// For a rejected flex value, the key that holds it; for a slot candidate that is not
+    /// evaluable, or `slotCycle`, the slot path (`frame.bracket`).
     pub attribute: Option<String>,
+    /// For a diagnostic on a member of a slot value's `values`, at any depth, the JSON Pointer
+    /// to it within the key's value: `/values/projection`.
+    pub pointer: Option<String>,
     /// Where in the expression text the error sits.
     pub source: Option<SourceSpan>,
     /// What is wrong, free text.
@@ -193,8 +197,21 @@ impl Document {
     /// flex case writes it (`{"q": "900", "u": "mm"}`, `3`, `true`, `"text"`,
     /// `{"enum": "Hand", "member": "left"}`), or its stored form; a material is its URI, and a
     /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5).
+    ///
+    /// A slot candidate resolves nowhere: [`Document::flex_with`] resolves it.
     pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {
-        self.definition.flex(values, representations)
+        self.flex_with(values, representations, &|_: &str, _: &str| None)
+    }
+
+    /// As [`Document::flex`], with the candidate of each slot value in effect found through
+    /// `resolver`, as [`crate::definition::Definition::evaluate_with`] finds it.
+    pub fn flex_with(
+        &self,
+        values: &BTreeMap<String, Value>,
+        representations: &[String],
+        resolver: &dyn Resolve,
+    ) -> Flex {
+        self.definition.flex(values, representations, resolver)
     }
 }
 
@@ -283,6 +300,7 @@ impl Diagnostic {
             at: None,
             check: None,
             attribute: None,
+            pointer: None,
             source: None,
             message,
         }
@@ -311,6 +329,7 @@ impl Diagnostic {
                 .iter()
                 .map(|e| Self {
                     attribute: Some(e.input.clone()),
+                    pointer: e.pointer.clone(),
                     ..Self::new(
                         Some("validation"),
                         Some(e.code),
@@ -343,6 +362,24 @@ impl Diagnostic {
                 pending: true,
                 ..Self::new(None, None, message)
             }],
+            // The instance's slot key that holds the pin, or else the member that does
+            // (`spec/evaluation.md`, Diagnostics).
+            Failure::Slot {
+                code,
+                key,
+                pointer,
+                path,
+                ..
+            } => vec![Self {
+                attribute: key.clone(),
+                pointer: pointer.clone(),
+                path: path.as_ref().map(|p| format!("#{p}")),
+                ..Self::new(Some("load"), Some(code), message)
+            }],
+            Failure::SlotCycle { key, .. } => vec![Self {
+                attribute: key.clone(),
+                ..Self::new(Some("evaluation"), Some("slotCycle"), message)
+            }],
             Failure::Unsupported {
                 path, at, source, ..
             } => vec![Self {
@@ -370,6 +407,7 @@ impl Diagnostic {
         put("at", self.at.as_deref());
         put("check", self.check.as_deref());
         put("attribute", self.attribute.as_deref());
+        put("pointer", self.pointer.as_deref());
         let mut out = BTreeMap::from([
             ("diagnostic".to_string(), Value::Object(diagnostic)),
             ("message".to_string(), Value::String(self.message.clone())),

@@ -104,7 +104,7 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     };
     let result = doc
         .definition()
-        .flex_traced(&given, &["Body".to_string()], &mut trace);
+        .flex_traced(&given, &["Body".to_string()], &resolve, &mut trace);
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
     let values = Value::Object(trace.values.take().unwrap_or_default());
@@ -112,6 +112,13 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
         (Err(Failure::Unsupported { .. }), _) => return Ok(Outcome::NotYet(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
         (Err(Failure::Pending { .. }), _) => return Ok(Outcome::NotYet(NotYet::Limit)),
+        // A slot candidate the vectors do not hold waits, as a `use` of one does.
+        (
+            Err(Failure::Slot {
+                code: "unresolved", ..
+            }),
+            _,
+        ) => return Ok(Outcome::NotYet(NotYet::Definition)),
         (Ok(_), "current") => {
             same("values", &values, get(expect, "values"))?;
             let uses = Value::Object(

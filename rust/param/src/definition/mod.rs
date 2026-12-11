@@ -10,9 +10,9 @@
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), representation entries of `block`, `extrude` and `revolve` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs and
-//! non-shared `use` by `slot` (which load, and a definition with a slot input does not evaluate
-//! yet), and `block` envelopes. The ops load into an op graph and evaluation
+//! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs, whose
+//! candidates evaluation resolves and checks in step 4, and non-shared `use` by `slot`, which
+//! loads and does not expand yet, and `block` envelopes. The ops load into an op graph and evaluation
 //! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
 //! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
@@ -50,6 +50,7 @@ mod expand;
 mod nest;
 mod settable;
 mod slot;
+mod step4;
 mod value_test;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -239,9 +240,18 @@ pub struct Definition {
     /// Each enum's member ids.
     enums: BTreeMap<String, BTreeSet<String>>,
     inputs: BTreeMap<String, Input>,
-    /// The first slot input, by id: its value and the `sourceHash` form of it wait for the
-    /// evaluation of slots, so the definition does not evaluate yet.
-    slot_input: Option<String>,
+    /// Its `<id>@<version>`, which step 4 tells definitions apart by.
+    pin: String,
+    /// Its IFC `class`, which a slot's carrier checks compare.
+    class: String,
+    /// The inputs the `use` ops naming each slot input bind, in any branch, for `slotBound`.
+    slot_bound: BTreeMap<String, BTreeSet<String>>,
+    /// Whether it or a definition it uses by `ref`, at any depth, has a slot input, so that
+    /// step 4 resolves slot values and walks their candidates.
+    reaches_slots: bool,
+    /// What Uses(d) and Cost(d) were counted from, for step 4 to count again with the
+    /// candidates in effect.
+    recurrence: cost::Recurrence,
     derived: BTreeMap<String, Node>,
     /// The derived values, each after those it reads.
     derived_order: Vec<String>,
@@ -1096,8 +1106,8 @@ impl Loader {
             &self.own_weight,
             &self.past,
             self.weight,
-            &envelope_ops,
-            &entry_ops,
+            (&envelope_ops, &entry_ops),
+            |_, target| cost::at_load(target),
         );
         // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
         let many = bounds.uses > nest::MAX_USE_COUNT;
@@ -1162,9 +1172,21 @@ impl Loader {
         };
         let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
             let uri = || input.default_uri.clone().map(Val::String);
+            // A slot input's value is only a presence marker, which `isSet` reads.
+            let slot = || {
+                input
+                    .slot_default
+                    .as_ref()
+                    .map(|v| Val::String(v.pin.0.clone()))
+            };
             (
                 id.as_str(),
-                input.default.as_ref().map(Val::from_lit).or_else(uri),
+                input
+                    .default
+                    .as_ref()
+                    .map(Val::from_lit)
+                    .or_else(uri)
+                    .or_else(slot),
             )
         }));
         let def = Definition {
@@ -1175,10 +1197,23 @@ impl Loader {
             language,
             env: self.env,
             enums: self.enums,
-            slot_input: inputs
-                .iter()
-                .find(|(_, input)| input.slot.is_some())
-                .map(|(id, _)| id.clone()),
+            pin: nest::pin_of(doc).unwrap_or_default(),
+            class: match doc.get_member("class") {
+                Some(Value::String(c)) => c.clone(),
+                _ => String::new(),
+            },
+            slot_bound: std::mem::take(&mut self.slot_bound),
+            reaches_slots: inputs.values().any(|input| input.slot.is_some())
+                || self.nested.uses.values().any(|n| match n {
+                    nest::Nested::Loaded(d) => d.reaches_slots,
+                    _ => false,
+                }),
+            recurrence: cost::Recurrence {
+                own: std::mem::take(&mut self.own_weight),
+                weight: self.weight,
+                envelopes: envelope_ops,
+                entries: entry_ops,
+            },
             inputs,
             derived,
             derived_order,
@@ -1213,9 +1248,8 @@ impl Loader {
             let Some(Some(candidate)) = self.nested.candidates.get(&value.pin).cloned() else {
                 continue;
             };
-            let none = BTreeSet::new();
-            let bound = self.slot_bound.get(id).unwrap_or(&none);
-            let found = slot::check(spec, value, &candidate, bound);
+            let bound = self.slot_bound.get(id);
+            let found = slot::check(spec, value, &slot::Facts::of_document(&candidate), bound);
             let at = format!("/inputs/{}/default", token(id));
             for (code, message, pointer) in found {
                 let path = format!("{at}{}", pointer.unwrap_or_default());
@@ -1635,7 +1669,7 @@ impl Loader {
         match (decl.get("default"), &ty) {
             (None, _) if optional => {}
             (None, _) => self.report(invalid(path, "no default and not optional")),
-            (Some(d), Type::Slot) => match slot::SlotValue::parse(d) {
+            (Some(d), Type::Slot) => match slot::SlotValue::parse(d, slot::Form::Literal) {
                 Some(v) => slot_default = Some(v),
                 None => self.report(invalid(&format!("{path}/default"), "not a slot value")),
             },

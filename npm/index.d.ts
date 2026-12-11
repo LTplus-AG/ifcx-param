@@ -44,8 +44,11 @@ export interface Diagnostic {
   at?: string;
   /** For a failed check, its field path. */
   check?: string;
-  /** For a rejected flex value, its key. */
+  /** For a rejected flex value, or a slot value that fails, the input's key. */
   attribute?: string;
+  /** For a member of a slot value's `values`, its JSON Pointer within the key's value,
+   * `/values/bracket`. */
+  pointer?: string;
 }
 
 /** What `Document.describe` returns. Declarations are as the canonical form writes them. */

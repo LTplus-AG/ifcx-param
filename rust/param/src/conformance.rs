@@ -99,7 +99,7 @@ pub enum NotYet {
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
     /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
-    /// evaluates as `Unsupported` (a slot input), a
+    /// evaluates as `Unsupported` (a `use` through a slot), a
     /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,
@@ -499,11 +499,15 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    match def.evaluate(&owned(values), &profile) {
+    match def.evaluate_with(&owned(values), &profile, &resolve) {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
         Err(Failure::Pending { .. }) => Ok(Err(NotYet::Limit)),
+        // A slot candidate the vectors do not hold waits, as a `use` of one does.
+        Err(Failure::Slot {
+            code: "unresolved", ..
+        }) => Ok(Err(NotYet::Definition)),
         Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
             Ok(Err(NotYet::Subset))
         }

@@ -264,6 +264,28 @@ impl<'r> Nest<'r> {
     }
 }
 
+/// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
+/// it names resolved through `resolver`; or the registry code of why it is not evaluable:
+/// `unresolved`, `pinMismatch`, or the code of its first load error
+/// (`spec/value-resolution.md`, Slots and nested values).
+pub(super) fn load_candidate(
+    resolver: &dyn Resolve,
+    pin: &Pin,
+) -> Result<Arc<Definition>, &'static str> {
+    let mut nest = Nest::new(resolver);
+    let Some(doc) = nest.read(pin) else {
+        return Err(match nest.loaded.get(pin) {
+            Some(Nested::PinMismatch(_)) => "pinMismatch",
+            Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
+            _ => "unresolved",
+        });
+    };
+    match Definition::load_any(doc, &mut nest) {
+        Ok((def, ..)) => Ok(Arc::new(def)),
+        Err(f) => Err(f.errors.first().map_or("load", LoadError::registry_code)),
+    }
+}
+
 /// A source document as it loads, every string in NFC, so its pins are those its load reads;
 /// any other as it stands.
 fn source_normalised(doc: Value) -> Value {
@@ -326,7 +348,7 @@ fn cyclic<'a>(graph: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> BTreeSet<&'a str>
 }
 
 /// A document's `<id>@<version>`.
-fn pin_of(doc: &Value) -> Option<String> {
+pub(super) fn pin_of(doc: &Value) -> Option<String> {
     match (doc.get_member("id"), doc.get_member("version")) {
         (Some(Value::String(id)), Some(Value::String(v))) => Some(format!("{id}@{v}")),
         _ => None,

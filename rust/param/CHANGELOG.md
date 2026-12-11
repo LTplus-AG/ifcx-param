@@ -52,8 +52,32 @@
   `valueType`. A type of release 1.2 in `requires.inputs` is read as an input's own type
   is: a load error when the document's `language` is earlier than 1.2, and unsupported
   otherwise. An inline table's `input` column of a slot input is unsupported, as
-  one of a material input is. A definition with a slot input does not evaluate yet: `evaluate` and a
-  `use` of it by `ref` are `Failure::Unsupported`, at the input or at the use.
+  one of a material input is.
+- `definition`, new: `Definition::evaluate_with` and `Document::flex_with`, which find each
+  slot candidate through a resolver; `evaluate` and `flex` find none, so an instance with a
+  slot value in effect is `unresolved` there. Step 4 (`spec/evaluation.md`, Canonical order)
+  walks every definition the expansion can reach, every branch included, with the slot values
+  in effect: the instance's own, given in stored form, the slot values inside their `values`,
+  and each slot input's `default`. Each candidate loads once per pin per evaluation. One that
+  does not resolve, resolves to another definition or fails to load is the new
+  `Failure::Slot` (kind `load`) with that code and the slot path of the slot naming it
+  (`frame`, `frame.bracket`, `leaf/frame`); so is a failed load check of a `default`, or of a
+  slot value inside one, that loading did not check. Its diagnostic carries the instance's slot
+  key that holds the pin as `attribute`, with a `pointer` inside it, or else `path` to the
+  member of the evaluated definition's `default`; a `default` of a definition a `use` or a slot
+  value reaches gets neither. The carrier checks of a slot value the
+  instance gives are validation errors on its input, a `values` member's with the new
+  `ValidationError::pointer` and `Diagnostic::pointer` (`/values/bracket/values/zz`); a struct
+  literal of either needs the new field. A value set on a slot that is not a slot value leaves
+  the slot unset, so the `default` it overrides is not resolved. Then a chain of uses that
+  returns to a definition through a slot value is the new `Failure::SlotCycle`, with the
+  instance's slot key that selects the chain, and `limitUseDepth`,
+  `limitUseCount` and `limitCost` count each slot use with its candidate (`spec/limits.md`),
+  as `Failure::Limit`. A slot input holds only a presence marker, which `isSet` reads; its
+  `sourceHash` `values` member is `{"definition": "<id>", "values": {...}}`, with every pin
+  inside `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without
+  `values`, and `null` when unset. Expanding a `use` through a slot is `Failure::Unsupported`
+  for now.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,
