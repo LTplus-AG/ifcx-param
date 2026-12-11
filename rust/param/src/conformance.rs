@@ -98,8 +98,8 @@ pub enum NotYet {
     /// claim.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (`use`, tables, slots, `revolve` and the other ops it does not evaluate yet), a
-    /// `sourceHash` preimage with uses, packages, cuts or a base, or a generated child whose
+    /// (a shared `use`, tables, slots, `revolve` and the other ops it does not evaluate yet), a
+    /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,
     /// A limit this crate does not bound yet, or reports under another code.
@@ -1603,8 +1603,8 @@ mod hashes {
     }
 
     /// The definition evaluated with the case's `given` values under the bake profile its
-    /// preimage states must give its preimage. A preimage with uses, packages, cuts or a base
-    /// is outside the subset.
+    /// preimage states must give its preimage, each `use` resolved by its digest. A preimage
+    /// with packages, cuts or a base is outside the subset.
     fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let pin = text(case, "definition")?;
         let pre = member(case, "preimage")?;

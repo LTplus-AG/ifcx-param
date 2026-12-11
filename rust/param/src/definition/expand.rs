@@ -11,9 +11,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{json, under, Failure, Run};
+use super::eval::{under, Failure, Run};
 use super::{Definition, Op, OpKind};
-use crate::expr::{Node, Val, Values};
+use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
 
 /// `limitRecords`: the procedural records one instance emits.
@@ -202,10 +202,18 @@ impl<'d> Run<'d> {
         // An input it does not bind reads the definition's defaults, shared by every use, so a
         // use costs its bindings, not its definition's inputs.
         let mut values = Values::over(&def.defaults);
-        let mut stored = BTreeMap::new();
+        let mut materials = BTreeMap::new();
         for (input, node) in bindings {
-            let v = self.eval(node, &format!("{}/values/{input}", op.path))?;
-            stored.insert(input.clone(), json(&v));
+            let path = format!("{}/values/{input}", op.path);
+            let v = self.eval(node, &path)?;
+            // A material binding is a bare reference to a material input, typed at load: it
+            // passes that input's form, so a default URI stays `{uri}`.
+            if let (Type::Material, NodeKind::Ref(names)) = (&def.inputs[input].ty, &node.kind) {
+                let Some(form) = self.material_form(&names[0]) else {
+                    return Err(Run::fail(path, "unsetInput"));
+                };
+                materials.insert(input.clone(), form);
+            }
             values.input(input, Some(v));
         }
         // TODO(value resolution): the value tests of the nested inputs, in input id order, at
@@ -220,17 +228,20 @@ impl<'d> Run<'d> {
         let mut nested = Run {
             def,
             values,
-            stored,
+            stored: BTreeMap::new(),
             frames,
             records: self.records,
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
             uses: BTreeMap::new(),
+            materials,
+            parts: std::mem::take(&mut self.parts),
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
         self.records = nested.records;
         self.key = nested.key;
+        self.parts = nested.parts;
         self.frames = nested.frames;
         if placed {
             self.frames.pop();

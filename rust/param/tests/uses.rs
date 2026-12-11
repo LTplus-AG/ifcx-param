@@ -615,8 +615,8 @@ fn repeat(count: u32, body: &str) -> String {
     )
 }
 
-/// A use emits its definition's records where it stands, its bindings and defaults resolved,
-/// with its frame appended and `path` under its use site; `sourceHash` `uses` names the site.
+/// A use emits its definition's records where it stands, its bindings resolved, with its frame
+/// appended and `path` under its use site; `sourceHash` `uses` names the site.
 #[test]
 fn a_use_emits_its_definitions_records_at_its_site() {
     let at =
@@ -628,7 +628,7 @@ fn a_use_emits_its_definitions_records_at_its_site() {
             use_op(
                 "u",
                 "leaf",
-                &format!(r#"{at}, "values": {{"w": "= w * 2"}}"#)
+                &format!(r#"{at}, "values": {{"w": "= w * 2", "mat": "= mat"}}"#)
             )
         ),
     );
@@ -641,11 +641,8 @@ fn a_use_emits_its_definitions_records_at_its_site() {
         get(get(nested, "block"), "x"),
         Some(&Value::Array(vec![Value::Number(0.0), Value::Number(2.0)]))
     );
-    // The nested `mat` is unbound: its default URI.
-    assert_eq!(
-        text(get(get(nested, "material"), "uri")),
-        "https://example.org/steel"
-    );
+    // The nested `mat` is bound to the root's: its node path.
+    assert_eq!(text(get(get(nested, "material"), "ref")), "steel");
     let Some(Value::Array(frames)) = get(nested, "frames") else {
         panic!("frames")
     };
@@ -1222,6 +1219,9 @@ fn a_nested_handedness_read_enters_the_context() {
 fn a_nested_default_material_is_its_uri() {
     let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
     let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let records = body(&eval);
+    let material = get(records.first(), "material");
+    assert_eq!(text(get(material, "uri")), "https://example.org/steel");
     let body = get(Some(eval.partition()), "Body");
     assert_eq!(get(body, "inherits"), Some(&Value::Object(BTreeMap::new())));
     let optional = definition("opt", BLOCK).replace(
@@ -1306,4 +1306,115 @@ fn on_a_small_stack(f: impl FnOnce() + Send) {
         let joined = t.spawn_scoped(s, f).expect("a thread").join();
         joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
     })
+}
+
+/// The material of each record of `root`'s `Body`, or the failure.
+fn materials(root: &str, bundle: &[(&str, String)]) -> Result<Vec<Value>, Failure> {
+    let eval = evaluate(root, bundle)?;
+    Ok(body(&eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned().expect("a material"))
+        .collect())
+}
+
+/// A material binding passes the form of the input it names: one at its default URI stays
+/// `{uri}` through a `use` that binds it on, and a root's stays `{ref}`.
+#[test]
+fn a_bound_material_keeps_its_form() {
+    let mid = (
+        "mid",
+        definition(
+            "mid",
+            &format!(
+                "[{}]",
+                use_op("v", "leaf", r#", "values": {"mat": "= mat"}"#)
+            ),
+        ),
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "mid", "")));
+    let uri = parse(r#"{"uri": "https://example.org/steel"}"#).unwrap();
+    assert_eq!(materials(&root, &[mid.clone(), leaf()]), Ok(vec![uri]));
+    let bound = use_op("u", "mid", r#", "values": {"mat": "= mat"}"#);
+    let root = definition("root", &format!("[{bound}]"));
+    let steel = parse(r#"{"ref": "steel"}"#).unwrap();
+    assert_eq!(materials(&root, &[mid.clone(), leaf()]), Ok(vec![steel]));
+    // An unset optional material passed on is unset at the binding.
+    let unset = mid.1.replace(
+        r#""mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}"#,
+        r#""mat": {"type": "material", "optional": true}"#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "mid", "")));
+    let failure = evaluate(&root, &[("mid", unset), leaf()]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "unsetInput", path, .. } if path == "u#/representations/0/ops/0/values/mat"),
+        "{failure:?}"
+    );
+}
+
+/// The records of one part name one material: a record whose part already holds another,
+/// `{ref}` against `{uri}` or two node paths, is `partMaterial` at its path (ruled 2026-12-11).
+#[test]
+fn records_of_one_part_name_one_material() {
+    let bind = r#", "values": {"mat": "= mat"}"#;
+    let ops =
+        |a: &str, b: &str| format!("[{}, {}]", use_op("a", "leaf", a), use_op("b", "leaf", b));
+    let agree = definition("root", &ops(bind, bind));
+    let steel = parse(r#"{"ref": "steel"}"#).unwrap();
+    assert_eq!(materials(&agree, &[leaf()]), Ok(vec![steel.clone(), steel]));
+    let mixed = definition("root", &ops(bind, ""));
+    let failure = evaluate(&mixed, &[leaf()]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "partMaterial", path, .. } if path == "b#/representations/0/ops/0"),
+        "{failure:?}"
+    );
+    // Two materials of the root, each a node path, in one nested part.
+    let two = definition("root", &ops(bind, r#", "values": {"mat": "= alt"}"#)).replace(
+        r#""inputs": {"#,
+        r#""inputs": {"alt": {"type": "material", "default": {"uri": "https://example.org/oak"}}, "#,
+    );
+    let doc = load(&two, &[leaf()]).expect("loads");
+    let given = BTreeMap::from([
+        ("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap()),
+        ("alt".to_string(), parse(r#"{"ref": "oak"}"#).unwrap()),
+    ]);
+    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "partMaterial", path, .. } if path == "b#/representations/0/ops/0"),
+        "{failure:?}"
+    );
+}
+
+/// In a flex case a root material, left at its default URI or given as one, is `{uri}`, as a
+/// nested one at its default is, so the two share a part when the URIs match.
+#[test]
+fn a_flex_default_material_is_its_uri_at_the_root_too() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}]",
+            &BLOCK[1..BLOCK.len() - 1],
+            use_op("u", "leaf", "")
+        ),
+    );
+    let doc = load(&root, &[leaf()]).expect("loads");
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    let eval = flex.evaluation().expect("evaluates");
+    let uri = parse(r#"{"uri": "https://example.org/steel"}"#).unwrap();
+    let got: Vec<_> = body(eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned())
+        .collect();
+    assert_eq!(got, [Some(uri.clone()), Some(uri.clone())]);
+    // A material given as a URI is one too.
+    let given = BTreeMap::from([(
+        "mat".to_string(),
+        Value::String("https://example.org/steel".into()),
+    )]);
+    let flex = doc.flex(&given, &[]);
+    let eval = flex.evaluation().expect("evaluates");
+    let got: Vec<_> = body(eval)
+        .iter()
+        .map(|r| get(Some(r), "material").cloned())
+        .collect();
+    assert_eq!(got, [Some(uri.clone()), Some(uri)]);
 }

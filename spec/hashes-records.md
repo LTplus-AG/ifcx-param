@@ -309,7 +309,10 @@ solids mix split and unsplit is a load error; a mix that arises only through the
 envelopes: in a definition that declares envelopes, a representation entry with that identifier and
 a part whose baked child name collides with an envelope's are load errors (Annex C item 56). A part whose `material` is the default URI, which
 names no node, gets no `material` edge, and the writer reports it with a diagnostic
-([H7](#decisions)). A part whose records name different materials is open (Annex C item 47).
+([H7](#decisions)). The records of one part name one material: a record whose part already
+holds another material, `{ref}` against `{uri}` or two different values, is the evaluation error
+`partMaterial` at the record's path, the second in the [assembly order](ops.md#assembly), since a
+part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47).
 
 ## Worked examples
 

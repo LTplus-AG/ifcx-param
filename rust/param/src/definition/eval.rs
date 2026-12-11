@@ -6,7 +6,7 @@
 //! partition and `sourceHash`, in the canonical order of `spec/evaluation.md`.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
 
@@ -230,7 +230,7 @@ fn obj<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
 
-pub(super) fn json(v: &Val) -> Value {
+fn json(v: &Val) -> Value {
     match v {
         Val::Number(x) => Value::Number(*x),
         Val::Integer(i) => Value::Number(*i as f64),
@@ -269,7 +269,14 @@ impl Definition {
         values: &BTreeMap<String, Value>,
         profile: &[String],
     ) -> Result<Evaluation, Failure> {
-        self.run(values, profile, &mut BTreeMap::new(), &mut BTreeMap::new())
+        let none = BTreeSet::new();
+        self.run(
+            values,
+            &none,
+            profile,
+            &mut BTreeMap::new(),
+            &mut BTreeMap::new(),
+        )
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
@@ -290,13 +297,23 @@ impl Definition {
                 (id.clone(), stored.unwrap_or_else(|| v.clone()))
             })
             .collect();
+        // A material given as a string is a URI, as one left at its default is.
+        let mut uris: BTreeSet<&str> = given
+            .iter()
+            .filter(|(id, v)| {
+                let material = self.inputs.get(id.as_str()).map(|i| &i.ty) == Some(&Type::Material);
+                material && matches!(v, Value::String(_))
+            })
+            .map(|(id, _)| id.as_str())
+            .collect();
         for (id, input) in &self.inputs {
             if let (false, Some(uri)) = (values.contains_key(id), &input.default_uri) {
                 values.insert(id.clone(), reference(uri));
+                uris.insert(id.as_str());
             }
         }
         let (mut derived, mut checks) = (BTreeMap::new(), BTreeMap::new());
-        let result = self.run(&values, profile, &mut derived, &mut checks);
+        let result = self.run(&values, &uris, profile, &mut derived, &mut checks);
         Flex {
             derived,
             checks,
@@ -305,15 +322,28 @@ impl Definition {
     }
 
     /// Evaluates, putting each derived value that evaluated in `derived` and each root check's
-    /// outcome in `checks`.
+    /// outcome in `checks`. A material in `uris` holds a URI, not a node path.
     fn run(
         &self,
         values: &BTreeMap<String, Value>,
+        uris: &BTreeSet<&str>,
         profile: &[String],
         derived: &mut BTreeMap<String, Value>,
         checks: &mut BTreeMap<String, bool>,
     ) -> Result<Evaluation, Failure> {
         let (resolved, source_values) = self.resolve(values)?;
+        // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
+        let materials = source_values
+            .iter()
+            .filter(|(id, _)| self.inputs[id.as_str()].ty == Type::Material)
+            .map(|(id, v)| {
+                let form = match uris.contains(id.as_str()) {
+                    true => "uri",
+                    false => "ref",
+                };
+                (id.clone(), obj([(form, v.clone())]))
+            })
+            .collect();
         let mut run = Run {
             def: self,
             values: resolved,
@@ -323,6 +353,8 @@ impl Definition {
             keys: Vec::new(),
             key: String::new(),
             uses: BTreeMap::new(),
+            materials,
+            parts: BTreeMap::new(),
         };
         run.derive(derived);
         run.checks(checks)?;
@@ -532,7 +564,7 @@ pub(super) struct Run<'d> {
     /// The inputs, then every derived value or the error it raised, and the index of each
     /// enclosing `repeat` while its body evaluates.
     pub(super) values: Values,
-    /// The inputs' `sourceHash` forms; a material's is its node path.
+    /// The root inputs' `sourceHash` forms, a material's its node path; empty in a nested run.
     pub(super) stored: BTreeMap<String, Value>,
     /// The evaluated `at` of each op enclosing the one being evaluated, outermost first.
     pub(super) frames: Vec<Value>,
@@ -544,6 +576,12 @@ pub(super) struct Run<'d> {
     pub(super) key: String,
     /// Each use site expanded so far, nested ones under their site, to its definition.
     pub(super) uses: BTreeMap<String, &'d Definition>,
+    /// The record form of each material input that holds a value: `{ref}` at the root, or the
+    /// form of the input a `use` binds it to.
+    pub(super) materials: BTreeMap<String, Value>,
+    /// The material of each part emitted so far, by record-set key and part, over every use
+    /// the instance expands.
+    pub(super) parts: BTreeMap<(String, String), Value>,
 }
 
 impl Run<'_> {
@@ -742,13 +780,38 @@ impl Run<'_> {
                 r.insert("profile".into(), Value::Object(prof));
             }
         }
+        self.part(op, &r)?;
         Ok(Some(Value::Object(r)))
     }
 
-    /// Puts a solid's `material` and `part` in its record `r`, when it has a material input
-    /// `m`. A root's material input always holds a value, since resolve() rejects a missing
-    /// one: `{ref}`. A nested one a `use` does not bind takes its default URI, `{uri}` (V5), or
-    /// is unset.
+    /// Notes the material of the part of record `r`: a record whose part already holds another
+    /// material is `partMaterial` at its path, since one baked child inherits one material
+    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11).
+    fn part(&mut self, op: &Op, r: &BTreeMap<String, Value>) -> Result<(), Failure> {
+        let (Some(Value::String(part)), Some(material)) = (r.get("part"), r.get("material")) else {
+            return Ok(());
+        };
+        let key = (self.key.clone(), part.clone());
+        if self.parts.entry(key).or_insert_with(|| material.clone()) != material {
+            return Err(Self::fail(op.path.clone(), "partMaterial"));
+        }
+        Ok(())
+    }
+
+    /// The record form of material input `m`: `{ref}` for a root's value, the form a `use`
+    /// passed, or `{uri}` for its default URI (V5). None when it is unset.
+    pub(super) fn material_form(&self, m: &str) -> Option<Value> {
+        let uri = || {
+            Some(obj([(
+                "uri",
+                Value::String(self.def.inputs[m].default_uri.clone()?),
+            )]))
+        };
+        self.materials.get(m).cloned().or_else(uri)
+    }
+
+    /// Puts a solid's `material`, in [`Run::material_form`], and `part` in its record `r`, when
+    /// it has a material input `m`; an unset one is `unsetInput` at its `material`.
     fn material(
         &self,
         op: &Op,
@@ -756,10 +819,8 @@ impl Run<'_> {
         r: &mut BTreeMap<String, Value>,
     ) -> Result<(), Failure> {
         let Some(m) = m else { return Ok(()) };
-        let value = match (self.stored.get(m), &self.def.inputs[m].default_uri) {
-            (Some(v), _) => obj([("ref", v.clone())]),
-            (None, Some(uri)) => obj([("uri", Value::String(uri.clone()))]),
-            (None, None) => return Err(Self::fail(format!("{}/material", op.path), "unsetInput")),
+        let Some(value) = self.material_form(m) else {
+            return Err(Self::fail(format!("{}/material", op.path), "unsetInput"));
         };
         r.insert("material".into(), value);
         r.insert("part".into(), Value::String(m.clone()));

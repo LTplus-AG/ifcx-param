@@ -11,7 +11,7 @@
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
 // It covers the ops the vectors use (block, extrude of a rectangle or circle, group, switch,
-// repeat, use) and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
+// repeat, use), a solid's material and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -178,10 +178,26 @@ function evalFrame(ctx, at, ptr) {
   if (f.axis && f.refDirection && !orthogonal(f.axis, f.refDirection)) fail(ctx, 'frameAxis', `${ptr}/refDirection`);
   return f;
 }
+// A material, a bare reference to a material input (ops.md), as the input holds it: `{ref}`, or
+// `{uri}` at its default (V5). An unset one is `unsetInput` at `ptr`.
+function materialOf(ctx, node, ptr) {
+  const id = node?.op === 'ref' && node.args.length === 1 ? node.args[0] : unsupported('a material that is not a bare input reference');
+  const v = ctx.values[id];
+  if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
+  return { part: id, material: v };
+}
+// The records of one part name one material: a record whose part already holds another is
+// `partMaterial` at its path (hashes-records.md, Material partition, ruled 2026-12-11).
+function notePart(ctx, { part, material }, ptr) {
+  const k = JSON.stringify([ctx.key, part]);
+  if (!ctx.parts.has(k)) ctx.parts.set(k, material);
+  else if (!isDeepStrictEqual(ctx.parts.get(k), material)) fail(ctx, 'partMaterial', ptr);
+}
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
+// False when the op's `when` is false.
 function walkOp(ctx, op, ptr) {
-  if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return;
+  if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
   if (EXPANDS.has(op.op) && op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
@@ -211,11 +227,12 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
   if (!['block', 'extrude', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
-  const v = {};
+  // A solid emits a record unless `emit` is false or its profile's `when` is.
+  const v = {}; let part = null; let emits = op.emit !== false;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
-    if (m === 'material') unsupported('material member');
-    else if (m === 'profile') walkOp(ctx, op.profile, p);
+    if (m === 'material') part = materialOf(ctx, op.material, p);
+    else if (m === 'profile') emits = walkOp(ctx, op.profile, p) !== false && emits;
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
     else if (m === 'at') evalFrame(ctx, op.at, p);
     else {
@@ -227,6 +244,7 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  if (part && emits) notePart(ctx, part, ptr);
 }
 // The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
 function runChecks(ctx) {
@@ -275,7 +293,11 @@ function expandUse(ctx, op, ptr) {
   }
   const nd = defOf(pin);
   const bound = {};
-  for (const k of sorted(op.values)) bound[k] = evalAt(ctx, op.values[k], `${ptr}/values/${k}`);
+  // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
+  for (const k of sorted(op.values)) {
+    const p = `${ptr}/values/${k}`;
+    bound[k] = nd.inputs[k]?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
+  }
   const vals = {}; const tests = {};
   for (const [id, inp] of Object.entries(nd.inputs)) {
     if (Object.hasOwn(bound, id)) { vals[id] = bound[id]; tests[id] = { at: fp(ctx, `${ptr}/values/${id}`) }; }
@@ -289,14 +311,16 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {} };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
-  geometry(sub, ctx.key);
+  // A shared child is evaluated as its own instance, every entry of the profile; a non-shared
+  // use merges the nested entries of its own key only.
+  geometry(sub, op.shared === true ? undefined : ctx.key);
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders };
+  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map() };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;

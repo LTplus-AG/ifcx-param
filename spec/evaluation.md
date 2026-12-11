@@ -72,7 +72,9 @@ in parallel. Three rules fix what it observes:
    in the order of `representations`; an entry's `when` first, then its ops in list order. Entries
    with one identifier and view share a record-set key ([Record set](hashes-records.md#procedural-records)), and
    `mixedPartition` for a key is tested right after the ops of the last entry sharing it, so an op
-   error in any of them comes first. Within an op, `when` first;
+   error in any of them comes first. `partMaterial` is tested on a solid's record once all its
+   members have evaluated, so an error in any of them comes first
+   ([Material partition](hashes-records.md#material-partition)). Within an op, `when` first;
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));

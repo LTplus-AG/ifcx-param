@@ -29,8 +29,13 @@
   `when` first; nested entries of other keys and nested envelopes are not merged (ruled
   2026-12-11). Unbound nested inputs read their defaults, built once per definition, so a use
   costs its bindings and not its definition's inputs. A material left at its default URI is
-  written `{"uri": ...}` and its part inherits no material node (V5, H7); an optional material
-  with no default is `unsetInput` where a solid reads it. The
+  written `{"uri": ...}`, also where a `use` binds it on to another; in a flex case a root
+  material, left at its default or given as a URI, is `{"uri": ...}` too, where it was
+  `{"ref": <URI>}`. Its part inherits no
+  material node (V5, H7); an optional material with no default is `unsetInput` where a solid
+  reads it. The records of one part, nested ones included, name one material: a record whose
+  part holds another, `{ref}` against `{uri}` or two different values, is the new evaluation
+  error `partMaterial` at its path (ruled 2026-12-11). The
   records carry the use's frame and those around it, and `path` under the use site: the use
   id, `:<key>` for each enclosing keyed `repeat`, nested sites joined by `/`
   (`handle:sash1#/representations/0/ops/0`). A nested evaluation error is reported at its
@@ -74,7 +79,9 @@
 - `jcs`: parsing, writing and cloning a `Value` no longer recurse, and neither does turning a
   source document into canonical form, so a `use` and its definition, each nested to the JSON
   depth limit, load and expand on a 1 MB stack on Windows too. Dropping a `Value` still
-  recurses, about 1 KB of stack per level in a debug build.
+  recurses, about 1 KB of stack per level in a debug build, and so does comparing two deep
+  `Value`s with `==`, about 1.6 KB per level of objects (961 KB at 600 levels on aarch64
+  macOS).
 - `conformance` (unstable feature): the `limits.json` document cases run, at load only: a
   document loads as either form, and a load error passes when one of its diagnostics has the
   code the outcome names and the case's own limit did not trip. Cases whose document needs
