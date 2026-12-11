@@ -314,9 +314,12 @@ function expandUse(ctx, op, ptr) {
   const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
-  // A shared child is evaluated as its own instance, every entry of the profile; a non-shared
-  // use merges the nested entries of its own key only.
-  geometry(sub, op.shared === true ? undefined : ctx.key);
+  // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
+  // at its use site (E1); a non-shared use merges the nested entries of its own key only.
+  if (op.shared === true) {
+    geometry(sub);
+    outputs(sub);
+  } else geometry(sub, ctx.key);
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
