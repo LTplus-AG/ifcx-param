@@ -122,13 +122,23 @@ export function earClip(L) {
 
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
-// Outline loops of a profile op with evaluated members, in the profile plane. Outline points are
-// checked before a cap is clipped; polygonal outlines get their cap here.
-export function profileLoops(p, trig) {
+// Outline loops of a profile op with evaluated members, in the profile plane, each point checked
+// finite. A polygon checks its own points and clips its cap inside outlines(), since ear clipping
+// is one of its conditions (O7); a rectangle profile's cap is clipped only by capOf, for a mesh with caps.
+export function profileOutlines(p, trig) {
   const lp = outlines(p, trig);
   for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
-  return lp.capped ? { outer: lp.outer, cap: earClip(lp.outer) } : lp;
+  return lp;
 }
+
+// As profileOutlines, polygonal outlines with their cap.
+export function profileLoops(p, trig) {
+  const lp = profileOutlines(p, trig);
+  return lp.capped ? { outer: lp.outer, cap: capOf(lp) } : lp;
+}
+
+// A polygonal outline's cap: a polygon's, clipped in outlines(), or a rectangle's, clipped here.
+const capOf = (lp) => lp.cap ?? earClip(lp.outer);
 
 function outlines(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
@@ -167,7 +177,7 @@ function outlines(p, trig) {
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)
-      return solid(L);
+      return { ...solid(L), cap: earClip(L) };
     }
     default: return fail(`not a profile: ${p.op}`);
   }
@@ -212,10 +222,14 @@ export function extrude(e, trig) {
   return prism(profileLoops(e.profile, trig), 0, e.depth);
 }
 
+// Whether an outline point of the loops lies at local x < 0 (ops.md, Solids, revolve).
+export const reachesNegativeX = (lp) => [lp.outer, lp.inner ?? []].some((L) => L.some(([u]) => u < 0));
+
+// A full turn has no caps, so a rectangle's cap is clipped only for a partial one.
 export function revolve(r, trig) {
-  const lp = profileLoops(r.profile, trig);
+  const lp = profileOutlines(r.profile, trig);
   const m = sweepSegments(r.angle);
-  for (const L of [lp.outer, lp.inner ?? []]) for (const [u] of L) if (u < 0) fail('profile reaches x < 0');
+  if (reachesNegativeX(lp)) fail('profile reaches x < 0');
   const full = r.angle === TWO_PI;
   const rings = full ? m : m + 1;
   const n = lp.outer.length; const P = []; const F = [];
@@ -238,7 +252,7 @@ export function revolve(r, trig) {
     const c0 = turn(lp.centre, 0); const cm = turn(lp.centre, m);
     for (let k = 0; k < n; k++) F.push(c0, O(0, k), O(0, k + 1), cm, O(m, k + 1), O(m, k));
   } else {
-    const T = lp.cap;
+    const T = capOf(lp);
     for (const [a, b, c] of T) F.push(O(0, a), O(0, b), O(0, c));
     for (const [a, b, c] of T) F.push(O(m, a), O(m, c), O(m, b));
   }

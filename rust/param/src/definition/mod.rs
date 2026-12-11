@@ -8,7 +8,7 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
-//! expression reads), representation entries of `block` and `extrude` ops (profiles `rectangle`,
+//! expression reads), representation entries of `block`, `extrude` and `revolve` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs and
 //! non-shared `use` by `slot` (which load, and a definition with a slot input does not evaluate
@@ -19,7 +19,7 @@
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
-//! material. Anything else (shared `use`, `revolve`,
+//! material. Anything else (shared `use`,
 //! booleans, `mesh`, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
@@ -428,12 +428,13 @@ const PORT_MEMBERS: &[&str] = &[
 enum Solid {
     Block([Node; 3]),
     Extrude { profile: Profile, depth: Node },
+    Revolve { profile: Profile, angle: Node },
 }
 
 #[derive(Debug, Clone)]
 struct Profile {
     op: &'static str,
-    /// False: the `extrude` that holds it yields an empty result (O1).
+    /// False: the `extrude` or `revolve` that holds it yields an empty result (O1).
     when: Option<Node>,
     origin: Option<Node>,
     /// The members in name order.
@@ -477,6 +478,10 @@ fn length() -> Type {
     Type::declared(&Value::String("length".into())).expect("length is a type")
 }
 
+fn angle() -> Type {
+    Type::declared(&Value::String("angle".into())).expect("angle is a type")
+}
+
 fn obj<'a>(v: &'a Value, path: &str) -> Result<&'a BTreeMap<String, Value>, LoadError> {
     match v {
         Value::Object(m) => Ok(m),
@@ -493,7 +498,7 @@ const LANGUAGES: &[&str] = &[
 ];
 
 /// Every op a representation entry may hold in some release, with that release
-/// (`spec/ops.md`); the subset evaluates `block` and `extrude`.
+/// (`spec/ops.md`); the subset evaluates `block`, `extrude` and `revolve`.
 const OPS: &[(&str, &str)] = &[
     ("rectangle", "1.0"),
     ("rectangleHollow", "1.0"),
@@ -2107,6 +2112,15 @@ impl Loader {
                     _ => None,
                 };
                 (solid, &["profile", "depth"])
+            }
+            "revolve" if !envelope => {
+                let profile = self.profile(m.get("profile"), &p("profile"));
+                let angle = self.expr(m.get("angle"), &p("angle"), &angle());
+                let solid = match (profile, angle) {
+                    (Some(profile), Some(angle)) => Some(Solid::Revolve { profile, angle }),
+                    _ => None,
+                };
+                (solid, &["profile", "angle"])
             }
             "extrude" => {
                 self.report(invalid(

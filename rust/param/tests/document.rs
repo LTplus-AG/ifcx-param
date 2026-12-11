@@ -292,7 +292,7 @@ fn a_canonical_document_has_no_spans() {
 
 #[test]
 fn an_unsupported_member_is_reported_apart() {
-    let text = source(r#""representations": [{"identifier": "Body", "ops": [{"op": "revolve"}]}]"#);
+    let text = source(r#""representations": [{"identifier": "Body", "ops": [{"op": "union"}]}]"#);
     let report = report(&errors(&text));
     assert_eq!(get(&report, "diagnostics"), Some(&json_of("[]")));
     let Some(Value::Array(unsupported)) = get(&report, "unsupported") else {

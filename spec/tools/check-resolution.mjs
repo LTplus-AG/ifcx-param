@@ -10,14 +10,14 @@
 //    expected diagnostic is in error-codes.md.
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
-// It covers the ops the vectors use (block, extrude of a rectangle or circle, group, switch,
-// repeat, use), a solid's material and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
+// It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, group,
+// switch, repeat, use), a solid's material and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { normalAxis, orthogonal } from './geometry.mjs';
+import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
@@ -195,8 +195,8 @@ function notePart(ctx, { part, material }, ptr) {
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
-const SOLIDS = new Set(['block', 'extrude', 'mesh']);
-// False when the op's `when` is false.
+const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh']);
+// False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
@@ -227,13 +227,13 @@ function walkOp(ctx, op, ptr) {
     return;
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
-  if (!['block', 'extrude', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
+  if (!['block', 'extrude', 'revolve', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
   // A solid emits a record unless `emit` is false or its profile's `when` is.
-  const v = {}; let part = null; let emits = op.emit !== false;
+  const v = {}; let part = null; let emits = op.emit !== false; let profile = null;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
     if (m === 'material') part = materialOf(ctx, op.material, p);
-    else if (m === 'profile') emits = walkOp(ctx, op.profile, p) !== false && emits;
+    else if (m === 'profile') { profile = walkOp(ctx, op.profile, p); emits = profile !== false && emits; }
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
     else if (m === 'at') evalFrame(ctx, op.at, p);
     else {
@@ -245,9 +245,26 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  // After every member, O7's revolve tests: the profile's outline points finite, the angle,
+  // then x < 0; the angle even when the profile's `when` is false (O1, and evaluation.md,
+  // ruled 2026-12-11). V8's trig gives the pinned verdict on x < 0: a ring's least u is
+  // ou − r, at cos(π) = −1 in both, and rounding is monotonic.
+  if (op.op === 'revolve') {
+    const geometry = (code, path, f) => {
+      try { return f(); } catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, code, path); }
+    };
+    const trig = { sin: Math.sin, cos: Math.cos };
+    // The outline points only: evaluation clips no rectangle cap, for a revolve as for an
+    // extrude, and a full turn has none.
+    const lp = profile === false ? null
+      : geometry('nonFinite', `${ptr}/profile`, () => profileOutlines({ op: op.profile.op, ...profile }, trig));
+    geometry('revolveAngle', `${ptr}/angle`, () => sweepSegments(v.angle));
+    if (lp && reachesNegativeX(lp)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
+  }
   if (part && emits) notePart(ctx, part, ptr);
   // Only a solid emits a record: a profile and a `group` hold no material and emit none.
   if (emits && SOLIDS.has(op.op)) noteMix(ctx, part !== null);
+  return v;
 }
 // Whether a key holds split records (with a part) and unsplit ones (a solid with neither
 // `material` nor `part`). A definition's own solids cannot mix (a load error), so a mix comes from

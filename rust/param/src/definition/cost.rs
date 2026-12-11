@@ -99,9 +99,9 @@ pub(super) fn bounds(
             None => past.get(&slot).map_or((0, 0, 0), |p| {
                 (0, p.bounds.cost, p.bounds.uses.saturating_add(1))
             }),
-            // An `extrude` adds its profile op's weight.
+            // An `extrude` or `revolve` adds its profile op's weight.
             Some(OpKind::Solid {
-                solid: Solid::Extrude { .. },
+                solid: Solid::Extrude { .. } | Solid::Revolve { .. },
                 ..
             }) => (n, WEIGHT, 0),
             Some(OpKind::Solid { .. }) => (n, 0, 0),

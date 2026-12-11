@@ -19,6 +19,14 @@
 - `conformance`: `resolution.json` runs its flex cases: status, values, `uses`, checks and the
   diagnostic are compared. Node cases wait for carrier composition, and cases with a shared
   `use` for the subset.
+- `definition`: `revolve` loads, evaluates and bakes. `angle` is an angle; evaluation takes
+  `angle`, `material`, then the profile, then tests `angle` against (0, 360 deg]
+  (`revolveAngle`, at `angle`) and every outline point for x < 0 (`revolveProfile`, at
+  `profile`), O7's order. The angle is tested even when the profile's `when` is false (ruled
+  2026-12-11). The record is `{record: "revolve", profile, angle}`, the angle in radians.
+- `kernel`, new: `Kernel::revolve`, with a default body, so an existing kernel keeps
+  compiling, and `spec_revolve`, the `revolve` mesh of `spec/ops.md` with the sweep segments
+  of Tessellation and the pinned trig. Bake rejects any other revolve mesh, as for `extrude`.
 - `definition`: a solid with neither `material` nor `part` loads and takes the object's
   material: its records have no `part`, and its partition entry has no `part` and no
   `material` edge (Annex C item 47). A record-set key whose own solids mix split and unsplit
