@@ -86,6 +86,15 @@ pub enum Failure {
         /// The field path of the member whose work tripped it.
         path: String,
     },
+    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`) that the
+    /// slot values in effect fail (`spec/limits.md`, The walks).
+    Charge {
+        /// The registry code.
+        code: &'static str,
+        /// The instance's slot input without whose slot value the charge would pass, when
+        /// exactly one is.
+        key: Option<String>,
+    },
     /// A slot candidate in effect that does not resolve (`unresolved`), resolves to another
     /// definition (`pinMismatch`) or fails to load (its first load error's code); or a failed
     /// load check (`slotClass`, `slotRequires`, ...) of a slot `default`, or of a slot value
@@ -143,6 +152,10 @@ impl fmt::Display for Failure {
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::NestedCheck { site, id } => write!(f, "check {id} failed at {site}"),
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
+            Self::Charge { code, key } => {
+                write!(f, "{code}: a per-instance charge")?;
+                key.iter().try_for_each(|k| write!(f, " through slot {k}"))
+            }
             Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
             Self::Slot {
                 code,
@@ -178,7 +191,9 @@ impl Failure {
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
-            Self::Evaluation { code, .. } | Self::Limit { code } => Some(marker("failed", code)),
+            Self::Evaluation { code, .. } | Self::Limit { code } | Self::Charge { code, .. } => {
+                Some(marker("failed", code))
+            }
             Self::SlotCycle { .. } => Some(marker("failed", "slotCycle")),
             // Kind `load`: the instance is not evaluable, as for a validation error.
             Self::Slot { .. } => None,

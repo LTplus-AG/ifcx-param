@@ -564,6 +564,31 @@ fn a_cycle_through_a_slot_value_is_slot_cycle() {
     evaluate(&a, &bundle, "{}").expect("evaluates");
 }
 
+/// Two slots of the root select one candidate, so they share its node; the cycle's slot path
+/// is the chain's own, through the slot a use reads.
+#[test]
+fn a_cycle_names_the_slot_path_of_its_own_chain() {
+    let b = format!(r#"{{"type": {WALL}, "default": {}}}"#, slot_value("b", ""));
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"a": {b}, "b": {b}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u", "slot": "b"}}]}}]}}"#
+    );
+    let ops = r#"[{"op": "use", "id": "u", "slot": "s"}]"#;
+    let bundle = [
+        ("b", holder("b", WALL, &slot_value("root", ""), ops)),
+        ("root", root.clone()),
+    ];
+    assert_eq!(
+        evaluate(&root, &bundle, "{}").err(),
+        Some(Failure::SlotCycle {
+            slot: "b.s".into(),
+            key: None
+        })
+    );
+}
+
 /// A chain of `n` definitions `c0`, `c1`, ..., each with a use of a slot whose default names
 /// the next; the last uses nothing. Depth(c0) in step 4 is `n - 1`.
 fn slot_chain(n: usize) -> Vec<(String, String)> {
@@ -592,8 +617,20 @@ fn a_chain_of_candidates_counts_toward_limit_use_depth() {
     };
     assert_eq!(
         at(10),
-        Some(Failure::Limit {
-            code: "limitUseDepth"
+        Some(Failure::Charge {
+            code: "limitUseDepth",
+            key: None
+        })
+    );
+    // Given by the instance, the slot value carries the charge: its key is the attribute.
+    let chain = slot_chain(10);
+    let bundle: Vec<(&str, String)> = chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let given = format!(r#"{{"s": {}}}"#, slot_value("c1", ""));
+    assert_eq!(
+        evaluate(&chain[0].1, &bundle, &given).err(),
+        Some(Failure::Charge {
+            code: "limitUseDepth",
+            key: Some("s".into())
         })
     );
     // At the limit, step 4 passes, and expanding through a slot is not in the evaluator yet.
@@ -621,30 +658,39 @@ fn a_slot_use_counts_its_candidate_in_step_4() {
     );
     let many = ("many", wall("many", &repeat(4, &leaf_use)));
     let costly = ("costly", wall("costly", &repeat(10_000, block)));
-    let uses = |candidate: &str, max: u32| {
+    let bundle = [leaf, many, costly];
+    // `max` uses of slot `s`, its value the `default` or, `given`, the instance's.
+    let uses = |candidate: &str, max: u32, given: bool| {
         let ops = format!(
             "[{}]",
             repeat(max, r#"{"op": "use", "id": "u", "slot": "s"}"#)
         );
-        let root = holder("root", WALL, &slot_value(candidate, ""), &ops);
-        evaluate(&root, &[leaf.clone(), many.clone(), costly.clone()], "{}").err()
+        let value = slot_value(candidate, "");
+        let (root, values) = match given {
+            false => (holder("root", WALL, &value, &ops), "{}".to_string()),
+            true => (
+                holder("root", WALL, "", &ops),
+                format!(r#"{{"s": {value}}}"#),
+            ),
+        };
+        evaluate(&root, &bundle, &values).err()
+    };
+    let charge = |code, key: Option<&str>| {
+        Some(Failure::Charge {
+            code,
+            key: key.map(str::to_string),
+        })
     };
     // 1000 × (1 + 4) uses pass limitUseCount; at load the root counted none of them.
-    assert_eq!(
-        uses("many", 1000),
-        Some(Failure::Limit {
-            code: "limitUseCount"
-        })
-    );
+    assert_eq!(uses("many", 1000, false), charge("limitUseCount", None));
+    assert_eq!(uses("many", 1000, true), charge("limitUseCount", Some("s")));
     assert!(matches!(
-        uses("many", 800),
+        uses("many", 800, true),
         Some(Failure::Unsupported { .. })
     ));
     // 1000 × a candidate of about 10^5 units passes limitCost.
-    assert_eq!(
-        uses("costly", 1000),
-        Some(Failure::Limit { code: "limitCost" })
-    );
+    assert_eq!(uses("costly", 1000, false), charge("limitCost", None));
+    assert_eq!(uses("costly", 1000, true), charge("limitCost", Some("s")));
 }
 
 /// A slot value nested near `limitJsonDepth`, each level setting the next candidate's slot, is
@@ -750,8 +796,8 @@ fn a_value_that_is_not_a_slot_value_keeps_the_default_out() {
 }
 
 /// A slot `default` holds scalar literals only (`spec/hashes-records.md`): a slot value inside
-/// its `values`, even for a slot input of the candidate, fails to load, whether or not the
-/// candidate resolves.
+/// its `values`, even for a slot input of the candidate, is `valueType`; the wire schema rejects
+/// it too, when the candidate does not resolve.
 #[test]
 fn a_slot_default_holds_no_nested_slot_value() {
     let bracket = slot_value("bracket", "");
@@ -759,9 +805,53 @@ fn a_slot_default_holds_no_nested_slot_value() {
     let root = holder("root", DOOR, &default, "[]");
     let [(_, frame), (_, bracket)] = frame_and_bracket("1.0.0");
     let at = "#/inputs/s/default/values/bracket";
-    for bundle in [vec![("frame", frame), ("bracket", bracket)], vec![]] {
-        let found = errors(&root, &bundle);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains(at), "{found:?}");
+    // The candidate resolves, so its carrier checks run before the wire schema's.
+    assert_eq!(
+        errors(&root, &[("frame", frame), ("bracket", bracket)]),
+        [format!("valueType {at}")]
+    );
+    let found = errors(&root, &[]);
+    assert!(
+        found.len() == 1 && found[0].starts_with(&format!("load {at}")),
+        "{found:?}"
+    );
+}
+
+/// A slot value's pin and digest take the wire schema's forms, as an `ifcxparam::ref`'s do: a
+/// malformed one is `valueType`, at any depth, not a candidate that does not resolve.
+#[test]
+fn a_malformed_pin_or_digest_is_value_type() {
+    let root = holder("root", DOOR, "", "[]");
+    let pins = [
+        ("example.org/test/door@1.0.0", "bad"),
+        ("example.org/test/door@1.0.0", &ZEROS.replace('0', "A")),
+        ("door", ZEROS),
+        ("example.org/test/door@1", ZEROS),
+    ];
+    for (definition, digest) in pins {
+        let given = format!(r#"{{"s": {{"definition": "{definition}", "digest": "{digest}"}}}}"#);
+        assert_eq!(
+            evaluate(&root, &[door()], &given).err(),
+            Some(Failure::Validation(vec![invalid("valueType", "s", None)])),
+            "{given}"
+        );
     }
+    let bracket = r#"{"definition": "example.org/test/bracket@1.0.0", "digest": "bad"}"#;
+    let given = format!(
+        r#"{{"s": {}}}"#,
+        slot_value("frame", &format!(r#"{{"bracket": {bracket}}}"#))
+    );
+    let bundle = frame_and_bracket("1.0.0");
+    let bundle: Vec<(&str, String)> = bundle
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.clone()))
+        .collect();
+    assert_eq!(
+        evaluate(&root, &bundle, &given).err(),
+        Some(Failure::Validation(vec![invalid(
+            "valueType",
+            "s",
+            Some("/values/bracket")
+        )]))
+    );
 }

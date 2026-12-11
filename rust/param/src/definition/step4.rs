@@ -105,6 +105,9 @@ struct Node<'d> {
     uses: BTreeMap<usize, usize>,
 }
 
+/// A node a use reaches and the step of the slot path it takes.
+type Step = (usize, String);
+
 /// The nodes of one instance, the root first.
 pub(super) struct Nodes<'d> {
     nodes: Vec<Node<'d>>,
@@ -327,40 +330,65 @@ impl Nodes<'_> {
         let mut bounds = vec![Bounds::default(); self.nodes.len()];
         // Each node after every node it reaches.
         for &n in &order {
-            let node = &self.nodes[n];
-            depth[n] = node
-                .uses
-                .values()
-                .map(|&c| depth[c].saturating_add(1))
-                .max()
-                .unwrap_or(0);
-            let r = &node.def.recurrence;
-            bounds[n] = cost::bounds(
-                &node.def.graph,
-                &r.own,
-                &BTreeMap::new(),
-                r.weight,
-                (&r.envelopes, &r.entries),
-                |slot, _| match node.uses.get(&slot) {
-                    Some(&c) => Bounds {
-                        uses: bounds[c].uses.saturating_add(1),
-                        cost: bounds[c].cost,
-                    },
-                    None => Bounds::default(),
+            (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, |_| true);
+        }
+        let Some(code) = failed(depth[0], bounds[0]) else {
+            return Ok(());
+        };
+        // The instance's slot key whose candidates the charge fails through: the one key
+        // without whose slot value the instance would pass (`spec/evaluation.md`, Diagnostics).
+        let root = &self.nodes[0];
+        let keys: BTreeSet<&str> = root
+            .uses
+            .values()
+            .filter_map(|&c| self.nodes[c].key.as_deref())
+            .collect();
+        let mut passing = keys.into_iter().filter(|&k| {
+            let kept = |c: usize| self.nodes[c].key.as_deref() != Some(k);
+            let (d, b) = self.measure(0, &depth, &bounds, kept);
+            failed(d, b).is_none()
+        });
+        let key = match (passing.next(), passing.next()) {
+            (Some(k), None) => Some(k.to_string()),
+            _ => None,
+        };
+        Err(Failure::Charge { code, key })
+    }
+
+    /// Depth and bounds of node `n` from those of the nodes it reaches, counting a use only
+    /// when `kept` keeps the node it reaches.
+    fn measure(
+        &self,
+        n: usize,
+        depth: &[u32],
+        bounds: &[Bounds],
+        kept: impl Fn(usize) -> bool,
+    ) -> (u32, Bounds) {
+        let node = &self.nodes[n];
+        let reached = |slot: &usize| node.uses.get(slot).copied().filter(|&c| kept(c));
+        let d = node
+            .uses
+            .keys()
+            .filter_map(reached)
+            .map(|c| depth[c].saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        let r = &node.def.recurrence;
+        let b = cost::bounds(
+            &node.def.graph,
+            &r.own,
+            &BTreeMap::new(),
+            r.weight,
+            (&r.envelopes, &r.entries),
+            |slot, _| match reached(&slot) {
+                Some(c) => Bounds {
+                    uses: bounds[c].uses.saturating_add(1),
+                    cost: bounds[c].cost,
                 },
-            );
-        }
-        let limit = |code| Err(Failure::Limit { code });
-        if depth[0] > nest::MAX_USE_DEPTH {
-            return limit("limitUseDepth");
-        }
-        if bounds[0].uses > nest::MAX_USE_COUNT {
-            return limit("limitUseCount");
-        }
-        if bounds[0].cost > cost::MAX_COST {
-            return limit("limitCost");
-        }
-        Ok(())
+                None => Bounds::default(),
+            },
+        );
+        (d, b)
     }
 
     /// The nodes in an order that puts each after every node it reaches, or `slotCycle` when a
@@ -373,20 +401,20 @@ impl Nodes<'_> {
         let mut reach: Vec<Option<BTreeSet<&str>>> = vec![None; self.nodes.len()];
         let mut order = Vec::new();
         let mut on: BTreeMap<&str, usize> = BTreeMap::from([(pin(0), 1)]);
-        let mut stack: Vec<(usize, Vec<usize>)> = vec![(0, self.children(0))];
-        // The cycle is found on reaching `n`; the chain's first node after the root has the
-        // slot key that selects it, when one does.
-        let cycle = |n: usize, first: usize| Failure::SlotCycle {
-            slot: self.nodes[n]
-                .prefix
-                .trim_end_matches(['.', '/'])
-                .to_string(),
+        // Each node on the chain, the slot path the chain reaches it by, and the nodes it has
+        // still to visit.
+        let mut stack: Vec<(usize, String, Vec<Step>)> = vec![(0, String::new(), self.children(0))];
+        // The cycle is found on reaching a node by `path`, a slot path of the chain itself, since
+        // a node is shared by every chain that reaches it; the chain's first node after the
+        // root has the slot key that selects it, when one does.
+        let cycle = |path: String, first: usize| Failure::SlotCycle {
+            slot: path.trim_end_matches(['.', '/']).to_string(),
             key: self.nodes[first].key.clone(),
         };
-        while let Some((n, children)) = stack.last_mut() {
+        while let Some((n, path, children)) = stack.last_mut() {
             let n = *n;
-            let next = children.pop();
-            let Some(c) = next else {
+            let next = children.pop().map(|(c, step)| (c, format!("{path}{step}")));
+            let Some((c, path)) = next else {
                 stack.pop();
                 let mut reached = BTreeSet::from([pin(n)]);
                 for &c in self.nodes[n].uses.values() {
@@ -402,32 +430,59 @@ impl Nodes<'_> {
                 }
                 continue;
             };
-            let first = stack.get(1).map_or(c, |&(f, _)| f);
+            let first = stack.get(1).map_or(c, |&(f, ..)| f);
             match &reach[c] {
                 Some(reached) if reached.iter().any(|p| on.contains_key(p)) => {
-                    return Err(cycle(c, first))
+                    return Err(cycle(path, first))
                 }
                 Some(_) => {}
-                None if on.contains_key(pin(c)) => return Err(cycle(c, first)),
+                None if on.contains_key(pin(c)) => return Err(cycle(path, first)),
                 None => {
                     *on.entry(pin(c)).or_default() += 1;
-                    stack.push((c, self.children(c)));
+                    stack.push((c, path, self.children(c)));
                 }
             }
         }
         Ok(order)
     }
 
-    /// The nodes `n`'s uses reach, distinct, last first so they pop in order.
-    fn children(&self, n: usize) -> Vec<usize> {
+    /// The nodes `n`'s uses reach, distinct, each with the step of the slot path its first use
+    /// takes (`leaf/` for a use by `ref`, `frame.` through slot `frame`), last first so they
+    /// pop in order.
+    fn children(&self, n: usize) -> Vec<Step> {
+        let node = &self.nodes[n];
         let mut seen = BTreeSet::new();
-        let mut out: Vec<usize> = self.nodes[n]
+        let mut out: Vec<Step> = node
             .uses
-            .values()
-            .copied()
-            .filter(|c| seen.insert(*c))
+            .iter()
+            .filter(|&(_, &c)| seen.insert(c))
+            .map(|(&slot, &c)| {
+                let step = match &node.def.graph[slot].kind {
+                    OpKind::Use {
+                        target: Target::Slot(s),
+                        ..
+                    } => format!("{s}."),
+                    OpKind::Use { id, .. } => format!("{id}/"),
+                    _ => String::new(),
+                };
+                (c, step)
+            })
             .collect();
         out.reverse();
         out
+    }
+}
+
+/// The per-instance charge that a node of this depth and these bounds fails, in the order step 4
+/// reports them: `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
+fn failed(depth: u32, bounds: Bounds) -> Option<&'static str> {
+    if depth > nest::MAX_USE_DEPTH {
+        Some("limitUseDepth")
+    } else if bounds.uses > nest::MAX_USE_COUNT {
+        Some("limitUseCount")
+    } else if bounds.cost > cost::MAX_COST {
+        Some("limitCost")
+    } else {
+        None
     }
 }

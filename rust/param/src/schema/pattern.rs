@@ -170,13 +170,13 @@ fn no_slash(s: &str) -> bool {
 }
 
 /// `docId@semver`.
-fn pin(s: &str) -> bool {
+pub(crate) fn pin(s: &str) -> bool {
     s.split_once('@')
         .is_some_and(|(d, v)| is_doc_id(d) && is_semver(v))
 }
 
 /// `sha256-` and 64 lowercase hex digits.
-fn digest(s: &str) -> bool {
+pub(crate) fn digest(s: &str) -> bool {
     s.strip_prefix("sha256-").is_some_and(|h| {
         h.len() == 64
             && h.bytes()

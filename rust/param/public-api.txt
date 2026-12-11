@@ -28,6 +28,9 @@ impl core::fmt::Display for ifcx_param::definition::BakeError
 pub fn ifcx_param::definition::BakeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::BakeError
 #[non_exhaustive] pub enum ifcx_param::definition::Failure
+pub ifcx_param::definition::Failure::Charge
+pub ifcx_param::definition::Failure::Charge::code: &'static str
+pub ifcx_param::definition::Failure::Charge::key: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Check(alloc::string::String)
 pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>

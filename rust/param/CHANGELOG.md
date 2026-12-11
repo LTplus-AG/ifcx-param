@@ -68,12 +68,14 @@
   value reaches gets neither. The carrier checks of a slot value the
   instance gives are validation errors on its input, a `values` member's with the new
   `ValidationError::pointer` and `Diagnostic::pointer` (`/values/bracket/values/zz`); a struct
-  literal of either needs the new field. A value set on a slot that is not a slot value leaves
-  the slot unset, so the `default` it overrides is not resolved. Then a chain of uses that
-  returns to a definition through a slot value is the new `Failure::SlotCycle`, with the
-  instance's slot key that selects the chain, and `limitUseDepth`,
+  literal of either needs the new field. A slot value's pin and digest take the wire schema's
+  `pin` and `digest` forms, else it is `valueType`. A value set on a slot that is not a slot
+  value leaves the slot unset, so the `default` it overrides is not resolved. Then a chain of uses that
+  returns to a definition through a slot value is the new `Failure::SlotCycle`, with the slot
+  path of that chain and the instance's slot key that selects it, and `limitUseDepth`,
   `limitUseCount` and `limitCost` count each slot use with its candidate (`spec/limits.md`),
-  as `Failure::Limit`. A slot input holds only a presence marker, which `isSet` reads; its
+  as the new `Failure::Charge`, whose diagnostic carries as `attribute` the one slot key of the
+  instance without whose slot value the instance would pass. A slot input holds only a presence marker, which `isSet` reads; its
   `sourceHash` `values` member is `{"definition": "<id>", "values": {...}}`, with every pin
   inside `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without
   `values`, and `null` when unset. Expanding a `use` through a slot is `Failure::Unsupported`

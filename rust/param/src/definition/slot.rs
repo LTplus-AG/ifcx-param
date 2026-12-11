@@ -12,6 +12,7 @@ use super::nest::Pin;
 use super::{Definition, Member};
 use crate::expr::{input_literal, ErrorCode, Scope, Type};
 use crate::jcs::{canonical_string, Value};
+use crate::schema::pattern;
 
 /// A slot input's type, `{"slot": {class, requires: {inputs?, ports?}}}`.
 #[derive(Debug, Clone)]
@@ -102,7 +103,8 @@ impl SlotValue {
         {
             return None;
         }
-        let pin = super::nest::pin(v)?;
+        // A pin and digest of the wire schema's forms (`pin`, `digest`), as for `ifcxparam::ref`.
+        let pin = super::nest::pin(v).filter(|(d, g)| pattern::pin(d) && pattern::digest(g))?;
         let values = match m.get("values") {
             None => BTreeMap::new(),
             Some(Value::Object(values)) => values.clone(),

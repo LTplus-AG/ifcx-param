@@ -90,8 +90,9 @@ const unwrap = (x) => {
 const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
 const scopeOf = (inp) => inp.scope ?? 'type';
 
-// Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
-const PIN = /^[a-z0-9.-]+(\/[a-z0-9][a-z0-9-]*)+@[^@\s]+$/; const DIGEST = /^sha256-[0-9a-f]{64}$/;
+// Stored forms (value-resolution.md, Stored values): a diagnostic code or null. PIN and DIGEST
+// are the wire schema's `pin` and `digest` patterns.
+const PIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?:\/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/; const DIGEST = /^sha256-[0-9a-f]{64}$/;
 // A pin and digest pair, as in `ifcxparam::ref` and a slot value.
 const pinned = (v) => isPlainObject(v) && PIN.test(v.definition) && DIGEST.test(v.digest);
 function storedError(doc, inp, v) {

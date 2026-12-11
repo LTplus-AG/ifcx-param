@@ -69,8 +69,8 @@ pub struct Diagnostic {
     /// For a failed check, the check's field path.
     pub check: Option<String>,
     /// For a rejected flex value, the key that holds it; for a slot candidate that is not
-    /// evaluable, or `slotCycle`, the instance's slot input key that holds or selects it
-    /// (`frame`).
+    /// evaluable, `slotCycle` or a per-instance charge, the instance's slot input key that
+    /// holds or selects it (`frame`).
     pub attribute: Option<String>,
     /// For a diagnostic on a member of a slot value's `values`, at any depth, the JSON Pointer
     /// to it within the key's value: `/values/projection`.
@@ -358,6 +358,10 @@ impl Diagnostic {
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
             Failure::Limit { code } => vec![Self::new(Some("evaluation"), Some(code), message)],
+            Failure::Charge { code, key } => vec![Self {
+                attribute: key.clone(),
+                ..Self::new(Some("evaluation"), Some(code), message)
+            }],
             Failure::Pending { path } => vec![Self {
                 path: Some(path.clone()),
                 pending: true,
