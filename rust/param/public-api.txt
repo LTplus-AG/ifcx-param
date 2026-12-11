@@ -31,9 +31,11 @@ pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Evaluation::code: &'static str
 pub ifcx_param::definition::Failure::Evaluation::path: alloc::string::String
+pub ifcx_param::definition::Failure::Evaluation::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::Failure::Unsupported
 pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
+pub ifcx_param::definition::Failure::Unsupported::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::Failure::Unsupported::what: alloc::string::String
 pub ifcx_param::definition::Failure::Validation(alloc::vec::Vec<ifcx_param::definition::ValidationError>)
 impl core::clone::Clone for ifcx_param::definition::Failure
@@ -52,6 +54,7 @@ pub ifcx_param::definition::LoadError::Invalid
 pub ifcx_param::definition::LoadError::Invalid::code: &'static str
 pub ifcx_param::definition::LoadError::Invalid::message: alloc::string::String
 pub ifcx_param::definition::LoadError::Invalid::path: alloc::string::String
+pub ifcx_param::definition::LoadError::Invalid::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::LoadError::Unsupported
 pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
@@ -116,6 +119,17 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+#[non_exhaustive] pub struct ifcx_param::definition::SourceSpan
+pub ifcx_param::definition::SourceSpan::pointer: alloc::string::String
+pub ifcx_param::definition::SourceSpan::span: ifcx_param::expr::Span
+impl core::clone::Clone for ifcx_param::definition::SourceSpan
+pub fn ifcx_param::definition::SourceSpan::clone(&self) -> ifcx_param::definition::SourceSpan
+impl core::cmp::Eq for ifcx_param::definition::SourceSpan
+impl core::cmp::PartialEq for ifcx_param::definition::SourceSpan
+pub fn ifcx_param::definition::SourceSpan::eq(&self, other: &ifcx_param::definition::SourceSpan) -> bool
+impl core::fmt::Debug for ifcx_param::definition::SourceSpan
+pub fn ifcx_param::definition::SourceSpan::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::SourceSpan
 pub struct ifcx_param::definition::Stamp<'a>
 pub ifcx_param::definition::Stamp::evaluator: &'a str
 pub ifcx_param::definition::Stamp::inputs_hash: &'a str
@@ -139,6 +153,62 @@ pub fn ifcx_param::definition::ValidationError::eq(&self, other: &ifcx_param::de
 impl core::fmt::Debug for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
+pub mod ifcx_param::document
+#[non_exhaustive] pub enum ifcx_param::document::Form
+pub ifcx_param::document::Form::Canonical
+pub ifcx_param::document::Form::Source
+impl core::clone::Clone for ifcx_param::document::Form
+pub fn ifcx_param::document::Form::clone(&self) -> ifcx_param::document::Form
+impl core::cmp::Eq for ifcx_param::document::Form
+impl core::cmp::PartialEq for ifcx_param::document::Form
+pub fn ifcx_param::document::Form::eq(&self, other: &ifcx_param::document::Form) -> bool
+impl core::fmt::Debug for ifcx_param::document::Form
+pub fn ifcx_param::document::Form::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::document::Form
+impl core::marker::StructuralPartialEq for ifcx_param::document::Form
+#[non_exhaustive] pub struct ifcx_param::document::Diagnostic
+pub ifcx_param::document::Diagnostic::at: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::attribute: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::check: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::code: core::option::Option<&'static str>
+pub ifcx_param::document::Diagnostic::kind: core::option::Option<&'static str>
+pub ifcx_param::document::Diagnostic::message: alloc::string::String
+pub ifcx_param::document::Diagnostic::path: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::source: core::option::Option<ifcx_param::definition::SourceSpan>
+impl ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::to_json(&self) -> ifcx_param::jcs::Value
+impl core::clone::Clone for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::clone(&self) -> ifcx_param::document::Diagnostic
+impl core::cmp::Eq for ifcx_param::document::Diagnostic
+impl core::cmp::PartialEq for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::eq(&self, other: &ifcx_param::document::Diagnostic) -> bool
+impl core::fmt::Debug for ifcx_param::document::Diagnostic
+pub fn ifcx_param::document::Diagnostic::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::document::Diagnostic
+pub struct ifcx_param::document::Document
+impl ifcx_param::document::Document
+pub fn ifcx_param::document::Document::canonical(&self) -> &str
+pub fn ifcx_param::document::Document::definition(&self) -> &ifcx_param::definition::Definition
+pub fn ifcx_param::document::Document::describe(&self) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String]) -> ifcx_param::document::Flex
+pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
+pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+impl core::clone::Clone for ifcx_param::document::Document
+pub fn ifcx_param::document::Document::clone(&self) -> ifcx_param::document::Document
+impl core::fmt::Debug for ifcx_param::document::Document
+pub fn ifcx_param::document::Document::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ifcx_param::document::Flex
+impl ifcx_param::document::Flex
+pub fn ifcx_param::document::Flex::checks(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, bool>
+pub fn ifcx_param::document::Flex::derived(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub fn ifcx_param::document::Flex::diagnostics(&self) -> alloc::vec::Vec<ifcx_param::document::Diagnostic>
+pub fn ifcx_param::document::Flex::evaluation(&self) -> core::option::Option<&ifcx_param::definition::Evaluation>
+pub fn ifcx_param::document::Flex::to_json(&self) -> ifcx_param::jcs::Value
+impl core::clone::Clone for ifcx_param::document::Flex
+pub fn ifcx_param::document::Flex::clone(&self) -> ifcx_param::document::Flex
+impl core::fmt::Debug for ifcx_param::document::Flex
+pub fn ifcx_param::document::Flex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn ifcx_param::document::report(diagnostics: &[ifcx_param::document::Diagnostic]) -> ifcx_param::jcs::Value
 pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity

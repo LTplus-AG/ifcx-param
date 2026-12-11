@@ -13,7 +13,29 @@ displays `code at 4..5: message`;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
 `Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose
-variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
+variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`);
+`LoadError::Invalid`, `Failure::Evaluation` and `Failure::Unsupported` have a new field `source`,
+so a pattern that names every field needs `..` (ifc-lite's `rust/wasm-bindings`
+`ifcx_param_slice.rs` matches `Failure::Evaluation { code, path, at }`).
+
+- `document`, new: the document API of ADR 0020 (D1, D16). `Document::load` takes a definition
+  document as JSON text in source form (`form: source`, `=` expression text and JSON values in
+  expression positions, lowered by position) or canonical form (canonicalised first, so any
+  bytes load), and fails with every `Diagnostic`. `Document::canonical` gives the canonical
+  bytes; for the basin example they equal the reference tools' lowering. `Document::describe`
+  lists inputs (type, default, `range`, `step`, `allowed`, `steps`, `displayUnit`, ...), derived
+  values, checks and representations. `Document::flex` evaluates with typed-literal values over
+  the defaults (a material takes its default URI when left out, V5) and gives the records and
+  `sourceHash`, each derived value, every root check's outcome (a failed check no longer hides
+  the others) and the diagnostics. `Diagnostic::to_json` and `report` write the spec's
+  diagnostic members with a message, and `unsupported` apart from the failures. Known gap: a source
+  document meets the canonical schema only once every expression lowers, so a schema failure
+  shows only when no other load error remains.
+- `definition`, new: `SourceSpan`, where an error sits in a source document's expression text:
+  the JSON Pointer of the string (an array item, `/x/1`, or a property's `expr`) and its `Span`.
+  `LoadError::Invalid`, `Failure::Evaluation` and `Failure::Unsupported` carry one for a
+  definition loaded from source form, from lowering, typing and evaluation alike; canonical
+  documents have no text and carry none.
 
 - `definition`: `Definition::load` returns `Err(Vec<LoadError>)`, every load error of the
   document sorted by field path, by the pointer's UTF-16 code units (E2, Annex C item 92); never
@@ -62,9 +84,8 @@ variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
   byte offset `Error::at`, and the new `EvalError::span` follows it: the token or node a lexing
   or parsing error stops at, or the innermost node with a span for a typing or evaluation error.
   Offsets count UTF-16 code units from the leading `=`, as JavaScript and CodeMirror do.
-  `lower` errors carry a span where they carried `at`. Typing and evaluation spans reach only
-  `typecheck` and `evaluate` callers. `Definition` loads JSON ASTs, which have no spans, and its
-  `Failure` carries none.
+  `lower` errors carry a span where they carried `at`. A `Definition` loaded from canonical JSON
+  has no spans; one loaded from source form through `document` reports them as a `SourceSpan`.
 - `expr`: typing errors name the unit of a quantity type: `length (m)`, `quantity (m3/s)`, in
   place of `Q(m^1)`.
 

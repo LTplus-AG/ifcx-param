@@ -10,8 +10,13 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 
-use super::{token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid};
-use crate::expr::{evaluate, typecheck, EvalError, EvalErrorCode, Node, Type, Val, Values};
+use super::{
+    item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Solid, SourceSpan,
+};
+use crate::document::Flex;
+use crate::expr::{
+    evaluate, input_literal, typecheck, EvalError, EvalErrorCode, Node, Scope, Type, Val, Values,
+};
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::math;
@@ -46,6 +51,9 @@ pub enum Failure {
         path: String,
         /// The field path of the vertex that read the derived value, when one did.
         at: Option<String>,
+        /// Where the error arose in the expression text, for a definition loaded from source
+        /// form; `None` otherwise.
+        source: Option<SourceSpan>,
     },
     /// An expression reached a construct the crate does not implement yet (registry code
     /// `unsupported`). Not a failure of the document: it is valid as far as the crate checked it.
@@ -56,6 +64,9 @@ pub enum Failure {
         what: String,
         /// The field path of the vertex that read the derived value, when one did.
         at: Option<String>,
+        /// Where the expression stopped in its text, for a definition loaded from source form;
+        /// `None` otherwise.
+        source: Option<SourceSpan>,
     },
 }
 
@@ -70,11 +81,11 @@ impl fmt::Display for Failure {
                 write!(f, "not evaluable: {}", all.join(", "))
             }
             Self::Check(id) => write!(f, "check {id} failed"),
-            Self::Evaluation { code, path, at } => {
+            Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
             }
-            Self::Unsupported { path, what, at } => {
+            Self::Unsupported { path, what, at, .. } => {
                 write!(f, "unsupported at {path}: {what}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
             }
@@ -127,6 +138,11 @@ impl Evaluation {
     }
 }
 
+/// A material's stored value, `{ref}`.
+fn reference(r: &str) -> Value {
+    obj([("ref", Value::String(r.to_string()))])
+}
+
 fn obj<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
@@ -170,14 +186,58 @@ impl Definition {
         values: &BTreeMap<String, Value>,
         profile: &[String],
     ) -> Result<Evaluation, Failure> {
+        self.run(values, profile, &mut BTreeMap::new(), &mut BTreeMap::new())
+    }
+
+    /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
+    /// typed literals or stored values, a material as its URI, and a material left out at its
+    /// `default` URI (`spec/value-resolution.md`, V5). Keeps what a flex panel shows beside
+    /// the result: each derived value and the outcome of every root check, which a failed check
+    /// or a later evaluation error does not discard. Both are empty when a value is rejected.
+    pub(crate) fn flex(&self, given: &BTreeMap<String, Value>, profile: &[String]) -> Flex {
+        let mut scope = Scope::new();
+        for (name, members) in &self.enums {
+            // Declared at load, so they fit the grammar.
+            let _ = scope.declare_enum(name, members.iter().cloned());
+        }
+        let mut values: BTreeMap<String, Value> = given
+            .iter()
+            .map(|(id, v)| {
+                let stored = self.stored_flex_value(&scope, id, v);
+                (id.clone(), stored.unwrap_or_else(|| v.clone()))
+            })
+            .collect();
+        for (id, input) in &self.inputs {
+            if let (false, Some(uri)) = (values.contains_key(id), &input.default_uri) {
+                values.insert(id.clone(), reference(uri));
+            }
+        }
+        let (mut derived, mut checks) = (BTreeMap::new(), BTreeMap::new());
+        let result = self.run(&values, profile, &mut derived, &mut checks);
+        Flex {
+            derived,
+            checks,
+            result,
+        }
+    }
+
+    /// Evaluates, putting each derived value that evaluated in `derived` and each root check's
+    /// outcome in `checks`.
+    fn run(
+        &self,
+        values: &BTreeMap<String, Value>,
+        profile: &[String],
+        derived: &mut BTreeMap<String, Value>,
+        checks: &mut BTreeMap<String, bool>,
+    ) -> Result<Evaluation, Failure> {
         let (resolved, source_values) = self.resolve(values)?;
         let mut run = Run {
             def: self,
             values: resolved,
             stored: &source_values,
         };
-        run.derive();
-        run.checks()?;
+        run.derive(derived);
+        run.checks(checks)?;
         let profile = self.effective_profile(profile);
         let mut representations = BTreeMap::new();
         let mut entries = Vec::new();
@@ -222,8 +282,8 @@ impl Definition {
                 ports.insert(port.id.clone(), p);
             }
         }
-        for (path, node) in &self.outputs {
-            run.eval(node, path)?;
+        for (path, pointer, node) in &self.outputs {
+            run.eval_at(node, path, pointer)?;
         }
         let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
@@ -259,11 +319,8 @@ impl Definition {
             ("context", context),
             ("cuts", Value::Array(Vec::new())),
         ]);
-        let source_hash = value_digest(&source_preimage).map_err(|_| Failure::Evaluation {
-            code: "nonFinite",
-            path: "#/inputs".into(),
-            at: None,
-        })?;
+        let source_hash = value_digest(&source_preimage)
+            .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
         Ok(Evaluation {
             records: Value::Object(set),
             partition,
@@ -275,6 +332,31 @@ impl Definition {
             entries,
             collision,
         })
+    }
+
+    /// A flex value of input `id` in its stored form: a typed literal of the input's type, its
+    /// enums in `scope`, and for a material input its URI string. `None` when `id` names no
+    /// input or `v` is no such value: it is then given as written, and evaluation takes it as
+    /// stored or rejects it.
+    fn stored_flex_value(&self, scope: &Scope, id: &str, v: &Value) -> Option<Value> {
+        match (&self.inputs.get(id)?.ty, v) {
+            (Type::Material, Value::String(uri)) => Some(reference(uri)),
+            (Type::Material, _) => None,
+            // A member of the input's enum that it does not declare: stored as its id, so that
+            // evaluation rejects it as `enumMember`, as it does the stored form.
+            (Type::Enum(e), Value::Object(m))
+                if m.len() == 2 && m.get("enum") == Some(&Value::String(e.clone())) =>
+            {
+                match m.get("member") {
+                    Some(Value::String(member)) => Some(Value::String(member.clone())),
+                    _ => None,
+                }
+            }
+            (ty, v) => {
+                let lit = input_literal(v, ty, scope).ok()?;
+                Some(json(&Val::from_lit(&lit)))
+            }
+        }
     }
 
     /// Each input's expression value, and its `sourceHash` form.
@@ -363,13 +445,16 @@ impl Run<'_> {
         evaluate(&typed, &self.values)
     }
 
-    /// Computes every derived value in the order load fixed, each after those it reads. A
-    /// value whose expression fails is stored as failed, with its field path, and raises only
-    /// where an evaluated expression reads it.
-    fn derive(&mut self) {
+    /// Computes every derived value in the order load fixed, each after those it reads, and
+    /// returns those that evaluated. A value whose expression fails is stored as failed, with
+    /// its field path, and raises only where an evaluated expression reads it.
+    fn derive(&mut self, out: &mut BTreeMap<String, Value>) {
         for name in &self.def.derived_order {
             match self.value(&self.def.derived[name]) {
-                Ok(v) => self.values.value(name, v),
+                Ok(v) => {
+                    out.insert(name.clone(), json(&v));
+                    self.values.value(name, v);
+                }
                 Err(e) => {
                     let e = match e.path {
                         Some(_) => e,
@@ -384,21 +469,39 @@ impl Run<'_> {
     /// Evaluates the expression at field path `path`. An error from a derived value it reads
     /// keeps that value's path and takes effect here.
     fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
+        self.eval_at(node, path, path.trim_start_matches('#'))
+    }
+
+    /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
+    /// field path for a property written as an object.
+    fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
         self.value(node).map_err(|e| {
-            let (path, at) = match e.path {
-                Some(p) => (p, Some(path.to_string())),
-                None => (path.to_string(), None),
+            let (path, at, source) = match e.path {
+                // A derived value's expression is one string: it has no list type.
+                Some(p) => {
+                    let source = SourceSpan::of(p.trim_start_matches('#').to_string(), e.span);
+                    (p, Some(path.to_string()), source)
+                }
+                None => {
+                    let source = e.span.and_then(|span| {
+                        let at = item(node, |n| self.value(n).is_err());
+                        SourceSpan::of(format!("{pointer}{at}"), Some(span))
+                    });
+                    (path.to_string(), None, source)
+                }
             };
             match e.code {
                 EvalErrorCode::Unsupported => Failure::Unsupported {
                     path,
                     what: e.message,
                     at,
+                    source,
                 },
                 code => Failure::Evaluation {
                     code: code.registry_code(),
                     path,
                     at,
+                    source,
                 },
             }
         })
@@ -408,21 +511,30 @@ impl Run<'_> {
         Ok(matches!(self.eval(node, path)?, Val::Boolean(true)))
     }
 
-    /// Step 5: every root check in id order; the first that fails with severity `error`.
-    fn checks(&mut self) -> Result<(), Failure> {
+    /// Step 5: every root check in id order, each one's outcome (`true` when it holds) put in
+    /// `outcomes`, and the result: the first check that fails with severity `error`, or reaches
+    /// an unsupported construct. An evaluation error that reaches a check fails it; a check that
+    /// reaches an unsupported construct has no outcome, and only the first failure is kept.
+    fn checks(&mut self, outcomes: &mut BTreeMap<String, bool>) -> Result<(), Failure> {
+        let mut result = Ok(());
         for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
-            let fails_as_error = match self.eval(node, &path) {
-                Ok(Val::Boolean(true)) => false,
-                Ok(_) => *error,
-                Err(f @ Failure::Unsupported { .. }) => return Err(f),
-                Err(_) => true,
+            // The offsets count in the check's `expr` string, not in the check object.
+            let pointer = format!("{}/expr", path.trim_start_matches('#'));
+            let (holds, failure) = match self.eval_at(node, &path, &pointer) {
+                Ok(Val::Boolean(true)) => (Some(true), None),
+                Ok(_) => (Some(false), error.then(|| Failure::Check(id.clone()))),
+                Err(f @ Failure::Unsupported { .. }) => (None, Some(f)),
+                Err(_) => (Some(false), Some(Failure::Check(id.clone()))),
             };
-            if fails_as_error {
-                return Err(Failure::Check(id.clone()));
+            if let Some(holds) = holds {
+                outcomes.insert(id.clone(), holds);
+            }
+            if let (Ok(()), Some(f)) = (&result, failure) {
+                result = Err(f);
             }
         }
-        Ok(())
+        result
     }
 
     fn fail(path: String, code: &'static str) -> Failure {
@@ -430,6 +542,7 @@ impl Run<'_> {
             code,
             path,
             at: None,
+            source: None,
         }
     }
 

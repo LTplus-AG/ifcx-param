@@ -37,14 +37,14 @@ mod eval;
 mod settable;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 pub use bake::{Bake, BakeError, BakedChild, Stamp};
 pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, resolve_names, typecheck, Error, ErrorCode, Lit,
-    NameKind, Node, NodeKind, Scope, Type, TypeEnv, AREA, VOLTAGE,
+    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Error,
+    ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, AREA, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -64,6 +64,9 @@ pub enum LoadError {
         path: String,
         /// What is wrong, free text.
         message: String,
+        /// Where the error sits in the expression text, for a document loaded from source form
+        /// with an error inside an expression; `None` otherwise.
+        source: Option<SourceSpan>,
     },
     /// A member this evaluator does not evaluate yet. It makes no claim that the document is
     /// valid: load errors inside the member go unreported.
@@ -75,6 +78,46 @@ pub enum LoadError {
     },
 }
 
+/// Where an error sits in the expression text of a source-form document (ADR 0020 D5, D12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SourceSpan {
+    /// The JSON Pointer, in the source document, of the expression string the offsets count in:
+    /// the member's own string, or for a member written as a JSON array the item's
+    /// (`/representations/0/ops/0/x/1`), or for a property written as an object its `expr`.
+    pub pointer: String,
+    /// The offsets in that string, in UTF-16 code units from its leading `=`.
+    pub span: Span,
+}
+
+impl SourceSpan {
+    /// The span of `e` in the string at `pointer`, if `e` has one.
+    pub(crate) fn of(pointer: String, span: Option<Span>) -> Option<Self> {
+        span.map(|span| Self { pointer, span })
+    }
+}
+
+/// The JSON Pointer suffix (`/1`, `/0/2`) of the item, at any depth, of a list read from a JSON
+/// array in whose text an error arose: at each level the first item for which `fails` holds.
+/// Empty for a node lowered from one string, which carries its own span.
+pub(crate) fn item(node: &Node, fails: impl FnMut(&Node) -> bool) -> String {
+    item_node(node, fails).0
+}
+
+/// As [`item`], with the item's node, or `node` itself when it is not a list from an array.
+fn item_node(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> (String, &Node) {
+    let mut out = String::new();
+    let mut n = node;
+    while let (None, NodeKind::List(items)) = (n.span, &n.kind) {
+        let Some((i, failed)) = items.iter().enumerate().find(|(_, a)| fails(a)) else {
+            break;
+        };
+        let _ = write!(out, "/{i}");
+        n = failed;
+    }
+    (out, n)
+}
+
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -82,6 +125,7 @@ impl fmt::Display for LoadError {
                 code,
                 path,
                 message,
+                ..
             } => write!(f, "{code} at {path}: {message}"),
             Self::Unsupported { path, what } => write!(f, "not supported yet at {path}: {what}"),
         }
@@ -91,6 +135,16 @@ impl fmt::Display for LoadError {
 impl std::error::Error for LoadError {}
 
 impl LoadError {
+    /// A JSON error of the whole document.
+    pub(crate) fn from_json(e: crate::jcs::JcsError) -> Self {
+        Self::Invalid {
+            code: e.registry_code(),
+            path: String::new(),
+            message: e.to_string(),
+            source: None,
+        }
+    }
+
     /// The JSON Pointer of the member.
     pub fn path(&self) -> &str {
         match self {
@@ -115,6 +169,7 @@ fn invalid(path: &str, message: impl Into<String>) -> LoadError {
         code: "load",
         path: path.to_string(),
         message: message.into(),
+        source: None,
     }
 }
 
@@ -126,10 +181,16 @@ fn unsupported(path: &str, what: impl Into<String>) -> LoadError {
 }
 
 fn expr_error(path: &str, e: crate::expr::Error) -> LoadError {
+    located_error(path, e, None)
+}
+
+/// `e` at field path `path`, inside the text at `source` when it is known.
+fn located_error(path: &str, e: crate::expr::Error, source: Option<SourceSpan>) -> LoadError {
     LoadError::Invalid {
         code: e.code.registry_code().unwrap_or("load"),
         path: path.to_string(),
         message: e.message,
+        source,
     }
 }
 
@@ -151,8 +212,9 @@ pub struct Definition {
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
     /// The outputs step 7's canonical order evaluates after geometry: the properties in key
-    /// order, then the `ifc.occurrence` attributes in name order, each with its field path.
-    outputs: Vec<(String, Node)>,
+    /// order, then the `ifc.occurrence` attributes in name order, each with its field path and
+    /// the pointer of its expression, which for a property written as an object is its `expr`.
+    outputs: Vec<(String, String, Node)>,
     entries: Vec<Entry>,
     envelopes: Envelopes,
     /// The ports in id order, evaluated before `outputs`.
@@ -173,9 +235,11 @@ struct Input {
     ty: Type,
     /// `scope: instance`; the default scope is `type`.
     instance: bool,
-    /// A literal default; a material's `{uri}` default is checked and not kept, since a
-    /// material always has a value key.
+    /// A literal default. A material's default is a `{uri}`, not a value: it is kept apart,
+    /// for flex (V5).
     default: Option<Lit>,
+    /// A material's default URI.
+    default_uri: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -456,6 +520,74 @@ fn present<T>(member: Option<Option<T>>) -> Option<Option<T>> {
     member.map_or(Some(None), |m| m.map(Some))
 }
 
+/// A source document as lowering reads it: every string in NFC, except expression text, whose
+/// offsets count in the text as written (lowering normalises its string literals), and each
+/// enum's string members written as `{id}`.
+fn normalise_source(doc: &Value) -> Value {
+    let mut out = nfc_except_text(doc);
+    if let Value::Object(top) = &mut out {
+        let Some(Value::Object(enums)) = top.get_mut("enums") else {
+            return out;
+        };
+        for members in enums.values_mut() {
+            if let Value::Array(members) = members {
+                for m in members.iter_mut() {
+                    if let Value::String(id) = m {
+                        *m = Value::Object(BTreeMap::from([(
+                            "id".to_string(),
+                            Value::String(std::mem::take(id)),
+                        )]));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `v` with every string in NFC but those beginning with `=`. Member names are left as written,
+/// as the reference lowering leaves them, so one not in NFC fails the canonical load.
+/// Recursive: the document was parsed under the document depth cap.
+fn nfc_except_text(v: &Value) -> Value {
+    match v {
+        Value::String(s) if !s.starts_with('=') => Value::String(nfc(s)),
+        Value::Array(items) => Value::Array(items.iter().map(nfc_except_text).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, v)| (k.clone(), nfc_except_text(v)))
+                .collect(),
+        ),
+        _ => v.clone(),
+    }
+}
+
+/// The canonical form of a normalised source document: each expression position lowering
+/// visited (keyed by the address of its value in `source`) replaced by its AST, then every
+/// remaining string in NFC (a `=` string in a literal position is a string).
+fn canonical_form(source: &Value, lowered: &BTreeMap<usize, Value>) -> Value {
+    if let Some(node) = lowered.get(&address(source)) {
+        return node.clone();
+    }
+    match source {
+        Value::String(s) => Value::String(nfc(s)),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|v| canonical_form(v, lowered)).collect())
+        }
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, v)| (k.clone(), canonical_form(v, lowered)))
+                .collect(),
+        ),
+        _ => source.clone(),
+    }
+}
+
+/// The address of a value inside the document being loaded, which stays borrowed and unmoved
+/// while it loads: the key of an expression position in [`Loader::lowered`].
+fn address(v: &Value) -> usize {
+    std::ptr::from_ref(v) as usize
+}
+
 /// RFC 6901 escaping of one pointer token.
 pub(crate) fn token(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
@@ -474,18 +606,47 @@ impl Definition {
     /// field path (E2); never an empty list. A failure to parse, non-canonical bytes and a schema
     /// failure each stop loading and are reported alone.
     pub fn load(bytes: &str) -> Result<Self, Vec<LoadError>> {
-        let document = parse_document(bytes).map_err(|e| {
-            vec![LoadError::Invalid {
-                code: e.registry_code(),
-                path: String::new(),
-                message: e.to_string(),
-            }]
-        })?;
+        let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(vec![invalid("", "the bytes are not in canonical form")]);
         }
         check_definition(&document).map_err(|f| vec![invalid(&f.path, f.message)])?;
         Loader::default().load(&document, digest(bytes.as_bytes()))
+    }
+
+    /// Loads a source-form definition document (`form: source`): expression positions hold
+    /// `=`-prefixed text or JSON values, lowered by position (`spec/grammar-and-lowering.md`,
+    /// Lowering and JSON values). Every string but expression text is normalised to NFC and
+    /// string enum members are written as `{id}`, as lowering writes them. Returns the definition, whose
+    /// expressions keep the spans of their text, and the bytes of its canonical form; the
+    /// canonical form loads through [`Definition::load`], so its digests are this definition's.
+    /// Errors inside an expression carry a [`SourceSpan`].
+    pub(crate) fn load_source(document: &Value) -> Result<(Self, String, Value), Vec<LoadError>> {
+        let source = normalise_source(document);
+        let loader = Loader {
+            source: true,
+            ..Loader::default()
+        };
+        // The digests are taken from the canonical form below.
+        let lowered = loader.load_lowered(&source)?;
+        let mut canonical = canonical_form(&source, &lowered.1);
+        if let Value::Object(m) = &mut canonical {
+            m.insert("form".into(), Value::String("canonical".into()));
+        }
+        let bytes = canonical_string(&canonical).map_err(|e| vec![LoadError::from_json(e)])?;
+        // The canonical form loads in full: its schema check is the only one the lowered
+        // document gets, and its digests are the definition's.
+        let stored = Self::load(&bytes)?;
+        Ok((
+            Self {
+                evaluation_digest: stored.evaluation_digest,
+                document_digest: stored.document_digest,
+                reads_handedness: stored.reads_handedness,
+                ..lowered.0
+            },
+            bytes,
+            canonical,
+        ))
     }
 
     /// The effective bake profile of a requested one: `Body` plus each requested identifier
@@ -503,6 +664,11 @@ impl Definition {
 
 #[derive(Default)]
 struct Loader {
+    /// Whether the document is in source form: expression positions hold text or JSON values,
+    /// lowered by position, rather than AST nodes.
+    source: bool,
+    /// In source form, each expression position lowered, by [`address`], to its AST.
+    lowered: BTreeMap<usize, Value>,
     scope: Scope,
     env: TypeEnv,
     enums: BTreeMap<String, BTreeSet<String>>,
@@ -561,6 +727,23 @@ impl Loader {
         !self.broken.is_empty() && node.reads_any(&|name| self.broken.contains(name))
     }
 
+    /// Whether `v`, in a position that takes an object of a fixed shape (a frame, a property
+    /// with a display unit) or an expression, is the expression: an AST node, or in source form
+    /// any value but a plain object (Member kinds: a typed literal and a JSON array are
+    /// expressions there too).
+    fn expression(&self, v: &Value) -> bool {
+        match v {
+            Value::Object(m) if is_expr(m) => true,
+            Value::Object(m) => {
+                let pair = |a, b| m.len() == 2 && m.contains_key(a) && m.contains_key(b);
+                self.source && (pair("q", "u") || pair("enum", "member"))
+            }
+            // `null` is no expression (G3): the shape's own check rejects it.
+            Value::Null => false,
+            _ => self.source,
+        }
+    }
+
     /// Reports each member of `m` outside `allowed` as unknown.
     fn only(&mut self, m: &BTreeMap<String, Value>, allowed: &[&str], path: &str) {
         for k in m.keys().filter(|k| !allowed.contains(&k.as_str())) {
@@ -575,9 +758,21 @@ impl Loader {
         }
     }
 
-    fn load(mut self, doc: &Value, document_digest: String) -> Result<Definition, Vec<LoadError>> {
+    fn load(self, doc: &Value, document_digest: String) -> Result<Definition, Vec<LoadError>> {
+        let (mut def, _) = self.load_lowered(doc)?;
+        def.document_digest = document_digest;
+        Ok(def)
+    }
+
+    /// Loads `doc`, and returns with the definition the ASTs of the expression positions a
+    /// source document holds. The document digest is left empty.
+    fn load_lowered(
+        mut self,
+        doc: &Value,
+    ) -> Result<(Definition, BTreeMap<usize, Value>), Vec<LoadError>> {
         let top = obj(doc, "").map_err(|e| vec![e])?;
-        if !all_nfc(doc) {
+        // Source form is normalised before it loads; its expression text keeps the author's.
+        if !self.source && !all_nfc(doc) {
             self.report(invalid("", "a string or member name not in NFC"));
         }
         // Every release rule reads the language: without one, loading stops here.
@@ -685,10 +880,10 @@ impl Loader {
         if !self.errors.is_empty() {
             return Err(self.finish());
         }
-        Ok(Definition {
+        let def = Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
-            document_digest,
+            document_digest: String::new(),
             language,
             env: self.env,
             enums: self.enums,
@@ -702,7 +897,8 @@ impl Loader {
             ports,
             declares_ports,
             reads_handedness: names_handedness(doc),
-        })
+        };
+        Ok((def, self.lowered))
     }
 
     /// The checks in id order, each typed as a boolean.
@@ -802,21 +998,21 @@ impl Loader {
         class: Option<&str>,
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
-    ) -> Vec<(String, Node)> {
+    ) -> Vec<(String, String, Node)> {
         let mut out = Vec::new();
         if let Some(p) = properties.and_then(|p| self.keep(obj(p, "/properties"))) {
             for (key, v) in utf16_order(p) {
                 // One field path for either form (`spec/evaluation.md`, Field paths).
                 let path = format!("/properties/{}", token(key));
-                let expr = match v {
-                    Value::Object(m) if !is_expr(m) => {
+                let (expr, pointer) = match v {
+                    Value::Object(m) if !self.expression(v) => {
                         self.only(m, &["expr", "displayUnit"], &path);
-                        m.get("expr")
+                        (m.get("expr"), format!("{path}/expr"))
                     }
-                    v => Some(v),
+                    v => (Some(v), path.clone()),
                 };
-                if let Some(node) = self.typed(expr, &path, None, true) {
-                    out.push((format!("#{path}"), node));
+                if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
+                    out.push((format!("#{path}"), pointer, node));
                 }
             }
         }
@@ -845,7 +1041,7 @@ impl Loader {
                     continue;
                 };
                 if node == "occurrence" {
-                    out.push((format!("#{path}"), typed));
+                    out.push((format!("#{path}"), path, typed));
                 } else if let Some(name) = instance_read(&typed, inputs, derived) {
                     self.report(invalid(
                         &path,
@@ -895,6 +1091,14 @@ impl Loader {
                     self.enums.insert(name.clone(), ids.into_iter().collect());
                     continue;
                 }
+            }
+            if self.source {
+                // Text that names a member of a broken enum must still lower, so that its reader
+                // is skipped as a canonical one is; the members that are ids stand in. An enum
+                // whose name is no id stays undeclared, and its readers report that too.
+                let _ = self
+                    .scope
+                    .declare_enum(name, ids.into_iter().filter(|i| is_id(i)));
             }
             self.broken.insert(name.clone());
         }
@@ -957,9 +1161,14 @@ impl Loader {
         let Some(inputs) = inputs.and_then(|i| self.keep(obj(i, "/inputs"))) else {
             return out;
         };
-        for name in inputs.keys() {
+        for (name, decl) in inputs {
             let path = format!("/inputs/{}", token(name));
-            let declared = self.scope.declare(name, NameKind::Input);
+            // A `layerSet` or `profileSet` input takes a field path in text (rule 5.4).
+            let kind = match decl.get_member("type") {
+                Some(Value::String(t)) => NameKind::input(t),
+                _ => NameKind::Input,
+            };
+            let declared = self.scope.declare(name, kind);
             if self
                 .keep(declared.map_err(|e| expr_error(&path, e)))
                 .is_none()
@@ -1026,11 +1235,17 @@ impl Loader {
             ));
         }
         let mut default = None;
+        let mut default_uri = None;
         match (decl.get("default"), &ty) {
             (None, _) if optional => {}
             (None, _) => self.report(invalid(path, "no default and not optional")),
             (Some(Value::Object(d)), Type::Material)
-                if d.len() == 1 && matches!(d.get("uri"), Some(Value::String(_))) => {}
+                if d.len() == 1 && matches!(d.get("uri"), Some(Value::String(_))) =>
+            {
+                if let Some(Value::String(uri)) = d.get("uri") {
+                    default_uri = Some(uri.clone());
+                }
+            }
             (Some(_), Type::Material) => {
                 self.report(invalid(&format!("{path}/default"), "not a {uri}"));
             }
@@ -1053,6 +1268,7 @@ impl Loader {
             ty,
             instance,
             default,
+            default_uri,
         })
     }
 
@@ -1132,11 +1348,40 @@ impl Loader {
         want: Option<&Type>,
         evaluated: bool,
     ) -> Option<Node> {
+        self.typed_at(v, path, path, want, evaluated)
+    }
+
+    /// As [`Loader::typed`], for an expression at `pointer` in the document, which differs
+    /// from its field path `path` for a property written as an object. In source form the
+    /// expression is lowered from its text or JSON value, and an error in its text carries a
+    /// [`SourceSpan`].
+    fn typed_at(
+        &mut self,
+        v: Option<&Value>,
+        path: &str,
+        pointer: &str,
+        want: Option<&Type>,
+        evaluated: bool,
+    ) -> Option<Node> {
         let Some(v) = v else {
             self.report(invalid(path, "missing"));
             return None;
         };
-        let node = self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?;
+        let node = if self.source {
+            match lower_item(v, &self.scope) {
+                Ok(node) => {
+                    self.lowered.insert(address(v), node.to_json());
+                    node
+                }
+                Err((e, item)) => {
+                    let source = SourceSpan::of(format!("{pointer}{item}"), e.span);
+                    self.report(located_error(path, e, source));
+                    return None;
+                }
+            }
+        } else {
+            self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?
+        };
         let reads_broken = self.reads_broken(&node);
         // Names and releases are checked whether typing covers the expression or not (lowering
         // rules 5 and 10).
@@ -1146,7 +1391,11 @@ impl Loader {
         if let Some(op) = later_op(&node, self.release) {
             let message = format!("{op} is not in release {}", self.release);
             let e = Error::new(ErrorCode::UnknownFunction, message);
-            self.report(expr_error(path, e));
+            // The call is somewhere in the text: the span of the whole string that holds it.
+            let release = self.release;
+            let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
+            let source = SourceSpan::of(format!("{pointer}{at}"), text.span);
+            self.report(located_error(path, e, source));
             return None;
         }
         let was_within = self.nodes <= MAX_AST_NODES;
@@ -1158,6 +1407,7 @@ impl Loader {
                     code: "limitAstNodes",
                     path: path.to_string(),
                     message: format!("more than {MAX_AST_NODES} expression nodes in the document"),
+                    source: None,
                 });
             }
             return None;
@@ -1166,7 +1416,16 @@ impl Loader {
         if reads_broken {
             return None;
         }
-        let typed = self.keep(typecheck(&node, &self.env).map_err(|e| expr_error(path, e)))?;
+        let typed = match typecheck(&node, &self.env) {
+            Ok(t) => t,
+            Err(e) => {
+                let env = &self.env;
+                let at = item(&node, |n| typecheck(n, env).is_err());
+                let source = SourceSpan::of(format!("{pointer}{at}"), e.span);
+                self.report(located_error(path, e, source));
+                return None;
+            }
+        };
         match (typed, want) {
             (Some(t), Some(want)) if t.ty.fits(want) => {}
             (Some(_), None) => {}
@@ -1183,6 +1442,8 @@ impl Loader {
                         Some(want) => format!("not of type {want:?}"),
                         None => "not typed".into(),
                     },
+                    // The whole text, when the member is one string.
+                    source: SourceSpan::of(pointer.to_string(), node.span),
                 });
                 return None;
             }
@@ -1462,11 +1723,11 @@ impl Loader {
     /// the frame's own members are typed (the schema's member set), `rotate`'s get name and
     /// release checks only, then the frame is unsupported.
     fn frame(&mut self, v: &Value, path: &str) -> Option<Frame> {
-        let m = self.keep(obj(v, path))?;
-        if is_expr(m) {
+        if self.expression(v) {
             self.report(unsupported(path, "a frame written as an expression"));
             return None;
         }
+        let m = self.keep(obj(v, path))?;
         let mut rotate = m.get("rotate");
         if rotate.is_some() && after("1.3", self.release) {
             // A load error; the frame's other members are still checked.
@@ -1502,16 +1763,12 @@ impl Loader {
             // `rotate` may be an expression (wire-schemas.md, Member kinds): its names and
             // releases are checked like any other expression's. The spec gives `rotate`'s
             // members no types yet: names and releases only.
-            match self.keep(obj(r, &rp)) {
-                Some(rm) if is_expr(rm) => {
-                    self.typed(Some(r), &rp, None, false);
-                }
-                Some(rm) => {
-                    self.only(rm, &["axis", "angle"], &rp);
-                    self.typed(rm.get("axis"), &format!("{rp}/axis"), None, false);
-                    self.typed(rm.get("angle"), &format!("{rp}/angle"), None, false);
-                }
-                None => {}
+            if self.expression(r) {
+                self.typed(Some(r), &rp, None, false);
+            } else if let Some(rm) = self.keep(obj(r, &rp)) {
+                self.only(rm, &["axis", "angle"], &rp);
+                self.typed(rm.get("axis"), &format!("{rp}/axis"), None, false);
+                self.typed(rm.get("angle"), &format!("{rp}/angle"), None, false);
             }
             self.report(unsupported(&rp, "a rotated frame"));
             return None;
@@ -1715,7 +1972,7 @@ impl Loader {
     }
 }
 
-trait Member {
+pub(crate) trait Member {
     fn get_member(&self, key: &str) -> Option<&Value>;
 }
 

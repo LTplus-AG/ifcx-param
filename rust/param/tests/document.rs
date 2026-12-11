@@ -1,0 +1,449 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The document API: source-form loading against the reference lowering, describe, flex, and
+//! diagnostics with spans in the expression text.
+
+use std::collections::BTreeMap;
+
+use ifcx_param::document::{report, Diagnostic, Document, Form};
+use ifcx_param::jcs::{canonical_string, parse, Value};
+
+const BASIN: &str = include_str!("../../../docs/examples/wall-basin.json");
+const LEVER: &str = include_str!("../../../docs/examples/lever-handle.json");
+const CATALOG: &str = include_str!("../../../docs/examples/catalog-products.ifcx");
+
+/// The canonical definition `id` the example catalog embeds, which the reference tools lowered.
+fn embedded(id: &str) -> String {
+    let carrier = parse(CATALOG).unwrap();
+    let Some(Value::Array(nodes)) = get(&carrier, "data") else {
+        panic!("data")
+    };
+    nodes
+        .iter()
+        .find_map(
+            |n| match get(n, "attributes").and_then(|a| get(a, "ifcxparam::definition")) {
+                Some(Value::String(t)) if t.contains(&format!("\"{id}\"")) => Some(t.clone()),
+                _ => None,
+            },
+        )
+        .expect("the catalog embeds it")
+}
+
+fn get<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(m) => m.get(k),
+        _ => None,
+    }
+}
+
+fn json(text: &str) -> Value {
+    parse(text).expect("test JSON")
+}
+
+fn values(text: &str) -> BTreeMap<String, Value> {
+    match json(text) {
+        Value::Object(m) => m,
+        _ => panic!("an object"),
+    }
+}
+
+fn load(text: &str) -> Document {
+    Document::load(text).unwrap_or_else(|d| panic!("loads: {d:?}"))
+}
+
+fn errors(text: &str) -> Vec<Diagnostic> {
+    match Document::load(text) {
+        Err(d) => d,
+        Ok(_) => panic!("loads"),
+    }
+}
+
+/// A source document with a length input `w`, a material input `mat` and the given members.
+fn source(extra: &str) -> String {
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/box",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "inputs": {{"w": {{"type": "length", "default": {{"q": "1", "u": "m"}}}},
+            "mat": {{"type": "material", "default": {{"uri": "https://example.org/steel"}}}}}},
+        {extra}}}"#
+    )
+}
+
+fn block(x: &str) -> String {
+    format!(
+        r#""representations": [{{"identifier": "Body", "ops": [{{"op": "block",
+        "material": "=mat", "x": {x}, "y": ["=0 m", "=1 m"], "z": ["=0 m", "=1 m"]}}]}}]"#
+    )
+}
+
+#[test]
+fn the_basin_source_lowers_to_the_canonical_form_the_reference_tools_write() {
+    let doc = load(BASIN);
+    assert_eq!(doc.form(), Form::Source);
+    assert_eq!(doc.canonical(), embedded("example.org/sanitary/wall-basin"));
+}
+
+#[test]
+fn a_canonical_document_loads_in_any_bytes() {
+    let pretty = format!("\n{}\n", LEVER.trim().replace(",\"", ", \""));
+    let doc = load(&pretty);
+    assert_eq!(doc.form(), Form::Canonical);
+    assert_eq!(doc.canonical(), LEVER.trim());
+}
+
+/// Source and canonical forms of one definition give the same records, partition and
+/// `sourceHash`.
+#[test]
+fn source_and_canonical_forms_evaluate_alike() {
+    let from_source = load(BASIN);
+    let from_canonical = load(&embedded("example.org/sanitary/wall-basin"));
+    let given = values(r#"{"width": {"q": "550", "u": "mm"}, "depth": {"q": "420", "u": "mm"}}"#);
+    let body = ["Clearance".to_string()];
+    let a = from_source.flex(&given, &body);
+    let b = from_canonical.flex(&given, &body);
+    assert!(a.evaluation().is_some(), "{:?}", a.diagnostics());
+    assert_eq!(a.evaluation(), b.evaluation());
+}
+
+#[test]
+fn describe_lists_inputs_derived_values_and_checks() {
+    let d = load(BASIN).describe();
+    let width = get(get(&d, "inputs").unwrap(), "width").unwrap();
+    assert_eq!(get(width, "type"), Some(&json(r#""length""#)));
+    assert_eq!(
+        get(width, "range"),
+        Some(&json(
+            r#"[{"q": "400", "u": "mm"}, {"q": "900", "u": "mm"}]"#
+        ))
+    );
+    assert_eq!(get(width, "ui"), None, "ui holds ASTs, not for display");
+    let waste = get(get(&d, "derived").unwrap(), "wasteY").unwrap();
+    assert_eq!(waste, &json(r#"{"type": "length"}"#));
+    let check = get(get(&d, "checks").unwrap(), "wasteFits").unwrap();
+    assert_eq!(get(check, "severity"), Some(&json(r#""error""#)));
+    assert_eq!(get(check, "expr"), None);
+    assert_eq!(get(&d, "representations"), Some(&json(r#"["Body"]"#)));
+    assert_eq!(get(&d, "form"), Some(&json(r#""source""#)));
+}
+
+/// The basin's flex cases, through [`Document::flex`]: derived values and check outcomes as
+/// the cases expect them.
+#[test]
+fn flex_runs_the_basin_cases() {
+    let doc = load(BASIN);
+    let first = doc.flex(
+        &values(r#"{"width": {"q": "500", "u": "mm"}, "depth": {"q": "400", "u": "mm"}}"#),
+        &[],
+    );
+    assert_eq!(first.derived()["wasteY"], Value::Number(-0.2));
+    assert_eq!(
+        first.derived()["tailBottom"],
+        Value::Number(-0.45999999999999996)
+    );
+    assert!(first.checks().values().all(|holds| *holds));
+    let json = first.to_json();
+    assert!(get(&json, "sourceHash").is_some());
+    assert!(get(&json, "records").is_some());
+    assert_eq!(
+        get(&json, "checks"),
+        Some(&json_of(r#"{"tapHoleOnRim": "pass", "wasteFits": "pass"}"#))
+    );
+
+    // A failed error check: no records, the check's diagnostic, and every check's outcome.
+    let second = doc.flex(
+        &values(r#"{"depth": {"q": "300", "u": "mm"}, "wasteDiameter": {"q": "90", "u": "mm"}}"#),
+        &[],
+    );
+    assert!(second.evaluation().is_none());
+    assert_eq!(
+        second.to_json(),
+        json_of(
+            r##"{"checks": {"tapHoleOnRim": "pass", "wasteFits": "fail"},
+            "derived": {"tailBottom": -0.45999999999999996, "wasteY": -0.15},
+            "diagnostics": [{"diagnostic": {"check": "#/checks/wasteFits", "kind": "evaluation"},
+                "message": "check wasteFits failed"}],
+            "unsupported": []}"##
+        )
+    );
+}
+
+fn json_of(text: &str) -> Value {
+    json(text)
+}
+
+#[test]
+fn flex_rejects_values_as_validation_diagnostics() {
+    let doc = load(BASIN);
+    let flex = doc.flex(
+        &values(r#"{"width": {"q": "2", "u": "s"}, "nope": 1, "depth": null}"#),
+        &[],
+    );
+    let codes: Vec<(Option<&str>, Option<String>)> = flex
+        .diagnostics()
+        .into_iter()
+        .map(|d| (d.code, d.attribute))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            (Some("undeclaredKey"), Some("nope".into())),
+            (Some("nullValue"), Some("depth".into())),
+            (Some("valueType"), Some("width".into())),
+        ]
+    );
+    assert!(flex.derived().is_empty() && flex.checks().is_empty());
+}
+
+#[test]
+fn a_stored_value_flexes_as_given() {
+    let doc = load(BASIN);
+    let typed = doc.flex(&values(r#"{"width": {"q": "550", "u": "mm"}}"#), &[]);
+    let stored = doc.flex(&values(r#"{"width": 0.55}"#), &[]);
+    assert_eq!(typed.evaluation(), stored.evaluation());
+}
+
+#[test]
+fn a_lowering_error_points_at_the_item_of_an_array() {
+    let text = source(&block(r#"["=0 m", "=w + zz"]"#));
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    let json = d[0].to_json();
+    assert_eq!(
+        get(&json, "diagnostic"),
+        Some(&json_of(
+            r##"{"code": "load", "kind": "load", "path": "#/representations/0/ops/0/x"}"##
+        ))
+    );
+    assert_eq!(
+        get(&json, "pointer"),
+        Some(&json_of(r#""/representations/0/ops/0/x/1""#))
+    );
+    // `zz` in `=w + zz`.
+    assert_eq!(get(&json, "start"), Some(&Value::Number(5.0)));
+    assert_eq!(get(&json, "end"), Some(&Value::Number(7.0)));
+}
+
+#[test]
+fn a_typing_error_points_at_the_item_of_an_array() {
+    // The first item types; the second adds an integer to a length.
+    let text = source(&block(r#"["=w", "=w + 1"]"#));
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+    assert_eq!((s.span.start, s.span.end), (1, 6));
+}
+
+#[test]
+fn a_typing_error_in_a_derived_value_has_its_span() {
+    let text = source(
+        r#""derived": {"area": {"type": "area", "expr": "=w * w + w"}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].path.as_deref(), Some("#/derived/area/expr"));
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/derived/area/expr");
+    assert_eq!((s.span.start, s.span.end), (1, 10));
+}
+
+#[test]
+fn a_property_object_points_at_its_expr() {
+    let text = source(
+        r#""properties": {"Width": {"expr": "=w + true", "displayUnit": "mm"}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].path.as_deref(), Some("#/properties/Width"));
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/properties/Width/expr");
+}
+
+/// An evaluation error inside the second item of an interval: the field path is the member,
+/// the pointer the item. Both items have a node at the error's span; the one that fails is the
+/// second.
+#[test]
+fn an_evaluation_error_points_at_the_item_of_an_array() {
+    let text = source(&block(r#"["=w / ((w + w) / w)", "=w / ((w - w) / w)"]"#));
+    let flex = load(&text).flex(&BTreeMap::new(), &[]);
+    let d = flex.diagnostics();
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, Some("divisionByZero"));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
+    assert_eq!((s.span.start, s.span.end), (1, 18));
+}
+
+/// A canonical document has no text, so no spans.
+#[test]
+fn a_canonical_document_has_no_spans() {
+    let text = source(&block(r#"["=0 m", "=w / ((w - w) / w)"]"#));
+    let canonical = load(&text).canonical().to_string();
+    let flex = load(&canonical).flex(&BTreeMap::new(), &[]);
+    let d = flex.diagnostics();
+    assert_eq!(d[0].code, Some("divisionByZero"));
+    assert_eq!(d[0].source, None);
+}
+
+#[test]
+fn an_unsupported_member_is_reported_apart() {
+    let text = source(r#""representations": [{"identifier": "Body", "ops": [{"op": "revolve"}]}]"#);
+    let report = report(&errors(&text));
+    assert_eq!(get(&report, "diagnostics"), Some(&json_of("[]")));
+    let Some(Value::Array(unsupported)) = get(&report, "unsupported") else {
+        panic!("unsupported")
+    };
+    assert_eq!(
+        get(&unsupported[0], "diagnostic"),
+        Some(&json_of(
+            r##"{"code": "unsupported", "path": "#/representations/0/ops/0/op"}"##
+        ))
+    );
+}
+
+#[test]
+fn json_that_does_not_parse_is_one_diagnostic() {
+    let d = errors("{");
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].kind, Some("load"));
+}
+
+/// String enum members load in source form and are written as `{id}`; text and literals
+/// outside expression positions are normalised to NFC, expression text is not.
+#[test]
+fn source_normalisation() {
+    let text = source(
+        r#""enums": {"Hand": ["left", "right"]},
+        "label": {"en": "Café"},
+        "derived": {"s": {"type": "string", "expr": "=\"Café\""}},
+        "representations": []"#,
+    );
+    let doc = load(&text);
+    let canonical = json(doc.canonical());
+    assert_eq!(
+        get(&canonical, "enums"),
+        Some(&json_of(r#"{"Hand": [{"id": "left"}, {"id": "right"}]}"#))
+    );
+    assert_eq!(
+        get(&canonical, "label"),
+        Some(&json_of(r#"{"en": "Café"}"#))
+    );
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    assert_eq!(flex.derived()["s"], Value::String("Caf\u{e9}".into()));
+    assert_eq!(
+        canonical_string(&canonical).unwrap(),
+        doc.canonical(),
+        "stored in canonical bytes"
+    );
+}
+
+/// Every source example loads, or stops only at members the slice does not evaluate.
+#[test]
+fn source_examples_load_or_are_unsupported() {
+    for (name, text) in [
+        (
+            "casement-window",
+            include_str!("../../../docs/examples/casement-window.json"),
+        ),
+        (
+            "interior-door",
+            include_str!("../../../docs/examples/interior-door.json"),
+        ),
+        (
+            "pipe-elbow",
+            include_str!("../../../docs/examples/pipe-elbow.json"),
+        ),
+        (
+            "railing",
+            include_str!("../../../docs/examples/railing.json"),
+        ),
+        (
+            "splitter-silencer",
+            include_str!("../../../docs/examples/splitter-silencer.json"),
+        ),
+        ("stair", include_str!("../../../docs/examples/stair.json")),
+        ("wall", include_str!("../../../docs/examples/wall.json")),
+        ("wall-basin", BASIN),
+    ] {
+        if let Err(d) = Document::load(text) {
+            let failures: Vec<_> = d.iter().filter(|d| d.kind.is_some()).collect();
+            assert!(failures.is_empty(), "{name}: {failures:#?}");
+        }
+    }
+}
+
+/// Review probes of the source loader.
+#[test]
+fn source_review_probes() {
+    // A null frame is a load error, not an unsupported expression (G3).
+    let op = r#""representations": [{"identifier": "Body", "ops": [{"op": "block", "at": null,
+        "material": "=mat", "x": ["=0 m", "=1 m"], "y": ["=0 m", "=1 m"], "z": ["=0 m", "=1 m"]}]}]"#;
+    let d = errors(&source(op));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].kind, Some("load"));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/at"));
+
+    // A broken enum is reported once, not again at each reader of its members that are ids.
+    let text = source(
+        r#""enums": {"E": ["a", "1b"]},
+        "checks": {"c": {"expr": "=E.a == E.a", "severity": "error", "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].path.as_deref(), Some("#/enums/E"));
+
+    // A member of the wrong type has the span of its whole text.
+    let text = source(
+        r#""checks": {"c": {"expr": "=1 m", "severity": "error", "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/checks/c/expr");
+    assert_eq!((s.span.start, s.span.end), (1, 4));
+
+    // A builtin of a later release, in one item of an array: that item's text.
+    let text = source(
+        r#""checks": {"c": {"expr": ["=true", "=isBound(w)"], "severity": "error",
+            "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/checks/c/expr/1");
+    assert_eq!((s.span.start, s.span.end), (1, 11));
+}
+
+/// A typed enum literal naming no member is `enumMember`, as its stored form is.
+#[test]
+fn a_typed_enum_literal_outside_the_enum_is_enum_member() {
+    let doc = load(
+        r#"{"form": "source", "kind": "definition", "id": "example.org/test/hand",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "enums": {"Hand": ["left", "right"]},
+        "inputs": {"hand": {"type": {"enum": "Hand"}, "default": {"enum": "Hand", "member": "left"}}}}"#,
+    );
+    for v in [
+        r#"{"hand": {"enum": "Hand", "member": "zz"}}"#,
+        r#"{"hand": "zz"}"#,
+    ] {
+        let codes: Vec<_> = doc
+            .flex(&values(v), &[])
+            .diagnostics()
+            .iter()
+            .map(|d| d.code)
+            .collect();
+        assert_eq!(codes, [Some("enumMember")], "{v}");
+    }
+    let ok = doc.flex(
+        &values(r#"{"hand": {"enum": "Hand", "member": "right"}}"#),
+        &[],
+    );
+    assert!(ok.evaluation().is_some(), "{:?}", ok.diagnostics());
+}
