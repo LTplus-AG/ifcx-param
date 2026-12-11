@@ -275,8 +275,15 @@ impl Loader {
                         self.report(invalid(&at, format!("{what} no input {id:?}")));
                         continue;
                     };
-                    if let Type::Enum(_) = ty {
-                        self.report(unsupported(&at, "a binding of a nested enum input"));
+                    let what = match ty {
+                        Type::Enum(_) => Some("a binding of a nested enum input"),
+                        // Which candidate a bound slot holds, over its default, comes with
+                        // expansion through a slot.
+                        Type::Slot => Some("a binding of a nested slot input"),
+                        _ => None,
+                    };
+                    if let Some(what) = what {
+                        self.report(unsupported(&at, what));
                         continue;
                     }
                     if let Some(node) = self.expr(Some(v), &at, ty) {

@@ -78,7 +78,8 @@
   would pass. A slot input holds only a presence marker, which `isSet` reads; its `sourceHash`
   `values` member is `{"definition": "<id>", "values": {...}}`, with every pin inside `values`
   reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`, and `null`
-  when unset. Expanding a `use` through a slot is `Failure::Unsupported` for now.
+  when unset. Expanding a `use` through a slot is `Failure::Unsupported` for now. A `use` by
+  `ref` that binds a nested slot input is unsupported at load.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,
