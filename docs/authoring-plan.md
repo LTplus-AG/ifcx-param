@@ -28,7 +28,8 @@ editor and publish stay in M5.
   the expression string (`Error::span`, `EvalError::span` in `rust/param/src/expr`). A failure
   read from a derived value keeps that value's path instead. The printer writes SI:
   `= depth - 2mm` prints as `= depth - 0.002 m`. The crate also loads and evaluates the slice
-  subset of a canonical definition (b0, #27).
+  subset of a definition (b0, #27), in source or canonical form through its `document` module,
+  which also describes and flexes it.
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
   package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
   need the npm package, since this repository must not depend on ifc-lite. The document API is
@@ -230,7 +231,7 @@ ifc-lite kernel adapter and comes later.
 | Parse and lower expressions | text form, all | m0b, done (#13) | M0 |
 | Error registry, field paths, diagnostic shape | text form, MCP | W1.6, done (#12) | M0 |
 | Typechecker | hover, check | m0c, done (#16) | M0 |
-| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | b0 loads the slice subset only; the full loader is new work (M) | M1a to M1b |
+| Document loader (whole definition, closed members, scope) returning diagnostics | check, MCP | source and canonical form, every load error with spans in expression text, in the slice subset: `document` ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); the v1.0 member set with M1b | M1a to M1b |
 | Evaluator for the slice, then v1.0 | flex, cases, preview, flex panel | b0, then M1a and M1b scope | M0.5 to M1b |
 | Unit-preserving printer option | formatting, graph to text | new work ([D4][decided]) | none |
 | Crate error codes mapped to registry codes | explain, hints, evals | done (#16): `registry_code` ([D15][decided]) | M0 |

@@ -100,7 +100,12 @@ impl SourceSpan {
 /// The JSON Pointer suffix (`/1`, `/0/2`) of the item, at any depth, of a list read from a JSON
 /// array in whose text an error arose: at each level the first item for which `fails` holds.
 /// Empty for a node lowered from one string, which carries its own span.
-pub(crate) fn item(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> String {
+pub(crate) fn item(node: &Node, fails: impl FnMut(&Node) -> bool) -> String {
+    item_node(node, fails).0
+}
+
+/// As [`item`], with the item's node, or `node` itself when it is not a list from an array.
+fn item_node(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> (String, &Node) {
     let mut out = String::new();
     let mut n = node;
     while let (None, NodeKind::List(items)) = (n.span, &n.kind) {
@@ -110,7 +115,7 @@ pub(crate) fn item(node: &Node, mut fails: impl FnMut(&Node) -> bool) -> String 
         let _ = write!(out, "/{i}");
         n = failed;
     }
-    out
+    (out, n)
 }
 
 impl fmt::Display for LoadError {
@@ -733,6 +738,8 @@ impl Loader {
                 let pair = |a, b| m.len() == 2 && m.contains_key(a) && m.contains_key(b);
                 self.source && (pair("q", "u") || pair("enum", "member"))
             }
+            // `null` is no expression (G3): the shape's own check rejects it.
+            Value::Null => false,
             _ => self.source,
         }
     }
@@ -1084,10 +1091,14 @@ impl Loader {
                     self.enums.insert(name.clone(), ids.into_iter().collect());
                     continue;
                 }
-            } else if self.source {
+            }
+            if self.source {
                 // Text that names a member of a broken enum must still lower, so that its reader
-                // is skipped as a canonical one is; the members that did load stand in.
-                let _ = self.scope.declare_enum(name, ids.iter().cloned());
+                // is skipped as a canonical one is; the members that are ids stand in. An enum
+                // whose name is no id stays undeclared, and its readers report that too.
+                let _ = self
+                    .scope
+                    .declare_enum(name, ids.into_iter().filter(|i| is_id(i)));
             }
             self.broken.insert(name.clone());
         }
@@ -1380,7 +1391,11 @@ impl Loader {
         if let Some(op) = later_op(&node, self.release) {
             let message = format!("{op} is not in release {}", self.release);
             let e = Error::new(ErrorCode::UnknownFunction, message);
-            self.report(expr_error(path, e));
+            // The call is somewhere in the text: the span of the whole string that holds it.
+            let release = self.release;
+            let (at, text) = item_node(&node, |n| later_op(n, release).is_some());
+            let source = SourceSpan::of(format!("{pointer}{at}"), text.span);
+            self.report(located_error(path, e, source));
             return None;
         }
         let was_within = self.nodes <= MAX_AST_NODES;
@@ -1427,7 +1442,8 @@ impl Loader {
                         Some(want) => format!("not of type {want:?}"),
                         None => "not typed".into(),
                     },
-                    source: None,
+                    // The whole text, when the member is one string.
+                    source: SourceSpan::of(pointer.to_string(), node.span),
                 });
                 return None;
             }

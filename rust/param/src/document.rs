@@ -81,7 +81,9 @@ impl Document {
     /// Loads a definition document from JSON text, in the form its `form` member names. A
     /// canonical document need not be in canonical bytes: it is canonicalised first, and
     /// [`Document::canonical`] returns the bytes. Fails with every diagnostic found, sorted by
-    /// field path; never an empty list.
+    /// field path; never an empty list. A source document is checked against the canonical
+    /// schema once its expressions lower, so a schema failure shows only when no other load
+    /// error remains.
     pub fn load(text: &str) -> Result<Self, Vec<Diagnostic>> {
         let parsed = parse_document(text).map_err(|e| vec![json_error(e)])?;
         let form = match &parsed {

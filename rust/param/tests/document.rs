@@ -376,3 +376,74 @@ fn source_examples_load_or_are_unsupported() {
         }
     }
 }
+
+/// Review probes of the source loader.
+#[test]
+fn source_review_probes() {
+    // A null frame is a load error, not an unsupported expression (G3).
+    let op = r#""representations": [{"identifier": "Body", "ops": [{"op": "block", "at": null,
+        "material": "=mat", "x": ["=0 m", "=1 m"], "y": ["=0 m", "=1 m"], "z": ["=0 m", "=1 m"]}]}]"#;
+    let d = errors(&source(op));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].kind, Some("load"));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/at"));
+
+    // A broken enum is reported once, not again at each reader of its members that are ids.
+    let text = source(
+        r#""enums": {"E": ["a", "1b"]},
+        "checks": {"c": {"expr": "=E.a == E.a", "severity": "error", "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].path.as_deref(), Some("#/enums/E"));
+
+    // A member of the wrong type has the span of its whole text.
+    let text = source(
+        r#""checks": {"c": {"expr": "=1 m", "severity": "error", "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/checks/c/expr");
+    assert_eq!((s.span.start, s.span.end), (1, 4));
+
+    // A builtin of a later release, in one item of an array: that item's text.
+    let text = source(
+        r#""checks": {"c": {"expr": ["=true", "=isBound(w)"], "severity": "error",
+            "message": {"en": "m"}}},
+        "representations": []"#,
+    );
+    let d = errors(&text);
+    let s = d[0].source.as_ref().expect("a span");
+    assert_eq!(s.pointer, "/checks/c/expr/1");
+    assert_eq!((s.span.start, s.span.end), (1, 11));
+}
+
+/// A typed enum literal naming no member is `enumMember`, as its stored form is.
+#[test]
+fn a_typed_enum_literal_outside_the_enum_is_enum_member() {
+    let doc = load(
+        r#"{"form": "source", "kind": "definition", "id": "example.org/test/hand",
+        "version": "1.0.0", "language": "ifcx-param/1.0",
+        "enums": {"Hand": ["left", "right"]},
+        "inputs": {"hand": {"type": {"enum": "Hand"}, "default": {"enum": "Hand", "member": "left"}}}}"#,
+    );
+    for v in [
+        r#"{"hand": {"enum": "Hand", "member": "zz"}}"#,
+        r#"{"hand": "zz"}"#,
+    ] {
+        let codes: Vec<_> = doc
+            .flex(&values(v), &[])
+            .diagnostics()
+            .iter()
+            .map(|d| d.code)
+            .collect();
+        assert_eq!(codes, [Some("enumMember")], "{v}");
+    }
+    let ok = doc.flex(
+        &values(r#"{"hand": {"enum": "Hand", "member": "right"}}"#),
+        &[],
+    );
+    assert!(ok.evaluation().is_some(), "{:?}", ok.diagnostics());
+}

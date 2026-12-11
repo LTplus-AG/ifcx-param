@@ -342,6 +342,16 @@ impl Definition {
         match (&self.inputs.get(id)?.ty, v) {
             (Type::Material, Value::String(uri)) => Some(reference(uri)),
             (Type::Material, _) => None,
+            // A member of the input's enum that it does not declare: stored as its id, so that
+            // evaluation rejects it as `enumMember`, as it does the stored form.
+            (Type::Enum(e), Value::Object(m))
+                if m.len() == 2 && m.get("enum") == Some(&Value::String(e.clone())) =>
+            {
+                match m.get("member") {
+                    Some(Value::String(member)) => Some(Value::String(member.clone())),
+                    _ => None,
+                }
+            }
             (ty, v) => {
                 let lit = input_literal(v, ty, scope).ok()?;
                 Some(json(&Val::from_lit(&lit)))

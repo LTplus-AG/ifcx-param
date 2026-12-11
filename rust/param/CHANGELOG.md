@@ -28,7 +28,9 @@ so a pattern that names every field needs `..` (ifc-lite's `rust/wasm-bindings`
   the defaults (a material takes its default URI when left out, V5) and gives the records and
   `sourceHash`, each derived value, every root check's outcome (a failed check no longer hides
   the others) and the diagnostics. `Diagnostic::to_json` and `report` write the spec's
-  diagnostic members with a message, and `unsupported` apart from the failures.
+  diagnostic members with a message, and `unsupported` apart from the failures. Known gap: a source
+  document meets the canonical schema only once every expression lowers, so a schema failure
+  shows only when no other load error remains.
 - `definition`, new: `SourceSpan`, where an error sits in a source document's expression text:
   the JSON Pointer of the string (an array item, `/x/1`, or a property's `expr`) and its `Span`.
   `LoadError::Invalid`, `Failure::Evaluation` and `Failure::Unsupported` carry one for a
