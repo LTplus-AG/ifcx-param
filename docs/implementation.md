@@ -49,10 +49,10 @@ module.
 
 | Module | Where | Interface | Owns | Status |
 |---|---|---|---|---|
-| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (proposed) | expressions: lowering, typing, evaluation (m0a to m0f) |
-| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | proposed |
+| `rust/param` (`ifcx-param`) | this repository | resolve, evaluate, migrate, bake through `Kernel` | language, units, reference math library, op graph, `use`, tables, limits, migrations, every ifcx-param hash, the `Kernel` trait (0.2.0) | expressions: lowering, typing, evaluation (m0a to m0f) |
+| `rust/ifcx-kernel` (adapter) | ifc-lite | `Kernel` implementation | the only calls into `rust/geometry`: metres, `Profile2D`, failure mapping | exists (M0.5 b0-i): `extrude`, and the `write_slice` bake writer in its tests |
 | [`rust/geometry`](https://github.com/LTplus-AG/ifc-lite/tree/main/rust/geometry) (`ifc-lite-geometry`) | ifc-lite | existing public decoder-free API | meshing | exists |
-| `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | proposed |
+| `packages/param-runtime` | ifc-lite | evaluate requests, preview, commit | binding graph, order, result cache, worker client, `src/ifcx-evaluator.ts` | exists (M0.5 d): worker client and `src/ifcx-evaluator.ts`; the rest proposed |
 | [`packages/ifcx`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/ifcx) (IFCX adapter) | ifc-lite | `Evaluator` interface in parse options; key mapping | `ifcxparam::*` keys, `inputs-hash.ts`, baked-node verifier | extends existing |
 | [`packages/create`](https://github.com/LTplus-AG/ifc-lite/tree/main/packages/create) (export adapter) | ifc-lite | IFC4 and IFC4.3 emit modules | types, maps, library references, keyed GlobalIds | extends existing |
 | `param-ts` | this repository (path not chosen) | same data shapes as `rust/param` | second evaluator | proposed (M4 parity) |
