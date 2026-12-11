@@ -195,6 +195,7 @@ function notePart(ctx, { part, material }, ptr) {
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
+const SOLIDS = new Set(['block', 'extrude', 'mesh']);
 // False when the op's `when` is false.
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
@@ -245,7 +246,8 @@ function walkOp(ctx, op, ptr) {
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (part && emits) notePart(ctx, part, ptr);
-  if (emits) noteMix(ctx, part !== null);
+  // Only a solid emits a record: a profile and a `group` hold no material and emit none.
+  if (emits && SOLIDS.has(op.op)) noteMix(ctx, part !== null);
 }
 // Whether a key holds split records (with a part) and unsplit ones (a solid with neither
 // `material` nor `part`). A definition's own solids cannot mix (a load error), so a mix comes from

@@ -12,6 +12,8 @@
   `keys`, loads: `mustMatchRow` is a boolean, an `input` column names a declared input and its
   cells are `null` or literals of that input's type. An expression that reads such a table,
   and an `input` column of a material input, are unsupported. Other tables stay unsupported.
+  Nothing compares values with the rows yet: `rowUnknown`, `rowMismatch` and the Annex C
+  item 83 check come with value resolution.
 - `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
   `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
   loads before the document that uses it, once per pin however many sites use it. A pin found

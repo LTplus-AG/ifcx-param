@@ -1097,6 +1097,10 @@ impl Loader {
                 }
             }
         }
+        // Over the ops that loaded, so it is reported beside the other load errors (E2).
+        if let Some(e) = mixed_solids(&self.graph, &entries) {
+            self.report(e);
+        }
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
             .into_iter()
@@ -1113,13 +1117,6 @@ impl Loader {
                 });
             }
         };
-        if let Some(e) = mixed_solids(&graph, &entries) {
-            self.report(e);
-            return Err(LoadFailure {
-                errors: self.finish(),
-                bounds,
-            });
-        }
         let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
             let uri = || input.default_uri.clone().map(Val::String);
             (
@@ -2507,13 +2504,14 @@ fn instance_read(
 /// as a load error at that solid (`spec/hashes-records.md`, Material partition; Annex C item 47).
 /// A key's own solids are those of its entries, in `representations` order and depth first in
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
-/// mix it merges in is the evaluation error `mixedPartition`.
-fn mixed_solids(graph: &[Op], entries: &[Entry]) -> Option<LoadError> {
+/// mix it merges in is the evaluation error `mixedPartition`. An op that failed to load, and
+/// what it holds, is skipped.
+fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
         let mut stack: Vec<usize> = entry.ops.iter().rev().copied().collect();
         while let Some(slot) = stack.pop() {
-            let op = &graph[slot];
+            let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();

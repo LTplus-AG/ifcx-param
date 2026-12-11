@@ -1135,6 +1135,18 @@ fn load_rulings() {
         load_errors(&mixed(&format!("{}, {group}", unit_block("")))),
         ["invalid /representations/0/ops/1/ops/0"]
     );
+    // Reported beside the document's other load errors (E2).
+    let typo = r#""derived": {"d": {"type": "length", "expr": {"op": "lit", "args": [true]}}}"#;
+    assert_eq!(
+        load_errors(&definition(&format!(
+            "{typo}, {}",
+            body(&format!("{}, {group}", unit_block("")))
+        ))),
+        [
+            "invalid /derived/d/expr",
+            "invalid /representations/0/ops/1/ops/0"
+        ]
+    );
     // Two entries that share a key share its partition; other keys do not.
     let entries = |view: &str| {
         definition(&format!(
