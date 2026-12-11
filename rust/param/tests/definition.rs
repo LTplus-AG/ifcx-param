@@ -1243,7 +1243,7 @@ fn load_rulings() {
         no_mat_op(r#", "kind": "functional", "part": 5"#),
         body(&unit_block(""))
     ));
-    assert_eq!(load_errors(&env).len(), 1, "{:?}", load_errors(&env));
+    assert_eq!(load_errors(&env), ["invalid /interface/envelopes/e/part"]);
     // Paths sort by their code units, so `/representations/10` comes before `/representations/2`.
     let entry = |ops: &str| format!(r#"{{"identifier": "Body", "ops": [{ops}]}}"#);
     let mut entries = vec![entry(&unit_block("")); 11];
