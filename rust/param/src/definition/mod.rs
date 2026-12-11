@@ -547,7 +547,7 @@ impl Loader {
 
     /// Whether `node` reads a broken name, an enum's through its literals included.
     fn reads_broken(&self, node: &Node) -> bool {
-        self.broken.iter().any(|name| node.reads(name))
+        !self.broken.is_empty() && node.reads_any(&|name| self.broken.contains(name))
     }
 
     /// Reports each member of `m` outside `allowed` as unknown.

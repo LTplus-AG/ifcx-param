@@ -790,7 +790,12 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     let got: Vec<String> = Definition::load(&canon(&doc))
         .expect_err("load errors")
         .iter()
-        .map(|e| e.path().to_string())
+        .map(|e| match e {
+            LoadError::Invalid {
+                code: "load", path, ..
+            } => path.clone(),
+            other => panic!("a load error, got {other:?}"),
+        })
         .collect();
     assert_eq!(got, want);
 }

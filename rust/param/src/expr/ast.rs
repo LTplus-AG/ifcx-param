@@ -70,14 +70,20 @@ fn node(op: &str, args: Vec<Value>) -> Value {
 impl Node {
     /// Whether the node reads the declared name `name`: a ref to it outside a lambda whose
     /// variable shadows it, or a literal of the enum it names.
+    #[cfg(any(test, feature = "conformance"))]
     pub(crate) fn reads(&self, name: &str) -> bool {
+        self.reads_any(&|n| n == name)
+    }
+
+    /// Whether the node reads any declared name `named` accepts, in one walk.
+    pub(crate) fn reads_any(&self, named: &dyn Fn(&str) -> bool) -> bool {
         match self {
-            Node::Lit(Lit::Enum { name: e, .. }) => e == name,
+            Node::Lit(Lit::Enum { name: e, .. }) => named(e),
             Node::Lit(_) => false,
-            Node::Ref(path) => path.first().is_some_and(|n| n == name),
-            Node::Lambda(var, body) => var != name && body.reads(name),
-            Node::Get(value, _) => value.reads(name),
-            Node::List(args) | Node::Call { args, .. } => args.iter().any(|a| a.reads(name)),
+            Node::Ref(path) => path.first().is_some_and(|n| named(n)),
+            Node::Lambda(var, body) => body.reads_any(&|n| n != var && named(n)),
+            Node::Get(value, _) => value.reads_any(named),
+            Node::List(args) | Node::Call { args, .. } => args.iter().any(|a| a.reads_any(named)),
         }
     }
 
@@ -311,5 +317,8 @@ mod tests {
         assert!(node("= map([a], w => v)").reads("v"));
         assert!(node("= DN.dn15 == DN.dn15").reads("DN"));
         assert!(!node("= 1 + 2").reads("a"));
+        // Any of a set in one walk; the lambda still shadows its variable.
+        let any = |n: &Node, names: &[&str]| n.reads_any(&|x| names.contains(&x));
+        assert!(!any(&shadowed, &["v", "w"]) && any(&shadowed, &["v", "a"]));
     }
 }
