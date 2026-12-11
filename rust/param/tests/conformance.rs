@@ -1294,3 +1294,46 @@ fn limit_cases_check_what_they_pin() {
     );
     assert!(failed(&case("limitUseDepth", &unresolved)));
 }
+
+/// A worked example of a definition with a `use` loads it with the vectors' document of its
+/// digest. One the vectors do not hold waits rather than fails; with it, evaluation goes on.
+#[test]
+fn an_example_resolves_its_uses_by_digest() {
+    // The canonical form of a source definition, its uses resolved to `leaf`.
+    let canonical = |name: &str, inputs: &str, ops: &str, leaf: &str| {
+        let source = format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+            "inputs": {inputs},
+            "representations": [{{"identifier": "Body", "ops": {ops}}}]}}"#
+        );
+        let resolve = |_: &str, _: &str| Some(leaf.to_string());
+        let doc = ifcx_param::document::Document::load_with(&source, &resolve).unwrap();
+        doc.canonical().to_string()
+    };
+    let block = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+    let mat = r#"{"mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}}"#;
+    let leaf = canonical("leaf", mat, block, "");
+    let pin = ifcx_param::hash::digest(leaf.as_bytes());
+    let ops = format!(
+        r#"[{{"op": "use", "id": "u", "ref": {{"definition": "example.org/test/leaf@1.0.0", "digest": "{pin}"}}}}]"#
+    );
+    let root = canonical("root", "{}", &ops, &leaf);
+    let digest = ifcx_param::hash::digest(root.as_bytes());
+    let file = format!(
+        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
+    );
+    let outcome = |documents: &[&str]| {
+        let report = run_with(Kind::Records, &file, documents).unwrap();
+        report
+            .cases
+            .into_iter()
+            .map(|c| c.outcome)
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(&outcome(&[&root])[..], [Wait(NotYet::Definition)]));
+    assert!(matches!(
+        &outcome(&[&root, &leaf])[..],
+        [Wait(NotYet::Subset)]
+    ));
+}

@@ -11,11 +11,14 @@
   A cycle is found by `<id>@<version>`, whatever the digests. Each binding of `values` types as
   the nested input it binds; a binding of a nested enum input is unsupported. `slot` and `shared: true` are
   unsupported, except that a shared use in a `repeat`'s body is 1.1, a load error in a 1.0
-  document. Depth(d) past `limitUseDepth` (8) and Uses(d) past `limitUseCount` (4,096) fail
-  to load at `#`, and Cost(d) counts each use's definition. A nested definition past
-  `limitUseDepth` fails the root with that code at `#`, not at `ref`, and so does one past
-  `limitUseCount` or `limitCost` unless a `repeat` of `max` 0 holds the use. Evaluating a
-  `use` evaluates its `at` and bindings, then stops as unsupported: expanding it comes next.
+  document. A use with both `ref` and `slot` resolves no pin. Depth(d) past `limitUseDepth` (8)
+  and Uses(d) past `limitUseCount` (4,096) fail to load at `#`, and Cost(d) counts each use's
+  definition, one that fails to load included, with the Uses(d) and Cost(d) its load reached. A
+  pin on a cycle counts as a definition without uses, so a deeper chain beside a cycle still
+  fails `limitUseDepth`. A nested definition past a limit by its own bounds fails the root with
+  that code at `#` rather than at `ref`, unless a `repeat` of `max` 0 holds the use (Depth
+  aside, which `max` does not change). Evaluating a `use` evaluates its `at` and bindings,
+  then stops as unsupported: expanding it comes next.
   `Definition::load` and `Document::load` resolve nothing, so a `use` there is now the load
   error `unresolved`, where it was `unsupported`.
 - `definition`: `repeat` loads and evaluates. `count` must type as an integer and `key` as a

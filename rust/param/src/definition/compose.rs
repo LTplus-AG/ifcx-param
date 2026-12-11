@@ -297,35 +297,24 @@ impl Loader {
             Some(Nested::Cycle) => {
                 self.report(at("load", format!("{pin} is on a cycle of refs")));
             }
-            Some(Nested::Failed(codes)) => {
-                // Past `limitUseDepth`, Depth(d) passes it too, whatever op holds the use. Past
-                // `limitUseCount` or `limitCost`, the use reaches past it in Uses(d) and Cost(d)
-                // unless a `repeat` of `max` 0 holds it, so its errors wait for the bounds.
-                let mut past = super::cost::Past::default();
-                for code in codes {
-                    match code {
-                        "limitUseDepth" => {
-                            self.too_deep = true;
-                            continue;
+            Some(Nested::Failed(codes, bounds)) => {
+                // Its errors wait for this definition's bounds, to which the use adds its
+                // definition's. Past `limitUseDepth`, Depth(d) passes it too, at `#`.
+                let errors = codes
+                    .into_iter()
+                    .filter(|c| *c != "limitUseDepth")
+                    .map(|code| {
+                        if code == "unsupported" {
+                            let what = format!("{pin}, which uses what this evaluator does not");
+                            unsupported(path, what)
+                        } else {
+                            at(code, format!("{pin} fails to load with {code}"))
                         }
-                        "limitUseCount" => past.bounds.uses = super::nest::MAX_USE_COUNT + 1,
-                        "limitCost" => past.bounds.cost = super::cost::MAX_COST + 1,
-                        _ => {}
-                    }
-                    past.errors.push(if code == "unsupported" {
-                        let what = format!("{pin}, which uses what this evaluator does not");
-                        unsupported(path, what)
-                    } else {
-                        at(code, format!("{pin} fails to load with {code}"))
                     });
-                }
-                if past.bounds.uses == 0 && past.bounds.cost == 0 {
-                    for e in past.errors {
-                        self.report(e);
-                    }
-                } else {
-                    self.use_past = Some(past);
-                }
+                self.use_past = Some(super::cost::Past {
+                    bounds,
+                    errors: errors.collect(),
+                });
             }
         }
         None

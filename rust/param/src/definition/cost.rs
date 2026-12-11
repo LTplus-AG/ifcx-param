@@ -39,8 +39,8 @@ pub(super) struct Bounds {
     pub(super) cost: u64,
 }
 
-/// A use whose definition passes `limitUseCount` or `limitCost`: an empty slot whose bounds
-/// reach just past them, and its definition's errors at its `ref`.
+/// A use whose definition fails to load: an empty slot that still adds that definition's
+/// bounds, and the definition's errors at its `ref`.
 #[derive(Debug, Default)]
 pub(super) struct Past {
     pub(super) bounds: Bounds,
@@ -96,9 +96,9 @@ pub(super) fn bounds(
     for (slot, op) in graph.iter().enumerate().rev() {
         let n = own.get(&slot).copied().unwrap_or_default();
         let (n, inner, reached) = match op.as_ref().map(|op| &op.kind) {
-            None => past
-                .get(&slot)
-                .map_or((0, 0, 0), |p| (0, p.bounds.cost, p.bounds.uses)),
+            None => past.get(&slot).map_or((0, 0, 0), |p| {
+                (0, p.bounds.cost, p.bounds.uses.saturating_add(1))
+            }),
             // An `extrude` adds its profile op's weight.
             Some(OpKind::Solid {
                 solid: Solid::Extrude { .. },

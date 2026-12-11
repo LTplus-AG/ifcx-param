@@ -320,7 +320,8 @@ fn errors_do_not_depend_on_where_a_definition_is_reached_first() {
 }
 
 /// Each pin is resolved once per root load, however many documents name it: here each of 120
-/// definitions uses every later one.
+/// definitions uses every later one. Uses and Cost double at each level, and a definition that
+/// fails still adds its bounds, so the root passes all three limits.
 #[test]
 fn each_pin_resolves_once_in_a_dense_graph() {
     let n = 120;
@@ -333,8 +334,13 @@ fn each_pin_resolves_once_in_a_dense_graph() {
     let root = definition("root", &format!("[{}]", use_op("u", "d0", "")));
     let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     let calls = Cell::new(0);
-    let errors = load_counting(&root, &bundle, &calls).err();
-    assert_eq!(errors, Some(vec!["limitUseDepth #".to_string()]));
+    let errors = load_counting(&root, &bundle, &calls)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        errors,
+        ["limitUseDepth #", "limitUseCount #", "limitCost #"]
+    );
     assert_eq!(calls.get(), n);
 }
 
@@ -452,6 +458,80 @@ fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
     let at_ref =
         ["limitCost", "limitRepeat"].map(|c| format!("{c} #/representations/0/ops/0/body/ref"));
     assert_eq!(errors.err(), Some(at_ref.to_vec()));
+}
+
+/// A definition that fails adds its own Uses to its parent's: past the limit only by an error
+/// at a `ref` under a `repeat` of `max` 0, its Uses are 0, and a parent using it once stays
+/// under the limit, the error reaching it at its `ref`.
+#[test]
+fn a_failed_definition_adds_its_own_bounds() {
+    let bundle = [
+        leaf(),
+        (
+            "many",
+            definition(
+                "many",
+                &format!("[{}]", keyed("r", "i", 4097, &use_op("u", "leaf", ""))),
+            ),
+        ),
+        (
+            "middle",
+            definition(
+                "middle",
+                &format!("[{}]", keyed("r", "i", 0, &use_op("u", "many", ""))),
+            ),
+        ),
+    ];
+    let root = definition("root", &format!("[{}]", use_op("u", "middle", "")));
+    let errors = load(&root, &bundle).err();
+    assert_eq!(
+        errors,
+        Some(vec![
+            "limitUseCount #/representations/0/ops/0/ref".to_string()
+        ])
+    );
+}
+
+/// A use with both `ref` and `slot` is a load error at the use, and its `ref` resolves nothing,
+/// so a chain behind it adds no depth; the same `ref` alone does.
+#[test]
+fn a_use_with_ref_and_slot_resolves_no_pin() {
+    let (_, defs) = chain(9);
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let calls = Cell::new(0);
+    let both = format!("[{}]", use_op("u", "c1", r#", "slot": "s""#));
+    let errors = load_counting(&definition("root", &both), &bundle, &calls).err();
+    assert_eq!(
+        errors,
+        Some(vec!["load #/representations/0/ops/0".to_string()])
+    );
+    assert_eq!(calls.get(), 0);
+    let alone = format!("[{}]", use_op("u", "c1", ""));
+    let errors = load(&definition("root", &alone), &bundle).err();
+    assert_eq!(errors, Some(vec!["limitUseDepth #".to_string()]));
+}
+
+/// A cycle hides no chain past `limitUseDepth` beside it: both are reported.
+#[test]
+fn a_cycle_beside_a_deep_chain_reports_both() {
+    let (_, mut defs) = chain(9);
+    defs.push((
+        "x".into(),
+        definition("x", &format!("[{}]", use_op("u", "y", ""))),
+    ));
+    defs.push((
+        "y".into(),
+        definition("y", &format!("[{}]", use_op("u", "x", ""))),
+    ));
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let ops = format!("[{}, {}]", use_op("a", "x", ""), use_op("b", "c1", ""));
+    let errors = load(&definition("root", &ops), &bundle)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        errors,
+        ["limitUseDepth #", "load #/representations/0/ops/0/ref"]
+    );
 }
 
 #[test]
@@ -676,7 +756,7 @@ fn depth_runs_through_a_second_digest() {
 }
 
 /// A chain whose every level uses the next under two digests loads without recursing, each
-/// pin resolved once.
+/// pin resolved once. Uses and Cost double at each level, as in the dense graph above.
 #[test]
 fn two_digests_per_level_do_not_recurse() {
     let n = 3000;
@@ -696,7 +776,8 @@ fn two_digests_per_level_do_not_recurse() {
         .collect();
     let root = definition("root", &format!("[{}]", use_at("u", "x0", 'a')));
     let calls = Cell::new(0);
-    assert_eq!(load_digests(&root, &defs, &calls), ["limitUseDepth #"]);
+    let all = ["limitUseDepth #", "limitUseCount #", "limitCost #"];
+    assert_eq!(load_digests(&root, &defs, &calls), all);
     assert_eq!(calls.get(), 2 * n - 1);
 }
 

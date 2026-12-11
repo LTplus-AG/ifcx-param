@@ -445,9 +445,10 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 }
 
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
-/// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
-/// slice subset, waits; so does a failed evaluation of a definition that names `handedness`,
-/// when `mirrored`, since the slice evaluates it as `normal`. Invalid values fail regardless.
+/// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
+/// they do not hold, or one outside the slice subset, waits; so does a failed evaluation of a
+/// definition that names `handedness`, when `mirrored`, since the slice evaluates it as
+/// `normal`. Invalid values fail regardless.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
@@ -463,8 +464,13 @@ fn evaluate_case(
     let Some(doc) = ctx.docs.get(key) else {
         return Ok(Err(NotYet::Definition));
     };
-    let def = match Definition::load(doc) {
+    // A `use` resolves to the vectors' document of its digest; one they do not hold waits.
+    let resolve = |_: &str, digest: &str| ctx.docs.get(digest).map(str::to_string);
+    let def = match Definition::load_with(doc, &resolve) {
         Ok(d) => d,
+        Err(errors) if errors.iter().any(|e| e.registry_code() == "unresolved") => {
+            return Ok(Err(NotYet::Definition));
+        }
         Err(errors) => {
             let invalid: Vec<String> = errors
                 .iter()

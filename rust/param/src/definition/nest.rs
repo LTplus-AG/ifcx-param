@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::cost::Bounds;
 use super::{normalise_source, Definition, LoadError, Member};
 use crate::jcs::{parse_document, Value};
 
@@ -41,8 +42,9 @@ pub(super) const MAX_USE_COUNT: u64 = 4096;
 #[derive(Debug, Clone)]
 pub(super) enum Nested {
     Loaded(Arc<Definition>),
-    /// The document failed to load: the registry codes of its load errors.
-    Failed(BTreeSet<&'static str>),
+    /// The document failed to load: the registry codes of its load errors, and the Uses(d)
+    /// and Cost(d) its load reached.
+    Failed(BTreeSet<&'static str>, Bounds),
     /// The resolver found no document.
     Unresolved,
     /// The document found has this other `<id>@<version>`.
@@ -68,9 +70,8 @@ pub(super) struct Prepared {
 pub(crate) struct Nest<'r> {
     resolver: &'r dyn Resolve,
     loaded: BTreeMap<Pin, Nested>,
-    /// Depth(d) of each pin read, None for one that reaches a cycle: the cycle check comes
-    /// first, and through a cycle there is no depth.
-    depths: BTreeMap<Pin, Option<u32>>,
+    /// Depth(d) of each pin read and not on a cycle.
+    depths: BTreeMap<Pin, u32>,
     /// The root's `<id>@<version>`, once its load prepares.
     root: Option<String>,
 }
@@ -102,7 +103,7 @@ impl<'r> Nest<'r> {
             self.walk(new);
         }
         Prepared {
-            depth: self.depth(&pins).unwrap_or(0),
+            depth: self.depth(&pins),
             uses: pins
                 .into_iter()
                 .map(|pin| {
@@ -113,16 +114,12 @@ impl<'r> Nest<'r> {
         }
     }
 
-    /// Depth(d) of a document that names `pins`, none when one of them closes or reaches a
-    /// cycle. A pin that resolved to no document counts as a definition without uses.
-    fn depth(&self, pins: &[Pin]) -> Option<u32> {
-        pins.iter()
-            .map(|p| match (self.depths.get(p), self.loaded.get(p)) {
-                (Some(d), _) => d.map(|d| d.saturating_add(1)),
-                (None, Some(Nested::Cycle) | None) => None,
-                (None, Some(_)) => Some(1),
-            })
-            .try_fold(0, |most, d| d.map(|d| most.max(d)))
+    /// Depth(d) of a document that names `pins`, as deep as it can be measured: a pin on a
+    /// cycle, reported where it is named, or one that resolved to no definition counts as a
+    /// definition without uses, so a cycle hides no chain past `limitUseDepth`.
+    fn depth(&self, pins: &[Pin]) -> u32 {
+        let depth = |p| self.depths.get(p).map_or(1, |d: &u32| d.saturating_add(1));
+        pins.iter().map(depth).max().unwrap_or(0)
     }
 
     /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.
@@ -206,7 +203,10 @@ impl<'r> Nest<'r> {
         let outcome = match self.resolver.resolve(&pin.0, &pin.1) {
             None => Nested::Unresolved,
             Some(text) => match parse_document(&text).map(source_normalised) {
-                Err(e) => Nested::Failed(BTreeSet::from([LoadError::from_json(e).registry_code()])),
+                Err(e) => {
+                    let code = LoadError::from_json(e).registry_code();
+                    Nested::Failed(BTreeSet::from([code]), Bounds::default())
+                }
                 Ok(doc) => match pin_of(&doc) {
                     Some(found) if found == pin.0 => return Some(doc),
                     found => Nested::PinMismatch(found.unwrap_or_default()),
@@ -222,7 +222,10 @@ impl<'r> Nest<'r> {
     fn load(&mut self, doc: Value) -> Nested {
         match Definition::load_any(doc, self) {
             Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
-            Err(errors) => Nested::Failed(errors.iter().map(LoadError::registry_code).collect()),
+            Err(f) => Nested::Failed(
+                f.errors.iter().map(LoadError::registry_code).collect(),
+                f.bounds,
+            ),
         }
     }
 }
@@ -304,8 +307,8 @@ pub(super) fn pin(r: &Value) -> Option<Pin> {
     }
 }
 
-/// The pins of every `use` op in `doc`'s representations that has a well-formed `ref`, in
-/// document order. Iterative, since ops nest as deep as the document does.
+/// The pins of every `use` op in `doc`'s representations that has a well-formed `ref` and no
+/// `slot`, in document order. Iterative, since ops nest as deep as the document does.
 fn ref_pins(doc: &Value) -> Vec<Pin> {
     let mut out = Vec::new();
     let mut todo: Vec<&Value> = doc.get_member("representations").into_iter().collect();
@@ -313,7 +316,10 @@ fn ref_pins(doc: &Value) -> Vec<Pin> {
         match v {
             Value::Array(items) => todo.extend(items.iter().rev()),
             Value::Object(m) => {
-                if v.get_member("op") == Some(&Value::String("use".into())) {
+                // A use with both `ref` and `slot` is a load error that names no pin.
+                if v.get_member("op") == Some(&Value::String("use".into()))
+                    && !m.contains_key("slot")
+                {
                     out.extend(m.get("ref").and_then(pin));
                 }
                 todo.extend(m.values().rev());

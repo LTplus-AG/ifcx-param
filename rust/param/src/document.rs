@@ -103,8 +103,12 @@ impl Document {
             _ => Form::Canonical,
         };
         let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
-        let (definition, canonical, document) = loaded
-            .map_err(|errors| errors.into_iter().map(Diagnostic::load).collect::<Vec<_>>())?;
+        let (definition, canonical, document) = loaded.map_err(|f| {
+            f.errors
+                .into_iter()
+                .map(Diagnostic::load)
+                .collect::<Vec<_>>()
+        })?;
         Ok(Self {
             form,
             definition,

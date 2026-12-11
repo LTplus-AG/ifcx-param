@@ -703,7 +703,7 @@ impl Definition {
     pub(crate) fn load_any(
         parsed: Value,
         nest: &mut nest::Nest<'_>,
-    ) -> Result<(Self, String, Value), Vec<LoadError>> {
+    ) -> Result<(Self, String, Value), LoadFailure> {
         if parsed.get_member("form") == Some(&Value::String("source".into())) {
             return Self::load_source_in(&parsed, nest);
         }
@@ -721,7 +721,7 @@ impl Definition {
         }
         schema(&document)?;
         let nested = nest.prepare(&document);
-        Self::load_prepared(bytes, &document, nested)
+        Self::load_prepared(bytes, &document, nested).map_err(|f| f.errors)
     }
 
     /// Loads `document`, whose canonical bytes are `bytes`, once it has passed the schema
@@ -730,7 +730,7 @@ impl Definition {
         bytes: &str,
         document: &Value,
         nested: nest::Prepared,
-    ) -> Result<Self, Vec<LoadError>> {
+    ) -> Result<Self, LoadFailure> {
         let loader = Loader {
             nested,
             ..Loader::default()
@@ -750,7 +750,7 @@ impl Definition {
     fn load_source_in(
         document: &Value,
         nest: &mut nest::Nest<'_>,
-    ) -> Result<(Self, String, Value), Vec<LoadError>> {
+    ) -> Result<(Self, String, Value), LoadFailure> {
         let source = normalise_source(document);
         // Both loads below read the nested definitions resolved here.
         let nested = nest.prepare(&source);
@@ -796,6 +796,22 @@ impl Definition {
     }
 }
 
+/// A definition that fails to load: its errors, and the Uses(d) and Cost(d) its load reached,
+/// lower bounds that a use of it adds to its parent's (`spec/limits.md`). None reached is 0.
+pub(crate) struct LoadFailure {
+    pub(crate) errors: Vec<LoadError>,
+    bounds: cost::Bounds,
+}
+
+impl From<Vec<LoadError>> for LoadFailure {
+    fn from(errors: Vec<LoadError>) -> Self {
+        Self {
+            errors,
+            bounds: cost::Bounds::default(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Loader {
     /// Whether the document is in source form: expression positions hold text or JSON values,
@@ -828,9 +844,7 @@ struct Loader {
     scope_id: usize,
     /// What each pin of the document's `use` ops resolved to, and its Depth(d).
     nested: nest::Prepared,
-    /// Whether a nested definition passes `limitUseDepth`, which makes Depth(d) pass it too.
-    too_deep: bool,
-    /// The uses whose definition passes `limitUseCount` or `limitCost`, by slot.
+    /// The uses whose definition fails to load, by slot.
     past: BTreeMap<usize, cost::Past>,
     /// What the op being loaded adds to `past`, if it is such a use.
     use_past: Option<cost::Past>,
@@ -912,7 +926,7 @@ impl Loader {
         }
     }
 
-    fn load(self, doc: &Value, document_digest: String) -> Result<Definition, Vec<LoadError>> {
+    fn load(self, doc: &Value, document_digest: String) -> Result<Definition, LoadFailure> {
         let (mut def, _) = self.load_lowered(doc)?;
         def.document_digest = document_digest;
         Ok(def)
@@ -923,7 +937,7 @@ impl Loader {
     fn load_lowered(
         mut self,
         doc: &Value,
-    ) -> Result<(Definition, BTreeMap<usize, Value>), Vec<LoadError>> {
+    ) -> Result<(Definition, BTreeMap<usize, Value>), LoadFailure> {
         let top = obj(doc, "").map_err(|e| vec![e])?;
         // Source form is normalised before it loads; its expression text keeps the author's.
         if !self.source && !all_nfc(doc) {
@@ -934,7 +948,7 @@ impl Loader {
             Ok(l) => l.to_string(),
             Err(e) => {
                 self.report(e);
-                return Err(self.finish());
+                return Err(self.finish().into());
             }
         };
         let Some(&known) = LANGUAGES.iter().find(|l| **l == language) else {
@@ -942,7 +956,7 @@ impl Loader {
                 "/language",
                 format!("{language:?} is not a release"),
             ));
-            return Err(self.finish());
+            return Err(self.finish().into());
         };
         self.release = &known["ifcx-param/".len()..];
         const READ: &[&str] = &[
@@ -1044,7 +1058,7 @@ impl Loader {
         // In the order step 4 charges them (`spec/limits.md`, Rules), all at `#`.
         let many = bounds.uses > nest::MAX_USE_COUNT;
         let costly = bounds.cost > cost::MAX_COST;
-        if self.nested.depth > nest::MAX_USE_DEPTH || self.too_deep {
+        if self.nested.depth > nest::MAX_USE_DEPTH {
             let max = nest::MAX_USE_DEPTH;
             let message = format!("uses nest deeper than limitUseDepth ({max})");
             self.report(coded("limitUseDepth", "", message));
@@ -1061,8 +1075,9 @@ impl Loader {
             );
             self.report(coded("limitCost", "", message));
         }
-        // A use the bounds count passes these limits at `#` above; one a `repeat` of `max` 0
-        // holds reports them at its `ref`, beside its definition's other errors.
+        // A failed use reports its definition's errors at its `ref`, but one whose definition
+        // passes `limitUseCount` or `limitCost` by its own bounds, where the bounds count it,
+        // has made this one pass it too, reported at `#` above.
         let past = std::mem::take(&mut self.past);
         let counted = if past.is_empty() {
             Vec::new()
@@ -1070,9 +1085,13 @@ impl Loader {
             cost::counted(&self.graph, &entry_ops)
         };
         for (slot, past) in past {
+            let covered = |code| match code {
+                "limitUseCount" => past.bounds.uses > nest::MAX_USE_COUNT,
+                "limitCost" => past.bounds.cost > cost::MAX_COST,
+                _ => false,
+            };
             for e in past.errors {
-                let limit = matches!(e.registry_code(), "limitUseCount" | "limitCost");
-                if !(limit && counted[slot]) {
+                if !(counted[slot] && covered(e.registry_code())) {
                     self.report(e);
                 }
             }
@@ -1087,7 +1106,10 @@ impl Loader {
                 if self.errors.is_empty() {
                     self.report(invalid("", "an op failed to load without an error"));
                 }
-                return Err(self.finish());
+                return Err(LoadFailure {
+                    errors: self.finish(),
+                    bounds,
+                });
             }
         };
         let def = Definition {
