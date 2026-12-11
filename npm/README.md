@@ -59,8 +59,8 @@ npm test        # node --test
 
 `.github/workflows/release-npm.yml` publishes through npm trusted publishing: no token, with
 provenance. It runs on a tag `ifcx-param-npm-v<version>` on `main`, builds and tests as CI does,
-checks the tag against `package.json` and runs `npm publish`. A run by hand on `main` publishes
-only when that tag is on `main`'s head, to retry a failed release.
+checks the tag against `package.json` and runs `npm publish`. To retry a failed release, re-run
+the tag's run. A run by hand on `main` publishes only when that tag is on `main`'s head.
 
 `package.json` carries the crate's version; a test fails when they differ, so the PR that bumps
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
