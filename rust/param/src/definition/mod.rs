@@ -1649,21 +1649,7 @@ impl Loader {
                 default = self.keep(lit);
             }
         }
-        let test = self.value_test(decl, &ty, path);
-        // A default outside its range or off its step is a load error (spec sketch, Inputs).
-        let numeric = match &default {
-            Some(Lit::Integer(i)) => Some(*i as f64),
-            Some(Lit::Quantity { value, .. }) => Some(*value),
-            _ => None,
-        };
-        if let (Some(t), Some(v)) = (&test, numeric) {
-            if let Some(code) = t.test(v) {
-                self.report(invalid(
-                    &format!("{path}/default"),
-                    format!("a default that fails its value test ({code})"),
-                ));
-            }
-        }
+        let test = self.value_test(decl, &ty, default.as_ref(), path);
         let instance = match decl.get("scope") {
             None => false,
             Some(Value::String(s)) if s == "type" => false,

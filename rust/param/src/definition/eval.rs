@@ -444,22 +444,10 @@ impl Definition {
             parts: BTreeMap::new(),
             sites: trace.uses.take(),
         };
-        let result = run.instance(profile, trace);
-        trace.uses = run.sites.take();
-        result
-    }
-}
-
-impl Run<'_> {
-    /// Steps 5 to 7 of the root definition: its checks, geometry and outputs, then the
-    /// partition and `sourceHash`.
-    fn instance(&mut self, profile: &[String], trace: &mut Trace) -> Result<Evaluation, Failure> {
-        let run = self;
-        let def = run.def;
         run.derive(&mut trace.derived);
         run.checks(&mut trace.checks)?;
-        let profile = def.effective_profile(profile);
-        let listed: Vec<_> = def
+        let profile = self.effective_profile(profile);
+        let listed: Vec<_> = self
             .entries
             .iter()
             .filter(|e| profile.contains(&e.identifier))
@@ -501,7 +489,7 @@ impl Run<'_> {
         }
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
-            for (id, op) in &def.envelopes {
+            for (id, op) in &self.envelopes {
                 let mut one = Vec::new();
                 run.ops(&[*op], &mut one)?;
                 if let Some(r) = one.pop() {
@@ -513,12 +501,12 @@ impl Run<'_> {
         // properties and `ifc.occurrence`. The ports are kept for the derived record; the
         // properties and attributes are not yet. A failure fails the instance.
         let mut ports = BTreeMap::new();
-        for port in &def.ports {
+        for port in &self.ports {
             if let Some(p) = run.port(port)? {
                 ports.insert(port.id.clone(), p);
             }
         }
-        for (path, pointer, node) in &def.outputs {
+        for (path, pointer, node) in &self.outputs {
             run.eval_at(node, path, pointer)?;
         }
         let (partition, collision) = partition(&representations, &envelopes);
@@ -534,14 +522,14 @@ impl Run<'_> {
         if !envelopes.is_empty() {
             set.insert("envelopes".into(), Value::Object(envelopes));
         }
-        let context = match def.reads_handedness {
+        let context = match self.reads_handedness {
             true => obj([("handedness", Value::String("normal".into()))]),
             false => obj([]),
         };
         let source_preimage = obj([
             ("v", Value::String("ifcx-param-source/1".into())),
-            ("language", Value::String(def.language.clone())),
-            ("definition", Value::String(def.evaluation_digest.clone())),
+            ("language", Value::String(self.language.clone())),
+            ("definition", Value::String(self.evaluation_digest.clone())),
             (
                 "uses",
                 Value::Object(
@@ -565,15 +553,17 @@ impl Run<'_> {
         ]);
         let source_hash = value_digest(&source_preimage)
             .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
+        trace.uses = run.sites.take();
         Ok(Evaluation {
             records: Value::Object(set),
             partition,
             source_preimage,
             source_hash,
-            ports: def.declares_ports.then_some(Value::Object(ports)),
-            language: def.language.clone(),
-            document_digest: def.document_digest.clone(),
-            uses: std::mem::take(&mut run.uses)
+            ports: self.declares_ports.then_some(Value::Object(ports)),
+            language: self.language.clone(),
+            document_digest: self.document_digest.clone(),
+            uses: run
+                .uses
                 .into_iter()
                 .map(|(site, d)| (site, d.document_digest.clone()))
                 .collect(),
@@ -581,9 +571,7 @@ impl Run<'_> {
             collision,
         })
     }
-}
 
-impl Definition {
     /// The values of this definition at a use site, in the `sourceHash` form: each input's
     /// value as `bound`, a material as the node path or URI its form `{ref}` or `{uri}` in
     /// `materials` holds, an unbound input its default (a material its default URI, V5), and an

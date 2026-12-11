@@ -1417,26 +1417,40 @@ fn expecting<'a>(member: &'a str, v: &'a str) -> impl FnOnce(&mut BTreeMap<Strin
 /// A flex resolution case compares its values, uses, diagnostic and checks: each one wrong fails.
 #[test]
 fn a_resolution_case_compares_every_member() {
-    let fails = |o: &Outcome| matches!(o, Fail(_));
     assert_eq!(resolution_case("use-merges-its-key", |_| {}), Pass);
     let wrong_uses = expecting("uses", r#"{"latch": {"reach": {"real": "0.05"}}}"#);
-    assert!(fails(&resolution_case("use-merges-its-key", wrong_uses)));
+    assert!(fails(
+        "uses ",
+        &resolution_case("use-merges-its-key", wrong_uses)
+    ));
     let wrong_values = expecting("values", r#"{"reach": {"real": "0.05"}}"#);
-    assert!(fails(&resolution_case("use-merges-its-key", wrong_values)));
+    assert!(fails(
+        "values ",
+        &resolution_case("use-merges-its-key", wrong_values)
+    ));
     assert_eq!(resolution_case("flex-range", |_| {}), Pass);
     let wrong_path = expecting(
         "diagnostic",
         r##"{"kind": "evaluation", "code": "range", "path": "#/inputs/height"}"##,
     );
-    assert!(fails(&resolution_case("flex-range", wrong_path)));
+    assert!(fails(
+        "diagnostic ",
+        &resolution_case("flex-range", wrong_path)
+    ));
     let wrong_code = expecting(
         "diagnostic",
         r##"{"kind": "evaluation", "code": "step", "path": "#/inputs/width"}"##,
     );
-    assert!(fails(&resolution_case("flex-range", wrong_code)));
+    assert!(fails(
+        "diagnostic ",
+        &resolution_case("flex-range", wrong_code)
+    ));
     // No flex vector pins checks yet: a map naming a check the definition lacks fails.
     let wrong_checks = expecting("checks", r#"{"nope": "pass"}"#);
-    assert!(fails(&resolution_case("order-flex-derived", wrong_checks)));
+    assert!(fails(
+        "checks ",
+        &resolution_case("order-flex-derived", wrong_checks)
+    ));
     // A node case waits for carrier composition.
     assert_eq!(
         resolution_case("defaults", |_| {}),

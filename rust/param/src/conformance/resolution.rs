@@ -8,8 +8,8 @@
 //! loads as unsupported waits on the subset.
 
 use super::*;
-use crate::definition::{token, Failure, Trace};
-use crate::document::Document;
+use crate::definition::{Failure, Trace};
+use crate::document::{checks_json, Diagnostic, Document};
 
 const DIAGNOSTIC: Shape = Shape::Object(
     &[
@@ -61,20 +61,15 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
     if get(case, "nodes").is_some() {
         return Outcome::NotYet(NotYet::Resolution);
     }
-    match flex(file, case) {
-        Ok(outcome) => outcome,
-        Err(why) => Outcome::Fail(why),
-    }
+    flex(file, case).unwrap_or_else(Outcome::Fail)
 }
 
 /// A flex case: its definition loaded from the bundle, evaluated with its values over the
 /// defaults, and compared with `expect`.
 fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
-    let definitions = get(file, "definitions");
-    let source = |pin: &str| get(definitions?, pin).and_then(|d| canonical_string(d).ok());
+    let resolve = bundle_resolver(get(file, "definitions"));
     let pin = string(get(case, "definition")).unwrap_or_default();
-    let text = source(pin).ok_or_else(|| format!("no definition {pin} in the bundle"))?;
-    let resolve = |pin: &str, _: &str| source(pin);
+    let text = resolve(pin, "").ok_or_else(|| format!("no definition {pin} in the bundle"))?;
     let doc = match Document::load_with(&text, &resolve) {
         Ok(doc) => doc,
         Err(ds) if ds.iter().any(|d| d.code == Some("unsupported")) => {
@@ -124,15 +119,7 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
         (Err(f), _) => return Err(format!("{f}, expected {status}")),
     }
     if let Some(want) = get(expect, "checks") {
-        let got = trace
-            .checks
-            .iter()
-            .map(|(id, holds)| {
-                let outcome = if *holds { "pass" } else { "fail" };
-                (id.clone(), Value::String(outcome.into()))
-            })
-            .collect();
-        same("checks", &Value::Object(got), Some(want))?;
+        same("checks", &checks_json(&trace.checks), Some(want))?;
     }
     Ok(Outcome::Pass)
 }
@@ -140,28 +127,11 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
 /// A failure as `spec/evaluation.md` writes its diagnostic, for a flex case: `None` for one no
 /// flex case can expect.
 fn diagnostic(f: &Failure) -> Option<Value> {
-    let s = |v: &str| Value::String(v.to_string());
-    let mut d = BTreeMap::from([("kind".to_string(), s("evaluation"))]);
-    match f {
-        Failure::Check(id) => {
-            d.insert("check".into(), s(&format!("#/checks/{}", token(id))));
-        }
-        Failure::NestedCheck { site, id } => {
-            d.insert("check".into(), s(&format!("{site}#/checks/{}", token(id))));
-        }
-        Failure::Evaluation { code, path, at, .. } => {
-            d.insert("code".into(), s(code));
-            d.insert("path".into(), s(path));
-            if let Some(at) = at {
-                d.insert("at".into(), s(at));
-            }
-        }
-        Failure::Limit { code } => {
-            d.insert("code".into(), s(code));
-        }
-        _ => return None,
+    if matches!(f, Failure::Validation(_) | Failure::Unsupported { .. }) {
+        return None;
     }
-    Some(Value::Object(d))
+    let d = Diagnostic::evaluation(f).into_iter().next()?;
+    get(&d.to_json(), "diagnostic").cloned()
 }
 
 /// Compares `got` with `want`, each `{"real": "<decimal>"}` in it read as its double.

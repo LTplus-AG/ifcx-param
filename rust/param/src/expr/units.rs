@@ -466,23 +466,40 @@ fn divide(digits: &str, mut scale: i64, d: &Big) -> (String, i64) {
     (text, scale)
 }
 
-/// The step test (spec sketch, Inputs; Annex C item 38) of a stored SI value `v` against a
-/// `step` literal `{q, u}` from `base`, a range's lower bound, or 0 when `None`. k is the integer
-/// nearest to (v − base) / step, that quotient taken in binary64 from the SI doubles; v is on its
-/// step when the exact base + k × step, each literal its exact decimal times its unit's exact
-/// factor, rounds once to v. In `deg` the exact sum is taken in degrees and converted by lowering
-/// rule 2, so load requires `deg` on both or neither. A quotient midway between two integers, or a
-/// difference or quotient that is not finite, is off the step. False for a literal that is not a
-/// decimal in a named unit, which load has ruled out.
-pub(crate) fn on_step(v: f64, base: Option<(&str, &str)>, step: (&str, &str)) -> bool {
-    let exact = |(q, u): (&str, &str)| Exact::of(Decimal::parse(q)?, named(u)?);
-    let (Some(step), Some(base)) = (exact(step), base.map_or(Some(Exact::default()), exact)) else {
-        return false;
-    };
-    let (Some(step_si), Some(base_si)) = (step.si(), base.si()) else {
-        return false;
-    };
-    let quotient = (v - base_si) / step_si;
+/// A `range` bound or `step` literal `{q, u}` held exactly, with its SI binary64 (lowering rules
+/// 1 and 2), for the step test.
+#[derive(Debug, Clone)]
+pub(crate) struct ExactQuantity {
+    /// The SI binary64.
+    pub si: f64,
+    exact: Exact,
+}
+
+impl ExactQuantity {
+    /// `q` in the named unit `u`; `None` when `q` is not a decimal, `u` is not a named unit, or
+    /// the value rounds past the largest finite binary64.
+    pub fn parse(q: &str, u: &str) -> Option<Self> {
+        let exact = Exact::of(Decimal::parse(q)?, named(u)?);
+        Some(Self {
+            si: exact.si()?,
+            exact,
+        })
+    }
+
+    /// Whether it is written in `deg`.
+    pub fn is_deg(&self) -> bool {
+        self.exact.deg
+    }
+}
+
+/// The step test (spec sketch, Inputs; Annex C item 38) of a stored SI value `v` against `step`
+/// from `base`, a range's lower bound, or 0 when `None`. k is the integer nearest to
+/// (v − base) / step, that quotient taken in binary64 from the SI doubles; v is on its step when
+/// the exact base + k × step rounds once to v. In `deg` the exact sum is taken in degrees and
+/// converted by lowering rule 2, so load requires `deg` on both or neither. A quotient midway
+/// between two integers, or a difference or quotient that is not finite, is off the step.
+pub(crate) fn on_step(v: f64, base: Option<&ExactQuantity>, step: &ExactQuantity) -> bool {
+    let quotient = (v - base.map_or(0.0, |b| b.si)) / step.si;
     if !quotient.is_finite() || (quotient - quotient.trunc()).abs() == 0.5 {
         return false;
     }
@@ -491,51 +508,41 @@ pub(crate) fn on_step(v: f64, base: Option<(&str, &str)>, step: (&str, &str)) ->
     let k = Exact {
         negative: k < 0.0,
         num: Big::from_decimal(&format!("{:.0}", k.abs())),
-        den: Big::from(1),
-        deg: step.deg,
+        exp: 0,
+        deg: false,
     };
-    base.add(&k.mul(&step)).si() == Some(v)
+    let sum = k.mul(&step.exact);
+    let sum = match base {
+        Some(b) => b.exact.add(&sum),
+        None => sum,
+    };
+    sum.si() == Some(v)
 }
 
-/// An exact signed rational `num / den`, in SI, or in degrees when `deg`.
+/// An exact signed decimal `±num × 10^exp`, in SI, or in degrees when `deg`.
 #[derive(Debug, Clone)]
 struct Exact {
     negative: bool,
     num: Big,
-    den: Big,
+    exp: i64,
     deg: bool,
 }
 
-impl Default for Exact {
-    /// Zero.
-    fn default() -> Self {
-        Exact {
-            negative: false,
-            num: Big::from(0),
-            den: Big::from(1),
-            deg: false,
-        }
-    }
-}
-
 impl Exact {
-    /// A decimal in a named unit, exactly: in SI, or in degrees for `deg`.
-    fn of(d: Decimal<'_>, unit: &Named) -> Option<Self> {
+    /// A decimal in a named unit: its digits times the unit's factor `n × 10^exp`.
+    fn of(d: Decimal<'_>, unit: &Named) -> Self {
         let mut num = Big::from_decimal(&format!("{}{}", d.int, d.frac));
-        let mut den = ten_to(d.frac.len() as u64);
-        if let Some((n, exp)) = unit.factor {
+        let mut exp = -(d.frac.len() as i64);
+        if let Some((n, e)) = unit.factor {
             num.mul_add(n, 0);
-            match exp >= 0 {
-                true => num = num.mul(&ten_to(exp.unsigned_abs())),
-                false => den = den.mul(&ten_to(exp.unsigned_abs())),
-            }
+            exp += e;
         }
-        Some(Exact {
+        Exact {
             negative: d.negative && !num.is_zero(),
             num,
-            den,
+            exp,
             deg: unit.factor.is_none(),
-        })
+        }
     }
 
     fn mul(&self, other: &Exact) -> Exact {
@@ -543,23 +550,30 @@ impl Exact {
         Exact {
             negative: self.negative != other.negative && !num.is_zero(),
             num,
-            den: self.den.mul(&other.den),
+            exp: self.exp + other.exp,
             deg: self.deg || other.deg,
         }
     }
 
     fn add(&self, other: &Exact) -> Exact {
-        let a = self.num.mul(&other.den);
-        let b = other.num.mul(&self.den);
+        let exp = self.exp.min(other.exp);
+        let mut a = self.num.shifted(self.exp - exp);
+        let mut b = other.num.shifted(other.exp - exp);
         let (negative, num) = match (self.negative == other.negative, a.cmp(&b)) {
             (true, _) => (self.negative, a.add(&b)),
-            (false, Ordering::Less) => (other.negative, b.sub(&a)),
-            (false, _) => (self.negative, a.sub(&b)),
+            (false, Ordering::Less) => {
+                b.sub_assign(&a);
+                (other.negative, b)
+            }
+            (false, _) => {
+                a.sub_assign(&b);
+                (self.negative, a)
+            }
         };
         Exact {
             negative: negative && !num.is_zero(),
             num,
-            den: self.den.mul(&other.den),
+            exp,
             deg: self.deg || other.deg,
         }
     }
@@ -568,20 +582,14 @@ impl Exact {
     /// `None` past the largest finite binary64.
     fn si(&self) -> Option<f64> {
         let digits = self.num.to_decimal();
-        let (text, scale) = match self.den.is_one() {
-            true => (digits, 0),
-            false => divide(&digits, 0, &self.den),
+        let whole = Decimal {
+            negative: self.negative,
+            int: &digits,
+            frac: "",
         };
-        let v: f64 = point(text, scale).parse().ok()?;
-        let v = if self.negative { -v } else { v };
-        let v = if self.deg { v * DEG } else { v };
-        v.is_finite().then(|| norm(v))
+        let v = whole.scaled(&Big::from(1), None, self.exp)?;
+        Some(if self.deg { norm(v * DEG) } else { v })
     }
-}
-
-/// 10^n.
-fn ten_to(n: u64) -> Big {
-    Big::from_decimal(&format!("1{}", "0".repeat(n as usize)))
 }
 
 /// `-0` as `0`: RFC 8785 writes both as `0`, and a literal holds the value it writes.
@@ -708,10 +716,15 @@ impl Big {
         Big(out)
     }
 
-    /// `self - other`, for `other <= self`.
-    fn sub(&self, other: &Big) -> Big {
+    /// `self × 10^n`.
+    fn shifted(&self, n: i64) -> Big {
         let mut out = self.clone();
-        out.sub_assign(other);
+        if out.is_zero() {
+            return out;
+        }
+        // A limb is nine decimal digits.
+        out.0.splice(0..0, std::iter::repeat_n(0, (n / 9) as usize));
+        out.mul_add(10u32.pow((n % 9) as u32), 0);
         out
     }
 

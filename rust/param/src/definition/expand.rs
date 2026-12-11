@@ -235,12 +235,7 @@ impl<'d> Run<'d> {
                 bound.insert(input.as_str(), json(&v));
             }
             if let (None, Some(test)) = (&failed, &def.inputs[input].test) {
-                let x = match v {
-                    Val::Number(x) => Some(x),
-                    Val::Integer(i) => Some(i as f64),
-                    _ => None,
-                };
-                if let Some(code) = x.and_then(|x| test.test(x)) {
+                if let Some(code) = test.test_val(&v) {
                     // At the nested input, under the site; read at the binding, in this run.
                     failed = Some(Failure::Evaluation {
                         code,

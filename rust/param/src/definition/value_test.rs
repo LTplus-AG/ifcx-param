@@ -10,27 +10,26 @@
 use std::collections::BTreeMap;
 
 use super::{expr_error, invalid, length, Loader, Member};
-use crate::expr::{input_literal, Lit, Type};
+use crate::expr::{input_literal, ExactQuantity, Lit, Type, Val};
 use crate::jcs::Value;
 
-/// A `range` bound or `step`: an integer, or a quantity kept as its SI double and the literal
-/// `{q, u}` the exact step test reads.
+/// A `range` bound or `step`: an integer, or a quantity held exactly for the step test.
 #[derive(Debug, Clone)]
 enum Bound {
     Integer(i64),
-    Quantity { si: f64, q: String, u: String },
+    Quantity(ExactQuantity),
 }
 
 impl Bound {
     fn si(&self) -> f64 {
         match self {
             Self::Integer(i) => *i as f64,
-            Self::Quantity { si, .. } => *si,
+            Self::Quantity(q) => q.si,
         }
     }
 
     fn is_deg(&self) -> bool {
-        matches!(self, Self::Quantity { u, .. } if u == "deg")
+        matches!(self, Self::Quantity(q) if q.is_deg())
     }
 }
 
@@ -78,6 +77,11 @@ impl ValueTest {
             }
         }
     }
+
+    /// As [`ValueTest::test`], for an evaluated value; only numbers are tested.
+    pub(super) fn test_val(&self, v: &Val) -> Option<&'static str> {
+        v.num().ok().and_then(|x| self.test(x))
+    }
 }
 
 /// The step test of the spec sketch's Inputs: integers compare integers; a quantity takes the
@@ -92,12 +96,12 @@ fn on_step(v: f64, base: Option<&Bound>, step: &Bound) -> bool {
             // A stored integer is within ±(2^53 − 1), so exact here.
             (v as i128 - b) % i128::from(*s) == 0
         }
-        Bound::Quantity { q, u, .. } => {
+        Bound::Quantity(step) => {
             let base = match base {
-                Some(Bound::Quantity { q, u, .. }) => Some((q.as_str(), u.as_str())),
+                Some(Bound::Quantity(b)) => Some(b),
                 _ => None,
             };
-            crate::expr::on_step(v, base, (q, u))
+            crate::expr::on_step(v, base, step)
         }
     }
 }
@@ -108,8 +112,27 @@ impl Loader {
     /// and `step`, and only `length` inputs `allowed` and `steps`; each bound and step is a
     /// literal of the input's type, a step is positive, a range is not reversed, an angle writes
     /// all or none of its bounds and step in `deg`, `allowed` holds no value twice, and a segment
-    /// starts at or after the previous one's end. The schema allows one form only.
+    /// starts at or after the previous one's end. The schema allows one form only. A `default`
+    /// that fails the test is a load error at `default` (spec sketch, Inputs).
     pub(super) fn value_test(
+        &mut self,
+        decl: &BTreeMap<String, Value>,
+        ty: &Type,
+        default: Option<&Lit>,
+        path: &str,
+    ) -> Option<ValueTest> {
+        let test = self.constraint(decl, ty, path)?;
+        if let Some(code) = default.and_then(|d| test.test_val(&Val::from_lit(d))) {
+            self.report(invalid(
+                &format!("{path}/default"),
+                format!("a default that fails its value test ({code})"),
+            ));
+        }
+        Some(test)
+    }
+
+    /// The constraint form `decl` states, checked.
+    fn constraint(
         &mut self,
         decl: &BTreeMap<String, Value>,
         ty: &Type,
@@ -201,11 +224,11 @@ impl Loader {
 
     /// A `range`: two bounds, the first not greater than the second.
     fn range(&mut self, v: &Value, ty: &Type, path: &str) -> Option<[Bound; 2]> {
-        let Value::Array(items) = v else {
-            self.report(invalid(path, "not a list of two bounds"));
-            return None;
+        let items = match v {
+            Value::Array(items) => items.as_slice(),
+            _ => &[],
         };
-        let [lo, hi] = items.as_slice() else {
+        let [lo, hi] = items else {
             self.report(invalid(path, "not a list of two bounds"));
             return None;
         };
@@ -234,18 +257,15 @@ impl Loader {
         let lit = input_literal(v, ty, &self.scope).map_err(|e| expr_error(path, e));
         match self.keep(lit)? {
             Lit::Integer(i) => Some(Bound::Integer(i)),
-            Lit::Quantity { value, .. } => {
-                let (Some(Value::String(q)), Some(Value::String(u))) =
-                    (v.get_member("q"), v.get_member("u"))
-                else {
-                    self.report(invalid(path, "not a {q, u} literal with a decimal string"));
-                    return None;
+            Lit::Quantity { .. } => {
+                let exact = match (v.get_member("q"), v.get_member("u")) {
+                    (Some(Value::String(q)), Some(Value::String(u))) => ExactQuantity::parse(q, u),
+                    _ => None,
                 };
-                Some(Bound::Quantity {
-                    si: value,
-                    q: q.clone(),
-                    u: u.clone(),
-                })
+                if exact.is_none() {
+                    self.report(invalid(path, "not a {q, u} literal with a decimal string"));
+                }
+                exact.map(Bound::Quantity)
             }
             _ => unreachable!("an input of quantity or integer type"),
         }

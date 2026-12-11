@@ -98,7 +98,7 @@ impl Val {
     }
 
     /// A number as a double, an integer promoted; promotion is exact within the integer range.
-    fn num(&self) -> Result<f64, EvalError> {
+    pub(crate) fn num(&self) -> Result<f64, EvalError> {
         match self {
             Val::Integer(n) => Ok(*n as f64),
             Val::Number(x) => Ok(*x),

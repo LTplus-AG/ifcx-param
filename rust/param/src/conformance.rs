@@ -423,6 +423,16 @@ fn document_text(case: &Value) -> Result<String, Outcome> {
         .map_err(|e| Outcome::Fail(format!("document does not serialise: {e}")))
 }
 
+/// A resolver over a bundle of definitions by pin, each given as its canonical bytes; the
+/// digest is not read.
+fn bundle_resolver(bundle: Option<&Value>) -> impl Fn(&str, &str) -> Option<String> + '_ {
+    move |pin, _| {
+        bundle
+            .and_then(|b| get(b, pin))
+            .and_then(|d| canonical_string(d).ok())
+    }
+}
+
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(key),
@@ -2000,12 +2010,7 @@ mod limits {
     fn document(case: &Value, own: &str, code: &str) -> Result<Verdict, Outcome> {
         let text = document_text(case)?;
         // The bundle resolves each pin; its digests are all zeros, step 2 being outside these.
-        let bundle = get(case, "bundle");
-        let resolve = |pin: &str, _: &str| {
-            bundle
-                .and_then(|b| get(b, pin))
-                .and_then(|d| canonical_string(d).ok())
-        };
+        let resolve = bundle_resolver(get(case, "bundle"));
         let Err(diagnostics) = crate::document::Document::load_with(&text, &resolve) else {
             return Ok(Verdict::Accepted);
         };

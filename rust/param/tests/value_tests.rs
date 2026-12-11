@@ -4,15 +4,12 @@
 
 //! Value tests (`spec/value-resolution.md`, Range, step and allowed): the load checks on `range`,
 //! `step`, `allowed` and `steps`, the exact step test, and where a failing value is reported: a
-//! `default` at load, a flex value at `#/inputs/<id>`, a binding at the nested input.
+//! `default` at load, a flex value at `#/inputs/<id>`. `tests/uses.rs` tests a bound value.
 
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Failure;
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
-
-const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
 /// A source definition `example.org/test/<name>@1.0.0` with the given inputs, a material input
 /// `mat`, and `ops` as its `Body`.
@@ -171,14 +168,12 @@ fn the_step_test_is_exact() {
         fails("step", "#/inputs/w")
     );
     // A step in mm with a base in m: 1 m + 3 × 25 mm.
-    let mixed = stepped(
-        r#"{"q": "25", "u": "mm"}"#,
-        &format!(r#", "range": [{}, {}]"#, m("1"), m("2")),
-    );
-    let mixed = mixed.replace(
-        &format!(r#""default": {}"#, m("0")),
-        &format!(r#""default": {}"#, m("1")),
-    );
+    let mixed = one(&format!(
+        r#""type": "length", "default": {}, "range": [{}, {}], "step": {{"q": "25", "u": "mm"}}"#,
+        m("1"),
+        m("1"),
+        m("2")
+    ));
     assert_eq!(flex(&mixed, &format!(r#"{{"w": {}}}"#, m("1.075"))), None);
     assert_eq!(
         flex(&mixed, &format!(r#"{{"w": {}}}"#, m("1.07"))),
@@ -269,53 +264,4 @@ fn flex_values_are_tested_in_input_id_order() {
         flex(&text, &format!(r#"{{"b": {}}}"#, m("0.05"))),
         fails("step", "#/inputs/b")
     );
-}
-
-/// A bound value is tested at the nested input, under the use site, read at its binding; every
-/// binding evaluates first, so a later binding's error comes before it.
-#[test]
-fn a_bound_value_is_tested_at_the_nested_input() {
-    let leaf = definition(
-        "leaf",
-        &format!(
-            r#""n": {{"type": "integer", "default": 1, "range": [1, 3]}},
-            "w": {{"type": "length", "default": {}}}"#,
-            m("1")
-        ),
-        BLOCK,
-    );
-    let root = |values: &str| {
-        definition(
-            "root",
-            &format!(r#""w": {{"type": "length", "default": {}}}"#, m("1")),
-            &format!(
-                r#"[{{"op": "use", "id": "u", "ref": {{"definition": "example.org/test/leaf@1.0.0", "digest": "{ZEROS}"}}, "values": {values}}}]"#
-            ),
-        )
-    };
-    let run = |root: &str| {
-        let resolve =
-            |pin: &str, _: &str| (pin == "example.org/test/leaf@1.0.0").then(|| leaf.clone());
-        let doc = Document::load_with(root, &resolve).expect("loads");
-        let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
-        match doc.definition().evaluate(&given, &[]) {
-            Ok(_) => None,
-            Err(Failure::Evaluation { code, path, at, .. }) => Some((code, path, at)),
-            Err(other) => panic!("{other:?}"),
-        }
-    };
-    assert_eq!(run(&root(r#"{"n": "= 3", "mat": "= mat"}"#)), None);
-    assert_eq!(
-        run(&root(r#"{"n": "= 4", "mat": "= mat"}"#)),
-        Some((
-            "range",
-            "u#/inputs/n".to_string(),
-            Some("#/representations/0/ops/0/values/n".to_string())
-        ))
-    );
-    // `n` fails its test, then the binding of `w`, which sorts after it, fails as it evaluates.
-    let (code, path, _) =
-        run(&root(r#"{"n": "= 4", "w": "= w / 0", "mat": "= mat"}"#)).expect("fails");
-    assert_ne!(code, "range");
-    assert_eq!(path, "#/representations/0/ops/0/values/w");
 }
