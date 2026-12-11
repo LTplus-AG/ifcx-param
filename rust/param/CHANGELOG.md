@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- `definition`, new: `Resolve`, `Definition::load_with` and `Document::load_with`. A non-shared
+  `use` by `ref` loads: the resolver supplies each pinned definition, in either form, and it
+  loads before the document that uses it, once per pin however many sites use it. A pin found
+  nowhere is `unresolved` and one that resolves to another id or version `pinMismatch`, at
+  `ref`; a definition that fails to load is reported at `ref` with its own error's code, and a
+  cycle through `ref` is a load error there, found before the depth bound however long it is.
+  A cycle is found by `<id>@<version>`, whatever the digests. Each binding of `values` types as
+  the nested input it binds; a binding of a nested enum input is unsupported. `slot` and `shared: true` are
+  unsupported, except that a shared use in a `repeat`'s body is 1.1, a load error in a 1.0
+  document. A use with both `ref` and `slot` resolves no pin. Depth(d) past `limitUseDepth` (8)
+  and Uses(d) past `limitUseCount` (4,096) fail to load at `#`. Uses(d) and Cost(d) count each
+  use whose `ref` names a pin and that has no `slot`, and its definition, also when the pin
+  resolves to nothing that loads or the use's other members fail: by the bounds the
+  definition's load reached, or as a definition without uses when there is none. A use in the body of a keyless `repeat`, and
+  whatever an op that fails to load holds, count nothing. In Depth(d) a pin on a cycle
+  counts as a definition without uses, so a deeper chain beside a cycle still fails
+  `limitUseDepth`. A nested definition past a limit by its own bounds fails the root with that
+  code at `#` rather than at `ref`, unless a `repeat` of `max` 0 or an op that fails to load
+  holds the use (Depth aside, which neither changes). Evaluating a `use` evaluates its `at` and
+  bindings, then stops as unsupported: expanding it comes next.
+  `Definition::load` and `Document::load` resolve nothing, so a `use` there is now the load
+  error `unresolved`, where it was `unsupported`.
 - `definition`: `repeat` loads and evaluates. `count` must type as an integer and `key` as a
   string at load, computed or not (Annex C item 58); `max` is an integer literal up to
   `limitRepeat` (10,000), past which loading fails with `limitRepeat`. The index is bound in

@@ -2,15 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch` and
-//! `repeat`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
-//! graph slots; those ops are queued and load after it, depth first.
+//! Loading the ops that expand others (`spec/ops.md`, Structure): `group`, `switch`, `repeat`
+//! and `use`. Each loads into the op graph as an [`OpKind`] naming the ops it expands by their
+//! graph slots, which are queued and load after it, depth first, or for a `use` the nested
+//! definition, loaded before the document.
 
 use std::collections::BTreeMap;
 
+use super::cost::{Bounds, Past};
+use super::nest::Nested;
 use super::{
-    expr_error, invalid, present, str_member, token, unsupported, LoadError, Loader, Op, OpKind,
-    Scoped, Work, MAX_REPEAT,
+    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Loader, Op,
+    OpKind, Scoped, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
@@ -128,12 +131,8 @@ impl Loader {
         let max = match m.get("max") {
             Some(Value::Number(n)) if n.fract() == 0.0 && *n >= 0.0 => {
                 if *n > MAX_REPEAT as f64 {
-                    self.report(LoadError::Invalid {
-                        code: "limitRepeat",
-                        path: p("max"),
-                        message: format!("a max past limitRepeat ({MAX_REPEAT})"),
-                        source: None,
-                    });
+                    let message = format!("a max past limitRepeat ({MAX_REPEAT})");
+                    self.report(coded("limitRepeat", &p("max"), message));
                     None
                 } else {
                     Some(*n as i64)
@@ -171,7 +170,11 @@ impl Loader {
         };
         let outer = self.scope_id;
         let scope = inner.unwrap_or_else(|| self.scope.clone());
-        let scope = self.new_scope(Scoped { scope, keyless });
+        let scope = self.new_scope(Scoped {
+            scope,
+            keyless,
+            repeat: Some(format!("#{path}")),
+        });
         self.use_scope(scope);
         let key = m
             .get("key")
@@ -191,5 +194,142 @@ impl Loader {
             key: present(key)?,
             body: body?,
         })
+    }
+
+    /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
+    /// scope as the nested input it binds. Only a non-shared `use` by `ref` loads; `slot` and
+    /// `shared: true` are unsupported for now. A pin that did not resolve to a definition that
+    /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
+    /// `limitUseCount` or `limitCost` and this one passes it too, that is reported at `#`.
+    pub(super) fn use_op(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Op> {
+        let p = |k: &str| format!("{path}/{k}");
+        let members = ["ref", "slot", "values", "shared", "context"];
+        let common = self.common(m, path, &members, false);
+        if !m.contains_key("id") {
+            self.report(invalid(&p("id"), "missing: a use needs an id"));
+        }
+        if m.contains_key("context") {
+            let e = self.beyond("1.1", &p("context"), "member \"context\"");
+            self.report(e);
+        }
+        match m.get("shared") {
+            None | Some(Value::Bool(false)) => {}
+            // In a repeat's body, at any depth, a shared use is 1.1 (`spec/ops.md`, `repeat`).
+            Some(Value::Bool(true)) => {
+                let e = match self.in_repeat().cloned() {
+                    Some(r) => self.beyond(
+                        "1.1",
+                        &p("shared"),
+                        format!("a shared use in the body of the repeat at {r}"),
+                    ),
+                    None => unsupported(&p("shared"), "a shared use"),
+                };
+                self.report(e);
+            }
+            Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
+        }
+        let definition = match (m.get("ref"), m.contains_key("slot")) {
+            (Some(r), false) => self.pinned(r, &p("ref")),
+            (None, true) => {
+                self.report(unsupported(&p("slot"), "a use through a slot"));
+                None
+            }
+            _ => {
+                self.report(invalid(path, "a use takes exactly one of ref and slot"));
+                None
+            }
+        };
+        let values = match (m.get("values"), &definition) {
+            (Some(Value::Object(v)), Some(d)) => {
+                let mut out = BTreeMap::new();
+                for (id, v) in utf16_order(v) {
+                    let at = format!("{}/{}", p("values"), token(id));
+                    let Some(input) = d.inputs.get(id) else {
+                        self.report(invalid(
+                            &at,
+                            format!("the nested definition has no input {id:?}"),
+                        ));
+                        continue;
+                    };
+                    if let Type::Enum(_) = input.ty {
+                        self.report(unsupported(&at, "a binding of a nested enum input"));
+                        continue;
+                    }
+                    if let Some(node) = self.expr(Some(v), &at, &input.ty) {
+                        out.insert(id.clone(), node);
+                    }
+                }
+                Some(out)
+            }
+            (Some(Value::Object(_)), None) | (None, _) => Some(BTreeMap::new()),
+            (Some(_), _) => {
+                self.report(invalid(&p("values"), "not an object"));
+                None
+            }
+        };
+        match (common, definition, values) {
+            (Some((when, at)), Some(definition), Some(values)) => Some(Op {
+                path: format!("#{path}"),
+                when,
+                at,
+                kind: OpKind::Use { definition, values },
+            }),
+            (_, definition, _) => {
+                // The empty slot still counts a definition that loaded.
+                if let Some(d) = definition {
+                    let (uses, cost) = (d.uses, d.cost);
+                    let bounds = Bounds { uses, cost };
+                    self.use_past = Some(Past {
+                        bounds,
+                        errors: Vec::new(),
+                    });
+                }
+                None
+            }
+        }
+    }
+
+    /// The definition a `ref` pins, loaded before this document, or None with the reason
+    /// reported.
+    fn pinned(&mut self, r: &Value, path: &str) -> Option<std::sync::Arc<super::Definition>> {
+        let Some((pin, digest)) = super::nest::pin(r) else {
+            self.report(invalid(path, "not a {definition, digest} pin"));
+            return None;
+        };
+        let at = |code, message: String| coded(code, path, message);
+        let (bounds, errors) = match self.nested.uses.get(&(pin.clone(), digest)).cloned() {
+            Some(Nested::Loaded(d)) => return Some(d),
+            Some(Nested::Unresolved) | None => {
+                let e = at("unresolved", format!("{pin} is found nowhere"));
+                (Bounds::default(), vec![e])
+            }
+            Some(Nested::PinMismatch(found)) => {
+                let e = at("pinMismatch", format!("{pin} resolved to {found}"));
+                (Bounds::default(), vec![e])
+            }
+            Some(Nested::Cycle) => {
+                let e = at("load", format!("{pin} is on a cycle of refs"));
+                (Bounds::default(), vec![e])
+            }
+            // Past `limitUseDepth`, Depth(d) passes it too, at `#`.
+            Some(Nested::Failed(codes, bounds)) => {
+                let errors = codes
+                    .into_iter()
+                    .filter(|c| *c != "limitUseDepth")
+                    .map(|code| {
+                        if code == "unsupported" {
+                            let what = format!("{pin}, which uses what this evaluator does not");
+                            unsupported(path, what)
+                        } else {
+                            at(code, format!("{pin} fails to load with {code}"))
+                        }
+                    });
+                (bounds, errors.collect())
+            }
+        };
+        // The errors wait for this definition's bounds, to which the use still adds one use
+        // and its definition's bounds as far as they are known.
+        self.use_past = Some(Past { bounds, errors });
+        None
     }
 }

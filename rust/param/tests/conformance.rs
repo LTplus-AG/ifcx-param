@@ -43,7 +43,7 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 91, 49),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 43, 31),
+    ("limits.json", Limits, 43, 32),
     ("load.json", Load, 7, 7),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 51, 0),
@@ -1234,7 +1234,7 @@ fn limit_cases_check_what_they_pin() {
         r#""text": "= map([1 m], z => z)", "outcome": {"kind": "evaluation"}"#
     )));
     // A document case loads the document in either form: one that fails to load is not "ok",
-    // a load error with the case's own code passes, and a bundle of definitions waits.
+    // and a load error with the case's own code passes. Its bundle resolves the pins.
     assert!(failed(&case(
         "limitDigits",
         r#""document": {}, "outcome": "ok""#
@@ -1276,11 +1276,90 @@ fn limit_cases_check_what_they_pin() {
         )),
         Outcome::NotYet(NotYet::Limit)
     );
-    assert_eq!(
-        outcome(&case(
-            "limitUseDepth",
-            r#""document": {}, "bundle": [], "outcome": "ok""#
-        )),
-        Outcome::NotYet(NotYet::Subset)
+    let using = |pin: &str| {
+        format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/u", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy", "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u", "ref": {{"definition": "{pin}", "digest": "sha256-{}"}}}}]}}]}}"#,
+            "0".repeat(64)
+        )
+    };
+    let leaf = r#"{"form": "source", "kind": "definition", "id": "example.org/leaf", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy"}"#;
+    let ok = format!(
+        r#""document": {}, "bundle": {{"example.org/leaf@1.0.0": {leaf}}}, "outcome": "ok""#,
+        using("example.org/leaf@1.0.0")
+    );
+    assert_eq!(outcome(&case("limitUseDepth", &ok)), Outcome::Pass);
+    let unresolved = format!(
+        r#""document": {}, "bundle": {{}}, "outcome": "ok""#,
+        using("example.org/leaf@1.0.0")
+    );
+    assert!(failed(&case("limitUseDepth", &unresolved)));
+}
+
+/// A worked example of a definition with a `use` loads it with the vectors' document of its
+/// digest. One the vectors do not hold waits rather than fails; with it, evaluation goes on.
+#[test]
+fn an_example_resolves_its_uses_by_digest() {
+    // The canonical form of a source definition, its uses resolved to `leaf`.
+    let canonical = |name: &str, inputs: &str, ops: &str, leaf: &str| {
+        let source = format!(
+            r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+            "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+            "inputs": {inputs},
+            "representations": [{{"identifier": "Body", "ops": {ops}}}]}}"#
+        );
+        let resolve = |_: &str, _: &str| Some(leaf.to_string());
+        let doc = ifcx_param::document::Document::load_with(&source, &resolve).unwrap();
+        doc.canonical().to_string()
+    };
+    let block = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+    let mat = r#"{"mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}}"#;
+    let leaf = canonical("leaf", mat, block, "");
+    let pin = ifcx_param::hash::digest(leaf.as_bytes());
+    let ops = format!(
+        r#"[{{"op": "use", "id": "u", "ref": {{"definition": "example.org/test/leaf@1.0.0", "digest": "{pin}"}}}}]"#
+    );
+    let root = canonical("root", "{}", &ops, &leaf);
+    let digest = ifcx_param::hash::digest(root.as_bytes());
+    let file = format!(
+        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
+    );
+    let outcome = |documents: &[&str]| {
+        let report = run_with(Kind::Records, &file, documents).unwrap();
+        report
+            .cases
+            .into_iter()
+            .map(|c| c.outcome)
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(&outcome(&[&root])[..], [Wait(NotYet::Definition)]));
+    assert!(matches!(
+        &outcome(&[&root, &leaf])[..],
+        [Wait(NotYet::Subset)]
+    ));
+    // An error of its own fails the example, an unresolved use beside it or not.
+    let Ok(Value::Object(mut doc)) = parse(&root) else {
+        panic!("not an object")
+    };
+    let Some(Value::Array(entries)) = doc.get_mut("representations") else {
+        panic!("no representations")
+    };
+    let Some(Value::Object(entry)) = entries.first_mut() else {
+        panic!("no entry")
+    };
+    let Some(Value::Array(ops)) = entry.get_mut("ops") else {
+        panic!("no ops")
+    };
+    // Two uses of the same id.
+    ops.push(ops[0].clone());
+    let bad = canonical_string(&Value::Object(doc)).unwrap();
+    let digest = ifcx_param::hash::digest(bad.as_bytes());
+    let file = format!(
+        r#"{{"spec": "", "trig": [], "examples": [{{"name": "e", "digest": "{digest}"}}]}}"#
+    );
+    let report = run_with(Kind::Records, &file, &[&bad]).unwrap();
+    assert!(
+        matches!(&report.cases[..], [c] if fails("a second op with the id", &c.outcome)),
+        "{:?}",
+        report.cases[0].outcome
     );
 }

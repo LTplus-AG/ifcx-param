@@ -1,0 +1,333 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Nested definitions (`spec/ops.md`, `use`): each definition a document's `use` ops pin by
+//! `ref`, resolved through the caller's [`Resolve`] and loaded before the document that uses it.
+//! One root load resolves and loads each pin once, however many sites and documents use it, and
+//! holds it once. A walk over the pins finds the cycles first (`spec/limits.md`, The static
+//! recurrence), then the definitions load from the leaves up, so loading never recurses and what
+//! a pin resolves to does not depend on where it is used.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use super::cost::Bounds;
+use super::{normalise_source, Definition, LoadError, Member};
+use crate::jcs::{parse_document, Value};
+
+/// Finds the definition documents a `use` pins by `ref` (`spec/evaluation.md`, step 2).
+///
+/// Checking the digest and the pin list is the resolver's: a document it returns is loaded as
+/// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver.
+pub trait Resolve {
+    /// The text of the definition document pinned as `definition` (`<id>@<version>`) with
+    /// `digest`, in either form, or `None` when it is found nowhere (`unresolved`).
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String>;
+}
+
+impl<F: Fn(&str, &str) -> Option<String>> Resolve for F {
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        self(definition, digest)
+    }
+}
+
+/// `limitUseDepth`: the deepest chain of nested uses.
+pub(super) const MAX_USE_DEPTH: u32 = 8;
+
+/// `limitUseCount`: the use occurrences a definition's expansion can reach.
+pub(super) const MAX_USE_COUNT: u64 = 4096;
+
+/// What a pin resolved to.
+#[derive(Debug, Clone)]
+pub(super) enum Nested {
+    Loaded(Arc<Definition>),
+    /// The document failed to load: the registry codes of its load errors, and the Uses(d)
+    /// and Cost(d) its load reached.
+    Failed(BTreeSet<&'static str>, Bounds),
+    /// The resolver found no document.
+    Unresolved,
+    /// The document found has this other `<id>@<version>`.
+    PinMismatch(String),
+    /// The definition is on a cycle of refs: a chain of them returns to it.
+    Cycle,
+}
+
+/// A pin and its digest.
+pub(super) type Pin = (String, String);
+
+/// What the pins of one document resolved to, and its Depth(d) (`spec/limits.md`, The static
+/// recurrence): 0 without uses, otherwise the greatest 1 + Depth(d′) over its uses, at any
+/// depth of its ops. Depth is read off the pins, so it is known whether or not each nested
+/// definition loads.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Prepared {
+    pub(super) uses: BTreeMap<Pin, Nested>,
+    pub(super) depth: u32,
+}
+
+/// The nested definitions of one root load.
+pub(crate) struct Nest<'r> {
+    resolver: &'r dyn Resolve,
+    loaded: BTreeMap<Pin, Nested>,
+    /// Depth(d) of each pin read and not on a cycle.
+    depths: BTreeMap<Pin, u32>,
+    /// The root's `<id>@<version>`, once its load prepares.
+    root: Option<String>,
+}
+
+impl<'r> Nest<'r> {
+    pub(crate) fn new(resolver: &'r dyn Resolve) -> Self {
+        Self {
+            resolver,
+            loaded: BTreeMap::new(),
+            depths: BTreeMap::new(),
+            root: None,
+        }
+    }
+
+    /// What each pin of `doc`'s `use` ops resolves to, loading every one not loaded yet. `doc`
+    /// is the document about to load, the root first. A nested document's pins are all loaded
+    /// by then, since the walk loads each definition after the pins it names.
+    pub(super) fn prepare(&mut self, doc: &Value) -> Prepared {
+        if self.root.is_none() {
+            self.root = Some(pin_of(doc).unwrap_or_default());
+        }
+        let pins = ref_pins(doc);
+        let new: Vec<Pin> = pins
+            .iter()
+            .filter(|p| !self.loaded.contains_key(*p))
+            .cloned()
+            .collect();
+        if !new.is_empty() {
+            self.walk(new);
+        }
+        Prepared {
+            depth: self.depth(&pins),
+            uses: pins
+                .into_iter()
+                .map(|pin| {
+                    let nested = self.loaded[&pin].clone();
+                    (pin, nested)
+                })
+                .collect(),
+        }
+    }
+
+    /// Depth(d) of a document that names `pins`, as deep as it can be measured: a pin on a
+    /// cycle, reported where it is named, or one that resolved to no definition counts as a
+    /// definition without uses, so a cycle hides no chain past `limitUseDepth`.
+    fn depth(&self, pins: &[Pin]) -> u32 {
+        pins.iter()
+            .map(|p| self.depths.get(p).map_or(1, |d| d.saturating_add(1)))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Resolves and parses every pin reachable from `starts` that is not loaded yet, each once.
+    /// Then each pin whose `<id>@<version>` is on a cycle of refs is one: a cycle is found over
+    /// `<id>@<version>`, whatever the digests, with the root a definition like the others. Then
+    /// the other pins load, each after the pins it names. A pin that does not read keeps what it
+    /// resolved to (`unresolved`, `pinMismatch`, its parse error) even when its `<id>@<version>`
+    /// is on a cycle, since that says more. Iterative, and no outcome depends on the order the
+    /// pins are reached in.
+    fn walk(&mut self, starts: Vec<Pin>) {
+        let root = self.root.clone().unwrap_or_default();
+        let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
+        let mut todo = starts.clone();
+        while let Some(pin) = todo.pop() {
+            if self.loaded.contains_key(&pin) || docs.contains_key(&pin) {
+                continue;
+            }
+            let Some(doc) = self.read(&pin) else {
+                continue;
+            };
+            if pin.0 == root {
+                // The root's own id under some digest: a cycle, read only so that a pin that
+                // does not read keeps its outcome, as at any other id.
+                self.loaded.insert(pin, Nested::Cycle);
+            } else {
+                let refs = ref_pins(&doc);
+                todo.extend(refs.iter().rev().cloned());
+                docs.insert(pin, (refs, doc));
+            }
+        }
+        // The refs between the definitions read, and from the root, by `<id>@<version>`. A ref
+        // to a pin that did not read is no edge: it closes no cycle. A pin of the root's id that
+        // read is a cycle, the root's node.
+        let loaded = &self.loaded;
+        let edge = |p: &Pin| {
+            docs.contains_key(p) || (p.0 == root && matches!(loaded.get(p), Some(Nested::Cycle)))
+        };
+        let mut ids: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        ids.insert(
+            &root,
+            starts.iter().filter(|p| edge(p)).map(|p| &*p.0).collect(),
+        );
+        for (pin, (refs, _)) in &docs {
+            let to = refs.iter().filter(|p| edge(p)).map(|p| &*p.0);
+            ids.entry(&pin.0).or_default().extend(to);
+        }
+        let cyclic: BTreeSet<String> = cyclic(&ids).into_iter().map(str::to_string).collect();
+        let (cycle, mut acyclic): (BTreeMap<_, _>, BTreeMap<_, _>) = docs
+            .into_iter()
+            .partition(|(pin, _)| cyclic.contains(&pin.0));
+        for pin in cycle.into_keys() {
+            self.loaded.insert(pin, Nested::Cycle);
+        }
+        // The rest form no cycle, so each loads after the pins it names, depth first.
+        while let Some(first) = acyclic.keys().next().cloned() {
+            let mut stack = vec![(first, 0)];
+            while let Some((pin, next)) = stack.pop() {
+                let Some((refs, _)) = acyclic.get(&pin) else {
+                    continue;
+                };
+                match refs.get(next).cloned() {
+                    Some(child) => {
+                        stack.push((pin, next + 1));
+                        stack.push((child, 0));
+                    }
+                    None => {
+                        let (refs, doc) = acyclic.remove(&pin).expect("read");
+                        let depth = self.depth(&refs);
+                        self.depths.insert(pin.clone(), depth);
+                        let nested = self.load(doc);
+                        self.loaded.insert(pin, nested);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The document `pin` resolves to, parsed, when it is the definition pinned; otherwise
+    /// None, with what it resolved to recorded.
+    fn read(&mut self, pin: &Pin) -> Option<Value> {
+        let outcome = match self.resolver.resolve(&pin.0, &pin.1) {
+            None => Nested::Unresolved,
+            Some(text) => match parse_document(&text).map(source_normalised) {
+                Err(e) => {
+                    let code = LoadError::from_json(e).registry_code();
+                    Nested::Failed(BTreeSet::from([code]), Bounds::default())
+                }
+                Ok(doc) => match pin_of(&doc) {
+                    Some(found) if found == pin.0 => return Some(doc),
+                    found => Nested::PinMismatch(found.unwrap_or_default()),
+                },
+            },
+        };
+        self.loaded.insert(pin.clone(), outcome);
+        None
+    }
+
+    /// Loads a nested document in either form, as [`crate::document::Document::load`] does,
+    /// every pin it names already resolved.
+    fn load(&mut self, doc: Value) -> Nested {
+        match Definition::load_any(doc, self) {
+            Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
+            Err(f) => Nested::Failed(
+                f.errors.iter().map(LoadError::registry_code).collect(),
+                f.bounds,
+            ),
+        }
+    }
+}
+
+/// A source document as it loads, every string in NFC, so its pins are those its load reads;
+/// any other as it stands.
+fn source_normalised(doc: Value) -> Value {
+    match doc.get_member("form") == Some(&Value::String("source".into())) {
+        true => normalise_source(&doc),
+        false => doc,
+    }
+}
+
+/// The nodes of `graph` on a cycle: each member of a strongly connected component with more
+/// than one member or an edge to itself, by Tarjan's algorithm, iteratively. Every node an edge
+/// names is a key of `graph`.
+fn cyclic<'a>(graph: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    let mut index: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut stack: Vec<&str> = Vec::new();
+    let mut on_stack: BTreeSet<&str> = BTreeSet::new();
+    for &start in graph.keys() {
+        if index.contains_key(start) {
+            continue;
+        }
+        let mut calls = vec![(start, graph[start].iter())];
+        index.insert(start, (index.len(), index.len()));
+        stack.push(start);
+        on_stack.insert(start);
+        while let Some((v, edges)) = calls.last_mut() {
+            let v = *v;
+            if let Some(&w) = edges.next() {
+                if !index.contains_key(w) {
+                    index.insert(w, (index.len(), index.len()));
+                    stack.push(w);
+                    on_stack.insert(w);
+                    calls.push((w, graph[w].iter()));
+                } else if on_stack.contains(w) {
+                    let i = index[w].0;
+                    let low = &mut index.get_mut(v).expect("visited").1;
+                    *low = (*low).min(i);
+                }
+                continue;
+            }
+            calls.pop();
+            let (i, low) = index[v];
+            if let Some((u, _)) = calls.last() {
+                let up = &mut index.get_mut(u).expect("visited").1;
+                *up = (*up).min(low);
+            }
+            if low == i {
+                let at = stack.iter().rposition(|&n| n == v).expect("on the stack");
+                let component = stack.split_off(at);
+                for n in &component {
+                    on_stack.remove(n);
+                }
+                if component.len() > 1 || graph[v].contains(v) {
+                    out.extend(component);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A document's `<id>@<version>`.
+fn pin_of(doc: &Value) -> Option<String> {
+    match (doc.get_member("id"), doc.get_member("version")) {
+        (Some(Value::String(id)), Some(Value::String(v))) => Some(format!("{id}@{v}")),
+        _ => None,
+    }
+}
+
+/// The pin a `use` op's `ref` holds, when it is a `{definition, digest}` of strings.
+pub(super) fn pin(r: &Value) -> Option<Pin> {
+    match (r.get_member("definition"), r.get_member("digest")) {
+        (Some(Value::String(d)), Some(Value::String(g))) => Some((d.clone(), g.clone())),
+        _ => None,
+    }
+}
+
+/// The pins of every `use` op in `doc`'s representations that has a well-formed `ref` and no
+/// `slot`, in document order. Iterative, since ops nest as deep as the document does.
+fn ref_pins(doc: &Value) -> Vec<Pin> {
+    let mut out = Vec::new();
+    let mut todo: Vec<&Value> = doc.get_member("representations").into_iter().collect();
+    while let Some(v) = todo.pop() {
+        match v {
+            Value::Array(items) => todo.extend(items.iter().rev()),
+            Value::Object(m) => {
+                // A use with both `ref` and `slot` is a load error that names no pin.
+                if v.get_member("op") == Some(&Value::String("use".into()))
+                    && !m.contains_key("slot")
+                {
+                    out.extend(m.get("ref").and_then(pin));
+                }
+                todo.extend(m.values().rev());
+            }
+            _ => {}
+        }
+    }
+    out
+}

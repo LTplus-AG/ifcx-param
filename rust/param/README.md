@@ -31,7 +31,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
   entries of `block` and `extrude` ops composed through `group`, `switch` and `repeat`, block
-  envelopes, ports, anchors). A construct of a
+  envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
+  the definition it pins found through a `Resolve` the caller gives; expanding one at evaluation
+  is not implemented yet. A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. It reports every load error of a
@@ -104,7 +106,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `uses`, `packages` and `cuts` empty and no `base`, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit. Other error cases wait once they lower and type |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
 
 The runner relies on these members:
 

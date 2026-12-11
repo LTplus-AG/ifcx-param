@@ -105,6 +105,7 @@ impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
+pub fn ifcx_param::definition::Definition::load_with(bytes: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
 impl core::clone::Clone for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::clone(&self) -> ifcx_param::definition::Definition
 impl core::fmt::Debug for ifcx_param::definition::Definition
@@ -158,6 +159,10 @@ pub fn ifcx_param::definition::ValidationError::eq(&self, other: &ifcx_param::de
 impl core::fmt::Debug for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
+pub trait ifcx_param::definition::Resolve
+pub fn ifcx_param::definition::Resolve::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
+impl<F: core::ops::function::Fn(&str, &str) -> core::option::Option<alloc::string::String>> ifcx_param::definition::Resolve for F
+pub fn F::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
 pub fn ifcx_param::definition::stale_marker() -> ifcx_param::jcs::Value
 pub mod ifcx_param::document
 #[non_exhaustive] pub enum ifcx_param::document::Form
@@ -199,6 +204,7 @@ pub fn ifcx_param::document::Document::describe(&self) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String]) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
 pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 impl core::clone::Clone for ifcx_param::document::Document
 pub fn ifcx_param::document::Document::clone(&self) -> ifcx_param::document::Document
 impl core::fmt::Debug for ifcx_param::document::Document

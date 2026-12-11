@@ -19,8 +19,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::definition::{Definition, Evaluation, Failure, LoadError, Member, SourceSpan};
-use crate::jcs::{canonical_string, parse_document, Value};
+use crate::definition::{
+    Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
+};
+use crate::jcs::{parse_document, Value};
 
 /// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
 /// the AST the digests are taken over.
@@ -84,7 +86,15 @@ impl Document {
     /// field path; never an empty list. A source document is checked against the canonical
     /// schema once its expressions lower, so a schema failure shows only when no other load
     /// error remains.
+    ///
+    /// A `use` by `ref` is `unresolved`: [`Document::load_with`] resolves it.
     pub fn load(text: &str) -> Result<Self, Vec<Diagnostic>> {
+        Self::load_with(text, &|_: &str, _: &str| None)
+    }
+
+    /// As [`Document::load`], with each definition a `use` pins by `ref` found through
+    /// `resolver` ([`Definition::load_with`]).
+    pub fn load_with(text: &str, resolver: &dyn Resolve) -> Result<Self, Vec<Diagnostic>> {
         let parsed = parse_document(text).map_err(|e| vec![json_error(e)])?;
         let form = match &parsed {
             Value::Object(m) if m.get("form") == Some(&Value::String("source".into())) => {
@@ -92,14 +102,13 @@ impl Document {
             }
             _ => Form::Canonical,
         };
-        let loaded = match form {
-            Form::Source => Definition::load_source(&parsed),
-            Form::Canonical => canonical_string(&parsed)
-                .map_err(|e| vec![LoadError::from_json(e)])
-                .and_then(|bytes| Definition::load(&bytes).map(|d| (d, bytes, parsed))),
-        };
-        let (definition, canonical, document) = loaded
-            .map_err(|errors| errors.into_iter().map(Diagnostic::load).collect::<Vec<_>>())?;
+        let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
+        let (definition, canonical, document) = loaded.map_err(|f| {
+            f.errors
+                .into_iter()
+                .map(Diagnostic::load)
+                .collect::<Vec<_>>()
+        })?;
         Ok(Self {
             form,
             definition,

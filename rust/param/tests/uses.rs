@@ -1,0 +1,1014 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A non-shared `use` by `ref` (`spec/ops.md`, Structure): the definition it pins is resolved
+//! through the caller and loaded first, its bindings are typed as the nested inputs, and the
+//! static recurrence (`spec/limits.md`) bounds the uses.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+use ifcx_param::definition::Failure;
+use ifcx_param::document::Document;
+use ifcx_param::jcs::{parse, Value};
+
+const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A source definition `example.org/test/<name>@1.0.0` with a length input `w` (1 m), an
+/// integer input `n` (1), an enum input `side`, a material input `mat`, and `ops` as its `Body`.
+fn definition(name: &str, ops: &str) -> String {
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "enums": {{"Side": ["left", "right"]}},
+        "inputs": {{"w": {{"type": "length", "default": {{"q": "1", "u": "m"}}}},
+            "n": {{"type": "integer", "default": 1}},
+            "side": {{"type": {{"enum": "Side"}}, "default": {{"enum": "Side", "member": "left"}}}},
+            "mat": {{"type": "material", "default": {{"uri": "https://example.org/steel"}}}}}},
+        "representations": [{{"identifier": "Body", "ops": {ops}}}]}}"#
+    )
+}
+
+/// A block of `w` by 1 m by 1 m in `mat`.
+const BLOCK: &str = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, w]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+
+/// A `use` op `id` of `example.org/test/<name>@1.0.0`, with the given extra members.
+fn use_op(id: &str, name: &str, extra: &str) -> String {
+    format!(
+        r#"{{"op": "use", "id": "{id}", "ref": {{"definition": "example.org/test/{name}@1.0.0", "digest": "{ZEROS}"}}{extra}}}"#
+    )
+}
+
+/// Loads `root` with the definitions of `bundle`, by name, as the resolver finds them; counts
+/// each lookup in `calls`.
+fn load_counting(
+    root: &str,
+    bundle: &[(&str, String)],
+    calls: &Cell<usize>,
+) -> Result<Document, Vec<String>> {
+    let bundle: BTreeMap<String, String> = bundle
+        .iter()
+        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
+        .collect();
+    let resolve = |pin: &str, _: &str| {
+        calls.set(calls.get() + 1);
+        bundle.get(pin).cloned()
+    };
+    Document::load_with(root, &resolve).map_err(|errors| {
+        errors
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} {}",
+                    d.code.unwrap_or("-"),
+                    d.path.as_deref().unwrap_or("")
+                )
+            })
+            .collect()
+    })
+}
+
+fn load(root: &str, bundle: &[(&str, String)]) -> Result<Document, Vec<String>> {
+    load_counting(root, bundle, &Cell::new(0))
+}
+
+fn leaf() -> (&'static str, String) {
+    ("leaf", definition("leaf", BLOCK))
+}
+
+#[test]
+fn a_use_by_ref_loads_its_definition_through_the_resolver() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}]",
+            use_op(
+                "u",
+                "leaf",
+                r#", "values": {"w": "= w * 2", "mat": "= mat"}"#
+            )
+        ),
+    );
+    load(&root, &[leaf()]).expect("loads");
+    // Without a resolver the pin is found nowhere.
+    let Err(errors) = Document::load(&root) else {
+        panic!("loads")
+    };
+    assert_eq!(errors[0].code, Some("unresolved"));
+    assert_eq!(
+        errors[0].path.as_deref(),
+        Some("#/representations/0/ops/0/ref")
+    );
+}
+
+#[test]
+fn bindings_are_typed_as_the_nested_inputs() {
+    let with = |values: &str| {
+        let root = definition("root", &format!("[{}]", use_op("u", "leaf", values)));
+        load(&root, &[leaf()]).err().unwrap_or_default()
+    };
+    let at = "#/representations/0/ops/0/values";
+    assert_eq!(
+        with(r#", "values": {"w": "= n"}"#),
+        [format!("load {at}/w")]
+    );
+    assert_eq!(
+        with(r#", "values": {"depth": "= w"}"#),
+        [format!("load {at}/depth")]
+    );
+    // The parent cannot name the nested enum, so a binding of one waits.
+    assert_eq!(
+        with(r#", "values": {"side": "= 1"}"#),
+        [format!("unsupported {at}/side")]
+    );
+}
+
+#[test]
+fn a_pin_that_does_not_load_is_reported_at_ref() {
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let at = "#/representations/0/ops/0/ref";
+    // Another id and version than the pin.
+    let other = ("leaf", definition("other", BLOCK));
+    assert_eq!(
+        load(&root, &[other]).err(),
+        Some(vec![format!("pinMismatch {at}")])
+    );
+    // A nested definition that fails to load, with the code of its error.
+    let broken = ("leaf", definition("leaf", r#"[{"op": "block"}]"#));
+    assert_eq!(
+        load(&root, &[broken]).err(),
+        Some(vec![format!("load {at}")])
+    );
+    // A cycle between definitions through ref.
+    let a = definition("a", &format!("[{}]", use_op("u", "b", "")));
+    let b = ("b", definition("b", &format!("[{}]", use_op("u", "a", ""))));
+    let a_in_bundle = ("a", a.clone());
+    assert_eq!(
+        load(&a, &[b, a_in_bundle]).err(),
+        Some(vec![format!("load {at}")])
+    );
+}
+
+#[test]
+fn slot_and_shared_uses_wait() {
+    let at = "#/representations/0/ops/0";
+    let root = definition(
+        "root",
+        &format!("[{}]", use_op("u", "leaf", r#", "shared": true"#)),
+    );
+    assert_eq!(
+        load(&root, &[leaf()]).err(),
+        Some(vec![format!("unsupported {at}/shared")])
+    );
+    let root = definition("root", r#"[{"op": "use", "id": "u", "slot": "frame"}]"#);
+    assert_eq!(
+        load(&root, &[]).err(),
+        Some(vec![format!("unsupported {at}/slot")])
+    );
+    // In a repeat's body, at any depth, a shared use is 1.1: a load error in a 1.0 document.
+    let shared = use_op("u", "leaf", r#", "shared": true"#);
+    let group = format!(r#"{{"op": "group", "id": "g", "ops": [{shared}]}}"#);
+    let root = definition("root", &format!("[{}]", keyed("r", "i", 2, &group)));
+    assert_eq!(
+        load(&root, &[leaf()]).err(),
+        Some(vec![format!("load {at}/body/ops/0/shared")])
+    );
+}
+
+/// A chain of `n` definitions, each using the next, the last a block: Depth(d) is `n`.
+fn chain(n: usize) -> (String, Vec<(String, String)>) {
+    let name = |i: usize| format!("c{i}");
+    let doc = |i: usize| match i {
+        _ if i == n => definition(&name(i), BLOCK),
+        _ => definition(&name(i), &format!("[{}]", use_op("u", &name(i + 1), ""))),
+    };
+    (doc(0), (1..=n).map(|i| (name(i), doc(i))).collect())
+}
+
+#[test]
+fn uses_nest_at_most_limit_use_depth_deep() {
+    let depth = |n| {
+        let (root, bundle) = chain(n);
+        let bundle: Vec<(&str, String)> = bundle
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.clone()))
+            .collect();
+        load(&root, &bundle).err()
+    };
+    assert_eq!(depth(8), None);
+    assert_eq!(depth(9), Some(vec!["limitUseDepth #".to_string()]));
+    // Far deeper, each definition of the chain loads once and fails on its own Depth.
+    assert_eq!(depth(40), Some(vec!["limitUseDepth #".to_string()]));
+}
+
+/// Each definition `(name, uses)`: a `use` of each named one, or a block when it names none.
+fn graph(defs: &[(&str, &[&str])]) -> Vec<(String, String)> {
+    defs.iter()
+        .map(|(name, uses)| {
+            let ops = match uses.is_empty() {
+                true => BLOCK.to_string(),
+                false => {
+                    let ops: Vec<String> = uses
+                        .iter()
+                        .enumerate()
+                        .map(|(i, u)| use_op(&format!("u{i}"), u, ""))
+                        .collect();
+                    format!("[{}]", ops.join(", "))
+                }
+            };
+            (name.to_string(), definition(name, &ops))
+        })
+        .collect()
+}
+
+fn load_graph(root: &str, defs: &[(String, String)]) -> Vec<String> {
+    let doc = defs
+        .iter()
+        .find(|(n, _)| n == root)
+        .expect("root")
+        .1
+        .clone();
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    load(&doc, &bundle).err().unwrap_or_default()
+}
+
+/// The cycle check comes before the depth bound (`spec/limits.md`, The static recurrence): a
+/// cycle through more definitions than `limitUseDepth` allows is still a cycle.
+#[test]
+fn a_cycle_longer_than_the_depth_limit_is_a_cycle() {
+    let names: Vec<String> = (0..12).map(|i| format!("c{i}")).collect();
+    let next: Vec<[&str; 1]> = (0..12).map(|i| [names[(i + 1) % 12].as_str()]).collect();
+    let defs: Vec<(&str, &[&str])> = (0..12).map(|i| (names[i].as_str(), &next[i][..])).collect();
+    let root = graph(&[("root", &["c0"])]);
+    let all = [root, graph(&defs)].concat();
+    assert_eq!(
+        load_graph("root", &all),
+        ["load #/representations/0/ops/0/ref"]
+    );
+}
+
+/// What a pin resolves to does not depend on where it is used, so the errors do not depend on
+/// the order of the ops.
+#[test]
+fn errors_do_not_depend_on_where_a_definition_is_reached_first() {
+    // c1 to c7, then x at level 8 using y at level 9; `a` reaches x at level 2.
+    let chain: Vec<(String, [String; 1])> = (1..=7)
+        .map(|i| {
+            (
+                format!("c{i}"),
+                [if i == 7 {
+                    "x".to_string()
+                } else {
+                    format!("c{}", i + 1)
+                }],
+            )
+        })
+        .collect();
+    let mut defs: Vec<(String, String)> = chain
+        .iter()
+        .flat_map(|(n, u)| graph(&[(n.as_str(), &[u[0].as_str()])]))
+        .collect();
+    defs.extend(graph(&[("x", &["y"]), ("y", &[])]));
+    let bad = format!("[{}]", use_op("u", "x", r#", "values": {"w": "= n"}"#));
+    defs.push(("a".into(), definition("a", &bad)));
+    for (first, second, at) in [("c1", "a", 1), ("a", "c1", 0)] {
+        defs.push((
+            "root".into(),
+            definition(
+                "root",
+                &format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, "")),
+            ),
+        ));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "limitUseDepth #".to_string(),
+                format!("load #/representations/0/ops/{at}/ref")
+            ]
+        );
+        defs.pop();
+    }
+    // A broken definition reached at level 8 through one use and at level 3 through another.
+    let mut defs = graph(&[("a", &["p"]), ("b", &["c"]), ("c", &["p"]), ("p", &["e3"])]);
+    for i in 3..7 {
+        defs.extend(graph(&[(&format!("e{i}"), &[&format!("e{}", i + 1)])]));
+    }
+    defs.push((
+        "e7".into(),
+        definition("e7", &format!("[{}]", use_op("u", "bad", ""))),
+    ));
+    defs.push(("bad".into(), definition("bad", r#"[{"op": "block"}]"#)));
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        defs.push((
+            "root".into(),
+            definition(
+                "root",
+                &format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, "")),
+            ),
+        ));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "limitUseDepth #",
+                "load #/representations/0/ops/0/ref",
+                "load #/representations/0/ops/1/ref"
+            ]
+        );
+        defs.pop();
+    }
+}
+
+/// Each pin is resolved once per root load, however many documents name it: here each of 120
+/// definitions uses every later one. Uses and Cost double at each level, and a definition that
+/// fails still adds its bounds, so the root passes all three limits.
+#[test]
+fn each_pin_resolves_once_in_a_dense_graph() {
+    let n = 120;
+    let names: Vec<String> = (0..n).map(|i| format!("d{i}")).collect();
+    let later: Vec<Vec<&str>> = (0..n)
+        .map(|i| names[i + 1..].iter().map(String::as_str).collect())
+        .collect();
+    let defs: Vec<(&str, &[&str])> = (0..n).map(|i| (names[i].as_str(), &later[i][..])).collect();
+    let defs = graph(&defs);
+    let root = definition("root", &format!("[{}]", use_op("u", "d0", "")));
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let calls = Cell::new(0);
+    let errors = load_counting(&root, &bundle, &calls)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        errors,
+        ["limitUseDepth #", "limitUseCount #", "limitCost #"]
+    );
+    assert_eq!(calls.get(), n);
+}
+
+/// A `repeat` op `id` over `index` up to `max`, keyed by the index, around `body`.
+fn keyed(id: &str, index: &str, max: u32, body: &str) -> String {
+    format!(
+        r#"{{"op": "repeat", "id": "{id}", "index": "{index}", "count": 1, "max": {max}, "key": "= format({index}, \"0\")", "keyKind": "ordinal", "body": {body}}}"#
+    )
+}
+
+#[test]
+fn use_occurrences_are_bounded_by_limit_use_count() {
+    let count = |max: u32| {
+        let ops = format!("[{}]", keyed("r", "i", max, &use_op("u", "leaf", "")));
+        load(&definition("root", &ops), &[leaf()]).err()
+    };
+    assert_eq!(count(4096), None);
+    assert_eq!(count(4097), Some(vec!["limitUseCount #".to_string()]));
+}
+
+#[test]
+fn a_use_costs_its_definition() {
+    // A definition that repeats a block 10,000 times costs about 10^5 units: a hundred uses
+    // stay under limitCost, a thousand pass it.
+    let costly = (
+        "costly",
+        definition(
+            "costly",
+            &format!("[{}]", keyed("r", "i", 10_000, &BLOCK[1..BLOCK.len() - 1])),
+        ),
+    );
+    let using = |max: u32| {
+        let ops = format!("[{}]", keyed("r", "i", max, &use_op("u", "costly", "")));
+        load(&definition("root", &ops), std::slice::from_ref(&costly)).err()
+    };
+    assert_eq!(using(1), None);
+    assert_eq!(using(1000), Some(vec!["limitCost #".to_string()]));
+}
+
+/// A nested definition past `limitUseCount` or `limitCost` makes the root pass it too: the
+/// same `#` error as the same count written in the root, not one at the use's `ref`. Under a
+/// `repeat` of `max` 0 the root's Uses and Cost stay under, so the error stays at `ref`.
+#[test]
+fn a_nested_definition_past_a_limit_fails_the_root_at_hash() {
+    let repeat = |max, body: &str| keyed("r", "i", max, body);
+    let bundle = [
+        leaf(),
+        (
+            "many",
+            definition(
+                "many",
+                &format!("[{}]", repeat(4097, &use_op("u", "leaf", ""))),
+            ),
+        ),
+        (
+            "costly",
+            definition(
+                "costly",
+                &format!("[{}]", repeat(10_000, &BLOCK[1..BLOCK.len() - 1])),
+            ),
+        ),
+        (
+            "big",
+            definition(
+                "big",
+                &format!("[{}]", repeat(1000, &use_op("u", "costly", ""))),
+            ),
+        ),
+    ];
+    let root = |ops: &[String]| {
+        let errors = load(
+            &definition("root", &format!("[{}]", ops.join(", "))),
+            &bundle,
+        );
+        errors.err().unwrap_or_default()
+    };
+    let using = |d: &str| use_op(&format!("u{d}"), d, "");
+    assert_eq!(root(&[using("many")]), ["limitUseCount #"]);
+    assert_eq!(root(&[using("big")]), ["limitCost #"]);
+    // Once each, in the order step 4 charges them, whatever the order of the uses.
+    assert_eq!(
+        root(&[using("big"), using("many")]),
+        ["limitUseCount #", "limitCost #"]
+    );
+    // Once, when the root passes the limit by itself as well.
+    assert_eq!(
+        root(&[repeat(4097, &using("leaf")), using("many")]),
+        ["limitUseCount #"]
+    );
+    assert_eq!(
+        root(&[repeat(0, &using("many"))]),
+        ["limitUseCount #/representations/0/ops/0/body/ref"]
+    );
+    assert_eq!(
+        root(&[repeat(0, &using("big"))]),
+        ["limitCost #/representations/0/ops/0/body/ref"]
+    );
+    // That use keeps its error when the root passes the limit through another.
+    let ops = [
+        repeat(0, &using("many")),
+        keyed("s", "j", 4097, &using("leaf")),
+    ];
+    let at_ref = "limitUseCount #/representations/0/ops/0/body/ref";
+    assert_eq!(root(&ops), ["limitUseCount #", at_ref]);
+    // Its definition's errors at `ref` keep their order, limits or not.
+    let ops = [
+        repeat(10_001, &BLOCK[1..BLOCK.len() - 1]),
+        keyed("s", "j", 1000, &using("costly")),
+    ];
+    let both = ("both", definition("both", &format!("[{}]", ops.join(", "))));
+    let errors = load(
+        &definition("root", &format!("[{}]", repeat(0, &using("both")))),
+        &[bundle[2].clone(), both],
+    );
+    let at_ref =
+        ["limitCost", "limitRepeat"].map(|c| format!("{c} #/representations/0/ops/0/body/ref"));
+    assert_eq!(errors.err(), Some(at_ref.to_vec()));
+}
+
+/// A definition that fails adds its own Uses to its parent's: past the limit only by an error
+/// at a `ref` under a `repeat` of `max` 0, its Uses are 0, and a parent using it once stays
+/// under the limit, the error reaching it at its `ref`.
+#[test]
+fn a_failed_definition_adds_its_own_bounds() {
+    let bundle = [
+        leaf(),
+        (
+            "many",
+            definition(
+                "many",
+                &format!("[{}]", keyed("r", "i", 4097, &use_op("u", "leaf", ""))),
+            ),
+        ),
+        (
+            "middle",
+            definition(
+                "middle",
+                &format!("[{}]", keyed("r", "i", 0, &use_op("u", "many", ""))),
+            ),
+        ),
+    ];
+    let root = definition("root", &format!("[{}]", use_op("u", "middle", "")));
+    let errors = load(&root, &bundle).err();
+    assert_eq!(
+        errors,
+        Some(vec![
+            "limitUseCount #/representations/0/ops/0/ref".to_string()
+        ])
+    );
+}
+
+/// A use with both `ref` and `slot` is a load error at the use, and its `ref` resolves nothing,
+/// so a chain behind it adds no depth; the same `ref` alone does.
+#[test]
+fn a_use_with_ref_and_slot_resolves_no_pin() {
+    let (_, defs) = chain(9);
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let calls = Cell::new(0);
+    let both = format!("[{}]", use_op("u", "c1", r#", "slot": "s""#));
+    let errors = load_counting(&definition("root", &both), &bundle, &calls).err();
+    assert_eq!(
+        errors,
+        Some(vec!["load #/representations/0/ops/0".to_string()])
+    );
+    assert_eq!(calls.get(), 0);
+    let alone = format!("[{}]", use_op("u", "c1", ""));
+    let errors = load(&definition("root", &alone), &bundle).err();
+    assert_eq!(errors, Some(vec!["limitUseDepth #".to_string()]));
+}
+
+/// A cycle hides no chain past `limitUseDepth` beside it: both are reported.
+#[test]
+fn a_cycle_beside_a_deep_chain_reports_both() {
+    let (_, mut defs) = chain(9);
+    defs.push((
+        "x".into(),
+        definition("x", &format!("[{}]", use_op("u", "y", ""))),
+    ));
+    defs.push((
+        "y".into(),
+        definition("y", &format!("[{}]", use_op("u", "x", ""))),
+    ));
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let ops = format!("[{}, {}]", use_op("a", "x", ""), use_op("b", "c1", ""));
+    let errors = load(&definition("root", &ops), &bundle)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        errors,
+        ["limitUseDepth #", "load #/representations/0/ops/0/ref"]
+    );
+}
+
+/// Every use counts in Uses(d), one whose op fails to load too: one found nowhere, one on a
+/// cycle, and one whose binding fails each still add a use.
+#[test]
+fn a_use_that_fails_still_counts() {
+    let bundle = [
+        leaf(),
+        ("x", definition("x", &format!("[{}]", use_op("u", "y", "")))),
+        ("y", definition("y", &format!("[{}]", use_op("u", "x", "")))),
+    ];
+    let root = |using: &str| {
+        let ops = format!("[{}]", keyed("r", "i", 4097, using));
+        load(&definition("root", &ops), &bundle)
+            .err()
+            .unwrap_or_default()
+    };
+    let at = |code: &str, member: &str| format!("{code} #/representations/0/ops/0/body/{member}");
+    let count = "limitUseCount #".to_string();
+    assert_eq!(
+        root(&use_op("u", "nowhere", "")),
+        [count.clone(), at("unresolved", "ref")]
+    );
+    assert_eq!(
+        root(&use_op("u", "x", "")),
+        [count.clone(), at("load", "ref")]
+    );
+    let bad = use_op("u", "leaf", r#", "values": {"nope": 1}"#);
+    assert_eq!(root(&bad), [count, at("load", "values/nope")]);
+}
+
+#[test]
+fn each_pin_loads_once_per_root_load() {
+    let calls = Cell::new(0);
+    let ops = format!("[{}, {}]", use_op("a", "mid", ""), use_op("b", "mid", ""));
+    let mid = (
+        "mid",
+        definition(
+            "mid",
+            &format!("[{}, {}]", use_op("x", "leaf", ""), use_op("y", "leaf", "")),
+        ),
+    );
+    // A source root loads twice inside (lowered, then canonical); both read one resolution.
+    load_counting(&definition("root", &ops), &[mid, leaf()], &calls).expect("loads");
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn evaluating_a_use_evaluates_its_bindings_then_waits() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}]",
+            use_op("u", "leaf", r#", "values": {"w": "= w / 0"}"#)
+        ),
+    );
+    let doc = load(&root, &[leaf()]).expect("loads");
+    let given: BTreeMap<String, Value> =
+        BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { path, .. } if path == "#/representations/0/ops/0/values/w"),
+        "{failure:?}"
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let doc = load(&root, &[leaf()]).expect("loads");
+    let failure = doc.definition().evaluate(&given, &[]).unwrap_err();
+    assert!(
+        matches!(failure, Failure::Unsupported { .. }),
+        "{failure:?}"
+    );
+}
+
+/// Every definition on a cycle of refs is one, wherever the walk enters it, and a root that
+/// uses its own id is one too.
+#[test]
+fn every_definition_on_a_cycle_is_one() {
+    let mut defs = graph(&[("a", &["b"])]);
+    let b = format!(
+        "[{}, {}]",
+        use_op("u", "a", ""),
+        keyed("r", "i", 99_999, &BLOCK[1..BLOCK.len() - 1])
+    );
+    defs.push(("b".into(), definition("b", &b)));
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        let ops = format!("[{}, {}]", use_op("p", first, ""), use_op("q", second, ""));
+        defs.push(("root".into(), definition("root", &ops)));
+        assert_eq!(
+            load_graph("root", &defs),
+            [
+                "load #/representations/0/ops/0/ref",
+                "load #/representations/0/ops/1/ref"
+            ]
+        );
+        defs.pop();
+    }
+    // The root's own id, at another digest the resolver finds.
+    let root = definition("root", &format!("[{}]", use_op("u", "root", "")));
+    assert_eq!(
+        load(&root, &[("root", definition("root", BLOCK))]).err(),
+        Some(vec!["load #/representations/0/ops/0/ref".to_string()])
+    );
+}
+
+/// A source document's refs are read in NFC, as it loads, so a ref written decomposed is
+/// resolved once by the walk and never again inside a nested load.
+#[test]
+fn a_decomposed_ref_resolves_once() {
+    let n = 30;
+    let name = |i: usize| format!("d\u{e9}{i}");
+    let written = |i: usize| format!("de\u{301}{i}");
+    let defs: Vec<(String, String)> = (0..n)
+        .map(|i| {
+            let ops = match i + 1 < n {
+                true => format!("[{}]", use_op("u", &written(i + 1), "")),
+                false => BLOCK.to_string(),
+            };
+            (name(i), definition(&name(i), &ops))
+        })
+        .collect();
+    let bundle: Vec<(&str, String)> = defs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let root = definition("root", &format!("[{}]", use_op("u", &written(0), "")));
+    let calls = Cell::new(0);
+    let _ = load_counting(&root, &bundle, &calls);
+    assert_eq!(calls.get(), n);
+}
+
+/// A use of `example.org/test/<name>@1.0.0` pinned with a digest of `d` repeated.
+fn use_at(id: &str, name: &str, d: char) -> String {
+    let digest: String = std::iter::repeat_n(d, 64).collect();
+    format!(
+        r#"{{"op": "use", "id": "{id}", "ref": {{"definition": "example.org/test/{name}@1.0.0", "digest": "sha256-{digest}"}}}}"#
+    )
+}
+
+/// The errors of loading `root` from `defs`, each `(name, digest char, document)`; a pin not in
+/// `defs` is unresolved. Counts the resolver's calls.
+fn load_digests(root: &str, defs: &[(String, char, String)], calls: &Cell<usize>) -> Vec<String> {
+    let bundle: BTreeMap<(String, String), String> = defs
+        .iter()
+        .map(|(n, d, doc)| {
+            let digest: String = std::iter::repeat_n(*d, 64).collect();
+            (
+                (
+                    format!("example.org/test/{n}@1.0.0"),
+                    format!("sha256-{digest}"),
+                ),
+                doc.clone(),
+            )
+        })
+        .collect();
+    // Every pin resolves at most once.
+    let seen = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    let resolve = |pin: &str, digest: &str| {
+        calls.set(calls.get() + 1);
+        let pair = (pin.to_string(), digest.to_string());
+        assert!(
+            seen.borrow_mut().insert(pair.clone()),
+            "{pair:?} resolved twice"
+        );
+        bundle.get(&pair).cloned()
+    };
+    match Document::load_with(root, &resolve) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} {}",
+                    d.code.unwrap_or("-"),
+                    d.path.as_deref().unwrap_or("")
+                )
+            })
+            .collect(),
+    }
+}
+
+/// Two digests of one `<id>@<version>` are two pins: reaching the second after the first is
+/// placed is no cycle, in either op order.
+#[test]
+fn a_second_digest_of_a_placed_definition_is_no_cycle() {
+    let leaf = |d: char| ("x".to_string(), d, definition("x", BLOCK));
+    for s_ops in [
+        [use_at("u0", "x", 'a'), use_at("u1", "y", 'a')],
+        [use_at("u0", "y", 'a'), use_at("u1", "x", 'a')],
+    ] {
+        let defs = vec![
+            leaf('a'),
+            leaf('b'),
+            (
+                "s".to_string(),
+                'a',
+                definition("s", &format!("[{}]", s_ops.join(", "))),
+            ),
+            (
+                "y".to_string(),
+                'a',
+                definition("y", &format!("[{}]", use_at("u", "x", 'b'))),
+            ),
+        ];
+        let root = definition("root", &format!("[{}]", use_at("u", "s", 'a')));
+        let calls = Cell::new(0);
+        assert_eq!(load_digests(&root, &defs, &calls), Vec::<String>::new());
+        assert_eq!(calls.get(), 4);
+    }
+}
+
+/// Depth runs through a second digest of a definition already placed, in either op order:
+/// root → p1 → p2 → d → x(b) → c1 … c6 is 10 deep.
+#[test]
+fn depth_runs_through_a_second_digest() {
+    let mut chain: Vec<(String, char, String)> = (1..=6)
+        .map(|i| {
+            let ops = match i {
+                6 => BLOCK.to_string(),
+                _ => format!("[{}]", use_at("u", &format!("c{}", i + 1), 'a')),
+            };
+            (format!("c{i}"), 'a', definition(&format!("c{i}"), &ops))
+        })
+        .collect();
+    chain.push(("x".into(), 'a', definition("x", BLOCK)));
+    chain.push((
+        "x".into(),
+        'b',
+        definition("x", &format!("[{}]", use_at("u", "c1", 'a'))),
+    ));
+    chain.push((
+        "p1".into(),
+        'a',
+        definition("p1", &format!("[{}]", use_at("u", "p2", 'a'))),
+    ));
+    chain.push((
+        "p2".into(),
+        'a',
+        definition("p2", &format!("[{}]", use_at("u", "d", 'a'))),
+    ));
+    for d_ops in [
+        [use_at("u0", "x", 'a'), use_at("u1", "x", 'b')],
+        [use_at("u0", "x", 'b'), use_at("u1", "x", 'a')],
+    ] {
+        let mut defs = chain.clone();
+        defs.push((
+            "d".into(),
+            'a',
+            definition("d", &format!("[{}]", d_ops.join(", "))),
+        ));
+        let root = definition("root", &format!("[{}]", use_at("u", "p1", 'a')));
+        let calls = Cell::new(0);
+        assert_eq!(load_digests(&root, &defs, &calls), ["limitUseDepth #"]);
+    }
+}
+
+/// A chain whose every level uses the next under two digests loads without recursing, each
+/// pin resolved once. Uses and Cost double at each level, as in the dense graph above.
+#[test]
+fn two_digests_per_level_do_not_recurse() {
+    let n = 3000;
+    let defs: Vec<(String, char, String)> = (0..n)
+        .flat_map(|i| {
+            let ops = match i + 1 < n {
+                true => format!(
+                    "[{}, {}]",
+                    use_at("u0", &format!("x{}", i + 1), 'a'),
+                    use_at("u1", &format!("x{}", i + 1), 'b')
+                ),
+                false => BLOCK.to_string(),
+            };
+            let doc = definition(&format!("x{i}"), &ops);
+            [('a', doc.clone()), ('b', doc)].map(|(d, doc)| (format!("x{i}"), d, doc))
+        })
+        .collect();
+    let root = definition("root", &format!("[{}]", use_at("u", "x0", 'a')));
+    let calls = Cell::new(0);
+    let all = ["limitUseDepth #", "limitUseCount #", "limitCost #"];
+    assert_eq!(load_digests(&root, &defs, &calls), all);
+    assert_eq!(calls.get(), 2 * n - 1);
+}
+
+/// A cycle is found over `<id>@<version>`, whatever the digests, so it is the same whichever
+/// pin is reached first: every pin of an `<id>@<version>` on a cycle is one, and a definition
+/// that uses one fails at its ref.
+#[test]
+fn a_cycle_through_two_digests_does_not_depend_on_order() {
+    let def = |n: &str, d: char, uses: &[(&str, char)]| {
+        let ops = match uses.is_empty() {
+            true => BLOCK.to_string(),
+            false => {
+                let ops: Vec<String> = uses
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (u, ud))| use_at(&format!("u{i}"), u, *ud))
+                    .collect();
+                format!("[{}]", ops.join(", "))
+            }
+        };
+        (n.to_string(), d, definition(n, &ops))
+    };
+    let scenarios = [
+        // a#a → b → a#b, a#b a leaf.
+        (
+            vec![
+                def("a", 'a', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'b')]),
+                def("a", 'b', &[]),
+            ],
+            [("a", 'b'), ("a", 'a')],
+        ),
+        // p → a#b and q → a#a over the same graph.
+        (
+            vec![
+                def("a", 'a', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'b')]),
+                def("a", 'b', &[]),
+                def("p", 'a', &[("a", 'b')]),
+                def("q", 'a', &[("a", 'a')]),
+            ],
+            [("p", 'a'), ("q", 'a')],
+        ),
+        // a#b → b → a#a, a#a a leaf.
+        (
+            vec![
+                def("a", 'b', &[("b", 'a')]),
+                def("b", 'a', &[("a", 'a')]),
+                def("a", 'a', &[]),
+            ],
+            [("b", 'a'), ("a", 'b')],
+        ),
+    ];
+    for (defs, roots) in scenarios {
+        for roots in [roots, [roots[1], roots[0]]] {
+            let root = def("root", 'a', &roots).2;
+            let calls = Cell::new(0);
+            assert_eq!(
+                load_digests(&root, &defs, &calls),
+                [
+                    "load #/representations/0/ops/0/ref",
+                    "load #/representations/0/ops/1/ref"
+                ]
+            );
+        }
+    }
+}
+
+/// Over pseudo-random graphs of four definitions at two digests each, the ops that fail and
+/// how do not depend on the order of the root's ops, and each pin resolves at most once.
+#[test]
+fn outcomes_do_not_depend_on_op_order() {
+    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let names = ["a", "b", "c", "d"];
+    for _ in 0..400 {
+        let mut defs = Vec::new();
+        for name in names {
+            for d in ['a', 'b'] {
+                let uses: Vec<String> = (0..next(3))
+                    .map(|i| {
+                        let to = names[next(4) as usize];
+                        use_at(&format!("u{i}"), to, ['a', 'b'][next(2) as usize])
+                    })
+                    .collect();
+                let ops = match uses.is_empty() {
+                    true => BLOCK.to_string(),
+                    false => format!("[{}]", uses.join(", ")),
+                };
+                defs.push((name.to_string(), d, definition(name, &ops)));
+            }
+        }
+        let roots: Vec<(String, char)> = (0..3)
+            .map(|_| {
+                (
+                    names[next(4) as usize].to_string(),
+                    ['a', 'b'][next(2) as usize],
+                )
+            })
+            .collect();
+        // Each failing root op by its use id, with its code.
+        let failing = |order: &[usize]| {
+            let ops: Vec<String> = order
+                .iter()
+                .map(|&i| use_at(&format!("r{i}"), &roots[i].0, roots[i].1))
+                .collect();
+            let root = definition("root", &format!("[{}]", ops.join(", ")));
+            let calls = Cell::new(0);
+            let mut out: Vec<String> = load_digests(&root, &defs, &calls)
+                .into_iter()
+                .map(|e| match e.split_once(" #/representations/0/ops/") {
+                    Some((code, rest)) => {
+                        let at: usize = rest.split('/').next().unwrap().parse().unwrap();
+                        format!("{code} r{}", order[at])
+                    }
+                    None => e,
+                })
+                .collect();
+            out.sort();
+            assert!(calls.get() <= defs.len(), "a pin resolved twice");
+            out
+        };
+        assert_eq!(failing(&[0, 1, 2]), failing(&[2, 1, 0]));
+    }
+}
+
+/// A pin that resolves to nothing stays `unresolved`, even when its `<id>@<version>` is on a
+/// cycle through another digest.
+#[test]
+fn an_unresolved_pin_of_a_cyclic_id_stays_unresolved() {
+    let defs = vec![
+        (
+            "x".to_string(),
+            'a',
+            definition("x", &format!("[{}]", use_at("u", "y", 'a'))),
+        ),
+        (
+            "y".to_string(),
+            'a',
+            definition("y", &format!("[{}]", use_at("u", "x", 'a'))),
+        ),
+    ];
+    let root = definition(
+        "root",
+        &format!("[{}, {}]", use_at("u0", "x", 'a'), use_at("u1", "x", 'b')),
+    );
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        [
+            "load #/representations/0/ops/0/ref",
+            "unresolved #/representations/0/ops/1/ref"
+        ]
+    );
+}
+
+/// A pin of the root's own id that resolves to nothing, or to another definition, keeps that
+/// outcome; one that reads is a cycle.
+#[test]
+fn a_pin_of_the_roots_id_keeps_what_it_resolved_to() {
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}, {}]",
+            use_at("u0", "root", 'a'),
+            use_at("u1", "root", 'b'),
+            use_at("u2", "root", 'c')
+        ),
+    );
+    let defs = vec![
+        ("root".to_string(), 'a', root.clone()),
+        ("root".to_string(), 'b', definition("other", BLOCK)),
+    ];
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        [
+            "load #/representations/0/ops/0/ref",
+            "pinMismatch #/representations/0/ops/1/ref",
+            "unresolved #/representations/0/ops/2/ref"
+        ]
+    );
+}
+
+/// A ref to the root's id that resolves to nothing closes no cycle: the definition holding it
+/// fails as `unresolved`, as it would at any other id.
+#[test]
+fn an_unresolved_ref_to_the_roots_id_closes_no_cycle() {
+    let root = definition("root", &format!("[{}]", use_at("u", "x", 'a')));
+    let defs = vec![(
+        "x".to_string(),
+        'a',
+        definition("x", &format!("[{}]", use_at("u", "root", 'z'))),
+    )];
+    let calls = Cell::new(0);
+    assert_eq!(
+        load_digests(&root, &defs, &calls),
+        ["unresolved #/representations/0/ops/0/ref"]
+    );
+}

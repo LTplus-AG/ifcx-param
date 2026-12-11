@@ -445,9 +445,10 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 }
 
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
-/// (`{"representations": [...]}`). A definition the documents do not hold, or one outside the
-/// slice subset, waits; so does a failed evaluation of a definition that names `handedness`,
-/// when `mirrored`, since the slice evaluates it as `normal`. Invalid values fail regardless.
+/// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
+/// they do not hold, or one outside the slice subset, waits; so does a failed evaluation of a
+/// definition that names `handedness`, when `mirrored`, since the slice evaluates it as
+/// `normal`. Invalid values fail regardless.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
@@ -463,18 +464,24 @@ fn evaluate_case(
     let Some(doc) = ctx.docs.get(key) else {
         return Ok(Err(NotYet::Definition));
     };
-    let def = match Definition::load(doc) {
+    // A `use` resolves to the vectors' document of its digest; one they do not hold waits.
+    let resolve = |_: &str, digest: &str| ctx.docs.get(digest).map(str::to_string);
+    let def = match Definition::load_with(doc, &resolve) {
         Ok(d) => d,
         Err(errors) => {
+            let unresolved = |e: &&LoadError| e.registry_code() == "unresolved";
             let invalid: Vec<String> = errors
                 .iter()
-                .filter(|e| matches!(e, LoadError::Invalid { .. }))
+                .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))
                 .map(LoadError::to_string)
                 .collect();
-            if invalid.is_empty() {
-                return Ok(Err(NotYet::Subset));
+            if !invalid.is_empty() {
+                return Err(format!("{key}: {}", invalid.join("; ")));
             }
-            return Err(format!("{key}: {}", invalid.join("; ")));
+            return Ok(Err(match errors.iter().any(|e| unresolved(&e)) {
+                true => NotYet::Definition,
+                false => NotYet::Subset,
+            }));
         }
     };
     let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
@@ -1986,11 +1993,15 @@ mod limits {
     /// that also holds a construct this crate does not load waits unless that settles the
     /// code, and so does one whose uses name other definitions.
     fn document(case: &Value, own: &str, code: &str) -> Result<Verdict, Outcome> {
-        if get(case, "bundle").is_some() {
-            return Err(Outcome::NotYet(NotYet::Subset));
-        }
         let text = document_text(case)?;
-        let Err(diagnostics) = crate::document::Document::load(&text) else {
+        // The bundle resolves each pin; its digests are all zeros, step 2 being outside these.
+        let bundle = get(case, "bundle");
+        let resolve = |pin: &str, _: &str| {
+            bundle
+                .and_then(|b| get(b, pin))
+                .and_then(|d| canonical_string(d).ok())
+        };
+        let Err(diagnostics) = crate::document::Document::load_with(&text, &resolve) else {
             return Ok(Verdict::Accepted);
         };
         let codes: Vec<&'static str> = diagnostics
