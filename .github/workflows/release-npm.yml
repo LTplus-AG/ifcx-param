@@ -14,8 +14,9 @@ on:
 permissions:
   contents: read
 
+# One run per ref; a second tag gets its own group, so a pending run is never dropped.
 concurrency:
-  group: release-npm
+  group: release-npm-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -29,10 +30,13 @@ jobs:
       # The OIDC token npm exchanges for a publish credential and signs the provenance with.
       id-token: write
     steps:
+      # Full history, so the check below can see whether a tag is on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      # A tag must name the version in npm/package.json; a run by hand publishes main only.
+      # A tag must name the version in npm/package.json and point at a commit on main; a run by
+      # hand publishes main only.
       - name: Check ref and version
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -42,6 +46,10 @@ jobs:
           if [ "$REF_TYPE" = tag ]; then
             if [ "$REF_NAME" != "ifcx-param-npm-v$VERSION" ]; then
               echo "::error::tag $REF_NAME does not match npm/package.json version $VERSION"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::tag $REF_NAME points at $GITHUB_SHA, which is not on main"
               exit 1
             fi
           elif [ "$REF_NAME" != main ]; then

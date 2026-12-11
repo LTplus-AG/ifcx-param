@@ -82,6 +82,7 @@ npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.3.0 or
 npm trust github ifcx-param --file release-npm.yml --repo LTplus-AG/ifcx-param --env npm-publish --allow-publish
 ```
 
-Then create the GitHub environment `npm-publish` in the repository settings (protection rules on
-it, such as required reviewers or tag-only deployments, gate every publish) and push the tag as
-above.
+Then create the GitHub environment `npm-publish` in the repository settings with a required
+reviewer and deployment rules that allow only the branch `main` and tags `ifcx-param-npm-v*`.
+npm trusts any run of the workflow in that environment, so these rules are what stop a writer from
+publishing alone. Push the tag as above.
