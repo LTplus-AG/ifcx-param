@@ -33,26 +33,31 @@ Chosen option: "this repository's wheel only", for v1.0.
   For `block` and `extrude` the wheel's kernel returns the crate's mesh rules
   (`kernel::spec_mesh`); if [#34](https://github.com/LTplus-AG/ifcx-param/issues/34) has bake use
   those rules directly, these two ops need no kernel at all.
-* What else the wheel bakes follows the crate at M1d. In 0.2.1, `revolve`, `mesh` and the
-  booleans do not load (`LoadError::Unsupported`), and the `Kernel` trait has only `extrude`;
-  boolean methods join it with the boolean records. A boolean needs a kernel that meshes it, in
-  Python as anywhere else.
-* The wheel writes the baked IFCX layer itself. Today the only writer is ifc-lite's test harness
-  (`write_slice` in `rust/ifcx-kernel/tests/slice/mod.rs`); M1d moves one into this repository.
+* What else the wheel bakes follows the crate at M1d. In 0.2.1 much of the language does not load
+  yet (`LoadError::Unsupported`; the subset is listed in `rust/param/src/definition/mod.rs`),
+  `revolve`, `mesh`, `polygon` profiles and the booleans among it. The `Kernel` trait has only
+  `extrude`; `difference`, `union` and clip planes join it with the boolean records, with default
+  bodies, so the wheel's kernel keeps compiling and rejects them. A boolean needs a kernel that
+  meshes it, in Python as anywhere else.
+* The wheel writes the baked IFCX layer itself. Today the only writer is ifc-lite's test-harness module
+  (`write_slice` in `rust/ifcx-kernel/tests/slice/mod.rs`), also run by its `bake_writer` example;
+  M1d moves one into this repository, new M1d scope.
 * The two wheels do not meet. `ifclite_geom` reads STEP only and cannot read a baked IFCX file;
   that file is shown in ifc-lite's viewer, or exported to IFC4 (M1d).
-* Revisit when the `Kernel` trait gains boolean methods. Then the third option applies: the
+* Revisit when the `Kernel` trait gains boolean methods. Nothing breaks then, so the M1d exit
+  record checks it. Then the third option applies: the
   ifc-lite adapter's kernel is offered to this repository's wheel, which keeps the only Python
   API. How a kernel crosses between two separately compiled extension modules is open: a
   Python-level kernel protocol, or a capsule with a stable C ABI. The capsule needs `unsafe`
   FFI, which this workspace forbids (`unsafe_code = "forbid"`), so it would sit in a crate
   outside the workspace lint. ifc-lite's wheel linking `ifcx-param` itself is the fallback this
-  decision avoids, because it brings back two pinned copies.
+  decision avoids, because it brings back two pinned copies. The kernel protocol itself must then be
+  versioned against both packages' `ifcx-param` pins.
 
 ### Consequences
 
-* Good: one Python API for evaluation, versioned with the crate and the suite. No skew between two
-  wheels that each pin their own `ifcx-param`.
+* Good: one Python API for evaluation, versioned with the crate and the suite. For v1.0, no skew
+  between two wheels that each pin their own `ifcx-param`.
 * Good: ifc-lite's wheel stays free of the evaluator and its release cadence.
 * Bad: until the kernel question is settled, Python bakes only what the crate meshes without a
   full kernel.
