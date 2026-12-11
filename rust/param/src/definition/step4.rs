@@ -346,8 +346,10 @@ impl Nodes<'_> {
         let Some(code) = failed(depth[0], bounds[0]) else {
             return Ok(());
         };
-        // The instance's slot key whose candidates the charge fails through: the one key with
-        // whose slot left unset the charge would pass (`spec/evaluation.md`, Diagnostics).
+        // The instance's slot key whose candidates the charge fails through: the one key such
+        // that, with that slot's uses counted as at load, a charge with `code` would pass
+        // (`spec/evaluation.md`, Diagnostics). A later charge may still fail then, and names
+        // its own key where exactly one qualifies for it.
         let root = &self.nodes[0];
         let keys: BTreeSet<&str> = root
             .uses

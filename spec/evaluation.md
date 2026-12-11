@@ -196,7 +196,9 @@ before `/representations/2`. [Load vectors](#load-vectors) hold load error diagn
 key holds carries `node` and `attribute` of that key; any other load error carries `path` to the
 member that breaks the rule, or for a step 2 outcome the member that holds the pin, where there is
 one. A per-instance charge or `slotCycle` of a slot value carries `node` and `attribute` of the slot
-key that selects the candidate, where one slot key does.
+key that selects the candidate, where one slot key does. For a charge, that is the one slot key of
+the instance such that, with that slot's uses counted as at load, a charge with that code would
+pass. A later charge may still fail then, and names its own key where exactly one qualifies for it.
 
 ## No partial writes
 

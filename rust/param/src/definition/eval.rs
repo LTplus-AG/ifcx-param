@@ -91,8 +91,9 @@ pub enum Failure {
     Charge {
         /// The registry code.
         code: &'static str,
-        /// The instance's slot input with whose slot left unset the charge would pass, when
-        /// exactly one is.
+        /// The instance's slot input such that, with that slot's uses counted as at load, a
+        /// charge with `code` would pass, when exactly one is. A later charge may still fail
+        /// then, and names its own key where exactly one slot input qualifies for it.
         key: Option<String>,
     },
     /// A slot candidate in effect that does not resolve (`unresolved`), resolves to another

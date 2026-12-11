@@ -74,13 +74,15 @@
   value is the new `Failure::SlotCycle`, with the slot path of that chain and the instance's
   slot key that selects it, and `limitUseDepth`, `limitUseCount` and `limitCost` count each slot
   use with its candidate (`spec/limits.md`), as the new `Failure::Charge`, whose diagnostic
-  carries as `attribute` the one slot key of the instance with whose slot left unset the charge
-  would pass. A slot input holds only a presence marker, which `isSet` reads; its `sourceHash`
-  `values` member is `{"definition": "<id>", "values": {...}}`, with every pin inside `values`
-  reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`, and `null`
-  when unset. A candidate that loads as unsupported is `Failure::Unsupported` under the slot
-  path (`s#/representations/0/ops/0/shared`), and so for now is expanding a `use` through a
-  slot. A `use` by `ref` that binds a nested slot input is unsupported at load.
+  carries as `attribute` the one slot key of the instance such that, with that slot's uses
+  counted as at load, a charge with that code would pass. A later charge may still fail then,
+  under its own key where exactly one qualifies for it. A slot input holds only a presence
+  marker, which `isSet` reads; its `sourceHash` `values` member is `{"definition": "<id>",
+  "values": {...}}`, with every pin inside `values` reduced to its id at any depth (Ruling 2),
+  `{}` for a slot value without `values`, and `null` when unset. A candidate that loads as
+  unsupported is `Failure::Unsupported` under the slot path
+  (`s#/representations/0/ops/0/shared`), and so for now is expanding a `use` through a slot. A
+  `use` by `ref` that binds a nested slot input is unsupported at load.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,
