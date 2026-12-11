@@ -16,7 +16,7 @@ pub(crate) enum Invalid {
     /// The registry code `polygon`, with the condition it breaks, as the reference tool's
     /// vectors word it.
     Polygon(&'static str),
-    /// A point that is not finite, or a signed area that overflows: `nonFinite`.
+    /// A point that is not finite, or a signed area or extent that overflows: `nonFinite`.
     NonFinite,
     /// The watchdog tripped.
     Tripped,
@@ -30,8 +30,8 @@ impl From<Tripped> for Invalid {
 
 /// The outline of a `polygon` with these `points` (`spec/ops.md`, Outlines): without a last
 /// point equal to the first, counter-clockwise. Its conditions are tested in O7's order: the
-/// count, two equal points, every point finite, the signed area finite, then not zero, then the
-/// self-intersection test and ear clipping on the outline.
+/// count, two equal points, every point finite, the signed area finite, the extent within
+/// bounds, the area not zero, then the self-intersection test and ear clipping on the outline.
 pub(crate) fn outline(
     mut points: Vec<[f64; 2]>,
     steps: &mut Steps,
@@ -53,7 +53,7 @@ pub(crate) fn outline(
         let (a, b) = (points[i], points[(i + 1) % n]);
         s + (a[0] * b[1] - b[0] * a[1])
     });
-    if !area.is_finite() {
+    if !area.is_finite() || !extent_fits(&points) {
         return Err(Invalid::NonFinite);
     }
     if area == 0.0 {
@@ -81,6 +81,22 @@ fn two_equal(points: &[[f64; 2]]) -> bool {
         .collect();
     sorted.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     sorted.windows(2).any(|w| w[0] == w[1])
+}
+
+/// Whether the extent e, the larger of the outline's width and height, keeps 2 × (e × e) finite
+/// (O7, ruled 2026-12-11). Then no orient and no fold product the tests below compute overflows,
+/// whatever order they take the pairs and corners in (`spec/ops.md`, Decisions, O7).
+fn extent_fits(points: &[[f64; 2]]) -> bool {
+    let span = |k: usize| {
+        let lo = points.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+        let hi = points
+            .iter()
+            .map(|p| p[k])
+            .fold(f64::NEG_INFINITY, f64::max);
+        hi - lo
+    };
+    let e = span(0).max(span(1));
+    ((e * e) * 2.0).is_finite()
 }
 
 /// orient(a, b, c) of `spec/ops.md`, Cap triangulation.
@@ -390,6 +406,32 @@ mod tests {
         assert_eq!(
             check(&[[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]),
             Err(Invalid::Polygon("zero area"))
+        );
+    }
+
+    /// O7, ruled 2026-12-11: an extent e with 2 × (e × e) not finite is `nonFinite`, after the
+    /// area overflow and before the zero-area test, so no orient can overflow.
+    #[test]
+    fn the_extent_bound() {
+        let mut steps = Steps::new(u64::MAX);
+        let mut check = |points: &[[f64; 2]]| outline(points.to_vec(), &mut steps);
+        let e: f64 = 9.480_751_908_109_176e153;
+        let over = f64::from_bits(e.to_bits() + 1);
+        assert!(((e * e) * 2.0).is_finite() && !((over * over) * 2.0).is_finite());
+        assert!(check(&[[0.0, 0.0], [e, 0.0], [0.0, e]]).is_ok());
+        assert_eq!(
+            check(&[[0.0, 0.0], [over, 0.0], [0.0, over]]),
+            Err(Invalid::NonFinite)
+        );
+        // The area is finite, but orient at the first corner is inf − inf: before the bound,
+        // no test saw it and the second corner was taken as the ear.
+        assert_eq!(
+            check(&[[-1e154, -1e154], [1e154, 1e154], [1e154, 1.1e154]]),
+            Err(Invalid::NonFinite)
+        );
+        assert_eq!(
+            check(&[[0.0, 0.0], [1e154, 0.0], [2e154, 0.0]]),
+            Err(Invalid::NonFinite)
         );
     }
 

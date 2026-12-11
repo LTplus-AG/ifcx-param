@@ -39,7 +39,8 @@
 - `definition`: `polygon` profiles load, evaluate and bake. `points` is a list of 2D points,
   each a list of two lengths, at most `limitPoints` (10,000) of them, a load error past it.
   Evaluation tests its conditions in O7's order at `points`: fewer than 3 points, two equal
-  points (`polygon`), a point or the signed area not finite (`nonFinite`), zero area, the new
+  points (`polygon`), a point or the signed area not finite, an extent e whose 2 × (e × e)
+  overflows (`nonFinite`, ruled 2026-12-11 on O7), zero area, the new
   self-intersection test (any contact between two edges, ruled 2026-12-11 on O3) and ear
   clipping (`polygon`). The record holds the outline, its closing point dropped and
   counter-clockwise. The self-intersection test and ear clipping are charged to the

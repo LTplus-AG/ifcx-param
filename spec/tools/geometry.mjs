@@ -159,6 +159,11 @@ function outlines(p, trig) {
       const a = signedArea2(P);
       // Provisional (O7): an overflowing area would otherwise pick the winding.
       if (!Number.isFinite(a)) fail('signed area not finite');
+      // O7, ruled 2026-12-11: with e the larger of the width and height, 2 × (e × e) finite, so no
+      // orient or fold product below overflows, whatever order a tool tests in.
+      const span = (k) => P.reduce((m, q) => Math.max(m, q[k]), -Infinity) - P.reduce((m, q) => Math.min(m, q[k]), Infinity);
+      const e = Math.max(span(0), span(1));
+      if (!Number.isFinite((e * e) * 2)) fail('outline extent overflows');
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)

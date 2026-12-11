@@ -140,7 +140,7 @@ fn polygon_error_vectors_raise_their_codes() {
         let polygon = points(&pairs(get(op, "profile").and_then(|p| get(p, "points"))));
         let doc = definition(&[extrude("e", 1.0, &polygon, None)]);
         let want = match text(get(case, "error").expect("error")) {
-            "point not finite" => "nonFinite",
+            "point not finite" | "outline extent overflows" => "nonFinite",
             _ => "polygon",
         };
         match evaluate(&doc) {
