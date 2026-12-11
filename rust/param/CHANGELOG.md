@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `definition`: inline lookup tables load and `lookup` reads them (`spec/builtins.md`,
+  `lookup`). A table whose columns are all `lookup` columns takes quantity, integer,
+  boolean, string and enum columns; a duplicate key tuple among rows whose key cells are all
+  set is a load error at the row, and a table past 10,000 rows or 1,000,000 cells is
+  `limitTable`, its other load errors still reported. Each instance charges its lookups, those
+  of the uses it expands included, to one `limitLookup` meter of 10,000,000 units; the per-file
+  cap over all instances is not enforced yet. A derived value is evaluated on demand
+  (`spec/evaluation.md`, rule 3), so its lookups are charged where it is first read, and not at
+  all if nothing reads it. One nothing reads is still computed for the derived record, within
+  what the instance has left; only the per-file cap would bound that work over all of them. A `limitLookup` carries only its code, and one that reaches a check is the
+  failure in the check's place (`spec/evaluation.md`, Diagnostics). A key that names no column,
+  and a column of an undeclared enum, are load errors; with `keys` empty, only one row may
+  load, as in `docs/examples/tools/lower.mjs`. Package tables are still `Unsupported`.
+  `limits.json`: 40 of 43 pass.
 - `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
   its new `source` member names: once that case passes, its evaluation's documents must be the
   case's `dependencies`, else the case waits for what that case waits for. 1 of 6 passes; the

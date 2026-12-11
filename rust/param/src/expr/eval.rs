@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use super::ast::{Lit, Node, NodeKind};
@@ -168,6 +169,47 @@ struct TableRows {
     rows: Vec<Row>,
 }
 
+impl TableRows {
+    fn new(keys: Vec<String>, rows: Vec<Row>) -> Self {
+        let rows = rows
+            .into_iter()
+            .map(|r| r.into_iter().map(|(k, v)| (k, v.normalised())).collect())
+            .collect();
+        Self { keys, rows }
+    }
+}
+
+/// The first row whose key tuple an earlier row has, among the rows whose key cells are all
+/// set, the values compared as `lookup` reads them, `-0` as `+0` (`spec/builtins.md`, Rows).
+/// With no keys every row has the empty tuple, so only one row may.
+pub(crate) fn duplicate_key(keys: &[String], rows: &[Row]) -> Option<usize> {
+    /// A cell as an ordered key: a number by the bits of its normalised double.
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Key<'a> {
+        Integer(i64),
+        Number(u64),
+        Boolean(bool),
+        String(&'a str),
+        Enum(&'a str),
+        List(Vec<Key<'a>>),
+    }
+    fn key(v: &Val) -> Key<'_> {
+        match v {
+            Val::Integer(n) => Key::Integer(*n),
+            Val::Number(x) => Key::Number(norm(*x).to_bits()),
+            Val::Boolean(b) => Key::Boolean(*b),
+            Val::String(s) => Key::String(s),
+            Val::Enum(m) => Key::Enum(m),
+            Val::List(items) => Key::List(items.iter().map(key).collect()),
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    rows.iter().position(|row| {
+        let tuple: Option<Vec<Key<'_>>> = keys.iter().map(|k| row.get(k).map(key)).collect();
+        tuple.is_some_and(|t| !seen.insert(t))
+    })
+}
+
 /// The values of the names in scope at one expression position, as [`super::TypeEnv`] holds
 /// their types. `handedness` is `"normal"` unless set. Every `-0` given reads as `+0` (open item
 /// T3), so a stored value, a table cell or a binding is normalised on the way in.
@@ -181,12 +223,50 @@ pub struct Values {
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
     tables: BTreeMap<String, TableRows>,
+    /// What the first read of a derived value charges the `limitLookup` meter.
+    owed: BTreeMap<String, Owed>,
 }
 
-/// Input values shared by every evaluation that starts from them, such as a definition's
-/// defaults at each of its use sites.
+/// The `lookup` units a derived value's own evaluation charged and the derived values it read.
+/// A derived value is evaluated on demand (`spec/evaluation.md`, rule 3), so these are charged
+/// at its first read, once, and never if nothing reads it.
+#[derive(Debug)]
+struct Owed {
+    units: u64,
+    reads: Vec<String>,
+    /// Atomic only so that [`Values`] stays `Sync`; one evaluation reads it at a time.
+    paid: AtomicBool,
+}
+
+impl Owed {
+    fn paid(&self) -> bool {
+        self.paid.load(Ordering::Relaxed)
+    }
+}
+
+impl Clone for Owed {
+    fn clone(&self) -> Self {
+        Self {
+            units: self.units,
+            reads: self.reads.clone(),
+            paid: AtomicBool::new(self.paid()),
+        }
+    }
+}
+
+impl PartialEq for Owed {
+    fn eq(&self, other: &Self) -> bool {
+        (self.units, &self.reads, self.paid()) == (other.units, &other.reads, other.paid())
+    }
+}
+
+/// Input values and tables shared by every evaluation that starts from them, such as a
+/// definition's defaults and its lookup tables at each of its use sites.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Defaults(Arc<BTreeMap<String, Slot>>);
+pub(crate) struct Defaults {
+    inputs: Arc<BTreeMap<String, Slot>>,
+    tables: Arc<BTreeMap<String, TableRows>>,
+}
 
 impl Defaults {
     /// Each input's resolved value, `None` when it is unset (see [`Values::input`]).
@@ -195,7 +275,24 @@ impl Defaults {
             .into_iter()
             .map(|(name, v)| (name.to_string(), Slot::Input(v.map(Val::normalised))))
             .collect();
-        Self(Arc::new(slots))
+        Self {
+            inputs: Arc::new(slots),
+            tables: Arc::default(),
+        }
+    }
+
+    /// With the tables `lookup` reads: each one's name, key columns and rows.
+    pub(crate) fn with_tables(
+        mut self,
+        tables: impl IntoIterator<Item = (String, Vec<String>, Vec<Row>)>,
+    ) -> Self {
+        self.tables = Arc::new(
+            tables
+                .into_iter()
+                .map(|(name, keys, rows)| (name, TableRows::new(keys, rows)))
+                .collect(),
+        );
+        self
     }
 }
 
@@ -228,6 +325,7 @@ impl Values {
             defaults: Defaults::default(),
             failed: BTreeMap::new(),
             tables: BTreeMap::new(),
+            owed: BTreeMap::new(),
         }
     }
 
@@ -268,21 +366,47 @@ impl Values {
         self.failed.insert(name.to_string(), error);
     }
 
+    /// What the first read of the derived value `name` charges: the `lookup` `units` its own
+    /// evaluation charged and the derived values in `reads` it read, as
+    /// [`evaluate_recorded`] gave them.
+    pub(crate) fn owe(&mut self, name: &str, units: u64, reads: Vec<String>) {
+        if units > 0 || !reads.is_empty() {
+            let paid = AtomicBool::new(false);
+            (self.owed).insert(name.to_string(), Owed { units, reads, paid });
+        }
+    }
+
+    /// Charges `meter` what reading `name` costs: on its first read a derived value's own
+    /// units, and those of each derived value it read that nothing has read yet.
+    fn pay(&self, name: &str, meter: &mut LookupMeter) -> Result<(), EvalError> {
+        // A worklist, not recursion: a chain of derived values may be long.
+        let mut due = vec![name];
+        while let Some(name) = due.pop() {
+            match self.owed.get(name) {
+                Some(owed) if !owed.paid.swap(true, Ordering::Relaxed) => {
+                    if owed.units > 0 {
+                        meter.charge(owed.units)?;
+                    }
+                    due.extend(owed.reads.iter().map(String::as_str));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// A table `lookup` reads: the table as typing sees it, whose `keys` give the key columns,
     /// and its rows.
     pub fn table(&mut self, name: &str, table: &Table, rows: Vec<Row>) {
-        let keys = table.keys.clone();
-        let rows = rows
-            .into_iter()
-            .map(|r| r.into_iter().map(|(k, v)| (k, v.normalised())).collect())
-            .collect();
         self.tables
-            .insert(name.to_string(), TableRows { keys, rows });
+            .insert(name.to_string(), TableRows::new(table.keys.clone(), rows));
     }
 
     /// A name's value: its own, or for an input it is not given, the shared default.
     fn slot(&self, name: &str) -> Option<&Slot> {
-        self.names.get(name).or_else(|| self.defaults.0.get(name))
+        self.names
+            .get(name)
+            .or_else(|| self.defaults.inputs.get(name))
     }
 
     fn read(&self, name: &str) -> Result<Val, EvalError> {
@@ -489,7 +613,34 @@ pub fn evaluate_metered(
     values: &Values,
     meter: &mut LookupMeter,
 ) -> Result<Val, EvalError> {
-    eval(expr, &mut Cx { values, meter })
+    let reads = None;
+    eval(
+        expr,
+        &mut Cx {
+            values,
+            meter,
+            reads,
+        },
+    )
+}
+
+/// As [`evaluate_metered`], for a derived value evaluated before anything reads it: the derived
+/// values it reads are put in `reads`, not charged (see [`Values::owe`]).
+pub(crate) fn evaluate_recorded(
+    expr: &Typed<'_>,
+    values: &Values,
+    meter: &mut LookupMeter,
+    reads: &mut Vec<String>,
+) -> Result<Val, EvalError> {
+    let reads = Some(reads);
+    eval(
+        expr,
+        &mut Cx {
+            values,
+            meter,
+            reads,
+        },
+    )
 }
 
 /// The units of `limitLookup` left to charge. Once it refuses a charge the meter is spent, and
@@ -514,6 +665,11 @@ impl LookupMeter {
         self.left
     }
 
+    /// A meter in this one's state, which charges apart from it.
+    pub(crate) fn fork(&self) -> Self {
+        Self { ..*self }
+    }
+
     fn charge(&mut self, units: u64) -> Result<(), EvalError> {
         match self.left.checked_sub(units).filter(|_| !self.spent) {
             Some(left) => {
@@ -533,6 +689,8 @@ impl LookupMeter {
 struct Cx<'a> {
     values: &'a Values,
     meter: &'a mut LookupMeter,
+    /// Where the derived values an expression reads are recorded, when they are not charged.
+    reads: Option<&'a mut Vec<String>>,
 }
 
 /// The recursion behind [`evaluate_metered`].
@@ -540,7 +698,7 @@ fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
     let v = match &expr.node.kind {
         NodeKind::Call { op, args } => call(expr, op.name, args, cx),
         NodeKind::List(_) => evaluate_all(expr, cx).map(Val::List),
-        _ => leaf(expr, cx.values),
+        _ => leaf(expr, cx),
     };
     // An integer where the node's type is a quantity is promoted: the taken branch of an `if`
     // whose branches unify to `Q({})`, a lookup cell, a value given for a quantity input.
@@ -550,10 +708,21 @@ fn eval(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
 
 /// A node with no typed arguments to evaluate.
 #[inline(never)]
-fn leaf(expr: &Typed<'_>, values: &Values) -> Result<Val, EvalError> {
+fn leaf(expr: &Typed<'_>, cx: &mut Cx<'_>) -> Result<Val, EvalError> {
+    let values = cx.values;
     match &expr.node.kind {
         NodeKind::Lit(lit) => Ok(Val::from_lit(lit)),
-        NodeKind::Ref(path) if path.len() == 1 => values.read(&path[0]),
+        NodeKind::Ref(path) if path.len() == 1 => {
+            let name = &path[0];
+            match cx.reads.as_deref_mut() {
+                Some(reads) if values.owed.contains_key(name) && !reads.contains(name) => {
+                    reads.push(name.clone());
+                }
+                Some(_) => {}
+                None => values.pay(name, cx.meter)?,
+            }
+            values.read(name)
+        }
         NodeKind::Ref(_) => Err(unsupported("a field path, which typing leaves pending")),
         NodeKind::Get(..) | NodeKind::Lambda(..) => {
             Err(unsupported("get or a lambda, which typing leaves pending"))
@@ -858,10 +1027,9 @@ fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError
     else {
         return Err(unsupported("lookup with arguments of the wrong forms"));
     };
-    let t = cx
-        .values
-        .tables
-        .get(&table[0])
+    let values = cx.values;
+    let t = (values.tables.get(&table[0]))
+        .or_else(|| values.defaults.tables.get(&table[0]))
         .ok_or_else(|| unbound(&table[0]))?;
     if keys.len() != t.keys.len() {
         return Err(unsupported(format!(
