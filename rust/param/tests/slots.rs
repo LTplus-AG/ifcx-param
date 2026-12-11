@@ -607,6 +607,42 @@ fn a_chain_of_candidates_counts_toward_limit_use_depth() {
     on_a_small_stack(|| assert_eq!(at(9), None));
 }
 
+/// A candidate the instance gives, passed down by a `use` by `ref` to a nested slot, carries
+/// the depth charge through that `use`: its key is still the attribute.
+#[test]
+fn a_passed_candidate_carries_its_key_into_the_charge() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let at = |n: usize| {
+        let chain = slot_chain(n);
+        let mut bundle: Vec<(&str, String)> =
+            chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+        bundle.push(("relay", relay.clone()));
+        let given = format!(r#"{{"frame": {}}}"#, slot_value("c0", ""));
+        evaluate(&root, &bundle, &given).err()
+    };
+    assert_eq!(
+        at(8),
+        Some(Failure::Charge {
+            code: "limitUseDepth",
+            key: Some("frame".into())
+        })
+    );
+    assert_eq!(at(7), None);
+}
+
 /// Uses and Cost count a slot use as 1 + Uses(c) and its own nodes + Cost(c).
 #[test]
 fn a_slot_use_counts_its_candidate_in_step_4() {

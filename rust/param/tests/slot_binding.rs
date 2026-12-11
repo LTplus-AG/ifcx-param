@@ -26,13 +26,18 @@ fn handle() -> String {
         .to_string()
 }
 
+/// A slot input's `default` member, or `optional` when `default` is empty.
+fn default_member(default: &str) -> String {
+    match default {
+        "" => r#""optional": true"#.to_string(),
+        d => format!(r#""default": {d}"#),
+    }
+}
+
 /// `example.org/test/relay@1.0.0`: a slot `inner` of type `inner_type` with `default`
 /// (optional when empty), expanded as `k`.
 fn relay(inner_type: &str, default: &str) -> String {
-    let default = match default {
-        "" => r#""optional": true"#.to_string(),
-        d => format!(r#""default": {d}"#),
-    };
+    let default = default_member(default);
     format!(
         r#"{{"form": "source", "kind": "definition", "id": "example.org/test/relay",
         "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcDoor",
@@ -44,10 +49,7 @@ fn relay(inner_type: &str, default: &str) -> String {
 /// `example.org/test/root@1.0.0`: a slot `frame`, with `default` (optional when empty), and a
 /// length `w`; the use `r` of `relay` binds `inner` to `binding`.
 fn root(default: &str, binding: &str) -> String {
-    let default = match default {
-        "" => r#""optional": true"#.to_string(),
-        d => format!(r#""default": {d}"#),
-    };
+    let default = default_member(default);
     format!(
         r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
         "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcDoor",
@@ -176,6 +178,29 @@ fn a_passed_value_is_checked_against_the_nested_slot() {
     let wall = r#"{"slot": {"class": "IfcWall", "requires": {}}}"#;
     let bundle = [("handle", handle()), ("relay", relay(wall, ""))];
     let given = format!(r#"{{"frame": {}}}"#, slot_value("handle", ""));
+    assert_eq!(
+        evaluate(&root("", "= frame"), &bundle, &given).err(),
+        Some(Failure::Validation(vec![ValidationError {
+            code: "slotClass",
+            input: "frame".into(),
+            pointer: None,
+        }]))
+    );
+}
+
+/// A given value that fails the parent's slot and the nested one alike gets one diagnostic on
+/// its key: the key gets at most one of `slotClass` and `slotRequires`.
+#[test]
+fn a_passed_value_failing_both_slots_is_reported_once() {
+    let wall = r#"{"form": "source", "kind": "definition", "id": "example.org/test/wall",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "representations": [{"identifier": "Body", "ops": []}]}"#;
+    let bundle = [
+        ("handle", handle()),
+        ("relay", relay(ACCESSORY, "")),
+        ("wall", wall.to_string()),
+    ];
+    let given = format!(r#"{{"frame": {}}}"#, slot_value("wall", ""));
     assert_eq!(
         evaluate(&root("", "= frame"), &bundle, &given).err(),
         Some(Failure::Validation(vec![ValidationError {

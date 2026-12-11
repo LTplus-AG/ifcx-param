@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{json, under, Failure, Run};
-use super::slot::{self, Form};
+use super::slot;
 use super::step4::Origin;
 use super::token;
 use super::{Definition, Op, OpKind, Target};
@@ -201,7 +201,7 @@ impl<'d> Run<'d> {
         slot: usize,
         id: &str,
         target: &'d Target,
-        bindings: &BTreeMap<String, Node>,
+        bindings: &'d BTreeMap<String, Node>,
         out: &mut Vec<Value>,
     ) -> Result<(), Failure> {
         let frame = self.at(op)?;
@@ -227,6 +227,7 @@ impl<'d> Run<'d> {
             .collect::<Vec<_>>()
             .join(":");
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
+        let default = |input: &str| format!("#/inputs/{}/default", token(input));
         // The nested value tests that fail, by input, the first in input id order reported once
         // every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests),
         // each with the `at` it lifts to a run further up.
@@ -239,24 +240,12 @@ impl<'d> Run<'d> {
         for (input, node) in bindings {
             let path = format!("{}/values/{input}", op.path);
             let v = self.eval(node, &path)?;
-            let ty = &def.inputs[input].ty;
+            let declared = &def.inputs[input];
             // A slot's `sourceHash` form is its slot value's, from the node below.
-            if self.sites.is_some() && *ty != Type::Slot {
+            if self.sites.is_some() && declared.ty != Type::Slot {
                 bound.insert(input.as_str(), json(&v));
             }
-            if let (Type::Slot, NodeKind::Ref(names)) = (ty, &node.kind) {
-                let from = &names[0];
-                let held = match self.passed.get(from) {
-                    Some((up, at)) => Some((up + 1, at.clone())),
-                    None => self
-                        .node
-                        .and_then(|(nodes, n)| nodes.slot(n, from))
-                        .filter(|(v, _)| v.form == Form::Literal)
-                        .map(|_| (1, format!("#/inputs/{}/default", token(from)))),
-                };
-                passed.extend(held.map(|h| (input.clone(), h)));
-            }
-            if let Some(code) = def.inputs[input].test.as_ref().and_then(|t| t.test_val(&v)) {
+            if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
                 // At the nested input, under the site; read at the binding, in this run.
                 failed.insert(
                     input.as_str(),
@@ -271,13 +260,33 @@ impl<'d> Run<'d> {
                     ),
                 );
             }
-            // A material binding is a bare reference to a material input, typed at load: it
-            // passes that input's form, so a default URI stays `{uri}`.
-            if let (Type::Material, NodeKind::Ref(names)) = (&def.inputs[input].ty, &node.kind) {
-                let Some(form) = self.material_form(&names[0]) else {
-                    return Err(Run::fail(path, "unsetInput"));
-                };
-                materials.insert(input.clone(), form);
+            match (&declared.ty, &node.kind) {
+                // A slot binding is a bare reference to a slot input, typed at load. When the
+                // value it passes is a `default`, here or further up, a test of its member is
+                // reported `at` that `default` member.
+                (Type::Slot, NodeKind::Ref(names)) => {
+                    let from = names[0].as_str();
+                    let held = match self.passed.get(from) {
+                        Some(&(up, holder)) => Some((up + 1, holder)),
+                        None => self
+                            .node
+                            .and_then(|(nodes, n)| nodes.slot(n, from))
+                            .filter(|(_, o)| !matches!(o, Some(Origin::Given { .. })))
+                            .map(|_| (1, from)),
+                    };
+                    if let Some(h) = held {
+                        passed.insert(input.as_str(), h);
+                    }
+                }
+                // A material binding is a bare reference to a material input, typed at load: it
+                // passes that input's form, so a default URI stays `{uri}`.
+                (Type::Material, NodeKind::Ref(names)) => {
+                    let Some(form) = self.material_form(&names[0]) else {
+                        return Err(Run::fail(path, "unsetInput"));
+                    };
+                    materials.insert(input.clone(), form);
+                }
+                _ => {}
             }
             values.input(input, Some(v));
         }
@@ -294,15 +303,12 @@ impl<'d> Run<'d> {
                 if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
                     let path = nested(input);
                     let member = |at: &str| format!("{at}/values/{}", token(input));
-                    let failure = match (origin.map(|o| o.member(input)), self.passed.get(holder)) {
+                    let failure = match origin.map(|o| o.member(input)) {
                         // Given to the instance: on its slot key, at the member.
-                        (
-                            Some(Origin::Given {
-                                input: key,
-                                pointer,
-                            }),
-                            _,
-                        ) => (
+                        Some(Origin::Given {
+                            input: key,
+                            pointer,
+                        }) => (
                             Failure::SlotMember {
                                 code,
                                 path,
@@ -311,27 +317,23 @@ impl<'d> Run<'d> {
                             },
                             None,
                         ),
-                        // A `default` further up, passed down by bindings: `at` its member
-                        // there.
-                        (_, Some((up, at))) => (
-                            Failure::Evaluation {
-                                code,
-                                path,
-                                at: None,
-                                source: None,
-                            },
-                            Some((*up, member(at))),
-                        ),
-                        // The slot's `default` in this run's definition, `at` its member.
-                        (_, None) => (
-                            Failure::Evaluation {
-                                code,
-                                path,
-                                at: Some(member(&format!("#/inputs/{}/default", token(holder)))),
-                                source: None,
-                            },
-                            None,
-                        ),
+                        // A `default`: `at` its member, in this run's definition or, passed
+                        // down by bindings, further up.
+                        _ => {
+                            let (at, lifted) = match self.passed.get(holder.as_str()) {
+                                Some(&(up, id)) => (None, Some((up, member(&default(id))))),
+                                None => (Some(member(&default(holder))), None),
+                            };
+                            (
+                                Failure::Evaluation {
+                                    code,
+                                    path,
+                                    at,
+                                    source: None,
+                                },
+                                lifted,
+                            )
+                        }
                     };
                     failed.insert(input.as_str(), failure);
                 }
@@ -388,7 +390,7 @@ impl<'d> Run<'d> {
         }
         if let Err(f) = result {
             let mut f = f.under(&site);
-            match nested.lifted.take() {
+            match nested.lifted {
                 // The member is this run's `default`: its `at` is set here.
                 Some((1, member)) => {
                     if let Failure::Evaluation { at, .. } = &mut f {

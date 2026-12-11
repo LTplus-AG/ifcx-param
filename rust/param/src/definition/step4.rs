@@ -287,14 +287,20 @@ impl<'d> Walker<'d, '_> {
             })?;
             for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
                 match &origin {
-                    // A value the instance gives: a validation error on the input holding it.
+                    // A value the instance gives: a validation error on the input holding it, once
+                    // for the key or member, though a `use` by `ref` passes it on to another slot
+                    // (`spec/value-resolution.md`, Slots and nested values).
                     Some(Origin::Given { input, pointer: to }) => {
-                        self.errors.push(ValidationError {
-                            code,
-                            input: input.clone(),
-                            pointer: Some(format!("{to}{}", pointer.unwrap_or_default()))
-                                .filter(|p| !p.is_empty()),
-                        })
+                        let pointer = Some(format!("{to}{}", pointer.unwrap_or_default()))
+                            .filter(|p| !p.is_empty());
+                        let on = |e: &ValidationError| e.input == *input && e.pointer == pointer;
+                        if !self.errors.iter().any(on) {
+                            self.errors.push(ValidationError {
+                                code,
+                                input: input.clone(),
+                                pointer,
+                            });
+                        }
                     }
                     // A `default`, or a slot value inside one: a load check of the definition
                     // that declares it, found once its candidate loads.
@@ -334,10 +340,9 @@ impl<'d> Walker<'d, '_> {
                             _ => None,
                         })
                         .map(|(k, from)| {
-                            let given = match in_effect.get(from) {
-                                Some((v, origin, _)) => (Some(v.clone()), origin.clone()),
-                                None => (None, None),
-                            };
+                            let given = in_effect
+                                .get(from)
+                                .map_or((None, None), |(v, o, _)| (Some(v.clone()), o.clone()));
                             (k.clone(), given)
                         })
                         .collect();
@@ -394,30 +399,28 @@ impl Nodes<'_> {
     /// `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
     pub(super) fn charge(&self) -> Result<(), Failure> {
         let order = self.acyclic()?;
-        let mut depth = vec![0u32; self.nodes.len()];
-        let mut bounds = vec![Bounds::default(); self.nodes.len()];
-        // Each node after every node it reaches.
-        for &n in &order {
-            (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, |_| true);
-        }
-        let Some(code) = failed(depth[0], bounds[0]) else {
+        // The root's charge, counting a use only when `kept` keeps the node it reaches, each
+        // node measured after every node it reaches.
+        let charge = |kept: &dyn Fn(usize) -> bool| {
+            let mut depth = vec![0u32; self.nodes.len()];
+            let mut bounds = vec![Bounds::default(); self.nodes.len()];
+            for &n in &order {
+                (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, kept);
+            }
+            failed(depth[0], bounds[0])
+        };
+        let Some(code) = charge(&|_| true) else {
             return Ok(());
         };
         // The instance's slot key whose candidates the charge fails through: the one key such
         // that, with that slot's uses counted as at load, a charge with `code` would pass
         // (`spec/evaluation.md`, Diagnostics). A later charge may still fail then, and names
-        // its own key where exactly one qualifies for it.
-        let root = &self.nodes[0];
-        let keys: BTreeSet<&str> = root
-            .uses
-            .values()
-            .filter_map(|&c| self.nodes[c].key.as_deref())
-            .collect();
-        let mut passing = keys.into_iter().filter(|&k| {
-            let kept = |c: usize| self.nodes[c].key.as_deref() != Some(k);
-            let (d, b) = self.measure(0, &depth, &bounds, kept);
-            failed(d, b) != Some(code)
-        });
+        // its own key where exactly one qualifies for it. A key's candidate can sit below a
+        // `use` by `ref` that passes it on, so every node is measured again without it.
+        let keys: BTreeSet<&str> = self.nodes.iter().filter_map(|n| n.key.as_deref()).collect();
+        let mut passing = keys
+            .into_iter()
+            .filter(|&k| charge(&|c: usize| self.nodes[c].key.as_deref() != Some(k)) != Some(code));
         let key = match (passing.next(), passing.next()) {
             (Some(k), None) => Some(k.to_string()),
             _ => None,

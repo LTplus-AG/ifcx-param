@@ -196,8 +196,10 @@ function slotOf(ctx, node, ptr, inp) {
   if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
   // The carrier checks of a passed value against the nested slot input run in the Rust runner only.
   if (defOf(v.definition).class !== inp.type.slot.class) unsupported('a passed slot value of another class');
-  return { value: v, holder: ctx.holders[id] ?? { at: fp(ctx, `/inputs/${id}/default`) } };
+  return { value: v, holder: holderOf(ctx, id) };
 }
+// The node and key that hold a slot input's value, else `{at}` its `default`.
+const holderOf = (ctx, id) => ctx.holders[id] ?? { at: fp(ctx, `/inputs/${id}/default`) };
 // The records of one part name one material: a record whose part already holds another is
 // `partMaterial` at its path (hashes-records.md, Material partition, ruled 2026-12-11).
 function notePart(ctx, { part, material }, ptr) {
@@ -334,7 +336,7 @@ function expandUse(ctx, op, ptr) {
   else {
     sv = ctx.values[op.slot];
     if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
-    pin = sv.definition; holder = ctx.holders[op.slot] ?? { at: fp(ctx, `/inputs/${op.slot}/default`) };
+    pin = sv.definition; holder = holderOf(ctx, op.slot);
   }
   const nd = defOf(pin);
   const bound = {}; const holders = {};

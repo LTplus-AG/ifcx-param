@@ -98,7 +98,9 @@
   input of the parent (`"= frame"`), which passes the parent's slot value in effect over the
   nested `default`; any other binding of a slot input is a load error at the binding (ruled
   2026-12-11, `spec/value-resolution.md`, Slots and nested values). Step 4 checks the passed
-  value against the nested slot input and names its candidate by the nested slot path. A value
+  value against the nested slot input and names its candidate by the nested slot path; its key
+  gets one `slotClass` or `slotRequires` however often it is passed, and a charge through the
+  candidate names that key. A value
   test of a passed member reports as the parent's: `Failure::SlotMember` on the key that holds
   it, or `at` the parent's `default` member. An unset parent slot is `unsetInput` at the
   binding.

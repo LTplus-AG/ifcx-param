@@ -15,7 +15,7 @@ use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
     Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
 };
-use crate::expr::{typecheck, Error, ErrorCode, Node, NodeKind, Type};
+use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
 
 impl Loader {
@@ -282,17 +282,10 @@ impl Loader {
                     let Some(node) = self.expr(Some(v), &at, ty) else {
                         continue;
                     };
-                    // A nested slot input takes a parent slot input's value, passed whole: a
-                    // binding of one is a bare reference to a slot input (ruled 2026-12-11,
-                    // `spec/value-resolution.md`, Slots and nested values).
-                    let bare = |n: &Node| {
-                        matches!(&n.kind, NodeKind::Ref(names) if names.len() == 1
-                            && inputs.get(&names[0]).is_some_and(|i| i.slot.is_some()))
-                    };
-                    if *ty == Type::Slot && !bare(&node) {
-                        self.report(invalid(&at, "not a bare reference to a slot input"));
-                        continue;
-                    }
+                    // A nested slot input takes a parent slot input's value, passed whole: typing
+                    // gives a slot only to a bare reference to a slot input and refuses a slot
+                    // read anywhere else, so any other binding is a load error here (ruled
+                    // 2026-12-11, `spec/value-resolution.md`, Slots and nested values).
                     out.insert(id.clone(), node);
                 }
                 Some(out)
