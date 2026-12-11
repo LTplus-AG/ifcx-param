@@ -13,6 +13,9 @@ use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
 
+mod common;
+use common::{load, load_counting, on_a_small_stack};
+
 const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
 /// A source definition `example.org/test/<name>@1.0.0` with a length input `w` (1 m), an
@@ -38,39 +41,6 @@ fn use_op(id: &str, name: &str, extra: &str) -> String {
     format!(
         r#"{{"op": "use", "id": "{id}", "ref": {{"definition": "example.org/test/{name}@1.0.0", "digest": "{ZEROS}"}}{extra}}}"#
     )
-}
-
-/// Loads `root` with the definitions of `bundle`, by name, as the resolver finds them; counts
-/// each lookup in `calls`.
-fn load_counting(
-    root: &str,
-    bundle: &[(&str, String)],
-    calls: &Cell<usize>,
-) -> Result<Document, Vec<String>> {
-    let bundle: BTreeMap<String, String> = bundle
-        .iter()
-        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
-        .collect();
-    let resolve = |pin: &str, _: &str| {
-        calls.set(calls.get() + 1);
-        bundle.get(pin).cloned()
-    };
-    Document::load_with(root, &resolve).map_err(|errors| {
-        errors
-            .iter()
-            .map(|d| {
-                format!(
-                    "{} {}",
-                    d.code.unwrap_or("-"),
-                    d.path.as_deref().unwrap_or("")
-                )
-            })
-            .collect()
-    })
-}
-
-fn load(root: &str, bundle: &[(&str, String)]) -> Result<Document, Vec<String>> {
-    load_counting(root, bundle, &Cell::new(0))
 }
 
 fn leaf() -> (&'static str, String) {
@@ -1288,19 +1258,6 @@ fn a_use_nested_to_the_depth_limit_expands_on_a_small_stack() {
             "{failure:?}"
         );
     });
-}
-
-/// Runs `f` on a 1 MB stack natively. wasm32-wasip1 has no threads, so there `f` runs on the
-/// engine's default stack.
-fn on_a_small_stack(f: impl FnOnce() + Send) {
-    if cfg!(target_family = "wasm") {
-        return f();
-    }
-    std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(1 << 20);
-        let joined = t.spawn_scoped(s, f).expect("a thread").join();
-        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
-    })
 }
 
 /// The material of each record of `root`'s `Body`, or the failure.

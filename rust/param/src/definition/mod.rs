@@ -1181,23 +1181,14 @@ impl Loader {
             let (Some(spec), Some(value)) = (&input.slot, &input.slot_default) else {
                 continue;
             };
-            let pin = (value.definition.clone(), value.digest.clone());
-            let Some(Some(candidate)) = self.nested.candidates.get(&pin).cloned() else {
+            let Some(Some(candidate)) = self.nested.candidates.get(&value.pin).cloned() else {
                 continue;
             };
             let none = BTreeSet::new();
             let bound = self.slot_bound.get(id).unwrap_or(&none);
             let found = slot::check(spec, value, &candidate, bound);
             let at = format!("/inputs/{}/default", token(id));
-            for (code, pointer) in found {
-                let message = match code {
-                    "slotClass" => "the candidate's class is not the slot's",
-                    "slotRequires" => "the candidate lacks an input or port the slot requires",
-                    "slotBound" => "a use of this slot binds this input",
-                    "undeclaredKey" => "the candidate declares no such input",
-                    "enumMember" => "not a member of the candidate input's enum",
-                    _ => "not a literal of the candidate input's type",
-                };
+            for (code, message, pointer) in found {
                 let path = format!("{at}{}", pointer.unwrap_or_default());
                 self.report(coded(code, &path, message));
             }

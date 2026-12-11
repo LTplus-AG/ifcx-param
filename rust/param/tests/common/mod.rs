@@ -2,10 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! JSON helpers shared by the vector tests.
+//! Helpers shared by the integration tests.
 
 #![allow(dead_code)]
 
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, Value};
 
 pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -46,4 +50,50 @@ pub fn member_ids(members: &Value) -> Vec<String> {
         .iter()
         .map(|m| text(get(m, "id").unwrap_or(m)).to_string())
         .collect()
+}
+
+/// Loads `root` with the definitions of `bundle`, by name, as the resolver finds them; counts
+/// each lookup in `calls`. Each error reads `<code> <path>`.
+pub fn load_counting(
+    root: &str,
+    bundle: &[(&str, String)],
+    calls: &Cell<usize>,
+) -> Result<Document, Vec<String>> {
+    let bundle: BTreeMap<String, String> = bundle
+        .iter()
+        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
+        .collect();
+    let resolve = |pin: &str, _: &str| {
+        calls.set(calls.get() + 1);
+        bundle.get(pin).cloned()
+    };
+    Document::load_with(root, &resolve).map_err(|errors| {
+        errors
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} {}",
+                    d.code.unwrap_or("-"),
+                    d.path.as_deref().unwrap_or("")
+                )
+            })
+            .collect()
+    })
+}
+
+pub fn load(root: &str, bundle: &[(&str, String)]) -> Result<Document, Vec<String>> {
+    load_counting(root, bundle, &Cell::new(0))
+}
+
+/// Runs `f` on a 1 MB stack natively. wasm32-wasip1 has no threads, so there `f` runs on the
+/// engine's default stack.
+pub fn on_a_small_stack(f: impl FnOnce() + Send) {
+    if cfg!(target_family = "wasm") {
+        return f();
+    }
+    std::thread::scope(|s| {
+        let t = std::thread::Builder::new().stack_size(1 << 20);
+        let joined = t.spawn_scoped(s, f).expect("a thread").join();
+        joined.unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
 }

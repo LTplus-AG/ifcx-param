@@ -254,24 +254,22 @@ impl Loader {
         };
         let values = match (m.get("values"), &target) {
             (Some(Value::Object(v)), Some(target)) => {
+                let what = match target {
+                    Target::Ref(_) => "the nested definition has",
+                    Target::Slot(s) => {
+                        let bound = self.slot_bound.entry(s.clone()).or_default();
+                        bound.extend(v.keys().cloned());
+                        "the slot requires"
+                    }
+                };
+                let type_of = |id: &str| match target {
+                    Target::Ref(d) => d.inputs.get(id).map(|i| &i.ty),
+                    Target::Slot(s) => inputs[s].slot.as_ref().and_then(|spec| spec.inputs.get(id)),
+                };
                 let mut out = BTreeMap::new();
                 for (id, v) in utf16_order(v) {
                     let at = format!("{}/{}", p("values"), token(id));
-                    let ty = match target {
-                        Target::Ref(d) => d.inputs.get(id).map(|i| &i.ty),
-                        Target::Slot(s) => {
-                            self.slot_bound
-                                .entry(s.clone())
-                                .or_default()
-                                .insert(id.clone());
-                            inputs[s].slot.as_ref().and_then(|spec| spec.inputs.get(id))
-                        }
-                    };
-                    let Some(ty) = ty else {
-                        let what = match target {
-                            Target::Ref(_) => "the nested definition has",
-                            Target::Slot(_) => "the slot requires",
-                        };
+                    let Some(ty) = type_of(id) else {
                         self.report(invalid(&at, format!("{what} no input {id:?}")));
                         continue;
                     };

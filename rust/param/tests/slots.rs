@@ -10,8 +10,10 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::Failure;
-use ifcx_param::document::Document;
 use ifcx_param::jcs::Value;
+
+mod common;
+use common::{load, load_counting, on_a_small_stack};
 
 const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -60,39 +62,6 @@ fn holder(name: &str, slot: &str, default: &str, ops: &str) -> String {
 /// A slot of class `IfcDoor` that requires a length input `w` and the port `p`.
 const DOOR: &str =
     r#"{"slot": {"class": "IfcDoor", "requires": {"inputs": {"w": "length"}, "ports": ["p"]}}}"#;
-
-/// Loads `root` with the definitions of `bundle`, by name, as the resolver finds them; counts
-/// each lookup in `calls`. Each error reads `<code> <path>`.
-fn load_counting(
-    root: &str,
-    bundle: &[(&str, String)],
-    calls: &Cell<usize>,
-) -> Result<Document, Vec<String>> {
-    let bundle: BTreeMap<String, String> = bundle
-        .iter()
-        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
-        .collect();
-    let resolve = |pin: &str, _: &str| {
-        calls.set(calls.get() + 1);
-        bundle.get(pin).cloned()
-    };
-    Document::load_with(root, &resolve).map_err(|errors| {
-        errors
-            .iter()
-            .map(|d| {
-                format!(
-                    "{} {}",
-                    d.code.unwrap_or("-"),
-                    d.path.as_deref().unwrap_or("")
-                )
-            })
-            .collect()
-    })
-}
-
-fn load(root: &str, bundle: &[(&str, String)]) -> Result<Document, Vec<String>> {
-    load_counting(root, bundle, &Cell::new(0))
-}
 
 fn errors(root: &str, bundle: &[(&str, String)]) -> Vec<String> {
     load(root, bundle).err().unwrap_or_default()
@@ -300,14 +269,10 @@ fn a_deep_slot_default_value_loads_on_a_small_stack() {
         &slot_value("door", &format!(r#"{{"w": {deep}}}"#)),
         "[]",
     );
-    let bundle = [door()];
-    std::thread::scope(|s| {
-        let t = std::thread::Builder::new().stack_size(1 << 20);
-        let errors = t
-            .spawn_scoped(s, || errors(&root, &bundle))
-            .expect("a thread")
-            .join()
-            .unwrap_or_else(|e| std::panic::resume_unwind(e));
-        assert_eq!(errors, ["valueType #/inputs/s/default/values/w"]);
+    on_a_small_stack(|| {
+        assert_eq!(
+            errors(&root, &[door()]),
+            ["valueType #/inputs/s/default/values/w"]
+        );
     });
 }

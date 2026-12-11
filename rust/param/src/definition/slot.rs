@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::nest::Pin;
 use super::Member;
 use crate::expr::{input_literal, ErrorCode, Scope, Type};
 use crate::jcs::Value;
@@ -66,10 +67,9 @@ impl SlotSpec {
 
 /// A slot value, `{definition: "<id>@<version>", digest, values?}`: the candidate it names and
 /// the values it sets on the candidate's inputs, as written.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(super) struct SlotValue {
-    pub(super) definition: String,
-    pub(super) digest: String,
+    pub(super) pin: Pin,
     pub(super) values: BTreeMap<String, Value>,
 }
 
@@ -82,17 +82,13 @@ impl SlotValue {
         {
             return None;
         }
-        let (definition, digest) = super::nest::pin(v)?;
+        let pin = super::nest::pin(v)?;
         let values = match m.get("values") {
             None => BTreeMap::new(),
             Some(Value::Object(values)) => values.clone(),
             Some(_) => return None,
         };
-        Some(Self {
-            definition,
-            digest,
-            values,
-        })
+        Some(Self { pin, values })
     }
 }
 
@@ -100,7 +96,8 @@ impl SlotValue {
 /// (`spec/value-resolution.md`, Slots and nested values), read from the document without loading
 /// it: at most one of `slotClass` and `slotRequires`, in that order, with no pointer; then for
 /// each member of `values`, in input id order, at most one of `slotBound`, `undeclaredKey`,
-/// `valueType` and `enumMember`, in that order, with the pointer `/values/<input id>`. `bound`
+/// `valueType` and `enumMember`, in that order, with the pointer `/values/<input id>`. Each
+/// comes with its message. `bound`
 /// holds the inputs a `use` naming this slot binds. A value of `values` is a typed literal, the
 /// form a slot `default` holds.
 pub(super) fn check(
@@ -108,12 +105,12 @@ pub(super) fn check(
     value: &SlotValue,
     candidate: &Value,
     bound: &BTreeSet<String>,
-) -> Vec<(&'static str, Option<String>)> {
+) -> Vec<(&'static str, &'static str, Option<String>)> {
     let mut out = Vec::new();
     let types = input_types(candidate);
     let class = candidate.get_member("class");
-    if class != Some(&Value::String(spec.class.clone())) {
-        out.push(("slotClass", None));
+    if !matches!(class, Some(Value::String(c)) if *c == spec.class) {
+        out.push(("slotClass", "the candidate's class is not the slot's", None));
     } else {
         let ports = candidate
             .get_member("interface")
@@ -122,24 +119,32 @@ pub(super) fn check(
         let has_input =
             |(id, t): (&String, &Type)| types.get(id).and_then(Option::as_ref) == Some(t);
         if !spec.inputs.iter().all(has_input) || !spec.ports.iter().all(has_port) {
-            out.push(("slotRequires", None));
+            out.push((
+                "slotRequires",
+                "the candidate lacks an input or port the slot requires",
+                None,
+            ));
         }
     }
     let scope = enum_scope(candidate);
     for (id, v) in &value.values {
-        let code = match types.get(id) {
-            _ if bound.contains(id) => Some("slotBound"),
-            None => Some("undeclaredKey"),
+        const VALUE_TYPE: (&str, &str) =
+            ("valueType", "not a literal of the candidate input's type");
+        let found = match types.get(id) {
+            _ if bound.contains(id) => Some(("slotBound", "a use of this slot binds this input")),
+            None => Some(("undeclaredKey", "the candidate declares no such input")),
             // An input whose type does not read takes no literal.
-            Some(None) => Some("valueType"),
+            Some(None) => Some(VALUE_TYPE),
             Some(Some(t)) => match input_literal(v, t, &scope) {
                 Ok(_) => None,
-                Err(e) if e.code == ErrorCode::UnknownMember => Some("enumMember"),
-                Err(_) => Some("valueType"),
+                Err(e) if e.code == ErrorCode::UnknownMember => {
+                    Some(("enumMember", "not a member of the candidate input's enum"))
+                }
+                Err(_) => Some(VALUE_TYPE),
             },
         };
-        if let Some(code) = code {
-            out.push((code, Some(format!("/values/{}", super::token(id)))));
+        if let Some((code, message)) = found {
+            out.push((code, message, Some(format!("/values/{}", super::token(id)))));
         }
     }
     out
@@ -159,8 +164,8 @@ fn input_types(candidate: &Value) -> BTreeMap<String, Option<Type>> {
     }
 }
 
-/// A scope holding the candidate's enums, so its enum literals type. A member is a string in
-/// a source document and `{id}` in a canonical one.
+/// A scope holding the candidate's enums, so its enum literals type. Each member is `{id}`:
+/// the candidate is read in canonical form or normalised from source form.
 fn enum_scope(candidate: &Value) -> Scope {
     let mut scope = Scope::new();
     if let Some(Value::Object(enums)) = candidate.get_member("enums") {
@@ -168,12 +173,9 @@ fn enum_scope(candidate: &Value) -> Scope {
             let Value::Array(members) = members else {
                 continue;
             };
-            let ids = members.iter().filter_map(|m| match m {
-                Value::String(id) => Some(id.as_str()),
-                m => match m.get_member("id") {
-                    Some(Value::String(id)) => Some(id.as_str()),
-                    _ => None,
-                },
+            let ids = members.iter().filter_map(|m| match m.get_member("id") {
+                Some(Value::String(id)) => Some(id.as_str()),
+                _ => None,
             });
             // A candidate's own load reports a malformed enum.
             let _ = scope.declare_enum(name, ids);
