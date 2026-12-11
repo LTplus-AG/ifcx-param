@@ -51,6 +51,9 @@ implementer can run it without ifc-lite's build.
   [registry](../../spec/error-codes.md), located as
   [Evaluation order and diagnostics](../../spec/evaluation.md) says; an exporter meets
   the [export acceptance](0012-ifc4-export.md#export-acceptance) criterion.
+* **Amended 2026-12-11.** A `revolve` evaluates every member, `material` included, before
+  its O7 tests (`revolveAngle`, `revolveProfile`), so an expression error in a member is the
+  error reported ([Evaluation order](../../spec/evaluation.md#canonical-order), Annex C item 91).
 * **Mesh comparison is separate.** Boolean meshes are kernel-specific; the others follow the
   [mesh rules](../../spec/ops.md#meshes). Comparing volume, area,
   bounding box and Hausdorff distance within a tolerance is a local diagnostic; it decides
