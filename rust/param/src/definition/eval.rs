@@ -11,6 +11,9 @@ use std::fmt;
 use std::ops::Range;
 
 use super::bake::{marker, profile_outline};
+use super::nest::Resolve;
+use super::slot::{Form, SlotValue};
+use super::step4;
 use super::{
     item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Profile, Solid,
     SourceSpan,
@@ -32,6 +35,9 @@ pub struct ValidationError {
     pub code: &'static str,
     /// The input id or the undeclared key the value names.
     pub input: String,
+    /// For a member of a slot value's `values`, at any depth, the JSON Pointer to it within the
+    /// input's value: `/values/projection` (`spec/evaluation.md`, Diagnostics).
+    pub pointer: Option<String>,
 }
 
 /// Why an instance did not evaluate.
@@ -80,6 +86,45 @@ pub enum Failure {
         /// The field path of the member whose work tripped it.
         path: String,
     },
+    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`) that the
+    /// slot values in effect fail (`spec/limits.md`, The walks).
+    Charge {
+        /// The registry code.
+        code: &'static str,
+        /// The instance's slot input such that, with that slot's uses counted as at load, a
+        /// charge with `code` would pass, when exactly one is. A later charge may still fail
+        /// then, and names its own key where exactly one slot input qualifies for it.
+        key: Option<String>,
+    },
+    /// A slot candidate in effect that does not resolve (`unresolved`), resolves to another
+    /// definition (`pinMismatch`) or fails to load (its first load error's code); or a failed
+    /// load check (`slotClass`, `slotRequires`, ...) of a slot `default`, or of a slot value
+    /// inside one, that loading did not check. Kind `load`: the instance is not evaluable.
+    Slot {
+        /// The registry code.
+        code: &'static str,
+        /// The slot path of the slot input whose value names the candidate: `frame`, or
+        /// `frame.bracket` for a slot of a candidate, or `leaf/frame` for a slot of a
+        /// definition the `use` `leaf` reaches (`spec/hashes-records.md`, H6).
+        slot: String,
+        /// The instance's slot input whose value holds the candidate's pin, when the instance
+        /// gives it.
+        key: Option<String>,
+        /// For a member of that input's value, its JSON Pointer: `/values/projection`.
+        pointer: Option<String>,
+        /// For a `default` of the definition evaluated, or a member of one, its field path:
+        /// `/inputs/frame/default/values/bracket`.
+        path: Option<String>,
+    },
+    /// A chain of uses that returns to a definition already on it through a slot value
+    /// (`spec/evaluation.md`, The graph). It carries the slot path of the slot or use that
+    /// reaches that definition again.
+    SlotCycle {
+        /// The slot path, as in [`Failure::Slot`].
+        slot: String,
+        /// The instance's slot input whose value selects the chain, when one does.
+        key: Option<String>,
+    },
     /// An expression reached a construct the crate does not implement yet (registry code
     /// `unsupported`). Not a failure of the document: it is valid as far as the crate checked it.
     Unsupported {
@@ -108,7 +153,24 @@ impl fmt::Display for Failure {
             Self::Check(id) => write!(f, "check {id} failed"),
             Self::NestedCheck { site, id } => write!(f, "check {id} failed at {site}"),
             Self::Limit { code } => write!(f, "{code}: a limit metered per instance"),
+            Self::Charge { code, key } => {
+                write!(f, "{code}: a per-instance charge")?;
+                if let Some(k) = key {
+                    write!(f, " through slot {k}")?;
+                }
+                Ok(())
+            }
             Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
+            Self::Slot {
+                code,
+                slot,
+                pointer,
+                ..
+            } => {
+                write!(f, "{code} at slot {slot}")?;
+                pointer.iter().try_for_each(|p| write!(f, ", {p}"))
+            }
+            Self::SlotCycle { slot, .. } => write!(f, "slotCycle at slot {slot}"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
@@ -133,7 +195,12 @@ impl Failure {
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
-            Self::Evaluation { code, .. } | Self::Limit { code } => Some(marker("failed", code)),
+            Self::Evaluation { code, .. } | Self::Limit { code } | Self::Charge { code, .. } => {
+                Some(marker("failed", code))
+            }
+            Self::SlotCycle { .. } => Some(marker("failed", "slotCycle")),
+            // Kind `load`: the instance is not evaluable, as for a validation error.
+            Self::Slot { .. } => None,
             Self::Validation(_) | Self::Pending { .. } | Self::Unsupported { .. } => None,
         }
     }
@@ -333,12 +400,30 @@ impl Definition {
     /// `range`, `step` or `allowed` at `#/inputs/<id>` (`spec/value-resolution.md`, Range, step
     /// and allowed). A value a type node supplies is tested on the type node instead, so a
     /// caller that resolves values itself passes it only once that test has passed.
+    ///
+    /// A slot candidate resolves nowhere, so an instance with a slot value in effect is not
+    /// evaluable (`unresolved`): [`Definition::evaluate_with`] resolves it.
     pub fn evaluate(
         &self,
         values: &BTreeMap<String, Value>,
         profile: &[String],
     ) -> Result<Evaluation, Failure> {
-        self.run(values, &BTreeSet::new(), profile, &mut Trace::default())
+        self.evaluate_with(values, profile, &|_: &str, _: &str| None)
+    }
+
+    /// As [`Definition::evaluate`], with the candidate of each slot value in effect found
+    /// through `resolver` and loaded, once per pin, in step 4 (`spec/value-resolution.md`, Slots
+    /// and nested values): the instance's own slot values, the slot values inside their
+    /// `values`, and the slot `default`s of every definition the expansion can reach. A slot
+    /// value given in `values` is in its stored form, `{definition, digest, values?}`.
+    pub fn evaluate_with(
+        &self,
+        values: &BTreeMap<String, Value>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+    ) -> Result<Evaluation, Failure> {
+        let mut trace = Trace::default();
+        self.run(values, &BTreeSet::new(), profile, resolver, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
@@ -346,9 +431,14 @@ impl Definition {
     /// `default` URI (`spec/value-resolution.md`, V5). Keeps what a flex panel shows beside
     /// the result: each derived value and the outcome of every root check, which a failed check
     /// or a later evaluation error does not discard. Both are empty when a value is rejected.
-    pub(crate) fn flex(&self, given: &BTreeMap<String, Value>, profile: &[String]) -> Flex {
+    pub(crate) fn flex(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+    ) -> Flex {
         let mut trace = Trace::default();
-        let result = self.flex_traced(given, profile, &mut trace);
+        let result = self.flex_traced(given, profile, resolver, &mut trace);
         Flex {
             derived: trace.derived,
             checks: trace.checks,
@@ -361,6 +451,7 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
         let mut scope = Scope::new();
@@ -390,7 +481,7 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(&values, &uris, profile, trace)
+        self.run(&values, &uris, profile, resolver, trace)
     }
 
     /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
@@ -399,14 +490,31 @@ impl Definition {
         values: &BTreeMap<String, Value>,
         uris: &BTreeSet<&str>,
         profile: &[String],
+        resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, source_values) = self.resolve(values)?;
+        let (resolved, source_values, slots, mut errors) = self.resolve(values);
+        // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
+        // first, then every validation error, then the value tests of the values given, then
+        // `slotCycle` and the per-instance charges.
+        let nodes = match self.reaches_slots {
+            true => {
+                let (nodes, found) = step4::walk(self, slots, resolver)?;
+                errors.extend(found);
+                Some(nodes)
+            }
+            false => None,
+        };
+        if !errors.is_empty() {
+            // The undeclared keys first, as given, then the inputs in input id order.
+            errors.sort_by_key(|e| self.inputs.get_key_value(&e.input).map(|(id, _)| id));
+            return Err(Failure::Validation(errors));
+        }
         if let Some(values) = &mut trace.values {
             values.clone_from(&source_values);
         }
-        // Step 4: the value tests of the values given, in input id order; a default passed its
-        // test at load (`spec/value-resolution.md`, Range, step and allowed).
+        // The value tests of the values given, in input id order; a default passed its test at
+        // load (`spec/value-resolution.md`, Range, step and allowed).
         for (id, input) in &self.inputs {
             let (Some(test), true) = (&input.test, values.contains_key(id)) else {
                 continue;
@@ -416,6 +524,9 @@ impl Definition {
                     return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
                 }
             }
+        }
+        if let Some(nodes) = nodes {
+            nodes.charge()?;
         }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
@@ -573,9 +684,8 @@ impl Definition {
 
     /// The values of this definition at a use site, in the `sourceHash` form: each input's
     /// value as `bound`, a material as the node path or URI its form `{ref}` or `{uri}` in
-    /// `materials` holds, an unbound input its default (a material its default URI, V5), and an
-    /// unset one `null`. A slot input's default is not read: expansion stops before a
-    /// definition with a slot input, until a slot evaluates.
+    /// `materials` holds, an unbound input its default (a material its default URI, V5, a slot
+    /// input its slot value's `sourceHash` form), and an unset one `null`.
     pub(super) fn site_values(
         &self,
         mut bound: BTreeMap<&str, Value>,
@@ -588,10 +698,11 @@ impl Definition {
                     Value::Object(m) => m.values().next().cloned(),
                     _ => None,
                 });
-                let default = || match (&input.default, &input.default_uri) {
-                    (Some(lit), _) => json(&Val::from_lit(lit)),
-                    (None, Some(uri)) => Value::String(uri.clone()),
-                    (None, None) => Value::Null,
+                let default = || match (&input.default, &input.default_uri, &input.slot_default) {
+                    (Some(lit), ..) => json(&Val::from_lit(lit)),
+                    (None, Some(uri), _) => Value::String(uri.clone()),
+                    (None, None, Some(slot)) => slot.source_form(),
+                    (None, None, None) => Value::Null,
                 };
                 let v = form
                     .or_else(|| bound.remove(id.as_str()))
@@ -626,23 +737,22 @@ impl Definition {
         }
     }
 
-    /// Each input's expression value, and its `sourceHash` form.
+    /// Each input's expression value, its `sourceHash` form, and the validation errors of the
+    /// given values.
     #[allow(clippy::type_complexity)]
     fn resolve(
         &self,
         given: &BTreeMap<String, Value>,
-    ) -> Result<(Values, BTreeMap<String, Value>), Failure> {
-        if let Some(id) = &self.slot_input {
-            return Err(Failure::Unsupported {
-                path: format!("#/inputs/{}", token(id)),
-                what: "the evaluation of a slot input".into(),
-                at: None,
-                source: None,
-            });
-        }
+    ) -> (
+        Values,
+        BTreeMap<String, Value>,
+        BTreeMap<String, Option<SlotValue>>,
+        Vec<ValidationError>,
+    ) {
         let error = |code, input: &str| ValidationError {
             code,
             input: input.to_string(),
+            pointer: None,
         };
         // Given keys are free text, so they take UTF-16 order; input ids are ASCII.
         let mut errors: Vec<ValidationError> = utf16_order(given)
@@ -652,7 +762,33 @@ impl Definition {
             .collect();
         let mut values = Values::new();
         let mut source = BTreeMap::new();
+        let mut slots = BTreeMap::new();
         for (id, input) in &self.inputs {
+            // A slot input holds only a presence marker, which `isSet` reads; its `sourceHash`
+            // form is its slot value's.
+            if input.ty == Type::Slot {
+                let value = match given.get(id) {
+                    Some(Value::Null) => Err("nullValue"),
+                    Some(v) => match SlotValue::parse(v, Form::Stored) {
+                        Some(v) => Ok(slots.entry(id.clone()).or_insert(Some(v)).as_ref()),
+                        None => Err("valueType"),
+                    },
+                    None => Ok(input.slot_default.as_ref()),
+                };
+                match value {
+                    Ok(v) => {
+                        let form = v.map_or(Value::Null, SlotValue::source_form);
+                        source.insert(id.clone(), form);
+                        values.input(id, v.map(|v| Val::String(v.pin.0.clone())));
+                    }
+                    // A value set that is not a slot value leaves the slot unset in step 4.
+                    Err(code) => {
+                        slots.insert(id.clone(), None);
+                        errors.push(error(code, id));
+                    }
+                }
+                continue;
+            }
             let v = match (given.get(id), &input.ty) {
                 (Some(Value::Null), _) => Err("nullValue"),
                 (Some(Value::Object(m)), Type::Material) => match m.get("ref") {
@@ -680,15 +816,12 @@ impl Definition {
                 Err(code) => errors.push(error(code, id)),
             }
         }
-        match errors.is_empty() {
-            true => Ok((values, source)),
-            false => Err(Failure::Validation(errors)),
-        }
+        (values, source, slots, errors)
     }
 }
 
 /// A stored value of an input type, in the form expressions read.
-fn stored(v: &Value, ty: &Type) -> Option<Val> {
+pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     Some(match (v, ty) {
         (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x),

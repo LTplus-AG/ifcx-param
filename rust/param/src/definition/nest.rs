@@ -264,6 +264,49 @@ impl<'r> Nest<'r> {
     }
 }
 
+/// Why a slot candidate does not load.
+#[derive(Debug, Clone)]
+pub(super) enum NotLoaded {
+    /// It is not evaluable (`spec/value-resolution.md`, Slots and nested values): the registry
+    /// code `unresolved`, `pinMismatch`, or that of its first load error.
+    Code(&'static str),
+    /// It is valid as far as the crate checked it, and uses what the crate does not implement
+    /// yet: its first such member's path and what it is.
+    Unsupported { path: String, what: String },
+}
+
+/// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
+/// it names resolved through `resolver`; or why it does not load.
+pub(super) fn load_candidate(
+    resolver: &dyn Resolve,
+    pin: &Pin,
+) -> Result<Arc<Definition>, NotLoaded> {
+    let mut nest = Nest::new(resolver);
+    let Some(doc) = nest.read(pin) else {
+        return Err(NotLoaded::Code(match nest.loaded.get(pin) {
+            Some(Nested::PinMismatch(_)) => "pinMismatch",
+            Some(Nested::Failed(codes, _)) => codes.first().copied().unwrap_or("load"),
+            _ => "unresolved",
+        }));
+    };
+    let errors = match Definition::load_any(doc, &mut nest) {
+        Ok((def, ..)) => return Ok(Arc::new(def)),
+        Err(f) => f.errors,
+    };
+    // A load error makes it not evaluable, whatever else it uses.
+    let first = errors
+        .iter()
+        .find(|e| matches!(e, LoadError::Invalid { .. }))
+        .or(errors.first());
+    Err(match first {
+        Some(LoadError::Unsupported { path, what }) => NotLoaded::Unsupported {
+            path: path.clone(),
+            what: what.clone(),
+        },
+        e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),
+    })
+}
+
 /// A source document as it loads, every string in NFC, so its pins are those its load reads;
 /// any other as it stands.
 fn source_normalised(doc: Value) -> Value {
@@ -326,7 +369,7 @@ fn cyclic<'a>(graph: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> BTreeSet<&'a str>
 }
 
 /// A document's `<id>@<version>`.
-fn pin_of(doc: &Value) -> Option<String> {
+pub(super) fn pin_of(doc: &Value) -> Option<String> {
     match (doc.get_member("id"), doc.get_member("version")) {
         (Some(Value::String(id)), Some(Value::String(v))) => Some(format!("{id}@{v}")),
         _ => None,

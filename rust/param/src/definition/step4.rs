@@ -1,0 +1,507 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Step 4 for slots (`spec/evaluation.md`, Canonical order; `spec/limits.md`, The static
+//! recurrence). A node is a definition with the slot values in effect for its slot inputs: the
+//! instance's own at the root, a slot value's `values` for a candidate, and otherwise each slot
+//! input's `default`. The walk reaches every node the expansion can reach, every branch
+//! included, loads each candidate once per pin, and runs the carrier checks of every slot value
+//! in effect. Then, over the nodes, `slotCycle` and the per-instance charges `limitUseDepth`,
+//! `limitUseCount` and `limitCost`, counted with the candidates in effect. Iterative throughout,
+//! since a chain of candidates can be as long as the resolver makes it.
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::cost::{self, Bounds};
+use super::eval::{under, Failure, ValidationError};
+use super::nest::{self, NotLoaded, Pin, Resolve};
+use super::slot::{self, Facts, SlotValue};
+use super::{token, Definition, OpKind, Target};
+use crate::jcs::{canonical_string, Value};
+
+/// A node's definition: the root, borrowed, or one a `use` or slot value reaches.
+#[derive(Clone)]
+enum Held<'d> {
+    Root(&'d Definition),
+    Shared(Arc<Definition>),
+}
+
+impl Deref for Held<'_> {
+    type Target = Definition;
+
+    fn deref(&self) -> &Definition {
+        match self {
+            Held::Root(d) => d,
+            Held::Shared(d) => d,
+        }
+    }
+}
+
+/// Where a slot value in effect sits, when a diagnostic can name it.
+#[derive(Clone)]
+enum Origin {
+    /// Given to the instance: the slot input that holds it and the JSON Pointer to it within
+    /// that input's value, empty for the value itself.
+    Given { input: String, pointer: String },
+    /// In a `default` of the definition evaluated: the field path of the member.
+    Default { path: String },
+}
+
+impl Origin {
+    /// The origin of member `k` of this slot value's `values`.
+    fn member(&self, k: &str) -> Origin {
+        match self {
+            Origin::Given { input, pointer } => Origin::Given {
+                input: input.clone(),
+                pointer: format!("{pointer}/values/{}", token(k)),
+            },
+            Origin::Default { path } => Origin::Default {
+                path: format!("{path}/values/{}", token(k)),
+            },
+        }
+    }
+
+    /// The instance's slot key that holds the value.
+    fn key(&self) -> Option<&str> {
+        match self {
+            Origin::Given { input, .. } => Some(input),
+            Origin::Default { .. } => None,
+        }
+    }
+
+    fn json(&self) -> Value {
+        match self {
+            Origin::Given { input, pointer } => Value::Array(vec![
+                Value::String(input.clone()),
+                Value::String(pointer.clone()),
+            ]),
+            Origin::Default { path } => Value::String(path.clone()),
+        }
+    }
+}
+
+/// A slot value set from above with its origin; `None` for a value that is not a slot value,
+/// which its holder's checks report and which leaves the slot unset.
+type Given = (Option<SlotValue>, Option<Origin>);
+
+struct Node<'d> {
+    def: Held<'d>,
+    /// The slot path its own slot inputs extend (`spec/hashes-records.md`, H6): empty at the
+    /// root, `frame.` for the candidate of slot `frame`, `leaf/` for a definition a `use`
+    /// `leaf` reaches.
+    prefix: String,
+    /// The instance's slot key whose value selects this candidate, when one does.
+    key: Option<String>,
+    /// The slot values set from above, by slot input: none for a definition a `use` reaches by
+    /// `ref`, which reads its defaults.
+    given: BTreeMap<String, Given>,
+    /// The node each `use` op reaches, by graph slot; a slot use whose slot is unset reaches
+    /// none.
+    uses: BTreeMap<usize, usize>,
+}
+
+/// A use of a node: its graph slot and the node it reaches.
+type Edge = (usize, usize);
+
+/// The nodes of one instance, the root first.
+pub(super) struct Nodes<'d> {
+    nodes: Vec<Node<'d>>,
+}
+
+/// Walks the nodes from `root`, whose instance gives `given`. Fails with the first candidate,
+/// in walk order, that does not resolve, resolves to another definition or fails to load, or
+/// with the first failed load check of a slot `default` found once its candidate loads (both
+/// kind `load`), or with a candidate that is unsupported (`Failure::Unsupported` at its member
+/// under the slot path). Otherwise returns the nodes and the validation errors of the carrier
+/// checks of the instance's own slot values, `given` by slot input (`None` for a value that is
+/// not a slot value, which resolution reports), each on the input that holds it.
+pub(super) fn walk<'d>(
+    root: &'d Definition,
+    given: BTreeMap<String, Option<SlotValue>>,
+    resolver: &dyn Resolve,
+) -> Result<(Nodes<'d>, Vec<ValidationError>), Failure> {
+    let given = given
+        .into_iter()
+        .map(|(id, value)| {
+            let origin = Origin::Given {
+                input: id.clone(),
+                pointer: String::new(),
+            };
+            (id, (value, Some(origin)))
+        })
+        .collect();
+    let mut w = Walker {
+        resolver,
+        nodes: Vec::new(),
+        index: BTreeMap::new(),
+        candidates: BTreeMap::new(),
+        errors: Vec::new(),
+    };
+    w.node(Held::Root(root), String::new(), None, given);
+    let mut next = 0;
+    while next < w.nodes.len() {
+        w.expand(next)?;
+        next += 1;
+    }
+    Ok((Nodes { nodes: w.nodes }, w.errors))
+}
+
+/// A loaded candidate and the facts its carrier checks read.
+type Candidate = (Arc<Definition>, Rc<Facts>);
+
+struct Walker<'d, 'r> {
+    resolver: &'r dyn Resolve,
+    nodes: Vec<Node<'d>>,
+    /// Each node by its definition's address, its key and the slot values set from above with
+    /// their origins, so a node reached again is expanded once.
+    index: BTreeMap<(usize, String), usize>,
+    /// Each candidate loaded so far, with the facts its carrier checks read, or why it does not
+    /// load.
+    candidates: BTreeMap<Pin, Result<Candidate, NotLoaded>>,
+    errors: Vec<ValidationError>,
+}
+
+impl<'d> Walker<'d, '_> {
+    /// The node of `def` with `given` set from above, added when it is new.
+    fn node(
+        &mut self,
+        def: Held<'d>,
+        prefix: String,
+        key: Option<String>,
+        given: BTreeMap<String, Given>,
+    ) -> usize {
+        let address = &*def as *const Definition as usize;
+        // Origins are part of the index, so each diagnostic finds its own holder. A slot value
+        // too deep to write is never merged with another.
+        let json = |o: &Option<Origin>| o.as_ref().map_or(Value::Null, Origin::json);
+        let index = given
+            .iter()
+            .map(|(id, (v, origin))| {
+                let v = match v {
+                    Some(v) => v.key()?,
+                    None => Value::Null,
+                };
+                Some((id.clone(), Value::Array(vec![v, json(origin)])))
+            })
+            .collect::<Option<_>>()
+            .map(|given| {
+                let key = key.clone().map_or(Value::Null, Value::String);
+                Value::Array(vec![key, Value::Object(given)])
+            })
+            .and_then(|index| canonical_string(&index).ok())
+            .map(|index| (address, index));
+        if let Some(&i) = index.as_ref().and_then(|index| self.index.get(index)) {
+            return i;
+        }
+        let i = self.nodes.len();
+        if let Some(index) = index {
+            self.index.insert(index, i);
+        }
+        self.nodes.push(Node {
+            def,
+            prefix,
+            key,
+            given,
+            uses: BTreeMap::new(),
+        });
+        i
+    }
+
+    /// The candidate `pin` names, loaded on first use.
+    fn candidate(&mut self, pin: &Pin) -> Result<Candidate, NotLoaded> {
+        let resolver = self.resolver;
+        self.candidates
+            .entry(pin.clone())
+            .or_insert_with(|| {
+                let def = nest::load_candidate(resolver, pin)?;
+                let facts = Rc::new(Facts::of(&def));
+                Ok((def, facts))
+            })
+            .clone()
+    }
+
+    /// Resolves node `i`'s slot inputs, checks each slot value in effect against its
+    /// candidate, and records the node each of its uses reaches.
+    fn expand(&mut self, i: usize) -> Result<(), Failure> {
+        let def = self.nodes[i].def.clone();
+        let mut given = std::mem::take(&mut self.nodes[i].given);
+        let prefix = self.nodes[i].prefix.clone();
+        let mut slots = BTreeMap::new();
+        for (id, input) in &def.inputs {
+            let Some(spec) = &input.slot else { continue };
+            let (value, origin) = match given.remove(id) {
+                Some((Some(v), origin)) => (Cow::Owned(v), origin),
+                Some((None, _)) => continue,
+                None => match &input.slot_default {
+                    Some(v) => {
+                        let path = format!("/inputs/{}/default", token(id));
+                        (
+                            Cow::Borrowed(v),
+                            (i == 0).then_some(Origin::Default { path }),
+                        )
+                    }
+                    None => continue,
+                },
+            };
+            let slot = format!("{prefix}{id}");
+            let at = |code, pointer: Option<String>| {
+                let pointer = pointer.unwrap_or_default();
+                let (key, pointer, path) = match &origin {
+                    Some(Origin::Given { input, pointer: to }) => {
+                        let pointer = Some(format!("{to}{pointer}")).filter(|p| !p.is_empty());
+                        (Some(input.clone()), pointer, None)
+                    }
+                    Some(Origin::Default { path }) => {
+                        (None, None, Some(format!("{path}{pointer}")))
+                    }
+                    None => (None, None, None),
+                };
+                Failure::Slot {
+                    code,
+                    slot: slot.clone(),
+                    key,
+                    pointer,
+                    path,
+                }
+            };
+            // A candidate that uses what the crate does not implement yet is reported as a
+            // nested definition is, its member under the slot path.
+            let (candidate, facts) = self.candidate(&value.pin).map_err(|e| match e {
+                NotLoaded::Code(code) => at(code, None),
+                NotLoaded::Unsupported { path, what } => Failure::Unsupported {
+                    path: under(&slot, &format!("#{path}")),
+                    what: format!("the slot candidate {}: {what}", value.pin.0),
+                    at: None,
+                    source: None,
+                },
+            })?;
+            for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
+                match &origin {
+                    // A value the instance gives: a validation error on the input holding it.
+                    Some(Origin::Given { input, pointer: to }) => {
+                        self.errors.push(ValidationError {
+                            code,
+                            input: input.clone(),
+                            pointer: Some(format!("{to}{}", pointer.unwrap_or_default()))
+                                .filter(|p| !p.is_empty()),
+                        })
+                    }
+                    // A `default`, or a slot value inside one: a load check of the definition
+                    // that declares it, found once its candidate loads.
+                    _ => return Err(at(code, pointer)),
+                }
+            }
+            // The slot values this one sets on its candidate's own slot inputs.
+            let nested = value
+                .values
+                .iter()
+                .filter(|(k, _)| candidate.inputs.get(*k).is_some_and(|c| c.slot.is_some()))
+                .map(|(k, v)| {
+                    let set = SlotValue::parse(v, value.form);
+                    (k.clone(), (set, origin.as_ref().map(|o| o.member(k))))
+                })
+                .collect();
+            let key = origin.as_ref().and_then(Origin::key).map(str::to_string);
+            let child = self.node(Held::Shared(candidate), format!("{slot}."), key, nested);
+            slots.insert(id.as_str(), child);
+        }
+        let mut uses = BTreeMap::new();
+        for (graph_slot, op) in def.graph.iter().enumerate() {
+            let OpKind::Use { id, target, .. } = &op.kind else {
+                continue;
+            };
+            let reached = match target {
+                Target::Ref(d) => {
+                    let prefix = format!("{prefix}{id}/");
+                    let def = Held::Shared(Arc::clone(d));
+                    Some(self.node(def, prefix, None, BTreeMap::new()))
+                }
+                Target::Slot(s) => slots.get(s.as_str()).copied(),
+            };
+            if let Some(n) = reached {
+                uses.insert(graph_slot, n);
+            }
+        }
+        self.nodes[i].uses = uses;
+        Ok(())
+    }
+}
+
+impl Nodes<'_> {
+    /// `slotCycle`, then the per-instance charges in the order step 4 reports them:
+    /// `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
+    pub(super) fn charge(&self) -> Result<(), Failure> {
+        let order = self.acyclic()?;
+        let mut depth = vec![0u32; self.nodes.len()];
+        let mut bounds = vec![Bounds::default(); self.nodes.len()];
+        // Each node after every node it reaches.
+        for &n in &order {
+            (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, |_| true);
+        }
+        let Some(code) = failed(depth[0], bounds[0]) else {
+            return Ok(());
+        };
+        // The instance's slot key whose candidates the charge fails through: the one key such
+        // that, with that slot's uses counted as at load, a charge with `code` would pass
+        // (`spec/evaluation.md`, Diagnostics). A later charge may still fail then, and names
+        // its own key where exactly one qualifies for it.
+        let root = &self.nodes[0];
+        let keys: BTreeSet<&str> = root
+            .uses
+            .values()
+            .filter_map(|&c| self.nodes[c].key.as_deref())
+            .collect();
+        let mut passing = keys.into_iter().filter(|&k| {
+            let kept = |c: usize| self.nodes[c].key.as_deref() != Some(k);
+            let (d, b) = self.measure(0, &depth, &bounds, kept);
+            failed(d, b) != Some(code)
+        });
+        let key = match (passing.next(), passing.next()) {
+            (Some(k), None) => Some(k.to_string()),
+            _ => None,
+        };
+        Err(Failure::Charge { code, key })
+    }
+
+    /// Depth and bounds of node `n` from those of the nodes it reaches, counting a use only
+    /// when `kept` keeps the node it reaches.
+    fn measure(
+        &self,
+        n: usize,
+        depth: &[u32],
+        bounds: &[Bounds],
+        kept: impl Fn(usize) -> bool,
+    ) -> (u32, Bounds) {
+        let node = &self.nodes[n];
+        let d = node
+            .uses
+            .values()
+            .filter(|&&c| kept(c))
+            .map(|&c| depth[c].saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        let r = &node.def.recurrence;
+        let b = cost::bounds(
+            &node.def.graph,
+            &r.own,
+            &BTreeMap::new(),
+            r.weight,
+            (&r.envelopes, &r.entries),
+            |slot, _| match node.uses.get(&slot).copied().filter(|&c| kept(c)) {
+                Some(c) => Bounds {
+                    uses: bounds[c].uses.saturating_add(1),
+                    cost: bounds[c].cost,
+                },
+                None => Bounds::default(),
+            },
+        );
+        (d, b)
+    }
+
+    /// The nodes in an order that puts each after every node it reaches, or `slotCycle` when a
+    /// chain of uses from the root reaches a definition already on it, whatever the slot
+    /// values in effect at each. A finished node keeps the definitions it reaches, which are
+    /// tested against any chain that reaches it again. A cycle of `ref` uses alone fails to
+    /// load, so a cycle here closes through a slot.
+    fn acyclic(&self) -> Result<Vec<usize>, Failure> {
+        let pin = |n: usize| self.nodes[n].def.pin.as_str();
+        let mut reach: Vec<Option<BTreeSet<&str>>> = vec![None; self.nodes.len()];
+        let mut order = Vec::new();
+        let mut on: BTreeMap<&str, usize> = BTreeMap::from([(pin(0), 1)]);
+        // Each node on the chain, the graph slot of the use that reaches it, and the uses it
+        // has still to follow.
+        let mut stack: Vec<(usize, usize, Vec<Edge>)> = vec![(0, 0, self.children(0))];
+        // A cycle found on following the use at graph slot `slot` of the node on top of the
+        // stack to `c`. Its slot path is the chain's own, since a node is shared by every chain
+        // that reaches it, and the chain's first node after the root has the slot key that
+        // selects it, when one does.
+        let cycle = |stack: &[(usize, usize, Vec<Edge>)], (slot, c): Edge| {
+            let hops = stack.windows(2).map(|w| (w[0].0, w[1].1));
+            let last = stack.last().map(|&(n, ..)| (n, slot));
+            let path: String = hops.chain(last).map(|(n, s)| self.step(n, s)).collect();
+            let first = stack.get(1).map_or(c, |&(f, ..)| f);
+            Failure::SlotCycle {
+                slot: path.trim_end_matches(['.', '/']).to_string(),
+                key: self.nodes[first].key.clone(),
+            }
+        };
+        while let Some((n, _, children)) = stack.last_mut() {
+            let n = *n;
+            let next = children.pop();
+            let Some((slot, c)) = next else {
+                stack.pop();
+                let mut reached = BTreeSet::from([pin(n)]);
+                for &c in self.nodes[n].uses.values() {
+                    reached.extend(reach[c].iter().flatten().copied());
+                }
+                reach[n] = Some(reached);
+                order.push(n);
+                if let Some(count) = on.get_mut(pin(n)) {
+                    *count -= 1;
+                    if *count == 0 {
+                        on.remove(pin(n));
+                    }
+                }
+                continue;
+            };
+            match &reach[c] {
+                Some(reached) if reached.iter().any(|p| on.contains_key(p)) => {
+                    return Err(cycle(&stack, (slot, c)))
+                }
+                Some(_) => {}
+                None if on.contains_key(pin(c)) => return Err(cycle(&stack, (slot, c))),
+                None => {
+                    *on.entry(pin(c)).or_default() += 1;
+                    stack.push((c, slot, self.children(c)));
+                }
+            }
+        }
+        Ok(order)
+    }
+
+    /// The uses of node `n` that reach distinct nodes, by graph slot, last first so they pop
+    /// in order.
+    fn children(&self, n: usize) -> Vec<Edge> {
+        let mut seen = BTreeSet::new();
+        let mut out: Vec<Edge> = self.nodes[n]
+            .uses
+            .iter()
+            .map(|(&slot, &c)| (slot, c))
+            .filter(|&(_, c)| seen.insert(c))
+            .collect();
+        out.reverse();
+        out
+    }
+
+    /// The step of the slot path that node `n`'s use at graph slot `slot` takes: `leaf/` for a
+    /// use by `ref`, `frame.` through slot `frame` (`spec/hashes-records.md`, H6).
+    fn step(&self, n: usize, slot: usize) -> String {
+        match &self.nodes[n].def.graph[slot].kind {
+            OpKind::Use {
+                target: Target::Slot(s),
+                ..
+            } => format!("{s}."),
+            OpKind::Use { id, .. } => format!("{id}/"),
+            _ => String::new(),
+        }
+    }
+}
+
+/// The per-instance charge that a node of this depth and these bounds fails, in the order step 4
+/// reports them: `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
+fn failed(depth: u32, bounds: Bounds) -> Option<&'static str> {
+    if depth > nest::MAX_USE_DEPTH {
+        Some("limitUseDepth")
+    } else if bounds.uses > nest::MAX_USE_COUNT {
+        Some("limitUseCount")
+    } else if bounds.cost > cost::MAX_COST {
+        Some("limitCost")
+    } else {
+        None
+    }
+}

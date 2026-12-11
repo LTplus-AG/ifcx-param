@@ -28,6 +28,9 @@ impl core::fmt::Display for ifcx_param::definition::BakeError
 pub fn ifcx_param::definition::BakeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::BakeError
 #[non_exhaustive] pub enum ifcx_param::definition::Failure
+pub ifcx_param::definition::Failure::Charge
+pub ifcx_param::definition::Failure::Charge::code: &'static str
+pub ifcx_param::definition::Failure::Charge::key: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Check(alloc::string::String)
 pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>
@@ -41,6 +44,15 @@ pub ifcx_param::definition::Failure::NestedCheck::id: alloc::string::String
 pub ifcx_param::definition::Failure::NestedCheck::site: alloc::string::String
 pub ifcx_param::definition::Failure::Pending
 pub ifcx_param::definition::Failure::Pending::path: alloc::string::String
+pub ifcx_param::definition::Failure::Slot
+pub ifcx_param::definition::Failure::Slot::code: &'static str
+pub ifcx_param::definition::Failure::Slot::key: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Failure::Slot::path: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Failure::Slot::pointer: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Failure::Slot::slot: alloc::string::String
+pub ifcx_param::definition::Failure::SlotCycle
+pub ifcx_param::definition::Failure::SlotCycle::key: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Failure::SlotCycle::slot: alloc::string::String
 pub ifcx_param::definition::Failure::Unsupported
 pub ifcx_param::definition::Failure::Unsupported::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Unsupported::path: alloc::string::String
@@ -108,6 +120,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::BakedChild
 pub struct ifcx_param::definition::Definition
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
+pub fn ifcx_param::definition::Definition::evaluate_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
 pub fn ifcx_param::definition::Definition::load_with(bytes: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
@@ -156,6 +169,7 @@ impl<'a> core::marker::StructuralPartialEq for ifcx_param::definition::Stamp<'a>
 pub struct ifcx_param::definition::ValidationError
 pub ifcx_param::definition::ValidationError::code: &'static str
 pub ifcx_param::definition::ValidationError::input: alloc::string::String
+pub ifcx_param::definition::ValidationError::pointer: core::option::Option<alloc::string::String>
 impl core::clone::Clone for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::clone(&self) -> ifcx_param::definition::ValidationError
 impl core::cmp::Eq for ifcx_param::definition::ValidationError
@@ -191,6 +205,7 @@ pub ifcx_param::document::Diagnostic::kind: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::message: alloc::string::String
 pub ifcx_param::document::Diagnostic::path: core::option::Option<alloc::string::String>
 pub ifcx_param::document::Diagnostic::pending: bool
+pub ifcx_param::document::Diagnostic::pointer: core::option::Option<alloc::string::String>
 pub ifcx_param::document::Diagnostic::source: core::option::Option<ifcx_param::definition::SourceSpan>
 impl ifcx_param::document::Diagnostic
 pub fn ifcx_param::document::Diagnostic::to_json(&self) -> ifcx_param::jcs::Value
@@ -208,6 +223,7 @@ pub fn ifcx_param::document::Document::canonical(&self) -> &str
 pub fn ifcx_param::document::Document::definition(&self) -> &ifcx_param::definition::Definition
 pub fn ifcx_param::document::Document::describe(&self) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String]) -> ifcx_param::document::Flex
+pub fn ifcx_param::document::Document::flex_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
 pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
