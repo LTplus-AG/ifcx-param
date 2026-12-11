@@ -46,8 +46,7 @@ impl SlotSpec {
             for (id, t) in m {
                 let at = || format!("/slot/requires/inputs/{}", super::token(id));
                 match Type::declared(t) {
-                    None if matches!(t, Value::String(s) if super::LATER_TYPES.contains(&s.as_str())) =>
-                    {
+                    None if super::later_type(t) => {
                         return Err((at(), BadSpec::Later));
                     }
                     Some(Type::Slot) | None => {

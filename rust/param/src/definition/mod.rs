@@ -456,8 +456,10 @@ const NOT_READ: &[&str] = &[
     "frameConvention",
 ];
 
-/// The input types of release 1.2.
-const LATER_TYPES: [&str; 3] = ["path", "layerSet", "profileSet"];
+/// Whether `ty` is an input type of release 1.2.
+fn later_type(ty: &Value) -> bool {
+    matches!(ty, Value::String(s) if ["path", "layerSet", "profileSet"].contains(&s.as_str()))
+}
 
 fn length() -> Type {
     Type::declared(&Value::String("length".into())).expect("length is a type")
@@ -1570,7 +1572,7 @@ impl Loader {
                 return None;
             }
             Some(ty) => ty,
-            None if matches!(ty_json, Value::String(s) if LATER_TYPES.contains(&s.as_str())) => {
+            None if later_type(ty_json) => {
                 let e = self.beyond("1.2", &format!("{path}/type"), "an input type");
                 self.report(e);
                 return None;
