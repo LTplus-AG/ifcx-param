@@ -6,7 +6,10 @@ Breaking: `Definition::load` reports every load error; expression text that wrot
 unspaced `/` or `.` and a name that is also a unit lowers to a different node, whether that name
 was a field (`2 m.s`), a declared name or a lambda variable (`1 l/s` or `2 m/(s)` with an
 input `s`, `2 m/K.x` with an enum `K`, `map(xs, s => 2 m/s)`); such text whose run is no unit
-(`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads;
+(`1 deg/s`, `1 m/s/s`, `1 W/m2.K`) no longer loads; `Node` is a struct of a `NodeKind` and a
+span; `Error::at` is replaced by `Error::span`; `Error` displays `code at 4..5: message`
+(UTF-16 offsets), not `code at byte 4: message`, and an `EvalError` with a span and no path
+displays `code at 4..5: message`;
 `EvalErrorCode::registry_code` returns a `&'static str`; an expression that reaches an
 unsupported construct gives `Failure::Unsupported` where it gave `Failure::Evaluation` (or
 `Failure::Check` in a root check); and a wire AST with an enum member under a lambda whose
@@ -53,6 +56,17 @@ variable is the enum's name no longer loads (`ErrorCode::ShadowedEnum`).
   does not implement yet. It was `Failure::Evaluation` with code `evaluation`, or
   `Failure::Check` in a root check.
 - `definition`, new: `LoadError::registry_code`, `unsupported` for `LoadError::Unsupported`.
+- `expr`: expression-text offsets reach typing and evaluation (ADR 0020 D5). `Node` is now a
+  struct: `kind`, the former enum as `NodeKind`, and `span`, the new `Span` of its text, set by
+  lowering from text and `None` from JSON; nodes compare by kind only. `Error::span` replaces the
+  byte offset `Error::at`, and the new `EvalError::span` follows it: the token or node a lexing
+  or parsing error stops at, or the innermost node with a span for a typing or evaluation error.
+  Offsets count UTF-16 code units from the leading `=`, as JavaScript and CodeMirror do.
+  `lower` errors carry a span where they carried `at`. Typing and evaluation spans reach only
+  `typecheck` and `evaluate` callers. `Definition` loads JSON ASTs, which have no spans, and its
+  `Failure` carries none.
+- `expr`: typing errors name the unit of a quantity type: `length (m)`, `quantity (m3/s)`, in
+  place of `Q(m^1)`.
 
 ## 0.2.1 (2026-12-07)
 

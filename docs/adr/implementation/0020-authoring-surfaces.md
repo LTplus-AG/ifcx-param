@@ -67,20 +67,26 @@ has a text form within `limitUnitNames`, that is, when each quantity literal's d
 ([L1](../../../spec/limits.md#decisions) unchanged; loading bounds its exponents only by
 `limitExponent`), and the printer reports `NoTextForm` for it.
 
+**2026-12-11.** D5's offsets, and D12's span for an error inside an expression, count UTF-16 code
+units of the expression string, as JavaScript and CodeMirror do, not bytes or characters. The
+crate sets a span on each node lowered from text, and typing and evaluation errors carry the span
+of the innermost node that has one, except a failure read from a derived value, which keeps that
+value's path. D12's span for other document diagnostics is still open.
+
 | # | Decision |
 |---|---|
 | D1 | The wasm build and its document API (check, explain, print, flex) move up from M1d: JavaScript bindings, the document loader and `flex` at M0.5 (M1a since 2026-12-10), the npm package at M1a as 0.x |
 | D2 | The MCP tool functions and a standalone server are in this repository's npm package; ifc-lite `packages/mcp` registers the same functions, which there call the `ifcx-param` export of `@ifc-lite/wasm` ([M1a integration](../../implementation.md#publishing-the-crate)), the build the viewer uses. This repository keeps no ifc-lite dependency |
 | D3 | Editor support is a wasm library with a JavaScript API; an LSP wrapper only on request |
 | D4 | The printer gets an option that writes a quantity in the input's `displayUnit`, or mm for lengths, and keeps it only if it lowers to the identical node |
-| D5 | Node graph layout is in a sidecar keyed by field path, outside the definition; a node inside an expression is keyed by its field path plus its path in the lowered AST. A diagnostic inside an expression is located by its field path and start and end character offsets in the expression text |
+| D5 | Node graph layout is in a sidecar keyed by field path, outside the definition; a node inside an expression is keyed by its field path plus its path in the lowered AST. A diagnostic inside an expression is located by its field path and start and end offsets in UTF-16 code units of the expression text (amended 2026-12-11) |
 | D6 | Edit tools take RFC 6902 JSON Patch on root field paths; revisited if evals show index errors |
 | D7 | The table editor stays in M5 unless M1b shows that hand-edited rows are the bottleneck |
 | D8 | The project writes the spec sheets for the evals, with no manufacturer data |
 | D9 | Tools that place a definition's instance in a loaded model come at M1d, through ifc-lite's draft layer tools, and never publish |
 | D10 | This record is amended once the choices are made, not before |
 | D11 | Repair hints are keyed by registry code and the failing member's schema location (`load` at `/inputs/*/range`, for example), kept with the [error code registry](../../../spec/error-codes.md) and returned by the crate; a tool keeps its own until they exist. The hints add no registry codes |
-| D12 | The crate returns a byte span with each diagnostic; the JavaScript side maps field paths instead if that proves costly |
+| D12 | The crate returns a span with each diagnostic, in UTF-16 code units for an error inside an expression (amended 2026-12-11); the JavaScript side maps field paths instead if that proves costly |
 | D13 | The source form takes no expression text for defaults, ranges and steps until evals show that the two notations cost errors; the skill and the checks name the rule |
 | D14 | Tools take the document inline; an in-memory handle only if evals show that the token cost matters |
 | D15 | The crate keeps its finer error codes, each mapped to exactly one registry code; tools show the registry code. The printer's `NoTextForm` stays internal, and every AST that loads must have a text form, within `limitUnitNames` (amended 2026-12-11). The expression grammar is to accept a compound unit on a quantity literal (`2 m3/s`), so that text and JSON cover the same ASTs. Written with no space around `/` it is one unit, so `1 l/s` is one litre per second; `1 l / s` divides by the name `s`. A new registry code `unsupported` is to be added, meaning that the document is valid but this evaluator does not implement the construct yet. It is not reported as a document failure; its registry kind is none ([error codes](../../../spec/error-codes.md#not-implemented)), and it claims validity only as far as the implementation checked (amended 2026-12-11). Both are M1a work. The first one's PR also adds a dated amendment to [0003](../0003-expression-language-units-and-geometric-types.md) and [lowering rule 6](../../../spec/grammar-and-lowering.md#lowering), which keep compound units out of expression text today, and updates the vectors that pin that. The change is not only an addition: unspaced `<numeral> <unit>/<name>`, where the name is a declared name that is also a unit (`1 l/s` with an input `s`), is a division today. Crates on either side of it give different ASTs and digests for that text, and the 0003 amendment must say so |

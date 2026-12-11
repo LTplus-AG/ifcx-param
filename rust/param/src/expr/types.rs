@@ -14,13 +14,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::Arc;
 
-use super::ast::{dimension_json, members, Lit, Node};
+use super::ast::{dimension_json, members, Lit, Node, NodeKind};
 use super::units::{
-    add_exponent, bounded, dimension, dimension_text, named, Dimension, ANGLE, AREA, LENGTH, MASS,
-    POWER, TEMPERATURE, VOLUME,
+    add_exponent, bounded, dimension, dimension_text, named, si_unit, Dimension, ANGLE, AREA,
+    LENGTH, MASS, POWER, TEMPERATURE, VOLUME,
 };
 use super::{excerpt, nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
+
+/// The declared quantity types and their dimensions (the spec sketch's value-type table).
+const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 7] = [
+    ("length", LENGTH),
+    ("angle", ANGLE),
+    ("area", AREA),
+    ("volume", VOLUME),
+    ("mass", MASS),
+    ("power", POWER),
+    ("temperatureDifference", TEMPERATURE),
+];
 
 /// The length past which [`Type::name`] stops listing a list's elements.
 const MAX_NAME_LEN: usize = 120;
@@ -109,21 +120,16 @@ impl Type {
     /// `path`, `layerSet` and `profileSet` included, whose expressions are not typed yet
     /// (Annex C item 37).
     pub fn declared(v: &Value) -> Option<Type> {
-        let q = |dim| Some(Type::Quantity(dimension(dim)));
         match v {
             Value::String(s) => match s.as_str() {
-                "length" => q(LENGTH),
-                "angle" => q(ANGLE),
-                "area" => q(AREA),
-                "volume" => q(VOLUME),
-                "mass" => q(MASS),
-                "power" => q(POWER),
-                "temperatureDifference" => q(TEMPERATURE),
                 "integer" => Some(Type::Integer),
                 "boolean" => Some(Type::Boolean),
                 "string" => Some(Type::String),
                 "material" => Some(Type::Material),
-                _ => None,
+                s => QUANTITY_TYPES
+                    .iter()
+                    .find(|(n, _)| *n == s)
+                    .map(|(_, dim)| Type::Quantity(dimension(dim))),
             },
             Value::Object(m) if m.len() == 1 => match m.iter().next() {
                 Some((k, Value::String(e))) if k == "enum" => Some(Type::Enum(e.clone())),
@@ -253,9 +259,13 @@ impl Type {
                 out.push_str(&excerpt(e));
             }
             Type::Quantity(d) if d.is_empty() => out.push_str("dimensionless"),
+            // The declared type of that dimension, or `quantity`, and the unit of factor 1 the
+            // printer writes: `length (m)`, `quantity (m3/s)`.
             Type::Quantity(d) => {
-                out.push_str("Q(");
-                out.push_str(&dimension_text(d));
+                let declared = QUANTITY_TYPES.iter().find(|(_, dim)| dimension(dim) == *d);
+                out.push_str(declared.map_or("quantity", |(name, _)| name));
+                out.push_str(" (");
+                out.push_str(&si_unit(d).unwrap_or_else(|| dimension_text(d)));
                 out.push(')');
             }
             Type::List(items) => {
@@ -444,17 +454,23 @@ pub fn typecheck<'n>(node: &'n Node, env: &TypeEnv) -> Result<Option<Typed<'n>>,
 
 /// Whether the node reads something typing does not type yet.
 fn pending(node: &Node, env: &TypeEnv) -> Result<bool, Error> {
-    Ok(match node {
-        Node::Lit(_) => false,
-        Node::Get(..) | Node::Lambda(..) => true,
-        Node::Ref(path) => path.len() > 1 || env.get(&path[0])?.pending(),
-        Node::Call { op, .. } if op.arity.is_none() => true,
+    Ok(match &node.kind {
+        NodeKind::Lit(_) => false,
+        NodeKind::Get(..) | NodeKind::Lambda(..) => true,
+        NodeKind::Ref(path) => {
+            path.len() > 1
+                || env
+                    .get(&path[0])
+                    .map_err(|e| e.within(node.span))?
+                    .pending()
+        }
+        NodeKind::Call { op, .. } if op.arity.is_none() => true,
         // The argument of these is a name, not a value read.
-        Node::Call { op, .. } if matches!(op.name, "isSet" | "isBound") => false,
-        Node::Call { op, args } if op.name == "lookup" => {
+        NodeKind::Call { op, .. } if matches!(op.name, "isSet" | "isBound") => false,
+        NodeKind::Call { op, args } if op.name == "lookup" => {
             any_pending(lookup_keys(args).unwrap_or(&[]), env)?
         }
-        Node::List(args) | Node::Call { args, .. } => any_pending(args, env)?,
+        NodeKind::List(args) | NodeKind::Call { args, .. } => any_pending(args, env)?,
     })
 }
 
@@ -468,8 +484,8 @@ fn any_pending(nodes: &[Node], env: &TypeEnv) -> Result<bool, Error> {
 }
 
 fn lookup_keys(args: &[Node]) -> Option<&[Node]> {
-    match args.get(1) {
-        Some(Node::List(keys)) => Some(keys),
+    match args.get(1).map(|a| &a.kind) {
+        Some(NodeKind::List(keys)) => Some(keys),
         _ => None,
     }
 }
@@ -482,21 +498,26 @@ fn lookup_error(message: impl Into<String>) -> Error {
     Error::new(ErrorCode::Lookup, message)
 }
 
+/// The typed node, or the error of the innermost node that has a span, at that span.
 fn check<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+    check_kind(node, env).map_err(|e| e.within(node.span))
+}
+
+fn check_kind<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
     let leaf = |ty| Typed {
         node,
         ty,
         args: Vec::new(),
     };
-    match node {
-        Node::Lit(lit) => Ok(leaf(match lit {
+    match &node.kind {
+        NodeKind::Lit(lit) => Ok(leaf(match lit {
             Lit::Integer(_) => Type::Integer,
             Lit::Bool(_) => Type::Boolean,
             Lit::String(_) => Type::String,
             Lit::Enum { name, .. } => Type::Enum(name.clone()),
             Lit::Quantity { dim, .. } => Type::Quantity(dim.clone()),
         })),
-        Node::Ref(path) => match env.get(&path[0])? {
+        NodeKind::Ref(path) => match env.get(&path[0])? {
             Binding::Value(ty) | Binding::Input(Some(ty)) => Ok(leaf(ty.clone())),
             Binding::Table(_) => Err(type_error(format!(
                 "the table name {} is not a value",
@@ -506,17 +527,24 @@ fn check<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
                 unreachable!("typecheck skips pending names")
             }
         },
-        Node::List(items) => {
+        NodeKind::List(items) => {
             let args = items
                 .iter()
-                .map(|n| value(check(n, env)?))
+                .map(|n| value_at(n, env))
                 .collect::<Result<Vec<_>, _>>()?;
             let ty = Type::List(args.iter().map(|a| a.ty.clone()).collect());
             Ok(Typed { node, ty, args })
         }
-        Node::Call { op, args } => call(node, op.name, args, env),
-        Node::Get(..) | Node::Lambda(..) => unreachable!("typecheck skips get and lambda"),
+        NodeKind::Call { op, args } => call(node, op.name, args, env),
+        NodeKind::Get(..) | NodeKind::Lambda(..) => {
+            unreachable!("typecheck skips get and lambda")
+        }
     }
+}
+
+/// `node` typed as a value read, an error at its span.
+fn value_at<'n>(node: &'n Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
+    value(check(node, env)?).map_err(|e| e.within(node.span))
 }
 
 /// A typed node that may be read as a value: anything but a material or slot input.
@@ -581,7 +609,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
     }
     let typed = args
         .iter()
-        .map(|a| value(check(a, env)?))
+        .map(|a| value_at(a, env))
         .collect::<Result<Vec<_>, _>>()?;
     let tys: Vec<&Type> = typed.iter().map(|t| &t.ty).collect();
     let q = |d: Dimension| Ok(Type::Quantity(d));
@@ -623,7 +651,7 @@ fn call<'n>(node: &'n Node, op: &str, args: &'n [Node], env: &TypeEnv) -> Result
             q(d.iter().map(|(b, e)| (b.clone(), e / 2)).collect())
         }
         ("pow", [Type::Quantity(d), Type::Integer]) => {
-            let Node::Lit(Lit::Integer(n)) = args[1] else {
+            let NodeKind::Lit(Lit::Integer(n)) = args[1].kind else {
                 unreachable!("lowering checks pow's exponent is an integer literal")
             };
             let n = i32::try_from(n).expect("lowering bounds pow's exponent");
@@ -676,7 +704,7 @@ fn signature(op: &str) -> &'static str {
 
 /// `isSet(input)` or `isBound(context)`: the name of an input, or of a context.
 fn name_test<'n>(node: &'n Node, op: &str, arg: &Node, env: &TypeEnv) -> Result<Typed<'n>, Error> {
-    let Node::Ref(path) = arg else {
+    let NodeKind::Ref(path) = &arg.kind else {
         unreachable!("lowering checks the argument is a name")
     };
     let ok = matches!(
@@ -703,8 +731,17 @@ fn name_test<'n>(node: &'n Node, op: &str, arg: &Node, env: &TypeEnv) -> Result<
 
 /// `lookup(table, keys, column, mode)` (`spec/builtins.md`, `lookup`, At load).
 fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'n>, Error> {
-    let (Node::Ref(path), Some(keys), Node::Lit(Lit::String(column)), Node::Lit(Lit::String(mode))) =
-        (&args[0], lookup_keys(args), &args[2], &args[3])
+    let (
+        NodeKind::Ref(path),
+        Some(keys),
+        NodeKind::Lit(Lit::String(column)),
+        NodeKind::Lit(Lit::String(mode)),
+    ) = (
+        &args[0].kind,
+        lookup_keys(args),
+        &args[2].kind,
+        &args[3].kind,
+    )
     else {
         unreachable!("lowering checks lookup's argument forms")
     };
@@ -757,13 +794,14 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
         .iter()
         .zip(&key_types)
         .map(|(k, want)| {
-            let t = value(check(k, env)?)?;
+            let t = value_at(k, env)?;
             if t.ty.unify(want).is_none() {
                 return Err(type_error(format!(
                     "a lookup key of type {} does not unify with its key column's {}",
                     t.ty.name(),
                     want.name()
-                )));
+                ))
+                .within(k.span));
             }
             Ok(t)
         })
@@ -796,8 +834,8 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
         Value::String(s) => Lit::String(nfc(s)),
         Value::Array(_) => return Err(not_literal()),
         _ if members(value, ["op", "args"]).is_some() => return Err(not_literal()),
-        _ => match super::lower(value, scope)? {
-            Node::Lit(lit) => lit,
+        _ => match super::lower(value, scope)?.kind {
+            NodeKind::Lit(lit) => lit,
             _ => return Err(not_literal()),
         },
     };

@@ -14,7 +14,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `lookup` to a `LookupMeter`, the per-instance `limitLookup`. Units, compound units included,
   follow `spec/types-numerics.md`. Errors carry a stable code, mapped to the
   spec's error-code registry by `ErrorCode::registry_code` except the printer's `NoTextForm`,
-  and for text a byte offset.
+  and for text, or a node lowered from text, a span in UTF-16 code units (`Error::span`,
+  `EvalError::span`).
 - `jcs`, the RFC 8785 canonicaliser that every ifcx-param hash is taken over. `parse_document`
   applies the spec's JSON nesting limit of 600, and `JcsError::registry_code` gives
   `limitJsonDepth` for nesting and `load` otherwise.

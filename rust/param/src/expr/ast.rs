@@ -8,13 +8,39 @@ use std::collections::BTreeMap;
 
 use super::builtins::{builtin, check_args, Builtin};
 use super::units::{self, norm, Dimension, MAX_INTEGER};
-use super::{is_id, is_identifier, nfc, Error, ErrorCode, MAX_AST_DEPTH};
+use super::{is_id, is_identifier, nfc, Error, ErrorCode, Span, MAX_AST_DEPTH};
 use crate::jcs::Value;
 
-/// A node of the canonical AST (spec, Canonical AST).
+/// A node of the canonical AST (spec, Canonical AST): its op and arguments, and where its text
+/// stands. Two nodes are equal when their kinds are equal: the span is not part of the AST.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Node {
+    /// The op and its arguments.
+    pub kind: NodeKind,
+    /// Where the node stands in the expression string it was lowered from, parentheses around it
+    /// included (ADR 0020 D5); in a JSON array of expression strings, its own element's string.
+    /// `None` for a node read from JSON or built by hand, and for the `list` of such an array.
+    /// Typing and evaluation errors take the span of the innermost node that has one.
+    pub span: Option<Span>,
+}
+
+impl PartialEq for Node {
+    fn eq(&self, other: &Node) -> bool {
+        self.kind == other.kind
+    }
+}
+
+impl From<NodeKind> for Node {
+    fn from(kind: NodeKind) -> Self {
+        Self { kind, span: None }
+    }
+}
+
+/// What a [`Node`] is: an op and its arguments.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
-pub enum Node {
+pub enum NodeKind {
     /// `lit`: a literal value.
     Lit(Lit),
     /// `ref`: a name, then each field of a field path.
@@ -87,20 +113,20 @@ impl Node {
         named: &dyn Fn(&str) -> bool,
         shadowed: &mut Vec<&'a str>,
     ) -> bool {
-        match self {
-            Node::Lit(Lit::Enum { name: e, .. }) => named(e),
-            Node::Lit(_) => false,
-            Node::Ref(path) => path
+        match &self.kind {
+            NodeKind::Lit(Lit::Enum { name: e, .. }) => named(e),
+            NodeKind::Lit(_) => false,
+            NodeKind::Ref(path) => path
                 .first()
                 .is_some_and(|n| !shadowed.contains(&n.as_str()) && named(n)),
-            Node::Lambda(var, body) => {
+            NodeKind::Lambda(var, body) => {
                 shadowed.push(var);
                 let reads = body.reads_where(named, shadowed);
                 shadowed.pop();
                 reads
             }
-            Node::Get(value, _) => value.reads_where(named, shadowed),
-            Node::List(args) | Node::Call { args, .. } => {
+            NodeKind::Get(value, _) => value.reads_where(named, shadowed),
+            NodeKind::List(args) | NodeKind::Call { args, .. } => {
                 args.iter().any(|a| a.reads_where(named, shadowed))
             }
         }
@@ -110,20 +136,20 @@ impl Node {
     /// level, so a node built by hand far past [`MAX_AST_DEPTH`] can exhaust the stack; nodes
     /// from [`super::lower`] and [`Node::from_json`] are within the limit.
     pub fn to_json(&self) -> Value {
-        match self {
-            Node::Lit(lit) => node("lit", lit.to_json()),
-            Node::Ref(path) => node(
+        match &self.kind {
+            NodeKind::Lit(lit) => node("lit", lit.to_json()),
+            NodeKind::Ref(path) => node(
                 "ref",
                 path.iter().map(|s| Value::String(s.clone())).collect(),
             ),
-            Node::List(items) => node("list", items.iter().map(Node::to_json).collect()),
-            Node::Get(value, field) => {
+            NodeKind::List(items) => node("list", items.iter().map(Node::to_json).collect()),
+            NodeKind::Get(value, field) => {
                 node("get", vec![value.to_json(), Value::String(field.clone())])
             }
-            Node::Lambda(var, body) => {
+            NodeKind::Lambda(var, body) => {
                 node("lambda", vec![Value::String(var.clone()), body.to_json()])
             }
-            Node::Call { op, args } => node(op.name, args.iter().map(Node::to_json).collect()),
+            NodeKind::Call { op, args } => node(op.name, args.iter().map(Node::to_json).collect()),
         }
     }
 
@@ -239,36 +265,36 @@ pub(crate) fn from_json_at(value: &Value, depth: usize, lambda_ok: bool) -> Resu
             .collect::<Result<Vec<_>, _>>()
     };
     let n = match (b.name, args.as_slice()) {
-        ("lit", [v]) => Node::Lit(lit1(v).ok_or_else(|| malformed("lit", value))?),
-        ("lit", [Value::Number(v), dim]) if v.is_finite() => Node::Lit(Lit::Quantity {
+        ("lit", [v]) => NodeKind::Lit(lit1(v).ok_or_else(|| malformed("lit", value))?),
+        ("lit", [Value::Number(v), dim]) if v.is_finite() => NodeKind::Lit(Lit::Quantity {
             value: norm(*v),
             dim: dimension(dim)?.ok_or_else(|| malformed("lit", value))?,
         }),
         ("lit", _) => return Err(malformed("lit", value)),
-        ("ref", [_, ..]) => Node::Ref(
+        ("ref", [_, ..]) => NodeKind::Ref(
             args.iter()
                 .map(|a| identifier(a, "a name"))
                 .collect::<Result<_, _>>()?,
         ),
         ("ref", []) => return Err(malformed("ref", value)),
-        ("get", [v, field]) => Node::Get(
+        ("get", [v, field]) => NodeKind::Get(
             Box::new(child(v, false)?),
             identifier(field, "a field name")?,
         ),
-        ("lambda", [var, body]) if lambda_ok => Node::Lambda(
+        ("lambda", [var, body]) if lambda_ok => NodeKind::Lambda(
             identifier(var, "a lambda variable")?,
             Box::new(child(body, true)?),
         ),
         ("lambda", [_, _]) => return Err(Error::lambda_position()),
         ("get" | "lambda", _) => return Err(malformed(b.name, value)),
-        ("list", _) => Node::List(children(false)?),
+        ("list", _) => NodeKind::List(children(false)?),
         _ => {
             let args = children(b.lambda_args)?;
             check_args(b, &args)?;
-            Node::Call { op: b, args }
+            NodeKind::Call { op: b, args }
         }
     };
-    Ok(n)
+    Ok(n.into())
 }
 
 /// The one argument of a `lit` that is not a quantity.
@@ -340,13 +366,16 @@ mod tests {
         let any = |n: &Node, names: &[&str]| n.reads_any(&|x| names.contains(&x));
         assert!(!any(&shadowed, &["v", "w"]) && any(&shadowed, &["v", "a"]));
         // A lambda variable does not hide an enum literal written as a literal node.
-        let literal = Node::Lambda(
+        let literal = Node::from(NodeKind::Lambda(
             "DN".into(),
-            Box::new(Node::Lit(Lit::Enum {
-                name: "DN".into(),
-                member: "dn15".into(),
-            })),
-        );
+            Box::new(
+                NodeKind::Lit(Lit::Enum {
+                    name: "DN".into(),
+                    member: "dn15".into(),
+                })
+                .into(),
+            ),
+        ));
         assert!(literal.reads("DN"));
     }
 }

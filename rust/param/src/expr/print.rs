@@ -4,7 +4,7 @@
 
 //! Canonical AST to expression text.
 
-use super::ast::{Lit, Node};
+use super::ast::{Lit, Node, NodeKind};
 use super::parser::binary_precedence;
 use super::units::{dimension_text, si_unit, MAX_UNIT_NAMES};
 use super::{Error, ErrorCode};
@@ -47,31 +47,31 @@ fn list<'a>(args: &'a [Node], bound: &mut Vec<&'a str>) -> Result<String, Error>
 /// A node's text and precedence. `bound` holds the lambda variables around it: text cannot
 /// name an enum member whose enum name one of them shadows (rule 5.1).
 fn print<'a>(n: &'a Node, bound: &mut Vec<&'a str>) -> Result<(String, u8), Error> {
-    Ok(match n {
-        Node::Lit(Lit::Enum { name, .. }) if bound.contains(&name.as_str()) => {
+    Ok(match &n.kind {
+        NodeKind::Lit(Lit::Enum { name, .. }) if bound.contains(&name.as_str()) => {
             return Err(Error::new(
                 ErrorCode::NoTextForm,
                 format!("a member of the enum {name} inside a lambda whose variable is {name} has no text form"),
             ))
         }
-        Node::Lit(lit) => (literal(lit)?, ATOM),
-        Node::Ref(path) => (path.join("."), ATOM),
-        Node::List(args) => (format!("[{}]", list(args, bound)?), ATOM),
-        Node::Lambda(var, body) => {
+        NodeKind::Lit(lit) => (literal(lit)?, ATOM),
+        NodeKind::Ref(path) => (path.join("."), ATOM),
+        NodeKind::List(args) => (format!("[{}]", list(args, bound)?), ATOM),
+        NodeKind::Lambda(var, body) => {
             bound.push(var);
             let body = print(body, bound);
             bound.pop();
             (format!("{var} => {}", body?.0), LAMBDA)
         }
-        Node::Get(value, field) => {
+        NodeKind::Get(value, field) => {
             // A field after a name or a number would extend a field path or follow a unit, so
             // those keep parentheses; so does anything that binds looser than a field.
             let (t, p) = print(value, bound)?;
             let bare = p == ATOM
                 && !matches!(
-                    **value,
-                    Node::Ref(_)
-                        | Node::Lit(Lit::Integer(_) | Lit::Quantity { .. } | Lit::Enum { .. })
+                    value.kind,
+                    NodeKind::Ref(_)
+                        | NodeKind::Lit(Lit::Integer(_) | Lit::Quantity { .. } | Lit::Enum { .. })
                 );
             (
                 if bare {
@@ -82,10 +82,16 @@ fn print<'a>(n: &'a Node, bound: &mut Vec<&'a str>) -> Result<(String, u8), Erro
                 ATOM,
             )
         }
-        Node::Call { op, args } => match (op.name, args.as_slice()) {
+        NodeKind::Call { op, args } => match (op.name, args.as_slice()) {
             // A minus before a numeral would fold into it (rule 4), so neg of a number keeps
             // parentheses.
-            ("neg", [Node::Lit(Lit::Integer(_) | Lit::Quantity { .. })]) => {
+            (
+                "neg",
+                [Node {
+                    kind: NodeKind::Lit(Lit::Integer(_) | Lit::Quantity { .. }),
+                    ..
+                }],
+            ) => {
                 (format!("-({})", print(&args[0], bound)?.0), UNARY)
             }
             ("neg", [x]) => (format!("-{}", wrap(x, UNARY, bound)?), UNARY),

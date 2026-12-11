@@ -44,7 +44,7 @@ pub use eval::{Evaluation, Failure, ValidationError};
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, resolve_names, typecheck, Error, ErrorCode, Lit,
-    NameKind, Node, Scope, Type, TypeEnv, AREA, VOLTAGE,
+    NameKind, Node, NodeKind, Scope, Type, TypeEnv, AREA, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -337,10 +337,10 @@ const MAX_AST_NODES: usize = 100_000;
 /// The nodes of a lowered expression, a `lit` counting one. Its depth is capped at
 /// `limitAstDepth` by lowering.
 fn count(node: &Node) -> usize {
-    1 + match node {
-        Node::Lit(_) | Node::Ref(_) => 0,
-        Node::Get(inner, _) | Node::Lambda(_, inner) => count(inner),
-        Node::Call { args, .. } | Node::List(args) => args.iter().map(count).sum(),
+    1 + match &node.kind {
+        NodeKind::Lit(_) | NodeKind::Ref(_) => 0,
+        NodeKind::Get(inner, _) | NodeKind::Lambda(_, inner) => count(inner),
+        NodeKind::Call { args, .. } | NodeKind::List(args) => args.iter().map(count).sum(),
     }
 }
 
@@ -360,21 +360,21 @@ fn after(since: &str, release: &str) -> bool {
 fn later_op(node: &Node, release: &str) -> Option<&'static str> {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
-        let op = match n {
-            Node::Lit(_) | Node::Ref(_) => None,
-            Node::List(args) => {
+        let op = match &n.kind {
+            NodeKind::Lit(_) | NodeKind::Ref(_) => None,
+            NodeKind::List(args) => {
                 stack.extend(args);
                 None
             }
-            Node::Get(inner, _) => {
+            NodeKind::Get(inner, _) => {
                 stack.push(inner);
                 builtin("get")
             }
-            Node::Lambda(_, inner) => {
+            NodeKind::Lambda(_, inner) => {
                 stack.push(inner);
                 builtin("lambda")
             }
-            Node::Call { op, args } => {
+            NodeKind::Call { op, args } => {
                 stack.extend(args);
                 Some(*op)
             }
@@ -1366,8 +1366,11 @@ impl Loader {
                 ));
                 None
             }
-            Some(v) => match self.expr(Some(v), &p("material"), &Type::Material) {
-                Some(Node::Ref(names))
+            Some(v) => match self
+                .expr(Some(v), &p("material"), &Type::Material)
+                .map(|n| n.kind)
+            {
+                Some(NodeKind::Ref(names))
                     if names.len() == 1
                         && matches!(inputs.get(&names[0]), Some(i) if i.ty == Type::Material) =>
                 {
@@ -1728,19 +1731,21 @@ impl Member for Value {
 /// Every declared name a `ref` in `node` holds, outside a lambda whose variable shadows it.
 /// The depth is an expression's, which lowering caps at `limitAstDepth`.
 fn refs(node: &Node, out: &mut BTreeSet<String>) {
-    match node {
-        Node::Ref(path) => {
+    match &node.kind {
+        NodeKind::Ref(path) => {
             out.insert(path[0].clone());
         }
-        Node::Call { args, .. } | Node::List(args) => args.iter().for_each(|a| refs(a, out)),
-        Node::Get(inner, _) => refs(inner, out),
-        Node::Lambda(var, inner) => {
+        NodeKind::Call { args, .. } | NodeKind::List(args) => {
+            args.iter().for_each(|a| refs(a, out))
+        }
+        NodeKind::Get(inner, _) => refs(inner, out),
+        NodeKind::Lambda(var, inner) => {
             let mut body = BTreeSet::new();
             refs(inner, &mut body);
             body.remove(var);
             out.extend(body);
         }
-        Node::Lit(_) => {}
+        NodeKind::Lit(_) => {}
     }
 }
 
