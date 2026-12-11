@@ -54,8 +54,9 @@ pub(crate) use nest::Nest;
 pub use nest::Resolve;
 
 use crate::expr::{
-    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Error,
-    ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, AREA, VOLTAGE,
+    builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, Val, AREA,
+    VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -251,6 +252,9 @@ pub struct Definition {
     /// Cost(d).
     uses: u64,
     cost: u64,
+    /// Each input's default, a material's as its default URI, which a `use` that does not bind
+    /// the input reads; built once, however many sites use the definition.
+    defaults: Defaults,
 }
 
 struct Derived {
@@ -1113,7 +1117,15 @@ impl Loader {
                 });
             }
         };
+        let defaults = Defaults::new(inputs.iter().map(|(id, input)| {
+            let uri = || input.default_uri.clone().map(Val::String);
+            (
+                id.as_str(),
+                input.default.as_ref().map(Val::from_lit).or_else(uri),
+            )
+        }));
         let def = Definition {
+            defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
             document_digest: String::new(),

@@ -351,7 +351,6 @@ impl Definition {
             }
         }
         let mut envelopes = BTreeMap::new();
-        run.key.clear();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {
                 let mut one = Vec::new();
@@ -675,8 +674,10 @@ impl Run<'_> {
             ("path".to_string(), Value::String(op.path.clone())),
             ("frames".to_string(), Value::Array(frames)),
         ]);
+        // `material` is read where its name falls among the members.
         match solid {
             Solid::Block(intervals) => {
+                self.material(op, material, &mut r)?;
                 let mut block = BTreeMap::new();
                 for (k, node) in ["x", "y", "z"].into_iter().zip(intervals) {
                     let v = self.eval(node, &p(k))?;
@@ -694,6 +695,7 @@ impl Run<'_> {
                     return Err(Self::fail(p("depth"), "nonPositiveSize"));
                 }
                 r.insert("depth".into(), json(&d));
+                self.material(op, material, &mut r)?;
                 let pp = |m: &str| format!("{}/profile/{m}", op.path);
                 if let Some(when) = &profile.when {
                     if !self.boolean(when, &pp("when"))? {
@@ -740,13 +742,28 @@ impl Run<'_> {
                 r.insert("profile".into(), Value::Object(prof));
             }
         }
-        // An envelope has no material; a solid's input always holds a value, since resolve()
-        // rejects a missing one.
-        if let Some(m) = material {
-            r.insert("material".into(), obj([("ref", self.stored[m].clone())]));
-            r.insert("part".into(), Value::String(m.clone()));
-        }
         Ok(Some(Value::Object(r)))
+    }
+
+    /// Puts a solid's `material` and `part` in its record `r`, when it has a material input
+    /// `m`. A root's material input always holds a value, since resolve() rejects a missing
+    /// one: `{ref}`. A nested one a `use` does not bind takes its default URI, `{uri}` (V5), or
+    /// is unset.
+    fn material(
+        &self,
+        op: &Op,
+        m: Option<&String>,
+        r: &mut BTreeMap<String, Value>,
+    ) -> Result<(), Failure> {
+        let Some(m) = m else { return Ok(()) };
+        let value = match (self.stored.get(m), &self.def.inputs[m].default_uri) {
+            (Some(v), _) => obj([("ref", v.clone())]),
+            (None, Some(uri)) => obj([("uri", Value::String(uri.clone()))]),
+            (None, None) => return Err(Self::fail(format!("{}/material", op.path), "unsetInput")),
+        };
+        r.insert("material".into(), value);
+        r.insert("part".into(), Value::String(m.clone()));
+        Ok(())
     }
 
     /// A port's evaluated form, in the object frame: its `when`, then its members in name order.

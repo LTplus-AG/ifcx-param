@@ -199,33 +199,24 @@ impl<'d> Run<'d> {
         out: &mut Vec<Value>,
     ) -> Result<(), Failure> {
         let frame = self.at(op)?;
-        let mut bound = BTreeMap::new();
+        // An input it does not bind reads the definition's defaults, shared by every use, so a
+        // use costs its bindings, not its definition's inputs.
+        let mut values = Values::over(&def.defaults);
+        let mut stored = BTreeMap::new();
         for (input, node) in bindings {
             let v = self.eval(node, &format!("{}/values/{input}", op.path))?;
-            bound.insert(input, v);
+            stored.insert(input.clone(), json(&v));
+            values.input(input, Some(v));
         }
         // TODO(value resolution): the value tests of the nested inputs, in input id order, at
         // the binding or default that supplied each value.
-        let mut values = Values::new();
-        let mut stored = BTreeMap::new();
-        for (input, decl) in &def.inputs {
-            let v = match bound.remove(input) {
-                Some(v) => Some(v),
-                None => match (&decl.default, &decl.default_uri) {
-                    (Some(lit), _) => Some(Val::from_lit(lit)),
-                    (None, Some(uri)) => Some(Val::String(uri.clone())),
-                    (None, None) => None,
-                },
-            };
-            stored.insert(input.clone(), v.as_ref().map_or(Value::Null, json));
-            values.input(input, v);
-        }
         let site: String = std::iter::once(id)
             .chain(self.keys.iter().map(String::as_str))
             .collect::<Vec<_>>()
             .join(":");
+        let placed = frame.is_some();
         let mut frames = std::mem::take(&mut self.frames);
-        frames.extend(frame.clone());
+        frames.extend(frame);
         let mut nested = Run {
             def,
             values,
@@ -241,7 +232,7 @@ impl<'d> Run<'d> {
         self.records = nested.records;
         self.key = nested.key;
         self.frames = nested.frames;
-        if frame.is_some() {
+        if placed {
             self.frames.pop();
         }
         result.map_err(|f| f.under(&site))?;

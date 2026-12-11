@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use super::ast::{Lit, Node, NodeKind};
 use super::types::{Table, Type, Typed};
@@ -174,9 +175,28 @@ struct TableRows {
 pub struct Values {
     /// Each name's value.
     names: BTreeMap<String, Slot>,
+    /// Inputs read where `names` has no value: a definition's defaults, shared by every use of
+    /// it.
+    defaults: Defaults,
     /// Derived values whose own evaluation failed: reading one raises its error.
     failed: BTreeMap<String, EvalError>,
     tables: BTreeMap<String, TableRows>,
+}
+
+/// Input values shared by every evaluation that starts from them, such as a definition's
+/// defaults at each of its use sites.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Defaults(Arc<BTreeMap<String, Slot>>);
+
+impl Defaults {
+    /// Each input's resolved value, `None` when it is unset (see [`Values::input`]).
+    pub(crate) fn new<'a>(inputs: impl IntoIterator<Item = (&'a str, Option<Val>)>) -> Self {
+        let slots = inputs
+            .into_iter()
+            .map(|(name, v)| (name.to_string(), Slot::Input(v.map(Val::normalised))))
+            .collect();
+        Self(Arc::new(slots))
+    }
 }
 
 /// A name's value in [`Values`].
@@ -205,8 +225,17 @@ impl Values {
         )]);
         Self {
             names,
+            defaults: Defaults::default(),
             failed: BTreeMap::new(),
             tables: BTreeMap::new(),
+        }
+    }
+
+    /// As [`Values::new`], reading each input it is not given from `defaults`.
+    pub(crate) fn over(defaults: &Defaults) -> Self {
+        Self {
+            defaults: defaults.clone(),
+            ..Self::new()
         }
     }
 
@@ -255,7 +284,7 @@ impl Values {
         if let Some(e) = self.failed.get(name) {
             return Err(e.clone());
         }
-        match self.names.get(name) {
+        match self.names.get(name).or_else(|| self.defaults.0.get(name)) {
             Some(Slot::Computed(v)) => v.checked().cloned(),
             Some(Slot::Input(Some(v))) => v.read(),
             Some(Slot::Input(None)) => Err(EvalError::new(

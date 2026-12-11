@@ -643,7 +643,7 @@ fn a_use_emits_its_definitions_records_at_its_site() {
     );
     // The nested `mat` is unbound: its default URI.
     assert_eq!(
-        text(get(get(nested, "material"), "ref")),
+        text(get(get(nested, "material"), "uri")),
         "https://example.org/steel"
     );
     let Some(Value::Array(frames)) = get(nested, "frames") else {
@@ -1214,4 +1214,24 @@ fn a_nested_handedness_read_enters_the_context() {
     let eval = evaluate(&root, &[("handed", handed)]).expect("evaluates");
     let context = get(Some(eval.source_preimage()), "context");
     assert_eq!(text(get(context, "handedness")), "normal");
+}
+
+/// A nested material left at its default URI is written `{uri}` and its part inherits no
+/// material node (H7); an optional one with no default is unset where the solid reads it.
+#[test]
+fn a_nested_default_material_is_its_uri() {
+    let root = definition("root", &format!("[{}]", use_op("u", "leaf", "")));
+    let eval = evaluate(&root, &[leaf()]).expect("evaluates");
+    let body = get(Some(eval.partition()), "Body");
+    assert_eq!(get(body, "inherits"), Some(&Value::Object(BTreeMap::new())));
+    let optional = definition("opt", BLOCK).replace(
+        r#""mat": {"type": "material", "default": {"uri": "https://example.org/steel"}}"#,
+        r#""mat": {"type": "material", "optional": true}"#,
+    );
+    let root = definition("root", &format!("[{}]", use_op("u", "opt", "")));
+    let failure = evaluate(&root, &[("opt", optional)]).unwrap_err();
+    assert!(
+        matches!(&failure, Failure::Evaluation { code: "unsetInput", path, .. } if path == "u#/representations/0/ops/0/material"),
+        "{failure:?}"
+    );
 }

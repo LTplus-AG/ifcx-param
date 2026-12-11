@@ -27,7 +27,10 @@
   the nested definition's derived values and checks run at its use site, then the ops of its
   entries with the key of the entry holding the `use` (identifier and view), each entry's
   `when` first; nested entries of other keys and nested envelopes are not merged (ruled
-  2026-12-11). Unbound nested inputs take their defaults, a material its default URI. The
+  2026-12-11). Unbound nested inputs read their defaults, built once per definition, so a use
+  costs its bindings and not its definition's inputs. A material left at its default URI is
+  written `{"uri": ...}` and its part inherits no material node (V5, H7); an optional material
+  with no default is `unsetInput` where a solid reads it. The
   records carry the use's frame and those around it, and `path` under the use site: the use
   id, `:<key>` for each enclosing keyed `repeat`, nested sites joined by `/`
   (`handle:sash1#/representations/0/ops/0`). A nested evaluation error is reported at its
