@@ -41,7 +41,7 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 92, 50),
+    ("hashes.json", Hashes, 94, 62),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),
@@ -956,7 +956,7 @@ fn dependencies_are_computed_not_read() {
         .filter(|(_, o)| *o == Pass)
         .map(|(id, _)| id)
         .collect();
-    assert!(!passed.is_empty());
+    assert!(passed.len() >= 4, "{passed:?}");
     // Applies `edit` to every dependencies case.
     let mutate = |edit: fn(&mut BTreeMap<String, Value>)| {
         let mut file = parse(source).unwrap();
@@ -1038,32 +1038,39 @@ fn every_hash_vector_bytes_member_is_checked() {
         .find(|v| v.file == "hashes.json")
         .unwrap()
         .source;
-    // Applies `edit` to every case of every list; how many cases it changed, and the file.
+    // Other cases can fail transitively. Require each edited case itself to fail.
     let mutate = |edit: fn(&mut BTreeMap<String, Value>) -> bool| {
         let mut file = parse(source).unwrap();
-        let mut n = 0;
+        let mut changed = Vec::new();
         if let Value::Object(lists) = &mut file {
-            for list in lists.values_mut() {
-                if let Value::Array(cases) = list {
+            for (list, entries) in lists {
+                if let Value::Array(cases) = entries {
                     for case in cases {
                         if let Value::Object(case) = case {
-                            n += usize::from(edit(case));
+                            if edit(case) {
+                                let Value::String(name) = &case["name"] else {
+                                    panic!("missing case name")
+                                };
+                                changed.push(format!("{list}/{name}"));
+                            }
                         }
                     }
                 }
             }
         }
-        (n, canonical_string(&file).unwrap())
+        let report = run(Kind::Hashes, &canonical_string(&file).unwrap()).unwrap();
+        for id in &changed {
+            assert!(
+                report
+                    .cases
+                    .iter()
+                    .any(|c| c.id == *id && matches!(c.outcome, Fail(_))),
+                "{id}"
+            );
+        }
+        changed.len()
     };
-    let failed = |file: &str| {
-        run(Kind::Hashes, file)
-            .unwrap()
-            .cases
-            .iter()
-            .filter(|c| !c.id.starts_with("scenarios/") && matches!(c.outcome, Fail(_)))
-            .count()
-    };
-    let (n, corrupted) = mutate(|case| match case.get_mut("bytes") {
+    let n = mutate(|case| match case.get_mut("bytes") {
         Some(Value::String(b)) => {
             b.push('x');
             true
@@ -1071,8 +1078,7 @@ fn every_hash_vector_bytes_member_is_checked() {
         _ => false,
     });
     assert!(n > 50, "hashes.json looks truncated: {n} bytes members");
-    assert_eq!(failed(&corrupted), n);
-    let (flags, flipped) = mutate(|case| match case.get_mut("canonical") {
+    let flags = mutate(|case| match case.get_mut("canonical") {
         Some(Value::Bool(flag)) => {
             *flag = !*flag;
             true
@@ -1080,8 +1086,7 @@ fn every_hash_vector_bytes_member_is_checked() {
         _ => false,
     });
     assert!(flags > 0);
-    assert_eq!(failed(&flipped), flags);
-    let (digests, wrong) = mutate(|case| match case.get_mut("digest") {
+    let digests = mutate(|case| match case.get_mut("digest") {
         Some(Value::String(d)) => {
             d.replace_range(7..8, if d.as_bytes()[7] == b'0' { "1" } else { "0" });
             true
@@ -1092,7 +1097,6 @@ fn every_hash_vector_bytes_member_is_checked() {
         digests > 50,
         "hashes.json looks truncated: {digests} digests"
     );
-    assert_eq!(failed(&wrong), digests);
 }
 
 #[test]

@@ -284,7 +284,17 @@ struct Ctx<'a> {
 }
 
 /// Canonical documents by pin (`<id>@<version>`) and by document digest.
-struct Docs(BTreeMap<String, String>);
+struct Docs(BTreeMap<String, String>, crate::definition::Meshes);
+
+impl crate::definition::Resolve for Docs {
+    fn resolve(&self, _: &str, digest: &str) -> Option<String> {
+        self.get(digest).map(str::to_string)
+    }
+
+    fn meshes(&self) -> Option<&crate::definition::Meshes> {
+        Some(&self.1)
+    }
+}
 
 impl Docs {
     fn new(file: &Value, extra: &[&str]) -> Self {
@@ -321,7 +331,17 @@ impl Docs {
         for pin in ambiguous {
             map.remove(&pin);
         }
-        Self(map)
+        let mut meshes = crate::definition::Meshes::default();
+        for case in items(get(file, "meshes")) {
+            if let (Some(digest), Some(bytes)) =
+                (string(get(case, "digest")), string(get(case, "bytes")))
+            {
+                if meshes.insert(digest, bytes).is_ok() {
+                    meshes.pin(digest);
+                }
+            }
+        }
+        Self(map, meshes)
     }
 
     fn get(&self, key: &str) -> Option<&str> {
@@ -569,8 +589,8 @@ fn evaluate_case(
         return Ok(Err(NotYet::Definition));
     };
     // A `use` resolves to the vectors' document of its digest; one they do not hold waits.
-    let resolve = |_: &str, digest: &str| ctx.docs.get(digest).map(str::to_string);
-    let def = match Definition::load_with(doc, &resolve) {
+    let resolve = ctx.docs;
+    let def = match Definition::load_with(doc, resolve) {
         Ok(d) => d,
         Err(errors) => {
             // A document the vectors do not hold waits, and so does a literal mesh digest: these
@@ -595,7 +615,7 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    match def.evaluate_with(&owned(values), &profile, &resolve) {
+    match def.evaluate_with(&owned(values), &profile, resolve) {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
@@ -1476,6 +1496,7 @@ mod hashes {
             ("occurrence", Shape::Any),
             ("given", Shape::Any),
             ("useSite", Shape::Str),
+            ("documentDigest", Shape::Str),
             ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
@@ -1736,8 +1757,6 @@ mod hashes {
                 Ok(eval) => eval,
                 Err(outcome) => return Ok(outcome),
             };
-        // The slice loads no `mesh` op, so a passing source placed no supplied mesh and a record
-        // that lists `meshes` fails.
         same("dependencies", &canon(&eval.dependencies()), &canon(want))?;
         Ok(Outcome::Pass)
     }
@@ -1781,7 +1800,22 @@ mod hashes {
         // A mirrored child that reads handedness, evaluated as `normal`, may fail where its
         // use would not: it waits.
         let bake = get(pre, "bakeProfile");
-        let eval = match evaluate_case(ctx, pin, get(case, "given"), bake, generated && mirrored)? {
+        // Different fixtures can claim the same id and version. Select the exact document
+        // independently of the expected dependency record.
+        let key = if get(case, "documentDigest").is_some() {
+            let digest = text(case, "documentDigest")?;
+            let doc = ctx.docs.get(digest).ok_or("unknown documentDigest")?;
+            let root = parse_document(doc).map_err(|_| "invalid document")?;
+            if crate::hash::digest(doc.as_bytes()) != digest
+                || format!("{}@{}", text(&root, "id")?, text(&root, "version")?) != pin
+            {
+                return Err("documentDigest does not match definition".into());
+            }
+            digest
+        } else {
+            pin
+        };
+        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, generated && mirrored)? {
             Ok(eval) => eval,
             Err(why) => return Ok(Err(Outcome::NotYet(why))),
         };
