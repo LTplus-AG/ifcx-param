@@ -44,7 +44,7 @@ impl Deref for Held<'_> {
 
 /// Where a slot value in effect sits, when a diagnostic can name it.
 #[derive(Clone)]
-enum Origin {
+pub(super) enum Origin {
     /// Given to the instance: the slot input that holds it and the JSON Pointer to it within
     /// that input's value, empty for the value itself.
     Given { input: String, pointer: String },
@@ -54,7 +54,7 @@ enum Origin {
 
 impl Origin {
     /// The origin of member `k` of this slot value's `values`.
-    fn member(&self, k: &str) -> Origin {
+    pub(super) fn member(&self, k: &str) -> Origin {
         match self {
             Origin::Given { input, pointer } => Origin::Given {
                 input: input.clone(),
@@ -103,6 +103,9 @@ struct Node<'d> {
     /// The node each `use` op reaches, by graph slot; a slot use whose slot is unset reaches
     /// none.
     uses: BTreeMap<usize, usize>,
+    /// The slot value in effect for each slot input that is set, with its origin, which step 6
+    /// reads when it expands a use of the slot, and its candidate's node.
+    slots: BTreeMap<String, (SlotValue, Option<Origin>, usize)>,
 }
 
 /// A use of a node: its graph slot and the node it reaches.
@@ -208,6 +211,7 @@ impl<'d> Walker<'d, '_> {
             key,
             given,
             uses: BTreeMap::new(),
+            slots: BTreeMap::new(),
         });
         i
     }
@@ -231,7 +235,7 @@ impl<'d> Walker<'d, '_> {
         let def = self.nodes[i].def.clone();
         let mut given = std::mem::take(&mut self.nodes[i].given);
         let prefix = self.nodes[i].prefix.clone();
-        let mut slots = BTreeMap::new();
+        let mut in_effect = BTreeMap::new();
         for (id, input) in &def.inputs {
             let Some(spec) = &input.slot else { continue };
             let (value, origin) = match given.remove(id) {
@@ -308,7 +312,7 @@ impl<'d> Walker<'d, '_> {
                 .collect();
             let key = origin.as_ref().and_then(Origin::key).map(str::to_string);
             let child = self.node(Held::Shared(candidate), format!("{slot}."), key, nested);
-            slots.insert(id.as_str(), child);
+            in_effect.insert(id.clone(), (value.into_owned(), origin, child));
         }
         let mut uses = BTreeMap::new();
         for (graph_slot, op) in def.graph.iter().enumerate() {
@@ -321,14 +325,48 @@ impl<'d> Walker<'d, '_> {
                     let def = Held::Shared(Arc::clone(d));
                     Some(self.node(def, prefix, None, BTreeMap::new()))
                 }
-                Target::Slot(s) => slots.get(s.as_str()).copied(),
+                Target::Slot(s) => in_effect.get(s).map(|&(_, _, child)| child),
             };
             if let Some(n) = reached {
                 uses.insert(graph_slot, n);
             }
         }
         self.nodes[i].uses = uses;
+        self.nodes[i].slots = in_effect;
         Ok(())
+    }
+}
+
+impl<'d> Nodes<'d> {
+    /// The definition of node `n`.
+    pub(super) fn def(&self, n: usize) -> &Definition {
+        &self.nodes[n].def
+    }
+
+    /// The node the `use` op in graph slot `op` of node `n` reaches; none for a slot use whose
+    /// slot is unset.
+    pub(super) fn reached(&self, n: usize, op: usize) -> Option<usize> {
+        self.nodes[n].uses.get(&op).copied()
+    }
+
+    /// The slot value in effect for slot input `id` of node `n`, with its origin.
+    pub(super) fn slot(&self, n: usize, id: &str) -> Option<(&SlotValue, Option<&Origin>)> {
+        let (value, origin, _) = self.nodes[n].slots.get(id)?;
+        Some((value, origin.as_ref()))
+    }
+
+    /// The `sourceHash` form of each slot value in effect on node `n`, by slot input, its
+    /// `values` stored as its candidate declares them.
+    pub(super) fn source_forms(&self, n: usize) -> impl Iterator<Item = (&str, Value)> + '_ {
+        self.nodes[n]
+            .slots
+            .iter()
+            .map(|(id, (value, _, candidate))| {
+                (
+                    id.as_str(),
+                    value.source_form_of(&self.nodes[*candidate].def),
+                )
+            })
     }
 }
 

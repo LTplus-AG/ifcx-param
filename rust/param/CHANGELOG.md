@@ -78,11 +78,23 @@
   counted as at load, a charge with that code would pass. A later charge may still fail then,
   under its own key where exactly one qualifies for it. A slot input holds only a presence
   marker, which `isSet` reads; its `sourceHash` `values` member is `{"definition": "<id>",
-  "values": {...}}`, with every pin inside `values` reduced to its id at any depth (Ruling 2),
-  `{}` for a slot value without `values`, and `null` when unset. A candidate that loads as
-  unsupported is `Failure::Unsupported` under the slot path
-  (`s#/representations/0/ops/0/shared`), and so for now is expanding a `use` through a slot. A
-  `use` by `ref` that binds a nested slot input is unsupported at load.
+  "values": {...}}`, its `values` stored as the candidate declares its inputs (a `default`'s
+  typed literals in stored form, SI for a quantity, an enum's member id), with every pin inside
+  `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`,
+  and `null` when unset. A candidate that loads as unsupported is `Failure::Unsupported` under
+  the slot path (`s#/representations/0/ops/0/shared`). A `use` by `ref` that binds a nested slot
+  input is unsupported at load.
+- `definition`: a non-shared `use` by `slot` expands the candidate in effect at its use site
+  (`spec/evaluation.md`, step 6): its `at`, then the slot, `unsetInput` at the op's `slot` when
+  it is unset, then the bindings, then the value tests of the nested inputs in input id order. A
+  nested input takes its binding, else the slot value's `values` member, else its default
+  (`spec/value-resolution.md`, Resolution table, Use site); a slot value nested in `values` sets
+  the candidate's own slot. A value test of a member of the slot `default`'s `values` fails at
+  the nested input with `at` the member, under the site of the definition that declares the
+  `default`; one of a slot value the instance gives is the new `Failure::SlotMember`, whose
+  diagnostic carries the slot key as `attribute` and the member's `pointer`
+  (`/values/knob/values/projection`). The site enters `sourceHash` `uses` with the candidate's
+  evaluation digest.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,

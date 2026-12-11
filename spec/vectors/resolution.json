@@ -627,6 +627,50 @@
         }
       ]
     },
+    "example.org/test/gate-fit@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/gate-fit",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "projection": {
+                "q": "70",
+                "u": "mm"
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "latch",
+              "op": "use",
+              "slot": "handleModel"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/order@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1883,6 +1927,8 @@
     {"id":"unexpanded-use","section":"evaluation.md#the-graph","note":"the use's when is false, so its binding is neither evaluated nor tested","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.12"},"ifcxparam::value::org.example::test.door::showHandle":false},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.12"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":false},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"}}}},
     {"id":"nested-check","section":"evaluation.md#canonical-order","note":"a nested definition's failed check carries no code","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.095"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"side:h1#/checks/reach"}}},
     {"id":"slot-default-range","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"latch#/inputs/projection","at":"#/inputs/handleModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"spare":false,"gz":1}}},
+    {"id":"flex-slot-default-range","section":"value-resolution.md#flex-cases","note":"the slot default's values tested when its use expands","definition":"example.org/test/gate@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"latch#/inputs/projection","at":"#/inputs/handleModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"spare":false,"gz":1}}},
+    {"id":"flex-slot-default-use","section":"value-resolution.md#resolution-table","note":"the slot default's values over the candidate's defaults at the use site","definition":"example.org/test/gate-fit@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}}},"uses":{"latch":{"projection":{"real":"0.07"},"grip":"round"}}}},
     {"id":"slot-value-step","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.072"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"latch#/inputs/projection","node":"type","attribute":"ifcxparam::slot::org.example::test.gate::handleModel","pointer":"/values/projection"}}},
     {"id":"slot-value-ok","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.075"}}},"spareModel":null,"spare":false,"gz":1},"uses":{"latch":{"projection":{"real":"0.075"},"grip":"round"}}}},
     {"id":"slot-read-before-binding","section":"evaluation.md#canonical-order","note":"the unset slot is read before the binding, which would divide by zero","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.gate::spare":true,"ifcxparam::value::org.example::test.gate::gz":0},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/1/slot"}}},

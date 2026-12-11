@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::nest::Pin;
 use super::{Definition, Member};
-use crate::expr::{input_literal, ErrorCode, Scope, Type};
+use crate::expr::{input_literal, ErrorCode, Scope, Type, Val};
 use crate::jcs::{canonical_string, Value};
 use crate::schema::pattern;
 
@@ -135,6 +135,30 @@ impl SlotValue {
         Some(Value::Array(key))
     }
 
+    /// The `sourceHash` form with `values` stored as `candidate` declares its inputs, so a slot
+    /// `default`'s typed literals take their stored form, SI for a quantity, as a value given
+    /// is stored (`spec/hashes-records.md`, sourceHash `values`). A slot `default` holds no
+    /// nested slot value, so its members are scalars.
+    pub(super) fn source_form_of(&self, candidate: &Definition) -> Value {
+        let mut out = self.source_form();
+        if let (Form::Literal, Value::Object(m)) = (self.form, &mut out) {
+            let stored = self
+                .values
+                .iter()
+                .map(|(id, v)| {
+                    let read = candidate
+                        .inputs
+                        .get(id)
+                        .and_then(|i| read(v, &i.ty, self.form, &candidate.enums).ok());
+                    let v = read.map_or_else(|| v.clone(), |v| super::eval::json(&v));
+                    (id.clone(), v)
+                })
+                .collect();
+            m.insert("values".into(), Value::Object(stored));
+        }
+        out
+    }
+
     /// The `sourceHash` form (`spec/hashes-records.md`, sourceHash `values`): the candidate's
     /// id without its version, and `values` as written, `{}` when it has none, with every slot
     /// value in them reduced the same way at any depth (Ruling 2). Iterative, since slot values
@@ -256,40 +280,55 @@ impl Facts {
 
     /// Why `v` is not a value of input type `t` in `form`: `valueType` or `enumMember`.
     fn value(&self, v: &Value, t: &Type, form: Form) -> Option<Code> {
-        if *t == Type::Slot {
-            return match form {
-                // A slot `default` holds scalar literals only (`spec/hashes-records.md`).
-                Form::Literal => Some(VALUE_TYPE),
-                Form::Stored => SlotValue::parse(v, form).is_none().then_some(VALUE_TYPE),
-            };
-        }
-        let members = |e: &String| self.enums.get(e);
-        match (form, t, v) {
-            (Form::Stored, Type::Enum(e), Value::String(m)) => {
-                (!members(e).is_some_and(|ids| ids.contains(m))).then_some(ENUM_MEMBER)
-            }
-            (Form::Stored, Type::Material, Value::Object(m)) => {
-                let one_ref = m.len() == 1 && matches!(m.get("ref"), Some(Value::String(_)));
-                (!one_ref).then_some(VALUE_TYPE)
-            }
-            (Form::Stored, t, v) => super::eval::stored(v, t).is_none().then_some(VALUE_TYPE),
-            (Form::Literal, t, v) => {
-                let mut scope = Scope::new();
-                if let Type::Enum(e) = t {
-                    if let Some(ids) = members(e) {
-                        // Declared by the candidate's load, so it fits the grammar.
-                        let _ = scope.declare_enum(e, ids.iter().map(String::as_str));
-                    }
+        read(v, t, form, &self.enums).err()
+    }
+}
+
+/// Member `v` of a slot value's `values`, written in `form`, as evaluation reads it for an input
+/// of type `t` whose enums are `enums`; or why it is no such value, `valueType` or
+/// `enumMember`. A slot input reads its presence marker, the pin, which `isSet` reads; a
+/// material its node path.
+pub(super) fn read(
+    v: &Value,
+    t: &Type,
+    form: Form,
+    enums: &BTreeMap<String, BTreeSet<String>>,
+) -> Result<Val, Code> {
+    if *t == Type::Slot {
+        return match form {
+            // A slot `default` holds scalar literals only (`spec/hashes-records.md`).
+            Form::Literal => Err(VALUE_TYPE),
+            Form::Stored => SlotValue::parse(v, form)
+                .map(|s| Val::String(s.pin.0))
+                .ok_or(VALUE_TYPE),
+        };
+    }
+    match (form, t, v) {
+        (Form::Stored, Type::Enum(e), Value::String(m)) => match enums.get(e) {
+            Some(ids) if ids.contains(m) => Ok(Val::Enum(m.clone())),
+            _ => Err(ENUM_MEMBER),
+        },
+        (Form::Stored, Type::Material, Value::Object(m)) => match m.get("ref") {
+            Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
+            _ => Err(VALUE_TYPE),
+        },
+        (Form::Stored, t, v) => super::eval::stored(v, t).ok_or(VALUE_TYPE),
+        (Form::Literal, t, v) => {
+            let mut scope = Scope::new();
+            if let Type::Enum(e) = t {
+                if let Some(ids) = enums.get(e) {
+                    // Declared by the candidate's load, so it fits the grammar.
+                    let _ = scope.declare_enum(e, ids.iter().map(String::as_str));
                 }
-                match input_literal(v, t, &scope) {
-                    Ok(_) => None,
-                    // A literal of the input's own enum naming no member of it; a literal of
-                    // another enum is of another type.
-                    Err(e) if e.code == ErrorCode::UnknownMember && names_enum(v, t) => {
-                        Some(ENUM_MEMBER)
-                    }
-                    Err(_) => Some(VALUE_TYPE),
+            }
+            match input_literal(v, t, &scope) {
+                Ok(lit) => Ok(Val::from_lit(&lit)),
+                // A literal of the input's own enum naming no member of it; a literal of
+                // another enum is of another type.
+                Err(e) if e.code == ErrorCode::UnknownMember && names_enum(v, t) => {
+                    Err(ENUM_MEMBER)
                 }
+                Err(_) => Err(VALUE_TYPE),
             }
         }
     }
