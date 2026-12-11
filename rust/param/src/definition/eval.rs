@@ -513,18 +513,21 @@ impl Run<'_> {
 
     /// Step 5: every root check in id order, each one's outcome (`true` when it holds) put in
     /// `outcomes`, and the result: the first check that fails with severity `error`, or reaches
-    /// an unsupported construct. An evaluation error that reaches a check fails it.
+    /// an unsupported construct. An evaluation error that reaches a check fails it; a check that
+    /// reaches an unsupported construct has no outcome, and only the first failure is kept.
     fn checks(&mut self, outcomes: &mut BTreeMap<String, bool>) -> Result<(), Failure> {
         let mut result = Ok(());
         for (id, node, error) in &self.def.checks {
             let path = format!("#/checks/{}", token(id));
             let (holds, failure) = match self.eval(node, &path) {
-                Ok(Val::Boolean(true)) => (true, None),
-                Ok(_) => (false, error.then(|| Failure::Check(id.clone()))),
-                Err(f @ Failure::Unsupported { .. }) => (false, Some(f)),
-                Err(_) => (false, Some(Failure::Check(id.clone()))),
+                Ok(Val::Boolean(true)) => (Some(true), None),
+                Ok(_) => (Some(false), error.then(|| Failure::Check(id.clone()))),
+                Err(f @ Failure::Unsupported { .. }) => (None, Some(f)),
+                Err(_) => (Some(false), Some(Failure::Check(id.clone()))),
             };
-            outcomes.insert(id.clone(), holds);
+            if let Some(holds) = holds {
+                outcomes.insert(id.clone(), holds);
+            }
             if let (Ok(()), Some(f)) = (&result, failure) {
                 result = Err(f);
             }

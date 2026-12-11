@@ -196,7 +196,7 @@ impl Flex {
     }
 
     /// Each root check evaluated: whether it holds. A warning that fails is here and not in
-    /// [`Flex::diagnostics`].
+    /// [`Flex::diagnostics`]. A check that reaches an unsupported construct is left out.
     pub fn checks(&self) -> &BTreeMap<String, bool> {
         &self.checks
     }
