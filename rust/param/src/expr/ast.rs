@@ -77,20 +77,31 @@ impl Node {
 
     /// Whether the node reads any declared name `named` accepts, in one walk.
     pub(crate) fn reads_any(&self, named: &dyn Fn(&str) -> bool) -> bool {
-        self.reads_where(named, named)
+        self.reads_where(named, &mut Vec::new())
     }
 
-    /// As [`Node::reads_any`]: `refs` for refs, which a lambda variable shadows, and `named`
-    /// for an enum literal, which names its enum whatever lambda is around it.
-    fn reads_where(&self, refs: &dyn Fn(&str) -> bool, named: &dyn Fn(&str) -> bool) -> bool {
+    /// As [`Node::reads_any`] under the lambda variables `shadowed`, which hide a ref but not
+    /// an enum literal: the literal names its enum whatever lambda is around it.
+    fn reads_where<'a>(
+        &'a self,
+        named: &dyn Fn(&str) -> bool,
+        shadowed: &mut Vec<&'a str>,
+    ) -> bool {
         match self {
             Node::Lit(Lit::Enum { name: e, .. }) => named(e),
             Node::Lit(_) => false,
-            Node::Ref(path) => path.first().is_some_and(|n| refs(n)),
-            Node::Lambda(var, body) => body.reads_where(&|n| n != var && refs(n), named),
-            Node::Get(value, _) => value.reads_where(refs, named),
+            Node::Ref(path) => path
+                .first()
+                .is_some_and(|n| !shadowed.contains(&n.as_str()) && named(n)),
+            Node::Lambda(var, body) => {
+                shadowed.push(var);
+                let reads = body.reads_where(named, shadowed);
+                shadowed.pop();
+                reads
+            }
+            Node::Get(value, _) => value.reads_where(named, shadowed),
             Node::List(args) | Node::Call { args, .. } => {
-                args.iter().any(|a| a.reads_where(refs, named))
+                args.iter().any(|a| a.reads_where(named, shadowed))
             }
         }
     }
