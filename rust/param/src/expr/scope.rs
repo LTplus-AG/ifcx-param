@@ -81,10 +81,16 @@ impl Scope {
     /// expression that reads it still lowers. False when the name cannot be held.
     #[cfg(feature = "conformance")]
     pub(crate) fn stand_in(&mut self, name: &str, kind: NameKind) -> bool {
-        let free = is_identifier(name)
-            && self.get(name).is_none()
-            && !self.enums.contains_key(name)
-            && !["true", "false"].contains(&name);
+        let free = match self.check_new(name) {
+            Ok(()) => true,
+            // The id check comes before the duplicate check: repeat that one.
+            Err(e) => {
+                e.code == ErrorCode::InvalidId
+                    && is_identifier(name)
+                    && !self.names.contains_key(name)
+                    && !self.enums.contains_key(name)
+            }
+        };
         if free {
             self.names.insert(name.to_string(), kind);
         }

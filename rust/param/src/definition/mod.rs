@@ -439,6 +439,12 @@ fn str_member<'a>(
     }
 }
 
+/// An optional member as loaded: `Some(None)` when it is absent, None when it is present and
+/// failed to load (its error reported).
+fn present<T>(member: Option<Option<T>>) -> Option<Option<T>> {
+    member.map_or(Some(None), |m| m.map(Some))
+}
+
 /// RFC 6901 escaping of one pointer token.
 pub(crate) fn token(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
@@ -516,6 +522,20 @@ impl Loader {
     /// Every error reported, sorted by field path: by the pointer's UTF-16 code units, the
     /// order the spec gives ids and keys. Errors at one path keep the order they were found in.
     fn finish(mut self) -> Vec<LoadError> {
+        // An unsupported member that already holds a load error is not reported as unsupported.
+        let invalid: Vec<String> = self
+            .errors
+            .iter()
+            .filter(|e| matches!(e, LoadError::Invalid { .. }))
+            .map(|e| format!("{}/", e.path()))
+            .collect();
+        self.errors.retain(|e| match e {
+            LoadError::Unsupported { path, .. } => {
+                let inside = format!("{path}/");
+                !invalid.iter().any(|i| i.starts_with(&inside))
+            }
+            _ => true,
+        });
         self.errors
             .sort_by(|a, b| a.path().encode_utf16().cmp(b.path().encode_utf16()));
         self.errors
@@ -609,11 +629,16 @@ impl Loader {
         let outputs = self.outputs(top.get("properties"), ifc, class, &inputs, &derived);
         let derived = derived.into_iter().map(|(k, d)| (k, d.node)).collect();
         let mut entries = Vec::new();
+        // The `Clearance` entries, whether they load or not, for the check below.
+        let mut clearance = Vec::new();
         match top.get("representations") {
             None => {}
             Some(Value::Array(list)) => {
                 for (i, entry) in list.iter().enumerate() {
                     let path = format!("/representations/{i}");
+                    if entry.get_member("identifier") == Some(&Value::String("Clearance".into())) {
+                        clearance.push(format!("{path}/identifier"));
+                    }
                     entries.extend(self.entry(entry, &path, &inputs));
                 }
             }
@@ -623,20 +648,13 @@ impl Loader {
         let declares_ports = interface.and_then(|i| i.get_member("ports")).is_some();
         let (envelopes, ports) = self.interface(interface, &inputs);
         // `Clearance` is reserved for envelopes (Annex C item 56). Identifiers are an enum, so
-        // only a `Clearance` entry can give a child name an envelope's could collide with. An
-        // entry that failed to load is not in `entries`, so the identifiers are read again.
+        // only a `Clearance` entry can give a child name an envelope's could collide with.
         if !envelopes.is_empty() {
-            let list = match top.get("representations") {
-                Some(Value::Array(list)) => list.as_slice(),
-                _ => &[],
-            };
-            for (i, entry) in list.iter().enumerate() {
-                if entry.get_member("identifier") == Some(&Value::String("Clearance".into())) {
-                    self.report(invalid(
-                        &format!("/representations/{i}/identifier"),
-                        "Clearance is reserved for the envelopes this definition declares",
-                    ));
-                }
+            for path in clearance {
+                self.report(invalid(
+                    &path,
+                    "Clearance is reserved for the envelopes this definition declares",
+                ));
             }
         }
         if !self.errors.is_empty() {
@@ -1088,9 +1106,11 @@ impl Loader {
             return None;
         };
         let node = self.keep(Node::from_json(v).map_err(|e| expr_error(path, e)))?;
-        let mut names = BTreeSet::new();
-        refs(&node, &mut names);
-        let reads_broken = names.iter().any(|n| self.broken.contains(n));
+        let reads_broken = !self.broken.is_empty() && {
+            let mut names = BTreeSet::new();
+            refs(&node, &mut names);
+            names.iter().any(|n| self.broken.contains(n))
+        };
         // Names and releases are checked whether typing covers the expression or not (lowering
         // rules 5 and 10).
         if !reads_broken {
@@ -1208,7 +1228,7 @@ impl Loader {
             path: format!("#{path}"),
             identifier: identifier?,
             key: key?,
-            when: when.map_or(Some(None), |w| w.map(Some))?,
+            when: present(when)?,
             ops: ops.into_iter().collect::<Option<_>>()?,
         })
     }
@@ -1330,8 +1350,8 @@ impl Loader {
         };
         Some(Op {
             path: format!("#{path}"),
-            when: when.map_or(Some(None), |w| w.map(Some))?,
-            at: at.map_or(Some(None), |f| f.map(Some))?,
+            when: present(when)?,
+            at: present(at)?,
             material: material?,
             solid: solid?,
         })
@@ -1352,14 +1372,12 @@ impl Loader {
             });
             return None;
         };
-        let mut supported = true;
         for k in ["when", "at", "emit"] {
             if m.contains_key(k) {
                 self.report(unsupported(
                     &format!("{path}/{k}"),
                     format!("{k} on a profile"),
                 ));
-                supported = false;
             }
         }
         self.only(
@@ -1388,9 +1406,6 @@ impl Loader {
             .iter()
             .map(|&k| (k, self.expr(m.get(k), &format!("{path}/{k}"), &length())))
             .collect();
-        if !supported {
-            return None;
-        }
         let mut members = members
             .into_iter()
             .map(|(k, node)| node.map(|n| (k, n)))
@@ -1398,7 +1413,7 @@ impl Loader {
         members.sort_by_key(|(k, _)| *k);
         Some(Profile {
             op,
-            origin: origin.map_or(Some(None), |o| o.map(Some))?,
+            origin: present(origin)?,
             members,
         })
     }
@@ -1445,7 +1460,6 @@ impl Loader {
         }
         if let Some(r) = rotate {
             let rp = format!("{path}/rotate");
-            let before = self.errors.len();
             // `rotate` may be an expression (wire-schemas.md, Member kinds): its names and
             // releases are checked like any other expression's. The spec gives `rotate`'s
             // members no types yet: names and releases only.
@@ -1460,13 +1474,10 @@ impl Loader {
                 }
                 None => {}
             }
-            // Unsupported only when nothing inside `rotate` is already a load error.
-            if self.errors.len() == before {
-                self.report(unsupported(&rp, "a rotated frame"));
-            }
+            self.report(unsupported(&rp, "a rotated frame"));
             return None;
         }
-        let origin = typed.remove("origin").map_or(Some(None), |o| o.map(Some))?;
+        let origin = present(typed.remove("origin"))?;
         let axes = match (typed.remove("axis"), typed.remove("refDirection")) {
             (None, None) => None,
             (Some(a), Some(r)) => Some((a?, r?)),
@@ -1618,13 +1629,11 @@ impl Loader {
             .get("when")
             .map(|w| self.expr(Some(w), &p("when"), &Type::Boolean));
         let mut members = Vec::new();
-        let mut complete = true;
         for (k, v) in utf16_order(m) {
             let want = match k.as_str() {
                 "frame" => {
-                    match self.frame(v, &p(k)) {
-                        Some(f) => members.push((k.clone(), PortMember::Frame(f))),
-                        None => complete = false,
+                    if let Some(f) = self.frame(v, &p(k)) {
+                        members.push((k.clone(), PortMember::Frame(f)));
                     }
                     continue;
                 }
@@ -1643,7 +1652,6 @@ impl Loader {
                 _ => continue,
             };
             let Some(node) = self.typed(Some(v), &p(k), want.as_ref(), true) else {
-                complete = false;
                 continue;
             };
             if k == "connectionTypes" {
@@ -1653,19 +1661,15 @@ impl Loader {
                 if !strings {
                     let message = "not a list of strings";
                     self.report(expr_error(&p(k), Error::new(ErrorCode::Type, message)));
-                    complete = false;
                     continue;
                 }
             }
             members.push((k.clone(), PortMember::Value(node)));
         }
-        if !complete {
-            return None;
-        }
         Some(Port {
             id: id.to_string(),
             path: format!("#{path}"),
-            when: when.map_or(Some(None), |w| w.map(Some))?,
+            when: present(when)?,
             labels,
             members,
         })

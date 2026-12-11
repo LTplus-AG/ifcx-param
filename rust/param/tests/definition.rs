@@ -1112,11 +1112,10 @@ fn a_long_derived_string_is_not_capped() {
 /// (item 92, E2).
 #[test]
 fn load_rulings() {
-    let no_mat = |extra: &str| {
-        definition(&body(
-            &unit_block(extra).replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, ""),
-        ))
+    let no_mat_op = |extra: &str| {
+        unit_block(extra).replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, "")
     };
+    let no_mat = |extra: &str| definition(&body(&no_mat_op(extra)));
     assert_eq!(
         load_errors(&no_mat(r#", "part": "frame""#)),
         ["invalid /representations/0/ops/0/material"]
@@ -1130,6 +1129,7 @@ fn load_rulings() {
         lit("0"),
         lit("1")
     );
+    let half = unit_block(&format!(r#", "at": {{"axis": {v}}}"#));
     let at = |members: &str| definition(&body(&unit_block(&format!(r#", "at": {{{members}}}"#))));
     assert_eq!(
         load_errors(&at(&format!(r#""axis": {v}"#))),
@@ -1189,8 +1189,8 @@ fn load_rulings() {
         r("a"),
         r("c"),
         r("e"),
-        unit_block(r#", "part": "p""#).replace(r#""material": {"op": "ref", "args": ["mat"]}, "#, ""),
-        unit_block(&format!(r#", "at": {{"axis": {v}}}"#)),
+        no_mat_op(r#", "part": "p""#),
+        half,
     ))
     .replace(
         r#""inputs":{"#,
@@ -1218,7 +1218,6 @@ fn load_rulings() {
     // Paths sort by their code units, so `/representations/10` comes before `/representations/2`.
     let entry = |ops: &str| format!(r#"{{"identifier": "Body", "ops": [{ops}]}}"#);
     let mut entries = vec![entry(&unit_block("")); 11];
-    let half = unit_block(&format!(r#", "at": {{"axis": {v}}}"#));
     entries[2] = entry(&half);
     entries[10] = entry(&half);
     let eleven = definition(&format!(r#""representations": [{}]"#, entries.join(", ")));
