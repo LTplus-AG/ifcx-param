@@ -179,8 +179,12 @@ function evalFrame(ctx, at, ptr) {
   return f;
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
+const EXPANDS = new Set(['repeat', 'switch', 'use']);
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return;
+  // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
+  // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
+  if (EXPANDS.has(op.op) && op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
   if (op.op === 'repeat') {
     const count = evalAt(ctx, op.count, `${ptr}/count`);
     // A count or key of the wrong type is a load error (Annex C item 58), which no case expects.
@@ -255,9 +259,8 @@ function outputs(ctx) {
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
   for (const k of sorted(ctx.doc.ifc?.occurrence).filter((a) => a !== 'label' && a !== 'description')) evalAt(ctx, ctx.doc.ifc.occurrence[k], `/ifc/occurrence/${k}`);
 }
-// A use op: `at`, the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
+// A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
-  if (op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
   const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
   let pin; let sv = null; let holder = null;
   if (op.ref) pin = op.ref.definition;

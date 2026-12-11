@@ -8,11 +8,14 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, representation entries of `block` and `extrude` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`), and `block` envelopes. `properties` and `ifc` are
+//! `rectangleHollow`, `circle`, `circleHollow`) composed through `group` and `switch`, `when`
+//! on every op and profile, and `block` envelopes. The ops load into an op graph and evaluation
+//! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
+//! carrying the frames of the ops that enclose it. `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
-//! tables) load and are not read. Anything else (`use`, `group`, `switch`, `repeat`, `revolve`,
+//! tables) load and are not read. Anything else (`use`, `repeat`, `revolve`,
 //! booleans, `mesh`, `polygon`, slot inputs, lookup tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) are not applied yet: they come with value resolution.
@@ -33,7 +36,9 @@
 //! 7).
 
 mod bake;
+mod compose;
 mod eval;
+mod expand;
 mod settable;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -215,6 +220,9 @@ pub struct Definition {
     /// order, then the `ifc.occurrence` attributes in name order, each with its field path and
     /// the pointer of its expression, which for a property written as an object is its `expr`.
     outputs: Vec<(String, String, Node)>,
+    /// Every op of the representations and envelopes; an op that holds others names them by
+    /// their index here.
+    graph: Vec<Op>,
     entries: Vec<Entry>,
     envelopes: Envelopes,
     /// The ports in id order, evaluated before `outputs`.
@@ -249,19 +257,35 @@ struct Entry {
     identifier: String,
     key: String,
     when: Option<Node>,
-    ops: Vec<Op>,
+    /// Its ops in the graph.
+    ops: Vec<usize>,
 }
 
+/// One op of the op graph: a solid, or an op that expands others.
 #[derive(Debug, Clone)]
 struct Op {
     /// The field path of the op, `#/representations/0/ops/1`.
     path: String,
     when: Option<Node>,
     at: Option<Frame>,
-    /// The material input a bare reference names, which also names the part; none on an
-    /// envelope.
-    material: Option<String>,
-    solid: Solid,
+    kind: OpKind,
+}
+
+#[derive(Debug, Clone)]
+enum OpKind {
+    Solid {
+        /// The material input a bare reference names, which also names the part; none on an
+        /// envelope.
+        material: Option<String>,
+        solid: Solid,
+    },
+    /// Its ops in list order, placed in its frame.
+    Group(Vec<usize>),
+    /// The ops of the case `on` selects, by enum member id.
+    Switch {
+        on: Node,
+        cases: BTreeMap<String, Vec<usize>>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -270,8 +294,11 @@ struct Frame {
     axes: Option<(Node, Node)>,
 }
 
-/// The envelopes in id order.
-type Envelopes = Vec<(String, Op)>;
+/// The envelopes in id order, each with its op in the graph.
+type Envelopes = Vec<(String, usize)>;
+
+/// Ops still to load, depth first: the graph slot each fills, its value and its path.
+type Work<'v> = Vec<(usize, &'v Value, String)>;
 
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
 #[derive(Debug, Clone)]
@@ -317,6 +344,8 @@ enum Solid {
 #[derive(Debug, Clone)]
 struct Profile {
     op: &'static str,
+    /// False: the `extrude` that holds it yields an empty result (O1).
+    when: Option<Node>,
     origin: Option<Node>,
     /// The members in name order.
     members: Vec<(&'static str, Node)>,
@@ -684,6 +713,9 @@ struct Loader {
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
     broken: BTreeSet<String>,
+    /// The op graph so far; a slot stays empty when its op failed to load, which reports an
+    /// error.
+    graph: Vec<Option<Op>>,
 }
 
 impl Loader {
@@ -877,9 +909,19 @@ impl Loader {
                 ));
             }
         }
-        if !self.errors.is_empty() {
-            return Err(self.finish());
-        }
+        // A slot stays empty only when its op reported an error.
+        let graph = std::mem::take(&mut self.graph)
+            .into_iter()
+            .collect::<Option<Vec<_>>>();
+        let graph = match graph {
+            Some(graph) if self.errors.is_empty() => graph,
+            _ => {
+                if self.errors.is_empty() {
+                    self.report(invalid("", "an op failed to load without an error"));
+                }
+                return Err(self.finish());
+            }
+        };
         let def = Definition {
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
@@ -892,6 +934,7 @@ impl Loader {
             derived_order,
             checks,
             outputs,
+            graph,
             entries,
             envelopes,
             ports,
@@ -1513,30 +1556,87 @@ impl Loader {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;
         };
-        let ops: Vec<Option<Op>> = ops
-            .iter()
-            .enumerate()
-            .map(|(i, op)| self.op(op, &format!("{path}/ops/{i}"), inputs, false))
-            .collect();
+        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs);
         Some(Entry {
             path: format!("#{path}"),
             identifier: identifier?,
             key: key?,
             when: present(when)?,
-            ops: ops.into_iter().collect::<Option<_>>()?,
+            ops,
         })
     }
 
-    /// A solid op, or with `envelope` an envelope's `block`.
-    fn op(
+    /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
+    /// first in document order, and returns their slots. Iterative, since ops nest as deep as
+    /// the document does.
+    fn op_tree(
         &mut self,
-        v: &Value,
+        list: &[Value],
+        path: &str,
+        inputs: &BTreeMap<String, Input>,
+    ) -> Vec<usize> {
+        let mut work = Vec::new();
+        let slots = self.reserve(list, path, &mut work);
+        while let Some((slot, v, path)) = work.pop() {
+            self.graph[slot] = self.op(v, &path, inputs, &mut work);
+        }
+        slots
+    }
+
+    /// A slot in the graph for `op`, or for an op still to load.
+    fn slot(&mut self, op: Option<Op>) -> usize {
+        self.graph.push(op);
+        self.graph.len() - 1
+    }
+
+    /// The slots of a member holding one op or a list (a `switch` case), queued in `work`: a
+    /// list's ops at `path/<i>`, a single op at `path` itself.
+    fn body<'v>(&mut self, v: &'v Value, path: String, work: &mut Work<'v>) -> Vec<usize> {
+        match v {
+            Value::Array(ops) => self.reserve(ops, &path, work),
+            op => {
+                let slot = self.slot(None);
+                work.push((slot, op, path));
+                vec![slot]
+            }
+        }
+    }
+
+    /// A graph slot for each op of `list`, at `<path>/<i>`, queued to load in list order.
+    fn reserve<'v>(&mut self, list: &'v [Value], path: &str, work: &mut Work<'v>) -> Vec<usize> {
+        let first = self.graph.len();
+        self.graph.extend(list.iter().map(|_| None));
+        let queued = list.iter().enumerate().rev();
+        work.extend(queued.map(|(i, v)| (first + i, v, format!("{path}/{i}"))));
+        (first..self.graph.len()).collect()
+    }
+
+    /// An op of a representation entry, a `group` or a `switch` case. An op it holds gets a
+    /// slot and is queued in `work`.
+    fn op<'v>(
+        &mut self,
+        v: &'v Value,
+        path: &str,
+        inputs: &BTreeMap<String, Input>,
+        work: &mut Work<'v>,
+    ) -> Option<Op> {
+        let m = self.keep(obj(v, path))?;
+        let name = self.keep(str_member(m, "op", path))?;
+        match name {
+            "group" | "switch" => self.structure(name, m, path, work),
+            _ => self.solid(name, m, path, inputs, false),
+        }
+    }
+
+    /// A solid op, or with `envelope` an envelope's `block`; any other op name is reported.
+    fn solid(
+        &mut self,
+        name: &str,
+        m: &BTreeMap<String, Value>,
         path: &str,
         inputs: &BTreeMap<String, Input>,
         envelope: bool,
     ) -> Option<Op> {
-        let m = self.keep(obj(v, path))?;
-        let name = self.keep(str_member(m, "op", path))?;
         let p = |k: &str| format!("{path}/{k}");
         let (solid, members): (_, &[&str]) = match name {
             "block" => {
@@ -1563,6 +1663,15 @@ impl Loader {
                 ));
                 return None;
             }
+            _ if !envelope && (name == "polygon" || PROFILES.iter().any(|(n, _)| *n == name)) => {
+                // Its id still takes part in the uniqueness check.
+                self.op_id(m, path);
+                self.report(invalid(
+                    &p("op"),
+                    format!("the profile {name:?} outside a profile member (O5)"),
+                ));
+                return None;
+            }
             _ => {
                 let known = OPS.iter().find(|(op, _)| *op == name).filter(|_| !envelope);
                 let e = match known {
@@ -1573,23 +1682,12 @@ impl Loader {
                 return None;
             }
         };
-        let common: &[&str] = if envelope {
-            &["op", "id", "when", "at", "label", "description", "kind"]
+        let own: &[&str] = if envelope {
+            &[]
         } else {
-            &[
-                "op",
-                "id",
-                "when",
-                "emit",
-                "at",
-                "label",
-                "description",
-                "material",
-                "part",
-                "clips",
-            ]
+            &["material", "part", "clips"]
         };
-        self.op_id(m, path);
+        let common = self.common(m, path, &[own, members].concat(), envelope);
         if !envelope && m.contains_key("clips") {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
@@ -1600,16 +1698,6 @@ impl Loader {
         if matches!(part, Some(v) if !matches!(v, Value::String(s) if structural(s))) {
             self.report(invalid(&p("part"), "not a structural string"));
         }
-        self.only(m, &[common, members].concat(), path);
-        match get("emit") {
-            None | Some(Value::Bool(true)) => {}
-            Some(Value::Bool(false)) => self.report(unsupported(&p("emit"), "emit: false")),
-            Some(_) => self.report(invalid(&p("emit"), "not a boolean")),
-        }
-        let when = m
-            .get("when")
-            .map(|w| self.expr(Some(w), &p("when"), &Type::Boolean));
-        let at = m.get("at").map(|at| self.frame(at, &p("at")));
         // A solid with a `part` and no `material` is a load error (Annex C item 47). A slice
         // limit of that decided rule: the slice evaluates only a bare material input reference,
         // which also names the part, so any other material and a solid with neither member (it
@@ -1647,13 +1735,50 @@ impl Loader {
                 None => None,
             },
         };
+        let (when, at) = common?;
         Some(Op {
             path: format!("#{path}"),
-            when: present(when)?,
-            at: present(at)?,
-            material: material?,
-            solid: solid?,
+            when,
+            at,
+            kind: OpKind::Solid {
+                material: material?,
+                solid: solid?,
+            },
         })
+    }
+
+    /// The members every op takes (`spec/ops.md`, Common members) beside `members`, its own:
+    /// its `id`, `emit`, and the `when` and `at` this returns, or None when either failed. An
+    /// envelope takes `kind` in place of `emit`. Any other member is unknown.
+    fn common(
+        &mut self,
+        m: &BTreeMap<String, Value>,
+        path: &str,
+        members: &[&str],
+        envelope: bool,
+    ) -> Option<(Option<Node>, Option<Frame>)> {
+        let p = |k: &str| format!("{path}/{k}");
+        let common: &[&str] = &[
+            "op",
+            "id",
+            "when",
+            "at",
+            "label",
+            "description",
+            if envelope { "kind" } else { "emit" },
+        ];
+        self.op_id(m, path);
+        self.only(m, &[common, members].concat(), path);
+        match m.get("emit").filter(|_| !envelope) {
+            None | Some(Value::Bool(true)) => {}
+            Some(Value::Bool(false)) => self.report(unsupported(&p("emit"), "emit: false")),
+            Some(_) => self.report(invalid(&p("emit"), "not a boolean")),
+        }
+        let when = m
+            .get("when")
+            .map(|w| self.expr(Some(w), &p("when"), &Type::Boolean));
+        let at = m.get("at").map(|at| self.frame(at, &p("at")));
+        Some((present(when)?, present(at)?))
     }
 
     fn profile(&mut self, v: Option<&Value>, path: &str) -> Option<Profile> {
@@ -1671,7 +1796,7 @@ impl Loader {
             });
             return None;
         };
-        for k in ["when", "at", "emit"] {
+        for k in ["at", "emit"] {
             if m.contains_key(k) {
                 self.report(unsupported(
                     &format!("{path}/{k}"),
@@ -1698,6 +1823,9 @@ impl Loader {
             path,
         );
         self.op_id(m, path);
+        let when = m
+            .get("when")
+            .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()));
@@ -1712,6 +1840,7 @@ impl Loader {
         members.sort_by_key(|(k, _)| *k);
         Some(Profile {
             op,
+            when: present(when)?,
             origin: present(origin)?,
             members,
         })
@@ -1846,7 +1975,7 @@ impl Loader {
                     let path = format!("/interface/envelopes/{}", token(id));
                     self.id(id, &path);
                     if let Some(op) = self.envelope(env, &path, inputs) {
-                        envelopes.push((id.clone(), op));
+                        envelopes.push((id.clone(), self.slot(Some(op))));
                     }
                 }
             }
@@ -1895,7 +2024,10 @@ impl Loader {
                 ));
                 None
             }
-            _ => self.op(env, path, inputs, true),
+            _ => {
+                let name = self.keep(str_member(e, "op", path))?;
+                self.solid(name, e, path, inputs, true)
+            }
         }
     }
 

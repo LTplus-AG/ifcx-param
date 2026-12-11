@@ -961,6 +961,76 @@
           }
         }
       }
+    },
+    "example.org/test/turn@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/turn",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "enums": {
+        "Side": [
+          "left",
+          "right",
+          "none"
+        ]
+      },
+      "inputs": {
+        "side": {
+          "type": {
+            "enum": "Side"
+          },
+          "scope": "instance",
+          "default": {
+            "enum": "Side",
+            "member": "left"
+          }
+        },
+        "lean": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "turn",
+              "op": "switch",
+              "on": "= side",
+              "at": {
+                "axis": "= if(lean, [0, 0, 1], [0, 0, 0])",
+                "refDirection": [
+                  1,
+                  0,
+                  0
+                ]
+              },
+              "cases": {
+                "left": {
+                  "id": "l",
+                  "op": "block",
+                  "x": "= [0 m, 1 m]",
+                  "y": "= [0 m, 1 m]",
+                  "z": "= [0 m, 1 m]"
+                },
+                "right": [
+                  {
+                    "id": "r",
+                    "op": "block",
+                    "x": "= [0 m, 1 m]",
+                    "y": "= [0 m, 1 m]",
+                    "z": "= [0 m, 1 m]"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "cases": [
@@ -1090,6 +1160,9 @@
     {"id":"hollow-wall-circle-negative","section":"ops.md#profiles","note":"a hollow profile's wall of zero or below is hollowWall (Annex C item 67)","definition":"example.org/test/tube@1.0.0","flex":{"values":{"wall":{"q":"-0.001","u":"m"},"round":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"hollowWall","path":"#/representations/1/ops/0/profile/wall"}}},
     {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
-    {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}}
+    {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
+    {"id":"switch-at-no-case","section":"evaluation.md#canonical-order","note":"a switch's at is evaluated after when and before on, even when no case is selected (E4)","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"},"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
+    {"id":"switch-at-before-case","section":"evaluation.md#canonical-order","note":"the at fails before the selected case is reached","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"right"},"lean":false}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/0/at/axis"}}},
+    {"id":"switch-no-case","section":"evaluation.md#canonical-order","note":"a member with no case gives an empty result","definition":"example.org/test/turn@1.0.0","flex":{"values":{"side":{"enum":"Side","member":"none"}}},"expect":{"status":"current","values":{"side":"none","lean":true}}}
   ]
 }

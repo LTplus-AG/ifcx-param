@@ -43,13 +43,13 @@ const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 91, 49),
     ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 39, 23),
+    ("limits.json", Limits, 41, 28),
     ("load.json", Load, 7, 7),
     ("lowering.json", Lowering, 223, 223),
     ("meshes.json", Meshes, 51, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 5),
-    ("resolution.json", Resolution, 127, 0),
+    ("resolution.json", Resolution, 130, 0),
     ("transforms.json", Transforms, 19, 0),
 ];
 
@@ -1233,8 +1233,54 @@ fn limit_cases_check_what_they_pin() {
         "limitDigits",
         r#""text": "= map([1 m], z => z)", "outcome": {"kind": "evaluation"}"#
     )));
+    // A document case loads the document in either form: one that fails to load is not "ok",
+    // a load error with the case's own code passes, and a bundle of definitions waits.
+    assert!(failed(&case(
+        "limitDigits",
+        r#""document": {}, "outcome": "ok""#
+    )));
     assert_eq!(
-        outcome(&case("limitDigits", r#""document": {}, "outcome": "ok""#)),
-        Outcome::NotYet(NotYet::Loader)
+        outcome(&case(
+            "limitLookup",
+            r#""document": {}, "outcome": {"kind": "evaluation"}"#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    let deep_as = |own: &str, n: usize, outcome: &str| {
+        let expr = format!("= {}0{}", "abs(".repeat(n), ")".repeat(n));
+        case(
+            own,
+            &format!(
+                r#""document": {{"form": "source", "kind": "definition", "id": "example.org/d", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy", "derived": {{"v": {{"type": "integer", "expr": "{expr}"}}, "w": {{"type": "integer", "expr": "= 1 m"}}}}}}, "outcome": {outcome}"#
+            ),
+        )
+    };
+    let deep = |n: usize, outcome: &str| deep_as("limitAstDepth", n, outcome);
+    let past = r#"{"kind": "load", "code": "limitAstDepth"}"#;
+    assert_eq!(outcome(&deep(300, past)), Outcome::Pass);
+    assert!(failed(&deep(1, past)));
+    // The code the outcome names wins over the first error's, unless the case's own limit
+    // tripped too.
+    let typed = r#"{"kind": "load", "code": "load"}"#;
+    assert_eq!(
+        outcome(&deep_as("limitAstNodes", 300, typed)),
+        Outcome::Pass
+    );
+    assert_eq!(outcome(&deep(1, typed)), Outcome::Pass);
+    assert!(failed(&deep(300, typed)));
+    // The canonical depth of a source document waits: this crate counts the form it parses.
+    assert_eq!(
+        outcome(&case(
+            "limitJsonDepth",
+            r#""document": {}, "canonical": true, "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Limit)
+    );
+    assert_eq!(
+        outcome(&case(
+            "limitUseDepth",
+            r#""document": {}, "bundle": [], "outcome": "ok""#
+        )),
+        Outcome::NotYet(NotYet::Subset)
     );
 }

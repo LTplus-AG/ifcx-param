@@ -251,6 +251,7 @@ impl Definition {
             def: self,
             values: resolved,
             stored: &source_values,
+            frames: Vec::new(),
         };
         run.derive(derived);
         run.checks(checks)?;
@@ -268,11 +269,7 @@ impl Definition {
                 }
             }
             let mut list = Vec::new();
-            for op in &entry.ops {
-                if let Some(r) = run.record(op)? {
-                    list.push(r);
-                }
-            }
+            run.ops(&entry.ops, &mut list)?;
             if !list.is_empty() {
                 let records: &mut Vec<Value> =
                     representations.entry(entry.key.clone()).or_default();
@@ -284,7 +281,9 @@ impl Definition {
         let mut envelopes = BTreeMap::new();
         if profile.iter().any(|p| p == "Clearance") {
             for (id, op) in &self.envelopes {
-                if let Some(r) = run.record(op)? {
+                let mut one = Vec::new();
+                run.ops(&[*op], &mut one)?;
+                if let Some(r) = one.pop() {
                     envelopes.insert(id.clone(), r);
                 }
             }
@@ -443,12 +442,14 @@ fn stored(v: &Value, ty: &Type) -> Option<Val> {
     })
 }
 
-struct Run<'d> {
-    def: &'d Definition,
+pub(super) struct Run<'d> {
+    pub(super) def: &'d Definition,
     /// The inputs, then every derived value or the error it raised.
     values: Values,
     /// The inputs' `sourceHash` forms; a material's is its node path.
     stored: &'d BTreeMap<String, Value>,
+    /// The evaluated `at` of each op enclosing the one being evaluated, outermost first.
+    pub(super) frames: Vec<Value>,
 }
 
 impl Run<'_> {
@@ -484,7 +485,7 @@ impl Run<'_> {
 
     /// Evaluates the expression at field path `path`. An error from a derived value it reads
     /// keeps that value's path and takes effect here.
-    fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
+    pub(super) fn eval(&mut self, node: &Node, path: &str) -> Result<Val, Failure> {
         self.eval_at(node, path, path.trim_start_matches('#'))
     }
 
@@ -523,7 +524,7 @@ impl Run<'_> {
         })
     }
 
-    fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
+    pub(super) fn boolean(&mut self, node: &Node, path: &str) -> Result<bool, Failure> {
         Ok(matches!(self.eval(node, path)?, Val::Boolean(true)))
     }
 
@@ -562,24 +563,24 @@ impl Run<'_> {
         }
     }
 
-    /// One op's record, or none when its `when` is false. Members evaluate in name order.
-    fn record(&mut self, op: &Op) -> Result<Option<Value>, Failure> {
+    /// The record of a solid op whose `when` holds, or none when its profile's `when` is false.
+    /// Members evaluate in name order. Its `frames` are its own `at`, then those of the ops
+    /// enclosing it, innermost first.
+    pub(super) fn record(
+        &mut self,
+        op: &Op,
+        material: Option<&String>,
+        solid: &Solid,
+    ) -> Result<Option<Value>, Failure> {
         let p = |m: &str| format!("{}/{m}", op.path);
-        if let Some(when) = &op.when {
-            if !self.boolean(when, &p("when"))? {
-                return Ok(None);
-            }
-        }
-        let mut frames = Vec::new();
-        if let Some(at) = &op.at {
-            frames.push(self.frame(at, &p("at"))?);
-        }
+        let mut frames: Vec<Value> = self.at(op)?.into_iter().collect();
+        frames.extend(self.frames.iter().rev().cloned());
         let mut r = BTreeMap::from([
             ("record".to_string(), Value::String("extrude".into())),
             ("path".to_string(), Value::String(op.path.clone())),
             ("frames".to_string(), Value::Array(frames)),
         ]);
-        match &op.solid {
+        match solid {
             Solid::Block(intervals) => {
                 let mut block = BTreeMap::new();
                 for (k, node) in ["x", "y", "z"].into_iter().zip(intervals) {
@@ -599,6 +600,11 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 let pp = |m: &str| format!("{}/profile/{m}", op.path);
+                if let Some(when) = &profile.when {
+                    if !self.boolean(when, &pp("when"))? {
+                        return Ok(None);
+                    }
+                }
                 let mut prof =
                     BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
                 let (origin, o) = match &profile.origin {
@@ -641,7 +647,7 @@ impl Run<'_> {
         }
         // An envelope has no material; a solid's input always holds a value, since resolve()
         // rejects a missing one.
-        if let Some(m) = &op.material {
+        if let Some(m) = material {
             r.insert("material".into(), obj([("ref", self.stored[m].clone())]));
             r.insert("part".into(), Value::String(m.clone()));
         }
@@ -693,7 +699,7 @@ impl Run<'_> {
 
     /// An `at` as the record writes it, unnormalised. Members evaluate in name order (`axis`,
     /// `origin`, `refDirection`), each direction tested as it evaluates, then the two together.
-    fn frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
+    pub(super) fn frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
         let direction = |run: &mut Self, node: &Node, m: &str| {
             let p = format!("{path}/{m}");
             let v = run.eval(node, &p)?;

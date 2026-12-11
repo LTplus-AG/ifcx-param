@@ -102,8 +102,6 @@ pub enum NotYet {
     /// `sourceHash` preimage with uses, packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,
-    /// Loading a whole definition document: lowering, typing and the static recurrence.
-    Loader,
     /// A limit this crate does not bound yet, or reports under another code.
     Limit,
 }
@@ -118,7 +116,6 @@ impl fmt::Display for NotYet {
             Self::Stamps => "needs stamps",
             Self::Definition => "needs a definition the vectors do not hold",
             Self::Subset => "needs evaluation beyond the slice subset",
-            Self::Loader => "needs document loading",
             Self::Limit => "needs the limit or its code",
         })
     }
@@ -417,6 +414,13 @@ fn layout(kind: Kind) -> Layout {
 
 // JSON helpers. A case's members are checked against its kind's [`Shape`] before it runs, so the
 // lenient accessors below only read members of the right type.
+
+/// A case's `document` as JSON text, or the failure of a case whose document does not
+/// serialise.
+fn document_text(case: &Value) -> Result<String, Outcome> {
+    canonical_string(get(case, "document").unwrap_or(&Value::Null))
+        .map_err(|e| Outcome::Fail(format!("document does not serialise: {e}")))
+}
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -1811,7 +1815,9 @@ mod limits {
     //! since this crate gives other codes or none; an evaluation or validation case must still
     //! lower and type, and a `typing` case that does not lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
-    //! since it can never evaluate. Every document case waits.
+    //! since it can never evaluate. A document case loads, at load only (see `document`); one
+    //! that names other definitions in a `bundle`, expects an evaluation error, or counts the
+    //! canonical depth of a source document (`canonical`) waits.
 
     use super::*;
 
@@ -1841,6 +1847,16 @@ mod limits {
         Load(Option<&'a str>),
         /// An error of this kind, evaluation or validation, with this code.
         Error(&'a str, Option<&'a str>),
+    }
+
+    impl<'a> Want<'a> {
+        /// The code a load outcome names.
+        fn load_code(&self) -> Option<&'a str> {
+            match self {
+                Want::Load(code) => *code,
+                _ => None,
+            }
+        }
     }
 
     pub(super) fn run(file: &Value, case: &Value) -> Outcome {
@@ -1883,16 +1899,24 @@ mod limits {
                 v => v,
             },
             ("limitJsonDepth", None, Want::Load(Some(_))) if get(case, "canonical").is_none() => {
-                let document = get(case, "document").unwrap_or(&Value::Null);
-                match canonical_string(document) {
-                    Ok(text) => match parse_document(&text) {
-                        Ok(_) => Verdict::Accepted,
-                        Err(e) => Verdict::Load(e.registry_code()),
-                    },
-                    Err(e) => return Outcome::Fail(format!("document does not serialise: {e}")),
+                match document_text(case).map(|text| parse_document(&text)) {
+                    Ok(Ok(_)) => Verdict::Accepted,
+                    Ok(Err(e)) => Verdict::Load(e.registry_code()),
+                    Err(fail) => return fail,
                 }
             }
-            (_, None, _) => return Outcome::NotYet(NotYet::Loader),
+            // A document case is checked at load only; one that expects an evaluation or
+            // validation error needs an instance to evaluate.
+            (_, None, Want::Error(..)) => return Outcome::NotYet(NotYet::Limit),
+            // This crate counts the depth of the form it parses, not of the canonical form a
+            // source document lowers to (`spec/limits.md`, L5).
+            ("limitJsonDepth", None, _) if get(case, "canonical").is_some() => {
+                return Outcome::NotYet(NotYet::Limit)
+            }
+            (_, None, want) => match document(case, own, want.load_code().unwrap_or(own)) {
+                Ok(v) => v,
+                Err(waits) => return waits,
+            },
             ("limitString" | "limitLookup", Some(_), Want::Error("evaluation", _)) => {
                 verdict(file, case, typing, true)
             }
@@ -1953,6 +1977,41 @@ mod limits {
         /// A case that breaks the format: a type left pending, or a `typing` case whose error
         /// lowering finds.
         Broken(String),
+    }
+
+    /// Loads a document case as a tool loads a definition document in either form, at load only
+    /// (an "ok" case is not evaluated): accepted, or a load error. Its code is the case's `own`
+    /// when that limit tripped and the outcome names another `code`, else `code` (the
+    /// outcome's, else `own`) when one of the errors has it, else the first error's. A document
+    /// that also holds a construct this crate does not load waits unless that settles the
+    /// code, and so does one whose uses name other definitions.
+    fn document(case: &Value, own: &str, code: &str) -> Result<Verdict, Outcome> {
+        if get(case, "bundle").is_some() {
+            return Err(Outcome::NotYet(NotYet::Subset));
+        }
+        let text = document_text(case)?;
+        let Err(diagnostics) = crate::document::Document::load(&text) else {
+            return Ok(Verdict::Accepted);
+        };
+        let codes: Vec<&'static str> = diagnostics
+            .iter()
+            .filter(|d| d.kind.is_some())
+            .map(|d| d.code.unwrap_or("load"))
+            .collect();
+        // The case's own limit tripping where the outcome names another code is the verdict,
+        // so it fails rather than hiding behind the code the outcome names.
+        let pick = |want: &str| codes.iter().find(|c| **c == want).copied();
+        if let Some(found) = (code != own)
+            .then(|| pick(own))
+            .flatten()
+            .or_else(|| pick(code))
+        {
+            return Ok(Verdict::Load(found));
+        }
+        if diagnostics.iter().any(|d| d.kind.is_none()) {
+            return Err(Outcome::NotYet(NotYet::Subset));
+        }
+        Ok(Verdict::Load(codes.first().copied().unwrap_or("load")))
     }
 
     /// The file's `limitLookup`; a file that does not test it meters nothing.
@@ -2037,9 +2096,9 @@ mod load {
         {
             return Outcome::Fail(format!("{d:?}: a load case expects load diagnostics only"));
         }
-        let text = match canonical_string(get(case, "document").unwrap_or(&Value::Null)) {
+        let text = match document_text(case) {
             Ok(t) => t,
-            Err(e) => return Outcome::Fail(format!("document does not serialise: {e}")),
+            Err(fail) => return fail,
         };
         let errors = match Definition::load(&text) {
             Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
