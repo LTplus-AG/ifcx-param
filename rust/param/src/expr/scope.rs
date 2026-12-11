@@ -117,15 +117,21 @@ impl Scope {
     }
 
     /// This scope with a repeat index added, for the repeat's `key` and `body`. An index equal to
-    /// a name of the shared namespace, `handedness` included, is an error (rule 5.3). An index
-    /// equal to an enclosing repeat's index replaces it (Annex C item 46 leaves this open).
+    /// a name of the shared namespace, `handedness` included, is an error (rule 5.3), and so is
+    /// one equal to an enclosing repeat's index (Annex C item 46).
     pub fn with_repeat_index(&self, index: &str) -> Result<Self, Error> {
-        if self.get(index).is_some_and(|k| k != NameKind::RepeatIndex)
-            || self.enums.contains_key(index)
-        {
+        let clash = match self.get(index) {
+            Some(NameKind::RepeatIndex) => Some("an enclosing repeat's index"),
+            Some(_) => Some("a name of the shared namespace"),
+            None => self
+                .enums
+                .contains_key(index)
+                .then_some("a name of the shared namespace"),
+        };
+        if let Some(clash) = clash {
             return Err(Error::new(
                 ErrorCode::DuplicateName,
-                format!("repeat index {index} is a name of the shared namespace"),
+                format!("repeat index {index} is {clash}"),
             ));
         }
         if !is_identifier(index) {

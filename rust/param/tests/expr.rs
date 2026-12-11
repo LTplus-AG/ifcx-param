@@ -513,7 +513,11 @@ fn scope_rejects_reserved_and_duplicate_names() {
     );
     let inner = scope.with_repeat_index("i").unwrap();
     assert_eq!(inner.get("i"), Some(NameKind::RepeatIndex));
-    assert!(inner.with_repeat_index("i").is_ok());
+    assert_eq!(
+        inner.with_repeat_index("i").unwrap_err().code,
+        ErrorCode::DuplicateName
+    );
+    assert!(inner.with_repeat_index("j").is_ok());
     assert_eq!(scope.get("i"), None);
 }
 
