@@ -9,6 +9,9 @@ crate module, so both expose the same functions.
 
 Released to npm as `ifcx-param` at the crate's version ([Releasing](#releasing)).
 
+Shared instances appear in `flex().sharedChildren` by use site. Each child carries its own
+records, source hash, placement frames (innermost first) and any nested shared children.
+
 ## Use
 
 ```js
@@ -22,13 +25,15 @@ const r = load(readFileSync('wall-basin.json', 'utf8'));
 if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
 const doc = r.document;
 doc.describe().inputs.width; // { type: 'length', default: { q: '600', u: 'mm' }, range: [...], ... }
-doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, pending?, sourceHash?, records? }
+doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, pending?, sourceHash?, records?, sharedChildren? }
 ```
 
-- `load(doc)` takes JSON text or an object, in source form (`=` expression text) or canonical
-  form. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
-  every diagnostic. A pinned lookup package reports `unresolved` because this binding
-  cannot supply package documents yet.
+- `load(doc, documents?)` takes JSON text or an object, in source form (`=` expression text) or canonical
+  form. Supply pinned definitions and lookup packages as an optional array of canonical
+  document JSON strings, for example `load(elbow, [dimensionsJson])`. The loader computes
+  each digest locally and retains the documents for slot evaluation. Missing pins report
+  `unresolved`. Malformed JSON in the optional array throws a `TypeError`. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
+  every diagnostic.
 - `document.describe()` gives the inputs with their types, defaults, ranges and steps, the
   derived values and checks without their expressions, and the representation identifiers.
 - `document.flex(values, { representations })` evaluates with values over the defaults, as a

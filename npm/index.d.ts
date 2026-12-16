@@ -11,8 +11,8 @@ export function initSync(module: BufferSource | WebAssembly.Module): void;
 /** The version of the `ifcx-param` crate in the wasm module. */
 export function version(): string;
 
-/** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
-export function load(doc: string | object): Loaded;
+/** Load a source or canonical definition with optional canonical definitions and lookup packages as JSON strings. */
+export function load(doc: string | object, documents?: readonly string[]): Loaded;
 
 export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report);
 
@@ -83,10 +83,18 @@ export interface Flex extends Report {
   sourceHash?: string;
   /** The record set, present when the instance evaluated. */
   records?: Record<string, unknown>;
+  sharedChildren?: Record<string, SharedChild>;
+}
+
+export interface SharedChild {
+  frames: unknown[];
+  records: Record<string, unknown>;
+  sourceHash: string;
+  sharedChildren?: Record<string, SharedChild>;
 }
 
 /** A value as a flex case writes it: a typed literal, a stored value, or a material's URI. */
-export type FlexValue = number | boolean | string | { q: string; u: string } | { enum: string; member: string } | { ref: string };
+export type FlexValue = number | boolean | string | { q: string; u: string } | { enum: string; member: string } | { ref: string } | { definition: string; digest: string; values?: Record<string, FlexValue> };
 
 /** A loaded definition document. */
 export class Document {
