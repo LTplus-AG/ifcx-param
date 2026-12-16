@@ -39,6 +39,7 @@
 mod ast;
 mod builtins;
 mod eval;
+pub(crate) use eval::{evaluate_tracking, Charge};
 mod lexer;
 mod lower;
 mod parser;
@@ -54,7 +55,7 @@ use unicode_normalization::{is_nfc_quick, IsNormalized, UnicodeNormalization};
 pub use ast::{Lit, Node, NodeKind};
 pub(crate) use builtins::builtin;
 pub use builtins::Builtin;
-pub(crate) use eval::{duplicate_key, evaluate_recorded, Defaults};
+pub(crate) use eval::Defaults;
 pub use eval::{
     evaluate, evaluate_metered, EvalError, EvalErrorCode, LookupMeter, Row, Val, Values,
 };
@@ -62,7 +63,6 @@ pub use lower::lower;
 pub(crate) use lower::{lower_item, resolve_names};
 pub use print::to_text;
 pub use scope::{NameKind, Scope};
-pub(crate) use types::cell_literal;
 pub use types::{input_literal, typecheck, Column, Table, Type, TypeEnv, Typed};
 pub use units::Dimension;
 pub(crate) use units::{dimension, norm, on_step, ExactQuantity, AREA, VOLTAGE};

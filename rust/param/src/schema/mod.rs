@@ -31,6 +31,8 @@ use crate::definition::token;
 use crate::jcs::{parse, Value};
 use compile::{Compiled, Node, Pick, Shape};
 
+const PACKAGE: &str = include_str!("package-1.schema.json");
+const PACKAGE_ID: &str = "urn:ifcx-param:schema:package:1";
 const COMMON: &str = include_str!("common-1.schema.json");
 const COMMON_ID: &str = "urn:ifcx-param:schema:common:1";
 const DEFINITION: &str = include_str!("definition-canonical-1.schema.json");
@@ -46,9 +48,17 @@ pub(crate) struct Failure {
 
 /// Checks a canonical definition document against its schema.
 pub(crate) fn check_definition(doc: &Value) -> Result<(), Failure> {
+    check_root(doc, DEFINITION_ID)
+}
+
+pub(crate) fn check_package(doc: &Value) -> Result<(), Failure> {
+    check_root(doc, PACKAGE_ID)
+}
+
+fn check_root(doc: &Value, id: &str) -> Result<(), Failure> {
     let compiled = compiled();
     Walk::new(&compiled.nodes)
-        .run(compiled.roots[DEFINITION_ID], doc, false)
+        .run(compiled.roots[id], doc, false)
         .map(|_| ())
         .map_err(|m| {
             let (path, message) = m.detail.map(|d| *d).unwrap_or_default();
@@ -62,10 +72,14 @@ fn compiled() -> &'static Compiled {
     static COMPILED: OnceLock<Compiled> = OnceLock::new();
     COMPILED.get_or_init(|| {
         let schemas = SCHEMAS.get_or_init(|| {
-            [(COMMON_ID, COMMON), (DEFINITION_ID, DEFINITION)]
-                .into_iter()
-                .map(|(id, text)| (id, parse(text).expect("the embedded schemas parse")))
-                .collect()
+            [
+                (PACKAGE_ID, PACKAGE),
+                (COMMON_ID, COMMON),
+                (DEFINITION_ID, DEFINITION),
+            ]
+            .into_iter()
+            .map(|(id, text)| (id, parse(text).expect("the embedded schemas parse")))
+            .collect()
         });
         compile::compile(schemas)
     })

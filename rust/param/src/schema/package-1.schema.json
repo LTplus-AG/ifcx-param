@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:package:1",
+  "title": "ifcx-param wire schema 1: data package document",
+  "description": "A data package is always canonical and holds no expressions. See spec/wire-schemas.md.",
+  "type": "object",
+  "required": ["form", "kind", "id", "version", "for", "language", "licence", "outputGrant", "columns", "rows"],
+  "additionalProperties": false,
+  "properties": {
+    "form": { "const": "canonical" },
+    "kind": { "const": "package" },
+    "id": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/docId" },
+    "version": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/semver" },
+    "for": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/docId" },
+    "language": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/language" },
+    "licence": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+    "outputGrant": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+    "columns": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/columns" },
+    "rows": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/rows" },
+    "keys": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/keys" },
+    "migrations": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/migrations" },
+    "accessories": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["input", "article"],
+        "additionalProperties": false,
+        "properties": {
+          "input": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
+          "article": { "type": "string" },
+          "gtin": { "type": "string" },
+          "text": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/localisedText" }
+        }
+      }
+    },
+    "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
+    "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
+  }
+}

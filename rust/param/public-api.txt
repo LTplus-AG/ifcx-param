@@ -393,6 +393,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::expr::ErrorCode
 #[non_exhaustive] pub enum ifcx_param::expr::EvalErrorCode
 pub ifcx_param::expr::EvalErrorCode::DivisionByZero
 pub ifcx_param::expr::EvalErrorCode::IntegerOverflow
+pub ifcx_param::expr::EvalErrorCode::LimitListBytes
 pub ifcx_param::expr::EvalErrorCode::LimitLookup
 pub ifcx_param::expr::EvalErrorCode::LimitString
 pub ifcx_param::expr::EvalErrorCode::LookupMiss

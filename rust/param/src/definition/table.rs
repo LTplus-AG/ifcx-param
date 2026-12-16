@@ -10,13 +10,19 @@
 use std::collections::BTreeMap;
 
 use super::{coded, expr_error, invalid, later_type, obj, token, Loader, Member};
-use crate::expr::{cell_literal, duplicate_key, Column, Row, Table, Type, Val};
+use crate::expr::{input_literal, lower, Column, Lit, NodeKind, Row, Scope, Table, Type, Val};
 use crate::jcs::Value;
 
 /// `limitTable` (`spec/limits.md`): the rows of one table.
 pub(super) const MAX_ROWS: usize = 10_000;
 /// `limitTable`: the cells of one table, rows times columns.
 pub(super) const MAX_CELLS: usize = 1_000_000;
+
+/// A lookup table as typing sees it, and its rows.
+pub(super) struct LookupTable {
+    pub(super) table: Table,
+    pub(super) rows: Vec<Row>,
+}
 
 /// Whether `columns` and `rows` fit `limitTable`; reports a load error at `path` if not.
 pub(super) fn within_limit(
@@ -52,8 +58,9 @@ pub(super) fn lookup_table(
     columns: &BTreeMap<String, Value>,
     rows: &BTreeMap<String, Value>,
     path: &str,
-) -> Option<(Table, Vec<Row>)> {
+) -> Option<LookupTable> {
     let before = loader.errors.len();
+    let within = within_limit(loader, columns, rows, path);
     // An array of ids, as the schema checked, each naming a column (`spec/wire-schemas.md`,
     // What the schemas do not check).
     // Without `keys` no row is unique, as in docs/examples/tools/lower.mjs.
@@ -99,7 +106,9 @@ pub(super) fn lookup_table(
             _ => loader.report(invalid(&at, "not a value type")),
         }
     }
-    let mut cells = Vec::with_capacity(rows.len());
+    // Validate the authored cells even when the table is too large. Only build rows and
+    // run the tuple check for a table within the limit.
+    let mut cells = Vec::with_capacity(if within { rows.len() } else { 0 });
     for (row, r) in rows {
         let at = format!("{path}/rows/{}", token(row));
         let Some(r) = loader.keep(obj(r, &at)) else {
@@ -119,16 +128,27 @@ pub(super) fn lookup_table(
             }
             let lit = cell_literal(cell, ty, &loader.scope).map_err(|e| expr_error(&at, e));
             if let Some(lit) = loader.keep(lit) {
-                out.insert(column.clone(), Val::from_lit(&lit));
+                if within {
+                    out.insert(column.clone(), Val::from_lit(&lit));
+                }
             }
         }
-        cells.push(out);
+        if within {
+            cells.push(out);
+        }
     }
     if broken_enum || loader.errors.len() != before {
         return None;
     }
     // Key tuples are unique among the rows whose key cells are all set.
-    if let Some(i) = duplicate_key(&keys, &cells).filter(|_| keyed) {
+    let duplicate = if !keyed {
+        None
+    } else if keys.is_empty() {
+        (cells.len() > 1).then_some(1)
+    } else {
+        duplicate_key(&keys, &cells)
+    };
+    if let Some(i) = duplicate {
         let row = rows.keys().nth(i).expect("a row per object member");
         let at = format!("{path}/rows/{}", token(row));
         loader.report(invalid(&at, "a key tuple another row has"));
@@ -138,5 +158,114 @@ pub(super) fn lookup_table(
         .into_iter()
         .map(|(id, ty)| (id, Column::new(true, Some(ty))))
         .collect();
-    Some((Table::new(keys, columns), cells))
+    Some(LookupTable {
+        table: Table::new(keys, columns),
+        rows: cells,
+    })
+}
+
+/// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
+/// compound unit, since only an input's literals are held to named units (open item T1).
+pub(crate) fn cell_literal(
+    cell: &Value,
+    ty: &Type,
+    scope: &Scope,
+) -> Result<Lit, crate::expr::Error> {
+    if let (Type::Quantity(dim), Some(_)) = (ty, cell.get_member("u")) {
+        if let Ok(NodeKind::Lit(Lit::Quantity { value, dim: d })) =
+            lower(cell, scope).map(|n| n.kind)
+        {
+            if d == *dim {
+                return Ok(Lit::Quantity { value, dim: d });
+            }
+        }
+    }
+    input_literal(cell, ty, scope)
+}
+
+/// A pinned table is a canonical lookup package for the loading definition.
+pub(super) fn package(
+    resolver: &dyn super::Resolve,
+    pin: &str,
+    digest: &str,
+    root: &Value,
+    path: &str,
+) -> Result<Value, super::LoadError> {
+    let text = resolver
+        .resolve(pin, digest)
+        .ok_or_else(|| coded("unresolved", path, pin))?;
+    let doc =
+        crate::jcs::parse_document(&text).map_err(|_| invalid(path, "invalid package JSON"))?;
+    crate::schema::check_package(&doc)
+        .map_err(|e| invalid(path, format!("{}: {}", e.path, e.message)))?;
+    if super::nest::pin_of(&doc).as_deref() != Some(pin)
+        || crate::hash::value_digest(&doc).as_deref() != Ok(digest)
+    {
+        return Err(coded("pinMismatch", path, pin));
+    }
+    if doc.get_member("for") != root.get_member("id")
+        || doc.get_member("keys").is_none()
+        || doc.get_member("accessories").is_some()
+    {
+        return Err(invalid(path, "not a lookup package for this definition"));
+    }
+    Ok(doc)
+}
+
+impl Loader {
+    pub(super) fn package_table(&mut self, name: &str, path: &str) -> Option<LookupTable> {
+        let found = self.nested.packages.remove(name)?;
+        let doc = self.keep(found)?;
+        let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
+            (doc.get_member("columns"), doc.get_member("rows"))
+        else {
+            return None;
+        };
+        if !is_lookup(columns) {
+            self.report(invalid(path, "expected lookup columns"));
+            return None;
+        }
+        let table = lookup_table(self, doc.get_member("keys"), columns, rows, path)?;
+        let evaluation = crate::hash::package_evaluation_projection(&doc);
+        self.packages.insert(
+            name.into(),
+            (
+                crate::hash::value_digest(&evaluation).expect("finite package"),
+                crate::hash::value_digest(&doc).expect("finite package"),
+            ),
+        );
+        Some(table)
+    }
+}
+
+/// Find the first repeated complete tuple. Numbers compare as normalized SI doubles.
+/// An ordered set avoids a quadratic scan over up to 10,000 rows.
+pub(crate) fn duplicate_key(keys: &[String], rows: &[Row]) -> Option<usize> {
+    #[derive(Eq, PartialEq, Ord, PartialOrd)]
+    enum Key<'a> {
+        Integer(i64),
+        Number(u64),
+        Boolean(bool),
+        String(&'a str),
+        Enum(&'a str),
+        List(Vec<Key<'a>>),
+    }
+    fn key(v: &Val) -> Key<'_> {
+        match v {
+            Val::Integer(n) => Key::Integer(*n),
+            Val::Number(n) => Key::Number(if *n == 0.0 { 0 } else { n.to_bits() }),
+            Val::Boolean(b) => Key::Boolean(*b),
+            Val::String(s) => Key::String(s),
+            Val::Enum(s) => Key::Enum(s),
+            Val::List(l) => Key::List(l.iter().map(key).collect()),
+        }
+    }
+    if keys.is_empty() {
+        return None;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    rows.iter().position(|row| {
+        let tuple: Option<Vec<_>> = keys.iter().map(|k| row.get(k).map(key)).collect();
+        tuple.is_some_and(|t| !seen.insert(t))
+    })
 }

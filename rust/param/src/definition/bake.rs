@@ -234,8 +234,7 @@ impl Evaluation {
 
     /// The documents this evaluation read, the derived record's `dependencies`
     /// (`spec/hashes-records.md`, dependencies): `definition`, the root's document digest, and
-    /// `uses`, each use site of `sourceHash` `uses` to the document digest pinned there. In the
-    /// slice `packages` is empty. Placed mesh digests are listed once in code unit order.
+    /// `uses`, each use site of `sourceHash` `uses` to the document digest pinned there. Lookup packages are keyed by their table paths. Placed mesh digests are listed once in code unit order.
     pub(crate) fn dependencies(&self) -> Value {
         let string = |s: &str| Value::String(s.to_string());
         let mut dependencies = BTreeMap::from([
@@ -249,7 +248,15 @@ impl Evaluation {
                         .collect(),
                 ),
             ),
-            ("packages".into(), Value::Object(BTreeMap::new())),
+            (
+                "packages".into(),
+                Value::Object(
+                    self.packages
+                        .iter()
+                        .map(|(k, d)| (k.clone(), string(d)))
+                        .collect(),
+                ),
+            ),
         ]);
         // Digests are ASCII, so their order is the code unit order.
         if !self.meshes.is_empty() {

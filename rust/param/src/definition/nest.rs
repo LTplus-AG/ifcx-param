@@ -22,7 +22,7 @@ use crate::jcs::{parse_document, Value};
 /// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver, with no supplied
 /// meshes.
 pub trait Resolve {
-    /// The text of the definition document pinned as `definition` (`<id>@<version>`) with
+    /// The text of the definition or canonical lookup package pinned as `definition` (`<id>@<version>`) with
     /// `digest`, in either form, or `None` when it is found nowhere (`unresolved`).
     fn resolve(&self, definition: &str, digest: &str) -> Option<String>;
 
@@ -71,6 +71,7 @@ pub(super) type Pin = (String, String);
 /// definition loads.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Prepared {
+    pub(super) packages: BTreeMap<String, Result<Arc<Value>, LoadError>>,
     pub(super) uses: BTreeMap<Pin, Nested>,
     pub(super) depth: u32,
     /// The candidate document each slot `default` pins, parsed and not loaded, or None when it
@@ -128,7 +129,20 @@ impl<'r> Nest<'r> {
                 (pin, doc)
             })
             .collect();
+        let mut packages = BTreeMap::new();
+        if let Some(Value::Object(tables)) = doc.get_member("tables") {
+            for (name, table) in tables {
+                if let (Some(Value::String(pin)), Some(Value::String(digest))) =
+                    (table.get_member("package"), table.get_member("digest"))
+                {
+                    let path = format!("/tables/{}", super::token(name));
+                    let package = super::table::package(self.resolver, pin, digest, doc, &path);
+                    packages.insert(name.clone(), package.map(Arc::new));
+                }
+            }
+        }
         Prepared {
+            packages,
             meshes: self.meshes.clone(),
             candidates,
             depth: self.depth(&pins),
