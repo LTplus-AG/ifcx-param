@@ -199,7 +199,7 @@ impl Loader {
     /// A `use`: exactly one of `ref` and `slot`, then `values`, each binding typed in this
     /// scope as the nested input it binds: an input of the definition `ref` pins, or one the
     /// slot input `slot` names requires, since its candidate is known only at evaluation.
-    /// `shared: true` is unsupported for now. A pin that did not resolve to a definition that
+    /// A pin that did not resolve to a definition that
     /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
     /// `limitUseCount` or `limitCost` and this one passes it too, that is reported at `#`.
     pub(super) fn use_op(
@@ -222,15 +222,14 @@ impl Loader {
             None | Some(Value::Bool(false)) => {}
             // In a repeat's body, at any depth, a shared use is 1.1 (`spec/ops.md`, `repeat`).
             Some(Value::Bool(true)) => {
-                let e = match self.in_repeat().cloned() {
-                    Some(r) => self.beyond(
+                if let Some(r) = self.in_repeat().cloned() {
+                    let e = self.beyond(
                         "1.1",
                         &p("shared"),
                         format!("a shared use in the body of the repeat at {r}"),
-                    ),
-                    None => unsupported(&p("shared"), "a shared use"),
-                };
-                self.report(e);
+                    );
+                    self.report(e);
+                }
             }
             Some(_) => self.report(invalid(&p("shared"), "not a boolean")),
         }
@@ -305,7 +304,12 @@ impl Loader {
                 path: format!("#{path}"),
                 when,
                 at,
-                kind: OpKind::Use { id, target, values },
+                kind: OpKind::Use {
+                    id,
+                    target,
+                    values,
+                    shared: m.get("shared") == Some(&Value::Bool(true)),
+                },
             }),
             (_, target, _, _) => {
                 // The empty slot still counts a definition that loaded.

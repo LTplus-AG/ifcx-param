@@ -8,11 +8,11 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
-//! expression reads), inline lookup tables, whose `lookup` calls charge one `limitLookup`
+//! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one `limitLookup`
 //! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs, whose
-//! candidates evaluation resolves and checks in step 4, and non-shared `use` by `slot`, which
+//! `repeat`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
+//! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
 //! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
 //! op graph and evaluation expands it into flat records in the canonical order
 //! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
@@ -22,7 +22,7 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
-//! ([`Resolve::meshes`]). Anything else (shared `use`,
+//! ([`Resolve::meshes`]). Anything else (
 //! booleans, mixed-role tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
@@ -385,9 +385,10 @@ enum OpKind {
         key: Option<Node>,
         body: Vec<usize>,
     },
-    /// A non-shared `use`: what it inserts, and each binding of `values` by nested input id,
+    /// A `use`: what it inserts, and each binding of `values` by nested input id,
     /// typed as that input.
     Use {
+        shared: bool,
         id: String,
         target: Target,
         values: BTreeMap<String, Node>,
@@ -919,7 +920,7 @@ struct Loader {
     broken: BTreeSet<String>,
     /// The inline tables that hold only rows, which no expression may read yet.
     data_tables: BTreeSet<String>,
-    /// The inline lookup tables that loaded, which `lookup` reads.
+    /// The inline and pinned lookup tables that loaded, which `lookup` reads.
     packages: BTreeMap<String, (String, String)>,
     lookup_tables: Vec<(String, table::LookupTable)>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
@@ -1228,7 +1229,8 @@ impl Loader {
             )
         }))
         .with_tables(
-            (self.lookup_tables.iter()).map(|(name, t)| (name.as_str(), &t.table, t.rows.clone())),
+            (self.lookup_tables.iter_mut())
+                .map(|(name, t)| (name.as_str(), &t.table, std::mem::take(&mut t.rows))),
         );
         let def = Definition {
             defaults,
@@ -1394,8 +1396,7 @@ impl Loader {
     }
 
     /// The properties in key order, then the `ifc.occurrence` attributes in name order, typed;
-    /// `ifc.type` is typed and not kept. A writer evaluates it for the type node, and the slice
-    /// writes none, so typing it may stay pending.
+    /// generated children also evaluate their own `ifc.type` attributes last.
     fn outputs(
         &mut self,
         properties: Option<&Value>,
@@ -1425,7 +1426,7 @@ impl Loader {
             return out;
         };
         self.only(ifc, &["type", "occurrence"], "/ifc");
-        for node in ["type", "occurrence"] {
+        for node in ["occurrence", "type"] {
             let Some(attrs) = ifc.get(node) else { continue };
             let Some(attrs) = self.keep(obj(attrs, &format!("/ifc/{node}"))) else {
                 continue;
@@ -1445,14 +1446,17 @@ impl Loader {
                 let Some(typed) = self.typed(Some(v), &path, None, node == "occurrence") else {
                     continue;
                 };
-                if node == "occurrence" {
-                    out.push((format!("#{path}"), path, typed));
-                } else if let Some(name) = instance_read(&typed, inputs, derived) {
-                    self.report(invalid(
-                        &path,
-                        format!("ifc.type reads {name:?}, an instance-scoped input or a context"),
-                    ));
+                if node == "type" {
+                    if let Some(name) = instance_read(&typed, inputs, derived) {
+                        self.report(invalid(
+                            &path,
+                            format!(
+                                "ifc.type reads {name:?}, an instance-scoped input or a context"
+                            ),
+                        ));
+                    }
                 }
+                out.push((format!("#{path}"), path, typed));
             }
         }
         out
@@ -1512,7 +1516,7 @@ impl Loader {
     /// Catalog tables load and are not read. An inline table whose columns all have the role
     /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`] with its
     /// `mustMatchRow`, columns and rows: it holds rows a writer expands into a type node, and
-    /// nothing evaluation reads. Any other table is unsupported.
+    /// nothing evaluation reads. Lookup tables enter the expression environment.
     fn tables<'v>(&mut self, tables: Option<&'v Value>) -> Vec<RowTable<'v>> {
         let mut out = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {

@@ -50,7 +50,9 @@ in parallel. Three rules fix what it observes:
 3. **Reported failure.** The instance's failure is the first one in the canonical order below. A
    derived value is evaluated on demand: an error in one takes effect at the first vertex in the
    canonical order that reads it, and only there. An error in a derived value nothing reads has no
-   effect. `when`, the op member `material`, `at` and `part` are geometry arguments, so an error
+   effect. Charge a derived value's lookups and lists on its first actual read only. An unread
+   derived value incurs no charge. The top-level instance and all its expanded uses, including
+   shared children, draw from the same per-instance limits. `when`, the op member `material`, `at` and `part` are geometry arguments, so an error
    reaching one fails the instance where the canonical order evaluates it. An error that reaches
    only `ui.enabled`, `ui.visible` or an envelope the effective profile leaves out does not fail the
    instance, since only what reaches emitted output fails (Annex C item 53).
@@ -110,10 +112,12 @@ in parallel. Three rules fix what it observes:
    profile includes `Clearance`.
 4. **Outputs**, after geometry ([E1](#decisions)): the ports in id order, each `when` first,
    then its members in name order, a frame's members in name order; the properties in key order;
-   the attributes of `ifc.occurrence` in name order.
+   the attributes of `ifc.occurrence` in name order. A shared child then evaluates its own
+   `ifc.type` attributes in name order at the same use site (Annex C item 33).
 5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
    work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
-   order.
+   order. Mesh the parent first, then its shared children in the order their use sites were
+   evaluated. Apply this order recursively to each child (Annex C item 53).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under
@@ -249,7 +253,9 @@ non-canonical or hold a number that is not finite, such as `1e999`
 ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11, Annex C item 51). A
 mesh resolves from them only, never from a cache. Every `meshes` value, pinned or not, passes the
 intake limits `limitEmbedded` and `limitJsonDepth` ([limits.md](limits.md)) on the bytes it stands
-for; one that does not is a validation error of the file, which fails every case.
+for; one that does not is a validation error of the file, which fails every case. Its depth
+counts `[` and `{` up and `]` and `}` down outside strings, a backslash in a string escaping the
+next character, whether or not the bytes are JSON.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members

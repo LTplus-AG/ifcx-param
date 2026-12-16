@@ -205,11 +205,16 @@ fn a_use_by_slot_names_a_slot_input_and_binds_its_required_inputs() {
         with(r#"{"op": "use", "id": "u", "slot": "s", "values": {"w": "= 1"}}"#),
         [format!("load {at}/values/w")]
     );
-    // A shared use waits, by slot as by ref.
-    assert_eq!(
-        with(r#"{"op": "use", "id": "u", "slot": "s", "shared": true}"#),
-        [format!("unsupported {at}/shared")]
-    );
+    load(
+        &holder(
+            "root",
+            DOOR,
+            "",
+            r#"[{"op":"use","id":"u","slot":"s","shared":true}]"#,
+        ),
+        &[],
+    )
+    .expect("shared use by slot");
 }
 
 /// At load a slot use counts Uses 0 and no candidate's Cost (`spec/limits.md`): a thousand of
@@ -946,13 +951,13 @@ fn a_malformed_default_pin_fails_at_its_member() {
 /// is not evaluable.
 #[test]
 fn an_unsupported_candidate_is_unsupported() {
-    let shared = r#"{"op": "use", "id": "u", "slot": "s", "shared": true}"#;
+    let shared = r#"{"op":"block","id":"u","emit":false,"x":"=[0 m,1 m]","y":"=[0 m,1 m]","z":"=[0 m,1 m]"}"#;
     let waits = ("c", holder("c", WALL, "", &format!("[{shared}]")));
     let root = holder("root", WALL, "", "[]");
     let given = format!(r#"{{"s": {}}}"#, slot_value("c", ""));
     match evaluate(&root, std::slice::from_ref(&waits), &given).err() {
         Some(Failure::Unsupported { path, .. }) => {
-            assert_eq!(path, "s#/representations/0/ops/0/shared")
+            assert_eq!(path, "s#/representations/0/ops/0/emit")
         }
         other => panic!("{other:?}"),
     }

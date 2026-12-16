@@ -308,6 +308,8 @@ pub(super) fn under(site: &str, path: &str) -> String {
 /// A successful evaluation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evaluation {
+    pub(super) child_order: Vec<String>,
+    children: BTreeMap<String, (Vec<Value>, Evaluation)>,
     records: Value,
     partition: Value,
     source_preimage: Value,
@@ -316,8 +318,9 @@ pub struct Evaluation {
     pub(super) ports: Option<Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
-    /// Each use site expanded to the document digest pinned there.
+    /// Each table read to its package document digest.
     pub(super) packages: BTreeMap<String, String>,
+    /// Each use site expanded to the document digest pinned there.
     pub(super) uses: BTreeMap<String, String>,
     /// Each representation entry that wrote records, in the definition's order: its key and
     /// the range of its records in that key's list. Entries may share a key.
@@ -329,6 +332,12 @@ pub struct Evaluation {
 }
 
 impl Evaluation {
+    /// Generated instances by use site, each with its placement frames (innermost first)
+    /// and its own evaluation. Each child owns its nested shared instances.
+    pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
+        &self.children
+    }
+
     /// The record set, `{"representations": {...}, "envelopes"?: {...}}`.
     pub fn records(&self) -> &Value {
         &self.records
@@ -593,6 +602,9 @@ impl Definition {
             .collect();
         let mut run = Run {
             def: self,
+            requested: profile.to_vec(),
+            child_order: Vec::new(),
+            children: BTreeMap::new(),
             values: resolved,
             stored: source_values,
             frames: Vec::new(),
@@ -613,9 +625,19 @@ impl Definition {
             lifted: None,
             meshes: BTreeMap::new(),
         };
+        self.finish(&mut run, trace, false)
+    }
+
+    /// Both roots and shared children run every requested entry and then the outputs.
+    pub(super) fn finish(
+        &self,
+        run: &mut Run<'_>,
+        trace: &mut Trace,
+        generated: bool,
+    ) -> Result<Evaluation, Failure> {
         run.derive(&mut trace.derived)?;
         run.checks(&mut trace.checks)?;
-        let profile = self.effective_profile(profile);
+        let profile = self.effective_profile(&run.requested);
         let listed: Vec<_> = self
             .entries
             .iter()
@@ -676,7 +698,9 @@ impl Definition {
             }
         }
         for (path, pointer, node) in &self.outputs {
-            run.eval_at(node, path, pointer)?;
+            if generated || !pointer.starts_with("/ifc/type/") {
+                run.eval_at(node, path, pointer)?;
+            }
         }
         let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
@@ -691,7 +715,7 @@ impl Definition {
         if !envelopes.is_empty() {
             set.insert("envelopes".into(), Value::Object(envelopes));
         }
-        let context = match self.reads_handedness {
+        let context = match generated || self.reads_handedness {
             true => obj([("handedness", Value::String("normal".into()))]),
             false => obj([]),
         };
@@ -733,6 +757,8 @@ impl Definition {
             .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
         trace.uses = run.sites.take();
         Ok(Evaluation {
+            child_order: std::mem::take(&mut run.child_order),
+            children: std::mem::take(&mut run.children),
             records: Value::Object(set),
             partition,
             source_preimage,
@@ -740,15 +766,17 @@ impl Definition {
             ports: self.declares_ports.then_some(Value::Object(ports)),
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
-            packages: run.packages.into_iter().map(|(k, (_, d))| (k, d)).collect(),
-            uses: run
-                .uses
+            packages: std::mem::take(&mut run.packages)
+                .into_iter()
+                .map(|(k, (_, d))| (k, d))
+                .collect(),
+            uses: std::mem::take(&mut run.uses)
                 .into_iter()
                 .map(|(site, d)| (site, d.document_digest.clone()))
                 .collect(),
             entries,
             collision,
-            meshes: run.meshes,
+            meshes: std::mem::take(&mut run.meshes),
         })
     }
 
@@ -995,6 +1023,9 @@ impl Meter {
 }
 
 pub(super) struct Run<'d> {
+    pub(super) requested: Vec<String>,
+    pub(super) child_order: Vec<String>,
+    pub(super) children: BTreeMap<String, (Vec<Value>, Evaluation)>,
     pub(super) def: &'d Definition,
     /// The inputs, then every derived value or the error it raised, and the index of each
     /// enclosing `repeat` while its body evaluates.

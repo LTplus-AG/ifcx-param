@@ -99,7 +99,7 @@ pub enum NotYet {
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (shared `use`, mixed-role tables, booleans and the other ops it does not evaluate yet) or
+    /// (mixed-role tables, booleans and the other ops it does not evaluate yet) or
     /// evaluates as `Unsupported` (a slot candidate that loads as `Unsupported`), a
     /// `sourceHash` preimage with cuts or a base, or a generated child whose
     /// handedness the slice cannot state.

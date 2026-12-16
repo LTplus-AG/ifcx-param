@@ -176,6 +176,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::LoadError
 pub struct ifcx_param::definition::Bake
 impl ifcx_param::definition::Bake
 pub fn ifcx_param::definition::Bake::children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::definition::BakedChild>
+pub fn ifcx_param::definition::Bake::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::definition::Bake>
 impl core::clone::Clone for ifcx_param::definition::Bake
 pub fn ifcx_param::definition::Bake::clone(&self) -> ifcx_param::definition::Bake
 impl core::cmp::PartialEq for ifcx_param::definition::Bake
@@ -216,6 +217,7 @@ pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::def
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
+pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (alloc::vec::Vec<ifcx_param::jcs::Value>, ifcx_param::definition::Evaluation)>
 pub fn ifcx_param::definition::Evaluation::source_hash(&self) -> &str
 pub fn ifcx_param::definition::Evaluation::source_preimage(&self) -> &ifcx_param::jcs::Value
 impl core::clone::Clone for ifcx_param::definition::Evaluation

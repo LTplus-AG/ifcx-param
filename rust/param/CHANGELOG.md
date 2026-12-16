@@ -5,10 +5,15 @@
 - A private watchdog leaves an evaluation pending before actual lookup scans exceed
   1,000,000,000 units, including work in expanded uses and unread derived values.
 
-- Derived lookups and lists charge on first read. `EvalErrorCode` gains `LimitListBytes`.
+- `Bake::shared_children` returns separate bakes in a map keyed by use site. Mesh failures
+  follow the parent, then use-site order. Generated children evaluate `ifc.type` last.
+- Expanded uses share instance limits. Derived lookups and lists charge on first read.
+  `EvalErrorCode` gains `LimitListBytes`.
 
 - A collapsed rectangle cap fails in step 6 with `capTriangulation` at `profile` (#57).
   A full turn has no caps.
+- `Evaluation::shared_children` returns placement frames and independent evaluations by use
+  site. Each child evaluates all requested entries and its outputs in its own instance.
 - `Definition::evaluate_node_with` resolves slot candidates for composed occurrences.
   Struct literals of `NodeError` now require `pointer`, the optional location within a slot.
 - Inline lookup tables and pinned lookup packages share one lookup meter per instance.
@@ -64,7 +69,7 @@
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
-  checks, the diagnostic, and a node case's diagnostics as a set, are compared. 184 of 187 cases pass. Three await shared uses. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. All 187 cases pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
   case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An

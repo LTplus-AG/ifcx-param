@@ -99,10 +99,16 @@ pub struct BakedChild {
 /// The baked children of one evaluation, by child name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bake {
+    shared: BTreeMap<String, Bake>,
     children: BTreeMap<String, BakedChild>,
 }
 
 impl Bake {
+    /// Generated instances by use site, separate from this instance's material partition.
+    pub fn shared_children(&self) -> &BTreeMap<String, Bake> {
+        &self.shared
+    }
+
     /// Each baked child by name; a representation or part with no triangles has none.
     pub fn children(&self) -> &BTreeMap<String, BakedChild> {
         &self.children
@@ -153,9 +159,14 @@ impl Evaluation {
     /// solids concatenated in record order (`spec/ops.md`, Assembly), a supplied mesh placed
     /// without a kernel call, each point placed through
     /// the record's frames and rounded to 10^-6 (`spec/ops.md`, Numbers). The kernel is called
-    /// in the canonical order (`spec/evaluation.md`, step 6): the representation entries in the
+    /// in the canonical order (`spec/evaluation.md`, step 7): the representation entries in the
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
+    /// Shared children follow in use-site order, all under the same output limits.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
+        self.bake_with(kernel, &mut Budget::default())
+    }
+
+    fn bake_with(&self, kernel: &mut dyn Kernel, budget: &mut Budget) -> Result<Bake, BakeError> {
         let records = self.records();
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
@@ -192,10 +203,8 @@ impl Evaluation {
                 }
             }
         }
-        let mut budget = Budget::default();
-        let mut add = |record: &Value, mesh: &mut Mesh| {
-            solid(record, kernel, &self.meshes, mesh, &mut budget)
-        };
+        let mut add =
+            |record: &Value, mesh: &mut Mesh| solid(record, kernel, &self.meshes, mesh, budget);
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
@@ -216,7 +225,10 @@ impl Evaluation {
         }
         // Every child's bytes are counted before any child is built, so an instance over the
         // limit stops before it allocates a mesh tree.
-        within_bytes(meshes.iter().map(|(k, m)| (*k, m)), LIMIT_BYTES)?;
+        budget.bytes += within_bytes(
+            meshes.iter().map(|(k, m)| (*k, m)),
+            LIMIT_BYTES - budget.bytes,
+        )?;
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
             let Some(mesh) = meshes.remove(name.as_str()) else {
@@ -229,7 +241,22 @@ impl Evaluation {
             let child = baked(mesh, envelope, inherits, name)?;
             children.insert(name.clone(), child);
         }
-        Ok(Bake { children })
+        // Visit sites in expansion order, independently of how the result map sorts them.
+        let mut shared = BTreeMap::new();
+        for site in &self.child_order {
+            let child = &self.shared_children()[site].1;
+            let bake = child.bake_with(kernel, budget).map_err(|mut e| {
+                match &mut e {
+                    BakeError::Pending { path }
+                    | BakeError::Rejected { path, .. }
+                    | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
+                    _ => {}
+                }
+                e
+            })?;
+            shared.insert(site.clone(), bake);
+        }
+        Ok(Bake { children, shared })
     }
 
     /// The documents this evaluation read, the derived record's `dependencies`
@@ -299,6 +326,7 @@ impl Evaluation {
 /// What one instance has baked so far, against `limitOutput`.
 #[derive(Default)]
 struct Budget {
+    bytes: usize,
     vertices: usize,
     /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
     /// and 2 per index, `0,`), so a huge kernel mesh stops before it is checked.
@@ -476,7 +504,7 @@ fn geometry(mesh: &Mesh) -> Value {
 fn within_bytes<'a>(
     meshes: impl IntoIterator<Item = (&'a str, &'a Mesh)>,
     limit: usize,
-) -> Result<(), BakeError> {
+) -> Result<usize, BakeError> {
     let mut bytes = 0usize;
     for (name, mesh) in meshes {
         let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
@@ -485,7 +513,7 @@ fn within_bytes<'a>(
             return Err(BakeError::LimitOutput);
         }
     }
-    Ok(())
+    Ok(bytes)
 }
 
 /// The RFC 8785 bytes of [`geometry`],
@@ -719,8 +747,8 @@ mod tests {
         };
         let one = mesh_bytes(&mesh).expect("finite");
         let (a, b) = (("a", &mesh), ("b", &mesh));
-        assert_eq!(within_bytes([a], one), Ok(()));
-        assert_eq!(within_bytes([a, b], 2 * one), Ok(()));
+        assert_eq!(within_bytes([a], one), Ok(one));
+        assert_eq!(within_bytes([a, b], 2 * one), Ok(2 * one));
         assert_eq!(
             within_bytes([a, b], 2 * one - 1),
             Err(BakeError::LimitOutput)

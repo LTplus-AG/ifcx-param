@@ -55,6 +55,9 @@ and boundary vectors cover the limits whose cases fit in a vector file
   values, context bindings such as `handedness`) is identical to the first site's; every site
   that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case a per-file
   limit interrupts gives no result (item 64).
+* Clarified 2026-12-11 (maintainer). Per-instance limits sum over the top-level instance
+  and all expanded uses, including shared children. File-wide accounting belongs to whole-file
+  evaluation.
 * **Watchdogs** cover peak memory, kernel work and wall time. They are implementation
   limits and are not conformance-tested: a per-instance watchdog that fires leaves the instance
   **pending**, never failed. The per-file wall time stops evaluation like a per-file limit.

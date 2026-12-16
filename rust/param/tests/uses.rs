@@ -121,15 +121,20 @@ fn a_pin_that_does_not_load_is_reported_at_ref() {
 }
 
 #[test]
-fn shared_uses_wait() {
+fn shared_uses_evaluate_as_separate_instances() {
     let at = "#/representations/0/ops/0";
     let root = definition(
         "root",
         &format!("[{}]", use_op("u", "leaf", r#", "shared": true"#)),
     );
+    let eval = evaluate(&root, &[leaf()]).expect("shared instance");
+    assert!(get(get(Some(eval.records()), "representations"), "Body").is_none());
+    let (frames, child) = &eval.shared_children()["u"];
+    assert!(frames.is_empty());
+    assert_eq!(body(child).len(), 1);
     assert_eq!(
-        load(&root, &[leaf()]).err(),
-        Some(vec![format!("unsupported {at}/shared")])
+        get(get(Some(child.source_preimage()), "context"), "handedness"),
+        Some(&Value::String("normal".into()))
     );
     // In a repeat's body, at any depth, a shared use is 1.1: a load error in a 1.0 document.
     let shared = use_op("u", "leaf", r#", "shared": true"#);
@@ -699,17 +704,23 @@ fn a_nested_failure_is_reported_under_its_use_site() {
 fn limit_records_spans_the_uses() {
     let six = format!("[{}]", [&BLOCK[1..BLOCK.len() - 1]; 6].join(", "));
     let many = definition("many", &format!("[{}]", repeat(10_000, &six)));
-    let root = definition(
-        "root",
-        &format!("[{}, {}]", use_op("a", "many", ""), use_op("b", "many", "")),
-    );
-    let failure = evaluate(&root, &[("many", many)]).unwrap_err();
-    assert_eq!(
-        failure,
-        Failure::Limit {
-            code: "limitRecords"
-        }
-    );
+    for shared in ["", r#", "shared": true"#] {
+        let root = definition(
+            "root",
+            &format!(
+                "[{}, {}]",
+                use_op("a", "many", shared),
+                use_op("b", "many", shared)
+            ),
+        );
+        let failure = evaluate(&root, &[("many", many.clone())]).unwrap_err();
+        assert_eq!(
+            failure,
+            Failure::Limit {
+                code: "limitRecords"
+            }
+        );
+    }
 }
 
 /// Every definition on a cycle of refs is one, wherever the walk enters it, and a root that
@@ -1433,4 +1444,63 @@ fn a_use_that_mixes_a_partition_is_mixed_partition() {
     );
     let eval = evaluate(&definition("root", &ops), &[unsplit]).expect("evaluates");
     assert_eq!(body(&eval).len(), 2);
+}
+
+#[test]
+fn shared_mesh_failures_follow_parent_then_use_site_order() {
+    use ifcx_param::definition::BakeError;
+    use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
+    struct Stop(usize);
+    impl Kernel for Stop {
+        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+            if self.0 == 0 {
+                return Err(KernelFailure::Pending);
+            }
+            self.0 -= 1;
+            Rules.extrude(outline, levels)
+        }
+    }
+    let shared = |id| use_op(id, "leaf", r#", "shared": true"#);
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}, {}]",
+            shared("z"),
+            shared("a"),
+            &BLOCK[1..BLOCK.len() - 1]
+        ),
+    );
+    let eval = evaluate(&root, &[leaf()]).unwrap();
+    for (n, prefix) in ["#", "z#", "a#"].iter().enumerate() {
+        let Err(BakeError::Pending { path }) = eval.bake(&mut Stop(n)) else {
+            panic!("expected pending")
+        };
+        assert!(path.starts_with(prefix), "{path}");
+    }
+    let bake = eval.bake(&mut Rules).unwrap();
+    assert_eq!(bake.children().len(), 1);
+    assert_eq!(bake.shared_children().len(), 2);
+    assert_eq!(bake.shared_children()["z"].children().len(), 1);
+}
+
+#[test]
+fn generated_type_outputs_follow_occurrence_outputs() {
+    let root = definition(
+        "root",
+        &format!("[{}]", use_op("u", "leaf", r#", "shared": true"#)),
+    );
+    let child = definition("leaf", BLOCK).replace("IfcBuildingElementProxy","IfcMechanicalFastener")
+        .replace(r#""inputs":"#, r#""ifc":{"type":{"NominalLength":"= 1 m / 0"},"occurrence":{"Tag":"= 1 m / 0"}}, "inputs":"#);
+    for (doc, expected) in [
+        (child.clone(), "occurrence/Tag"),
+        (
+            child.replace(r#""Tag":"= 1 m / 0""#, ""),
+            "type/NominalLength",
+        ),
+    ] {
+        let Err(Failure::Evaluation { path, .. }) = evaluate(&root, &[("leaf", doc)]) else {
+            panic!("expected evaluation failure")
+        };
+        assert_eq!(path, format!("u#/ifc/{expected}"));
+    }
 }
