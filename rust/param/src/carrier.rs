@@ -50,6 +50,8 @@ pub struct NodeError {
     pub node: String,
     /// The key.
     pub attribute: String,
+    /// JSON Pointer within a stored slot value when the failing member is nested.
+    pub pointer: Option<String>,
 }
 
 impl NodeError {
@@ -60,6 +62,7 @@ impl NodeError {
             path: None,
             node: node.to_string(),
             attribute: attribute.to_string(),
+            pointer: None,
         }
     }
 }

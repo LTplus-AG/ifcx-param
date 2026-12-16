@@ -8,7 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{Failure, Trace};
-use super::{token, Definition};
+use super::{
+    slot::{Form, SlotValue},
+    step4, token, Definition, Resolve,
+};
 use crate::carrier::{pinned, Composed, Composition, NodeError, NodeFailure, CATALOG, REF, ROW};
 use crate::definition::Evaluation;
 use crate::expr::Type;
@@ -24,15 +27,23 @@ impl Definition {
     /// their value tests; any failure leaves the instance not evaluable, with every validation
     /// error found. Each input then resolves to the occurrence's own key (an instance-scoped one,
     /// or any without a type node), else the type node's key, else its default. A value an own
-    /// key holds is tested at step 4, in input id order, and a failure names that key. A
-    /// definition that reaches a slot input, and catalog package rows, are
-    /// [`Failure::Unsupported`].
+    /// key holds is tested at step 4, in input id order, and a failure names that key. Use [`Definition::evaluate_node_with`] when a slot requires a resolver.
     pub fn evaluate_node(
         &self,
         composition: &Composition<'_>,
         profile: &[String],
     ) -> Result<Evaluation, NodeFailure> {
-        self.evaluate_node_traced(composition, profile, &mut Trace::default())
+        self.evaluate_node_with(composition, profile, &|_: &str, _: &str| None)
+    }
+
+    /// As [`Definition::evaluate_node`], resolving the candidates of stored and default slots.
+    pub fn evaluate_node_with(
+        &self,
+        composition: &Composition<'_>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+    ) -> Result<Evaluation, NodeFailure> {
+        self.evaluate_node_traced(composition, profile, resolver, &mut Trace::default())
     }
 
     /// As [`Definition::evaluate_node`], filling `trace`.
@@ -40,28 +51,30 @@ impl Definition {
         &self,
         composition: &Composition<'_>,
         profile: &[String],
+        resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, NodeFailure> {
         let pin = composition.pin().map_err(NodeFailure::NotEvaluable)?;
         if pin != self.pin {
             return Err(NodeFailure::OtherDefinition(pin.to_string()));
         }
-        // Slot values on nodes are the composition lane's: a definition that reaches a slot
-        // input, its own or a used definition's, waits. The guard runs before the carrier
-        // checks, which do not yet check a slot value's stored form.
-        if self.reaches_slots {
-            let slot = self.inputs.iter().find(|(_, i)| i.slot.is_some());
-            return Err(NodeFailure::Evaluation(Failure::Unsupported {
-                path: slot.map_or("#".into(), |(id, _)| format!("#/inputs/{}", token(id))),
-                what: "slot values in value resolution".into(),
-                at: None,
-                source: None,
-            }));
-        }
-        let Resolved { values, own } = Resolver::new(self, composition).resolve()?;
+        let Resolved { values, own } = Resolver::new(self, composition).resolve(resolver)?;
+        let slot_location = |id: &str| {
+            let attr = format!("ifcxparam::slot::{}::{id}", self.key);
+            let holder = if composition.occurrence.own.contains_key(attr.as_str()) {
+                composition.instance
+            } else {
+                composition
+                    .type_node
+                    .as_ref()
+                    .and_then(|(_, t)| t.holder.get(attr.as_str()).copied())
+                    .unwrap_or(composition.instance)
+            };
+            (holder.to_string(), attr)
+        };
         // A step-4 failure at `#/inputs/<id>` is an own key's: the type node's values passed
         // their tests on the type node.
-        self.run(&values, None, profile, &|_: &str, _: &str| None, trace)
+        self.run(&values, None, profile, resolver, trace)
             .map_err(|f| match f {
                 Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
                     NodeFailure::Value(Box::new(NodeError {
@@ -70,8 +83,41 @@ impl Definition {
                         path: Some(path.clone()),
                         node: composition.instance.to_string(),
                         attribute: own[path].clone(),
+                        pointer: None,
                     }))
                 }
+                Failure::SlotMember {
+                    code,
+                    path,
+                    key,
+                    pointer,
+                } => {
+                    let (node, attribute) = slot_location(&key);
+                    NodeFailure::Value(Box::new(NodeError {
+                        kind: "evaluation",
+                        code,
+                        path: Some(path),
+                        node,
+                        attribute,
+                        pointer: Some(pointer),
+                    }))
+                }
+                Failure::Validation(errors) => NodeFailure::NotEvaluable(
+                    errors
+                        .into_iter()
+                        .map(|e| {
+                            let (node, attribute) = slot_location(&e.input);
+                            NodeError {
+                                kind: "validation",
+                                code: e.code,
+                                path: None,
+                                node,
+                                attribute,
+                                pointer: e.pointer,
+                            }
+                        })
+                        .collect(),
+                ),
                 f => NodeFailure::Evaluation(f),
             })
     }
@@ -127,7 +173,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
     }
 
     /// The carrier checks, then the resolution table.
-    fn resolve(mut self) -> Result<Resolved, NodeFailure> {
+    fn resolve(mut self, resolver: &dyn Resolve) -> Result<Resolved, NodeFailure> {
         let conflicts: Vec<(&str, &str)> = (self.occurrence.conflicts.iter())
             .filter(|(_, k)| self.resolved(k))
             .copied()
@@ -152,6 +198,26 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
         if let Some((name, t)) = self.type_node {
             self.check_keys(&t.attrs, |k| t.holder[k], false)?;
             self.rows(name, t, &removed)?;
+            // The type's own slot values are checked even when an occurrence overrides them.
+            let slots: BTreeMap<_, _> = t
+                .attrs
+                .iter()
+                .filter_map(|(key, v)| {
+                    let id = key.strip_prefix(&self.slot_prefix)?;
+                    self.def.inputs.get(id)?.slot.as_ref()?;
+                    Some((id.to_string(), SlotValue::parse(v, Form::Stored)))
+                })
+                .collect();
+            if !slots.is_empty() {
+                let (_, errors) =
+                    step4::walk(self.def, slots, resolver).map_err(NodeFailure::Evaluation)?;
+                for e in errors {
+                    let key = format!("{}{}", self.slot_prefix, e.input);
+                    let mut err = NodeError::validation(e.code, t.holder[key.as_str()], &key);
+                    err.pointer = e.pointer;
+                    self.errors.push(err);
+                }
+            }
             for id in self.def.inputs.keys() {
                 let key = format!("{}{id}", self.value_prefix);
                 let code = (t.attrs.get(key.as_str())).and_then(|v| self.def.value_test(id, v));
@@ -241,6 +307,12 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             };
             let code = match self.def.inputs.get(id) {
                 Some(input) if (input.ty == Type::Slot) == slot => match v {
+                    _ if slot => match v {
+                        Value::Null => Some("nullValue"),
+                        _ if SlotValue::parse(v, Form::Stored).is_none() => Some("valueType"),
+                        _ if overrides && !input.instance => Some("typeOverride"),
+                        _ => None,
+                    },
                     _ if matches!(input.ty, Type::List(_)) && *v != Value::Null => {
                         return Err(unsupported(
                             format!("#/inputs/{}", token(id)),
