@@ -302,6 +302,11 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
+  if (op.op === 'block') {
+    const [[x0, x1], [y0, y1]] = [v.x, v.y];
+    try { earClip([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); }
+    catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, 'capTriangulation', ptr); }
+  }
   // After every member, O7's revolve tests: the profile's outline points finite, the angle,
   // then x < 0; the angle even when the profile's `when` is false (O1, and evaluation.md,
   // ruled 2026-12-11). V8's trig gives the pinned verdict on x < 0: a ring's least u is
