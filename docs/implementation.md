@@ -471,8 +471,8 @@ PRs into this repository pass its own checks, called **CI** in the table:
 - the `Docs and examples` job: `verify.mjs` on each example, `selftest.mjs`, `check-lowering.mjs`,
   `check-settable.mjs`, the wire schema check, the resolution vectors, the mesh, frame and identity
   vectors, offline link check;
-- the [merge rule](../AGENTS.md#pull-requests): Claude review and a recorded correctness review
-  of the head commit, then a squash merge.
+- the [merge rule](../AGENTS.md#pull-requests): record the local correctness review on the PR for
+  the exact head commit. Squash after CI passes and every review thread is answered and resolved.
 
 m0d, the first PR with numeric tests, added the wasm32 test run to `ci.yml`. This repository's CI
 compares determinism pins on x86_64, aarch64 and wasm32: the maths vectors from m0d and, from b0
