@@ -5,7 +5,8 @@
 //! Value resolution and evaluation order vectors (`spec/evaluation.md`, Vectors). A flex case
 //! runs through [`crate::definition::Definition`]'s flex evaluation under the bake profile
 //! `Body`; a node case composes its occurrence ([`crate::carrier`]) and resolves its values
-//! through [`crate::definition::Definition::evaluate_node`]. A case whose definition, or one it
+//! through [`crate::definition::Definition::evaluate_node`]. Either loads its definition with the
+//! file's supplied meshes, its `pins` and `meshes`. A case whose definition, or one it
 //! uses, loads as unsupported, or whose composition or resolution reaches what the crate does not
 //! compose, waits on the subset.
 
@@ -166,7 +167,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
     };
     let result = match composition.pin() {
         Err(errors) => Err(NodeFailure::NotEvaluable(errors)),
-        Ok(pin) => match load(&bundle_resolver(get(file, "definitions")), pin)? {
+        Ok(pin) => match load(&Bundle::of(file)?, pin)? {
             Ok(doc) => doc.definition().evaluate_node_traced(
                 &composition,
                 &["Body".to_string()],
@@ -186,19 +187,11 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
         (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
             let got: Vec<Value> = errors.iter().map(node_error).collect();
-            let want = match get(expect, "diagnostics") {
-                Some(Value::Array(want)) => want.clone(),
-                _ => return Err("no expected diagnostics".into()),
-            };
-            let sorted = |v: Vec<Value>| {
-                let mut v: Vec<String> = v.iter().map(canon).collect();
-                v.sort();
-                v
-            };
-            let (got, want) = (sorted(got), sorted(want));
-            if got != want {
-                return Err(format!("diagnostics {got:?}, expected {want:?}"));
-            }
+            same_diagnostics(&got, get(expect, "diagnostics"))?;
+        }
+        // A load error step 6 finds, `meshUnresolved`, leaves the instance not evaluable.
+        (Err(NodeFailure::Evaluation(f @ Failure::Load { .. })), "notEvaluable") => {
+            same_diagnostics(&diagnostics(&f), get(expect, "diagnostics"))?;
         }
         (Err(f), "failed") => {
             let got = match &f {
@@ -289,9 +282,9 @@ fn failed(expect: &Value, got: &Value, values: &Value, step4: bool) -> Result<()
 /// A flex case: its definition loaded from the bundle, evaluated with its values over the
 /// defaults, and compared with `expect`.
 fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
-    let resolve = bundle_resolver(get(file, "definitions"));
+    let bundle = Bundle::of(file)?;
     let pin = string(get(case, "definition")).unwrap_or_default();
-    let doc = match load(&resolve, pin)? {
+    let doc = match load(&bundle, pin)? {
         Ok(doc) => doc,
         Err(outcome) => return Ok(outcome),
     };
@@ -303,7 +296,7 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     };
     let result = doc
         .definition()
-        .flex_traced(&given, &["Body".to_string()], &resolve, &mut trace);
+        .flex_traced(&given, &["Body".to_string()], &bundle, &mut trace);
     let expect = get(case, "expect").unwrap_or(&Value::Null);
     let status = string(get(expect, "status")).unwrap_or_default();
     let values = Value::Object(trace.values.take().unwrap_or_default());
@@ -319,6 +312,10 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             _,
         ) => return Ok(Outcome::NotYet(NotYet::Definition)),
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
+        // A load error step 6 finds, `meshUnresolved`, leaves the instance not evaluable.
+        (Err(f @ Failure::Load { .. }), "notEvaluable") => {
+            same_diagnostics(&diagnostics(&f), get(expect, "diagnostics"))?;
+        }
         (Err(f), "failed") => {
             let got = diagnostic(&f).ok_or_else(|| format!("failed with {f}"))?;
             failed(expect, &got, &values, at_step_4(&f))?;
@@ -332,12 +329,37 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
     Ok(Outcome::Pass)
 }
 
-/// A failure as `spec/evaluation.md` writes its diagnostic, for a flex case: `None` for one
-/// that writes no marker, which no flex case can expect.
+/// A failure as `spec/evaluation.md` writes its diagnostic, for a failed case: `None` for one
+/// that writes no marker, which leaves the instance not evaluable.
 fn diagnostic(f: &Failure) -> Option<Value> {
     f.marker()?;
-    let d = Diagnostic::evaluation(f).into_iter().next()?;
-    get(&d.to_json(), "diagnostic").cloned()
+    diagnostics(f).into_iter().next()
+}
+
+/// Compares the diagnostics `got` with the expected list `want` as sets (`spec/evaluation.md`,
+/// Vectors).
+fn same_diagnostics(got: &[Value], want: Option<&Value>) -> Result<(), String> {
+    let Some(Value::Array(want)) = want else {
+        return Err("no expected diagnostics".into());
+    };
+    let sorted = |v: &[Value]| {
+        let mut v: Vec<String> = v.iter().map(canon).collect();
+        v.sort();
+        v
+    };
+    let (got, want) = (sorted(got), sorted(want));
+    if got != want {
+        return Err(format!("diagnostics {got:?}, expected {want:?}"));
+    }
+    Ok(())
+}
+
+/// A failure's diagnostics as `spec/evaluation.md` writes them.
+fn diagnostics(f: &Failure) -> Vec<Value> {
+    Diagnostic::evaluation(f)
+        .iter()
+        .filter_map(|d| get(&d.to_json(), "diagnostic").cloned())
+        .collect()
 }
 
 /// Compares `got` with `want`, each `{"real": "<decimal>"}` in it read as its double.

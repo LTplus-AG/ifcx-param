@@ -10,19 +10,21 @@
 //    expected diagnostic is in error-codes.md.
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
-// It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, group,
-// switch, repeat, use), a solid's material and inline tables; anything else is reported as unsupported. Exits 1 on any failure.
+// It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, mesh,
+// group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
+// unsupported. A supplied mesh resolves from the file's `pins` and `meshes` only. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
+import { supplied } from './supplied-meshes.mjs';
 import { normalAxis, orthogonal, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs, sha } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -72,8 +74,41 @@ for (const [pin, src] of Object.entries(bundle.definitions)) {
   ok(validate(defs[pin]), `${pin} lowered: canonical schema: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
 }
 
-// A diagnostic, a status outcome or an unsupported construct ends a case run.
+const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
+// The fixed pin list and the file bundle's supplied meshes (spec-sketch.md, Supplied meshes). Every
+// `meshes` value, pinned or not, passes the intake limits (evaluation.md, Vectors): one that does
+// not fails the file, as in the crate's runner.
+const { pins: PINS, meshes: MESHES } = supplied(bundle, ok, DIGEST);
+// Whether the mesh under `d` resolves: on the pin list, bytes of that digest that are the RFC 8785
+// form of the object {faceVertexIndices, points} and nothing else, with finite [x, y, z] points and
+// integer indices within them, three per triangle, at least one triangle. A `meshes` value is the
+// bytes as a string, or an object standing for its RFC 8785 bytes.
+const canonicalOrNull = (x) => { try { return jcs(x); } catch { return null; } };
+const resolves = (d) => {
+  const held = PINS.has(d) ? own(MESHES, d) : undefined;
+  const bytes = typeof held === 'string' ? held : held === undefined ? null : canonicalOrNull(held);
+  if (bytes === null || sha(bytes) !== d) return false;
+  let m; try { m = JSON.parse(bytes); } catch { return false; }
+  if (canonicalOrNull(m) !== bytes) return false;
+  if (!isPlainObject(m) || !isDeepStrictEqual(Object.keys(m).sort(), ['faceVertexIndices', 'points'])) return false;
+  const { points: P, faceVertexIndices: F } = m;
+  return Array.isArray(P) && P.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+    && Array.isArray(F) && F.length > 0 && F.length % 3 === 0 && F.every((i) => Number.isInteger(i) && i >= 0 && i < P.length);
+};
+// A literal mesh digest off the pin list is `notPinned`: such a definition never loads.
+// Lower first so expression text and plain strings use the same literal form.
+const literalDigests = (x) => {
+  if (Array.isArray(x)) return x.flatMap(literalDigests);
+  if (!isPlainObject(x)) return [];
+  const d = x.op === 'mesh' && x.digest?.op === 'lit' ? x.digest.args?.[0] : undefined;
+  return [...(typeof d === 'string' && DIGEST.test(d) ? [d] : []), ...Object.values(x).flatMap(literalDigests)];
+};
+for (const [pin, doc] of Object.entries(defs)) ok(literalDigests(doc.representations).every((d) => PINS.has(d)), `${pin}: every literal mesh digest is pinned`);
+
+// A diagnostic, a status outcome or an unsupported construct ends a case run. A NotEvaluable
+// carries the load error step 6 finds, `meshUnresolved`.
 class Failure { constructor(d) { this.diagnostic = d; } }
+class NotEvaluable extends Failure {}
 class Unsupported extends Error {}
 const unsupported = (what) => { throw new Unsupported(what); };
 const sorted = (o) => Object.keys(o || {}).sort();
@@ -94,7 +129,6 @@ const isSlot = (inp) => isPlainObject(inp.type) && inp.type.slot !== undefined;
 const scopeOf = (inp) => inp.scope ?? 'type';
 
 // Stored forms (value-resolution.md, Stored values): a diagnostic code or null.
-const PIN = new RegExp(common.pin.pattern, 'u'); const DIGEST = new RegExp(common.digest.pattern, 'u');
 // A pin and digest pair, as in `ifcxparam::ref` and a slot value.
 const pinned = (v) => isPlainObject(v) && typeof v.definition === 'string' && typeof v.digest === 'string'
   && PIN.test(v.definition) && DIGEST.test(v.digest);
@@ -194,6 +228,19 @@ function materialOf(ctx, node, ptr) {
   if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
   return { part: id, material: v };
 }
+// A nested slot input's binding, a bare reference to a slot input of the parent, passes the slot
+// value in effect with its holder: the node and key, or `{at}` the `default` that holds it. An
+// unset one is `unsetInput` at `ptr` (value-resolution.md, Slots and nested values).
+function slotOf(ctx, node, ptr, inp) {
+  const id = node?.op === 'ref' && node.args.length === 1 && isSlot(own(ctx.doc.inputs, node.args[0]) ?? {}) ? node.args[0] : unsupported('a slot binding that is not a bare slot input reference');
+  const v = ctx.values[id];
+  if (v === null || v === undefined) fail(ctx, 'unsetInput', ptr);
+  // The carrier checks of a passed value against the nested slot input run in the Rust runner only.
+  if (defOf(v.definition).class !== inp.type.slot.class) unsupported('a passed slot value of another class');
+  return { value: v, holder: holderOf(ctx, id) };
+}
+// The node and key that hold a slot input's value, else `{at}` its `default`.
+const holderOf = (ctx, id) => ctx.holders[id] ?? { at: fp(ctx, `/inputs/${id}/default`) };
 // The records of one part name one material: a record whose part already holds another is
 // `partMaterial` at its path (hashes-records.md, Material partition, ruled 2026-12-11).
 function notePart(ctx, { part, material }, ptr) {
@@ -249,6 +296,8 @@ function walkOp(ctx, op, ptr) {
       if (op.op === 'block' && !(v[m][0] < v[m][1])) fail(ctx, 'interval', p);
       if (op.op !== 'block' && ['x', 'y', 'radius', 'depth'].includes(m) && !(v[m] > 0)) fail(ctx, 'nonPositiveSize', p);
       if (m === 'digest' && !(typeof v[m] === 'string' && DIGEST.test(v[m]))) fail(ctx, 'meshDigest', p);
+      // Then the pin list and the bytes, at `digest` (evaluation.md, Canonical order).
+      if (m === 'digest' && !resolves(v[m])) throw new NotEvaluable({ kind: 'load', code: 'meshUnresolved', path: fp(ctx, p) });
     }
   }
   if (op.op === 'rectangleHollow' && !(v.wall > 0 && v.wall < Math.min(v.x, v.y) / 2)) fail(ctx, 'hollowWall', `${ptr}/wall`);
@@ -330,21 +379,22 @@ function expandUse(ctx, op, ptr) {
   else {
     sv = ctx.values[op.slot];
     if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
-    pin = sv.definition; holder = ctx.holders[op.slot];
+    pin = sv.definition; holder = holderOf(ctx, op.slot);
   }
   const nd = defOf(pin);
-  const bound = {};
+  const bound = {}; const holders = {};
   // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
   for (const k of sorted(op.values)) {
-    const p = `${ptr}/values/${k}`;
-    bound[k] = nd.inputs[k]?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
+    const p = `${ptr}/values/${k}`; const inp = own(nd.inputs, k);
+    if (inp && isSlot(inp)) ({ value: bound[k], holder: holders[k] } = slotOf(ctx, op.values[k], p, inp));
+    else bound[k] = inp?.type === 'material' ? materialOf(ctx, op.values[k], p).material : evalAt(ctx, op.values[k], p);
   }
   const vals = {}; const tests = {};
   for (const [id, inp] of Object.entries(nd.inputs)) {
     if (Object.hasOwn(bound, id)) { vals[id] = bound[id]; tests[id] = { at: fp(ctx, `${ptr}/values/${id}`) }; }
     else if (sv && Object.hasOwn(sv.values || {}, id)) {
-      if (holder) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
-      else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: fp(ctx, `/inputs/${op.slot}/default/values/${id}`) }; }
+      if (holder.node) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
+      else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: `${holder.at}/values/${id}` }; }
     } else vals[id] = literal(inp, inp.default);
   }
   for (const id of sorted(tests)) {
@@ -352,7 +402,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders: {}, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -505,7 +555,11 @@ function evaluateInstance(doc, vals, tested, holders) {
       if (code) throw new Failure({ kind: 'evaluation', code, path: `#/inputs/${id}`, ...holders[id] });
     }
     evaluateRoot(doc, vals, holders, result);
-  } catch (e) { if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result }; throw e; }
+  } catch (e) {
+    if (e instanceof NotEvaluable) return { status: 'notEvaluable', diagnostics: [e.diagnostic] };
+    if (e instanceof Failure) return { status: 'failed', diagnostic: e.diagnostic, ...result };
+    throw e;
+  }
   return { status: 'current', ...result };
 }
 // A flex case: no carrier; values over defaults, each tested whatever its scope.

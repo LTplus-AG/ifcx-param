@@ -497,7 +497,7 @@ const placedMeshes = (x) => (Array.isArray(x) ? x.flatMap(placedMeshes)
   : x && typeof x === 'object' ? [...(x.op === 'mesh' ? [x.digest.args[0]] : []), ...Object.values(x).flatMap(placedMeshes)] : []);
 const READ = new Map([
   ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, meshPlacer]
-    .map((d) => [sha(jcs(d)), { pin: pin(d), digest: evalOf(d), meshes: placedMeshes(d) }]),
+    .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d), meshes: placedMeshes(d) }]),
   ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)), meshes: [] }]),
 ]);
 // A dependencies case against the preimage of its sourceHash case (hashes-records.md,
@@ -513,6 +513,23 @@ const dependenciesOk = (c, src) => {
   // `uses` and `packages` are members of every record, empty or not.
   const same = (k) => Object.hasOwn(d, k) && object(d[k]) && object(pre[k] ?? {}) && isDeepStrictEqual(Object.keys(d[k]).sort(), Object.keys(pre[k] ?? {}).sort())
     && Object.entries(d[k]).every(([key, doc]) => read(doc, pre[k][key]));
+  // Evaluation digests ignore metadata. Check the actual pins as well. These vectors use
+  // direct ops, default slots and one level of nesting (the elbow reads its own table).
+  const root = READ.get(d.definition)?.doc;
+  if (!root) return false;
+  for (const rep of root.representations ?? []) {
+    for (const op of rep.ops) {
+      if (op.op !== 'use') continue;
+      const target = op.ref ?? src.given[op.slot] ?? root.inputs[op.slot].default;
+      if (d.uses?.[op.id] !== target.digest) return false;
+    }
+  }
+  for (const [prefix, digest] of [['', d.definition], ...Object.entries(d.uses ?? {})]) {
+    const tables = READ.get(digest)?.doc?.tables ?? {};
+    for (const [id, table] of Object.entries(tables)) {
+      if (table.package && d.packages?.[prefix ? `${prefix}/${id}` : id] !== table.digest) return false;
+    }
+  }
   const docs = [d.definition, ...Object.values(d.uses ?? {}), ...Object.values(d.packages ?? {})];
   const meshes = [...new Set(docs.flatMap((doc) => READ.get(doc)?.meshes ?? []))].sort();
   return Object.keys(d).every((k) => ['definition', 'uses', 'packages', 'meshes'].includes(k))
@@ -691,6 +708,10 @@ const MUTATIONS = [
   ['a body key slot path joined with /', (h) => { const c = h.bodyKey.find((x) => x.preimage.slots); c.preimage.slots = { 'frame/bracket': c.preimage.slots['frame.bracket'] }; Object.assign(c, vec(c.preimage)); }],
   ['a metadata-location vector that keeps an op label', (h) => { const c = h.evaluation.find((x) => x.name === 'every metadata location'); c.preimage.representations[0].ops[0].label = { en: 'Box' }; Object.assign(c, vec(c.preimage)); }],
   ['a dependencies case whose use site pins another version', (h) => { const c = h.dependencies.find((x) => x.name === 'handle pair, 1.0.0 and 1.1.0 at two sites'); c.dependencies.uses.right = c.dependencies.uses.left; }],
+  ['a metadata-only repin loses the exact document digest', (h) => {
+    const c = h.dependencies.find((x) => x.name === 'handle pair, 1.0.0 and 1.0.1 at two sites');
+    c.dependencies.uses.right = c.dependencies.uses.left;
+  }],
   ['a dependencies case that drops a package', (h) => { h.dependencies.find((x) => x.name === 'elbow (catalog-products.ifcx)').dependencies.packages = {}; }],
   ['a dependencies case naming no sourceHash case', (h) => { h.dependencies[0].source = 'nowhere'; }],
   ['a dependencies case whose meshes repeat', (h) => { const m = h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes; m.push(m[0]); }],

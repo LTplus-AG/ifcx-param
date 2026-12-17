@@ -10,12 +10,12 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::{Evaluation, Failure, ValidationError};
-use ifcx_param::jcs::{canonical_string, parse, Value};
+use ifcx_param::jcs::{canonical_string, Value};
 
 mod common;
-use common::{load, load_counting, on_a_small_stack};
-
-const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
+use common::{
+    evaluate, load, load_counting, object, on_a_small_stack, resolver, slot_value, ZEROS,
+};
 
 /// A candidate `example.org/test/<name>@1.0.0` of class `class`, with a length input `w`, an
 /// enum input `side`, a port `p`, and a block as its `Body`.
@@ -30,16 +30,6 @@ fn candidate(name: &str, class: &str) -> String {
         "representations": [{{"identifier": "Body", "ops": [{{"op": "block",
             "x": "= [0 m, w]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}]}}]}}"#
     )
-}
-
-/// A slot value naming `example.org/test/<name>@1.0.0`, with `values` when given.
-fn slot_value(name: &str, values: &str) -> String {
-    let values = if values.is_empty() {
-        String::new()
-    } else {
-        format!(r#", "values": {values}"#)
-    };
-    format!(r#"{{"definition": "example.org/test/{name}@1.0.0", "digest": "{ZEROS}"{values}}}"#)
 }
 
 /// A definition `example.org/test/<name>@1.0.0` with a length input `w`, a slot input `s` of
@@ -290,31 +280,6 @@ fn a_slot_input_column_is_unsupported() {
 
 // Step 4: the slot values in effect, their candidates, and what they count.
 
-/// The resolver of `bundle`, by name, as the loads above find it.
-fn resolver(bundle: &[(&str, String)]) -> impl Fn(&str, &str) -> Option<String> {
-    let bundle: BTreeMap<String, String> = bundle
-        .iter()
-        .map(|(n, d)| (format!("example.org/test/{n}@1.0.0"), d.clone()))
-        .collect();
-    move |pin: &str, _: &str| bundle.get(pin).cloned()
-}
-
-/// `root` loaded with `bundle` and evaluated with the values `json`, the same bundle resolving
-/// its slot candidates.
-fn evaluate(root: &str, bundle: &[(&str, String)], json: &str) -> Result<Evaluation, Failure> {
-    let doc = load(root, bundle).expect("loads");
-    doc.definition()
-        .evaluate_with(&object(json), &[], &resolver(bundle))
-}
-
-/// The values `json`, an object.
-fn object(json: &str) -> BTreeMap<String, Value> {
-    match parse(json).expect("test JSON") {
-        Value::Object(m) => m,
-        _ => panic!("values are an object"),
-    }
-}
-
 /// The `sourceHash` `values` member of input `id`, canonical.
 fn source_value(eval: &Evaluation, id: &str) -> String {
     match eval.source_preimage() {
@@ -347,15 +312,19 @@ fn slot_failure(code: &'static str, slot: &str, key: Option<&str>, path: Option<
 }
 
 /// The slot value in effect, the instance's or the `default`, names a candidate that resolves
-/// and loads; its `sourceHash` form is the candidate's id and `values` as written.
+/// and loads; its `sourceHash` form is the candidate's id and `values` stored, a `default`'s
+/// typed literals in their stored form (`spec/hashes-records.md`, sourceHash `values`).
 #[test]
 fn a_slot_value_in_effect_resolves_its_candidate() {
-    let default = slot_value("door", r#"{"side": {"enum": "Side", "member": "right"}}"#);
+    let default = slot_value(
+        "door",
+        r#"{"side": {"enum": "Side", "member": "right"}, "w": {"q": "50", "u": "cm"}}"#,
+    );
     let root = holder("root", DOOR, &default, "[]");
     let eval = evaluate(&root, &[door()], "{}").expect("evaluates");
     assert_eq!(
         source_value(&eval, "s"),
-        r#"{"definition":"example.org/test/door","values":{"side":{"enum":"Side","member":"right"}}}"#
+        r#"{"definition":"example.org/test/door","values":{"side":"right","w":0.5}}"#
     );
     // Without a resolver the candidate is found nowhere.
     let doc = load(&root, &[door()]).expect("loads");
@@ -633,11 +602,97 @@ fn a_chain_of_candidates_counts_toward_limit_use_depth() {
             key: Some("s".into())
         })
     );
-    // At the limit, step 4 passes, and expanding through a slot is not in the evaluator yet.
-    assert!(
-        matches!(at(9), Some(Failure::Unsupported { .. })),
-        "{:?}",
-        at(9)
+    // At the limit, step 4 passes and the chain expands, one level per candidate, on a 1 MB
+    // stack.
+    on_a_small_stack(|| assert_eq!(at(9), None));
+}
+
+/// A candidate the instance gives, passed down by a `use` by `ref` to a nested slot, carries
+/// the depth charge through that `use`: its key is still the attribute.
+#[test]
+fn a_passed_candidate_carries_its_key_into_the_charge() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let at = |n: usize| {
+        let chain = slot_chain(n);
+        let mut bundle: Vec<(&str, String)> =
+            chain.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+        bundle.push(("relay", relay.clone()));
+        let given = format!(r#"{{"frame": {}}}"#, slot_value("c0", ""));
+        evaluate(&root, &bundle, &given).err()
+    };
+    assert_eq!(
+        at(8),
+        Some(Failure::Charge {
+            code: "limitUseDepth",
+            key: Some("frame".into())
+        })
+    );
+    assert_eq!(at(7), None);
+}
+
+/// A cycle through a candidate the instance gives, passed down by a `use` by `ref`, names the
+/// key that selects it.
+#[test]
+fn a_cycle_through_a_passed_candidate_names_its_key() {
+    let relay = holder(
+        "relay",
+        WALL,
+        "",
+        r#"[{"op": "use", "id": "k", "slot": "s"}]"#,
+    );
+    let back = format!(
+        r#"[{{"op": "use", "id": "b", "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}}}}]"#
+    );
+    let root = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
+        "inputs": {{"frame": {{"type": {WALL}, "optional": true}}}},
+        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "r",
+            "ref": {{"definition": "example.org/test/relay@1.0.0", "digest": "{ZEROS}"}},
+            "values": {{"s": "= frame"}}}}]}}]}}"#
+    );
+    let bundle = [("relay", relay), ("lp", holder("lp", WALL, "", &back))];
+    let given = format!(r#"{{"frame": {}}}"#, slot_value("lp", ""));
+    match evaluate(&root, &bundle, &given).err() {
+        Some(Failure::SlotCycle { key, .. }) => assert_eq!(key.as_deref(), Some("frame")),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A slot value nested in a member of another is a value of its own: its `slotClass` at the
+/// member's pointer stands beside the member's own `slotBound`.
+#[test]
+fn a_nested_value_keeps_its_own_diagnostic_beside_its_members() {
+    let needs_s = r#"{"slot": {"class": "IfcWall", "requires": {"inputs": {"s": "length"}}}}"#;
+    let door = r#"{"slot": {"class": "IfcDoor", "requires": {}}}"#;
+    let ops = r#"[{"op": "use", "id": "u", "slot": "s", "values": {"s": "= w"}}]"#;
+    let root = holder("root", needs_s, "", ops);
+    let bundle = [
+        ("mid", holder("mid", door, "", "[]")),
+        ("window", holder("window", WALL, "", "[]")),
+    ];
+    let inner = format!(r#"{{"s": {}}}"#, slot_value("window", ""));
+    let given = format!(r#"{{"s": {}}}"#, slot_value("mid", &inner));
+    assert_eq!(
+        evaluate(&root, &bundle, &given).err(),
+        Some(Failure::Validation(vec![
+            invalid("slotRequires", "s", None),
+            invalid("slotBound", "s", Some("/values/s")),
+            invalid("slotClass", "s", Some("/values/s")),
+        ]))
     );
 }
 
@@ -684,10 +739,7 @@ fn a_slot_use_counts_its_candidate_in_step_4() {
     // 1000 × (1 + 4) uses pass limitUseCount; at load the root counted none of them.
     assert_eq!(uses("many", 1000, false), charge("limitUseCount", None));
     assert_eq!(uses("many", 1000, true), charge("limitUseCount", Some("s")));
-    assert!(matches!(
-        uses("many", 800, true),
-        Some(Failure::Unsupported { .. })
-    ));
+    assert_eq!(uses("many", 800, true), None);
     // 1000 × a candidate of about 10^5 units passes limitCost.
     assert_eq!(uses("costly", 1000, false), charge("limitCost", None));
     assert_eq!(uses("costly", 1000, true), charge("limitCost", Some("s")));
@@ -885,28 +937,6 @@ fn a_malformed_default_pin_fails_at_its_member() {
     assert_eq!(
         errors(&holder("root", WALL, &default, "[]"), &[]),
         ["load #/inputs/s/default/definition"]
-    );
-}
-
-/// A `use` by `ref` that binds a nested slot input is unsupported: the bound slot value's
-/// precedence over the nested `default` comes with expansion through a slot.
-#[test]
-fn a_binding_of_a_nested_slot_input_is_unsupported() {
-    let inner = (
-        "inner",
-        holder("inner", WALL, &slot_value("door", ""), "[]"),
-    );
-    let root = format!(
-        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/root",
-        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall",
-        "inputs": {{"s": {{"type": {WALL}, "optional": true}}}},
-        "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u",
-            "ref": {{"definition": "example.org/test/inner@1.0.0", "digest": "{ZEROS}"}},
-            "values": {{"s": "= s"}}}}]}}]}}"#
-    );
-    assert_eq!(
-        errors(&root, &[inner]),
-        ["unsupported #/representations/0/ops/0/values/s"]
     );
 }
 

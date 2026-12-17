@@ -16,6 +16,27 @@
   and a column of an undeclared enum, are load errors; with `keys` empty, only one row may
   load, as in `docs/examples/tools/lower.mjs`. Package tables are still `Unsupported`.
   `limits.json`: 40 of 43 pass.
+- `definition`: the `mesh` op places a supplied mesh (spec sketch, Supplied meshes; Annex C item
+  51). `Resolve` has a new default method, `meshes`, giving `Meshes`: the pin list of mesh
+  digests and the bytes of each, which the definitions of a load keep for evaluation. A slot
+  candidate loaded at evaluation takes the root's, whatever resolver finds it.
+  `Meshes::insert` resolves bytes once: canonical RFC 8785 bytes of the digest, exactly the
+  members `points` and `faceVertexIndices`, finite points, integer indices within the points,
+  three per triangle, at least one triangle; it refuses bytes over
+  `limitEmbedded` or `limitJsonDepth`. A literal mesh digest off the pin list is `notPinned`
+  at load, in any branch; a literal that is not a mesh digest is `meshDigest` at step 6. At step 6 the `digest` is tested in name order: `meshDigest`, then
+  `meshUnresolved` (new `Failure::Load`, kind `load`, not evaluable, no marker) for a digest
+  off the list or bytes that do not resolve. The record is `mesh` with `digest`; bake places
+  the mesh through the record frames and rounds it without a kernel call, `nonFinite` at the
+  op for a point that is not finite. The derived
+  record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
+- `conformance`: `resolution.json` and `load.json` read the top-level `pins`, each a mesh
+  digest, and `meshes`, an object whose values are mesh objects or strings of bytes; a value over
+  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file, the depth
+  counting brackets outside strings whether or not the bytes are JSON. A flex case
+  or node case with status `notEvaluable` compares its diagnostics as a set; a flex case is
+  `notEvaluable` only for `meshUnresolved`. A records or hashes case that places a supplied mesh
+  waits, `notPinned` or `meshUnresolved`, since those formats have no pin list or mesh bytes.
 - `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
   its new `source` member names: once that case passes, its evaluation's documents must be the
   case's `dependencies`, else the case waits for what that case waits for. 1 of 6 passes; the
@@ -25,6 +46,10 @@
 - `spec/tools/hashes.mjs`: each `dependencies` case names its `sourceHash` case in `source`, and
   the tool checks the case's `definition`, `uses`, `packages` and `meshes` against what that
   case read. New `sourceHash` case `two supplied meshes, one placed twice`.
+- `definition`, fix: a flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex
+  cases). An optional material input it leaves out, with no default, is unset, and a solid that
+  reads it is `unsetInput`, as the reference tool gives. `Definition::evaluate`, which takes a
+  node's values, still reports `missingMaterial`.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
@@ -42,7 +67,7 @@
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
   checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
   whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
-  flex case whose slot candidate the vectors do not hold waits for its definition. 130 of 159
+  flex case whose slot candidate the vectors do not hold waits for its definition. 155 of 184
   pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
@@ -126,11 +151,34 @@
   counted as at load, a charge with that code would pass. A later charge may still fail then,
   under its own key where exactly one qualifies for it. A slot input holds only a presence
   marker, which `isSet` reads; its `sourceHash` `values` member is `{"definition": "<id>",
-  "values": {...}}`, with every pin inside `values` reduced to its id at any depth (Ruling 2),
-  `{}` for a slot value without `values`, and `null` when unset. A candidate that loads as
-  unsupported is `Failure::Unsupported` under the slot path
-  (`s#/representations/0/ops/0/shared`), and so for now is expanding a `use` through a slot. A
-  `use` by `ref` that binds a nested slot input is unsupported at load.
+  "values": {...}}`, its `values` stored as the candidate declares its inputs (a `default`'s
+  typed literals in stored form, SI for a quantity, an enum's member id), with every pin inside
+  `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`,
+  and `null` when unset. A candidate that loads as unsupported is `Failure::Unsupported` under
+  the slot path (`s#/representations/0/ops/0/shared`).
+- `definition`: a non-shared `use` by `slot` expands the candidate in effect at its use site
+  (`spec/evaluation.md`, step 6): its `at`, then the slot, `unsetInput` at the op's `slot` when
+  it is unset, then the bindings, then the value tests of the nested inputs in input id order. A
+  nested input takes its binding, else the slot value's `values` member, else its default
+  (`spec/value-resolution.md`, Resolution table, Use site); a slot value nested in `values` sets
+  the candidate's own slot. A value test of a member of the slot `default`'s `values` fails at
+  the nested input with `at` the member, under the site of the definition that declares the
+  `default`; one of a slot value the instance gives is the new `Failure::SlotMember`, whose
+  diagnostic carries the slot key as `attribute` and the member's `pointer`
+  (`/values/knob/values/projection`). The site enters `sourceHash` `uses` with the candidate's
+  evaluation digest.
+- `definition`: a `use` by `ref` binds a nested slot input with a bare reference to a slot
+  input of the parent (`"= frame"`), which passes the parent's slot value in effect over the
+  nested `default`; any other binding of a slot input is a load error at the binding (ruled
+  2026-12-11, `spec/value-resolution.md`, Slots and nested values). Step 4 checks the passed
+  value against the nested slot input and names its candidate by the nested slot path; its key
+  and each member get one diagnostic however often it is passed, the first in table order, and
+  a charge or `slotCycle` through the candidate names that key. A value
+  test of a passed member reports as the parent's: `Failure::SlotMember` on the key that holds
+  it, or `at` the parent's `default` member. An unset parent slot is `unsetInput` at the
+  binding.
+- `conformance`: a `load.json` case may carry a `bundle` of the canonical definitions its uses
+  name.
 - `definition`: a non-shared `use` by `slot` loads. `slot` names a slot input of the
   definition; a binding of `values` names an input of the slot's `requires.inputs` and types as
   it, since the candidate is known only at evaluation (ruled 2026-12-11, `docs/spec-sketch.md`,

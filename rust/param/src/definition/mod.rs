@@ -9,19 +9,21 @@
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), inline lookup tables, whose `lookup` calls charge one `limitLookup`
-//! meter per instance, representation entries of `block`, `extrude` and `revolve` ops (profiles `rectangle`,
+//! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and non-shared `use` by `slot`, which
-//! loads and does not expand yet, and `block` envelopes. The ops load into an op graph and evaluation
-//! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
-//! carrying the frames of the ops that enclose it. `properties` and `ifc` are
+//! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
+//! op graph and evaluation expands it into flat records in the canonical order
+//! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
+//! `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
-//! material. Anything else (shared `use`,
-//! booleans, `mesh`, package tables) is [`LoadError::Unsupported`], and a
+//! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
+//! ([`Resolve::meshes`]). Anything else (shared `use`,
+//! booleans, package tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
@@ -49,6 +51,7 @@ mod compose;
 mod cost;
 mod eval;
 mod expand;
+mod mesh;
 mod nest;
 mod resolve;
 mod settable;
@@ -65,6 +68,7 @@ pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
+pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
 
@@ -76,7 +80,7 @@ use crate::expr::{
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_definition;
-use crate::schema::pattern::structural;
+use crate::schema::pattern::{self, structural};
 
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,6 +290,8 @@ pub struct Definition {
     key: String,
     /// The inline tables that have rows, which value resolution compares a type node with.
     rows: Vec<Rows>,
+    /// The supplied meshes the load was given, which a `mesh` op places.
+    meshes: Meshes,
 }
 
 /// An inline table's rows as value resolution compares them (`spec/value-resolution.md`, Rows).
@@ -453,8 +459,16 @@ const PORT_MEMBERS: &[&str] = &[
 #[derive(Debug, Clone)]
 enum Solid {
     Block([Node; 3]),
-    Extrude { profile: Profile, depth: Node },
-    Revolve { profile: Profile, angle: Node },
+    Extrude {
+        profile: Profile,
+        depth: Node,
+    },
+    Revolve {
+        profile: Profile,
+        angle: Node,
+    },
+    /// A supplied mesh, by its `digest`, a string.
+    Mesh(Node),
 }
 
 #[derive(Debug, Clone)]
@@ -1256,6 +1270,7 @@ impl Loader {
                 _ => String::new(),
             },
             rows,
+            meshes: self.nested.meshes,
         };
         Ok((def, self.lowered))
     }
@@ -2205,7 +2220,12 @@ impl Loader {
                     (Some(x), Some(y), Some(z)) => Some(Solid::Block([x, y, z])),
                     _ => None,
                 };
-                (solid, &["x", "y", "z"])
+                // An envelope takes no solid member.
+                let members: &[&str] = match envelope {
+                    true => &["x", "y", "z"],
+                    false => &["x", "y", "z", "clips"],
+                };
+                (solid, members)
             }
             "extrude" if !envelope => {
                 let profile = self.profile(m.get("profile"), &p("profile"));
@@ -2214,7 +2234,7 @@ impl Loader {
                     (Some(profile), Some(depth)) => Some(Solid::Extrude { profile, depth }),
                     _ => None,
                 };
-                (solid, &["profile", "depth"])
+                (solid, &["profile", "depth", "clips"])
             }
             "revolve" if !envelope => {
                 let profile = self.profile(m.get("profile"), &p("profile"));
@@ -2223,7 +2243,7 @@ impl Loader {
                     (Some(profile), Some(angle)) => Some(Solid::Revolve { profile, angle }),
                     _ => None,
                 };
-                (solid, &["profile", "angle"])
+                (solid, &["profile", "angle", "clips"])
             }
             "extrude" => {
                 self.report(invalid(
@@ -2232,6 +2252,7 @@ impl Loader {
                 ));
                 return None;
             }
+            "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
             _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
                 // Its id still takes part in the uniqueness check.
                 self.op_id(m, path);
@@ -2251,13 +2272,9 @@ impl Loader {
                 return None;
             }
         };
-        let own: &[&str] = if envelope {
-            &[]
-        } else {
-            &["material", "part", "clips"]
-        };
+        let own: &[&str] = if envelope { &[] } else { &["material", "part"] };
         let common = self.common(m, path, &[own, members].concat(), envelope);
-        if !envelope && m.contains_key("clips") {
+        if members.contains(&"clips") && m.contains_key("clips") {
             let e = self.beyond("1.2", &p("clips"), "clips (Annex C item 37)");
             self.report(e);
         }
@@ -2307,6 +2324,20 @@ impl Loader {
                 solid: solid?,
             },
         })
+    }
+
+    /// A `mesh` op's `digest`, a string. A literal that is a mesh digest must be on the pin list,
+    /// wherever the op stands, an untaken branch included: `notPinned` (Annex C item 51). Any
+    /// other literal, and a digest chosen by value, is checked when step 6 evaluates it.
+    fn mesh_digest(&mut self, m: &BTreeMap<String, Value>, path: &str) -> Option<Solid> {
+        let node = self.expr(m.get("digest"), path, &Type::String)?;
+        if let NodeKind::Lit(Lit::String(d)) = &node.kind {
+            if pattern::digest(d) && !self.nested.meshes.pinned(d) {
+                let e = coded("notPinned", path, format!("{d} is not on the pin list"));
+                self.report(e);
+            }
+        }
+        Some(Solid::Mesh(node))
     }
 
     /// The members every op takes (`spec/ops.md`, Common members) beside `members`, its own:

@@ -36,6 +36,12 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
 * **`use`** has a required `id` and either `ref` (`{definition: "<id>@<version>", digest}`)
   or `slot` (a slot input's name). It binds nested inputs with expressions in the parent's
   scope (`values`), places the result with `at`, and passes context only when listed.
+* **Amended 2026-12-11 (Annex C, item 121).** A `use` by `ref` may bind a nested slot input
+  only with a bare reference to a parent slot input, such as `"= frame"`. Any other binding of
+  that slot input is a load error at the binding. The nested slot receives the parent's
+  candidate and `values` together, overriding its own default. If the parent slot is unset,
+  expanding the `use` raises `unsetInput` at the binding
+  ([value resolution](../../spec/value-resolution.md#slots-and-nested-values)).
 * A **slot input** declares an IFC class and the inputs and ports a candidate must have. Its value
   is `{definition, digest, values?}`, stored as `ifcxparam::slot::<definitionKey>::<inputId>`. A
   slot value whose definition has another class, or lacks one of those inputs with that type or

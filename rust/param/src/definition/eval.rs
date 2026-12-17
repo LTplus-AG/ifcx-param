@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use super::bake::{marker, profile_outline};
 use super::nest::Resolve;
@@ -27,7 +28,8 @@ use crate::expr::{
 use crate::hash::value_digest;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
-use crate::kernel::{segments, Outline, Steps, STEPS};
+use crate::kernel::{segments, Mesh, Outline, Steps, STEPS};
+use crate::schema::pattern;
 
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +76,28 @@ pub enum Failure {
         /// Where the error arose in the expression text, for a definition loaded from source
         /// form; `None` otherwise.
         source: Option<SourceSpan>,
+    },
+    /// A load error that step 6 finds, which leaves the instance not evaluable:
+    /// `meshUnresolved`, a supplied mesh the instance places that is unresolved or whose digest,
+    /// chosen by value, is not on the pin list (`spec/error-codes.md`, Resolution).
+    Load {
+        /// The registry code.
+        code: &'static str,
+        /// The field path of the member that names the mesh, the `mesh` op's `digest`.
+        path: String,
+    },
+    /// A value test of a member of a slot value the instance gives, which fails when step 6
+    /// expands a use of the slot (`spec/value-resolution.md`, Range, step and allowed): at the
+    /// nested input under the use site, on the instance's slot key that holds the value.
+    SlotMember {
+        /// The registry code: `range`, `step` or `allowed`.
+        code: &'static str,
+        /// The field path of the nested input, `latch#/inputs/projection`.
+        path: String,
+        /// The instance's slot input whose value holds the member.
+        key: String,
+        /// The member's JSON Pointer within that input's value, `/values/projection`.
+        pointer: String,
     },
     /// A limit metered per instance tripped: `limitRecords` or `limitLookup`. Its diagnostic
     /// carries no path (`spec/evaluation.md`, Diagnostics).
@@ -162,6 +186,7 @@ impl fmt::Display for Failure {
                 }
                 Ok(())
             }
+            Self::Load { code, path } => write!(f, "not evaluable: {code} at {path}"),
             Self::Pending { path } => write!(f, "pending at {path}: a watchdog tripped"),
             Self::Slot {
                 code,
@@ -173,6 +198,12 @@ impl fmt::Display for Failure {
                 pointer.iter().try_for_each(|p| write!(f, ", {p}"))
             }
             Self::SlotCycle { slot, .. } => write!(f, "slotCycle at slot {slot}"),
+            Self::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => write!(f, "{code} at {path}, from {key} {pointer}"),
             Self::Evaluation { code, path, at, .. } => {
                 write!(f, "{code} at {path}")?;
                 at.iter().try_for_each(|at| write!(f, ", read at {at}"))
@@ -191,18 +222,19 @@ impl Failure {
     /// The `ifcxparam::stale` marker a writer sets after this failure: `{"status": "failed",
     /// "reason"}`, the reason being the error's registry code, or the marker reason `checkFailed`
     /// for a failed check, which raises no code (Annex C item 41). `None` for validation
-    /// errors, which leave the instance not evaluable rather than failed, for a pending
+    /// and load errors, which leave the instance not evaluable rather than failed, for a pending
     /// instance, which writes nothing, and for [`Failure::Unsupported`], which is no failure of
     /// the document.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Check(_) | Self::NestedCheck { .. } => Some(marker("failed", "checkFailed")),
-            Self::Evaluation { code, .. } | Self::Limit { code } | Self::Charge { code, .. } => {
-                Some(marker("failed", code))
-            }
+            Self::Evaluation { code, .. }
+            | Self::SlotMember { code, .. }
+            | Self::Limit { code }
+            | Self::Charge { code, .. } => Some(marker("failed", code)),
             Self::SlotCycle { .. } => Some(marker("failed", "slotCycle")),
             // Kind `load`: the instance is not evaluable, as for a validation error.
-            Self::Slot { .. } => None,
+            Self::Slot { .. } | Self::Load { .. } => None,
             Self::Validation(_) | Self::Pending { .. } | Self::Unsupported { .. } => None,
         }
     }
@@ -246,6 +278,21 @@ impl Failure {
             Self::Pending { path } => Self::Pending {
                 path: under(site, &path),
             },
+            Self::Load { code, path } => Self::Load {
+                code,
+                path: under(site, &path),
+            },
+            Self::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => Self::SlotMember {
+                code,
+                path: under(site, &path),
+                key,
+                pointer,
+            },
             other => other,
         }
     }
@@ -278,6 +325,8 @@ pub struct Evaluation {
     pub(super) entries: Vec<(String, Range<usize>)>,
     /// The first baked child name two partition entries share, and why (provisional).
     pub(super) collision: Option<String>,
+    /// Each supplied mesh placed, by its digest.
+    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
 impl Evaluation {
@@ -425,14 +474,16 @@ impl Definition {
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, Failure> {
         let mut trace = Trace::default();
-        self.run(values, &BTreeSet::new(), profile, resolver, &mut trace)
+        self.run(values, None, profile, resolver, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
     /// typed literals or stored values, a material as its URI, and a material left out at its
-    /// `default` URI (`spec/value-resolution.md`, V5). Keeps what a flex panel shows beside
-    /// the result: each derived value and the outcome of every root check, which a failed check
-    /// or a later evaluation error does not discard. Both are empty when a value is rejected.
+    /// `default` URI (`spec/value-resolution.md`, V5), or unset when it has none: a flex case
+    /// has no `missingMaterial`, and a solid that reads it is `unsetInput`. Keeps what a flex
+    /// panel shows beside the result: each derived value and the outcome of every root check,
+    /// which a failed check or a later evaluation error does not discard. Both are empty when a
+    /// value is rejected.
     pub(crate) fn flex(
         &self,
         given: &BTreeMap<String, Value>,
@@ -483,19 +534,21 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(&values, &uris, profile, resolver, trace)
+        self.run(&values, Some(&uris), profile, resolver, trace)
     }
 
-    /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
+    /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
+    /// URI, not a node path, and one left out with no default is unset. `None` is a node's values,
+    /// where a material left out is `missingMaterial`.
     pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
-        uris: &BTreeSet<&str>,
+        uris: Option<&BTreeSet<&str>>,
         profile: &[String],
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, source_values, slots, mut errors) = self.resolve(values);
+        let (resolved, mut source_values, slots, mut errors) = self.resolve(values, uris.is_some());
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -507,6 +560,10 @@ impl Definition {
             }
             false => None,
         };
+        // A slot value in effect, its `values` stored as its candidate declares them.
+        if let Some(nodes) = &nodes {
+            source_values.extend(nodes.source_forms(0).map(|(id, f)| (id.to_string(), f)));
+        }
         if !errors.is_empty() {
             // The undeclared keys first, as given, then the inputs in input id order.
             errors.sort_by_key(|e| self.inputs.get_key_value(&e.input).map(|(id, _)| id));
@@ -522,15 +579,15 @@ impl Definition {
                 return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
             }
         }
-        if let Some(nodes) = nodes {
+        if let Some(nodes) = &nodes {
             nodes.charge()?;
         }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
             .iter()
-            .filter(|(id, _)| self.inputs[id.as_str()].ty == Type::Material)
+            .filter(|(id, v)| self.inputs[id.as_str()].ty == Type::Material && **v != Value::Null)
             .map(|(id, v)| {
-                let form = match uris.contains(id.as_str()) {
+                let form = match uris.is_some_and(|u| u.contains(id.as_str())) {
                     true => "uri",
                     false => "ref",
                 };
@@ -551,6 +608,10 @@ impl Definition {
             materials,
             parts: BTreeMap::new(),
             sites: trace.uses.take(),
+            meshes: BTreeMap::new(),
+            node: nodes.as_ref().map(|nodes| (nodes, 0)),
+            passed: BTreeMap::new(),
+            lifted: None,
         };
         run.derive(&mut trace.derived);
         run.checks(&mut trace.checks)?;
@@ -677,6 +738,7 @@ impl Definition {
                 .collect(),
             entries,
             collision,
+            meshes: run.meshes,
         })
     }
 
@@ -741,6 +803,7 @@ impl Definition {
     fn resolve(
         &self,
         given: &BTreeMap<String, Value>,
+        flex: bool,
     ) -> (
         Values,
         BTreeMap<String, Value>,
@@ -790,7 +853,7 @@ impl Definition {
             }
             let v = match (given.get(id), &input.ty) {
                 (Some(v), _) => self.stored_value(input, v).map(Some),
-                (None, Type::Material) => Err("missingMaterial"),
+                (None, Type::Material) if !flex => Err("missingMaterial"),
                 (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
             match v {
@@ -885,6 +948,18 @@ pub(super) struct Run<'d> {
     pub(super) parts: BTreeMap<(String, String), Value>,
     /// When traced, the values of each use site this run expanded, by its site here.
     pub(super) sites: Option<BTreeMap<String, BTreeMap<String, Value>>>,
+    /// Each supplied mesh placed so far, by its digest, over every use the instance expands.
+    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
+    /// The step 4 nodes and this run's node among them, when the instance reaches a slot: the
+    /// slot values in effect and the node each `use` reaches.
+    pub(super) node: Option<(&'d step4::Nodes<'d>, usize)>,
+    /// The slot inputs of this run's definition that a binding passed a slot `default` held
+    /// further up: how many runs up its holder is, and the slot input there whose `default` it
+    /// is.
+    pub(super) passed: BTreeMap<&'d str, (usize, &'d str)>,
+    /// The `at` of the failure being returned, when it is a field path of the run that many
+    /// runs up, which sets it once the failure has been re-rooted that far.
+    pub(super) lifted: Option<(usize, String)>,
 }
 
 impl Run<'_> {
@@ -1055,6 +1130,7 @@ impl Run<'_> {
         frames.extend(self.frames.iter().rev().cloned());
         let kind = match solid {
             Solid::Revolve { .. } => "revolve",
+            Solid::Mesh(_) => "mesh",
             _ => "extrude",
         };
         let mut r = BTreeMap::from([
@@ -1107,9 +1183,34 @@ impl Run<'_> {
                 }
                 r.insert("profile".into(), prof);
             }
+            Solid::Mesh(digest) => {
+                let digest = self.mesh(digest, &p("digest"))?;
+                r.insert("digest".into(), Value::String(digest));
+                self.material(op, material, &mut r)?;
+            }
         }
         self.part(op, &r)?;
         Ok(Some(Value::Object(r)))
+    }
+
+    /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
+    /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
+    /// the pin list at load. The mesh is kept for bake.
+    fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
+        let Val::String(d) = self.eval(digest, path)? else {
+            return Err(Self::fail(path.to_string(), "meshDigest"));
+        };
+        if !pattern::digest(&d) {
+            return Err(Self::fail(path.to_string(), "meshDigest"));
+        }
+        let Some(mesh) = self.def.meshes.placed(&d) else {
+            return Err(Failure::Load {
+                code: "meshUnresolved",
+                path: path.to_string(),
+            });
+        };
+        self.meshes.insert(d.clone(), Arc::clone(mesh));
+        Ok(d)
     }
 
     /// The record and outlines of the profile an op at `path` holds, or None when its `when`

@@ -57,7 +57,11 @@ in a `difference` operand: a definition whose own ops put it there fails to load
 arrives through a `use` that evaluation expands is an evaluation error. Its bytes travel in the
 file bundle or the content-addressed cache by digest, and the stamp lists the digest under
 `dependencies.meshes` ([Supplied meshes](../spec-sketch.md#supplied-meshes)). Open details are
-[Annex C](../spec-sketch.md#annex-c-open-items) item 51.
+[Annex C](../spec-sketch.md#annex-c-open-items) item 51. Amended 2026-12-11 (maintainer): a
+conformance run's pin list and mesh bytes are declared per vector file, in the optional top-level
+members `pins` and `meshes` that all its cases share ([Vectors](../../spec/evaluation.md#vectors)).
+The mesh object is exactly `{points, faceVertexIndices}` with at least one triangle; other bytes
+are unresolved.
 
 **Kernel.** A kernel meshes records under the [segment-count rule](../../spec/ops.md#tessellation)
 and the [mesh rules](../../spec/ops.md#meshes) ([0004](0004-numeric-determinism.md)), which fix
