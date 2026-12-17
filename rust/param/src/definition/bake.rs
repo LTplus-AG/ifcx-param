@@ -228,10 +228,22 @@ impl Evaluation {
         Ok(Bake { children })
     }
 
+    /// The documents this evaluation read, the derived record's `dependencies`
+    /// (`spec/hashes-records.md`, dependencies): `definition`, the root's document digest, and
+    /// `uses`, each use site of `sourceHash` `uses` to the document digest pinned there. In the
+    /// slice `packages` is empty and no supplied mesh is placed, so `meshes` is absent.
+    pub(crate) fn dependencies(&self) -> Value {
+        let string = |s: &str| Value::String(s.to_string());
+        let uses = (self.uses.iter()).map(|(site, d)| (site.clone(), string(d)));
+        Value::Object(BTreeMap::from([
+            ("definition".to_string(), string(&self.document_digest)),
+            ("uses".into(), Value::Object(uses.collect())),
+            ("packages".into(), Value::Object(BTreeMap::new())),
+        ]))
+    }
+
     /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
-    /// (`spec/hashes-records.md`, Derived record). `uses` maps each use site expanded to the
-    /// document digest pinned there; in the slice `packages` is empty and no supplied mesh is
-    /// placed. `bake` must come from this evaluation. v1.0
+    /// (`spec/hashes-records.md`, Derived record). `bake` must come from this evaluation. v1.0
     /// records have no `tolerance` (Annex C item 20).
     pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
         let string = |s: &str| Value::String(s.to_string());
@@ -243,22 +255,7 @@ impl Evaluation {
         let mut record = BTreeMap::from([
             ("inputsHash".to_string(), string(stamp.inputs_hash)),
             ("sourceHash".into(), string(self.source_hash())),
-            (
-                "dependencies".into(),
-                Value::Object(BTreeMap::from([
-                    ("definition".to_string(), string(&self.document_digest)),
-                    (
-                        "uses".into(),
-                        Value::Object(
-                            self.uses
-                                .iter()
-                                .map(|(site, d)| (site.clone(), string(d)))
-                                .collect(),
-                        ),
-                    ),
-                    ("packages".into(), Value::Object(BTreeMap::new())),
-                ])),
-            ),
+            ("dependencies".into(), self.dependencies()),
             ("outputDigest".into(), Value::Object(output)),
             ("evaluator".into(), string(stamp.evaluator)),
             ("language".into(), string(&self.language)),

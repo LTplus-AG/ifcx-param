@@ -41,7 +41,7 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 91, 49),
+    ("hashes.json", Hashes, 92, 50),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 43, 38),
     ("load.json", Load, 10, 10),
@@ -793,17 +793,25 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
         r#"{"name": "x", "compare": [["encoding", "b", "b", "same"], ["encoding", "b", "b", "differ"]]}"#,
         r#"{"name": "y", "compare": [["encoding", "b"]]}"#,
         r#"{"name": "z", "compare": [["scenarios", "z", "z", "same"]]}"#,
-        r#"{"name": "l2", "compare": [["encoding", "l", "l", "same"]]}"#,
-        r#"{"name": "l3", "compare": [["encoding", "l", "l", "same"], ["encoding", "b", "b", "differ"]]}"#,
+        r#"{"name": "l2", "compare": [["bodyKey", "k2", "k2", "same"]]}"#,
+        r#"{"name": "l3", "compare": [["bodyKey", "k2", "k2", "same"], ["encoding", "b", "b", "differ"]]}"#,
         r#"{"name": "n2"}"#,
         r#"{"name": "l4", "compare": [["encoding", "l", "l", "bogus"]]}"#,
         r#"{"name": "y2", "compare": [["encoding", "b", 7, "same"]]}"#,
     ]
     .join(", ");
-    let got = outcomes(
-        Kind::Hashes,
-        &hashes_file_with(&encoding, &documents, &scenarios),
-    );
+    // A case that waits, for scenarios l2 and l3; dependencies cases that name no sourceHash
+    // case, or none there is, and one with a member besides its own.
+    let file = hashes_file_with(&encoding, &documents, &scenarios)
+        .replace(
+            r#""bodyKey": []"#,
+            r#""bodyKey": [{"name": "k2", "json": "[1]", "bytes": "[1]"}]"#,
+        )
+        .replace(
+            r#""dependencies": []"#,
+            r#""dependencies": [{"name": "d1", "dependencies": {}}, {"name": "d2", "source": "none", "dependencies": {}}, {"name": "d3", "source": "none", "dependencies": {}, "bytes": "{}"}, {"name": "d4", "source": "none", "dependencies": "x"}]"#,
+        );
+    let got = outcomes(Kind::Hashes, &file);
     assert!(
         matches!(
             &got[..],
@@ -816,7 +824,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 Pass,
                 j,
                 k,
-                Wait(NotYet::Resolution),
+                l,
                 m,
                 p,
                 q,
@@ -829,13 +837,18 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 Pass,
                 s,
                 t,
+                Wait(NotYet::Stamps),
+                d1,
+                d2,
+                d3,
+                d4,
                 m2,
                 v,
                 w,
                 x,
                 y,
                 z,
-                Wait(NotYet::Resolution),
+                Wait(NotYet::Stamps),
                 l3,
                 n2,
                 l4,
@@ -845,6 +858,11 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 && fails("without a preimage", e)
                 && fails("both", j)
                 && fails("case.json: not a string", k)
+                && fails("dependencies or source outside dependencies", l)
+                && fails("no source", d1)
+                && fails("no sourceHash case \"none\"", d2)
+                && fails("a dependencies case with bytes", d3)
+                && fails("dependencies are not an object", d4)
                 && fails("compare outside scenarios", m)
                 && fails("nothing to compare", m2)
                 && fails("documents \"u\": digest is", v)
@@ -912,6 +930,70 @@ fn hash_preimages_are_computed_not_read() {
             .filter(|c| c.id.starts_with(&format!("{list}/")) && matches!(c.outcome, Fail(_)))
             .count();
         assert_eq!(failed, n, "{list}");
+    }
+}
+
+/// A `dependencies` case's documents are read from its sourceHash case's evaluation: a member
+/// added to them, `meshes` included, fails every case that passes, and so does naming another
+/// sourceHash case that passes with another definition.
+#[test]
+fn dependencies_are_computed_not_read() {
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "hashes.json")
+        .unwrap()
+        .source;
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let outcomes = |file: &str| -> BTreeMap<String, Outcome> {
+        let report = run_with(Kind::Hashes, file, &documents).unwrap();
+        (report.cases.into_iter())
+            .filter(|c| c.id.starts_with("dependencies/"))
+            .map(|c| (c.id, c.outcome))
+            .collect()
+    };
+    let passed: Vec<String> = (outcomes(source).into_iter())
+        .filter(|(_, o)| *o == Pass)
+        .map(|(id, _)| id)
+        .collect();
+    assert!(!passed.is_empty());
+    // Applies `edit` to every dependencies case.
+    let mutate = |edit: fn(&mut BTreeMap<String, Value>)| {
+        let mut file = parse(source).unwrap();
+        let Value::Object(lists) = &mut file else {
+            panic!("not an object");
+        };
+        let Some(Value::Array(cases)) = lists.get_mut("dependencies") else {
+            panic!("no dependencies");
+        };
+        for case in cases {
+            let Value::Object(case) = case else {
+                panic!("not an object");
+            };
+            edit(case);
+        }
+        canonical_string(&file).unwrap()
+    };
+    let added = mutate(|case| {
+        if let Some(Value::Object(d)) = case.get_mut("dependencies") {
+            d.insert("zz".into(), Value::Number(1.0));
+        }
+    });
+    let meshes = mutate(|case| {
+        if let Some(Value::Object(d)) = case.get_mut("dependencies") {
+            let mesh = Value::String(format!("sha256-{}", "0".repeat(64)));
+            d.insert("meshes".into(), Value::Array(vec![mesh]));
+        }
+    });
+    let elsewhere = mutate(|case| {
+        case.insert(
+            "source".into(),
+            Value::String("lever handle 1.0.0 type node".into()),
+        );
+    });
+    for file in [added, meshes, elsewhere] {
+        let got = outcomes(&file);
+        assert!(passed.iter().all(|id| fails("", &got[id])), "{got:?}");
     }
 }
 
