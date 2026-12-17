@@ -284,13 +284,14 @@ example lowering and that every code in the bundle is in the registry ([Checks](
 
 [vectors/load.json](vectors/load.json) holds load error vectors, in strict JSON with one case per
 line: `format` (`ifcx-param-load-vectors/1`), `description` and `cases`. A case has `id`,
-`section`, an optional `note`, `document`, a canonical definition, and `expect`, the document's
-load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
-field path of the root definition. A runner loads the document from its canonical bytes and
-compares the list. Each document passes the wire schemas, so a schema validator's choice of
+`section`, an optional `note`, `document`, a canonical definition, an optional `bundle`, the
+canonical definitions its uses name keyed by `id@version`, and `expect`, the document's load error
+diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a field path
+of the root definition. A runner loads the document from its canonical bytes, resolving each pin
+from the bundle, and compares the list. Each document passes the wire schemas, so a schema validator's choice of
 failures does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
+documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. The JavaScript tools have no full loader; the crate's conformance
 runner checks each case's outcome.
