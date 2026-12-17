@@ -291,20 +291,15 @@ fn kernel_failures_and_bad_points() {
             path: first.clone(),
         })
     );
-    // A cap whose orientations underflow to 0 has no ear: an error of the record, found
-    // before the kernel, here one that would pend. `spec_mesh` rejects it with the same reason.
-    let flat = rose([0.0, 1e-200], [0.0, 1e-200], [0.0, 1.0])
-        .bake(&mut Fixed(Err(KernelFailure::Pending)));
+    // A block whose orientations underflow fails at evaluation (#57).
+    let flat = rose_at(None, [0.0, 1e-200], [0.0, 1e-200], [0.0, 1.0]);
+    assert!(
+        matches!(flat, Err(Failure::Evaluation { code: "capTriangulation", path, .. }) if path == first)
+    );
+    // Direct kernel callers can still supply a degenerate outline.
     let line = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]);
-    let Err(KernelFailure::Rejected(reason)) = spec_mesh(&line, [0.0, 1.0]) else {
-        panic!("no ear")
-    };
-    assert_eq!(
-        flat,
-        Err(BakeError::Rejected {
-            path: first.clone(),
-            reason
-        })
+    assert!(
+        matches!(spec_mesh(&line, [0.0, 1.0]), Err(KernelFailure::Rejected(reason)) if reason.contains("no ear"))
     );
     // A block has no empty result: an empty mesh is a kernel failure.
     let empty = bake(Ok(Mesh::default()));
@@ -358,11 +353,11 @@ fn lit(v: f64) -> String {
 /// The handle with its rose, the first block, which has no frame, at the bounds `x`, `y` and
 /// `z` in metres.
 fn rose(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
-    rose_at(None, x, y, z)
+    rose_at(None, x, y, z).expect("evaluates")
 }
 
 /// [`rose`], with `at` as the rose's frame when given.
-fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluation {
+fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Result<Evaluation, Failure> {
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
@@ -381,7 +376,7 @@ fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Evaluatio
     if let Some(at) = at {
         rose.insert("at".into(), parse(at).expect("parses"));
     }
-    load(&doc).evaluate(&given, &profile).expect("evaluates")
+    load(&doc).evaluate(&given, &profile)
 }
 
 /// A frame's axes are normalised before points are placed (`spec/transforms-identity.md`,
@@ -395,7 +390,7 @@ fn frame_axes_are_normalised() {
         "refDirection": {"op": "list", "args": [
             {"op": "lit", "args": [3]}, {"op": "lit", "args": [4]}, {"op": "lit", "args": [0]}]}
     }"#;
-    let eval = rose_at(Some(AT), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]);
+    let eval = rose_at(Some(AT), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]).expect("evaluates");
     let bake = eval.bake(&mut Rules).expect("bakes");
     let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
     let points = get(mesh, "points").map(canon).expect("points");

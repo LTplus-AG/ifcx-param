@@ -39,8 +39,7 @@ pub enum BakeError {
     LimitOutput,
     /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
     /// fixes, points and triangles in their order: an evaluation error of the instance with no
-    /// registry code yet (provisional). A cap with no ear is one too, found before the kernel
-    /// runs.
+    /// registry code yet (provisional). Required rectangle and block caps are checked at evaluation.
     Rejected {
         /// The field path of the record.
         path: String,
