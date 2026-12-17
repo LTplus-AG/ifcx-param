@@ -10,11 +10,23 @@ function classify(messages) {
     case 'authentication_failed': return 'authentication';
     case 'billing_error': return 'billing';
     case 'rate_limit': return 'quota';
+    case 'model_not_found': return 'model-unavailable';
     case 'server_error': return 'provider-error';
   }
   const result = messages.findLast(m => m?.type === 'result' && m.is_error === true);
-  if (typeof result?.result !== 'string') return 'unknown';
-  const reason = result.result.slice(0, 2048);
+  if (typeof result?.result === 'string' && result.result) return classifyText(result.result);
+  if (Array.isArray(result?.errors)) {
+    for (const error of result.errors) {
+      if (typeof error !== 'string') continue;
+      const category = classifyText(error);
+      if (category !== 'unknown') return category;
+    }
+  }
+  return 'unknown';
+}
+
+function classifyText(text) {
+  const reason = text.slice(0, 2048);
   if (/invalid (api key|oauth token)|authentication_error|not logged in|oauth token (has )?expired/i.test(reason)) return 'authentication';
   if (/rate_limit_error|rate limit exceeded|usage limit|hit your .*limit|quota exceeded/i.test(reason)) return 'quota';
   if (/credit balance is too low|billing_error/i.test(reason)) return 'billing';
