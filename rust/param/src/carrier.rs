@@ -1,0 +1,299 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The IFCX carrier as value resolution reads it (`spec/value-resolution.md`, Terms and
+//! Composition): nodes with their own attributes and `inherits` edges, composed.
+//!
+//! [`Composition::new`] composes an occurrence and its type node, the node its `*Type` edge
+//! targets; [`Composition::pin`] reads the composed `ifcxparam::ref`, which names the definition
+//! to load. [`crate::definition::Definition::evaluate_node`] then resolves the occurrence's
+//! values against that definition and evaluates it.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::definition::Failure;
+use crate::jcs::Value;
+use crate::schema::pattern;
+
+/// The key that pins an object's definition.
+pub const REF: &str = "ifcxparam::ref";
+/// The key that names the row a writer expanded into a type node.
+pub const ROW: &str = "ifcxparam::row";
+/// The key that pins a type node's catalog package.
+pub const CATALOG: &str = "ifcxparam::catalog";
+
+/// How many `inherits` edges deep a composition goes.
+const MAX_DEPTH: usize = 8;
+
+/// A node: its own attributes after layer composition, and its `inherits` edges, each an edge
+/// name mapped to the path of the node it targets.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Node {
+    /// Its own attributes.
+    pub attributes: BTreeMap<String, Value>,
+    /// Its `inherits` edges.
+    pub inherits: BTreeMap<String, String>,
+}
+
+/// A diagnostic value resolution reports on a node (`spec/evaluation.md`, Diagnostics).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NodeError {
+    /// `validation`, or `evaluation` for a value test at step 4.
+    pub kind: &'static str,
+    /// The registry code.
+    pub code: &'static str,
+    /// For a value test at step 4, `#/inputs/<id>`.
+    pub path: Option<String>,
+    /// The path of the node that holds the key as an own attribute.
+    pub node: String,
+    /// The key.
+    pub attribute: String,
+}
+
+impl NodeError {
+    pub(crate) fn validation(code: &'static str, node: &str, attribute: &str) -> Self {
+        NodeError {
+            kind: "validation",
+            code,
+            path: None,
+            node: node.to_string(),
+            attribute: attribute.to_string(),
+        }
+    }
+}
+
+/// Why an occurrence did not evaluate.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum NodeFailure {
+    /// Value resolution found these validation errors, in no particular order: the instance is
+    /// not evaluable.
+    NotEvaluable(Vec<NodeError>),
+    /// A value an own key of the occurrence holds failed its value test at step 4.
+    Value(Box<NodeError>),
+    /// Evaluation failed.
+    Evaluation(Failure),
+    /// The composition pins another definition, or another version, than the one asked to
+    /// resolve it: this pin.
+    OtherDefinition(String),
+}
+
+impl std::fmt::Display for NodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} on {} {}", self.code, self.node, self.attribute)
+    }
+}
+
+impl std::fmt::Display for NodeFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotEvaluable(errors) => {
+                f.write_str("not evaluable:")?;
+                errors.iter().try_for_each(|e| write!(f, " {e};"))
+            }
+            Self::Value(e) => write!(f, "{e}, at {}", e.path.as_deref().unwrap_or("")),
+            Self::Evaluation(failure) => failure.fmt(f),
+            Self::OtherDefinition(pin) => write!(f, "the composition pins {pin}"),
+        }
+    }
+}
+
+impl std::error::Error for NodeFailure {}
+
+/// Why [`Composition::new`] composed nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CompositionError {
+    /// No node in the occurrence's composition holds `ifcxparam::ref`, so it is outside value
+    /// resolution.
+    Outside,
+    /// The composition is outside what this crate composes: an edge to a node not given, edges
+    /// more than eight deep, or two `*Type` edges.
+    Unsupported(String),
+}
+
+impl std::fmt::Display for CompositionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Outside => f.write_str("no node in the composition holds ifcxparam::ref"),
+            Self::Unsupported(what) => write!(f, "unsupported: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for CompositionError {}
+
+/// A node composed through its `inherits` edges.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Composed<'n> {
+    /// Its own attributes.
+    pub(crate) own: BTreeMap<&'n str, &'n Value>,
+    /// The inherited attributes with the own ones over them, a conflicted key left out.
+    pub(crate) attrs: BTreeMap<&'n str, &'n Value>,
+    /// The node that holds each key of `attrs` as an own attribute.
+    pub(crate) holder: BTreeMap<&'n str, &'n str>,
+    /// Each node of the composition, this one included, and a key two of its edges supply.
+    pub(crate) conflicts: BTreeSet<(&'n str, &'n str)>,
+}
+
+/// An occurrence's composition, and its type node's.
+#[derive(Debug, Clone)]
+pub struct Composition<'n> {
+    pub(crate) instance: &'n str,
+    pub(crate) occurrence: Composed<'n>,
+    /// The type node's path and composition, when the occurrence has a `*Type` edge.
+    pub(crate) type_node: Option<(&'n str, Composed<'n>)>,
+}
+
+impl<'n> Composition<'n> {
+    /// Composes the occurrence at `instance` among `nodes`, and the node its `*Type` edge targets.
+    pub fn new(
+        nodes: &'n BTreeMap<String, Node>,
+        instance: &'n str,
+    ) -> Result<Self, CompositionError> {
+        let mut composer = Composer {
+            nodes,
+            done: BTreeMap::new(),
+        };
+        composer.compose(instance, 0)?;
+        let edges = &nodes[instance].inherits;
+        let mut types = edges.iter().filter(|(edge, _)| edge.ends_with("Type"));
+        let target = match (types.next(), types.next()) {
+            (Some(_), Some(_)) => {
+                return Err(CompositionError::Unsupported("two *Type edges".into()))
+            }
+            (Some((_, target)), None) => Some(target.as_str()),
+            (None, _) => None,
+        };
+        if let Some(target) = target {
+            composer.compose(target, 0)?;
+        }
+        // Distinct nodes: an edge from the occurrence to itself is a cycle, which goes too deep.
+        let mut take = |name| {
+            composer
+                .done
+                .remove(name)
+                .map(|(c, _)| c)
+                .unwrap_or_default()
+        };
+        let type_node = target.map(|t| (t, take(t)));
+        let occurrence = take(instance);
+        let pinned = occurrence.attrs.contains_key(REF)
+            || occurrence.conflicts.iter().any(|(_, k)| *k == REF);
+        if !pinned {
+            return Err(CompositionError::Outside);
+        }
+        Ok(Composition {
+            instance,
+            occurrence,
+            type_node,
+        })
+    }
+
+    /// The `<id>@<version>` the composed `ifcxparam::ref` pins. Without a well-formed one, value
+    /// resolution stops with the `inheritsConflict` of each `ref` conflict, and `valueType` on
+    /// the node that holds the `ref` when there is one and no `ref` conflict names it.
+    pub fn pin(&self) -> Result<&'n str, Vec<NodeError>> {
+        let occ = &self.occurrence;
+        let reference = occ.attrs.get(REF).copied();
+        if let Some(pin) = reference.and_then(pinned) {
+            return Ok(pin);
+        }
+        let conflicts: Vec<&str> = occ
+            .conflicts
+            .iter()
+            .filter(|(_, k)| *k == REF)
+            .map(|(node, _)| *node)
+            .collect();
+        let mut errors: Vec<NodeError> = conflicts
+            .iter()
+            .map(|node| NodeError::validation("inheritsConflict", node, REF))
+            .collect();
+        if let Some(holder) = occ.holder.get(REF) {
+            if !conflicts.contains(holder) {
+                errors.push(NodeError::validation("valueType", holder, REF));
+            }
+        }
+        Err(errors)
+    }
+}
+
+/// The pin of a well-formed `ifcxparam::ref`: `{definition, digest}`, a pin and a document
+/// digest, and no other member.
+pub(crate) fn pinned(v: &Value) -> Option<&str> {
+    let Value::Object(m) = v else { return None };
+    match (m.get("definition"), m.get("digest")) {
+        (Some(Value::String(d)), Some(Value::String(g)))
+            if m.len() == 2 && pattern::pin(d) && pattern::digest(g) =>
+        {
+            Some(d)
+        }
+        _ => None,
+    }
+}
+
+/// Composes each node once, however many edges reach it.
+struct Composer<'n> {
+    nodes: &'n BTreeMap<String, Node>,
+    /// Each node composed so far, and how many edges deep its composition goes below it.
+    done: BTreeMap<&'n str, (Composed<'n>, usize)>,
+}
+
+impl<'n> Composer<'n> {
+    /// Composes the node at `name`, reached `depth` edges below the occurrence, into `done`.
+    fn compose(&mut self, name: &'n str, depth: usize) -> Result<(), CompositionError> {
+        let height = match self.done.get(name) {
+            Some((_, height)) => *height,
+            None => self.compose_new(name, depth)?,
+        };
+        // A node reached again deeper than before: its composition may now go too deep.
+        match depth + height > MAX_DEPTH {
+            true => Err(too_deep()),
+            false => Ok(()),
+        }
+    }
+
+    /// Composes the node at `name`, not composed yet, and gives its height.
+    fn compose_new(&mut self, name: &'n str, depth: usize) -> Result<usize, CompositionError> {
+        let Some(node) = self.nodes.get(name) else {
+            return Err(CompositionError::Unsupported(format!("no node {name}")));
+        };
+        if depth > MAX_DEPTH {
+            return Err(too_deep());
+        }
+        let mut out = Composed::default();
+        let mut height = 0;
+        // Keys two edges supply: read from neither.
+        let mut twice = BTreeSet::new();
+        for target in node.inherits.values() {
+            self.compose(target, depth + 1)?;
+            let (sub, below) = &self.done[target.as_str()];
+            height = height.max(1 + below);
+            out.conflicts.extend(&sub.conflicts);
+            for (&k, &v) in &sub.attrs {
+                if twice.contains(k) || out.attrs.contains_key(k) {
+                    twice.insert(k);
+                    out.attrs.remove(k);
+                    out.holder.remove(k);
+                } else {
+                    out.attrs.insert(k, v);
+                    out.holder.insert(k, sub.holder[k]);
+                }
+            }
+        }
+        out.conflicts.extend(twice.into_iter().map(|k| (name, k)));
+        for (k, v) in &node.attributes {
+            out.own.insert(k, v);
+            out.attrs.insert(k, v);
+            out.holder.insert(k, name);
+        }
+        self.done.insert(name, (out, height));
+        Ok(height)
+    }
+}
+
+fn too_deep() -> CompositionError {
+    CompositionError::Unsupported(format!("inherits edges more than {MAX_DEPTH} deep"))
+}

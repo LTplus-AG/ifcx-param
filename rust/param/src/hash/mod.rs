@@ -136,7 +136,7 @@ pub fn output_preimage(
 /// The `definitionKey` of a definition id: its reversed DNS labels joined by `.`, `::`, then its
 /// path segments joined by `.`. `example.org/sanitary/wall-basin` gives
 /// `org.example::sanitary.wall-basin`.
-fn definition_key(id: &str) -> String {
+pub(crate) fn definition_key(id: &str) -> String {
     let (host, path) = id.split_once('/').unwrap_or((id, ""));
     let host: Vec<&str> = host.rsplit('.').collect();
     let path: Vec<&str> = path.split('/').collect();

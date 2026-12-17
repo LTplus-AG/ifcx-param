@@ -11,13 +11,15 @@
 //! library; [`definition`], the slice evaluator, which loads and evaluates a definition of its
 //! subset and bakes it through a [`kernel::Kernel`], checking each mesh against
 //! [`kernel::spec_mesh`]; and [`document`], the document API the JavaScript bindings expose:
-//! load a definition in source or canonical form, describe it, flex it. Value resolution, `use` and the rest of the
-//! op catalogue land in later changes.
+//! load a definition in source or canonical form, describe it, flex it; and [`carrier`], an
+//! occurrence's composition, whose values [`definition::Definition::evaluate_node`] resolves.
+//! Shared `use` and the rest of the op catalogue land in later changes.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
 //! against this crate. It is unstable: outside the API snapshot and free to change in any
 //! release.
 
+pub mod carrier;
 #[cfg(feature = "conformance")]
 pub mod conformance;
 pub mod definition;

@@ -15,8 +15,8 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Frame, Member, Op, Port, PortMember, Profile, Solid,
-    SourceSpan,
+    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
+    Solid, SourceSpan,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -454,14 +454,16 @@ impl Definition {
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, Failure> {
         let mut trace = Trace::default();
-        self.run(values, &BTreeSet::new(), profile, resolver, &mut trace)
+        self.run(values, None, profile, resolver, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
     /// typed literals or stored values, a material as its URI, and a material left out at its
-    /// `default` URI (`spec/value-resolution.md`, V5). Keeps what a flex panel shows beside
-    /// the result: each derived value and the outcome of every root check, which a failed check
-    /// or a later evaluation error does not discard. Both are empty when a value is rejected.
+    /// `default` URI (`spec/value-resolution.md`, V5), or unset when it has none: a flex case
+    /// has no `missingMaterial`, and a solid that reads it is `unsetInput`. Keeps what a flex
+    /// panel shows beside the result: each derived value and the outcome of every root check,
+    /// which a failed check or a later evaluation error does not discard. Both are empty when a
+    /// value is rejected.
     pub(crate) fn flex(
         &self,
         given: &BTreeMap<String, Value>,
@@ -512,19 +514,21 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(&values, &uris, profile, resolver, trace)
+        self.run(&values, Some(&uris), profile, resolver, trace)
     }
 
-    /// Evaluates, filling `trace`. A material in `uris` holds a URI, not a node path.
-    fn run(
+    /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
+    /// URI, not a node path, and one left out with no default is unset. `None` is a node's values,
+    /// where a material left out is `missingMaterial`.
+    pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
-        uris: &BTreeSet<&str>,
+        uris: Option<&BTreeSet<&str>>,
         profile: &[String],
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, mut source_values, slots, mut errors) = self.resolve(values);
+        let (resolved, mut source_values, slots, mut errors) = self.resolve(values, uris.is_some());
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -550,14 +554,9 @@ impl Definition {
         }
         // The value tests of the values given, in input id order; a default passed its test at
         // load (`spec/value-resolution.md`, Range, step and allowed).
-        for (id, input) in &self.inputs {
-            let (Some(test), true) = (&input.test, values.contains_key(id)) else {
-                continue;
-            };
-            if let Some(Value::Number(v)) = source_values.get(id) {
-                if let Some(code) = test.test(*v) {
-                    return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
-                }
+        for (id, v) in &source_values {
+            if let (true, Some(code)) = (values.contains_key(id), self.value_test(id, v)) {
+                return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
             }
         }
         if let Some(nodes) = &nodes {
@@ -566,9 +565,9 @@ impl Definition {
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
             .iter()
-            .filter(|(id, _)| self.inputs[id.as_str()].ty == Type::Material)
+            .filter(|(id, v)| self.inputs[id.as_str()].ty == Type::Material && **v != Value::Null)
             .map(|(id, v)| {
-                let form = match uris.contains(id.as_str()) {
+                let form = match uris.is_some_and(|u| u.contains(id.as_str())) {
                     true => "uri",
                     false => "ref",
                 };
@@ -779,6 +778,7 @@ impl Definition {
     fn resolve(
         &self,
         given: &BTreeMap<String, Value>,
+        flex: bool,
     ) -> (
         Values,
         BTreeMap<String, Value>,
@@ -826,22 +826,8 @@ impl Definition {
                 continue;
             }
             let v = match (given.get(id), &input.ty) {
-                (Some(Value::Null), _) => Err("nullValue"),
-                (Some(Value::Object(m)), Type::Material) => match m.get("ref") {
-                    Some(Value::String(r)) if m.len() == 1 => Ok(Some(Val::String(r.clone()))),
-                    _ => Err("valueType"),
-                },
-                (None, Type::Material) => Err("missingMaterial"),
-                (Some(v), ty) => match stored(v, ty) {
-                    Some(Val::Enum(m))
-                        if !matches!(ty, Type::Enum(e)
-                            if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
-                    {
-                        Err("enumMember")
-                    }
-                    Some(v) => Ok(Some(v)),
-                    None => Err("valueType"),
-                },
+                (Some(v), _) => self.stored_value(input, v).map(Some),
+                (None, Type::Material) if !flex => Err("missingMaterial"),
                 (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
             match v {
@@ -856,11 +842,44 @@ impl Definition {
     }
 }
 
+impl Definition {
+    /// `v` read as `input`'s stored form (`spec/value-resolution.md`, Stored values): a
+    /// material's `{ref}` as its node path, or the code of the rule it breaks.
+    pub(super) fn stored_value(&self, input: &Input, v: &Value) -> Result<Val, &'static str> {
+        match (v, &input.ty) {
+            (Value::Null, _) => Err("nullValue"),
+            (Value::Object(m), Type::Material) => match m.get("ref") {
+                Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
+                _ => Err("valueType"),
+            },
+            (v, ty) => match stored(v, ty) {
+                Some(Val::Enum(m))
+                    if !matches!(ty, Type::Enum(e)
+                        if self.enums.get(e).is_some_and(|ids| ids.contains(&m))) =>
+                {
+                    Err("enumMember")
+                }
+                Some(v) => Ok(v),
+                None => Err("valueType"),
+            },
+        }
+    }
+
+    /// The value test `input` `id` fails with its stored value `v`, if any.
+    pub(super) fn value_test(&self, id: &str, v: &Value) -> Option<&'static str> {
+        match (&self.inputs[id].test, v) {
+            (Some(test), Value::Number(x)) => test.test(*x),
+            _ => None,
+        }
+    }
+}
+
 /// A stored value of an input type, in the form expressions read.
 pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     Some(match (v, ty) {
-        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x),
+        // A stored `-0` reads as `+0` (`spec/types-numerics.md`, T3).
+        (Value::Number(x), Type::Quantity(_)) if x.is_finite() => Val::Number(*x + 0.0),
         (Value::Number(x), Type::Integer) if x.fract() == 0.0 && x.abs() <= MAX_SAFE => {
             Val::Integer(*x as i64)
         }

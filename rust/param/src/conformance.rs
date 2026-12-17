@@ -84,7 +84,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Value resolution of a node: carrier composition, stored values and rows.
+    /// Value resolution past what the crate resolves: a hash case's `dependencies`.
     Resolution,
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
     Identity,
