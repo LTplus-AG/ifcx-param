@@ -49,9 +49,10 @@ resolves the same way, through its slot key. A material input always has a value
 value, so a material input that no key in its occurrence's [resolution table](#resolution-table)
 row supplies, or a type-scoped one no key of its type node's composed node supplies, is
 `missingMaterial`, reported on the type node for a type-scoped input and on the occurrence
-otherwise. A material input that a flex case does not set, or that a use site neither binds nor sets,
-reads its `default` URI ([V5](#decisions)): a flex case and a non-shared use site have no node, and
-resolution never reads a [generated child](#generated-children)'s keys.
+otherwise. A material input that a flex case does not set, or that a use site neither binds nor
+sets, reads its `default` URI ([V5](#decisions)), or is unset when it has none (an optional one):
+a flex case and a non-shared use site have no node, and resolution never reads a
+[generated child](#generated-children)'s keys.
 
 Rows and tables are not sources. A row reaches resolution only through the value keys a writer
 wrote on the type node when it expanded the row
@@ -225,6 +226,20 @@ At each expanded `use`, the nested inputs resolve by the Use site row of the
 [resolution table](#resolution-table), bindings evaluated in the parent scope, and a nested
 definition's own uses resolve the same way at their use sites.
 
+A `use` by `ref` may bind a nested slot input. The binding is a bare reference to a slot input
+of the parent, as `"= frame"`; any other binding of a slot input is a load error (`load`) at the
+binding. It passes the parent's slot value in effect whole, its candidate and `values`, so the
+nested slot input's `default` does not apply. Step 4 runs the carrier checks of the passed value
+against the nested slot input's type, on the node that holds it, or as load checks of the
+`default` that holds it, and names its candidate by the nested slot path (`leaf/frame`). The key
+and each `values` member still get at most one diagnostic, the first in table order whichever
+slot gives it, and the uses of a candidate it passes count as that key's for a per-instance
+charge and `slotCycle` ([Diagnostics](evaluation.md#diagnostics)). A test of
+a member of its `values` is reported as one of the parent's slot value would be: on the key that
+holds it with its `pointer`, or with `at` the parent's `default` member. When the parent's slot is
+unset, the binding is `unsetInput` at the binding when step 6 expands the `use`, as reading any
+unset input is (ruled 2026-12-11, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 121).
+
 ## Generated children
 
 A generated child carries output, not overrides
@@ -265,7 +280,7 @@ The maintainer decided each item on 2026-12-07. Each is in
 | V2 | 89 | The order in which an upgrade applies migrations (format: item 18) | the definition and a data package are versioned apart, so their migrations form two chains: first the definition's input migrations, version by version from the old pin to the new in ascending SemVer order, then the package's row migrations, version by version from its old pin to its new in the same order; each version's list in its order; then the new layer resolves as this file says |
 | V3 | 90 | An occurrence that holds `ifcxparam::ref` and inherits no type node, which is not a type node either | its own keys resolve every input, whatever its scope, as on a node with no type node to override; vectors do not use one |
 | V4 | 90 | An occurrence whose own `ifcxparam::ref` differs from its type node's: a re-pin, an error or allowed | `typeOverride` on the occurrence's `ifcxparam::ref`; an equal own `ref` is not an override |
-| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI; a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; `childValue` compares that URI with the URI of the material node the generated child stores; vectors for that comparison follow in M1a |
+| V5 | 90 | The value of a material input that a flex case does not set, or that a use site neither binds nor sets; and, at a shared use, how `childValue` compares that URI, or one a binding passes on, with the material node path the generated child stores ([Materials](../docs/spec-sketch.md#inputs)) | its `default` URI, or unset when it has none (an optional one; clarified 2026-12-11, as a flex case has no `missingMaterial`); a vector's `values` and `uses` write it, and any such URI a binding passes on, as the URI string, the one place a URI stands for a material; `childValue` compares that URI with the URI of the material node the generated child stores; vectors for that comparison follow in M1a |
 
 ## Vectors
 

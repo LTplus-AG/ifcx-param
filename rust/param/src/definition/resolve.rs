@@ -61,25 +61,19 @@ impl Definition {
         let Resolved { values, own } = Resolver::new(self, composition).resolve()?;
         // A step-4 failure at `#/inputs/<id>` is an own key's: the type node's values passed
         // their tests on the type node.
-        self.run(
-            &values,
-            &BTreeSet::new(),
-            profile,
-            &|_: &str, _: &str| None,
-            trace,
-        )
-        .map_err(|f| match f {
-            Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
-                NodeFailure::Value(Box::new(NodeError {
-                    kind: "evaluation",
-                    code,
-                    path: Some(path.clone()),
-                    node: composition.instance.to_string(),
-                    attribute: own[path].clone(),
-                }))
-            }
-            f => NodeFailure::Evaluation(f),
-        })
+        self.run(&values, None, profile, &|_: &str, _: &str| None, trace)
+            .map_err(|f| match f {
+                Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
+                    NodeFailure::Value(Box::new(NodeError {
+                        kind: "evaluation",
+                        code,
+                        path: Some(path.clone()),
+                        node: composition.instance.to_string(),
+                        attribute: own[path].clone(),
+                    }))
+                }
+                f => NodeFailure::Evaluation(f),
+            })
     }
 }
 

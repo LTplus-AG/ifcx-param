@@ -300,6 +300,20 @@ fn a_mesh_in_a_slot_candidate() {
         "representations": [{{"identifier": "Body", "ops": []}}]}}"#
     );
     let root = canon(&parse(&root).expect("test JSON"));
+    // #61: records carry documents but no mesh pins. A candidate that fails on its
+    // literal digest must wait just like a root with the same mesh.
+    {
+        use ifcx_param::conformance::{run_with, Kind, NotYet, Outcome};
+
+        let candidate = canon(&parse(&leaf).unwrap());
+        let holder = root.replace(&zeros, &digest(candidate.as_bytes()));
+        let file = format!(
+            r#"{{"spec":"","trig":[],"examples":[{{"name":"slot","digest":"{}"}}]}}"#,
+            digest(holder.as_bytes())
+        );
+        let report = run_with(Kind::Records, &file, &[&holder, &candidate]).unwrap();
+        assert_eq!(report.cases[0].outcome, Outcome::NotYet(NotYet::Definition));
+    }
     // A closure resolver gives no meshes.
     let resolver =
         |pin: &str, _: &str| (pin == "example.org/test/leaf@1.0.0").then(|| leaf.clone());

@@ -50,9 +50,9 @@ export function supplied(bundle, ok, DIGEST) {
     && [['x', true], [']', false], ['"a\\\\"', true], ['\\"', false], ['"\\é"', true], ['"\\😀"', true], ['"\\"', false]]
       .every(([prefix, deep]) => (intakeError(prefix + '['.repeat(LIMIT_JSON_DEPTH + 1)) === 'limitJsonDepth') === deep),
   'self-check: the intake limits are read from limits.md and count nesting outside strings, in bytes that are not JSON too, and UTF-8 bytes');
-  const list = bundle.pins ?? [];
+  const list = Object.hasOwn(bundle, 'pins') ? bundle.pins : [];
   const pinsOk = ok(Array.isArray(list) && list.every((p) => typeof p === 'string' && DIGEST.test(p)), 'pins is a list of mesh digests');
-  const held = bundle.meshes ?? {};
+  const held = Object.hasOwn(bundle, 'meshes') ? bundle.meshes : {};
   const meshesOk = ok(held !== null && typeof held === 'object' && !Array.isArray(held), 'meshes is an object');
   const meshes = meshesOk ? held : {};
   for (const [d, v] of Object.entries(meshes)) {

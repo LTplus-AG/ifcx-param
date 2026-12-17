@@ -233,19 +233,12 @@ impl Evaluation {
         Ok(Bake { children })
     }
 
-    /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
-    /// (`spec/hashes-records.md`, Derived record). `uses` maps each use site expanded to the
-    /// document digest pinned there, and `meshes`, when a supplied mesh was placed, each digest
-    /// placed once in code unit order; in the slice `packages` is empty. `bake` must come from
-    /// this evaluation. v1.0
-    /// records have no `tolerance` (Annex C item 20).
-    pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
+    /// The documents this evaluation read, the derived record's `dependencies`
+    /// (`spec/hashes-records.md`, dependencies): `definition`, the root's document digest, and
+    /// `uses`, each use site of `sourceHash` `uses` to the document digest pinned there. In the
+    /// slice `packages` is empty. Placed mesh digests are listed once in code unit order.
+    pub(crate) fn dependencies(&self) -> Value {
         let string = |s: &str| Value::String(s.to_string());
-        let output = bake
-            .children
-            .iter()
-            .map(|(k, c)| (k.clone(), string(&c.output_digest)))
-            .collect();
         let mut dependencies = BTreeMap::from([
             ("definition".to_string(), string(&self.document_digest)),
             (
@@ -264,10 +257,23 @@ impl Evaluation {
             let digests = self.meshes.keys().map(|d| string(d)).collect();
             dependencies.insert("meshes".into(), Value::Array(digests));
         }
+        Value::Object(dependencies)
+    }
+
+    /// The derived record, `ifcxparam::derived`, of an occurrence baked as `bake`
+    /// (`spec/hashes-records.md`, Derived record). `bake` must come from this evaluation. v1.0
+    /// records have no `tolerance` (Annex C item 20).
+    pub fn derived(&self, bake: &Bake, stamp: Stamp<'_>) -> Value {
+        let string = |s: &str| Value::String(s.to_string());
+        let output = bake
+            .children
+            .iter()
+            .map(|(k, c)| (k.clone(), string(&c.output_digest)))
+            .collect();
         let mut record = BTreeMap::from([
             ("inputsHash".to_string(), string(stamp.inputs_hash)),
             ("sourceHash".into(), string(self.source_hash())),
-            ("dependencies".into(), Value::Object(dependencies)),
+            ("dependencies".into(), self.dependencies()),
             ("outputDigest".into(), Value::Object(output)),
             ("evaluator".into(), string(stamp.evaluator)),
             ("language".into(), string(&self.language)),

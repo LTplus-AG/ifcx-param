@@ -197,7 +197,8 @@ impl Document {
     /// bake profile `representations` (`Body` is always in it). A value is a typed literal, as a
     /// flex case writes it (`{"q": "900", "u": "mm"}`, `3`, `true`, `"text"`,
     /// `{"enum": "Hand", "member": "left"}`), or its stored form; a material is its URI, and a
-    /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5).
+    /// material input left out takes its `default` URI (`spec/value-resolution.md`, V5), or is
+    /// unset without one.
     ///
     /// A slot candidate resolves nowhere: [`Document::flex_with`] resolves it.
     pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {
@@ -355,6 +356,19 @@ impl Diagnostic {
                 path: Some(path.clone()),
                 at: at.clone(),
                 source: source.clone(),
+                ..Self::new(Some("evaluation"), Some(code), message)
+            }],
+            // At the nested input, on the slot key holding the value, with the pointer to the
+            // member (`spec/evaluation.md`, Diagnostics).
+            Failure::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => vec![Self {
+                path: Some(path.clone()),
+                attribute: Some(key.clone()),
+                pointer: Some(pointer.clone()),
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
             Failure::Limit { code } => vec![Self::new(Some("evaluation"), Some(code), message)],

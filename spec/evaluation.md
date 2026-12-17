@@ -249,9 +249,7 @@ non-canonical or hold a number that is not finite, such as `1e999`
 ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes), ruled 2026-12-11, Annex C item 51). A
 mesh resolves from them only, never from a cache. Every `meshes` value, pinned or not, passes the
 intake limits `limitEmbedded` and `limitJsonDepth` ([limits.md](limits.md)) on the bytes it stands
-for; one that does not is a validation error of the file, which fails every case. Its depth
-counts `[` and `{` up and `]` and `}` down outside strings, a backslash in a string escaping the
-next character, whether or not the bytes are JSON.
+for; one that does not is a validation error of the file, which fails every case.
 
 A case has `id`, `section` (the file and anchor of the rule it tests), an optional `note`, exactly
 one subject and `expect`, and no other member; `expect` and each diagnostic have only the members
@@ -299,14 +297,14 @@ example lowering and that every code in the bundle is in the registry ([Checks](
 [vectors/load.json](vectors/load.json) holds load error vectors, in strict JSON with one case per
 line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins` and `meshes` of
 [Vectors](#vectors), against which a literal mesh digest is `notPinned`, and `cases`. A case has `id`,
-`section`, an optional `note`, `document`, a canonical definition, and `expect`, the document's
+`section`, an optional `note`, `document`, a canonical definition, an optional `bundle` of canonical definitions keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the root definition. A runner loads the document from its canonical bytes and
 compares the list. Each document passes the wire schemas, so a schema validator's choice of
 failures does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
+documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 and that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation. The JavaScript tools have no full loader; the crate's conformance

@@ -12,9 +12,10 @@
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, non-shared `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and non-shared `use` by `slot`, which
-//! loads and does not expand yet, and `block` envelopes. The ops load into an op graph and evaluation
-//! expands it into flat records in the canonical order (`spec/evaluation.md`), each record
-//! carrying the frames of the ops that enclose it. `properties` and `ifc` are
+//! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
+//! op graph and evaluation expands it into flat records in the canonical order
+//! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
+//! `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
 //! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog

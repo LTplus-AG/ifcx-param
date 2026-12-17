@@ -627,6 +627,212 @@
         }
       ]
     },
+    "example.org/test/gate-fit@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/gate-fit",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "projection": {
+                "q": "70",
+                "u": "mm"
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "latch",
+              "op": "use",
+              "slot": "handleModel"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/handle-relay@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/handle-relay",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "inputs": {
+        "projection": {
+          "type": "length",
+          "default": {
+            "q": "80",
+            "u": "mm"
+          }
+        },
+        "inner": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "optional": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "held",
+              "op": "use",
+              "slot": "inner"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/gate-relay@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/gate-relay",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "handleModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "projection": {
+                "q": "70",
+                "u": "mm"
+              }
+            }
+          }
+        },
+        "wideModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/handle@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "projection": {
+                "q": "120",
+                "u": "mm"
+              }
+            }
+          }
+        },
+        "spareModel": {
+          "type": {
+            "slot": {
+              "class": "IfcDiscreteAccessory",
+              "requires": {
+                "inputs": {
+                  "projection": "length"
+                }
+              }
+            }
+          },
+          "scope": "instance",
+          "optional": true
+        },
+        "wide": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": false
+        },
+        "spare": {
+          "type": "boolean",
+          "scope": "instance",
+          "default": false
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "relay",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/handle-relay@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "inner": "= handleModel"
+              }
+            },
+            {
+              "id": "wide",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/handle-relay@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "when": "= wide",
+              "values": {
+                "inner": "= wideModel"
+              }
+            },
+            {
+              "id": "spare",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/handle-relay@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "when": "= spare",
+              "values": {
+                "inner": "= spareModel"
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/order@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -1057,6 +1263,40 @@
                   "= 0 m"
                 ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/optmat@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/optmat",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "mat": {
+          "type": "material",
+          "optional": true
+        },
+        "read": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "bar",
+              "op": "block",
+              "when": "= read",
+              "material": "= mat",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
             }
           ]
         }
@@ -2004,6 +2244,11 @@
     {"id":"unexpanded-use","section":"evaluation.md#the-graph","note":"the use's when is false, so its binding is neither evaluated nor tested","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.12"},"ifcxparam::value::org.example::test.door::showHandle":false},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"width":{"real":"0.9"},"reach":{"real":"0.12"},"handleModel":{"definition":"example.org/test/handle","values":{}},"handles":1,"showHandle":false},"uses":{"fixed":{"projection":{"real":"0.065"},"grip":"round"}}}},
     {"id":"nested-check","section":"evaluation.md#canonical-order","note":"a nested definition's failed check carries no code","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/door@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.door::reach":{"real":"0.095"}},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"side:h1#/checks/reach"}}},
     {"id":"slot-default-range","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"latch#/inputs/projection","at":"#/inputs/handleModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"spare":false,"gz":1}}},
+    {"id":"flex-slot-default-range","section":"value-resolution.md#flex-cases","note":"the slot default's values tested when its use expands","definition":"example.org/test/gate@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"latch#/inputs/projection","at":"#/inputs/handleModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"spare":false,"gz":1}}},
+    {"id":"flex-slot-default-use","section":"value-resolution.md#resolution-table","note":"the slot default's values over the candidate's defaults at the use site","definition":"example.org/test/gate-fit@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}}},"uses":{"latch":{"projection":{"real":"0.07"},"grip":"round"}}}},
+    {"id":"flex-slot-pass","section":"value-resolution.md#slots-and-nested-values","note":"a nested slot input bound to a parent slot input takes its slot value, over the nested default","definition":"example.org/test/gate-relay@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}},"wideModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"wide":false,"spare":false},"uses":{"relay":{"projection":{"real":"0.08"},"inner":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}}},"relay/held":{"projection":{"real":"0.07"},"grip":"round"}}}},
+    {"id":"flex-slot-pass-range","section":"value-resolution.md#slots-and-nested-values","note":"a passed slot default's member is tested as the parent's default","definition":"example.org/test/gate-relay@1.0.0","flex":{"values":{"wide":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"range","path":"wide/held#/inputs/projection","at":"#/inputs/wideModel/default/values/projection"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}},"wideModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"wide":true,"spare":false}}},
+    {"id":"flex-slot-pass-unset","section":"value-resolution.md#slots-and-nested-values","note":"an unset parent slot passed to a nested slot input is unsetInput at the binding","definition":"example.org/test/gate-relay@1.0.0","flex":{"values":{"spare":true}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/2/values/inner"},"values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.07"}}},"wideModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.12"}}},"spareModel":null,"wide":false,"spare":true}}},
     {"id":"slot-value-step","section":"value-resolution.md#range-step-and-allowed","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.072"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"step","path":"latch#/inputs/projection","node":"type","attribute":"ifcxparam::slot::org.example::test.gate::handleModel","pointer":"/values/projection"}}},
     {"id":"slot-value-ok","section":"value-resolution.md#slots-and-nested-values","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"handleModel":{"definition":"example.org/test/handle","values":{"projection":{"real":"0.075"}}},"spareModel":null,"spare":false,"gz":1},"uses":{"latch":{"projection":{"real":"0.075"},"grip":"round"}}}},
     {"id":"slot-read-before-binding","section":"evaluation.md#canonical-order","note":"the unset slot is read before the binding, which would divide by zero","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/gate@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::slot::org.example::test.gate::handleModel":{"definition":"example.org/test/handle@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"projection":{"real":"0.075"}}}}},"occ":{"attributes":{"ifcxparam::value::org.example::test.gate::spare":true,"ifcxparam::value::org.example::test.gate::gz":0},"inherits":{"doorType":"type"}}},"instance":"occ","expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/1/slot"}}},
@@ -2077,6 +2322,9 @@
     {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
     {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
     {"id":"revolve-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn has no caps, so a rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) revolves: evaluation tests its outline points, not a cap","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"offset":{"real":"100000000000000000"}}}},
+    {"id":"flex-material-unset-read","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset, and a solid that reads it is unsetInput","definition":"example.org/test/optmat@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/0/material"}}},
+    {"id":"flex-material-unset-unread","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset; nothing reads it, so the instance evaluates","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"read":false}},"expect":{"status":"current","values":{"mat":null,"read":false}}},
+    {"id":"node-material-optional-missing","section":"value-resolution.md#resolution-table","note":"on the carrier the flex rule does not apply: an occurrence that supplies no key for an optional material with no default is missingMaterial","nodes":{"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/optmat@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"missingMaterial","node":"occ","attribute":"ifcxparam::value::org.example::test.optmat::mat"}]}},
     {"id":"port-phases-0","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},
     {"id":"port-phases-3","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":3}},"expect":{"status":"current","values":{"wall":{"real":"0.005"},"round":false,"phases":3}}},
     {"id":"port-phases-4","section":"error-codes.md#structure-and-geometry","note":"a port phases outside 1 to 3 is portPhases","definition":"example.org/test/tube@1.0.0","flex":{"values":{"phases":4}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"#/interface/ports/feed/phases"}}},

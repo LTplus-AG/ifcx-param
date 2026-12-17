@@ -86,8 +86,6 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Value resolution past what the crate resolves: a hash case's `dependencies`.
-    Resolution,
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
     Identity,
     /// Frames and placements.
@@ -100,8 +98,8 @@ pub enum NotYet {
     /// claim, or a supplied mesh in a format with no pin list.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (a shared `use`, tables, booleans and the other ops it does not evaluate yet) or
-    /// evaluates as `Unsupported` (a `use` through a slot), a
+    /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
+    /// evaluates as `Unsupported` (a slot candidate that loads as `Unsupported`), a
     /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,
@@ -112,7 +110,6 @@ pub enum NotYet {
 impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Resolution => "needs value resolution",
             Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",
             Self::Geometry => "needs geometry",
@@ -606,7 +603,8 @@ fn evaluate_case(
         // A slot candidate the vectors do not hold waits, as a `use` of one does, and so does a
         // supplied mesh: these formats have no pin list or mesh bytes.
         Err(Failure::Slot {
-            code: "unresolved", ..
+            code: "unresolved" | "notPinned",
+            ..
         })
         | Err(Failure::Load {
             code: "meshUnresolved",
@@ -1469,8 +1467,10 @@ mod hashes {
     //! evaluated with its `given` values must give its preimage, unless the definition or the
     //! preimage needs more than the slice subset. Either waits when the definition is not among
     //! the documents. A `bodyKey` case waits for stamps once its digest is checked; a
-    //! `dependencies` case waits for value resolution. A scenario passes when each case it names
-    //! passes and their digests compare as it says, and otherwise waits for what they wait for.
+    //! `dependencies` case's documents must be those its `source`, a sourceHash case, read, once
+    //! that case passes, and otherwise it waits for what that case waits for. A scenario passes
+    //! when each case it names passes and their digests compare as it says, and otherwise waits
+    //! for what they wait for.
 
     use super::*;
     use crate::hash::{
@@ -1504,6 +1504,7 @@ mod hashes {
             ("filePath", Shape::Str),
             ("representation", Shape::Any),
             ("dependencies", Shape::Any),
+            ("source", Shape::Str),
             ("compare", Shape::List(&Shape::List(&Shape::Str))),
         ],
         &[],
@@ -1523,8 +1524,11 @@ mod hashes {
             (_, Some(_)) => return Err("compare outside scenarios".into()),
             _ => {}
         }
-        if get(case, "dependencies").is_some() {
-            return Ok(Outcome::NotYet(NotYet::Resolution));
+        let read = get(case, "dependencies").or(get(case, "source"));
+        match (list, read) {
+            ("dependencies", _) => return dependencies(ctx, case),
+            (_, Some(_)) => return Err("dependencies or source outside dependencies".into()),
+            _ => {}
         }
         let stated = check(case)?;
         let hashed = check_digest(case)?;
@@ -1725,10 +1729,49 @@ mod hashes {
         Ok(Outcome::Pass)
     }
 
-    /// The definition evaluated with the case's `given` values under the bake profile its
-    /// preimage states must give its preimage, each `use` resolved by its digest. A preimage
-    /// with packages, cuts or a base is outside the subset.
+    /// A sourceHash case, as [`source_evaluation`].
     fn source(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        Ok(match source_evaluation(ctx, case)? {
+            Ok(_) => Outcome::Pass,
+            Err(outcome) => outcome,
+        })
+    }
+
+    /// The documents evaluation read, `dependencies`, must be those of the evaluation of the
+    /// sourceHash case it names in `source`, which must pass first.
+    fn dependencies(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        if let Some((k, _)) = (entries(Some(case)).into_iter())
+            .find(|(k, _)| !["name", "source", "dependencies"].contains(&k.as_str()))
+        {
+            return Err(format!("a dependencies case with {k}"));
+        }
+        let Some(want @ Value::Object(_)) = get(case, "dependencies") else {
+            return Err("a dependencies case whose dependencies are not an object".into());
+        };
+        let name = text(case, "source")?;
+        let source = items(get(ctx.file, "sourceHash"))
+            .iter()
+            .find(|c| string(get(c, "name")) == Some(name))
+            .ok_or_else(|| format!("no sourceHash case {name:?}"))?;
+        let eval =
+            match source_evaluation(ctx, source).map_err(|e| format!("source {name:?}: {e}"))? {
+                Ok(eval) => eval,
+                Err(outcome) => return Ok(outcome),
+            };
+        // The slice loads no `mesh` op, so a passing source placed no supplied mesh and a record
+        // that lists `meshes` fails.
+        same("dependencies", &canon(&eval.dependencies()), &canon(want))?;
+        Ok(Outcome::Pass)
+    }
+
+    /// The definition evaluated with the case's `given` values under the bake profile its
+    /// preimage states must give its preimage, each `use` resolved by its digest; the
+    /// evaluation, once preimage and digest match, or the outcome of a case that waits. A
+    /// preimage with packages, cuts or a base is outside the subset.
+    fn source_evaluation(
+        ctx: &Ctx,
+        case: &Value,
+    ) -> Result<Result<crate::definition::Evaluation, Outcome>, String> {
         let pin = text(case, "definition")?;
         let pre = member(case, "preimage")?;
         // Checked first, so a bad vector fails even when the case waits
@@ -1755,14 +1798,14 @@ mod hashes {
             _ => false,
         };
         if !["packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
-            return Ok(Outcome::NotYet(NotYet::Subset));
+            return Ok(Err(Outcome::NotYet(NotYet::Subset)));
         }
         // A mirrored child that reads handedness, evaluated as `normal`, may fail where its
         // use would not: it waits.
         let bake = get(pre, "bakeProfile");
         let eval = match evaluate_case(ctx, pin, get(case, "given"), bake, generated && mirrored)? {
             Ok(eval) => eval,
-            Err(why) => return Ok(Outcome::NotYet(why)),
+            Err(why) => return Ok(Err(Outcome::NotYet(why))),
         };
         let got = eval.source_preimage();
         // The slice evaluates a definition on its own: it states handedness, as `normal`, only
@@ -1787,11 +1830,11 @@ mod hashes {
                 &without(got),
                 &without(pre),
             )?;
-            return Ok(Outcome::NotYet(NotYet::Subset));
+            return Ok(Err(Outcome::NotYet(NotYet::Subset)));
         }
         same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
-        Ok(Outcome::Pass)
+        Ok(Ok(eval))
     }
 
     /// Each comparison names a list, two of its cases and `same` or `differ`.
@@ -2176,11 +2219,11 @@ mod limits {
 }
 
 mod load {
-    //! `Kind::Load`: a case's canonical `document` must fail to load, against the file's `pins`,
-    //! with exactly the `expect` diagnostics, in order: each `{kind: "load", code, path}`, the
-    //! path a field path of the root definition (`#` and a pointer). A document that also holds
-    //! a member this crate does not evaluate waits, since load errors inside that member go
-    //! unreported.
+    //! `Kind::Load`: a case's canonical `document` must fail to load with exactly the `expect`
+    //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
+    //! root definition (`#` and a pointer). The case's `bundle` resolves the definitions its
+    //! uses name. A document that also holds a member this crate does not evaluate waits, since
+    //! load errors inside that member go unreported.
 
     use super::*;
     use crate::definition::{Definition, LoadError};
@@ -2199,6 +2242,7 @@ mod load {
             ("section", Shape::Str),
             ("note", Shape::Str),
             ("document", Shape::Any),
+            ("bundle", Shape::Any),
             ("expect", Shape::List(&DIAGNOSTIC)),
         ],
         &["id", "section", "document", "expect"],
@@ -2233,6 +2277,10 @@ mod load {
         let text = match document_text(case) {
             Ok(t) => t,
             Err(fail) => return fail,
+        };
+        let bundle = Bundle {
+            definitions: get(case, "bundle"),
+            ..bundle
         };
         let errors = match Definition::load_with(&text, &bundle) {
             Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
