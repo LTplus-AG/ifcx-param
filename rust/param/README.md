@@ -104,7 +104,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 |---|---|---|---|
 | `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
 | `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
-| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset: status, values, `uses`, checks and the diagnostic. Node cases wait for carrier composition |
+| `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset, and every node case whose composition and value resolution the crate also supports: status, values, `uses`, checks, the diagnostic, and a node case's diagnostics as a set |
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
@@ -143,8 +143,11 @@ The runner relies on these members:
   `scenarios` only (`compare`, rows of list, two case names and `same` or `differ`), passes when
   both cases of every row pass and their digests compare as stated. A failing case fails it; a
   row with a waiting case compares no digests, the other rows still do, and the scenario then
-  waits. A `dependencies` case is
-  not checked; any other case with nothing to check fails.
+  waits. A `dependencies` case, in `dependencies` only and with only `name`, `source` and an
+  object `dependencies`, names a `sourceHash` case in `source`: once that case passes, the
+  case's `dependencies` must be its evaluation's whole record, `definition`, `uses` and
+  `packages` (the slice places no supplied mesh, so a record with `meshes` fails), and otherwise
+  the case waits for what that case waits for. Any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
@@ -181,8 +184,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs value resolution**: every `Resolution` node case, and every `Hashes` `dependencies`
-  case.
 - **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
@@ -198,7 +199,10 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   and no error with the code its outcome names (else its own), or that names other definitions
   in a `bundle`, a `sourceHash`
   preimage whose `packages` or `cuts` is not empty (or missing) or that has a `base`,
-  and a generated child whose handedness the slice cannot state.
+  and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
+  definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
+  whose definition reaches a slot input, or whose nodes store a list input's value or name a
+  catalog package's row.
 - **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
   document case is checked at load only) or counting the canonical depth of a source document
   (the crate counts the form it parses), or a `Limits` expression case expecting an error this

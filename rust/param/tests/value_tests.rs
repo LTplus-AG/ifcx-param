@@ -385,3 +385,26 @@ fn every_bad_segment_is_reported() {
         )
     );
 }
+
+/// A stored `-0` is `+0` in the `sourceHash` preimage's values (`spec/types-numerics.md`, T3;
+/// CodeRabbit on #58).
+#[test]
+fn a_stored_negative_zero_reads_as_zero() {
+    let doc = Document::load(&one(
+        r#""type": "length", "default": {"q": "0.5", "u": "m"}"#,
+    ))
+    .expect("loads");
+    let values = BTreeMap::from([("w".to_string(), Value::Number(-0.0))]);
+    let flex = doc.flex(&values, &[]);
+    let eval = flex.evaluation().expect("evaluates");
+    let Some(Value::Object(preimage)) = Some(eval.source_preimage()) else {
+        panic!("an object")
+    };
+    let Some(Value::Object(stored)) = preimage.get("values") else {
+        panic!("values")
+    };
+    match stored.get("w") {
+        Some(Value::Number(w)) => assert_eq!(w.to_bits(), 0.0f64.to_bits()),
+        other => panic!("w is {other:?}"),
+    }
+}

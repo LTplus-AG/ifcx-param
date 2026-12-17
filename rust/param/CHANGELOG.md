@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
+  its new `source` member names: once that case passes, its evaluation's documents must be the
+  case's `dependencies`, else the case waits for what that case waits for. 1 of 6 passes; the
+  rest read a lookup package, a slot input or a supplied mesh. `NotYet::Resolution` is gone.
+  A `dependencies` or `source` member outside `dependencies` fails, as does a `dependencies`
+  case with a member besides `name`, `source` and `dependencies`.
+- `spec/tools/hashes.mjs`: each `dependencies` case names its `sourceHash` case in `source`, and
+  the tool checks the case's `definition`, `uses`, `packages` and `meshes` against what that
+  case read. New `sourceHash` case `two supplied meshes, one placed twice`.
+- `definition`, fix: a flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex
+  cases). An optional material input it leaves out, with no default, is unset, and a solid that
+  reads it is `unsetInput`, as the reference tool gives. `Definition::evaluate`, which takes a
+  node's values, still reports `missingMaterial`.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
@@ -16,9 +29,34 @@
   integer to the binary64 quotient (v - base) / step, and base + k × step is summed exactly
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
-- `conformance`: `resolution.json` runs its flex cases: status, values, `uses`, checks and the
-  diagnostic are compared. Node cases wait for carrier composition, and cases with a shared
-  `use` for the subset.
+- `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
+  whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
+  flex case whose slot candidate the vectors do not hold waits for its definition. 138 of 167
+  pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
+  does a case without the `expect` member its status needs, even one that waits, and a failed
+  case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An
+  expected real of an exact zero, `-0` included, reads as `+0`, as check-resolution.mjs reads
+  it.
+- `definition`: a stored quantity of `-0` is `+0` in the `sourceHash` preimage's `values` too
+  (`spec/types-numerics.md`, T3); evaluation already read it as `+0`.
+- `carrier` (new): an occurrence's composition (`spec/value-resolution.md`, Composition).
+  `Composition::new` composes the occurrence and its type node through `inherits` edges, eight
+  deep, a key two edges supply read from neither; `Composition::pin` reads its
+  `ifcxparam::ref`. An occurrence with no `ref` anywhere is `CompositionError::Outside`.
+- `definition`: `Definition::evaluate_node` resolves an occurrence's values (Resolution table,
+  Stored values, Rows, V1 to V4): the stored-value checks of the type node and the
+  occurrence's own keys, the type node's row, the type node's values against their value
+  tests, every validation error reported as `NodeFailure::NotEvaluable`. A value an own key
+  holds is tested at step 4, in input id order, and a failure names that key
+  (`NodeFailure::Value`). A definition that reaches a slot input (its own or a used
+  definition's) is unsupported, as are a list input's stored value and a catalog package's
+  rows. A definition, or version, other than the one the composition pins is
+  `NodeFailure::OtherDefinition`.
+- `spec/tools/check-resolution.mjs`: a well-formed `ifcxparam::ref` takes the schema's pin and
+  digest patterns, so a version that is not SemVer is malformed (vector `ref-not-semver`); a
+  catalog pins a package when it has a `package` member.
 - `definition`: `revolve` loads, evaluates and bakes. `angle` is an angle; evaluation takes
   `angle`, `material`, then the profile, then tests `angle` against (0, 360 deg]
   (`revolveAngle`, at `angle`) and every outline point for x < 0 (`revolveProfile`, at
@@ -37,8 +75,8 @@
   `keys`, loads: `mustMatchRow` is a boolean, an `input` column names a declared input and its
   cells are `null` or literals of that input's type. An expression that reads such a table,
   and an `input` column of a material input, are unsupported. Other tables stay unsupported.
-  Nothing compares values with the rows yet: `rowUnknown`, `rowMismatch` and the Annex C
-  item 83 check come with value resolution.
+  `Definition::evaluate_node` compares a type node with them (`rowUnknown`, `rowAmbiguous`,
+  `rowMismatch`).
 - `definition`: slot inputs load. The `slot` type's `requires.inputs` take value types; a slot
   type there is a load error at it. A `default` is a slot value, `{definition, digest,
   values?}`, whose `values` hold typed literals. The resolver supplies the candidate it names,
