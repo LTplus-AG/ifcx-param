@@ -275,7 +275,7 @@ const E = storedValues(attrs(catalog, P.elbowType), ek);
 const profile = { representations: ['Body', 'Clearance'] };
 const dimsEval = digestOf(packageEvaluationProjection(dims));
 // `useSite` names the use that produced a generated child, whose context always states handedness.
-const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), ...(opts.useSite ? { useSite: opts.useSite } : {}), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
+const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), ...([pairVersions, pairSame, pairRepin].includes(doc) ? { documentDigest: sha(jcs(doc)) } : {}), ...(opts.useSite ? { useSite: opts.useSite } : {}), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
@@ -299,6 +299,8 @@ meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id,
   const [, mesh] = placed[i];
   return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
 });
+documents.push(docCase('mesh placer', jcs(meshPlacer)));
+meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
@@ -532,7 +534,8 @@ const dependenciesOk = (c, src) => {
   }
   const docs = [d.definition, ...Object.values(d.uses ?? {}), ...Object.values(d.packages ?? {})];
   const meshes = [...new Set(docs.flatMap((doc) => READ.get(doc)?.meshes ?? []))].sort();
-  return Object.keys(d).every((k) => ['definition', 'uses', 'packages', 'meshes'].includes(k))
+  return (src.documentDigest === undefined || src.documentDigest === d.definition)
+    && Object.keys(d).every((k) => ['definition', 'uses', 'packages', 'meshes'].includes(k))
     && READ.get(d.definition)?.pin === src.definition && read(d.definition, pre.definition) && same('uses') && same('packages')
     && isDeepStrictEqual(d.meshes, meshes.length > 0 ? meshes : undefined);
 };
@@ -677,7 +680,7 @@ function carrierCheck() {
 const MUTATIONS = [
   ['an encoding case with a byte changed', (h) => { h.encoding[0].bytes = h.encoding[0].bytes.replace('1', '1.0'); }],
   ['a document digest with a digit changed', (h) => { const c = h.documents[0]; c.digest = c.digest.slice(0, -1) + (c.digest.endsWith('0') ? '1' : '0'); }],
-  ['a non-canonical document marked canonical', (h) => { h.documents.at(-1).canonical = true; }],
+  ['a non-canonical document marked canonical', (h) => { h.documents.find((d) => !d.canonical).canonical = true; }],
   ['an evaluation preimage that keeps the version', (h) => { const c = h.evaluation[0]; c.preimage = { ...c.preimage, version: '1.0.0' }; }],
   ['a package preimage that keeps an article column', (h) => { h.packages[2].preimage.columns.art = { role: 'article' }; }],
   ['a mesh path from the wrong namespace name', (h) => { h.meshes[0].path = uuidv5(ID_NS, `definition/${h.meshes[0].digest}`); }],
