@@ -95,7 +95,7 @@ pub enum NotYet {
     /// The stamps a body key preimage is built from.
     Stamps,
     /// A definition document the vectors name and do not hold, a pin two different documents
-    /// claim, or a supplied mesh in a format with no pin list.
+    /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
     /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
@@ -593,8 +593,8 @@ fn evaluate_case(
     let def = match Definition::load_with(doc, resolve) {
         Ok(d) => d,
         Err(errors) => {
-            // A document the vectors do not hold waits, and so does a literal mesh digest: these
-            // formats have no pin list.
+            // A document the vectors do not hold waits, and so does a literal mesh digest missing
+            // from the supplied mesh cases.
             let unresolved =
                 |e: &&LoadError| matches!(e.registry_code(), "unresolved" | "notPinned");
             let invalid: Vec<String> = errors
@@ -621,7 +621,7 @@ fn evaluate_case(
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
         Err(Failure::Pending { .. }) => Ok(Err(NotYet::Limit)),
         // A slot candidate the vectors do not hold waits, as a `use` of one does, and so does a
-        // supplied mesh: these formats have no pin list or mesh bytes.
+        // mesh whose pin or bytes the vectors do not supply.
         Err(Failure::Slot {
             code: "unresolved" | "notPinned",
             ..

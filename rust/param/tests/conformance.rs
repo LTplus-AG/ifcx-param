@@ -956,7 +956,17 @@ fn dependencies_are_computed_not_read() {
         .filter(|(_, o)| *o == Pass)
         .map(|(id, _)| id)
         .collect();
-    assert!(passed.len() >= 4, "{passed:?}");
+    for name in [
+        "basin B600 (catalog-products.ifcx)",
+        "handle pair, 1.0.0 and 1.1.0 at two sites",
+        "handle pair, 1.0.0 and 1.0.1 at two sites",
+        "two supplied meshes, one placed twice",
+    ] {
+        assert!(
+            passed.contains(&format!("dependencies/{name}")),
+            "{passed:?}"
+        );
+    }
     // Applies `edit` to every dependencies case.
     let mutate = |edit: fn(&mut BTreeMap<String, Value>)| {
         let mut file = parse(source).unwrap();
