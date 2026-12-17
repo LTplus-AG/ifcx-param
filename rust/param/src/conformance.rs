@@ -30,6 +30,7 @@
 //! assert_eq!(report.tally().pass, 2);
 //! ```
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -38,8 +39,9 @@ use crate::expr::{
     EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, NodeKind, Row, Scope, Table, Type,
     TypeEnv, Val, Values,
 };
-use crate::jcs::{canonical_string, parse, parse_document, Value};
+use crate::jcs::{canonical_string, parse, parse_document, Value, MAX_DOCUMENT_DEPTH};
 use crate::kernel::{Mesh, Outline};
+use crate::schema::pattern;
 
 /// [`crate::kernel::spec_mesh`] as an `Option`: None when a polygonal cap has no ear.
 #[deprecated(since = "0.2.1", note = "use kernel::spec_mesh, which is stable")]
@@ -92,8 +94,8 @@ pub enum NotYet {
     Geometry,
     /// The stamps a body key preimage is built from.
     Stamps,
-    /// A definition document the vectors name and do not hold, or a pin two different documents
-    /// claim.
+    /// A definition document the vectors name and do not hold, a pin two different documents
+    /// claim, or a supplied mesh in a format with no pin list.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
     /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
@@ -371,7 +373,7 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Resolution => (
             &["cases"],
-            &["format", "description", "definitions"],
+            &["format", "description", "definitions", "pins", "meshes"],
             Cases::Run(|x, _, c| resolution::run(x.file, c)),
         ),
         Kind::Identity => (
@@ -398,8 +400,8 @@ fn layout(kind: Kind) -> Layout {
         ),
         Kind::Load => (
             &["cases"],
-            &["format", "description"],
-            Cases::Run(|_, _, c| load::run(c)),
+            &["format", "description", "pins", "meshes"],
+            Cases::Run(|x, _, c| load::run(x.file, c)),
         ),
     };
     Layout {
@@ -427,6 +429,100 @@ fn bundle_resolver(bundle: Option<&Value>) -> impl Fn(&str, &str) -> Option<Stri
         bundle
             .and_then(|b| get(b, pin))
             .and_then(|d| canonical_string(d).ok())
+    }
+}
+
+/// The definitions of a vector file's `definitions` by pin, as [`bundle_resolver`] finds them,
+/// and its supplied meshes.
+struct Bundle<'a> {
+    definitions: Option<&'a Value>,
+    meshes: crate::definition::Meshes,
+}
+
+impl<'a> Bundle<'a> {
+    /// The bundle of `file`: its `pins` and `meshes` (`spec/evaluation.md`, Vectors), each mesh
+    /// object as its RFC 8785 bytes and each string as the bytes it holds, and its
+    /// `definitions`.
+    fn of(file: &'a Value) -> Result<Self, String> {
+        let mut meshes = crate::definition::Meshes::new();
+        let pins = match get(file, "pins") {
+            None => &[][..],
+            Some(Value::Array(pins)) => pins,
+            Some(_) => return Err("pins is not an array".into()),
+        };
+        for pin in pins {
+            let pin = string(Some(pin))
+                .filter(|p| pattern::digest(p))
+                .ok_or("a pin that is not a mesh digest")?;
+            meshes.pin(pin);
+        }
+        // Every entry passes the intake limits, pinned or not: one over a limit fails the file.
+        if let Some(supplied) = get(file, "meshes") {
+            let Value::Object(supplied) = supplied else {
+                return Err("meshes is not an object".into());
+            };
+            for (digest, mesh) in supplied {
+                let bytes = match mesh {
+                    Value::String(bytes) => Cow::Borrowed(bytes.as_str()),
+                    object => Cow::Owned(
+                        canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
+                    ),
+                };
+                // Brackets past the limit fail the file even in bytes that are not JSON, which
+                // `insert` leaves unresolved.
+                meshes
+                    .insert(digest.as_str(), &bytes)
+                    .and_then(|()| match deeper_than(&bytes, MAX_DOCUMENT_DEPTH) {
+                        true => Err("limitJsonDepth"),
+                        false => Ok(()),
+                    })
+                    .map_err(|code| format!("mesh {digest}: {code}"))?;
+            }
+        }
+        Ok(Self {
+            definitions: get(file, "definitions"),
+            meshes,
+        })
+    }
+}
+
+/// Whether `s` nests deeper than `limit`, counting `[` and `{` up and `]` and `}` down outside
+/// strings, a backslash in a string skipping the next character, in any text, JSON or not: the
+/// depth rule of a vector file's `meshes` (`spec/evaluation.md`, Vectors), as
+/// `spec/tools/supplied-meshes.mjs` counts it.
+fn deeper_than(s: &str, limit: usize) -> bool {
+    let (mut depth, mut quoted, mut escaped) = (0isize, false, false);
+    for b in s.bytes() {
+        if escaped {
+            escaped = false;
+        } else if quoted {
+            match b {
+                b'\\' => escaped = true,
+                b'"' => quoted = false,
+                _ => {}
+            }
+        } else {
+            match b {
+                b'"' => quoted = true,
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth > limit as isize {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+impl crate::definition::Resolve for Bundle<'_> {
+    fn resolve(&self, definition: &str, digest: &str) -> Option<String> {
+        bundle_resolver(self.definitions)(definition, digest)
+    }
+
+    fn meshes(&self) -> Option<&crate::definition::Meshes> {
+        Some(&self.meshes)
     }
 }
 
@@ -477,7 +573,10 @@ fn evaluate_case(
     let def = match Definition::load_with(doc, &resolve) {
         Ok(d) => d,
         Err(errors) => {
-            let unresolved = |e: &&LoadError| e.registry_code() == "unresolved";
+            // A document the vectors do not hold waits, and so does a literal mesh digest: these
+            // formats have no pin list.
+            let unresolved =
+                |e: &&LoadError| matches!(e.registry_code(), "unresolved" | "notPinned");
             let invalid: Vec<String> = errors
                 .iter()
                 .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))
@@ -501,9 +600,15 @@ fn evaluate_case(
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
         Err(Failure::Pending { .. }) => Ok(Err(NotYet::Limit)),
-        // A slot candidate the vectors do not hold waits, as a `use` of one does.
+        // A slot candidate the vectors do not hold waits, as a `use` of one does, and so does a
+        // supplied mesh: these formats have no pin list or mesh bytes.
         Err(Failure::Slot {
-            code: "unresolved", ..
+            code: "unresolved" | "notPinned",
+            ..
+        })
+        | Err(Failure::Load {
+            code: "meshUnresolved",
+            ..
         }) => Ok(Err(NotYet::Definition)),
         Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
             Ok(Err(NotYet::Subset))
@@ -2143,10 +2248,14 @@ mod load {
         &["id", "section", "document", "expect"],
     );
 
-    pub(super) fn run(case: &Value) -> Outcome {
+    pub(super) fn run(file: &Value, case: &Value) -> Outcome {
         if let Err(e) = check(case, CASE, "case") {
             return Outcome::Fail(e);
         }
+        let bundle = match Bundle::of(file) {
+            Ok(b) => b,
+            Err(e) => return Outcome::Fail(e),
+        };
         let expect = items(get(case, "expect"));
         let want: Vec<String> = expect
             .iter()
@@ -2169,8 +2278,11 @@ mod load {
             Ok(t) => t,
             Err(fail) => return fail,
         };
-        let resolve = bundle_resolver(get(case, "bundle"));
-        let errors = match Definition::load_with(&text, &resolve) {
+        let bundle = Bundle {
+            definitions: get(case, "bundle"),
+            ..bundle
+        };
+        let errors = match Definition::load_with(&text, &bundle) {
             Ok(_) => return Outcome::Fail(format!("loads, expected {want:?}")),
             Err(errors) => errors,
         };
@@ -2186,5 +2298,34 @@ mod load {
         } else {
             Outcome::Fail(format!("got {got:?}, expected {want:?}"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::deeper_than;
+
+    /// The cases where a bracket count and a JSON parser could part ways, each as
+    /// `spec/tools/supplied-meshes.mjs` counts it.
+    #[test]
+    fn the_depth_scan() {
+        let open = "[".repeat(601);
+        let deeper = |prefix: &str| deeper_than(&format!("{prefix}{open}"), 600);
+        assert!(!deeper_than(&"[".repeat(600), 600));
+        // Not JSON.
+        assert!(deeper("x"));
+        // Below zero first: the count reaches 600.
+        assert!(!deeper("]"));
+        // An escaped backslash before the closing quote: the string ends.
+        assert!(deeper(r#""a\\""#));
+        // A backslash outside a string escapes nothing: the quote opens a string.
+        assert!(!deeper(r#"\""#));
+        // A character of several bytes after a backslash in a string: the string still ends.
+        assert!(deeper("\"\\é\""));
+        assert!(deeper("\"\\😀\""));
+        // An escaped quote leaves the string open.
+        assert!(!deeper(r#""\""#));
+        // Brackets inside a string do not count.
+        assert!(!deeper_than(&format!("\"{open}\""), 600));
     }
 }

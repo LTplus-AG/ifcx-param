@@ -30,11 +30,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (inputs without slots, enums, derived values, checks, Body and Clearance
-  entries of `block`, `extrude` and `revolve` ops, `polygon` profiles among them, composed through
+  entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, composed through
   `group`, `switch` and `repeat`, block
   envelopes, ports, anchors). `Definition::load_with` also loads a non-shared `use` by `ref`,
   the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
-  at its use site, merging the nested entries of the key that holds it. A construct of a
+  at its use site, merging the nested entries of the key that holds it. The same `Resolve`
+  gives the supplied meshes, `Meshes`: the pin list of mesh digests and the bytes of each, which
+  a `mesh` op places (`notPinned` at load, `meshDigest` and `meshUnresolved` at step 6). A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;
   `LoadError::registry_code` maps both to the registry. It reports every load error of a
@@ -47,7 +49,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   check and the record walk are iterative. `Evaluation::bake` meshes the records through a
   `kernel::Kernel` into the baked children (`usd::usdgeom::mesh`, the marker, the material
   edge, each child's outputDigest and node path); the crate computes the outlines, places the
-  points through the record frames and rounds them. `Evaluation::derived` writes the derived
+  points through the record frames and rounds them. A supplied mesh is placed and rounded the
+  same way with no kernel call. `Evaluation::derived` writes the derived
   record, with the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON

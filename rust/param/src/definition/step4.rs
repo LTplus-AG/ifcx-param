@@ -21,7 +21,7 @@ use super::cost::{self, Bounds};
 use super::eval::{under, Failure, ValidationError};
 use super::nest::{self, NotLoaded, Pin, Resolve};
 use super::slot::{self, Facts, SlotValue};
-use super::{token, Definition, OpKind, Target};
+use super::{token, Definition, Meshes, OpKind, Target};
 use crate::expr::NodeKind;
 use crate::jcs::{canonical_string, Value};
 
@@ -141,6 +141,7 @@ pub(super) fn walk<'d>(
         .collect();
     let mut w = Walker {
         resolver,
+        meshes: &root.meshes,
         nodes: Vec::new(),
         index: BTreeMap::new(),
         candidates: BTreeMap::new(),
@@ -161,6 +162,8 @@ type Candidate = (Arc<Definition>, Rc<Facts>);
 
 struct Walker<'d, 'r> {
     resolver: &'r dyn Resolve,
+    /// The root's supplied meshes, which each candidate loads with.
+    meshes: &'d Meshes,
     nodes: Vec<Node<'d>>,
     /// Each node by its definition's address, its key and the slot values set from above with
     /// their origins, so a node reached again is expanded once.
@@ -221,11 +224,11 @@ impl<'d> Walker<'d, '_> {
 
     /// The candidate `pin` names, loaded on first use.
     fn candidate(&mut self, pin: &Pin) -> Result<Candidate, NotLoaded> {
-        let resolver = self.resolver;
+        let (resolver, meshes) = (self.resolver, self.meshes);
         self.candidates
             .entry(pin.clone())
             .or_insert_with(|| {
-                let def = nest::load_candidate(resolver, pin)?;
+                let def = nest::load_candidate(resolver, meshes, pin)?;
                 let facts = Rc::new(Facts::of(&def));
                 Ok((def, facts))
             })
