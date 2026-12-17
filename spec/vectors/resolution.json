@@ -1223,6 +1223,75 @@
         }
       ]
     },
+    "example.org/test/flat-block@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/flat-block",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "tiny": {
+          "type": "length",
+          "default": {
+            "q": "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+            "u": "m"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "thin",
+              "op": "block",
+              "x": "= [0 m, tiny]",
+              "y": "= [0 m, tiny]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/flat-extrude@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/flat-extrude",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "offset": {
+          "type": "length",
+          "default": {
+            "q": "100000000000000000",
+            "u": "m"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "ring",
+              "op": "extrude",
+              "profile": {
+                "op": "rectangle",
+                "x": "= 1 m",
+                "y": "= 1 m",
+                "origin": [
+                  "= offset",
+                  "= 0 m"
+                ]
+              },
+              "depth": "= 1 m"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/bend-rect@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -2322,6 +2391,9 @@
     {"id":"revolve-on-axis","section":"ops.md#solids","note":"a ring touching the axis (x = 0) revolves","definition":"example.org/test/bend@1.0.0","flex":{"values":{"offset":{"q":"0.05","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"offset":{"real":"0.05"},"radius":{"real":"0.05"},"show":true}}},
     {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
     {"id":"revolve-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn has no caps, so a rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) revolves: evaluation tests its outline points, not a cap","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"offset":{"real":"100000000000000000"}}}},
+    {"id":"revolve-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{"angle":{"q":"90","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"extrude-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-extrude@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"block-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-block@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0"}}},
     {"id":"flex-material-unset-read","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset, and a solid that reads it is unsetInput","definition":"example.org/test/optmat@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/0/material"}}},
     {"id":"flex-material-unset-unread","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset; nothing reads it, so the instance evaluates","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"read":false}},"expect":{"status":"current","values":{"mat":null,"read":false}}},
     {"id":"node-material-optional-missing","section":"value-resolution.md#resolution-table","note":"on the carrier the flex rule does not apply: an occurrence that supplies no key for an optional material with no default is missingMaterial","nodes":{"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/optmat@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"missingMaterial","node":"occ","attribute":"ifcxparam::value::org.example::test.optmat::mat"}]}},

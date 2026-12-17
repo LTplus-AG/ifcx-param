@@ -1143,14 +1143,20 @@ impl Run<'_> {
             Solid::Block(intervals) => {
                 self.material(op, material, &mut r)?;
                 let mut block = BTreeMap::new();
-                for (k, node) in ["x", "y", "z"].into_iter().zip(intervals) {
+                let mut bounds = [[0.0; 2]; 3];
+                for ((k, node), pair) in ["x", "y", "z"].into_iter().zip(intervals).zip(&mut bounds)
+                {
                     let v = self.eval(node, &p(k))?;
                     let b = numbers(&v);
                     if b[0].partial_cmp(&b[1]) != Some(Ordering::Less) {
                         return Err(Self::fail(p(k), "interval"));
                     }
+                    *pair = [b[0], b[1]];
                     block.insert(k.to_string(), json(&v));
                 }
+                // Even strictly increasing intervals can have a zero orientation after rounding.
+                let [[x0, x1], [y0, y1], _] = bounds;
+                self.check_cap(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], &op.path)?;
                 r.insert("block".into(), Value::Object(block));
             }
             Solid::Extrude { profile, depth } => {
@@ -1160,9 +1166,10 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, _)) = self.profile(profile, &op.path)? else {
+                let Some((prof, outline)) = self.profile(profile, &op.path)? else {
                     return Ok(None);
                 };
+                self.rectangle_cap(&prof, &outline, &p("profile"))?;
                 r.insert("profile".into(), prof);
             }
             Solid::Revolve { profile, angle } => {
@@ -1180,6 +1187,9 @@ impl Run<'_> {
                 };
                 if outline.points().any(|&[u, _]| u < 0.0) {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
+                }
+                if !matches!(a, Val::Number(x) if x == std::f64::consts::TAU) {
+                    self.rectangle_cap(&prof, &outline, &p("profile"))?;
                 }
                 r.insert("profile".into(), prof);
             }
@@ -1267,6 +1277,31 @@ impl Run<'_> {
             .filter(|o| o.points().flatten().all(|v| v.is_finite()))
             .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
         Ok(Some((prof, outline)))
+    }
+
+    // A rectangle can collapse when its origin is added in binary64 (#57).
+    // Polygons have already passed ear clipping as a profile condition.
+    fn rectangle_cap(
+        &mut self,
+        profile: &Value,
+        outline: &Outline,
+        path: &str,
+    ) -> Result<(), Failure> {
+        if let Outline::Polygon(points) = outline {
+            if matches!(profile.get_member("profile"), Some(Value::String(k)) if k == "rectangle") {
+                self.check_cap(points, path)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_cap(&mut self, points: &[[f64; 2]], path: &str) -> Result<(), Failure> {
+        polygon::ears(points, &mut self.steps).map_err(|e| match e {
+            Invalid::Tripped => Failure::Pending { path: path.into() },
+            Invalid::NonFinite => Self::fail(path.into(), "nonFinite"),
+            Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
+        })?;
+        Ok(())
     }
 
     /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions
