@@ -33,10 +33,11 @@ pins.
 ## Pull requests
 
 - One topic per PR. Conventional commit titles (`docs(spec): ...`, `feat(param): ...`).
-- A PR merges by squash once CI and Claude review are green on its head, a correctness review of
-  that head commit is recorded on the PR, and every review thread is answered. CodeRabbit is
-  advisory. A review that was rate-limited or skipped is not green. Claude review
-  does not run on fork PRs; a maintainer reviews those instead.
+- Squash a PR once CI passes on its current head, a local correctness review of that exact
+  commit is recorded on the PR, and every review thread is answered and resolved. Include
+  the commit SHA, findings and supporting evidence in the review. A local T3 review qualifies.
+  A maintainer reviews fork PRs.
+  Hosted reviews are optional. A skipped or rate-limited review supplies no evidence.
 - Every review finding gets one stated outcome: fixed, rejected with evidence, or deferred with a
   reason. A review comment does not widen the PR's scope.
 - Spec changes that settle an open item update [Annex C](docs/spec-sketch.md#annex-c-open-items)
