@@ -1,0 +1,338 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Inline lookup tables (`docs/spec-sketch.md`, Tables and data packages; `spec/builtins.md`,
+//! `lookup`): what loads, what `lookup` reads in a definition, and `limitLookup` charged over
+//! an instance and the uses it expands.
+
+use std::collections::BTreeMap;
+
+use ifcx_param::document::{Diagnostic, Document};
+use ifcx_param::jcs::Value;
+
+mod common;
+use common::load;
+
+const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A source definition `example.org/test/<name>@1.0.0` with `tables`, `derived` and `ops`.
+fn definition(name: &str, tables: &str, derived: &str, ops: &str) -> String {
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/test/{name}",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "enums": {{"Grip": ["round", "flat"]}},
+        "inputs": {{"mat": {{"type": "material", "default": {{"uri": "https://example.org/steel"}}}}}},
+        "tables": {tables}, "derived": {derived},
+        "representations": [{{"identifier": "Body", "ops": {ops}}}]}}"#
+    )
+}
+
+const BLOCK: &str = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+
+/// A block whose width reads the integer derived values `names`, so their errors take effect
+/// (`spec/evaluation.md`, rule 3).
+fn reading(names: &[&str]) -> String {
+    let sum = names.join(" + ");
+    format!(
+        r#"[{{"op": "block", "material": "= mat", "x": "= [0 m, ({sum} + 1) * 1 mm]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}]"#
+    )
+}
+
+/// Lengths 1, 2 and 3 m keying 10, 20 and 30, and a grip; row `d` has no key.
+const SIZES: &str = r#"{"sizes": {"keys": ["k"],
+    "columns": {"k": {"role": "lookup", "type": "length"}, "v": {"role": "lookup", "type": "integer"},
+        "g": {"role": "lookup", "type": {"enum": "Grip"}}},
+    "rows": {"a": {"k": {"q": "1", "u": "m"}, "v": 10, "g": {"enum": "Grip", "member": "round"}},
+        "b": {"k": {"q": "2000", "u": "mm"}, "v": 20, "g": null},
+        "c": {"k": {"q": "3", "u": "m"}, "v": 30, "g": {"enum": "Grip", "member": "flat"}},
+        "d": {"k": null, "v": 99}}}}"#;
+
+fn derived_values(text: &str) -> Result<BTreeMap<String, Value>, Vec<Diagnostic>> {
+    let doc = Document::load(text)?;
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    match flex.evaluation() {
+        Some(_) => Ok(flex.derived().clone()),
+        None => Err(flex.diagnostics()),
+    }
+}
+
+/// The first load error of `text`, as `"<code> <path>"`.
+fn load_error(text: &str) -> String {
+    let Err(errors) = load(text, &[]) else {
+        panic!("loads")
+    };
+    errors[0].clone()
+}
+
+#[test]
+fn a_definition_reads_its_inline_lookup_table() {
+    let derived = r#"{
+        "exact": {"type": "integer", "expr": "= lookup(sizes, [2 m], \"v\", \"exact\")"},
+        "nearest": {"type": "integer", "expr": "= lookup(sizes, [2.4 m], \"v\", \"nearest\")"},
+        "range": {"type": "integer", "expr": "= lookup(sizes, [2.9 m], \"v\", \"range\")"},
+        "grip": {"type": {"enum": "Grip"}, "expr": "= lookup(sizes, [3 m], \"g\", \"exact\")"}}"#;
+    let got = derived_values(&definition("t", SIZES, derived, BLOCK)).expect("evaluates");
+    let n = |x: f64| Some(Value::Number(x));
+    assert_eq!(got.get("exact").cloned(), n(20.0));
+    assert_eq!(got.get("nearest").cloned(), n(20.0));
+    assert_eq!(got.get("range").cloned(), n(20.0));
+    assert_eq!(got.get("grip"), Some(&Value::String("flat".into())));
+}
+
+#[test]
+fn a_lookup_that_selects_no_row_fails() {
+    let miss = r#"{"x": {"type": "integer", "expr": "= lookup(sizes, [5 m], \"v\", \"exact\")"}}"#;
+    let Err(d) = derived_values(&definition("t", SIZES, miss, &reading(&["x"]))) else {
+        panic!("evaluates")
+    };
+    assert_eq!(d[0].code, Some("lookupMiss"));
+    assert_eq!(d[0].path.as_deref(), Some("#/derived/x/expr"));
+}
+
+#[test]
+fn a_lookup_table_that_breaks_a_rule_does_not_load() {
+    let bad_type =
+        r#"{"t": {"columns": {"k": {"role": "lookup", "type": "material"}}, "rows": {}}}"#;
+    assert_eq!(
+        load_error(&definition("t", bad_type, "{}", BLOCK)),
+        "load #/tables/t/columns/k/type"
+    );
+    let bad_cell = r#"{"t": {"columns": {"k": {"role": "lookup", "type": "length"}},
+        "rows": {"r": {"k": 5}}}}"#;
+    assert!(load_error(&definition("t", bad_cell, "{}", BLOCK)).ends_with(" #/tables/t/rows/r/k"));
+    // 2000 mm and 2 m are one key.
+    let twice = r#"{"t": {"keys": ["k"], "columns": {"k": {"role": "lookup", "type": "length"}},
+        "rows": {"a": {"k": {"q": "2", "u": "m"}}, "b": {"k": {"q": "2000", "u": "mm"}}}}}"#;
+    assert_eq!(
+        load_error(&definition("t", twice, "{}", BLOCK)),
+        "load #/tables/t/rows/b"
+    );
+    let no_column = r#"{"t": {"keys": ["kk"], "columns": {"k": {"role": "lookup", "type": "length"}},
+        "rows": {}}}"#;
+    assert_eq!(
+        load_error(&definition("t", no_column, "{}", BLOCK)),
+        "load #/tables/t/keys/0"
+    );
+    let no_enum =
+        r#"{"t": {"columns": {"g": {"role": "lookup", "type": {"enum": "Nope"}}}, "rows": {}}}"#;
+    assert_eq!(
+        load_error(&definition("t", no_enum, "{}", BLOCK)),
+        "load #/tables/t/columns/g/type"
+    );
+    // A table without columns is not a lookup table, so a cell of no column is not read.
+    let empty = r#"{"t": {"columns": {}, "rows": {"r": {"a": 1}}}}"#;
+    Document::load(&definition("t", empty, "{}", BLOCK)).expect("loads");
+    // With `keys` empty, every row has the empty key tuple; without `keys`, none is unique.
+    let empty_keys = r#"{"t": {"keys": [], "columns": {"v": {"role": "lookup", "type": "integer"}},
+        "rows": {"a": {"v": 1}, "b": {"v": 2}}}}"#;
+    assert_eq!(
+        load_error(&definition("t", empty_keys, "{}", BLOCK)),
+        "load #/tables/t/rows/b"
+    );
+    let no_keys = empty_keys.replace(r#""keys": [], "#, "");
+    Document::load(&definition("t", &no_keys, "{}", BLOCK)).expect("loads");
+    // A column of a broken enum does not hide the table's other errors.
+    let broken = r#"{"t": {"columns": {"a": {"role": "lookup", "type": {"enum": "Bad"}},
+        "b": {"role": "lookup", "type": "material"}}, "rows": {}}}"#;
+    let text = definition("t", broken, "{}", BLOCK)
+        .replace(r#""enums": {"#, r#""enums": {"Bad": ["1x"], "#);
+    let Err(errors) = load(&text, &[]) else {
+        panic!("loads")
+    };
+    assert!(
+        errors.contains(&"load #/tables/t/columns/b/type".to_string()),
+        "{errors:?}"
+    );
+    // Rows whose key cell is null take no part.
+    let unset = r#"{"t": {"keys": ["k"], "columns": {"k": {"role": "lookup", "type": "length"}},
+        "rows": {"a": {"k": null}, "b": {"k": null}}}}"#;
+    Document::load(&definition("t", unset, "{}", BLOCK)).expect("loads");
+}
+
+#[test]
+fn a_table_past_limit_table_does_not_load() {
+    let rows = |n: usize| {
+        (0..n)
+            .map(|i| format!(r#""r{i}": {{"k": {i}}}"#))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let table = |n: usize| {
+        format!(
+            r#"{{"t": {{"keys": ["k"], "columns": {{"k": {{"role": "lookup", "type": "integer"}}}}, "rows": {{{}}}}}}}"#,
+            rows(n)
+        )
+    };
+    Document::load(&definition("t", &table(10_000), "{}", BLOCK)).expect("loads");
+    assert_eq!(
+        load_error(&definition("t", &table(10_001), "{}", BLOCK)),
+        "limitTable #/tables/t"
+    );
+    // The table's other load errors are still reported.
+    let bad = table(10_001).replace(r#""type": "integer""#, r#""type": "material""#);
+    let Err(errors) = load(&definition("t", &bad, "{}", BLOCK), &[]) else {
+        panic!("loads")
+    };
+    assert_eq!(
+        errors[..2],
+        ["limitTable #/tables/t", "load #/tables/t/columns/k/type"]
+    );
+}
+
+/// The code points of the key [`lookups`] passes.
+const KEY_WIDTH: usize = 999;
+
+/// A table of 5,000 string keys, the first [`KEY_WIDTH`] code points long: a lookup of that key
+/// charges 5,000 × (1 + 999) = 5,000,000 units, since only the key passed counts.
+fn wide() -> String {
+    let first = format!(r#""r0": {{"k": "{}", "v": 0}}"#, "0".repeat(KEY_WIDTH));
+    let rest = (1..5_000).map(|i| format!(r#""r{i}": {{"k": "{i}", "v": {i}}}"#));
+    let cells: Vec<String> = std::iter::once(first).chain(rest).collect();
+    format!(
+        r#"{{"t": {{"keys": ["k"], "columns": {{"k": {{"role": "lookup", "type": "string"}},
+        "v": {{"role": "lookup", "type": "integer"}}}}, "rows": {{{}}}}}}}"#,
+        cells.join(", ")
+    )
+}
+
+/// `n` derived values, each a lookup of the first key of [`wide`].
+fn lookups(n: usize) -> String {
+    let key = "0".repeat(KEY_WIDTH);
+    let values: Vec<String> = (0..n)
+        .map(|i| format!(r#""l{i}": {{"type": "integer", "expr": "= lookup(t, [\"{key}\"], \"v\", \"exact\")"}}"#))
+        .collect();
+    format!("{{{}}}", values.join(", "))
+}
+
+#[test]
+fn lookups_are_charged_to_one_meter_per_instance() {
+    // 5,000,000 units a lookup: two fit in 10,000,000, three do not.
+    let table = wide();
+    let two = definition("t", &table, &lookups(2), &reading(&["l0", "l1"]));
+    derived_values(&two).expect("evaluates");
+    let three = definition("t", &table, &lookups(3), &reading(&["l0", "l1", "l2"]));
+    let Err(d) = derived_values(&three) else {
+        panic!("evaluates")
+    };
+    // A limit metered per instance carries only its code.
+    assert_eq!(d[0].code, Some("limitLookup"));
+    assert_eq!((d[0].path.as_deref(), d[0].source.as_ref()), (None, None));
+}
+
+#[test]
+fn a_use_charges_the_meter_of_the_instance_that_expands_it() {
+    let table = wide();
+    let child = definition("child", &table, &lookups(2), &reading(&["l0", "l1"]));
+    // The child's two lookups, then the root's own, read after the use: 15,000,000 units in one
+    // instance. The child alone evaluates.
+    let ops = format!(
+        r#"[{{"op": "use", "id": "u", "ref": {{"definition": "example.org/test/child@1.0.0", "digest": "{ZEROS}"}}, "values": {{"mat": "= mat"}}}}, {}]"#,
+        reading(&["l0"]).trim_matches(['[', ']'])
+    );
+    let root = definition("root", &table, &lookups(1), &ops);
+    let doc = load(&root, &[("child", child.clone())]).expect("loads");
+    derived_values(&child).expect("evaluates");
+    let flex = doc.flex(&BTreeMap::new(), &["Body".to_string()]);
+    assert!(flex.evaluation().is_none());
+    assert_eq!(flex.diagnostics()[0].code, Some("limitLookup"));
+}
+
+/// A lookup of the first key of [`wide`], as a length: 5,000,000 units for 0 mm.
+fn charged() -> String {
+    let key = "0".repeat(KEY_WIDTH);
+    format!(r#"lookup(t, [\"{key}\"], \"v\", \"exact\") * 1 mm"#)
+}
+
+#[test]
+fn an_error_after_a_lookup_points_at_its_item() {
+    // The first item of `x` and the read of `l0` spend the meter; the second item divides by
+    // `l0`, 0. The item is found by evaluating the items again, which must not charge them twice.
+    let ops = format!(
+        r#"[{{"op": "block", "material": "= mat", "x": ["= {}", "= 1 m / l0"], "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}]"#,
+        charged()
+    );
+    let doc = Document::load(&definition("t", &wide(), &lookups(1), &ops)).expect("loads");
+    let d = doc
+        .flex(&BTreeMap::new(), &["Body".to_string()])
+        .diagnostics();
+    assert_eq!(d[0].code, Some("divisionByZero"));
+    let source = d[0].source.as_ref().expect("a span");
+    assert_eq!(source.pointer, "/representations/0/ops/0/x/1");
+    // One level deeper: `depth`, before `profile`, pays for `l0`, and the first point fails at
+    // its second coordinate. Each level replays with the meter as it was before its item.
+    let ops = format!(
+        r#"[{{"op": "extrude", "material": "= mat", "depth": "= (l0 + 1) * 1 m", "profile": {{"op": "polygon",
+        "points": [["= {}", "= 1 m / l0"], ["= 1 m", "= 0 m"], ["= 0 m", "= 1 m"]]}}}}]"#,
+        charged()
+    );
+    let doc = Document::load(&definition("t", &wide(), &lookups(1), &ops)).expect("loads");
+    let d = doc
+        .flex(&BTreeMap::new(), &["Body".to_string()])
+        .diagnostics();
+    assert_eq!(d[0].code, Some("divisionByZero"));
+    let source = d[0].source.as_ref().expect("a span");
+    assert!(
+        source.pointer.ends_with("/points/0/1"),
+        "{}",
+        source.pointer
+    );
+}
+
+#[test]
+fn a_lookup_past_the_limit_takes_the_place_of_its_check() {
+    // Reading `s` charges `l0` and `l1`, which it reads, and spends the meter; the check's own
+    // lookup is refused.
+    let derived = format!(
+        r#"{}, "s": {{"type": "integer", "expr": "= l0 + l1"}}}}"#,
+        lookups(2).strip_suffix('}').expect("an object")
+    );
+    let text = definition("t", &wide(), &derived, BLOCK).replace(
+        r#""derived":"#,
+        &format!(
+            r#""checks": {{"c": {{"expr": "= s * 1 mm + {} > -1 mm", "severity": "error", "message": {{"en": "fits"}}}}}}, "derived":"#,
+            charged()
+        ),
+    );
+    let doc = Document::load(&text).expect("loads");
+    let d = doc
+        .flex(&BTreeMap::new(), &["Body".to_string()])
+        .diagnostics();
+    assert_eq!(d[0].code, Some("limitLookup"));
+    assert_eq!(d[0].check, None);
+}
+
+#[test]
+fn a_derived_value_nothing_reads_charges_nothing() {
+    // Two derived lookups nothing reads, then a check's: 5,000,000 units are charged, not 15.
+    let text = definition("t", &wide(), &lookups(2), BLOCK).replace(
+        r#""derived":"#,
+        &format!(
+            r#""checks": {{"c": {{"expr": "= {} > -1 mm", "severity": "error", "message": {{"en": "fits"}}}}}}, "derived":"#,
+            charged()
+        ),
+    );
+    let doc = Document::load(&text).expect("loads");
+    let flex = doc.flex(&BTreeMap::new(), &["Body".to_string()]);
+    assert!(flex.evaluation().is_some(), "{:?}", flex.diagnostics());
+    assert_eq!(flex.derived().len(), 2);
+}
+
+#[test]
+fn a_derived_value_past_the_limit_trips_only_where_read() {
+    // One derived value of three lookups, 15,000,000 units.
+    let key = "0".repeat(KEY_WIDTH);
+    let one = format!(r#"lookup(t, [\"{key}\"], \"v\", \"exact\")"#);
+    let derived = format!(r#"{{"big": {{"type": "integer", "expr": "= {one} + {one} + {one}"}}}}"#);
+    let unread = definition("t", &wide(), &derived, BLOCK);
+    derived_values(&unread).expect("evaluates");
+    let read = definition("t", &wide(), &derived, &reading(&["big"]));
+    let Err(d) = derived_values(&read) else {
+        panic!("evaluates")
+    };
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(
+        (d[0].code, d[0].path.as_deref()),
+        (Some("limitLookup"), None)
+    );
+}

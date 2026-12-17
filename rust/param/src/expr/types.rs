@@ -867,3 +867,20 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
         Err(not_literal())
     }
 }
+
+/// A table cell of its column's type: as [`input_literal`], but a quantity cell may take a
+/// compound unit, since only an input's literals are held to named units (open item T1).
+pub(crate) fn cell_literal(cell: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Error> {
+    if let (Type::Quantity(dim), true) =
+        (ty, matches!(cell, Value::Object(m) if m.contains_key("u")))
+    {
+        if let Ok(NodeKind::Lit(Lit::Quantity { value, dim: d })) =
+            super::lower(cell, scope).map(|n| n.kind)
+        {
+            if d == *dim {
+                return Ok(Lit::Quantity { value, dim: d });
+            }
+        }
+    }
+    input_literal(cell, ty, scope)
+}
