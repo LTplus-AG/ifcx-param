@@ -30,13 +30,13 @@ the events of each session.
 
 ## What the agent sees
 
-Each attempt is a new session in a sandbox with its own file system. It holds the system's programs,
-the CLI with its sign-in, an empty folder to work in, and a copy of the npm package without the
-examples the task holds out. This repository is not in it. Every built-in tool is off, and the run
-stops if the session lists any tool but those of the server. The skill is the system prompt. The
-CLI starts from an empty configuration. The sandbox has no network: a socket of the harness passes
-Messages requests on and nothing else, so the CLI cannot fetch the account's profile and put its address into the context. The run stops if
-the session's record shows any account detail there.
+Each attempt is a new session in a sandbox with its own file system. It holds the system's programs, the
+CLI with its sign-in, an empty folder to work in, and a copy of the npm package without the examples the
+task holds out. This repository is not in it. Every built-in tool is off, and the run stops if the
+session lists any tool but those of the server. The skill is the system prompt. The CLI starts from an
+empty configuration. The sandbox has no network: a socket of the harness passes Messages requests on and
+nothing else, so the CLI cannot fetch the account's profile and put its address into the context. The
+run stops if the session's record shows any account detail there.
 
 The basin and the silencer stay in `param_examples`, since the other tasks start from them. The window
 and the door pin the lever handle, so they show the ids of two of its inputs, which the sheet gives too.

@@ -75,9 +75,10 @@ test('a wrong definition fails by the rule it breaks', () => {
   assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 9 mm'; }), ['solids']);
   assert.deepEqual(fails((d) => { for (const op of ops(d)) delete op.material; }), ['values']);
   // Another product.
-  for (const change of [(d) => { d.id = 'example.org/x/y'; }, (d) => { d.version = '9.9.9'; }, (d) => { d.class = 'IfcWall'; }, (d) => { delete d.interface; }]) {
+  for (const change of [(d) => { d.id = 'example.org/x/y'; }, (d) => { d.version = '9.9.9'; }, (d) => { d.class = 'IfcWall'; }]) {
     assert.deepEqual(fails(change), ['identity']);
   }
+  assert.deepEqual(fails((d) => { delete d.interface; }), ['values']);
   // Not clean, not covered, no document.
   for (const change of [(d) => { ops(d)[0].x[0] = '= -haf'; }, (d) => { ops(d)[0].op = 'loft'; }, (d) => { ops(d).push({ id: 'cut', op: 'difference', of: ['rose', 'neck'] }); }]) {
     assert.ok(fails(change).includes('check'));
