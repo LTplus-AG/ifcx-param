@@ -63,6 +63,13 @@ test('the tools use the evaluator they are given and read the bundle only when n
   assert.ok(called.includes('load') && called.includes('digest'));
 });
 
+test('a trap inside a call is thrown as it is, though the document cannot be freed', () => {
+  const trap = new WebAssembly.RuntimeError('unreachable');
+  const document = { flex: () => { throw trap; }, describe: () => ({}), free: () => { throw new Error('borrowed'); } };
+  const own = toolsOver([], { load: () => ({ ok: true, document }), digest: evaluator.digest });
+  assert.throws(() => own.param_flex({ doc: basin }), (e) => e === trap);
+});
+
 test('arguments are checked against the schema', () => {
   const at = (r) => { assert.equal(r.ok, false); return r.problems.map((p) => p.path); };
   assert.deepEqual(at(t.param_check()), ['/doc']);

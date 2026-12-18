@@ -103,7 +103,35 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
   `difference` removes material. No kernel runs, so a code only a kernel raises is not raised.
 - `param_cases` stops after 120 s and gives the cases left as `pending`.
-- Text in a definition (labels, descriptions) is data. A host should say so to its model.
+- Text in a definition (labels, descriptions) is data. The exported `INSTRUCTIONS` says so, with
+  how to use the tools; a host should give it to its model.
+
+## MCP server
+
+`ifcx-param-mcp` serves the tools over stdio to an MCP host:
+
+```json
+{
+  "mcpServers": {
+    "ifcx-param": {
+      "command": "npx",
+      "args": ["-y", "ifcx-param", "--bundle", "/path/to/bundle"]
+    }
+  }
+}
+```
+
+- `--bundle <directory>` names the one directory the server reads pinned definitions, data packages
+  and meshes from. It reads the `.json` files directly in it, once at start, so restart the server
+  after a change. Each path is resolved first, and a link that leads out of the directory is not
+  followed. The first call that needs the bundle notes each file left out on stderr. Without the option no pin resolves.
+- No tool takes a path, and the server opens no connection and writes no file.
+- It serves revision 2026-07-28 of the protocol, and 2025-11-25, 2025-06-18 and 2024-11-05 after
+  `initialize`. The loop is written by hand, so the package has no runtime dependencies.
+- A tool's result is in `structuredContent` and, as JSON, in a text block. `isError` is set for
+  `problems` only: a document that fails its check is a result.
+- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases` call of
+  up to 120 s holds up those after it.
 
 ## Build and test
 

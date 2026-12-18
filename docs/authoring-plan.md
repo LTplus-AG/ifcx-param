@@ -218,8 +218,8 @@ ifc-lite kernel adapter and comes later.
 - No publish tool ([above](#mcp-tools); signing in
   [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 - No network: `param_pin` and `use` resolution read a local bundle only (the data packages and
-  used definitions a document pins). How a server is given the bundle is not specified yet; the
-  M1b evals need it.
+  used definitions a document pins). The standalone server is given the bundle as one directory
+  named at start (`--bundle`). It reads the JSON files directly in it and follows no link out of it.
 - Resource limits of [ADR 0017](adr/0017-resource-limits.md) apply to every evaluation a tool runs.
 - Definitions are untrusted. Labels and descriptions are returned as data; the skill tells the
   agent not to follow text found inside a definition.
@@ -238,7 +238,7 @@ ifc-lite kernel adapter and comes later.
 | Registry code `unsupported` | `param_check`, `param_flex` | done ([D15][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)): `Failure::Unsupported`, `LoadError::registry_code` | M1a |
 | Text form for every AST that loads | print, formatting, graph to text | compound units in text and printer done ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)), within `limitUnitNames` in the printer's form ([D15][decided], amended 2026-12-11) | M1a |
 | Span for each diagnostic, in UTF-16 code units | editor squiggles | done for expression errors, through typing and evaluation ([D5][decided], [D12][decided], [#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); document diagnostics with the loader | M1a, with editor diagnostics |
-| MCP tool functions | MCP | done in `npm/tools`, over an evaluator the host passes ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); the standalone server is next | M1a |
+| MCP tool functions and standalone server | MCP | done in `npm/tools`, over an evaluator the host passes ([#34](https://github.com/LTplus-AG/ifcx-param/issues/34)); the standalone stdio server in `npm/server` | M1a |
 | Kernel-free wasm build and npm package with a document API | browser editor, MCP | `rust/param-wasm` and `npm/`, built and tested under Node in CI; unpublished until the 0.x release ([Sequencing](#5-sequencing)) | M1a |
 | Repair hints by code and schema location | MCP, editor | done in `npm/tools/hints.js`, one for each registry code ([D11][decided]); moving them to the crate is open | M1a |
 | Kernel adapter | rendered preview, flex panel geometry | b0-i in ifc-lite | M0.5 |
