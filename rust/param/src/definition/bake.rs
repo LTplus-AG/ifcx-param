@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::eval::Evaluation;
 use super::{utf16_order, Member};
-use crate::hash::{baked_node_path, output_digest};
+use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
@@ -456,12 +456,14 @@ fn baked(
     name: &str,
 ) -> Result<BakedChild, BakeError> {
     let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
+    // The tree holds it now; hashing needs the memory.
+    drop(mesh);
     if envelope {
         let invisible =
             BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
         attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
     }
-    let digest = output_digest(&attributes, &inherits)
+    let digest = output_digest_in_place(&mut attributes, &inherits)
         .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
     let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
     attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
