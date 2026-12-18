@@ -612,6 +612,7 @@ function loadChecks(d, checkNames) {
     closed(p, PORT_MEMBERS, `interface.ports.${id}`);
     for (const m of ['frame', 'domain', 'flow']) if (!Object.hasOwn(p, m)) throw new Error(`interface.ports.${id} needs ${m}`);
     if (!Object.hasOwn(p, 'size') && p.domain !== 'CABLE') throw new Error(`interface.ports.${id} needs size unless its domain is CABLE`);
+    if (Object.hasOwn(p, 'height') && !Object.hasOwn(p, 'size')) throw new Error(`interface.ports.${id} has a height and no size`);
     if (p.connectionTypes?.op === 'list') p.connectionTypes.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {

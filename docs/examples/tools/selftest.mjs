@@ -338,6 +338,10 @@ const direct = [
   ['a rectangular port loads with a height and writes it in metres', () => {
     const p = lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm' } } } }).interface.ports.p;
     return evalPort({ ...supply, size: p.size, height: p.height }, evaluator(basin, {}).ev).height === 0.2; }],
+  ['a port with a height and no size does not load, on a CABLE port too; a CABLE port may omit both', () => {
+    const d = (p) => ({ inputs: {}, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'CABLE', flow: 'SINK', ...p } } } });
+    return rejects(d({ height: '= 1 m' }), /has a height and no size/) && rejects(d({ domain: 'DUCT', height: '= 1 m' }), /needs size/)
+      && !throws(() => lower(d({}))) && !throws(() => lower(d({ height: '= 1 m', size: '= 2 m' }))); }],
   ['a cable port writes its phases, and phases outside 1 to 3 is portPhases', () => {
     const cable = (n) => evalPort({ ...supply, domain: 'CABLE', phases: { op: 'lit', args: [n] } }, evaluator(basin, {}).ev);
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
