@@ -22,6 +22,7 @@
   `nonFinite`, where its ears read NaN before (#34).
 - `Evaluation::bake` reports a placed point that is not finite before it calls the kernel, so
   `nonFinite` no longer depends on the kernel's mesh.
+- `Evaluation::bake` hashes each baked child without copying its attribute tree.
 - `definition`: add `Handedness`, `Cut`, `Context` and `Definition::evaluate_in`; propagate
   handedness through root, non-shared `use` and shared child evaluations, record cut-host `cuts`
   and optional `base` on `sourceHash` preimages, and compute per-representation `bodyKey` and
