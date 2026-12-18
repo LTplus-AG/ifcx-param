@@ -150,6 +150,27 @@ pub fn ifcx_param::definition::Failure::fmt(&self, f: &mut core::fmt::Formatter<
 impl core::fmt::Display for ifcx_param::definition::Failure
 pub fn ifcx_param::definition::Failure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Failure
+#[non_exhaustive] pub enum ifcx_param::definition::FileLimit
+pub ifcx_param::definition::FileLimit::Cost
+pub ifcx_param::definition::FileLimit::Instances
+pub ifcx_param::definition::FileLimit::Lookup
+pub ifcx_param::definition::FileLimit::Vertices
+impl core::clone::Clone for ifcx_param::definition::FileLimit
+pub fn ifcx_param::definition::FileLimit::clone(&self) -> ifcx_param::definition::FileLimit
+impl core::cmp::Eq for ifcx_param::definition::FileLimit
+impl core::cmp::PartialEq for ifcx_param::definition::FileLimit
+pub fn ifcx_param::definition::FileLimit::eq(&self, other: &ifcx_param::definition::FileLimit) -> bool
+impl core::fmt::Debug for ifcx_param::definition::FileLimit
+pub fn ifcx_param::definition::FileLimit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::definition::FileLimit
+impl core::marker::StructuralPartialEq for ifcx_param::definition::FileLimit
+pub enum ifcx_param::definition::Given<'a>
+pub ifcx_param::definition::Given::Node(&'a ifcx_param::carrier::Composition<'a>)
+pub ifcx_param::definition::Given::Values(&'a alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, &'a ifcx_param::definition::Context)
+impl<'a> core::clone::Clone for ifcx_param::definition::Given<'a>
+pub fn ifcx_param::definition::Given<'a>::clone(&self) -> ifcx_param::definition::Given<'a>
+impl<'a> core::fmt::Debug for ifcx_param::definition::Given<'a>
+pub fn ifcx_param::definition::Given<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ifcx_param::definition::Handedness
 pub ifcx_param::definition::Handedness::Mirrored
 pub ifcx_param::definition::Handedness::Normal
@@ -166,6 +187,20 @@ impl core::fmt::Debug for ifcx_param::definition::Handedness
 pub fn ifcx_param::definition::Handedness::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for ifcx_param::definition::Handedness
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Handedness
+#[non_exhaustive] pub enum ifcx_param::definition::InstanceFailure
+pub ifcx_param::definition::InstanceFailure::Bake(ifcx_param::definition::BakeError)
+pub ifcx_param::definition::InstanceFailure::Evaluation(ifcx_param::carrier::NodeFailure)
+pub ifcx_param::definition::InstanceFailure::Stopped
+impl core::clone::Clone for ifcx_param::definition::InstanceFailure
+pub fn ifcx_param::definition::InstanceFailure::clone(&self) -> ifcx_param::definition::InstanceFailure
+impl core::cmp::PartialEq for ifcx_param::definition::InstanceFailure
+pub fn ifcx_param::definition::InstanceFailure::eq(&self, other: &ifcx_param::definition::InstanceFailure) -> bool
+impl core::error::Error for ifcx_param::definition::InstanceFailure
+impl core::fmt::Debug for ifcx_param::definition::InstanceFailure
+pub fn ifcx_param::definition::InstanceFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::definition::InstanceFailure
+pub fn ifcx_param::definition::InstanceFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::InstanceFailure
 #[non_exhaustive] pub enum ifcx_param::definition::LoadError
 pub ifcx_param::definition::LoadError::Invalid
 pub ifcx_param::definition::LoadError::Invalid::code: &'static str
@@ -273,6 +308,51 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+pub struct ifcx_param::definition::FileLimits
+pub ifcx_param::definition::FileLimits::cost: u64
+pub ifcx_param::definition::FileLimits::instances: u64
+pub ifcx_param::definition::FileLimits::lookup: u64
+pub ifcx_param::definition::FileLimits::vertices: u64
+impl core::clone::Clone for ifcx_param::definition::FileLimits
+pub fn ifcx_param::definition::FileLimits::clone(&self) -> ifcx_param::definition::FileLimits
+impl core::cmp::Eq for ifcx_param::definition::FileLimits
+impl core::cmp::PartialEq for ifcx_param::definition::FileLimits
+pub fn ifcx_param::definition::FileLimits::eq(&self, other: &ifcx_param::definition::FileLimits) -> bool
+impl core::default::Default for ifcx_param::definition::FileLimits
+pub fn ifcx_param::definition::FileLimits::default() -> Self
+impl core::fmt::Debug for ifcx_param::definition::FileLimits
+pub fn ifcx_param::definition::FileLimits::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::definition::FileLimits
+impl core::marker::StructuralPartialEq for ifcx_param::definition::FileLimits
+pub struct ifcx_param::definition::FileRun
+impl ifcx_param::definition::FileRun
+pub fn ifcx_param::definition::FileRun::evaluate<'a>(&'a mut self, instances: alloc::vec::Vec<ifcx_param::definition::Instance<'a>>, profile: &'a [alloc::string::String], resolver: &'a dyn ifcx_param::definition::Resolve, kernel: &'a mut dyn ifcx_param::kernel::Kernel) -> impl core::iter::traits::iterator::Iterator<Item = (&'a str, core::result::Result<(ifcx_param::definition::Evaluation, ifcx_param::definition::Bake), ifcx_param::definition::InstanceFailure>)> + 'a
+pub fn ifcx_param::definition::FileRun::flex(&mut self, document: &ifcx_param::document::Document, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::document::Flex>
+pub fn ifcx_param::definition::FileRun::new(limits: ifcx_param::definition::FileLimits) -> Self
+pub fn ifcx_param::definition::FileRun::stopped(&self) -> core::option::Option<&ifcx_param::definition::FileStop>
+impl core::fmt::Debug for ifcx_param::definition::FileRun
+pub fn ifcx_param::definition::FileRun::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ifcx_param::definition::FileStop
+pub ifcx_param::definition::FileStop::limit: ifcx_param::definition::FileLimit
+pub ifcx_param::definition::FileStop::path: core::option::Option<alloc::string::String>
+impl core::clone::Clone for ifcx_param::definition::FileStop
+pub fn ifcx_param::definition::FileStop::clone(&self) -> ifcx_param::definition::FileStop
+impl core::cmp::Eq for ifcx_param::definition::FileStop
+impl core::cmp::PartialEq for ifcx_param::definition::FileStop
+pub fn ifcx_param::definition::FileStop::eq(&self, other: &ifcx_param::definition::FileStop) -> bool
+impl core::fmt::Debug for ifcx_param::definition::FileStop
+pub fn ifcx_param::definition::FileStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::definition::FileStop
+pub fn ifcx_param::definition::FileStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::FileStop
+pub struct ifcx_param::definition::Instance<'a>
+pub ifcx_param::definition::Instance::definition: &'a ifcx_param::definition::Definition
+pub ifcx_param::definition::Instance::given: ifcx_param::definition::Given<'a>
+pub ifcx_param::definition::Instance::path: &'a str
+impl<'a> core::clone::Clone for ifcx_param::definition::Instance<'a>
+pub fn ifcx_param::definition::Instance<'a>::clone(&self) -> ifcx_param::definition::Instance<'a>
+impl<'a> core::fmt::Debug for ifcx_param::definition::Instance<'a>
+pub fn ifcx_param::definition::Instance<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Meshes(_)
 impl ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::insert(&mut self, digest: impl core::convert::Into<alloc::string::String>, bytes: &str) -> core::result::Result<(), &'static str>

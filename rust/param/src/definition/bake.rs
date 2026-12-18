@@ -9,6 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::eval::Evaluation;
+use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest};
 use crate::jcs::{write_number, JcsError, Value};
@@ -163,10 +164,27 @@ impl Evaluation {
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
     /// Shared children follow in use-site order, all under the same output limits.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
-        self.bake_with(kernel, &mut Budget::default())
+        self.bake_in(kernel, None)
     }
 
-    fn bake_with(&self, kernel: &mut dyn Kernel, budget: &mut Budget) -> Result<Bake, BakeError> {
+    /// As [`Evaluation::bake`], each mesh also charged to `file`.
+    pub(super) fn bake_in(
+        &self,
+        kernel: &mut dyn Kernel,
+        file: Option<&FileMeter>,
+    ) -> Result<Bake, BakeError> {
+        let mut budget = Budget {
+            file,
+            ..Budget::default()
+        };
+        self.bake_with(kernel, &mut budget)
+    }
+
+    fn bake_with(
+        &self,
+        kernel: &mut dyn Kernel,
+        budget: &mut Budget<'_>,
+    ) -> Result<Bake, BakeError> {
         let records = self.records();
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
@@ -325,7 +343,8 @@ impl Evaluation {
 
 /// What one instance has baked so far, against `limitOutput`.
 #[derive(Default)]
-struct Budget {
+struct Budget<'f> {
+    file: Option<&'f FileMeter>,
     bytes: usize,
     vertices: usize,
     /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
@@ -333,10 +352,14 @@ struct Budget {
     floor: usize,
 }
 
-impl Budget {
-    /// Charges a mesh of the instance against `limitOutput`.
-    fn charge(&mut self, mesh: &Mesh) -> Result<(), BakeError> {
+impl Budget<'_> {
+    /// Charges the mesh of the record at `path` against the per-file vertices, then
+    /// `limitOutput`.
+    fn charge(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
         let n = mesh.points.len();
+        if !file::charge(self.file, FileLimit::Vertices, n as u64) {
+            return Err(BakeError::Pending { path: path.into() });
+        }
         self.vertices = self.vertices.saturating_add(n);
         let floor = n
             .saturating_mul(8)
@@ -357,7 +380,7 @@ fn solid(
     kernel: &mut dyn Kernel,
     supplied: &BTreeMap<String, Arc<Mesh>>,
     mesh: &mut Mesh,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     let path = text(record.get_member("path")).to_string();
     match text(record.get_member("record")) {
@@ -366,7 +389,7 @@ fn solid(
             let local = supplied
                 .get(digest)
                 .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
-            budget.charge(local)?;
+            budget.charge(local, &path)?;
             place(local, record, &path, mesh)
         }
         _ => place(
@@ -384,7 +407,7 @@ fn kernel_solid(
     record: &Value,
     kernel: &mut dyn Kernel,
     path: &str,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<Mesh, BakeError> {
     let rejected = |reason: &str| BakeError::Rejected {
         path: path.to_string(),
@@ -410,7 +433,7 @@ fn kernel_solid(
             kernel.revolve(&outline, angle).map_err(failed)?,
         ),
     };
-    budget.charge(&local)?;
+    budget.charge(&local, path)?;
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
     if local != want {

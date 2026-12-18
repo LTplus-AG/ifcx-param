@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
+  default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
+  of a file in node path order, each `Given` as a composed node or as values, and
+  `FileRun::flex` charges a flex case to the same budget. `FileRun::stopped` gives the diagnostic,
+  a `FileStop`, once a limit is exceeded. Single evaluations charge no file, as before.
+- `conformance`: new kind `FileLimits` for `file-limits.json`, 20/20. `identity.json` gains a
+  parent path in uppercase, 23/23.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent
   path and the `Step`s of its address; `global_id` gives the GlobalId of any UUID path.

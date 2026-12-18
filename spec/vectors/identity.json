@@ -139,6 +139,21 @@
       "globalId": "1PqyYZRDPSfOjVrQ0FyGp0"
     },
     {
+      "name": "parent path with uppercase letters, taken as written",
+      "parentPath": "0B9E3C52-7F0A-4D4E-9A51-3C1F8E2D6A70",
+      "steps": [
+        {
+          "op": "handle",
+          "keys": []
+        }
+      ],
+      "useSite": "handle",
+      "childName": "handle",
+      "preimage": "0B9E3C52-7F0A-4D4E-9A51-3C1F8E2D6A70/handle",
+      "path": "6564dd69-c109-54b9-8fa7-ff064c8f4f91",
+      "globalId": "1bPDrfmGbKkO_d$mPCZq_H"
+    },
+    {
       "name": "key with every allowed character class",
       "parentPath": "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70",
       "steps": [

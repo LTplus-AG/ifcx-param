@@ -16,6 +16,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * [The static recurrence](#the-static-recurrence)
 * [Units, exponents and digits](#units-exponents-and-digits)
 * [Vectors](#vectors)
+* [File vectors](#file-vectors)
 * [Decisions](#decisions)
 
 ## Rules
@@ -104,6 +105,31 @@ instances-evaluated and vertices-baked limits at every use site that places them
 case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
+
+Each placement of a shared child, reused or not, also charges the per-instance limits
+(`limitLookup`, `limitRecords`, `limitOutput`) at its use site, as if it were evaluated there, so
+reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
+all expanded uses draw from the same per-instance limits
+([Evaluation order](evaluation.md#evaluation-order)).
+
+The per-file rows count as follows:
+
+* **Instances evaluated**: one for each top-level instance, when its evaluation starts, and one for
+  each placement of a generated child, after the bindings and value tests of its `use` and before
+  its own evaluation. A flex case counts none, nor do the children it generates.
+* **Vertices baked**: as `limitOutput` counts them, each mesh when it is made.
+* **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
+  slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
+  `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.
+* **`lookup` units**: each charge `limitLookup` counts, when it counts it.
+
+An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
+failed one, charges the file nothing, so it cannot make the instance pending
+([Canonical order](evaluation.md#canonical-order)).
+
+Provisional, until the maintainer rules: an instance that fails or is not evaluable keeps what it
+charged, the charge that exceeded its instance limit included; and nothing fixes where a file's flex
+cases fall in the order of its instances.
 
 | Kind | Limit | Placeholder | On exceed |
 |---|---|---|---|
@@ -243,6 +269,35 @@ From this directory, after `npm ci --ignore-scripts`:
 ```sh
 node tools/limits.mjs           # checks
 node tools/limits.mjs --write   # regenerates vectors/limits.json
+```
+
+## File vectors
+
+[vectors/file-limits.json](vectors/file-limits.json) holds the vectors of the
+[per-file limits](#watchdogs-and-per-file-limits), in strict JSON with one definition and one case
+per line. The file holds `format`, `description`, `limits` (each per-file limit's number in the
+table: `instances`, `vertices`, `cost` and `lookup`), `definitions`, a map from `<id>@<version>` to
+source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in the
+[vectors](#vectors) above. A case has:
+
+* `id`;
+* `limits`, optional: the per-file limits it lowers, the others keeping their number;
+* `instances`: the top-level instances of one file, in no order, each a `path`, the `definition` it
+  pins and its resolved `values`, if any, in their stored form. Each evaluates under the bake
+  profile `{"representations": ["Body"]}` and is baked;
+* `expect`: `instances`, the outcome of each in evaluation order, and `stopped` when a per-file
+  limit was exceeded: the `limit` and the `path` of the instance being evaluated. An outcome is the
+  `path` and a `status`: `evaluated` with `vertices`, the points of all its meshes, those of its
+  generated children included; `failed` with the `code`, which a failed check has not; or `pending`.
+
+`tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
+counts each case again: it walks the ops with the example tools' evaluator and the block mesh of
+`tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
+its total and one past it. No case covers flex cases or rests on a provisional point above.
+
+```sh
+node tools/file-limits.mjs           # checks
+node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
 ```
 
 ## Decisions

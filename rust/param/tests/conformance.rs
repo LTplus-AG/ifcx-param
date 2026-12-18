@@ -41,8 +41,9 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
+    ("file-limits.json", FileLimits, 20, 20),
     ("hashes.json", Hashes, 103, 103),
-    ("identity.json", Identity, 22, 22),
+    ("identity.json", Identity, 23, 23),
     ("limits.json", Limits, 43, 43),
     ("load.json", Load, 14, 14),
     ("lowering.json", Lowering, 244, 244),
@@ -975,7 +976,7 @@ fn identity_is_computed_not_read() {
         }
         let report = run(Kind::Identity, &canonical_string(&file).unwrap()).unwrap();
         let tally = report.tally();
-        assert_eq!(tally.pass + tally.fail, 22);
+        assert_eq!(tally.pass + tally.fail, 23);
         tally.fail
     };
     assert_eq!(failing("cases", &|_| {}), 0);
@@ -987,13 +988,13 @@ fn identity_is_computed_not_read() {
         "path",
         "globalId",
     ] {
-        assert_eq!(failing("cases", &set(member, r#""x""#)), 10, "{member}");
+        assert_eq!(failing("cases", &set(member, r#""x""#)), 11, "{member}");
     }
     let steps = set("steps", r#"[{"op": "zz", "keys": []}]"#);
-    assert_eq!(failing("cases", &steps), 10);
+    assert_eq!(failing("cases", &steps), 11);
     let uuid = r#""00000000-0000-0000-0000-000000000000""#;
     for (member, v) in [("url", uuid), ("uuid", uuid), ("name", r#""x""#)] {
-        assert_eq!(failing("namespace", &set(member, v)), 10, "{member}");
+        assert_eq!(failing("namespace", &set(member, v)), 11, "{member}");
     }
     // A well-formed key gives a child whatever `error` states; another message is not the key's.
     assert_eq!(failing("errors", &steps), 7);

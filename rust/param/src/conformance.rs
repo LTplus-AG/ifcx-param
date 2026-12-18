@@ -77,6 +77,9 @@ pub enum Kind {
     /// Limit boundary vectors (`spec/limits.md`, Vectors): each case is accepted or raises its
     /// limit's code.
     Limits,
+    /// Per-file limit vectors (`spec/limits.md`, File vectors): each case evaluates a list of
+    /// instances under limits it may lower.
+    FileLimits,
     /// Load error vectors (`spec/evaluation.md`, Load vectors): each case's document fails to
     /// load with exactly its list of diagnostics, sorted by field path.
     Load,
@@ -410,6 +413,11 @@ fn layout(kind: Kind) -> Layout {
             &["cases"],
             &["format", "description", "limits"],
             Cases::Run(|x, _, c| limits::run(x.file, c)),
+        ),
+        Kind::FileLimits => (
+            &["cases"],
+            &["format", "description", "limits", "definitions"],
+            Cases::Run(|x, _, c| file_limits::run(x.file, c).unwrap_or_else(Outcome::Fail)),
         ),
         Kind::Load => (
             &["cases"],
@@ -2403,6 +2411,177 @@ mod limits {
             expressions::Loaded::DeclarationError(first, ..) => Verdict::ScopeFails(first),
             expressions::Loaded::Broken(e) => Verdict::Broken(e),
         }
+    }
+}
+
+mod file_limits {
+    //! `Kind::FileLimits`: a case's `instances` evaluate and bake through one
+    //! [`FileRun`], under the spec's per-file limits, which the file's `limits` states, with
+    //! those the case lowers. Each result, in evaluation order, and what stopped the run must be
+    //! what `expect` states.
+
+    use super::*;
+    use crate::carrier::NodeFailure;
+    use crate::definition::{
+        Bake, BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance,
+        InstanceFailure,
+    };
+    use crate::kernel::{spec_mesh, Kernel, KernelFailure};
+
+    const INSTANCE: Shape = Shape::Object(
+        &[
+            ("path", Shape::Str),
+            ("definition", Shape::Str),
+            ("values", Shape::Map(&Shape::Any)),
+        ],
+        &["path", "definition"],
+    );
+    const RESULT: Shape = Shape::Object(
+        &[
+            ("path", Shape::Str),
+            ("status", Shape::Str),
+            ("code", Shape::Str),
+            ("vertices", Shape::Any),
+        ],
+        &["path", "status"],
+    );
+    const STOPPED: Shape = Shape::Object(
+        &[("limit", Shape::Str), ("path", Shape::Str)],
+        &["limit", "path"],
+    );
+    const CASE: Shape = Shape::Object(
+        &[
+            ("id", Shape::Str),
+            ("limits", Shape::Map(&Shape::Any)),
+            ("instances", Shape::List(&INSTANCE)),
+            (
+                "expect",
+                Shape::Object(
+                    &[("instances", Shape::List(&RESULT)), ("stopped", STOPPED)],
+                    &["instances"],
+                ),
+            ),
+        ],
+        &["id", "instances", "expect"],
+    );
+
+    /// The kernel of the rules.
+    struct Rules;
+
+    impl Kernel for Rules {
+        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
+            spec_mesh(outline, levels)
+        }
+    }
+
+    pub(super) fn run(file: &Value, case: &Value) -> Result<Outcome, String> {
+        check(case, CASE, "case")?;
+        let mut limits = FileLimits::default();
+        let stated = limits;
+        lower(&mut limits, get(file, "limits"))?;
+        if limits != stated {
+            return Err(format!("the file's limits are not {stated:?}"));
+        }
+        lower(&mut limits, get(case, "limits"))?;
+        let resolve = bundle_resolver(get(file, "definitions"));
+        let mut definitions = BTreeMap::new();
+        let mut given = Vec::new();
+        for instance in items(get(case, "instances")) {
+            let pin = text(instance, "definition")?;
+            let source = resolve(pin, "").ok_or(format!("no definition {pin}"))?;
+            let document = crate::document::Document::load_with(&source, &resolve)
+                .map_err(|e| format!("{pin} does not load: {e:?}"))?;
+            definitions.insert(pin, document);
+            given.push((text(instance, "path")?, pin, owned(get(instance, "values"))));
+        }
+        let context = Context::default();
+        let instances = given
+            .iter()
+            .map(|(path, pin, values)| Instance {
+                path,
+                definition: definitions[pin].definition(),
+                given: Given::Values(values, &context),
+            })
+            .collect();
+        let mut run = FileRun::new(limits);
+        let mut kernel = Rules;
+        let results = run
+            .evaluate(instances, &[], &resolve, &mut kernel)
+            .map(|(path, result)| {
+                let mut out = BTreeMap::from([("path".to_string(), Value::String(path.into()))]);
+                out.extend(status(result.map(|(_, bake)| bake))?);
+                Ok(Value::Object(out))
+            })
+            .collect::<Result<_, String>>()?;
+        let mut got = BTreeMap::from([("instances".to_string(), Value::Array(results))]);
+        if let Some(stop) = run.stopped() {
+            let limit = match stop.limit {
+                FileLimit::Instances => "instances",
+                FileLimit::Vertices => "vertices",
+                FileLimit::Cost => "cost",
+                FileLimit::Lookup => "lookup",
+            };
+            let path = stop.path.clone().unwrap_or_default();
+            let stop = [("limit", limit.to_string()), ("path", path)];
+            let stop = stop.map(|(k, v)| (k.to_string(), Value::String(v)));
+            got.insert("stopped".into(), Value::Object(stop.into()));
+        }
+        let want = get(case, "expect").map(canon).unwrap_or_default();
+        same("the result", &canon(&Value::Object(got)), &want).map(|()| Outcome::Pass)
+    }
+
+    /// Sets each limit `given` states.
+    fn lower(limits: &mut FileLimits, given: Option<&Value>) -> Result<(), String> {
+        for (name, n) in entries(given) {
+            let limit = match name.as_str() {
+                "instances" => &mut limits.instances,
+                "vertices" => &mut limits.vertices,
+                "cost" => &mut limits.cost,
+                "lookup" => &mut limits.lookup,
+                _ => return Err(format!("no per-file limit {name:?}")),
+            };
+            *limit = match n {
+                Value::Number(n) if *n >= 0.0 && n.fract() == 0.0 => *n as u64,
+                _ => return Err(format!("a limit of {}", canon(n))),
+            };
+        }
+        Ok(())
+    }
+
+    /// An instance's `status`, with its `vertices` or `code`.
+    fn status(result: Result<Bake, InstanceFailure>) -> Result<Vec<(String, Value)>, String> {
+        let text = |s: &str| Value::String(s.into());
+        let (status, member) = match result {
+            Ok(bake) => {
+                let n = Value::Number(vertices(&bake) as f64);
+                ("evaluated", Some(("vertices", n)))
+            }
+            Err(InstanceFailure::Stopped) => ("pending", None),
+            Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(Failure::Check(_)))) => {
+                ("failed", None)
+            }
+            Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(
+                Failure::Limit { code }
+                | Failure::Charge { code, .. }
+                | Failure::Evaluation { code, .. },
+            ))) => ("failed", Some(("code", text(code)))),
+            Err(InstanceFailure::Bake(BakeError::LimitOutput)) => {
+                ("failed", Some(("code", text("limitOutput"))))
+            }
+            Err(e) => return Err(format!("an instance gives {e}")),
+        };
+        let members = [Some(("status", text(status))), member];
+        let members = members.into_iter().flatten();
+        Ok(members.map(|(k, v)| (k.to_string(), v)).collect())
+    }
+
+    /// The points of an instance's meshes, those of its generated children included.
+    fn vertices(bake: &Bake) -> usize {
+        let own = bake.children().values().map(|c| {
+            let mesh = c.attributes.get("usd::usdgeom::mesh");
+            items(mesh.and_then(|m| get(m, "points"))).len()
+        });
+        own.sum::<usize>() + bake.shared_children().values().map(vertices).sum::<usize>()
     }
 }
 

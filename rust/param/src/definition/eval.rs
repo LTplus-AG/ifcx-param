@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::bake::{marker, profile_outline};
+use super::file::{self, FileLimit, FileMeter};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
@@ -433,9 +434,11 @@ impl Mixes {
 
 /// What an evaluation keeps beside its result: each derived value that evaluated and each root
 /// check's outcome, which a later failure does not discard; and, when asked for with `Some`, the
-/// root's `sourceHash` values and each expanded use site's values in that form.
+/// root's `sourceHash` values and each expanded use site's values in that form. `file` is the
+/// budget of the file the instance belongs to, if any, which the evaluation charges.
 #[derive(Debug, Default)]
-pub(crate) struct Trace {
+pub(crate) struct Trace<'f> {
+    pub(crate) file: Option<&'f FileMeter>,
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
     pub(crate) values: Option<BTreeMap<String, Value>>,
@@ -535,7 +538,21 @@ impl Definition {
         profile: &[String],
         resolver: &dyn Resolve,
     ) -> Flex {
-        let mut trace = Trace::default();
+        self.flex_in(given, profile, resolver, None)
+    }
+
+    /// As [`Definition::flex`], charging `file`.
+    pub(super) fn flex_in(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+        file: Option<&FileMeter>,
+    ) -> Flex {
+        let mut trace = Trace {
+            file,
+            ..Trace::default()
+        };
         let result = self.flex_traced(given, profile, resolver, &mut trace);
         Flex {
             derived: trace.derived,
@@ -550,7 +567,7 @@ impl Definition {
         given: &BTreeMap<String, Value>,
         profile: &[String],
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let mut scope = Scope::new();
         for (name, members) in &self.enums {
@@ -599,7 +616,7 @@ impl Definition {
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let (mut resolved, mut source_values, slots, mut errors) =
             self.resolve(values, uris.is_some());
@@ -637,8 +654,10 @@ impl Definition {
                 return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
             }
         }
-        if let Some(nodes) = &nodes {
-            nodes.charge()?;
+        match &nodes {
+            Some(nodes) => nodes.charge(trace.file)?,
+            // Its own bounds passed the instance limits at load.
+            None => file::charge_cost(trace.file, self.cost)?,
         }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
@@ -663,7 +682,7 @@ impl Definition {
             frames: Vec::new(),
             records: 0,
             steps: Steps::new(STEPS),
-            meter: Meter::new(),
+            meter: Meter::new(trace.file),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
@@ -685,7 +704,7 @@ impl Definition {
     pub(super) fn finish(
         &self,
         run: &mut Run<'_>,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
         context: &super::Context,
     ) -> Result<Evaluation, Failure> {
         run.derive(&mut trace.derived)?;
@@ -1024,19 +1043,44 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
 }
 
 /// A single budget moves through all uses, including generated children.
-pub(super) struct Meter {
+pub(super) struct Meter<'f> {
+    file: Option<&'f FileMeter>,
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
 }
 
-impl Meter {
-    pub(super) fn new() -> Self {
+impl<'f> Meter<'f> {
+    pub(super) fn new(file: Option<&'f FileMeter>) -> Self {
         Self {
+            file,
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
         }
+    }
+
+    /// Counts the placement of a generated child towards the per-file limit, which a `false`
+    /// says it exceeds.
+    pub(super) fn child(&self) -> bool {
+        file::charge(self.file, FileLimit::Instances, 1)
+    }
+
+    /// Whether the scan watchdog or a per-file limit tripped: either leaves the instance pending.
+    fn stopped(&self) -> bool {
+        self.scans.tripped() || self.file.is_some_and(|f| f.exceeded().is_some())
+    }
+
+    /// Charges `limitLookup` and the per-file limit, which comes first where both are exceeded
+    /// (`spec/limits.md`).
+    fn lookup(&mut self, units: u64) -> Result<(), EvalError> {
+        if !file::charge(self.file, FileLimit::Lookup, units) {
+            return Err(EvalError::new(
+                EvalErrorCode::LimitLookup,
+                "the per-file lookup units are exceeded",
+            ));
+        }
+        self.lookups.charge(units)
     }
 
     // Called just before a real scan, including eager trace work and diagnostic
@@ -1058,7 +1102,7 @@ impl Meter {
     ) -> Result<(), EvalError> {
         // A direct lookup must pass its semantic limit before attempting a scan.
         if let Charge::Lookup(units, table) = charge {
-            self.lookups.charge(units)?;
+            self.lookup(units)?;
             self.scans.charge(units)?;
             reads.insert(table);
             return Ok(());
@@ -1073,7 +1117,7 @@ impl Meter {
                     }
                 }
                 Charge::Lookup(units, table) => {
-                    self.lookups.charge(units)?;
+                    self.lookup(units)?;
                     reads.insert(table);
                 }
                 Charge::List(bytes) => {
@@ -1108,7 +1152,7 @@ pub(super) struct Run<'d> {
     pub(super) records: usize,
     /// The kernel-steps watchdog, over every use the instance expands.
     pub(super) steps: Steps,
-    pub(super) meter: Meter,
+    pub(super) meter: Meter<'d>,
     pub(super) deferred: BTreeMap<String, Vec<Charge>>,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
     pub(super) keys: Vec<String>,
@@ -1205,7 +1249,7 @@ impl Run<'_> {
             self.meter.apply(event, &mut self.deferred, &mut self.reads)
         })
         .map_err(|e| {
-            if self.meter.scans.tripped() {
+            if self.meter.stopped() {
                 return Failure::Pending { path: path.into() };
             }
             if matches!(
@@ -1285,6 +1329,9 @@ impl Run<'_> {
             }
             if let (Ok(()), Some(f)) = (&result, failure) {
                 result = Err(f);
+                // The instance has failed: the checks left only report, so they charge the file
+                // nothing and cannot turn the failure into a pending instance.
+                self.meter.file = None;
             }
         }
         result
@@ -1719,7 +1766,7 @@ mod meter_tests {
 
     #[test]
     fn at_the_list_byte_limit_a_diamond_charges_the_dependency_once() {
-        let mut meter = Meter::new();
+        let mut meter = Meter::new(None);
         let mut deferred = BTreeMap::from([
             ("left".into(), vec![Charge::Read("common".into())]),
             ("right".into(), vec![Charge::Read("common".into())]),

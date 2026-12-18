@@ -1,0 +1,298 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Evaluating and baking the top-level instances of a file under the per-file limits
+//! (`spec/limits.md`, Watchdogs and per-file limits).
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::fmt;
+
+use super::eval::Trace;
+use super::{Bake, BakeError, Context, Definition, Evaluation, Failure, Resolve};
+use crate::carrier::{Composition, NodeFailure};
+use crate::document::{Document, Flex};
+use crate::jcs::Value;
+use crate::kernel::Kernel;
+
+/// The per-file limits. The default is the spec's; a limit of N allows N.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileLimits {
+    /// Instances evaluated: each top-level instance, and each placement of a generated child.
+    pub instances: u64,
+    /// Vertices baked, as `limitOutput` counts them.
+    pub vertices: u64,
+    /// Weighted cost, as `limitCost` counts it, over all instances and flex cases.
+    pub cost: u64,
+    /// `lookup` units, as `limitLookup` counts them, over all instances and flex cases.
+    pub lookup: u64,
+}
+
+impl Default for FileLimits {
+    fn default() -> Self {
+        Self {
+            instances: 100_000,
+            vertices: 50_000_000,
+            cost: 1_000_000_000,
+            lookup: 1_000_000_000,
+        }
+    }
+}
+
+/// One of [`FileLimits`]. It has no registry code: exceeding it is no error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FileLimit {
+    /// [`FileLimits::instances`].
+    Instances,
+    /// [`FileLimits::vertices`].
+    Vertices,
+    /// [`FileLimits::cost`].
+    Cost,
+    /// [`FileLimits::lookup`].
+    Lookup,
+}
+
+/// The diagnostic of a file whose evaluation stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FileStop {
+    /// The limit exceeded.
+    pub limit: FileLimit,
+    /// The path of the top-level instance being evaluated; `None` for a flex case.
+    pub path: Option<String>,
+}
+
+impl fmt::Display for FileStop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let what = match self.limit {
+            FileLimit::Instances => "instances evaluated",
+            FileLimit::Vertices => "vertices baked",
+            FileLimit::Cost => "weighted cost",
+            FileLimit::Lookup => "lookup units",
+        };
+        write!(f, "evaluation stopped at the per-file limit on {what}, at ")?;
+        match &self.path {
+            Some(path) => write!(f, "instance {path}"),
+            None => f.write_str("a flex case"),
+        }
+    }
+}
+
+/// What is left of each per-file limit, and the first one exceeded. A charge takes `&self`, so
+/// every definition an instance expands draws from the one meter.
+#[derive(Debug)]
+pub(crate) struct FileMeter {
+    /// By `FileLimit as usize`.
+    left: [Cell<u64>; 4],
+    exceeded: Cell<Option<FileLimit>>,
+}
+
+impl FileMeter {
+    pub(super) fn exceeded(&self) -> Option<FileLimit> {
+        self.exceeded.get()
+    }
+}
+
+/// Charges `units` to the file, if there is one; `false` once any per-file limit is exceeded.
+#[must_use]
+pub(super) fn charge(file: Option<&FileMeter>, limit: FileLimit, units: u64) -> bool {
+    let Some(meter) = file else { return true };
+    if meter.exceeded().is_some() {
+        return false;
+    }
+    let left = &meter.left[limit as usize];
+    match left.get().checked_sub(units) {
+        Some(rest) => left.set(rest),
+        None => meter.exceeded.set(Some(limit)),
+    }
+    meter.exceeded().is_none()
+}
+
+/// Charges an instance's weighted cost, in step 4.
+pub(super) fn charge_cost(file: Option<&FileMeter>, cost: u64) -> Result<(), Failure> {
+    if charge(file, FileLimit::Cost, cost) {
+        Ok(())
+    } else {
+        Err(Failure::Pending { path: "#".into() })
+    }
+}
+
+/// A top-level instance of a file.
+#[derive(Debug, Clone)]
+pub struct Instance<'a> {
+    /// Its node path, as the file writes it.
+    pub path: &'a str,
+    /// The definition it pins.
+    pub definition: &'a Definition,
+    /// Its values.
+    pub given: Given<'a>,
+}
+
+/// Where an [`Instance`]'s values come from.
+#[derive(Debug, Clone)]
+pub enum Given<'a> {
+    /// The composed occurrence, as [`Definition::evaluate_node_with`] takes it.
+    Node(&'a Composition<'a>),
+    /// Resolved values and their context, as [`Definition::evaluate_in`] takes them.
+    Values(&'a BTreeMap<String, Value>, &'a Context),
+}
+
+/// Why a top-level instance has no result.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum InstanceFailure {
+    /// It did not evaluate.
+    Evaluation(NodeFailure),
+    /// It did not bake.
+    Bake(BakeError),
+    /// A per-file limit stopped the evaluation at it or before it: it is pending
+    /// ([`FileRun::stopped`] gives the diagnostic).
+    Stopped,
+}
+
+impl fmt::Display for InstanceFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Evaluation(e) => e.fmt(f),
+            Self::Bake(e) => e.fmt(f),
+            Self::Stopped => f.write_str("pending: a per-file limit stopped the evaluation"),
+        }
+    }
+}
+
+impl std::error::Error for InstanceFailure {}
+
+/// The evaluation of one file: the budget its flex cases and top-level instances share.
+///
+/// The per-file wall time is the host's, since this crate reads no clock. A host that runs out
+/// of time drops the iterator [`FileRun::evaluate`] returns, which leaves the instances it has not
+/// given pending. To stop within an instance, its [`Kernel`] returns
+/// [`KernelFailure::Pending`](crate::kernel::KernelFailure::Pending), which leaves that instance
+/// pending, and the host then drops the iterator.
+#[derive(Debug)]
+pub struct FileRun {
+    meter: FileMeter,
+    stopped: Option<FileStop>,
+}
+
+impl FileRun {
+    /// A run with nothing charged yet.
+    pub fn new(limits: FileLimits) -> Self {
+        let FileLimits {
+            instances,
+            vertices,
+            cost,
+            lookup,
+        } = limits;
+        Self {
+            meter: FileMeter {
+                left: [instances, vertices, cost, lookup].map(Cell::new),
+                exceeded: Cell::new(None),
+            },
+            stopped: None,
+        }
+    }
+
+    /// Evaluates and bakes `instances` one by one, in the order of their paths by UTF-16 code
+    /// units, whatever order they are given in. Each item is an instance's path and its result,
+    /// computed when the iterator reaches it. Once a per-file limit is exceeded, the instance
+    /// being evaluated and every later one give [`InstanceFailure::Stopped`].
+    pub fn evaluate<'a>(
+        &'a mut self,
+        mut instances: Vec<Instance<'a>>,
+        profile: &'a [String],
+        resolver: &'a dyn Resolve,
+        kernel: &'a mut dyn Kernel,
+    ) -> impl Iterator<Item = (&'a str, Result<(Evaluation, Bake), InstanceFailure>)> + 'a {
+        instances.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
+        instances.into_iter().map(move |instance| {
+            let result = self.instance(&instance, profile, resolver, kernel);
+            (instance.path, result)
+        })
+    }
+
+    /// As [`Document::flex_with`], the case's weighted cost and `lookup` units charged to the
+    /// file. `None` when a per-file limit interrupts the case or stopped the run before it.
+    pub fn flex(
+        &mut self,
+        document: &Document,
+        values: &BTreeMap<String, Value>,
+        representations: &[String],
+        resolver: &dyn Resolve,
+    ) -> Option<Flex> {
+        if self.stopped.is_some() {
+            return None;
+        }
+        // A flex case is no instance of the file, so neither are the children it generates.
+        let instances = &self.meter.left[FileLimit::Instances as usize];
+        let left = instances.replace(u64::MAX);
+        let definition = document.definition();
+        let flex = definition.flex_in(values, representations, resolver, Some(&self.meter));
+        instances.set(left);
+        self.settle(None).then_some(flex)
+    }
+
+    /// The limit that stopped the evaluation and where, once one has.
+    pub fn stopped(&self) -> Option<&FileStop> {
+        self.stopped.as_ref()
+    }
+
+    /// Records a limit exceeded at the instance at `path`, or in a flex case; whether none was.
+    fn settle(&mut self, path: Option<&str>) -> bool {
+        self.stopped = self.meter.exceeded().map(|limit| FileStop {
+            limit,
+            path: path.map(str::to_string),
+        });
+        self.stopped.is_none()
+    }
+
+    fn instance(
+        &mut self,
+        instance: &Instance<'_>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+        kernel: &mut dyn Kernel,
+    ) -> Result<(Evaluation, Bake), InstanceFailure> {
+        if self.stopped.is_some() {
+            return Err(InstanceFailure::Stopped);
+        }
+        let result = self.evaluate_and_bake(instance, profile, resolver, kernel);
+        match self.settle(Some(instance.path)) {
+            true => result,
+            false => Err(InstanceFailure::Stopped),
+        }
+    }
+
+    fn evaluate_and_bake(
+        &self,
+        instance: &Instance<'_>,
+        profile: &[String],
+        resolver: &dyn Resolve,
+        kernel: &mut dyn Kernel,
+    ) -> Result<(Evaluation, Bake), InstanceFailure> {
+        let file = Some(&self.meter);
+        if !charge(file, FileLimit::Instances, 1) {
+            return Err(InstanceFailure::Stopped);
+        }
+        let mut trace = Trace {
+            file,
+            ..Trace::default()
+        };
+        let definition = instance.definition;
+        let evaluation = match instance.given {
+            Given::Node(node) => {
+                definition.evaluate_node_traced(node, profile, resolver, &mut trace)
+            }
+            Given::Values(values, context) => definition
+                .run(values, None, profile, context, resolver, &mut trace)
+                .map_err(NodeFailure::Evaluation),
+        }
+        .map_err(InstanceFailure::Evaluation)?;
+        let bake = evaluation
+            .bake_in(kernel, file)
+            .map_err(InstanceFailure::Bake)?;
+        Ok((evaluation, bake))
+    }
+}

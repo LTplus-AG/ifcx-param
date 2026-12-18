@@ -56,6 +56,7 @@ const identity = {
     idCase('the same use through a second non-shared use', P, [{ op: 'leaf', keys: ['right'] }, { op: 'handle', keys: ['h1'] }]),
     idCase('through a non-shared use, no repeats', P, [{ op: 'leaf', keys: [] }, { op: 'handle', keys: [] }]),
     idCase('parent is a generated child', nested, [{ op: 'handle', keys: [] }]),
+    idCase('parent path with uppercase letters, taken as written', P.toUpperCase(), [{ op: 'handle', keys: [] }]),
     idCase('key with every allowed character class', P, [{ op: 'handle', keys: ['Az09_.-'] }]),
     idCase('key of 64 characters', P, [{ op: 'handle', keys: ['k'.repeat(64)] }]),
   ],
