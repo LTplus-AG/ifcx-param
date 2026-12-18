@@ -41,7 +41,7 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 103, 90),
+    ("hashes.json", Hashes, 103, 103),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),
@@ -129,7 +129,7 @@ fn an_unstated_handedness_fails_unless_generated() {
             case.remove("useSite");
         })
     };
-    assert_eq!(outcome(HASHES), Wait(NotYet::Subset));
+    assert_eq!(outcome(HASHES), Pass);
     assert!(matches!(outcome(&plain(HASHES)), Fail(_)));
     // The rest of a generated child's preimage still compares: a wrong value fails.
     let wrong = edit_child(HASHES, |pre| {
@@ -139,12 +139,12 @@ fn an_unstated_handedness_fails_unless_generated() {
         values.insert("leverLength".into(), Value::Number(0.5));
     });
     assert!(
-        matches!(outcome(&wrong), Fail(why) if why.contains("without handedness")),
+        matches!(outcome(&wrong), Fail(why) if why.contains("the preimage")),
         "{:?}",
         outcome(&wrong)
     );
-    // A useSite case must state `normal` or `mirrored`; a mirrored one compares the rest of
-    // its preimage, then waits.
+    // A useSite case must state `normal` or `mirrored`; changing only preimage fails against
+    // the case input, while updating both case context and preimage evaluates mirrored.
     let handed = |h: Option<Value>, lever: f64| {
         edit_child(HASHES, |pre| {
             let Some(Value::Object(c)) = pre.get_mut("context") else {
@@ -171,8 +171,15 @@ fn an_unstated_handedness_fails_unless_generated() {
         &handed(Some(Value::Bool(true)), 0.12),
         "not normal or mirrored"
     ));
-    assert_eq!(outcome(&handed(s("mirrored"), 0.12)), Wait(NotYet::Subset));
-    assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
+    assert!(fails(&handed(s("mirrored"), 0.12), "the preimage"));
+    let both_mirrored = edit_case(&handed(s("mirrored"), 0.12), |case| {
+        let Some(Value::Object(c)) = case.get_mut("context") else {
+            panic!("case context")
+        };
+        c.insert("handedness".into(), Value::String("mirrored".into()));
+    });
+    assert_eq!(outcome(&both_mirrored), Pass);
+    assert!(fails(&handed(s("mirrored"), 0.5), "the preimage"));
     // Handedness is checked before comparing an invented package read.
     let waiting = |h: Option<Value>| {
         let text = handed(h, 0.12);
@@ -186,19 +193,20 @@ fn an_unstated_handedness_fails_unless_generated() {
             );
         })
     };
-    assert!(fails(&waiting(s("normal")), "preimage"));
+    assert!(fails(&waiting(s("normal")), "the preimage"));
     assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
     assert!(fails(&waiting(None), "no handedness"));
-    assert!(fails(&waiting(s("mirrored")), "preimage"));
+    assert!(fails(&waiting(s("mirrored")), "the preimage"));
     let bare = edit_child(HASHES, |pre| {
         pre.remove("context");
     });
     assert!(fails(&bare, "context is not an object"));
-    // The lever handle names no `handedness`, so mirroring cannot change its evaluation: one
-    // that fails as `normal` fails mirrored too. (No vector yet has a generated child whose
-    // definition reads handedness, the case that waits.)
     for h in ["normal", "mirrored"] {
         let text = edit_case(&handed(s(h), 0.12), |case| {
+            let Some(Value::Object(c)) = case.get_mut("context") else {
+                panic!("case context")
+            };
+            c.insert("handedness".into(), Value::String(h.into()));
             let Some(Value::Object(given)) = case.get_mut("given") else {
                 panic!("given")
             };
@@ -253,6 +261,10 @@ fn a_mirrored_child_fails_on_invalid_values() {
             c.insert("handedness".into(), Value::String(hand.into()));
         });
         let text = edit_case(&handed, |case| {
+            let Some(Value::Object(c)) = case.get_mut("context") else {
+                panic!("case context")
+            };
+            c.insert("handedness".into(), Value::String(hand.into()));
             let Some(Value::Object(given)) = case.get_mut("given") else {
                 panic!("given")
             };
@@ -267,14 +279,13 @@ fn a_mirrored_child_fails_on_invalid_values() {
         matches!(&invalid, Fail(w) if w.contains("leverLength")),
         "{invalid:?}"
     );
-    // A negative length fails evaluation, not validation: it waits mirrored, fails normal.
-    let failing = outcome("mirrored", Value::Number(-0.12));
-    assert_eq!(failing, Wait(NotYet::Subset));
-    let normal = outcome("normal", Value::Number(-0.12));
-    assert!(
-        matches!(&normal, Fail(w) if w.starts_with("interval at")),
-        "{normal:?}"
-    );
+    for hand in ["mirrored", "normal"] {
+        let err = outcome(hand, Value::Number(-0.12));
+        assert!(
+            matches!(&err, Fail(w) if w.starts_with("interval at")),
+            "{hand}: {err:?}"
+        );
+    }
 }
 
 const HASHES: &str = include_str!("../../../spec/vectors/hashes.json");
@@ -805,7 +816,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
     let file = hashes_file_with(&encoding, &documents, &scenarios)
         .replace(
             r#""bodyKey": []"#,
-            r#""bodyKey": [{"name": "k2", "json": "[1]", "bytes": "[1]"}]"#,
+            r#""bodyKey": [{"name": "k2", "definition": "example.org/missing@1.0.0", "representation": "Body", "given": {}, "preimage": {}, "bytes": "{}"}]"#,
         )
         .replace(
             r#""dependencies": []"#,
@@ -837,7 +848,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 Pass,
                 s,
                 t,
-                Wait(NotYet::Stamps),
+                Wait(NotYet::Definition),
                 d1,
                 d2,
                 d3,
@@ -848,7 +859,7 @@ fn hash_cases_check_their_bytes_digests_and_scenarios() {
                 x,
                 y,
                 z,
-                Wait(NotYet::Stamps),
+                Wait(NotYet::Definition),
                 l3,
                 n2,
                 l4,
@@ -1008,6 +1019,91 @@ fn dependencies_are_computed_not_read() {
         let got = outcomes(&file);
         assert!(passed.iter().all(|id| fails("", &got[id])), "{got:?}");
     }
+}
+
+/// Every `hashes.json` case passes (`103/103`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
+#[test]
+fn body_keys_and_cuts_are_computed_not_read() {
+    let documents = carrier_documents();
+    let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
+    let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
+    assert_eq!(base_report.cases.len(), 103);
+    assert!(
+        base_report.cases.iter().all(|c| c.outcome == Pass),
+        "{:?}",
+        base_report
+            .cases
+            .iter()
+            .filter(|c| c.outcome != Pass)
+            .map(|c| (&c.id, &c.outcome))
+            .collect::<Vec<_>>()
+    );
+
+    let edit_list = |list: &str, name: &str, edit: fn(&mut BTreeMap<String, Value>)| {
+        let mut file = parse(HASHES).unwrap();
+        let Value::Object(lists) = &mut file else {
+            panic!("file not an object");
+        };
+        let Some(Value::Array(cases)) = lists.get_mut(list) else {
+            panic!("missing {list}");
+        };
+        let target = cases
+            .iter_mut()
+            .find_map(|c| match c {
+                Value::Object(m) if m.get("name") == Some(&Value::String(name.to_string())) => {
+                    Some(m)
+                }
+                _ => None,
+            })
+            .expect("target case exists");
+        edit(target);
+        let report = run_with(Kind::Hashes, &canonical_string(&file).unwrap(), &documents).unwrap();
+        report
+            .cases
+            .into_iter()
+            .find(|c| c.id == format!("{list}/{name}"))
+            .map(|c| c.outcome)
+            .expect("target case ran")
+    };
+
+    let bad_body_given = edit_list("bodyKey", "basin B600 Body", |m| {
+        let Some(Value::Object(g)) = m.get_mut("given") else {
+            panic!("given");
+        };
+        g.insert("width".into(), Value::Number(0.7));
+    });
+    assert!(
+        matches!(&bad_body_given, Fail(w) if w.contains("the preimage")),
+        "{bad_body_given:?}"
+    );
+
+    let bad_cut_base = edit_list(
+        "sourceHash",
+        "basin B600 as a cut host with one opening",
+        |m| {
+            m.insert(
+                "base".into(),
+                Value::String(format!("sha256-{}", "0".repeat(64))),
+            );
+        },
+    );
+    assert!(
+        matches!(&bad_cut_base, Fail(w) if w.contains("the preimage")),
+        "{bad_cut_base:?}"
+    );
+
+    let bad_cuts = edit_list(
+        "sourceHash",
+        "basin B600 as a cut host with one opening",
+        |m| {
+            m.insert("cuts".into(), Value::Array(Vec::new()));
+        },
+    );
+    assert!(
+        matches!(&bad_cuts, Fail(w) if w.contains("the preimage")),
+        "{bad_cuts:?}"
+    );
 }
 
 #[test]

@@ -47,7 +47,9 @@
 //! 7).
 
 mod bake;
+mod body_key;
 mod compose;
+mod context;
 mod cost;
 mod eval;
 mod expand;
@@ -68,6 +70,7 @@ use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
+pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
@@ -758,12 +761,6 @@ pub(crate) fn token(s: &str) -> String {
 }
 
 impl Definition {
-    /// Whether an expression names `handedness`, so its evaluation depends on it.
-    #[cfg(feature = "conformance")]
-    pub(crate) fn reads_handedness(&self) -> bool {
-        self.reads_handedness
-    }
-
     /// Loads a canonical definition document from its stored bytes: parsed with the document
     /// depth cap, rejected unless the bytes are canonical, checked against the definition schema
     /// (`spec/wire-schemas.md`, Use), then typed. Fails with every load error found, sorted by

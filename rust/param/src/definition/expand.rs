@@ -224,6 +224,7 @@ impl<'d> Run<'d> {
         // An input it does not bind reads the definition's defaults, shared by every use, so a
         // use costs its bindings and slot value, not its definition's inputs.
         let mut values = Values::over(&def.defaults);
+        values.value("handedness", Val::String(self.handedness.as_str().into()));
         let mut materials = BTreeMap::new();
         let site: String = std::iter::once(id)
             .chain(self.keys.iter().map(String::as_str))
@@ -379,6 +380,7 @@ impl<'d> Run<'d> {
                 node: reached,
                 passed,
                 requested: self.requested.clone(),
+                handedness: self.handedness,
                 child_order: Vec::new(),
                 children: BTreeMap::new(),
                 frames: Vec::new(),
@@ -396,8 +398,14 @@ impl<'d> Run<'d> {
                 lifted: None,
                 meshes: BTreeMap::new(),
             };
+            let child_context = super::context::Context {
+                handedness: self.handedness,
+                generated: true,
+                base: None,
+                cuts: Vec::new(),
+            };
             let evaluation = def
-                .finish(&mut child, &mut trace, true)
+                .finish(&mut child, &mut trace, &child_context)
                 .map_err(|e| e.under(&site))?;
             // Generated geometry has its own records and stamps, but draws from the
             // same instance limits as the use site and its following siblings.
@@ -418,6 +426,7 @@ impl<'d> Run<'d> {
         let mut nested = Run {
             def,
             requested: self.requested.clone(),
+            handedness: self.handedness,
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values,

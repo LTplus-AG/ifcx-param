@@ -93,16 +93,12 @@ pub enum NotYet {
     Frames,
     /// Mesh generation.
     Geometry,
-    /// The stamps a body key preimage is built from.
-    Stamps,
     /// A definition document the vectors name and do not hold, a pin two different documents
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (mixed-role tables, booleans and the other ops it does not evaluate yet) or
-    /// evaluates as `Unsupported` (a slot candidate that loads as `Unsupported`), a
-    /// `sourceHash` preimage with cuts or a base, or a generated child whose
-    /// handedness the slice cannot state.
+    /// (booleans and the other ops it does not evaluate yet) or evaluates as `Unsupported`
+    /// (a slot candidate that loads as `Unsupported`).
     Subset,
     /// A limit this crate does not bound yet, or reports under another code.
     Limit,
@@ -114,7 +110,6 @@ impl fmt::Display for NotYet {
             Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",
             Self::Geometry => "needs geometry",
-            Self::Stamps => "needs stamps",
             Self::Definition => "needs a definition the vectors do not hold",
             Self::Subset => "needs evaluation beyond the slice subset",
             Self::Limit => "needs the limit or its code",
@@ -577,7 +572,7 @@ fn evaluate_case(
     key: &str,
     values: Option<&Value>,
     bake: Option<&Value>,
-    mirrored: bool,
+    context: &crate::definition::Context,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, Failure, LoadError};
     // Absent values are none given; anything else but an object, `null` included, is a bad vector.
@@ -614,7 +609,7 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    match def.evaluate_with(&owned(values), &profile, resolve) {
+    match def.evaluate_in(&owned(values), &profile, context, resolve) {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
@@ -629,9 +624,6 @@ fn evaluate_case(
             code: "meshUnresolved",
             ..
         }) => Ok(Err(NotYet::Definition)),
-        Err(e) if mirrored && def.reads_handedness() && !matches!(e, Failure::Validation(_)) => {
-            Ok(Err(NotYet::Subset))
-        }
         Err(e) => Err(e.to_string()),
     }
 }
@@ -1494,6 +1486,9 @@ mod hashes {
             ("given", Shape::Any),
             ("useSite", Shape::Str),
             ("documentDigest", Shape::Str),
+            ("context", Shape::Any),
+            ("cuts", Shape::Any),
+            ("base", Shape::Any),
             ("layers", Shape::List(&Shape::Map(&Shape::Any))),
             ("inherits", Shape::Any),
             ("marker", Shape::Str),
@@ -1535,7 +1530,7 @@ mod hashes {
             "outputDigest" => output(case)?,
             "inputsHash" if stated || hashed => return inputs(ctx, case),
             "sourceHash" if stated || hashed => return source(ctx, case),
-            "bodyKey" if stated || hashed => return Ok(Outcome::NotYet(NotYet::Stamps)),
+            "bodyKey" if stated || hashed => return body_key(ctx, case),
             _ => {}
         }
         if stated || hashed {
@@ -1758,10 +1753,133 @@ mod hashes {
         Ok(Outcome::Pass)
     }
 
+    fn document_key<'a>(ctx: &Ctx, case: &'a Value, pin: &'a str) -> Result<&'a str, String> {
+        if get(case, "documentDigest").is_some() {
+            let digest = text(case, "documentDigest")?;
+            let doc = ctx.docs.get(digest).ok_or("unknown documentDigest")?;
+            let root = parse_document(doc).map_err(|_| "invalid document")?;
+            if crate::hash::digest(doc.as_bytes()) != digest
+                || format!("{}@{}", text(&root, "id")?, text(&root, "version")?) != pin
+            {
+                return Err("documentDigest does not match definition".into());
+            }
+            Ok(digest)
+        } else {
+            Ok(pin)
+        }
+    }
+
+    fn parse_handedness(v: &Value) -> Result<crate::definition::Handedness, String> {
+        match v {
+            Value::String(h) if h == "normal" => Ok(crate::definition::Handedness::Normal),
+            Value::String(h) if h == "mirrored" => Ok(crate::definition::Handedness::Mirrored),
+            other => Err(format!("handedness {other:?} is not normal or mirrored")),
+        }
+    }
+
+    fn parse_cuts(v: Option<&Value>) -> Result<Vec<crate::definition::Cut>, String> {
+        let Some(v) = v else {
+            return Ok(Vec::new());
+        };
+        let Value::Array(arr) = v else {
+            return Err("cuts is not an array".into());
+        };
+        let mut cuts = Vec::with_capacity(arr.len());
+        for entry in arr {
+            let child = text(entry, "child")?.to_string();
+            let void = text(entry, "void")?.to_string();
+            let digest = text(entry, "digest")?.to_string();
+            let Some(Value::Array(rows)) = get(entry, "transform") else {
+                return Err("cut transform is not a 4x4 array".into());
+            };
+            if rows.len() != 4 {
+                return Err("cut transform is not a 4x4 array".into());
+            }
+            let mut transform = [[0.0; 4]; 4];
+            for (r, row_val) in rows.iter().enumerate() {
+                let Value::Array(cols) = row_val else {
+                    return Err("cut transform row is not a 4-element array".into());
+                };
+                if cols.len() != 4 {
+                    return Err("cut transform row is not a 4-element array".into());
+                }
+                for (c, cell) in cols.iter().enumerate() {
+                    let Value::Number(n) = cell else {
+                        return Err("cut transform element is not a number".into());
+                    };
+                    if !n.is_finite() {
+                        return Err("cut transform element is not finite".into());
+                    }
+                    transform[r][c] = *n;
+                }
+            }
+            cuts.push(crate::definition::Cut {
+                child,
+                void,
+                digest,
+                transform,
+            });
+        }
+        Ok(cuts)
+    }
+
+    fn case_context(case: &Value) -> Result<crate::definition::Context, String> {
+        let generated = get(case, "useSite").is_some();
+        let handedness = match get(case, "context") {
+            None => crate::definition::Handedness::Normal,
+            Some(Value::Object(m)) => match m.get("handedness") {
+                None => crate::definition::Handedness::Normal,
+                Some(h) => parse_handedness(h)?,
+            },
+            Some(_) => return Err("case context is not an object".into()),
+        };
+        let base = match get(case, "base") {
+            None => None,
+            Some(Value::String(b)) => Some(b.clone()),
+            Some(_) => return Err("base is not a string".into()),
+        };
+        let cuts = parse_cuts(get(case, "cuts"))?;
+        Ok(crate::definition::Context {
+            handedness,
+            generated,
+            base,
+            cuts,
+        })
+    }
+
+    /// A `bodyKey` case evaluated with its `given` values, context and cuts against `preimage`
+    /// and `digest`.
+    fn body_key(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let pin = text(case, "definition")?;
+        let rep = text(case, "representation")?;
+        let pre = member(case, "preimage")?;
+        let given = member(case, "given")?;
+        let eval_ctx = case_context(case)?;
+        let key = document_key(ctx, case, pin)?;
+        let mut profile = BTreeMap::new();
+        profile.insert(
+            "representations".to_string(),
+            Value::Array(vec![Value::String(rep.to_string())]),
+        );
+        let bake = Value::Object(profile);
+        let eval = match evaluate_case(ctx, key, Some(given), Some(&bake), &eval_ctx)? {
+            Ok(eval) => eval,
+            Err(why) => return Ok(Outcome::NotYet(why)),
+        };
+        let got_pre = eval
+            .body_key_preimage(rep)
+            .ok_or_else(|| format!("no bodyKey for representation {rep:?}"))?;
+        let got_digest = eval
+            .body_key(rep)
+            .ok_or_else(|| format!("no bodyKey for representation {rep:?}"))?;
+        same("the preimage", &canon(got_pre), &canon(pre))?;
+        same("bodyKey", got_digest, text(case, "digest")?)?;
+        Ok(Outcome::Pass)
+    }
+
     /// The definition evaluated with the case's `given` values under the bake profile its
     /// preimage states must give its preimage, each `use` resolved by its digest; the
-    /// evaluation, once preimage and digest match, or the outcome of a case that waits. A
-    /// preimage with cuts or a base is outside the subset.
+    /// evaluation, once preimage and digest match, or the outcome of a case that waits.
     fn source_evaluation(
         ctx: &Ctx,
         case: &Value,
@@ -1773,74 +1891,27 @@ mod hashes {
         // the case marks with `useSite`, has an object context that states handedness, read or
         // not; and any stated handedness is `normal` or `mirrored`.
         let generated = get(case, "useSite").is_some();
-        let context = get(pre, "context");
-        if generated && !matches!(context, Some(Value::Object(_))) {
+        let pre_context = get(pre, "context");
+        if generated && !matches!(pre_context, Some(Value::Object(_))) {
             return Err("a useSite case whose preimage context is not an object".into());
         }
-        let mirrored = match context.and_then(|c| get(c, "handedness")) {
+        match pre_context.and_then(|c| get(c, "handedness")) {
             None if generated => {
                 return Err("a useSite case whose preimage states no handedness".into())
             }
-            None => false,
-            Some(Value::String(h)) if h == "normal" => false,
-            Some(Value::String(h)) if h == "mirrored" => true,
-            Some(h) => return Err(format!("handedness {h:?} is not normal or mirrored")),
-        };
-        let empty = |k: &str| match get(pre, k) {
-            Some(Value::Object(m)) => m.is_empty(),
-            Some(Value::Array(a)) => a.is_empty(),
-            _ => false,
-        };
-        if !empty("cuts") || get(pre, "base").is_some() {
-            return Ok(Err(Outcome::NotYet(NotYet::Subset)));
-        }
-        // A mirrored child that reads handedness, evaluated as `normal`, may fail where its
-        // use would not: it waits.
-        let bake = get(pre, "bakeProfile");
-        // Different fixtures can claim the same id and version. Select the exact document
-        // independently of the expected dependency record.
-        let key = if get(case, "documentDigest").is_some() {
-            let digest = text(case, "documentDigest")?;
-            let doc = ctx.docs.get(digest).ok_or("unknown documentDigest")?;
-            let root = parse_document(doc).map_err(|_| "invalid document")?;
-            if crate::hash::digest(doc.as_bytes()) != digest
-                || format!("{}@{}", text(&root, "id")?, text(&root, "version")?) != pin
-            {
-                return Err("documentDigest does not match definition".into());
+            None => {}
+            Some(h) => {
+                let _ = parse_handedness(h)?;
             }
-            digest
-        } else {
-            pin
-        };
-        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, generated && mirrored)? {
+        }
+        let eval_ctx = case_context(case)?;
+        let bake = get(pre, "bakeProfile");
+        let key = document_key(ctx, case, pin)?;
+        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, &eval_ctx)? {
             Ok(eval) => eval,
             Err(why) => return Ok(Err(Outcome::NotYet(why))),
         };
         let got = eval.source_preimage();
-        // The slice evaluates a definition on its own: it states handedness, as `normal`, only
-        // when an expression names it. For a generated child it cannot state, the rest of the
-        // preimage must match and the digest waits. Any other case compares whole, so a
-        // handedness the evaluator misses fails.
-        let states = get(got, "context")
-            .and_then(|c| get(c, "handedness"))
-            .is_some();
-        if generated && (mirrored || !states) {
-            let without = |p: &Value| {
-                let mut p = p.clone();
-                if let Value::Object(m) = &mut p {
-                    if let Some(Value::Object(c)) = m.get_mut("context") {
-                        c.remove("handedness");
-                    }
-                }
-                canon(&p)
-            };
-            same(
-                "the preimage without handedness",
-                &without(got),
-                &without(pre),
-            )?;
-            return Ok(Err(Outcome::NotYet(NotYet::Subset)));
-        }
         same("the preimage", &canon(got), &canon(pre))?;
         same("sourceHash", eval.source_hash(), text(case, "digest")?)?;
         Ok(Ok(eval))
@@ -1972,7 +2043,7 @@ mod records {
             digest,
             get(case, "values"),
             get(case, "bakeProfile"),
-            false,
+            &crate::definition::Context::default(),
         )? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),

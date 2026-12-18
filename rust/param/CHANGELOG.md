@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `definition`: add `Handedness`, `Cut`, `Context` and `Definition::evaluate_in`; propagate
+  handedness through root, non-shared `use` and shared child evaluations, record cut-host `cuts`
+  and optional `base` on `sourceHash` preimages, and compute per-representation `bodyKey` and
+  `bodyKey` preimages via `Evaluation::body_key` and `Evaluation::body_key_preimage`.
+- `conformance`: evaluate `bodyKey`, cut-host `sourceHash` (`cuts` and `base`), and generated child
+  `handedness` directly in `hashes.json`, reaching `103/103` passing (`0` pending).
+- `definition`: support mixed-role inline and packaged lookup tables (`is_lookup_table`), keeping
+  only `lookup` columns in keys and `lookup(...)` reads while validating metadata cells per role.
 - A private watchdog leaves an evaluation pending before actual lookup scans exceed
   1,000,000,000 units, including work in expanded uses and unread derived values.
 

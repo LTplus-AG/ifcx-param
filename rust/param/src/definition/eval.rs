@@ -314,6 +314,7 @@ pub struct Evaluation {
     partition: Value,
     source_preimage: Value,
     source_hash: String,
+    body_keys: BTreeMap<String, (Value, String)>,
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
     pub(super) language: String,
@@ -360,6 +361,20 @@ impl Evaluation {
     /// `sourceHash`.
     pub fn source_hash(&self) -> &str {
         &self.source_hash
+    }
+
+    /// The `bodyKey` preimage for representation identifier `representation` (`Body`,
+    /// `Clearance`, ...), when present in the evaluated profile.
+    pub fn body_key_preimage(&self, representation: &str) -> Option<&Value> {
+        self.body_keys.get(representation).map(|(pre, _)| pre)
+    }
+
+    /// `bodyKey` for representation identifier `representation`, when present in the evaluated
+    /// profile.
+    pub fn body_key(&self, representation: &str) -> Option<&str> {
+        self.body_keys
+            .get(representation)
+            .map(|(_, digest)| digest.as_str())
     }
 }
 
@@ -481,8 +496,20 @@ impl Definition {
         profile: &[String],
         resolver: &dyn Resolve,
     ) -> Result<Evaluation, Failure> {
+        self.evaluate_in(values, profile, &super::Context::default(), resolver)
+    }
+
+    /// As [`Definition::evaluate_with`], supplying external evaluation context (`handedness`,
+    /// `generated`, cut-host `base` and `cuts`).
+    pub fn evaluate_in(
+        &self,
+        values: &BTreeMap<String, Value>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+    ) -> Result<Evaluation, Failure> {
         let mut trace = Trace::default();
-        self.run(values, None, profile, resolver, &mut trace)
+        self.run(values, None, profile, context, resolver, &mut trace)
     }
 
     /// As [`Definition::evaluate`], with the values a flex case writes, over the defaults:
@@ -540,7 +567,14 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(&values, Some(&uris), profile, resolver, trace)
+        self.run(
+            &values,
+            Some(&uris),
+            profile,
+            &super::Context::default(),
+            resolver,
+            trace,
+        )
     }
 
     /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
@@ -551,10 +585,16 @@ impl Definition {
         values: &BTreeMap<String, Value>,
         uris: Option<&BTreeSet<&str>>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let (resolved, mut source_values, slots, mut errors) = self.resolve(values, uris.is_some());
+        let (mut resolved, mut source_values, slots, mut errors) =
+            self.resolve(values, uris.is_some());
+        resolved.value(
+            "handedness",
+            Val::String(context.handedness.as_str().into()),
+        );
         // Step 4 (`spec/evaluation.md`, Canonical order): a candidate that is not evaluable
         // first, then every validation error, then the value tests of the values given, then
         // `slotCycle` and the per-instance charges.
@@ -603,6 +643,7 @@ impl Definition {
         let mut run = Run {
             def: self,
             requested: profile.to_vec(),
+            handedness: context.handedness,
             child_order: Vec::new(),
             children: BTreeMap::new(),
             values: resolved,
@@ -625,7 +666,7 @@ impl Definition {
             lifted: None,
             meshes: BTreeMap::new(),
         };
-        self.finish(&mut run, trace, false)
+        self.finish(&mut run, trace, context)
     }
 
     /// Both roots and shared children run every requested entry and then the outputs.
@@ -633,7 +674,7 @@ impl Definition {
         &self,
         run: &mut Run<'_>,
         trace: &mut Trace,
-        generated: bool,
+        context: &super::Context,
     ) -> Result<Evaluation, Failure> {
         run.derive(&mut trace.derived)?;
         run.checks(&mut trace.checks)?;
@@ -698,7 +739,7 @@ impl Definition {
             }
         }
         for (path, pointer, node) in &self.outputs {
-            if generated || !pointer.starts_with("/ifc/type/") {
+            if context.generated || !pointer.starts_with("/ifc/type/") {
                 run.eval_at(node, path, pointer)?;
             }
         }
@@ -715,17 +756,24 @@ impl Definition {
         if !envelopes.is_empty() {
             set.insert("envelopes".into(), Value::Object(envelopes));
         }
-        let context = match generated || self.reads_handedness {
-            true => obj([("handedness", Value::String("normal".into()))]),
+        let context_val = match context.generated || self.reads_handedness {
+            true => obj([(
+                "handedness",
+                Value::String(context.handedness.as_str().into()),
+            )]),
             false => obj([]),
         };
+        let cuts_val = super::context::cuts_value(&context.cuts)?;
         run.finish_packages();
-        let source_preimage = obj([
-            ("v", Value::String("ifcx-param-source/1".into())),
-            ("language", Value::String(self.language.clone())),
-            ("definition", Value::String(self.evaluation_digest.clone())),
+        let mut source_map = BTreeMap::from([
+            ("v".to_string(), Value::String("ifcx-param-source/1".into())),
+            ("language".to_string(), Value::String(self.language.clone())),
             (
-                "uses",
+                "definition".to_string(),
+                Value::String(self.evaluation_digest.clone()),
+            ),
+            (
+                "uses".to_string(),
                 Value::Object(
                     run.uses
                         .iter()
@@ -734,7 +782,7 @@ impl Definition {
                 ),
             ),
             (
-                "packages",
+                "packages".to_string(),
                 Value::Object(
                     run.packages
                         .iter()
@@ -743,18 +791,26 @@ impl Definition {
                 ),
             ),
             (
-                "bakeProfile",
+                "bakeProfile".to_string(),
                 obj([(
                     "representations",
-                    Value::Array(profile.into_iter().map(Value::String).collect()),
+                    Value::Array(profile.iter().cloned().map(Value::String).collect()),
                 )]),
             ),
-            ("values", Value::Object(std::mem::take(&mut run.stored))),
-            ("context", context),
-            ("cuts", Value::Array(Vec::new())),
+            (
+                "values".to_string(),
+                Value::Object(std::mem::take(&mut run.stored)),
+            ),
+            ("context".to_string(), context_val),
+            ("cuts".to_string(), cuts_val),
         ]);
+        if let Some(base) = &context.base {
+            source_map.insert("base".to_string(), Value::String(base.clone()));
+        }
+        let source_preimage = Value::Object(source_map);
         let source_hash = value_digest(&source_preimage)
             .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
+        let body_keys = super::body_key::compute(self, &source_preimage, &profile, run.node)?;
         trace.uses = run.sites.take();
         Ok(Evaluation {
             child_order: std::mem::take(&mut run.child_order),
@@ -763,6 +819,7 @@ impl Definition {
             partition,
             source_preimage,
             source_hash,
+            body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
@@ -1024,6 +1081,7 @@ impl Meter {
 
 pub(super) struct Run<'d> {
     pub(super) requested: Vec<String>,
+    pub(super) handedness: super::context::Handedness,
     pub(super) child_order: Vec<String>,
     pub(super) children: BTreeMap<String, (Vec<Value>, Evaluation)>,
     pub(super) def: &'d Definition,

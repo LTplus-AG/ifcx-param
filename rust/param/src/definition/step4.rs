@@ -395,6 +395,12 @@ impl<'d> Nodes<'d> {
         Some((value, origin.as_ref()))
     }
 
+    /// The slot value in effect for slot input `id` of node `n` and the node of its candidate.
+    pub(super) fn slot_node(&self, n: usize, id: &str) -> Option<(&SlotValue, usize)> {
+        let (value, _, candidate) = self.nodes[n].slots.get(id)?;
+        Some((value, *candidate))
+    }
+
     /// The `sourceHash` form of each slot value in effect on node `n`, by slot input, its
     /// `values` stored as its candidate declares them.
     pub(super) fn source_forms(&self, n: usize) -> impl Iterator<Item = (&str, Value)> + '_ {
