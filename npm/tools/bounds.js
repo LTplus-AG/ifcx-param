@@ -26,6 +26,12 @@ function compose(frames) {
   return { axes, origin };
 }
 
+/** The function that takes a point to where `frames`, innermost first, place it. */
+export function place(frames) {
+  const { axes, origin } = compose(frames);
+  return (point) => add3(turn(axes, point), origin);
+}
+
 /** Least and greatest of a·u + b·v over a profile's outline, placed by the profile's own `frame`
  * when it has one (spec/transforms-identity.md, Profile frames). */
 function profileRange({ frame, ...p }, a, b) {

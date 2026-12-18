@@ -38,7 +38,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   derived values and checks without their expressions, and the representation identifiers.
 - `document.flex(values, { representations, handedness })` evaluates with values over the defaults, as a
   flex case writes them: `{ q, u }` quantities, integers, booleans, strings, `{ enum, member }`,
-  a material's URI. It returns each derived value (a quantity in SI), each check as `pass` or
+  a material's URI, bare or as `{ uri }`. It returns each derived value (a quantity in SI), each check as `pass` or
   `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
   material partition, the properties and the ports.
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
@@ -164,6 +164,13 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - A request that fails inside the server gets an internal error and the session goes on. Only a trap
   in the wasm evaluator, or its stack running out, ends the process after the answer, since the instance may be broken.
 - A request id is a string or an integer of at most 2^53 - 1; a larger one is an invalid request.
+
+## Skill
+
+[`skills/ifcx-param/SKILL.md`](skills/ifcx-param/SKILL.md) teaches an agent the loop, the notation
+and the tools, with two worked examples. Link or copy its folder to where your agent reads skills,
+such as `.claude/skills/`. `npm test` runs every fragment in it, and the [evals](../evals/README.md)
+measure what agents do with it.
 
 ## Build and test
 

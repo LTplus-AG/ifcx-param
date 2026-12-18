@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::eval::Trace;
+use super::slot::Form;
 use super::{Bake, BakeError, Context, Definition, Evaluation, Failure, Resolve};
 use crate::carrier::{Composition, NodeFailure};
 use crate::document::{Document, Flex};
@@ -237,6 +238,7 @@ impl FileRun {
         let context = super::Context::default();
         let flex = definition.flex_in(
             values,
+            Form::Stored,
             representations,
             &context,
             resolver,
