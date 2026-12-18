@@ -176,7 +176,8 @@ export async function run({ prompt, heldOut = [] }, { system, tools, bundle, mod
       '--strict-mcp-config', '--mcp-config', '/mcp.json', '--allowedTools', `mcp__${SERVER}`,
       '--output-format', 'stream-json', '--verbose',
     ], { stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdin.end(prompt);
+    // A process that ends before it has read the prompt closes the pipe; its exit says so below.
+    child.stdin.on('error', () => {}).end(prompt);
     let timedOut = false;
     const stop = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, seconds * 1000);
     let out = '';
