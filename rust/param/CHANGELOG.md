@@ -5,10 +5,21 @@
 - `kernel`: a polygonal cap is triangulated before its profile's own `at` places the outline
   (`spec/ops.md`, Cap triangulation), so a turned section no longer fails with `capTriangulation`
   by rounding alone. A frame that turns the profile over keeps the triangles, with their indices
-  mapped to the reversed points, so it cannot lose a cap. `Outline` gains the variant `PlacedPolygon`, the placed points and the cap's
+  mapped to the reversed points, so a flip cannot lose the cap either. `Outline` gains the variant
+  `PlacedPolygon`, the placed points and the cap's
   triangles, for a `rectangle` or `polygon` with its own `at`. The methods of `Kernel` keep their
   signatures; a kernel that matches on `Outline` needs an arm for it. An outline that its frame
   collapses, so that it touches itself or loses its area, is still `capTriangulation`.
+- `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
+  default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
+  of a file in node path order, each `Given` as a composed node or as values, and
+  `FileRun::flex` charges a flex case to the same budget. `FileRun::stopped` gives the diagnostic,
+  a `FileStop`, once a limit is exceeded. Single evaluations charge no file, as before.
+- `definition`: bake counts `limitOutput` bytes mesh by mesh, next to the vertices, so an instance
+  over 64 MiB fails at the mesh that exceeds it (provisional, Annex C item 64). The instances that
+  pass are the same.
+- `conformance`: new kind `FileLimits` for `file-limits.json`, 24/24. `identity.json` gains a
+  parent path in uppercase, 23/23.
 - `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
   so a `Kernel` receives placed outlines. A frame that leaves the

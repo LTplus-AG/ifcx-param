@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::{Evaluation, Failure};
+use ifcx_param::definition::{Evaluation, Failure, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use ifcx_param::kernel::Mesh;
@@ -178,4 +178,35 @@ pub fn volume(mesh: &Mesh) -> f64 {
                 + a[2] * (b[0] * c[1] - b[1] * c[0])
         })
         .sum()
+}
+
+/// Nested definitions by pin, and the supplied meshes.
+pub struct Bundle {
+    pub definitions: BTreeMap<String, String>,
+    pub meshes: Meshes,
+}
+
+impl Resolve for Bundle {
+    fn resolve(&self, definition: &str, _: &str) -> Option<String> {
+        self.definitions.get(definition).cloned()
+    }
+
+    fn meshes(&self) -> Option<&Meshes> {
+        Some(&self.meshes)
+    }
+}
+
+/// The bundle that pins `pins` and holds `bytes` under each digest given.
+pub fn bundle(pins: &[&str], bytes: &[(&str, &str)]) -> Bundle {
+    let mut meshes = Meshes::new();
+    for p in pins {
+        meshes.pin(*p);
+    }
+    for (d, b) in bytes {
+        meshes.insert(*d, b).expect("within the intake limits");
+    }
+    Bundle {
+        definitions: BTreeMap::new(),
+        meshes,
+    }
 }

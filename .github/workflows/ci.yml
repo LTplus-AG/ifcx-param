@@ -148,7 +148,9 @@ jobs:
         run: node tools/check-load.mjs vectors/load.json
       - name: Limit vectors
         working-directory: spec
-        run: node tools/limits.mjs
+        run: |
+          node tools/limits.mjs
+          node tools/file-limits.mjs
       - name: Mesh, frame and identity vectors
         working-directory: spec
         run: node tools/vectors.mjs
