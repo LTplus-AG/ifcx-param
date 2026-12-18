@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { inBound, literalsOutOfBound } from './ifc-bounds.mjs';
+import { ifcAttributes, inBound } from '../../docs/examples/tools/types.mjs';
 import { normalAxis, orthogonal, earClip, finiteExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
@@ -106,8 +106,6 @@ const literalDigests = (x) => {
   return [...(typeof d === 'string' && DIGEST.test(d) ? [d] : []), ...Object.values(x).flatMap(literalDigests)];
 };
 for (const [pin, doc] of Object.entries(defs)) ok(literalDigests(doc.representations).every((d) => PINS.has(d)), `${pin}: every literal mesh digest is pinned`);
-// So does one with a literal `ifc` value outside its bound (`ifcBound`).
-for (const [pin, doc] of Object.entries(defs)) ok(!literalsOutOfBound(doc).length, `${pin}: every literal ifc value is within its bound`);
 
 // A diagnostic, a status outcome or an unsupported construct ends a case run. A NotEvaluable
 // carries the load error step 6 finds, `meshUnresolved`.
@@ -387,7 +385,7 @@ function outputs(ctx, shared = false) {
   }
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
   for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
-    for (const k of sorted(ctx.doc.ifc?.[node]).filter((a) => a !== 'label' && a !== 'description')) {
+    for (const k of ifcAttributes(ctx.doc.ifc?.[node]).map(([a]) => a).sort()) {
       const p = `/ifc/${node}/${k}`;
       if (!inBound(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p))) fail(ctx, 'ifcBound', p);
     }

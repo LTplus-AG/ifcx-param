@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
+  not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
+  `u#/ifc/type/ElementType`. The child as a root still loads.
+- `definition`, fix: an `ifc` value that is not of its attribute's value kind, literal or
+  computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
+- `conformance`: `load.json` runs 24/24 and `resolution.json` 200/200.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent
   path and the `Step`s of its address; `global_id` gives the GlobalId of any UUID path.

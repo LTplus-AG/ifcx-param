@@ -1298,8 +1298,8 @@ array's items. The viewer fetches every import URL without an integrity check, a
 baked nodes that no record lists. The rules in Part 1 do not depend on any of this.
 
 **Example tool.** The examples were produced by a non-conforming [example tool](examples/README.md).
-It accepts a small illustrative `ifc` attribute list; `check-settable.mjs` checks the examples
-against the [allowlist](../spec/settable-attributes.md).
+It checks `ifc` attributes against the [allowlist](../spec/settable-attributes.md), and
+`check-settable.mjs` checks the values the examples store.
 
 **Window handing.** The casement window's hinge convention is its own. The v1.1 window follows IFC
 handing, the convention of the export target; the example moves to it in M2

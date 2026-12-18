@@ -2508,6 +2508,58 @@
           ]
         }
       ]
+    },
+    "example.org/test/finish@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/finish",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.1",
+      "class": "IfcFurniture",
+      "ifc": {
+        "type": {
+          "ElementType": "= switch(1, 1, \"oak\", \"ash\")"
+        }
+      },
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/finish-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/finish-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "u",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/finish@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -2735,6 +2787,8 @@
     {"id":"lookup-set-cell","section":"builtins.md#lookup","note":"a lookup that reads a set cell","definition":"example.org/test/sizes@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"size":"s","read":true}}},
     {"id":"lookup-unset-cell","section":"builtins.md#lookup","note":"using a null cell is unsetCell at the member that reads it (Annex C item 60)","definition":"example.org/test/sizes@1.0.0","flex":{"values":{"size":{"enum":"Size","member":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetCell","path":"#/representations/0/ops/0/x"},"values":{"size":"m","read":true}}},
     {"id":"lookup-unset-cell-untaken","section":"builtins.md#lookup","note":"a lookup in a branch not taken uses nothing, nor does a derived value nothing reads","definition":"example.org/test/sizes@1.0.0","flex":{"values":{"size":{"enum":"Size","member":"m"},"read":false}},"expect":{"status":"current","values":{"size":"m","read":false}}},
-    {"id":"lookup-unset-cell-check","section":"builtins.md#lookup","note":"an unsetCell that reaches a check fails it, and the check carries no code","definition":"example.org/test/sizes-check@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/fits"},"values":{"size":"m"},"checks":{"fits":"fail"}}}
+    {"id":"lookup-unset-cell-check","section":"builtins.md#lookup","note":"an unsetCell that reaches a check fails it, and the check carries no code","definition":"example.org/test/sizes-check@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","check":"#/checks/fits"},"values":{"size":"m"},"checks":{"fits":"fail"}}},
+    {"id":"ifc-type-pending-root","section":"settable-attributes.md#decisions","note":"an ifc.type value that calls a 1.1 builtin loads, and an instance does not evaluate it","definition":"example.org/test/finish@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{}}},
+    {"id":"ifc-type-pending-use","section":"settable-attributes.md#decisions","note":"nor does a use that is not shared","definition":"example.org/test/finish-host@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{},"uses":{"u":{}}}}
   ]
 }

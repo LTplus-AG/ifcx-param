@@ -11,11 +11,16 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isLitOf } from './lower.mjs';
+import { ifcAttributes } from './types.mjs';
 import { quantity, VALUE_TYPES } from './units.mjs';
 
 const [listPath, dir] = process.argv.slice(2);
 if (!listPath || !dir) { console.error('usage: node check-settable.mjs <settable-attributes.json> <examples dir>'); process.exit(2); }
-const { classes, enumerations } = JSON.parse(readFileSync(listPath, 'utf8'));
+const list = readFileSync(listPath, 'utf8');
+const { classes, enumerations } = JSON.parse(list);
+// types.mjs reads a copy beside it.
+const stale = list !== readFileSync(new URL('settable-attributes.json', import.meta.url), 'utf8');
+if (stale) console.log(`FAIL docs/examples/tools/settable-attributes.json differs from ${listPath}`);
 
 // A quantity is `{value, dim}`; `dim` null marks a number stored in an IFCX file, which is SI by rule.
 const sameDim = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
@@ -57,8 +62,7 @@ const storedLiteral = (v, row) => (typeof v === 'number' && (row.value === 'leng
 // Returns the failures of one attribute map.
 function check(where, cls, kind, attrs, literalOf) {
   const out = [];
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === 'label' || k === 'description') continue;
+  for (const [k, v] of ifcAttributes(attrs)) {
     if (!cls) { out.push(`${where}: no IFC class to check ${kind} attribute ${k} against`); continue; }
     const own = (Object.hasOwn(classes, cls) && classes[cls][kind]) || {};
     const row = Object.hasOwn(own, k) ? own[k] : undefined;
@@ -69,7 +73,7 @@ function check(where, cls, kind, attrs, literalOf) {
   }
   return out;
 }
-const count = (attrs) => Object.keys(attrs || {}).filter((k) => k !== 'label' && k !== 'description').length;
+const count = (attrs) => ifcAttributes(attrs).length;
 
 // `element` ops (1.1) at any depth set their generated child's occurrence attributes.
 function definition(d, where) {
@@ -158,4 +162,4 @@ for (const [name, cms, expect] of CASES) {
   if (!ok) { caseFails++; console.log(`FAIL case "${name}": ${expect === false ? `rejected: ${msgs[0]}` : `no failure holding "${expect}"`}`); }
 }
 console.log(`settable attribute cases: ${CASES.length} cases, ${caseFails} disagreements`);
-process.exitCode = fails || caseFails ? 1 : 0;
+process.exitCode = stale || fails || caseFails ? 1 : 0;

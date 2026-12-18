@@ -17,7 +17,7 @@ use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
     item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
-    Solid, SourceSpan,
+    Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -1209,10 +1209,17 @@ impl Run<'_> {
     /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
     /// field path for a property written as an object.
     fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
-        let typed = typecheck(node, &self.def.env)
-            .ok()
-            .flatten()
-            .expect("typed at load");
+        // Load lets one expression through untyped: an `ifc.type` attribute, which only a shared
+        // child evaluates.
+        let typed = typecheck(node, &self.def.env).expect("load reports a type error");
+        let Some(typed) = typed else {
+            return Err(Failure::Unsupported {
+                path: path.into(),
+                what: UNTYPED.into(),
+                at: None,
+                source: SourceSpan::of(pointer.to_string(), node.span),
+            });
+        };
         evaluate_tracking(&typed, &self.values, &mut |event| {
             self.meter.apply(event, &mut self.deferred, &mut self.reads)
         })

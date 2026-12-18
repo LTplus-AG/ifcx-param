@@ -1600,11 +1600,11 @@ fn generated_type_outputs_follow_occurrence_outputs() {
         &format!("[{}]", use_op("u", "leaf", r#", "shared": true"#)),
     );
     let child = definition("leaf", BLOCK).replace("IfcBuildingElementProxy","IfcMechanicalFastener")
-        .replace(r#""inputs":"#, r#""ifc":{"type":{"NominalLength":"= 1 m / 0"},"occurrence":{"Tag":"= 1 m / 0"}}, "inputs":"#);
+        .replace(r#""inputs":"#, r#""ifc":{"type":{"NominalLength":"= 1 m / 0"},"occurrence":{"NominalDiameter":"= 1 m / 0"}}, "inputs":"#);
     for (doc, expected) in [
-        (child.clone(), "occurrence/Tag"),
+        (child.clone(), "occurrence/NominalDiameter"),
         (
-            child.replace(r#""Tag":"= 1 m / 0""#, ""),
+            child.replace(r#""NominalDiameter":"= 1 m / 0""#, ""),
             "type/NominalLength",
         ),
     ] {
@@ -1612,6 +1612,38 @@ fn generated_type_outputs_follow_occurrence_outputs() {
             panic!("expected evaluation failure")
         };
         assert_eq!(path, format!("u#/ifc/{expected}"));
+    }
+}
+
+/// Only a shared child evaluates its `ifc.type`, so an expression there that typing does not cover
+/// yet loads, and is `unsupported` at the attribute where a shared `use` evaluates it.
+#[test]
+fn an_untyped_type_attribute_is_unsupported_when_shared() {
+    for expr in ["len([1])", "sum([1])", r#"switch(1, 1, \"a\", \"b\")"#] {
+        let child = definition("leaf", BLOCK)
+            .replace("ifcx-param/1.0", "ifcx-param/1.1")
+            .replace("IfcBuildingElementProxy", "IfcFurniture")
+            .replace(
+                r#""inputs":"#,
+                &format!(r#""ifc": {{"type": {{"ElementType": "= {expr}"}}}}, "inputs":"#),
+            );
+        evaluate(&child, &[]).expect("a root does not evaluate its ifc.type");
+        let root = |shared: &str| {
+            let root = definition("root", &format!("[{}]", use_op("u", "leaf", shared)));
+            // The release that has `len` is the child's alone.
+            assert!(root.contains("ifcx-param/1.0"));
+            root
+        };
+        let bundle = [("leaf", child)];
+        evaluate(&root(""), &bundle).expect("neither does an occurrence of its own");
+        let root = root(r#", "shared": true"#);
+        match evaluate(&root, &bundle) {
+            Err(Failure::Unsupported { path, .. }) => assert_eq!(path, "u#/ifc/type/ElementType"),
+            other => panic!("{expr}: {other:?}"),
+        }
+        let doc = load(&root, &bundle).expect("loads");
+        let flex = doc.flex(&BTreeMap::new(), &[]);
+        assert!(flex.evaluation().is_none(), "{expr}");
     }
 }
 

@@ -4,6 +4,7 @@
 
 // Expression text to canonical AST, lowering by position, and the load rules on a lowered document.
 import { jcs, own } from './canon.mjs';
+import { ifcAttributes, ifcError } from './types.mjs';
 import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
 export const PRIO = {}; ['=>', '||', '&&', '== !=', '< > <= >=', '+ -', '* /'].forEach((ops, i) => ops.split(' ').forEach((o) => { PRIO[o] = i + 1; }));
@@ -345,34 +346,11 @@ const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
 export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'phases', 'crossSection'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', ...PORT_VALUES, 'when', ...TEXT_MEMBERS];
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
-// IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
-// `ifc`, per class ('*' for every class), each with its kind. Illustrative, not the allowlist in
-// spec/settable-attributes.json: it allows less for most classes, and more where '*' grants
-// PredefinedType to a class without one. check-settable.mjs checks the examples against the allowlist.
-// Identity, placement, representation and relationship attributes are never settable.
-const IFC_ATTRIBUTES = {
-  type: {
-    '*': { PredefinedType: 'enum', ElementType: 'text', Description: 'text' },
-    // The attributes IfcWindowType and IfcDoorType have in IFC4 and IFC4.3.
-    IfcWindow: { PartitioningType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedPartitioningType: 'text' },
-    IfcDoor: { OperationType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedOperationType: 'text' },
-    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
-  },
-  occurrence: {
-    '*': { PredefinedType: 'enum', ObjectType: 'text', Description: 'text', Tag: 'text' },
-    IfcWindow: { OverallWidth: 'length', OverallHeight: 'length' }, IfcDoor: { OverallWidth: 'length', OverallHeight: 'length' },
-    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
-  },
-};
-const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;
-function checkIfc(map, kind, cls, where) {
-  const allowed = { ...IFC_ATTRIBUTES[kind]['*'], ...own(IFC_ATTRIBUTES[kind], cls) };
-  for (const [k, v] of Object.entries(map || {})) {
-    if (k === 'label' || k === 'description') continue;
-    if (!Object.hasOwn(allowed, k)) throw new Error(`${where}.${k} is not settable on ${cls}`);
-    // A string literal outside a text attribute must be an enumeration name. Enumeration membership
-    // and the value types of bool and length attributes are checked against the schema at export.
-    if (allowed[k] !== 'text' && isLitOf(v, (x) => typeof x === 'string') && !ENUMERATION_NAME.test(v.args[0])) throw new Error(`${where}.${k} is not an enumeration value`);
+// An `ifc` attribute is settable on the class and its value fits (types.mjs, `ifcError`).
+function checkIfc(map, node, doc, cls, where) {
+  for (const [k, v] of ifcAttributes(map)) {
+    const e = ifcError(cls, node, k, v, doc);
+    if (e) throw new Error(`${where}.${k} ${e.message} (${e.code})`);
   }
 }
 // Releases. SINCE holds the Release columns of the sketch's tables: kind -> name -> the release that
@@ -648,7 +626,7 @@ function loadChecks(d, checkNames) {
     closed(c, ['values', 'context', 'expect', ...TEXT_MEMBERS], `flex[${i}]`);
     closed(c.expect, ['derived', 'checks', 'ports', 'properties', 'error', 'geometry'], `flex[${i}].expect`);
   }
-  if (d.ifc) { closed(d.ifc, ['type', 'occurrence'], 'ifc'); checkIfc(d.ifc.type, 'type', d.class, 'ifc.type'); checkIfc(d.ifc.occurrence, 'occurrence', d.class, 'ifc.occurrence'); }
+  if (d.ifc) { closed(d.ifc, ['type', 'occurrence'], 'ifc'); for (const node of ['type', 'occurrence']) checkIfc(d.ifc[node], node, d, d.class, `ifc.${node}`); }
   // Every AST: no field path on an input, a derived value, a table, an enum, a datum, `handedness`
   // or a repeat index in its repeat's key and body (field paths on a layerSet or profileSet input
   // and on a lambda variable are pending); lookup only on a lookup table; element ifc attributes.
@@ -705,7 +683,7 @@ function loadChecks(d, checkNames) {
         opIds.add(x.id); if (Array.isArray(x.of)) opOf[x.id] = x.of;
       }
     }
-    if (x.op === 'element' && x.ifc) checkIfc(x.ifc, 'occurrence', x.class, `element ${x.id} ifc`);
+    if (x.op === 'element' && x.ifc) checkIfc(x.ifc, 'occurrence', { ...d, indices: new Set([...scope].filter((n) => !declared.has(n))) }, x.class, `element ${x.id} ifc`);
     const indexed = x.op === 'repeat' && typeof x.index === 'string';
     const inner = indexed ? new Set([...fieldless, x.index]) : fieldless;
     const innerScope = indexed ? new Set([...scope, x.index]) : scope;

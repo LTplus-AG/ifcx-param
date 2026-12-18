@@ -44,7 +44,7 @@
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
 //! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
-//! 7). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
+//! 7), and a value that is not of the attribute's value kind (decision 2). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
 //! evaluation error for a computed value (decision 3).
 
 mod bake;
@@ -594,6 +594,9 @@ const OPS: &[(&str, &str)] = &[
 /// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
 /// document, summed.
 const MAX_AST_NODES: usize = 100_000;
+
+/// Why an expression that typing leaves pending ([`typecheck`]) is unsupported.
+const UNTYPED: &str = "an expression typing does not cover yet";
 
 /// `limitRepeat`: the largest `max` of a `repeat`.
 const MAX_REPEAT: i64 = 10_000;
@@ -1455,10 +1458,12 @@ impl Loader {
                 }
                 let path = format!("/ifc/{node}/{}", token(name));
                 // A key the class does not allow is reported once, its value not typed.
-                let Some(bound) = self.keep(settable::check(class, node, name, v, &path)) else {
+                let Some((ty, bound)) = self.keep(settable::check(class, node, name, v, &path))
+                else {
                     continue;
                 };
-                let Some(typed) = self.typed(Some(v), &path, None, node == "occurrence") else {
+                let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence")
+                else {
                     continue;
                 };
                 if node == "type" {
@@ -1471,14 +1476,6 @@ impl Loader {
                         ));
                     }
                 }
-                // The bound is the value kind's: an expression of another type is no measure.
-                let bound = match bound {
-                    Bound::Positive => match typecheck(&typed, &self.env) {
-                        Ok(Some(t)) if t.ty.fits(&length()) => Bound::Positive,
-                        _ => Bound::None,
-                    },
-                    Bound::None => Bound::None,
-                };
                 // A literal outside its bound; a computed value is tested at evaluation.
                 if let NodeKind::Lit(lit) = &typed.kind {
                     if !bound.holds(&Val::from_lit(lit)) {
@@ -2010,7 +2007,7 @@ impl Loader {
             (Some(_), None) => {}
             (None, _) if !evaluated => {}
             (None, _) => {
-                self.report(unsupported(path, "an expression typing does not cover yet"));
+                self.report(unsupported(path, UNTYPED));
                 return None;
             }
             _ => {
