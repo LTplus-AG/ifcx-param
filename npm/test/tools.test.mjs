@@ -347,6 +347,28 @@ test('param_preview gives ops, counts, bounds and partition, and no mesh', () =>
   assert.deepEqual([failed.ok, codes(failed), failed.representations], [false, ['undeclaredKey'], undefined]);
 });
 
+test('bounds follow a profile\'s own frame, whose boxes bake gives too', () => {
+  const at = (origin, refDirection, z = 1) => ({ origin: origin.map((v) => `= ${v} mm`), axis: [0, 0, z], refDirection });
+  const flat = { op: 'rectangle', x: '= 100 mm', y: '= 20 mm' };
+  const placed = at([200, 10, 0], [1, 0, 0]);
+  const turned = at([300, 0, 0], [0, 1, 0]);
+  const over = at([500, 0, 0], [-1, 0, 0], -1);
+  const box = (profile, members) => {
+    const solid = members ? { op: 'revolve', ...members } : { op: 'extrude', depth: '= 70 mm' };
+    const { min, max } = ok(t.param_preview({ doc: source(body({ ...solid, profile })) })).representations[0].bounds;
+    return [min, max];
+  };
+  assert.deepEqual(box({ ...flat, at: placed }), [[200, 10, 0], [300, 30, 70]]);
+  assert.deepEqual(box({ ...flat, at: turned }), [[280, 0, 0], [300, 100, 70]]);
+  assert.deepEqual(box({ ...flat, at: over }), [[400, 0, 0], [500, 20, 70]]);
+  const points = [[0, 0], [100, 0], [0, 20]].map((p) => p.map((v) => `= ${v} mm`));
+  assert.deepEqual(box({ op: 'polygon', points, at: turned }), [[280, 0, 0], [300, 100, 70]]);
+  const round = { op: 'circle', radius: '= 10 mm', origin: ['= 50 mm', '= 0 mm'] };
+  assert.deepEqual(box({ ...round, at: turned }), [[290, 40, 0], [310, 60, 70]]);
+  const [min, max] = box({ ...flat, at: placed }, { angle: '= 360 deg' });
+  assert.deepEqual([min, max], [[-300, 10, -300], [300, 30, 300]]);
+});
+
 test('bounds follow frames, revolves, differences and supplied meshes', () => {
   const preview = (...ops) => ok(t.param_preview({ doc: source(body(...ops)) })).representations[0].bounds;
   assert.deepEqual(preview(block({ at: { origin: ['= 1 m', '= 0 m', '= 0 m'], axis: [0, 0, 1], refDirection: [0, 1, 0] } })),
