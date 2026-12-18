@@ -188,14 +188,17 @@ impl Found {
                 unsupported: 0,
             };
         }
-        // An unsupported member that already holds a load error is not reported as unsupported.
+        // An unsupported member that a load error names, or that holds one, is not reported too.
         // Every path starting with `{path}/` sorts at or after it, so the first one there decides.
         let found = unsupported.kept.len();
         unsupported.kept.retain(|(path, ..), _| {
+            let first = |from: &[u16]| {
+                let mut next = invalid.kept.range((from.to_vec(), 0, "")..);
+                next.next().map(|((p, ..), _)| p)
+            };
             let mut inside = path.clone();
             inside.push(u16::from(b'/'));
-            let next = invalid.kept.range((inside.clone(), 0, "")..).next();
-            !next.is_some_and(|((p, ..), _)| p.starts_with(&inside))
+            first(path) != Some(path) && !first(&inside).is_some_and(|p| p.starts_with(&inside))
         });
         let dropped = found - unsupported.kept.len();
         let mut entries = invalid.kept;
@@ -246,7 +249,13 @@ mod tests {
     #[test]
     fn errors_at_one_path_are_in_the_order_of_their_codes() {
         let mut found = Found::default();
-        for code in ["load", "limitCost", "limitUseCount", "limitCost", "limitUseDepth"] {
+        for code in [
+            "load",
+            "limitCost",
+            "limitUseCount",
+            "limitCost",
+            "limitUseDepth",
+        ] {
             found.push(coded(code, "", "past"));
         }
         let codes: Vec<_> = found
@@ -254,7 +263,10 @@ mod tests {
             .iter()
             .map(LoadError::registry_code)
             .collect();
-        assert_eq!(codes, ["limitUseDepth", "limitUseCount", "limitCost", "load"]);
+        assert_eq!(
+            codes,
+            ["limitUseDepth", "limitUseCount", "limitCost", "load"]
+        );
     }
 
     /// 4,096 characters with the `#` stay; one more is cut there, a pair of surrogates whole.
@@ -275,6 +287,7 @@ mod tests {
         found.push(unsupported("/a", "a"));
         found.push(unsupported("/ab", "ab"));
         found.push(invalid("/a/b", "wrong"));
+        found.push(unsupported("/a/b", "b"));
         let report = found.finish();
         assert_eq!((report.total(), report.unsupported()), (1, 1));
         let paths: Vec<_> = report.iter().map(LoadError::path).collect();

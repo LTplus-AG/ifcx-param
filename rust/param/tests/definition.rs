@@ -863,7 +863,7 @@ fn load_rules() {
         invalid_at(&definition(&body(&not_material))),
         "/representations/0/ops/0/material"
     );
-    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e/0");
+    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e");
     assert_eq!(
         invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
         "/representations/0/ops/0/op"
@@ -1118,7 +1118,7 @@ fn load_rules_round_six() {
         "/interface/ports/p/frame/rotate"
     );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
-    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p");
+    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
     let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
     assert_eq!(
         invalid_at(&cable(&format!(r#", "phases": {}"#, m(1.0)))),

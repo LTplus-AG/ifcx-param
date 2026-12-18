@@ -14,7 +14,8 @@ use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
-const BLOCK: &str = r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+const BLOCK: &str =
+    r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
 const SLOT: &str = r#"{"slot": {"class": "IfcBuildingElementProxy", "requires": {}}}"#;
 
 /// The source definition `example.org/<id>` with `members` and the Body ops `ops`.
@@ -74,7 +75,13 @@ fn errors(text: &str, docs: &[String]) -> Vec<String> {
     let errors = Document::load_with(text, &Host::of(docs)).expect_err("does not load");
     errors
         .iter()
-        .map(|e| format!("{} {}", e.code.unwrap_or("none"), e.path.as_deref().unwrap()))
+        .map(|e| {
+            format!(
+                "{} {}",
+                e.code.unwrap_or("none"),
+                e.path.as_deref().unwrap()
+            )
+        })
         .collect()
 }
 
@@ -100,7 +107,8 @@ fn a_document_with_a_long_name_is_one_load_error() {
         format!("#/representations/0/ops/0/cases/{name}"),
     );
 
-    let table = format!(r#""tables": {{"{name}": {{"keys": [], "columns": {{}}, "rows": {{}}}}}},"#);
+    let table =
+        format!(r#""tables": {{"{name}": {{"keys": [], "columns": {{}}, "rows": {{}}}}}},"#);
     only(&source("table", &table, BLOCK), format!("#/tables/{name}"));
 
     // A slot's id stood in each validation error, origin and slot path.
@@ -147,9 +155,9 @@ fn a_long_name_in_a_package_is_reported_at_its_table() {
         source("t", &table, BLOCK)
     };
     let fits = package(&"r".repeat(256));
-    assert!(Document::load_with(&root(&fits), &Host::of(&[fits.clone()])).is_ok());
+    assert!(Document::load_with(&root(&fits), &Host::of(std::slice::from_ref(&fits))).is_ok());
     let long = package(&"r".repeat(257));
-    let found = errors(&root(&long), &[long.clone()]);
+    let found = errors(&root(&long), std::slice::from_ref(&long));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].starts_with("limitName #/tables/t"), "{found:?}");
 }
@@ -191,7 +199,11 @@ fn a_cut_report_gives_the_total() {
 #[test]
 fn a_watchdog_leaves_the_document_or_the_instance_pending() {
     let child = canonical(
-        &source("c", r#""inputs": {"n": {"type": "integer", "default": 1}},"#, BLOCK),
+        &source(
+            "c",
+            r#""inputs": {"n": {"type": "integer", "default": 1}},"#,
+            BLOCK,
+        ),
         &[],
     );
     let child_pin = pin("c", &child);

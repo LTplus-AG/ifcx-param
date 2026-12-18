@@ -58,7 +58,7 @@ UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists 
 evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
 present, names the member whose work tripped a kernel, lookup scan or memory watchdog: the instance is
 pending, which is no failure. `load` gives it too, with `ok: false` and no diagnostics, for a document
-that would take more than 512 MiB of wasm memory; an evaluation may take 384 MiB.
+that would take too much memory. A load or an evaluation may grow the wasm memory to 384 MiB.
 
 A load that fails lists the first 1,000 errors in path order. When it found more, `truncated` gives
 the total: `{"/diagnostics": 2500}`. A `path` past 4,096 characters is cut and ends in `…` and its

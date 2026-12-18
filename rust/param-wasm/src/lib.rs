@@ -23,12 +23,9 @@ pub struct ParamDocument(Document, Documents);
 #[derive(Default)]
 struct Documents(BTreeMap<String, String>, Meshes, Cell<usize>);
 
-/// The bytes of linear memory a load may grow to, within the watchdog's 1 GiB (`spec/limits.md`,
-/// Watchdogs).
-const LOAD: usize = 536_870_912;
-
-/// Those an evaluation may grow to: less, since writing its result as JSON copies it twice.
-const EVALUATION: usize = 402_653_184;
+/// The bytes of linear memory a load or an evaluation may grow to. Writing a result as JSON can
+/// take twice as much again, which keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
+const LIMIT: usize = 402_653_184;
 
 /// The bytes of linear memory, which grows and never shrinks; 0 off wasm, where the module is
 /// only type-checked.
@@ -40,10 +37,10 @@ fn memory() -> usize {
 }
 
 impl Documents {
-    /// Starts a call that may grow the memory to `max` bytes, or use what an earlier call grew
-    /// and freed.
-    fn within(&self, max: usize) -> &Self {
-        self.2.set(max.max(memory()));
+    /// Starts a call that may grow the memory to [`LIMIT`], or use what an earlier call grew and
+    /// freed.
+    fn start(&self) -> &Self {
+        self.2.set(LIMIT.max(memory()));
         self
     }
 }
@@ -96,7 +93,7 @@ impl ParamDocument {
             found.1.pin(digest.clone());
             (found.1.insert(digest, &canonical)).map_err(|code| format!("meshes: {code}"))?;
         }
-        Document::load_with(text, found.within(LOAD))
+        Document::load_with(text, found.start())
             .map(|doc| Self(doc, found))
             .map_err(|e| {
                 json(&e.report_within(max_bytes.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
@@ -151,12 +148,7 @@ impl ParamDocument {
             ..Context::default()
         };
         let max = max_bytes.unwrap_or(usize::MAX);
-        let flex = (self.0).flex_in(
-            &values,
-            &representations,
-            &context,
-            self.1.within(EVALUATION),
-        );
+        let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
         let result = match part.as_deref() {
             None => flex.to_json(),
             Some("values") => flex.values_json(max),
@@ -171,7 +163,7 @@ impl ParamDocument {
     /// The source form as JSON text, or nothing when an expression has no text form.
     pub fn source(&self) -> Result<Option<String>, String> {
         self.0
-            .to_source(self.1.within(LOAD))
+            .to_source(self.1.start())
             .map(|v| json(&v))
             .transpose()
     }
@@ -191,7 +183,7 @@ impl ParamDocument {
         let max = max_bytes.unwrap_or(usize::MAX);
         (self
             .0
-            .run_case(index, self.1.within(EVALUATION), max)
+            .run_case(index, self.1.start(), max)
             .map(|v| json(&v)))
         .transpose()
     }
