@@ -522,18 +522,18 @@ How the M0.5 exit criteria were run is in the [M0.5 exit record](milestones/m05-
 
 ## Performance
 
-No number here is a commitment; the only ones recorded so far are the provisional
-[M0 commit cost and cold open](milestones/m0-exit.md#commit-cost-provisional). M0.5 measures these cases end to
-end, before and after each change, and sets the targets. The 10k-instance cases wait for a generated
-fixture from b0-i's bake writer.
+No number here is a commitment; provisional baselines were recorded at M0
+([commit cost and cold open](milestones/m0-exit.md#commit-cost-provisional)) and calibrated on
+Pop!_OS Linux hardware GPU in the [M0.5 exit record](milestones/m05-exit.md#linux-aa-baseline).
+The 10k-instance cases wait for a generated fixture from b0-i's bake writer.
 
 | Case | What is measured | Target |
 |---|---|---|
-| Load 10k instances whose stamps match inputs and dependencies | `inputsHash` and dependency checks plus normal IFCX load; display needs no evaluation | set after M0.5 |
-| Load the same file with every body stale | Occurrence work per instance and shared meshing per distinct body key, budgeted separately | set after M0.5 |
-| Grip drag on one instance (v1.1) | Preview evaluation outside composition, per update; synthetic until grips exist | set after M0.5 |
-| Commit after an edit | Layer write plus today's full reload through `addIfcxOverlays` | set after M0.5; M1c adds incremental recompose if missed |
-| Type edit affecting 10k instances | Re-evaluation scheduled by param-runtime with visible progress | set after M0.5 |
+| Load 10k instances whose stamps match inputs and dependencies | `inputsHash` and dependency checks plus normal IFCX load; display needs no evaluation | <= 2x Linux A/A noise floor per metric (`tekla-house` `frameMs` 4.0%, `ifc-hero` 1.9%); <= 5% overhead for 10k valid stamp checks (~440 ms on `tekla-house`) |
+| Load the same file with every body stale | Occurrence work per instance and shared meshing per distinct body key, budgeted separately | <= 0.5 ms/occurrence plus <= 20 ms/distinct `bodyKey`; <= 250 ms first-instance preview |
+| Grip drag on one instance (v1.1) | Preview evaluation outside composition, per update; synthetic until grips exist | <= 16 ms p95 per update (60 Hz target; <= 33 ms hard cap on RTX 4000 Ada class) |
+| Commit after an edit | Layer write plus today's full reload through `addIfcxOverlays` | <= +3% vs 5600 ms / 700 ms full-reload baseline pre-M1c (noise-floor gated); <= 250 ms p95 post-M1c incremental recompose |
+| Type edit affecting 10k instances | Re-evaluation scheduled by param-runtime with visible progress | <= 100 ms to first visible progress indicator; <= 2 s compute (<= 5 s wall clock to settled frame) |
 
 Equal baked geometry is one node. Uploading it once as GPU instances needs IFCX instancing
 in ingest (M1c); `ifcxViewerPayload` converts meshes per occurrence today
