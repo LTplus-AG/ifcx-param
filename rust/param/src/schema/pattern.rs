@@ -132,7 +132,7 @@ fn unit(s: &str) -> bool {
 }
 
 /// `[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*`.
-fn language_tag(s: &str) -> bool {
+pub(crate) fn language_tag(s: &str) -> bool {
     let mut parts = s.split('-');
     let first = parts.next().unwrap_or("");
     (2..=8).contains(&first.len())

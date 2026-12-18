@@ -450,3 +450,163 @@ fn a_direct_scan_over_the_watchdog_leaves_a_check_pending() {
     assert!(d.pending && d.code.is_none(), "{d:?}");
     assert_eq!(d.path.as_deref(), Some("#/checks/extra"));
 }
+
+#[test]
+fn mixed_role_inline_and_packaged_lookup_tables_load_and_isolate_lookup_columns() {
+    use ifcx_param::hash::value_digest;
+    use ifcx_param::jcs::parse;
+    let mixed_cols = r#"{
+        "k": {"role": "lookup", "type": "string"},
+        "w": {"role": "lookup", "type": "integer"},
+        "p": {"role": "property", "type": "integer", "property": "Count", "uri": "https://example.org/p"},
+        "art": {"role": "article"},
+        "ean": {"role": "gtin"},
+        "org": {"role": "gln"},
+        "st": {"role": "status"},
+        "from": {"role": "validFrom"},
+        "to": {"role": "validTo"},
+        "succ": {"role": "successor"},
+        "txt": {"role": "text"}
+    }"#;
+    let mixed_rows = r#"{
+        "r1": {
+            "k": "A",
+            "w": 42,
+            "p": 7,
+            "art": "ART-1",
+            "ean": "4006381333931",
+            "org": "4012345000009",
+            "st": "discontinued",
+            "from": "2024-02-29",
+            "to": "2026-12-31",
+            "succ": "r2",
+            "txt": {"en": "Legacy row"}
+        },
+        "r2": {
+            "k": "B",
+            "w": 84,
+            "p": 9,
+            "art": "ART-2",
+            "st": "active",
+            "succ": "other#r1"
+        }
+    }"#;
+    let tables =
+        format!(r#"{{"t": {{"keys": ["k"], "columns": {mixed_cols}, "rows": {mixed_rows}}}}}"#);
+    let reading_w =
+        r#"{"out": {"type": "integer", "expr": "= lookup(t, [\"A\"], \"w\", \"exact\")"}}"#;
+    let doc = Document::load(&definition("mixed", &tables, reading_w, &reading(&["out"])))
+        .expect("loads");
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    assert!(flex.evaluation().is_some(), "{:?}", flex.diagnostics());
+
+    // Non-lookup columns in a mixed table cannot be read via lookup().
+    for col in ["p", "art", "st"] {
+        let derived = format!(
+            r#"{{"out": {{"type": "integer", "expr": "= lookup(t, [\"A\"], \"{col}\", \"exact\")"}}}}"#
+        );
+        assert!(
+            Document::load(&definition("mixed", &tables, &derived, &reading(&["out"]))).is_err(),
+            "column {col} should not be readable via lookup()"
+        );
+    }
+
+    // A pinned lookup package may also carry mixed metadata columns.
+    let pkg = format!(
+        r#"{{"form":"canonical","kind":"package","id":"example.org/test/mixed-pkg","version":"1.0.0","language":"ifcx-param/1.0","for":"example.org/test/item","licence":"CC0-1.0","outputGrant":"ifcx-param-output-1.0","keys":["k"],"columns":{mixed_cols},"rows":{mixed_rows}}}"#
+    );
+    let digest = value_digest(&parse(&pkg).unwrap()).unwrap();
+    let pkg_tables =
+        format!(r#"{{"t":{{"package":"example.org/test/mixed-pkg@1.0.0","digest":"{digest}"}}}}"#);
+    let root = definition("item", &pkg_tables, reading_w, &reading(&["out"]));
+    let doc = load(&root, &[("mixed-pkg", pkg)]).expect("mixed package loads");
+    let flex = doc.flex(&BTreeMap::new(), &[]);
+    assert!(flex.evaluation().is_some(), "{:?}", flex.diagnostics());
+}
+
+#[test]
+fn mixed_role_lookup_table_rejects_invalid_keys_roles_and_cells() {
+    let base_cols = r#"{
+        "k": {"role": "lookup", "type": "string"},
+        "p": {"role": "property", "type": "integer", "property": "Count", "uri": "https://example.org/p"},
+        "art": {"role": "article"},
+        "st": {"role": "status"},
+        "from": {"role": "validFrom"},
+        "succ": {"role": "successor"},
+        "txt": {"role": "text"}
+    }"#;
+    let load_err = |tables: &str| {
+        Document::load(&definition("badmixed", tables, "{}", BLOCK))
+            .unwrap_err()
+            .into_iter()
+            .map(|e| format!("{e:?}"))
+            .collect::<Vec<_>>()
+    };
+
+    for bad_key in ["p", "art"] {
+        let tables =
+            format!(r#"{{"t": {{"keys": ["{bad_key}"], "columns": {base_cols}, "rows": {{}}}}}}"#);
+        let errs = load_err(&tables);
+        assert!(
+            errs.iter().any(|e| e.contains("#/tables/t/keys/0")),
+            "{errs:?}"
+        );
+    }
+
+    let mixed_input = r#"{"t": {"keys": ["k"], "columns": {"k": {"role": "lookup", "type": "string"}, "i": {"role": "input"}}, "rows": {}}}"#;
+    let errs = load_err(mixed_input);
+    assert!(errs.iter().any(|e| e.contains("#/tables/t")), "{errs:?}");
+
+    let bad_cells = [
+        (
+            r#"{"r1": {"k": "A", "p": "not-an-int"}}"#,
+            "#/tables/t/rows/r1/p",
+        ),
+        (
+            r#"{"r1": {"k": "A", "st": "pending"}}"#,
+            "#/tables/t/rows/r1/st",
+        ),
+        (
+            r#"{"r1": {"k": "A", "from": "2026-02-29"}}"#,
+            "#/tables/t/rows/r1/from",
+        ),
+        (
+            r#"{"r1": {"k": "A", "from": "2026/01/01"}}"#,
+            "#/tables/t/rows/r1/from",
+        ),
+        (
+            r#"{"r1": {"k": "A", "succ": "missing"}}"#,
+            "#/tables/t/rows/r1/succ",
+        ),
+        (r#"{"r1": {"k": "A", "art": 42}}"#, "#/tables/t/rows/r1/art"),
+        (
+            r#"{"r1": {"k": "A", "txt": "plain"}}"#,
+            "#/tables/t/rows/r1/txt",
+        ),
+        (
+            r#"{"r1": {"k": "A", "txt": {"q": "1", "u": "m"}}}"#,
+            "#/tables/t/rows/r1/txt",
+        ),
+        (
+            r#"{"r1": {"k": "A", "txt": {"enum": "E", "member": "a"}}}"#,
+            "#/tables/t/rows/r1/txt",
+        ),
+        (
+            r##"{"r1": {"k": "A", "succ": "#r1"}}"##,
+            "#/tables/t/rows/r1/succ",
+        ),
+        (
+            r##"{"r1": {"k": "A", "succ": "pkg#"}}"##,
+            "#/tables/t/rows/r1/succ",
+        ),
+    ];
+    for (rows, want_path) in bad_cells {
+        let tables =
+            format!(r#"{{"t": {{"keys": ["k"], "columns": {base_cols}, "rows": {rows}}}}}"#);
+        let errs = load_err(&tables);
+        assert!(
+            errs.iter().any(|e| e.contains(want_path)),
+            "{want_path} not in {errs:?}"
+        );
+    }
+}

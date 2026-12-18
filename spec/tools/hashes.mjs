@@ -112,7 +112,7 @@ const projectionSource = {
   checks: { fits: { expr: '= width > 0 m', severity: 'error', message: { en: 'Too narrow' }, label: { en: 'Fits' } } },
   representations: [{ identifier: 'Body', label: { en: 'Body' }, ops: [
     { id: 'box', op: 'block', label: { en: 'Box' }, description: { en: 'The box' }, x: ['= -width / 2', '= width / 2'], y: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }], z: [{ q: '0', u: 'm' }, { q: '1', u: 'm' }] },
-    { id: 'grip', op: 'use', ref: ref(handle), values: { projection: '= 50 mm' } },
+    { id: 'grip', op: 'use', shared: true, ref: ref(handle), values: { projection: '= 50 mm' } },
   ] }],
   properties: { 'bsi::ifc::prop::Width': { expr: '= width', displayUnit: 'mm' } },
 };
@@ -303,7 +303,18 @@ meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id,
   const [, mesh] = placed[i];
   return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
 });
-documents.push(docCase('unused widths', jcs(projectionDims)), docCase('mesh placer', jcs(meshPlacer)), docCase('nested elbow', jcs(bend)), docCase('repinned elbow', jcs(elbowDims101)));
+documents.push(
+  docCase('unused widths', jcs(projectionDims)),
+  docCase('mesh placer', jcs(meshPlacer)),
+  docCase('nested elbow', jcs(bend)),
+  docCase('repinned elbow', jcs(elbowDims101)),
+  docCase('projection 1.0.1', jcs(projection101)),
+  docCase('bracket', jcs(bracket)),
+  docCase('bracket 1.0.1', jcs(bracket101)),
+  docCase('bracket 2.0.0', jcs(bracket200)),
+  docCase('frame', jcs(frame)),
+  docCase('holder', jcs(holder)),
+);
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
@@ -673,7 +684,7 @@ function carrierCheck() {
     }
   }
   const { validate } = load();
-  for (const d of [projection, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
+  for (const d of [projection, projection101, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
     bracket, bracket101, bracket200, frame, holder]) {
     ok(validate(d), `synthetic document ${d.id}@${d.version} passes the wire schemas: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
   }

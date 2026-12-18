@@ -41,7 +41,7 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 97, 73),
+    ("hashes.json", Hashes, 103, 90),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),

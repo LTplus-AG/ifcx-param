@@ -127,6 +127,42 @@
       "text": "{\"checks\":{\"radiusOk\":{\"expr\":{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"od\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\">\"},\"message\":{\"en\":\"Bend radius below the outer radius\"},\"severity\":\"error\"},\"wallOk\":{\"expr\":{\"args\":[{\"args\":[\"wall\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"od\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"<\"},\"message\":{\"en\":\"Wall too thick for the diameter\"},\"severity\":\"error\"}},\"class\":\"IfcPipeFitting\",\"derived\":{\"nominal\":{\"expr\":{\"args\":[{\"args\":[\"dims\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"dn\"],\"op\":\"ref\"}],\"op\":\"list\"},{\"args\":[\"nominal\"],\"op\":\"lit\"},{\"args\":[\"exact\"],\"op\":\"lit\"}],\"op\":\"lookup\"},\"type\":\"length\"},\"od\":{\"expr\":{\"args\":[{\"args\":[\"dims\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"dn\"],\"op\":\"ref\"}],\"op\":\"list\"},{\"args\":[\"od\"],\"op\":\"lit\"},{\"args\":[\"exact\"],\"op\":\"lit\"}],\"op\":\"lookup\"},\"type\":\"length\"},\"radius\":{\"expr\":{\"args\":[{\"args\":[\"dims\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"dn\"],\"op\":\"ref\"}],\"op\":\"list\"},{\"args\":[\"radius\"],\"op\":\"lit\"},{\"args\":[\"exact\"],\"op\":\"lit\"}],\"op\":\"lookup\"},\"type\":\"length\"},\"setback\":{\"expr\":{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"},{\"args\":[{\"args\":[{\"args\":[\"angle\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"tan\"}],\"op\":\"*\"},\"type\":\"length\"},\"sizeLabel\":{\"expr\":{\"args\":[{\"args\":[\"dims\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"dn\"],\"op\":\"ref\"}],\"op\":\"list\"},{\"args\":[\"sizeLabel\"],\"op\":\"lit\"},{\"args\":[\"exact\"],\"op\":\"lit\"}],\"op\":\"lookup\"},\"type\":\"string\"},\"wall\":{\"expr\":{\"args\":[{\"args\":[\"dims\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"dn\"],\"op\":\"ref\"}],\"op\":\"list\"},{\"args\":[\"wall\"],\"op\":\"lit\"},{\"args\":[\"exact\"],\"op\":\"lit\"}],\"op\":\"lookup\"},\"type\":\"length\"}},\"enums\":{\"DN\":[{\"id\":\"dn15\",\"label\":{\"en\":\"DN 15\"}},{\"id\":\"dn20\",\"label\":{\"en\":\"DN 20\"}},{\"id\":\"dn25\",\"label\":{\"en\":\"DN 25\"}},{\"id\":\"dn32\",\"label\":{\"en\":\"DN 32\"}},{\"id\":\"dn40\",\"label\":{\"en\":\"DN 40\"}},{\"id\":\"dn50\",\"label\":{\"en\":\"DN 50\"}}]},\"flex\":[{\"expect\":{\"checks\":{\"radiusOk\":\"pass\",\"wallOk\":\"pass\"},\"derived\":{\"od\":{\"q\":\"0.054\",\"u\":\"m\"},\"radius\":{\"q\":\"0.081\",\"u\":\"m\"}}},\"values\":{\"dn\":{\"enum\":\"DN\",\"member\":\"dn50\"}}},{\"expect\":{\"checks\":{\"wallOk\":\"pass\"},\"derived\":{\"setback\":{\"q\":\"0.017396969619669994\",\"u\":\"m\"}}},\"values\":{\"angle\":{\"q\":\"45\",\"u\":\"deg\"}}}],\"form\":\"canonical\",\"frameConvention\":\"etim-mc\",\"id\":\"example.org/pipe/copper-elbow\",\"ifc\":{\"type\":{\"PredefinedType\":{\"args\":[\"BEND\"],\"op\":\"lit\"}}},\"inputs\":{\"angle\":{\"default\":{\"q\":\"90\",\"u\":\"deg\"},\"displayUnit\":\"deg\",\"label\":{\"en\":\"Bend angle\"},\"range\":[{\"q\":\"15\",\"u\":\"deg\"},{\"q\":\"90\",\"u\":\"deg\"}],\"step\":{\"q\":\"15\",\"u\":\"deg\"},\"type\":\"angle\"},\"dn\":{\"default\":{\"enum\":\"DN\",\"member\":\"dn25\"},\"label\":{\"de\":\"Nennweite\",\"en\":\"Nominal diameter\"},\"schedulable\":true,\"type\":{\"enum\":\"DN\"},\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF023191\"},\"material\":{\"default\":{\"uri\":\"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/COPPER\"},\"type\":\"material\"}},\"interface\":{\"anchors\":{\"centrelines\":{\"point\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"ports\":{\"p1\":{\"code\":{\"args\":[\"1\"],\"op\":\"lit\"},\"connectionTypes\":{\"args\":[{\"args\":[\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017\"],\"op\":\"lit\"}],\"op\":\"list\"},\"domain\":\"PIPE\",\"flow\":\"SOURCEANDSINK\",\"frame\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"setback\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"sizeLabel\"],\"op\":\"ref\"},\"size\":{\"args\":[\"nominal\"],\"op\":\"ref\"}},\"p2\":{\"code\":{\"args\":[\"2\"],\"op\":\"lit\"},\"connectionTypes\":{\"args\":[{\"args\":[\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000017\"],\"op\":\"lit\"}],\"op\":\"list\"},\"domain\":\"PIPE\",\"flow\":\"SOURCEANDSINK\",\"frame\":{\"axis\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"angle\"],\"op\":\"ref\"}],\"op\":\"sin\"}],\"op\":\"neg\"},{\"args\":[{\"args\":[\"angle\"],\"op\":\"ref\"}],\"op\":\"cos\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"angle\"],\"op\":\"ref\"}],\"op\":\"cos\"}],\"op\":\"*\"},{\"args\":[\"radius\"],\"op\":\"ref\"}],\"op\":\"-\"},{\"args\":[{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"angle\"],\"op\":\"ref\"}],\"op\":\"sin\"}],\"op\":\"*\"},{\"args\":[\"setback\"],\"op\":\"ref\"}],\"op\":\"-\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"sizeLabel\"],\"op\":\"ref\"},\"size\":{\"args\":[\"nominal\"],\"op\":\"ref\"}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"licence\":\"Apache-2.0\",\"manufacturer\":\"Example Pipe Systems Ltd\",\"outputGrant\":\"ifcx-param-output-1.0\",\"properties\":{\"org.example::prop::NominalDiameter\":{\"args\":[\"nominal\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"angle\":{\"args\":[\"angle\"],\"op\":\"ref\"},\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[{\"args\":[\"setback\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"id\":\"bend\",\"material\":{\"args\":[\"material\"],\"op\":\"ref\"},\"op\":\"revolve\",\"profile\":{\"op\":\"circleHollow\",\"origin\":{\"args\":[{\"args\":[\"radius\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"radius\":{\"args\":[{\"args\":[\"od\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"wall\":{\"args\":[\"wall\"],\"op\":\"ref\"}}}]}],\"tables\":{\"dims\":{\"digest\":\"sha256-5031cd072ad4afe61956a526eaf731bb4154505c07c118d7bf14c317b63367b2\",\"package\":\"example.org/pipe/copper-elbow-dims@1.0.1\"}},\"uri\":\"https://example.org/ifcx-param/pipe/copper-elbow/1.0.0.json\",\"version\":\"1.0.1\"}",
       "canonical": true,
       "digest": "sha256-5915d0c7da4ffa3a32880647abc6779a561fe3128c03aab12677720320d04347"
+    },
+    {
+      "name": "projection 1.0.1",
+      "text": "{\"checks\":{\"fits\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},\"label\":{\"en\":\"Fits\"},\"message\":{\"en\":\"Too narrow\"},\"severity\":\"error\"}},\"class\":\"IfcBuildingElementProxy\",\"classification\":[{\"code\":\"MC000001\",\"system\":\"ETIM MC\"}],\"derived\":{\"area\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"*\"},\"label\":{\"en\":\"Area\"},\"type\":\"area\"},\"label\":{\"description\":{\"en\":\"A derived value named label\"},\"expr\":{\"args\":[\"width\"],\"op\":\"ref\"},\"type\":\"length\"}},\"description\":{\"en\":\"Every metadata location.\"},\"disclaimer\":{\"en\":\"Planning geometry.\"},\"enums\":{\"Finish\":[{\"code\":\"M1\",\"id\":\"matt\",\"label\":{\"en\":\"Matt\"}},{\"id\":\"gloss\"}]},\"flex\":[{\"expect\":{\"checks\":{\"fits\":\"pass\"}},\"values\":{}}],\"form\":\"canonical\",\"frameConvention\":\"etim-mc\",\"id\":\"example.org/test/projection\",\"inputs\":{\"bracket\":{\"default\":false,\"type\":\"boolean\"},\"description\":{\"default\":false,\"label\":{\"en\":\"An input named description\"},\"type\":\"boolean\"},\"finish\":{\"default\":{\"enum\":\"Finish\",\"member\":\"matt\"},\"type\":{\"enum\":\"Finish\"}},\"mountHeight\":{\"default\":{\"q\":\"900\",\"u\":\"mm\"},\"scope\":\"instance\",\"type\":\"length\"},\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"description\":{\"en\":\"Overall width\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Width\"},\"type\":\"length\",\"ui\":{\"enabled\":{\"args\":[true],\"op\":\"lit\"}}}},\"kind\":\"definition\",\"label\":{\"en\":\"Renamed\"},\"language\":\"ifcx-param/1.0\",\"licence\":\"Apache-2.0\",\"manufacturer\":\"Example Ltd\",\"outputGrant\":\"ifcx-param-output-1.0\",\"properties\":{\"bsi::ifc::prop::Width\":{\"displayUnit\":\"mm\",\"expr\":{\"args\":[\"width\"],\"op\":\"ref\"}}},\"representations\":[{\"identifier\":\"Body\",\"label\":{\"en\":\"Body\"},\"ops\":[{\"description\":{\"en\":\"The box\"},\"id\":\"box\",\"label\":{\"en\":\"Box\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle@1.0.0\",\"digest\":\"sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b\"},\"shared\":true,\"values\":{\"projection\":{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"}}}]}],\"tables\":{\"dims\":{\"digest\":\"sha256-f3f0c4be3ee216405bf5301bc52e4e8f2f036257260fab8ba6d3264796b95bde\",\"package\":\"example.org/test/widths@1.0.0\"},\"sizes\":{\"columns\":{\"art\":{\"role\":\"article\"},\"label\":{\"role\":\"lookup\",\"type\":\"length\"},\"pw\":{\"displayUnit\":\"mm\",\"property\":\"bsi::ifc::prop::Width\",\"role\":\"property\",\"type\":\"length\",\"uri\":\"https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Width\"},\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"description\":{\"en\":\"An inline table\"},\"keys\":[\"w\",\"label\"],\"label\":{\"en\":\"Sizes\"},\"rows\":{\"r1\":{\"art\":\"A-1\",\"label\":{\"q\":\"2\",\"u\":\"m\"},\"pw\":{\"q\":\"1\",\"u\":\"m\"},\"w\":{\"q\":\"1\",\"u\":\"m\"}}}}},\"uri\":\"https://example.org/ifcx-param/test/projection/2.1.0.json\",\"version\":\"2.1.1\"}",
+      "canonical": true,
+      "digest": "sha256-7cb7c15655d335950885c9bf8e87249e3abaf200472a5f64580ee61e515113ee"
+    },
+    {
+      "name": "bracket",
+      "text": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"20\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+    },
+    {
+      "name": "bracket 1.0.1",
+      "text": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"20\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"label\":{\"en\":\"Bracket, renamed\"},\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.1\"}",
+      "canonical": true,
+      "digest": "sha256-44bb891ddd464edc13c7779301eccd4210fa75b254c7c7103f7ff643743c347a"
+    },
+    {
+      "name": "bracket 2.0.0",
+      "text": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"30\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}],\"version\":\"2.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-53660506e3ae73224cf988eae00646526759bd5a37f495bbb22cc292182408a7"
+    },
+    {
+      "name": "frame",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/frame\",\"inputs\":{\"braced\":{\"default\":false,\"type\":\"boolean\"},\"bracket\":{\"default\":{\"definition\":\"example.org/test/bracket@1.0.0\",\"digest\":\"sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"rail\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"brace\",\"op\":\"use\",\"slot\":\"bracket\",\"when\":{\"args\":[\"braced\"],\"op\":\"ref\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279"
+    },
+    {
+      "name": "holder",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/holder\",\"inputs\":{\"frame\":{\"default\":{\"definition\":\"example.org/test/frame@1.0.0\",\"digest\":\"sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcBuildingElementProxy\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"mount\",\"op\":\"use\",\"slot\":\"frame\"}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-cdfd78ffbadff09120431491f1edeffb0528b927ff9bf647acbafded1aec68bb"
     }
   ],
   "evaluation": [
@@ -2656,6 +2692,7 @@
               {
                 "id": "grip",
                 "op": "use",
+                "shared": true,
                 "ref": {
                   "definition": "example.org/hardware/lever-handle@1.0.0",
                   "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b"
@@ -2918,6 +2955,7 @@
               {
                 "id": "grip",
                 "op": "use",
+                "shared": true,
                 "ref": {
                   "definition": "example.org/hardware/lever-handle"
                 },
@@ -2943,8 +2981,8 @@
           }
         }
       },
-      "bytes": "{\"checks\":{\"fits\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},\"severity\":\"error\"}},\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"area\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"*\"},\"type\":\"area\"},\"label\":{\"expr\":{\"args\":[\"width\"],\"op\":\"ref\"},\"type\":\"length\"}},\"enums\":{\"Finish\":[{\"id\":\"matt\"},{\"id\":\"gloss\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/projection\",\"inputs\":{\"bracket\":{\"default\":false,\"type\":\"boolean\"},\"description\":{\"default\":false,\"type\":\"boolean\"},\"finish\":{\"default\":{\"enum\":\"Finish\",\"member\":\"matt\"},\"type\":{\"enum\":\"Finish\"}},\"mountHeight\":{\"default\":{\"q\":\"900\",\"u\":\"mm\"},\"scope\":\"instance\",\"type\":\"length\"},\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"box\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"values\":{\"projection\":{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"}}}]}],\"tables\":{\"dims\":{\"package\":\"example.org/test/widths\"},\"sizes\":{\"columns\":{\"label\":{\"role\":\"lookup\",\"type\":\"length\"},\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"keys\":[\"w\",\"label\"],\"rows\":{\"r1\":{\"label\":{\"q\":\"2\",\"u\":\"m\"},\"w\":{\"q\":\"1\",\"u\":\"m\"}}}}}}",
-      "digest": "sha256-6093667fbd32c3b13d74766ab5d14c5304e416f24bebf88cf1e0e5205ae47a30"
+      "bytes": "{\"checks\":{\"fits\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">\"},\"severity\":\"error\"}},\"class\":\"IfcBuildingElementProxy\",\"derived\":{\"area\":{\"expr\":{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"*\"},\"type\":\"area\"},\"label\":{\"expr\":{\"args\":[\"width\"],\"op\":\"ref\"},\"type\":\"length\"}},\"enums\":{\"Finish\":[{\"id\":\"matt\"},{\"id\":\"gloss\"}]},\"form\":\"canonical\",\"id\":\"example.org/test/projection\",\"inputs\":{\"bracket\":{\"default\":false,\"type\":\"boolean\"},\"description\":{\"default\":false,\"type\":\"boolean\"},\"finish\":{\"default\":{\"enum\":\"Finish\",\"member\":\"matt\"},\"type\":{\"enum\":\"Finish\"}},\"mountHeight\":{\"default\":{\"q\":\"900\",\"u\":\"mm\"},\"scope\":\"instance\",\"type\":\"length\"},\"spare\":{\"default\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcDiscreteAccessory\",\"requires\":{}}}},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"box\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"id\":\"grip\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/hardware/lever-handle\"},\"shared\":true,\"values\":{\"projection\":{\"args\":[0.05,{\"m\":1}],\"op\":\"lit\"}}}]}],\"tables\":{\"dims\":{\"package\":\"example.org/test/widths\"},\"sizes\":{\"columns\":{\"label\":{\"role\":\"lookup\",\"type\":\"length\"},\"w\":{\"role\":\"lookup\",\"type\":\"length\"}},\"keys\":[\"w\",\"label\"],\"rows\":{\"r1\":{\"label\":{\"q\":\"2\",\"u\":\"m\"},\"w\":{\"q\":\"1\",\"u\":\"m\"}}}}}}",
+      "digest": "sha256-abb0efbbe5a35b4f836fdc3732725a32b40c89b25d9e742a7bf05c62e48439a9"
     },
     {
       "name": "handle pair, 1.0.0 at both sites",
@@ -4722,7 +4760,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+          "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4738,14 +4776,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+            "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-c415723809064aaa488a391f09dd0dbde2f8c4746890b60bd4b45da27fe4ddeb"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-a0498c02c3e4bfa0a4d8ecd83f7c90adc07921d377fc85e733eed25bc1a4315a"
     },
     {
       "name": "an own instance value at its default",
@@ -4753,7 +4791,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+          "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4769,14 +4807,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+            "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.9
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.9,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-26c8b4b42c01dbe5bd96ca5ae2e682116b4dc0c0bc708319cb103b3a1ccb9d2f"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.9,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-22a28351a11cf36f3d70b72e085194e4124dbfc13661d279405417f23417831b"
     },
     {
       "name": "an instance value left at its default has no key",
@@ -4784,7 +4822,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+          "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4799,13 +4837,13 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+            "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62\"},\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-b74b66b8c76b46231609f8f37269e9f3f064fe7262381f1111a00055488c3ea6"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed\"},\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-c1daaef25144edbab23c9a88c29358cf43cb2a50b5c7abfccaf51b0510c987f9"
     },
     {
       "name": "the same instance value inherited from the type node",
@@ -4813,7 +4851,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.0",
-          "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+          "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6,
         "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
@@ -4829,14 +4867,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.0",
-            "digest": "sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62"
+            "digest": "sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-7f46a805cbe772143183f8b7ef18fc56e23df123d569e4004689631a4eaeae62\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-c415723809064aaa488a391f09dd0dbde2f8c4746890b60bd4b45da27fe4ddeb"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.0\",\"digest\":\"sha256-a599ef853efac5bb8ac617b9681a2991db9f7a05355a39b1a04c2a625ca267ed\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-a0498c02c3e4bfa0a4d8ecd83f7c90adc07921d377fc85e733eed25bc1a4315a"
     },
     {
       "name": "the type node repinned to a metadata-only release",
@@ -4844,7 +4882,7 @@
       "type": {
         "ifcxparam::ref": {
           "definition": "example.org/test/projection@2.1.1",
-          "digest": "sha256-1a75cda9da328aa3e632ae7bd2fa3f0bbc68a262e538c449a83b3353dfe0775f"
+          "digest": "sha256-7cb7c15655d335950885c9bf8e87249e3abaf200472a5f64580ee61e515113ee"
         },
         "ifcxparam::value::org.example::test.projection::width": 0.6
       },
@@ -4860,14 +4898,14 @@
         "attributes": {
           "ifcxparam::ref": {
             "definition": "example.org/test/projection@2.1.1",
-            "digest": "sha256-1a75cda9da328aa3e632ae7bd2fa3f0bbc68a262e538c449a83b3353dfe0775f"
+            "digest": "sha256-7cb7c15655d335950885c9bf8e87249e3abaf200472a5f64580ee61e515113ee"
           },
           "ifcxparam::value::org.example::test.projection::width": 0.6,
           "ifcxparam::value::org.example::test.projection::mountHeight": 0.85
         }
       },
-      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.1\",\"digest\":\"sha256-1a75cda9da328aa3e632ae7bd2fa3f0bbc68a262e538c449a83b3353dfe0775f\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
-      "digest": "sha256-0a754d84db000a767df599e0417e0287fcbe0689a42b78526ce71278f35a7613"
+      "bytes": "{\"attributes\":{\"ifcxparam::ref\":{\"definition\":\"example.org/test/projection@2.1.1\",\"digest\":\"sha256-7cb7c15655d335950885c9bf8e87249e3abaf200472a5f64580ee61e515113ee\"},\"ifcxparam::value::org.example::test.projection::mountHeight\":0.85,\"ifcxparam::value::org.example::test.projection::width\":0.6},\"v\":\"ifcx-param-inputs/1\"}",
+      "digest": "sha256-dbb759a96c37d23e3d5958475ca2461d9b8598e680e6b5d0f5b80d14abadef84"
     }
   ],
   "sourceHash": [
@@ -5214,7 +5252,7 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-6093667fbd32c3b13d74766ab5d14c5304e416f24bebf88cf1e0e5205ae47a30",
+        "definition": "sha256-abb0efbbe5a35b4f836fdc3732725a32b40c89b25d9e742a7bf05c62e48439a9",
         "uses": {
           "grip": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
         },
@@ -5236,8 +5274,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6093667fbd32c3b13d74766ab5d14c5304e416f24bebf88cf1e0e5205ae47a30\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"description\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-3296ddb11ae001cd92a81b81427b846e3c98fb91c6190982dd6161fec9722876"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-abb0efbbe5a35b4f836fdc3732725a32b40c89b25d9e742a7bf05c62e48439a9\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"description\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-0a65065f4458e5bf9ca2322c5a14583875ca218042c98200725c192228fac721"
     },
     {
       "name": "every metadata location, an own instance value at its default",
@@ -5248,7 +5286,7 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-6093667fbd32c3b13d74766ab5d14c5304e416f24bebf88cf1e0e5205ae47a30",
+        "definition": "sha256-abb0efbbe5a35b4f836fdc3732725a32b40c89b25d9e742a7bf05c62e48439a9",
         "uses": {
           "grip": "sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51"
         },
@@ -5270,8 +5308,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6093667fbd32c3b13d74766ab5d14c5304e416f24bebf88cf1e0e5205ae47a30\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"description\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
-      "digest": "sha256-3296ddb11ae001cd92a81b81427b846e3c98fb91c6190982dd6161fec9722876"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-abb0efbbe5a35b4f836fdc3732725a32b40c89b25d9e742a7bf05c62e48439a9\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"grip\":\"sha256-381ab4f23905fd52c0d9c0a1d8394d64d08d9ecc75eb67f8b441db05d33aab51\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"bracket\":false,\"description\":false,\"finish\":\"matt\",\"mountHeight\":0.9,\"spare\":{\"definition\":\"example.org/hardware/lever-handle\",\"values\":{}},\"width\":0.6}}",
+      "digest": "sha256-0a65065f4458e5bf9ca2322c5a14583875ca218042c98200725c192228fac721"
     },
     {
       "name": "handle pair, 1.0.0 and 1.1.0 at two sites",
