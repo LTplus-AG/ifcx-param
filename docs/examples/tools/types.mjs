@@ -135,8 +135,7 @@ const BOUNDS = { IfcPositiveLengthMeasure: (v) => v > 0 };
 const row = (cls, node, name) => own(own(own(classes, cls), node), name);
 // The evaluation error of `ifc.<node>.<name>` on class `cls` at the SI value `v`: `ifcEnumeration`
 // for a string that is no member of its enumeration in a schema covering the class (decision 7),
-// `ifcBound` for a value outside its IFC bound,
-// otherwise undefined.
+// `ifcBound` for a value outside its IFC bound, otherwise undefined.
 export function ifcValueError(cls, node, name, v) {
   const r = row(cls, node, name);
   if (r?.value === 'enum') return classes[cls].schemas.some((s) => own(enumerations[r.ifc], s)?.includes(v)) ? undefined : 'ifcEnumeration';
