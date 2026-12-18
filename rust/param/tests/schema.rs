@@ -69,7 +69,7 @@ fn rejected_at(doc: &Value) -> String {
     match load(doc) {
         Err(LoadError::Invalid {
             code: "load", path, ..
-        }) => path.to_string(),
+        }) => path,
         other => panic!("not a load error: {other:?}"),
     }
 }

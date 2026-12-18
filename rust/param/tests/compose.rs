@@ -55,7 +55,7 @@ fn load_errors(ops: &str) -> Vec<String> {
             format!(
                 "{} {}",
                 d.code.unwrap_or("-"),
-                d.path.as_ref().map(ToString::to_string).unwrap_or_default()
+                d.path.as_deref().unwrap_or("")
             )
         })
         .collect()

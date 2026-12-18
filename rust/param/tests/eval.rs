@@ -228,7 +228,7 @@ fn the_caller_sets_the_field_path() {
     let e = eval("= opt + 1 m").unwrap_err();
     assert_eq!(e.path, None);
     let e = e.with_path("/derived/area/expr");
-    assert_eq!(e.path, Some("/derived/area/expr".into()));
+    assert_eq!(e.path.as_deref(), Some("/derived/area/expr"));
     assert!(e
         .to_string()
         .starts_with("unsetInput at /derived/area/expr: "));

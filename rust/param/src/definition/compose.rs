@@ -38,7 +38,7 @@ impl Loader {
         };
         let (when, at) = self.common(m, path, members, false)?;
         Some(Op {
-            path: self.paths.share(&format!("#{path}")),
+            path: format!("#{path}"),
             when,
             at,
             kind: kind?,
@@ -107,7 +107,7 @@ impl Loader {
                 keys = false;
             }
             let scope = self.scope_id;
-            out.insert(member.clone(), self.body(case, &case_path, scope, work));
+            out.insert(member.clone(), self.body(case, case_path, scope, work));
         }
         match (on, members, keys) {
             (Some(on), Some(_), true) => Some(OpKind::Switch { on, cases: out }),
@@ -164,17 +164,16 @@ impl Loader {
             self.env.value(i, Type::Integer);
             Some(scope)
         });
-        let repeat = self.paths.share(&format!("#{path}"));
         let keyless = match m.contains_key("key") {
             true => self.keyless().cloned(),
-            false => Some(repeat.clone()),
+            false => Some(format!("#{path}")),
         };
         let outer = self.scope_id;
         let scope = inner.unwrap_or_else(|| self.scope.clone());
         let scope = self.new_scope(Scoped {
             scope,
             keyless,
-            repeat: Some(repeat),
+            repeat: Some(format!("#{path}")),
         });
         self.use_scope(scope);
         let key = m
@@ -182,7 +181,7 @@ impl Loader {
             .map(|key| self.expr(Some(key), &p("key"), &Type::String));
         self.use_scope(outer);
         let body = match m.get("body") {
-            Some(body) => Some(self.body(body, &p("body"), scope, work)),
+            Some(body) => Some(self.body(body, p("body"), scope, work)),
             None => {
                 self.report(invalid(&p("body"), "missing"));
                 None
@@ -302,7 +301,7 @@ impl Loader {
         };
         match (common, target, values, id) {
             (Some((when, at)), Some(target), Some(values), Some(id)) => Some(Op {
-                path: self.paths.share(&format!("#{path}")),
+                path: format!("#{path}"),
                 when,
                 at,
                 kind: OpKind::Use {
@@ -367,7 +366,6 @@ impl Loader {
         };
         // The errors wait for this definition's bounds, to which the use still adds one use
         // and its definition's bounds as far as they are known.
-        let errors = errors.into_iter().map(|e| self.shared(e)).collect();
         self.use_past = Some(Past { bounds, errors });
         None
     }

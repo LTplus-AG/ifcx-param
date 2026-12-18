@@ -1,0 +1,189 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Repair hints by registry code and, where the place says more than the code, by the schema
+// location of the failing member (ADR 0020, D11). The tools keep them until the crate returns
+// them. A hint adds no registry code.
+
+/** The id grammar (spec sketch, Definition documents). */
+const ID = 'An id is a letter, then letters, digits or _ (`frameWidth`, not `frame-width`), and not `true` or `false`.';
+const LITERAL = 'A default, range, step or allowed value is a typed literal such as {"q": "900", "u": "mm"} (or 3, true, "text", {"enum": "E", "member": "m"}), not expression text.';
+const EXPRESSION = 'Expression text starts with `=`. Write a length with its unit (`= 900 mm`), an integer as `1`, a dimensionless number as `1.0`, and no exponent or leading zero. A name must be a declared input, derived value, table or enum, and both sides of + - and a comparison need one dimension.';
+const PIN = 'Compute the digest with param_pin and put the pinned document in the bundle.';
+
+/** The hint for the code `load` at a location pattern, `*` standing for one token and a last
+ * `**` for any rest. The first that matches applies. */
+const LOAD_AT = [
+  ['/inputs/*/default', `${LITERAL} It must pass the input's own range, step or allowed list.`],
+  ['/inputs/*/range/**', `${LITERAL} A range is two of them, the lower first.`],
+  ['/inputs/*/step', `${LITERAL} A step is positive.`],
+  ['/inputs/*/allowed/**', `${LITERAL} Only a length input takes allowed, and no value twice.`],
+  ['/inputs/*/steps/**', `${LITERAL} Each segment is {"range": [low, high], "step": ...}, in ascending order, on a length input.`],
+  ['/inputs/*/type', 'A type is a quantity such as "length" or "angle", "integer", "boolean", "string", "material", {"enum": "<name>"} or a slot.'],
+  ['/inputs/*', `An input needs a type, and a default unless it is optional. ${ID}`],
+  ['/derived/*/expr', EXPRESSION],
+  ['/derived/*', `A derived value is {"type", "expr"}. ${ID}`],
+  ['/checks/*', `A check is {"expr", "severity": "error" or "warning", "message": {"en": ...}}, its expr a boolean. ${EXPRESSION}`],
+  ['/enums/*/**', `An enum is a list of members, each an id or {"id", "label"}. ${ID}`],
+  ['/tables/*/**', 'A table has columns and rows, or package and digest, or catalog. Every row has a cell for each column, of the type of the column; null is an empty cell.'],
+  ['/representations/*/ops/*/of/**', 'of names ops of the same representation entry by id, in the same repeat body or switch case.'],
+  ['/representations/*/ops/**', `An op takes only the members of its kind. ${EXPRESSION}`],
+  ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
+  ['/properties/**', EXPRESSION],
+  ['/ifc/**', 'Only the settable attributes of the definition\'s class are allowed here, each a value or expression of the attribute\'s type.'],
+  ['/flex/*/**', 'A flex case is {"values", "expect"}. An expected quantity is the decimal of the evaluated double in SI.'],
+];
+
+// The parts the fragments are made of.
+const V = (q, u = 'mm') => ({ q, u });
+const op = (ops) => ({ representations: [{ identifier: 'Body', ops }] });
+const block = (members) => ({ op: 'block', x: ['= 0 mm', '= 100 mm'], y: ['= 0 mm', '= 100 mm'], z: ['= 0 mm', '= 100 mm'], ...members });
+const extrude = (profile, members) => op([{ op: 'extrude', profile, depth: '= 100 mm', ...members }]);
+const square = { op: 'rectangle', x: '= 100 mm', y: '= 100 mm' };
+const property = (expr) => ({ properties: { 'org.example::prop::Value': expr } });
+const integer = (n) => ({ type: 'integer', default: n });
+const width = (members) => ({ width: { type: 'length', default: V('600'), ...members } });
+const ports = (phases) => ({ interface: { ports: { mains: { frame: {}, domain: 'CABLE', flow: 'SINK', size: '= 10 mm', phases } } } });
+const repeat = (members) => op([{ op: 'repeat', count: '= 2', max: 4, index: 'i', body: block(), ...members }]);
+const table = (tables, expr) => ({ tables: { sizes: tables }, ...property(expr) });
+const sizes = (od) => ({ keys: ['dn'], columns: { dn: { role: 'lookup', type: 'integer' }, od: { role: 'lookup', type: 'length' } }, rows: { R15: { dn: 15, od } } });
+const points = (list) => list.map(([x, y]) => [`= ${x} mm`, `= ${y} mm`]);
+const flex = (inputs, failing, fixed) => [{ inputs, values: failing }, { inputs, values: fixed }];
+
+/** For each registry code its repair hint and, where a few members show it, a failing and a
+ * fixed fragment: members of a definition in source form, and `values` given to param_flex. */
+const HINTS = {
+  range: ['Give a value inside the input\'s range, or widen the range if the product is made in that size.',
+    ...flex(width({ range: [V('400'), V('900')] }), { width: V('950') }, { width: V('900') })],
+  step: ['Give a value that is the lower bound plus a whole number of steps, or change the step.',
+    ...flex(width({ range: [V('400'), V('900')], step: V('50') }), { width: V('620') }, { width: V('650') })],
+  allowed: ['Give one of the values the input\'s allowed list holds, or add this one to it.',
+    ...flex(width({ allowed: [V('600'), V('900')] }), { width: V('700') }, { width: V('900') })],
+  nonFinite: ['Find the operation whose result overflows, often a product of large values, and bound its inputs with a range.',
+    property(`= 1${'0'.repeat(200)}.0 * 1${'0'.repeat(200)}.0`), property('= 1000.0 * 1000.0')],
+  divisionByZero: ['Guard the divisor: if(n == 0, ..., a / n), or give its input a range that leaves zero out.',
+    { inputs: { n: integer(0) }, ...property('= 1.0 / n') }, { inputs: { n: integer(0) }, ...property('= if(n == 0, 0.0, 1.0 / n)') }],
+  sqrtNegative: ['Keep the argument at zero or above: sqrt(max(0.0, x)).',
+    { inputs: { n: integer(-4) }, ...property('= sqrt(n)') }, { inputs: { n: integer(-4) }, ...property('= sqrt(max(0, n))') }],
+  integerOverflow: ['Compute with dimensionless numbers (1.0) instead of integers, or bound the inputs.',
+    property('= 9007199254740991 + 1'), property('= 9007199254740991.0 + 1.0')],
+  roundToStep: ['Give roundTo a positive step.',
+    { inputs: width(), ...property('= roundTo(width, 0 mm)') }, { inputs: width(), ...property('= roundTo(width, 5 mm)') }],
+  unsetInput: ['Read an optional input only where isSet(input) holds, as in if(isSet(a), a, b), or give it a default.',
+    { inputs: { offset: { type: 'length', optional: true } }, ...property('= offset') },
+    { inputs: { offset: { type: 'length', optional: true } }, ...property('= if(isSet(offset), offset, 0 mm)') }],
+  unsetCell: ['Fill the empty cell the lookup read, or look up another row or column.',
+    table(sizes(null), '= lookup(sizes, [15], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
+  lookupMiss: ['Add the row the key asks for, look up a key the table has, or use the mode "nearest" or "range" if the product allows it.',
+    table(sizes(V('18')), '= lookup(sizes, [20], "od", "exact")'), table(sizes(V('18')), '= lookup(sizes, [15], "od", "exact")')],
+  contextField: ['Read only fields the bound context provides (release 1.1).'],
+  contextUnbound: ['Guard the read of an optional context with isBound (release 1.1).'],
+  ifcEnumeration: ['Make the expression give a member of the attribute\'s IFC enumeration, in upper case, or USERDEFINED.'],
+  ifcBound: ['Keep the attribute inside the bound its IFC type states, such as a positive length.'],
+  meshDigest: ['The digest of a mesh op is sha256- and 64 lowercase hex digits. Compute it with param_pin.',
+    op([{ op: 'mesh', digest: 'sha256-TODO' }])],
+  portPhases: ['Give phases 1, 2 or 3.', ports('= 4'), ports('= 3')],
+  repeatCount: ['Keep count between 0 and max: raise max, or bound the input count is computed from.',
+    repeat({ count: '= 5' }), repeat({ count: '= 4' })],
+  duplicateKey: ['Make key differ in every iteration, for example by using index in it.',
+    repeat({ key: '= "leg"' }), repeat({ key: '= concat("leg", format(i, "0"))' })],
+  malformedKey: ['A repeat key holds 1 to 64 characters of A-Z a-z 0-9 _ . and -.',
+    repeat({ key: '= concat("leg ", format(i, "0"))' }), repeat({ key: '= concat("leg-", format(i, "0"))' })],
+  interval: ['Write the lower bound first, and bound the inputs so that the two never meet.',
+    op([block({ x: ['= 100 mm', '= 0 mm'] })]), op([block({ x: ['= 0 mm', '= 100 mm'] })])],
+  nonPositiveSize: ['Make the size positive for every allowed input: give the input a range above zero, or hide the op with when.',
+    extrude(square, { depth: '= 0 mm' }), extrude(square, { depth: '= 10 mm' })],
+  hollowWall: ['Keep wall above zero and below the radius, or below half the smaller side.',
+    extrude({ op: 'circleHollow', radius: '= 10 mm', wall: '= 10 mm' }), extrude({ op: 'circleHollow', radius: '= 10 mm', wall: '= 1 mm' })],
+  frameAxis: ['Give axis and refDirection together, neither zero, at right angles to each other.',
+    op([block({ at: { axis: [0, 0, 1], refDirection: [0, 0, 1] } })]), op([block({ at: { axis: [0, 0, 1], refDirection: [1, 0, 0] } })])],
+  profileFrame: ['Keep the profile in its plane: an origin with z 0, an axis of [0, 0, 1], or [0, 0, -1] to turn it over, and a refDirection with z 0. Tilt or lift the solid with its own at.',
+    extrude({ ...square, at: { axis: [0, 1, 0], refDirection: [1, 0, 0] } }), extrude({ ...square, at: { axis: [0, 0, -1], refDirection: [1, 0, 0] } })],
+  revolveAngle: ['Give an angle above 0 deg and at most 360 deg.',
+    op([{ op: 'revolve', profile: square, angle: '= 400 deg' }]), op([{ op: 'revolve', profile: square, angle: '= 360 deg' }])],
+  revolveProfile: ['Move the profile to x >= 0, for example with its origin: the axis is local y through the origin.',
+    op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm' }, angle: '= 90 deg' }]),
+    op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm', origin: ['= 40 mm', '= 0 mm'] }, angle: '= 90 deg' }])],
+  capTriangulation: ['Make the rectangle larger than binary64 rounding at its coordinates, or move it nearer the origin.'],
+  polygon: ['Give at least three different points that enclose an area, in order around the outline, with no edges that cross.',
+    extrude({ op: 'polygon', points: points([[0, 0], [10, 10], [10, 0], [0, 10]]) }), extrude({ op: 'polygon', points: points([[0, 0], [10, 0], [10, 10], [0, 10]]) })],
+  mixedPartition: ['Give every solid of the representation a material or part, those of the used definition included, or none of them.'],
+  partMaterial: ['Give solids of different materials different part names, or bind the used definition\'s material to the parent\'s.'],
+  slotCycle: ['Choose a slot value whose definition does not lead back to this one.'],
+  meshDifference: ['Take the supplied mesh out of the difference: cut solids only, and place the mesh beside them.'],
+  kernelBoolean: ['Simplify the operands: let them overlap clearly, with no shared faces.'],
+  limitFileBytes: ['Split the IFCX file.'],
+  limitEmbedded: ['Make the document smaller than 4 MiB: move tables to data packages, or supply a lighter mesh.'],
+  limitMesh: ['Reduce the points of the mesh.'],
+  limitStructure: ['Split the IFCX file or flatten its JSON.'],
+  limitUseDepth: ['Nest uses at most 8 deep.'],
+  limitUseCount: ['Place fewer uses: lower the max of the repeats around them.'],
+  limitJsonDepth: ['Flatten the document: shorten long chains of operators with derived values.'],
+  limitAstDepth: ['Split the expression over derived values.'],
+  limitAstNodes: ['Move repeated expressions to derived values, and data to tables.'],
+  limitPow: ['Use an exponent from 0 to 16.', property('= pow(2.0, 17)'), property('= pow(2.0, 16)')],
+  limitDigits: ['Write the number with at most 400 digits.'],
+  limitUnitNames: ['Write the quantity in a named unit.'],
+  limitExponent: ['Remove nested pow calls on a quantity with a dimension.'],
+  limitCost: ['Lower the max of nested repeats, and compute shared expressions once in derived values.'],
+  limitTable: ['Split the table into several data packages.'],
+  limitPoints: ['Use at most 10,000 points in one polygon.'],
+  limitRepeat: ['Use a max of at most 10,000.', repeat({ max: 10001 }), repeat({ max: 10000 })],
+  limitListLength: ['Build shorter lists (release 1.2).'],
+  limitLookup: ['Look up once in a derived value instead of in every iteration, or split the table.'],
+  limitString: ['Keep strings at 4,096 characters or fewer.'],
+  limitListBytes: ['Build fewer or shorter lists, and share one through a derived value.'],
+  limitRecords: ['Emit fewer solids: lower the count of nested repeats.'],
+  limitOutput: ['Emit fewer or simpler solids.'],
+  inheritsConflict: ['Let only one inherits edge of the node supply the key.'],
+  undeclaredKey: ['Use the id of a declared input. param_check\'s document and param_examples show how inputs are named.',
+    ...flex(width(), { widht: V('700') }, { width: V('700') })],
+  nullValue: ['Leave the key out instead of setting it to null.', ...flex(width(), { width: null }, {})],
+  valueType: ['Give a value of the input\'s type: a quantity as {"q": "900", "u": "mm"} in a unit of its dimension.',
+    ...flex(width(), { width: V('2', 's') }, { width: V('2', 'm') })],
+  enumMember: ['Use the id of a member the enum declares.',
+    ...flex({ hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'left' } } },
+      { hand: { enum: 'Hand', member: 'middle' } }, { hand: { enum: 'Hand', member: 'right' } }).map((f) => ({ enums: { Hand: ['left', 'right'] }, ...f }))],
+  typeOverride: ['Set the value on the type node, or give the input scope "instance".'],
+  missingMaterial: ['Set the material on the type node or the occurrence.'],
+  rowUnknown: ['Name a row id the definition\'s table or catalog package holds.'],
+  rowAmbiguous: ['Give rows of different tables different ids.'],
+  rowMismatch: ['Leave out the values the row sets, or give the same ones: the table says mustMatchRow.'],
+  slotClass: ['Choose a candidate of the IFC class the slot asks for.'],
+  slotRequires: ['Choose a candidate that declares every input and port the slot requires.'],
+  slotBound: ['Leave out the slot value\'s input that the use op binds already.'],
+  childValue: ['Let the evaluator write the generated child, rather than editing its values.'],
+  unresolved: [`The pinned document is not in the bundle under that digest. ${PIN}`],
+  notPinned: [`The mesh is not in the bundle. ${PIN}`],
+  pinMismatch: ['The digest belongs to another id or version. Correct the reference, then compute its digest with param_pin.'],
+  meshUnresolved: [`The bundle holds no mesh of that digest. ${PIN}`],
+  unsupported: ['The document is not at fault: this evaluator does not cover the member yet. Leave it, or express the part another way to evaluate it now.'],
+  load: ['Correct the member at the path: the message names the rule. Member lists are closed, so a misspelt or misplaced member is an error.',
+    { derived: { half: { type: 'length', expr: '= width / 2mm' } }, inputs: width() }, { derived: { half: { type: 'length', expr: '= width / 2' } }, inputs: width() }],
+  stale: ['Evaluate the instance again.'],
+  checkFailed: ['Change the inputs until the check named by `check` holds. Its message says what it guards.'],
+};
+
+/** The tokens of a field path or JSON Pointer: `handle:sash1#/inputs/a` reads as `/inputs/a`. */
+const place = (location) => location.slice(location.indexOf('#') + 1).split('/').slice(1);
+
+function matches(pattern, at) {
+  const want = pattern.split('/').slice(1);
+  const rest = want.at(-1) === '**';
+  if (rest) want.pop();
+  return (rest ? at.length >= want.length : at.length === want.length) && want.every((t, i) => t === '*' || t === at[i]);
+}
+
+/** The repair hint of `code` at `location`; a failed check has no code. */
+export function hintFor(code = 'checkFailed', location) {
+  const entry = Object.hasOwn(HINTS, code) ? HINTS[code] : undefined;
+  const at = code === 'load' && location !== undefined ? place(location) : undefined;
+  return (at && LOAD_AT.find(([pattern]) => matches(pattern, at))?.[1]) ?? entry?.[0];
+}
+
+/** `{failing, fixed}`, each absent where a few members cannot show it. */
+export function fragmentsFor(code) {
+  const [, failing, fixed] = HINTS[code] ?? [];
+  return { ...(failing && { failing }), ...(fixed && { fixed }) };
+}

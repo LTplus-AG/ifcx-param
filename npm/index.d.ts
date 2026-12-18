@@ -11,8 +11,14 @@ export function initSync(module: BufferSource | WebAssembly.Module): void;
 /** The version of the `ifcx-param` crate in the wasm module. */
 export function version(): string;
 
-/** Load a source or canonical definition with optional canonical definitions and lookup packages as JSON strings. */
-export function load(doc: string | object, documents?: readonly string[]): Loaded;
+/** Load a source or canonical definition with optional canonical definitions and lookup packages,
+ * and the supplied meshes a `mesh` op may place, as JSON strings. `maxBytes` cuts each list of
+ * the report of a document that does not load ({@link Report.truncated}). */
+export function load(doc: string | object, documents?: readonly string[], options?: { meshes?: readonly string[]; maxBytes?: number }): Loaded;
+
+/** The document digest of a canonical definition, data package or supplied mesh, over its
+ * canonical bytes. Digest a source definition's `Document.canonical`. */
+export function digest(doc: string | object): { ok: true; digest: string } | ({ ok: false } & Report);
 
 export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report);
 
@@ -20,6 +26,9 @@ export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report)
 export interface Report {
   diagnostics: Entry[];
   unsupported: Entry[];
+  /** Present when `maxBytes` cut a list or a map, which then holds a part of its entries: the JSON
+   * Pointer of each in this object, to the number of entries it has in all. */
+  truncated?: Record<string, number>;
 }
 
 /** One diagnostic: the spec's members, a message, and for an error inside expression text the
@@ -83,14 +92,46 @@ export interface Flex extends Report {
   sourceHash?: string;
   /** The record set, present when the instance evaluated. */
   records?: Record<string, unknown>;
+  /** The material partition of the records, present when the instance evaluated. */
+  partition?: Record<string, unknown>;
+  /** Each property's stored value, present when the instance evaluated. */
+  properties?: Record<string, unknown>;
+  /** Each port's evaluated form, present when the instance evaluated and declares ports. */
+  ports?: Record<string, unknown>;
   sharedChildren?: Record<string, SharedChild>;
 }
+
+export interface FlexOptions {
+  representations?: string[];
+  handedness?: 'normal' | 'mirrored';
+  maxBytes?: number;
+}
+export type FlexValues = Omit<Flex, 'records' | 'partition' | 'sharedChildren'>;
+export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {
   frames: unknown[];
   records: Record<string, unknown>;
+  partition: Record<string, unknown>;
+  properties: Record<string, unknown>;
+  ports?: Record<string, unknown>;
   sourceHash: string;
   sharedChildren?: Record<string, SharedChild>;
+}
+
+/** What `Document.runCase` returns. `pass`, `actual` and `mismatches` are absent when the case
+ * reached an unsupported construct or a watchdog, which decides nothing. */
+export interface CaseResult extends Report {
+  index: number;
+  pass?: boolean;
+  /** The case's `expect`. */
+  expected: Record<string, unknown>;
+  /** The evaluated values of the members `expected` names. */
+  actual?: Record<string, unknown>;
+  /** JSON Pointers in `expected` of the members that differ. */
+  mismatches?: string[];
+  pending?: Entry[];
 }
 
 /** A value as a flex case writes it: a typed literal, a stored value, or a material's URI. */
@@ -103,7 +144,21 @@ export class Document {
   readonly canonical: string;
   describe(): Description;
   /** Values a definition rejects come back as diagnostics; throws an Error only when `values`
-   * is not a JSON object. */
-  flex(values?: Record<string, FlexValue>, options?: { representations?: string[] }): Flex;
+   * is not a JSON object. With `part`, only the values (no records, partition or shared
+   * children) or only the geometry (no derived values, checks, properties or ports), where an
+   * instance whose meshes would pass the vertices of `limitOutput` has that diagnostic.
+   * `maxBytes` applies with `part`: about the most bytes of JSON each list and map takes,
+   * records and partition aside. */
+  flex(values?: Record<string, FlexValue>, options?: { representations?: string[]; handedness?: 'normal' | 'mirrored' }): Flex;
+  flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'values' }): FlexValues;
+  flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'geometry' }): FlexGeometry;
+  /** The source form as JSON text with every quantity in SI; undefined when an expression has no
+   * text form. */
+  source(): string | undefined;
+  /** The number of flex cases the definition holds. */
+  readonly caseCount: number;
+  /** Runs flex case `index` and compares it bit for bit; undefined past the last. The
+   * comparison is whole; `maxBytes` cuts each list and map returned. */
+  runCase(index: number, options?: { maxBytes?: number }): CaseResult | undefined;
   free(): void;
 }

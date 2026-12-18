@@ -130,7 +130,7 @@ fn a_derived_cycle_is_a_load_error() {
         r("a")
     ));
     match load_error(&text) {
-        LoadError::Invalid { path, .. } => assert!(path.to_string().starts_with("/derived/")),
+        LoadError::Invalid { path, .. } => assert!(path.starts_with("/derived/")),
         other => panic!("{other:?}"),
     }
 }
@@ -528,7 +528,7 @@ fn op_members_outside_the_subset() {
 
 fn invalid_at(text: &str) -> String {
     match load_error(text) {
-        LoadError::Invalid { path, .. } => path.to_string(),
+        LoadError::Invalid { path, .. } => path,
         other => panic!("not invalid: {other:?}"),
     }
 }
@@ -699,7 +699,7 @@ fn an_ifc_value_is_of_its_attributes_kind() {
             match load_error(&with(class, node, name, expr)) {
                 LoadError::Invalid { code, path, .. } => assert_eq!(
                     (code, path),
-                    ("load", format!("/ifc/{node}/{name}").into()),
+                    ("load", format!("/ifc/{node}/{name}")),
                     "{expr}"
                 ),
                 e => panic!("{name} {expr}: {e:?}"),

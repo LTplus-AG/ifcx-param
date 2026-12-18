@@ -57,8 +57,6 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
   returns `Pending` before a scan would exceed that total. Each top-level evaluation starts
   fresh. The 10,000,000-unit `limitLookup` still applies on first read.
-  Another allows an instance's records, use sites, shared children and slot values 128 MiB
-  of text, over all uses, since ids have no length limit.
   Use `Definition::evaluate_with` for stored slots or `Definition::evaluate_node_with`
   for a composed occurrence with slots. The resolver supplies each slot candidate.
   `NodeError::pointer` locates a failing member within a slot value. The same `Resolve`

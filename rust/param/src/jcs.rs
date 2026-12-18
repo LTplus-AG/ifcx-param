@@ -60,24 +60,6 @@ impl Clone for Value {
 }
 
 impl Value {
-    /// The bytes of the strings and member names `self` holds.
-    pub(crate) fn text_bytes(&self) -> usize {
-        let mut bytes = 0;
-        let mut stack = vec![self];
-        while let Some(v) = stack.pop() {
-            match v {
-                Value::String(s) => bytes += s.len(),
-                Value::Array(items) => stack.extend(items),
-                Value::Object(m) => {
-                    bytes += m.keys().map(String::len).sum::<usize>();
-                    stack.extend(m.values());
-                }
-                Value::Null | Value::Bool(_) | Value::Number(_) => {}
-            }
-        }
-        bytes
-    }
-
     /// A copy of `self` with each value for which `replace` returns a replacement replaced,
     /// and not entered; `replace` sees each value from the root down, each container before
     /// its items. Walks with a stack of its own; [`Clone`] is built on it.

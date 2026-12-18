@@ -19,12 +19,17 @@
 //! [`Definition::evaluate`] are given (at `#/inputs/<id>`), and to each value a `use` by `ref`
 //! binds (at `<site>#/inputs/<id>`).
 
+mod cases;
+mod cut;
+
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    Definition, Evaluation, Failure, FieldPath, LoadError, Member, Nest, Paths, Resolve, SourceSpan,
+    is_expr, Context, Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
 };
-use crate::jcs::{parse_document, Value};
+use crate::expr::{to_text, Node};
+use crate::jcs::{canonical_string, parse_document, Value};
+use cut::Cut;
 
 /// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
 /// the AST the digests are taken over.
@@ -63,7 +68,7 @@ pub struct Diagnostic {
     /// The registry code; `None` for a failed check and a pending instance.
     pub code: Option<&'static str>,
     /// The field path of the member where the failure arose, `#/derived/area/expr`.
-    pub path: Option<FieldPath>,
+    pub path: Option<String>,
     /// For an error in a derived value, the field path of the member that read it.
     pub at: Option<String>,
     /// For a failed check, the check's field path.
@@ -114,10 +119,9 @@ impl Document {
         };
         let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
         let (definition, canonical, document) = loaded.map_err(|f| {
-            let mut paths = Paths::default();
             f.errors
                 .into_iter()
-                .map(|e| Diagnostic::load(e, &mut paths))
+                .map(Diagnostic::load)
                 .collect::<Vec<_>>()
         })?;
         Ok(Self {
@@ -214,8 +218,54 @@ impl Document {
         representations: &[String],
         resolver: &dyn Resolve,
     ) -> Flex {
-        self.definition.flex(values, representations, resolver)
+        self.flex_in(values, representations, &Context::default(), resolver)
     }
+
+    /// As [`Document::flex_with`], in an external evaluation context, as a flex case's
+    /// `context` binds `handedness`.
+    pub fn flex_in(
+        &self,
+        values: &BTreeMap<String, Value>,
+        representations: &[String],
+        context: &Context,
+        resolver: &dyn Resolve,
+    ) -> Flex {
+        self.definition
+            .flex(values, representations, context, resolver)
+    }
+
+    /// The source form: the canonical form with each expression printed as text
+    /// ([`crate::expr::to_text`]), which writes a quantity in SI whatever unit its author
+    /// used. `None` when an expression has no text form, a quantity past `limitUnitNames`.
+    /// `resolver` is the one the document was loaded with: the text is loaded again, and
+    /// returned only when it has this document's canonical form.
+    pub fn to_source(&self, resolver: &dyn Resolve) -> Option<Value> {
+        // An object of `op` and `args` in a member that takes free JSON is data: it prints to
+        // text that does not load back to it.
+        let mut source = self.document.rebuild(|v| match v {
+            Value::Object(m) if is_expr(m) => {
+                let text = to_text(&Node::from_json(v).ok()?).ok()?;
+                Some(Value::String(text))
+            }
+            _ => None,
+        });
+        if let Value::Object(m) = &mut source {
+            m.insert("form".into(), Value::String("source".into()));
+        }
+        let text = canonical_string(&source).ok()?;
+        let again = Self::load_with(&text, resolver).ok()?;
+        (again.canonical == self.canonical).then_some(source)
+    }
+}
+
+/// The document digest (`spec/hashes-records.md`, Document digests) of a canonical definition,
+/// data package or supplied mesh given as JSON text, over its RFC 8785 bytes whatever bytes
+/// `text` holds. A source document has none: digest its [`Document::canonical`].
+pub fn digest(text: &str) -> Result<String, Vec<Diagnostic>> {
+    let bytes = parse_document(text).and_then(|v| canonical_string(&v));
+    bytes
+        .map(|b| crate::hash::digest(b.as_bytes()))
+        .map_err(|e| vec![json_error(e)])
 }
 
 impl Flex {
@@ -245,8 +295,9 @@ impl Flex {
     }
 
     /// `{"derived", "checks", "diagnostics", "unsupported"}`, with `sourceHash` and `records`
-    /// (the record set, `spec/hashes-records.md`) when the instance evaluated. Each check is
-    /// `"pass"` or `"fail"`, as a flex case expects them.
+    /// (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
+    /// and, when the definition declares any, the `ports` when the instance evaluated. Each
+    /// check is `"pass"` or `"fail"`, as a flex case expects them.
     pub fn to_json(&self) -> Value {
         let mut out = match report(&self.diagnostics()) {
             Value::Object(m) => m,
@@ -255,23 +306,74 @@ impl Flex {
         out.insert("derived".into(), Value::Object(self.derived.clone()));
         out.insert("checks".into(), checks_json(&self.checks));
         if let Ok(e) = &self.result {
-            evaluation_fields(&mut out, e);
+            evaluation_fields(&mut out, e, true);
         }
         Value::Object(out)
+    }
+
+    /// As [`Flex::to_json`], without the records, the partition and the shared children, for a
+    /// caller that reads values only. `max` is about the most bytes of JSON one member takes: a
+    /// list past it keeps its first entries and a map its smallest, at least one, and the rest
+    /// are never written. `truncated`, present when that happened, maps the JSON Pointer of each member
+    /// cut, `/properties`, to the number of entries it has in all.
+    pub fn values_json(&self, max: usize) -> Value {
+        let mut cut = Cut::new(max);
+        let mut out = cut.report(&self.diagnostics());
+        out.insert("derived".into(), cut.map("/derived", &self.derived));
+        let checks = checks_json(&self.checks);
+        out.insert("checks".into(), cut.value("/checks", &checks));
+        if let Ok(e) = &self.result {
+            out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+            let properties = cut.map("/properties", e.properties());
+            out.insert("properties".into(), properties);
+            if let Some(ports) = e.ports() {
+                out.insert("ports".into(), cut.value("/ports", ports));
+            }
+        }
+        cut.finish(out)
+    }
+
+    /// The report of [`Flex::values_json`] with the records, the partition and the shared
+    /// children, each whole, and no values. An instance whose meshes would pass the vertices of
+    /// `limitOutput` ([`Evaluation::exceeds_output_vertices`]) has that diagnostic instead.
+    pub fn geometry_json(&self, max: usize) -> Value {
+        let mut cut = Cut::new(max);
+        let evaluation = self.evaluation();
+        let over = evaluation.is_some_and(Evaluation::exceeds_output_vertices);
+        let diagnostics = if over {
+            let message = "the instance's meshes hold more points than limitOutput allows";
+            let (kind, code) = (Some("evaluation"), Some("limitOutput"));
+            vec![Diagnostic::new(kind, code, message.into())]
+        } else {
+            self.diagnostics()
+        };
+        let mut out = cut.report(&diagnostics);
+        if let Some(e) = evaluation.filter(|_| !over) {
+            evaluation_fields(&mut out, e, false);
+        }
+        cut.finish(out)
     }
 }
 
 /// A shared child owns its record set. The instance walk already bounded nesting by limitUseDepth.
-fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation) {
+/// `values` adds the properties and the ports.
+fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
     out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
     out.insert("records".into(), e.records().clone());
+    out.insert("partition".into(), e.partition().clone());
+    if values {
+        out.insert("properties".into(), Value::Object(e.properties().clone()));
+        if let Some(ports) = e.ports() {
+            out.insert("ports".into(), ports.clone());
+        }
+    }
     if !e.shared_children().is_empty() {
         let children = e
             .shared_children()
             .iter()
             .map(|(site, (frames, child))| {
                 let mut fields = BTreeMap::from([("frames".into(), Value::Array(frames.clone()))]);
-                evaluation_fields(&mut fields, child);
+                evaluation_fields(&mut fields, child, values);
                 (site.clone(), Value::Object(fields))
             })
             .collect();
@@ -294,20 +396,15 @@ pub(crate) fn checks_json(checks: &BTreeMap<String, bool>) -> Value {
 /// constructs not implemented yet, each as [`Diagnostic::to_json`] writes it, and `pending`
 /// when a watchdog left the instance pending, which is neither.
 pub fn report(diagnostics: &[Diagnostic]) -> Value {
-    let (pending, rest): (Vec<_>, Vec<_>) = diagnostics.iter().partition(|d| d.pending);
-    let (failures, unsupported): (Vec<_>, Vec<_>) =
-        rest.into_iter().partition(|d| d.kind.is_some());
-    let list =
-        |ds: Vec<&Diagnostic>| Value::Array(ds.into_iter().map(Diagnostic::to_json).collect());
-    let mut out = BTreeMap::from([
-        ("diagnostics".into(), list(failures)),
-        ("unsupported".into(), list(unsupported)),
-    ]);
-    // Only when present, so every other report keeps its shape.
-    if !pending.is_empty() {
-        out.insert("pending".into(), list(pending));
-    }
-    Value::Object(out)
+    report_within(diagnostics, usize::MAX)
+}
+
+/// As [`report`], with each list cut at about `max` bytes of JSON and `truncated` as
+/// [`Flex::values_json`] gives it.
+pub fn report_within(diagnostics: &[Diagnostic], max: usize) -> Value {
+    let mut cut = Cut::new(max);
+    let out = cut.report(diagnostics);
+    cut.finish(out)
 }
 
 impl Diagnostic {
@@ -326,21 +423,9 @@ impl Diagnostic {
         }
     }
 
-    /// The diagnostic of `e`, its path shared with those before it in `paths`. The message
-    /// quotes the path only when that is short.
-    fn load(e: LoadError, paths: &mut Paths) -> Self {
-        const QUOTED: usize = 400;
-        let path = format!("#{}", e.path());
-        let message = match &e {
-            LoadError::Invalid { code, message, .. } if path.len() > QUOTED => {
-                format!("{code}: {message}")
-            }
-            LoadError::Unsupported { what, .. } if path.len() > QUOTED => {
-                format!("not supported yet: {what}")
-            }
-            e => e.to_string(),
-        };
-        let path = Some(paths.share(&path));
+    fn load(e: LoadError) -> Self {
+        let message = e.to_string();
+        let path = Some(format!("#{}", e.path()));
         match e {
             LoadError::Invalid { code, source, .. } => Self {
                 path,
@@ -383,7 +468,7 @@ impl Diagnostic {
                 at,
                 source,
             } => vec![Self {
-                path: Some(path.as_str().into()),
+                path: Some(path.clone()),
                 at: at.clone(),
                 source: source.clone(),
                 ..Self::new(Some("evaluation"), Some(code), message)
@@ -396,7 +481,7 @@ impl Diagnostic {
                 key,
                 pointer,
             } => vec![Self {
-                path: Some(path.as_str().into()),
+                path: Some(path.clone()),
                 attribute: Some(key.clone()),
                 pointer: Some(pointer.clone()),
                 ..Self::new(Some("evaluation"), Some(code), message)
@@ -407,11 +492,11 @@ impl Diagnostic {
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
             Failure::Load { code, path } => vec![Self {
-                path: Some(path.as_str().into()),
+                path: Some(path.clone()),
                 ..Self::new(Some("load"), Some(code), message)
             }],
             Failure::Pending { path } => vec![Self {
-                path: Some(path.as_str().into()),
+                path: Some(path.clone()),
                 pending: true,
                 ..Self::new(None, None, message)
             }],
@@ -426,7 +511,7 @@ impl Diagnostic {
             } => vec![Self {
                 attribute: key.clone(),
                 pointer: pointer.clone(),
-                path: path.as_ref().map(|p| format!("#{p}").into()),
+                path: path.as_ref().map(|p| format!("#{p}")),
                 ..Self::new(Some("load"), Some(code), message)
             }],
             Failure::SlotCycle { key, .. } => vec![Self {
@@ -436,7 +521,7 @@ impl Diagnostic {
             Failure::Unsupported {
                 path, at, source, ..
             } => vec![Self {
-                path: Some(path.as_str().into()),
+                path: Some(path.clone()),
                 at: at.clone(),
                 source: source.clone(),
                 ..Self::new(None, Some("unsupported"), message)
@@ -456,10 +541,7 @@ impl Diagnostic {
         };
         put("kind", self.kind);
         put("code", self.code);
-        put(
-            "path",
-            self.path.as_ref().map(FieldPath::to_string).as_deref(),
-        );
+        put("path", self.path.as_deref());
         put("at", self.at.as_deref());
         put("check", self.check.as_deref());
         put("attribute", self.attribute.as_deref());
@@ -469,7 +551,7 @@ impl Diagnostic {
             ("message".to_string(), Value::String(self.message.clone())),
         ]);
         if let Some(s) = &self.source {
-            out.insert("pointer".into(), Value::String(s.pointer.to_string()));
+            out.insert("pointer".into(), Value::String(s.pointer.clone()));
             out.insert("start".into(), Value::Number(s.span.start as f64));
             out.insert("end".into(), Value::Number(s.span.end as f64));
         }
@@ -478,7 +560,7 @@ impl Diagnostic {
 }
 
 fn json_error(e: crate::jcs::JcsError) -> Diagnostic {
-    Diagnostic::load(LoadError::from_json(e), &mut Paths::default())
+    Diagnostic::load(LoadError::from_json(e))
 }
 
 /// An object without its member `key`.

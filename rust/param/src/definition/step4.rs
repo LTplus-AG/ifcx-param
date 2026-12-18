@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::cost::{self, Bounds};
-use super::eval::{under, Failure, ValidationError, MAX_TEXT};
+use super::eval::{under, Failure, ValidationError};
 use super::file::{self, FileMeter};
 use super::nest::{self, NotLoaded, Pin, Resolve};
 use super::slot::{self, Facts, SlotValue};
@@ -147,7 +147,6 @@ pub(super) fn walk<'d>(
         index: BTreeMap::new(),
         candidates: BTreeMap::new(),
         errors: Vec::new(),
-        text: MAX_TEXT,
     };
     w.node(Held::Root(root), String::new(), None, given);
     let mut next = 0;
@@ -175,23 +174,9 @@ struct Walker<'d, 'r> {
     candidates: BTreeMap<Pin, Result<Candidate, NotLoaded>>,
     /// The validation errors, each with the pointer to the given value whose check found it.
     errors: Vec<(String, ValidationError)>,
-    /// The bytes of slot paths and slot values the nodes may still hold ([`MAX_TEXT`]).
-    text: usize,
 }
 
 impl<'d> Walker<'d, '_> {
-    /// Charges `bytes` of text a node will hold: past [`MAX_TEXT`] the instance is pending at
-    /// `path`, a field path of the definition whose slot path prefix is `prefix`.
-    fn charge(&mut self, bytes: usize, prefix: &str, path: &str) -> Result<(), Failure> {
-        self.text = self
-            .text
-            .checked_sub(bytes)
-            .ok_or_else(|| Failure::Pending {
-                path: under(prefix.trim_end_matches(['/', '.']), path),
-            })?;
-        Ok(())
-    }
-
     /// The node of `def` with `given` set from above, added when it is new.
     fn node(
         &mut self,
@@ -347,9 +332,6 @@ impl<'d> Walker<'d, '_> {
                 })
                 .collect();
             let key = origin.as_ref().and_then(Origin::key).map(str::to_string);
-            // The value, and the slot values inside it set on the node.
-            let bytes = slot.len() + id.len() + 2 * value.text_bytes();
-            self.charge(bytes, &prefix, &format!("#/inputs/{}", token(id)))?;
             let child = self.node(Held::Shared(candidate), format!("{slot}."), key, nested);
             in_effect.insert(id.clone(), (value.into_owned(), origin, child));
         }
@@ -363,6 +345,7 @@ impl<'d> Walker<'d, '_> {
             };
             let reached = match target {
                 Target::Ref(d) => {
+                    let prefix = format!("{prefix}{id}/");
                     // A binding of a nested slot input, a bare reference to a slot input here,
                     // passes that slot's value in effect with its origin; an unset one leaves
                     // the nested slot unset, its `default` out.
@@ -379,15 +362,9 @@ impl<'d> Walker<'d, '_> {
                                 .map_or((None, None), |(v, o, _)| (Some(v.clone()), o.clone()));
                             (k.clone(), given)
                         })
-                        .collect::<BTreeMap<_, _>>();
-                    let held = passed.iter().map(|(k, (v, _)): (&String, &Given)| {
-                        k.len() + v.as_ref().map_or(0, SlotValue::text_bytes)
-                    });
-                    // Set on the node, and written in its index.
-                    let bytes = prefix.len() + id.len() + 2 * held.sum::<usize>();
-                    self.charge(bytes, &prefix, &op.path.to_string())?;
+                        .collect();
                     let def = Held::Shared(Arc::clone(d));
-                    Some(self.node(def, format!("{prefix}{id}/"), None, passed))
+                    Some(self.node(def, prefix, None, passed))
                 }
                 Target::Slot(s) => in_effect.get(s).map(|&(_, _, child)| child),
             };

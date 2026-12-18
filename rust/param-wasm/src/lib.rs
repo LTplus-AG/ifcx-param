@@ -8,40 +8,66 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Resolve;
-use ifcx_param::document::{report, Diagnostic, Document, Form};
-use ifcx_param::jcs::{canonical_string, parse, parse_document, Value};
+use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
+use ifcx_param::document::{report_within, Diagnostic, Document, Form};
+use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
 /// A loaded definition document.
 #[wasm_bindgen]
 pub struct ParamDocument(Document, Documents);
 
+/// Documents and supplied meshes by digest. Every mesh given is on the pin list.
 #[derive(Default)]
-struct Documents(BTreeMap<String, String>);
+struct Documents(BTreeMap<String, String>, Meshes);
 
 impl Resolve for Documents {
     fn resolve(&self, _: &str, digest: &str) -> Option<String> {
         self.0.get(digest).cloned()
+    }
+
+    fn meshes(&self) -> Option<&Meshes> {
+        Some(&self.1)
     }
 }
 
 #[wasm_bindgen]
 impl ParamDocument {
     /// Loads a definition document from JSON text, in source or canonical form. Throws, as a
-    /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load, or an
-    /// `Error` when that report would pass [`MAX_REPORT`].
-    pub fn load(text: &str) -> Result<ParamDocument, JsValue> {
-        Self::load_with(text, Vec::new())
+    /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load.
+    pub fn load(text: &str) -> Result<ParamDocument, String> {
+        Self::load_with(text, Vec::new(), Vec::new(), None)
     }
 
-    /// Local canonical definitions and lookup packages, indexed by their computed digest.
-    /// Keep the same resolver for slot candidates when the document is flexed.
-    pub fn load_with(text: &str, documents: Vec<String>) -> Result<ParamDocument, JsValue> {
-        load(text, documents).map_err(|e| match e {
-            NotLoaded::Text(text) => text.into(),
-            NotLoaded::TooLarge(message) => JsError::new(&message).into(),
-        })
+    /// Local canonical definitions and lookup packages, and supplied meshes, indexed by their
+    /// computed digest. Keep the same resolver for slot candidates when the document is flexed.
+    /// Each list of a thrown report holds about `max_bytes` of JSON at most.
+    pub fn load_with(
+        text: &str,
+        documents: Vec<String>,
+        meshes: Vec<String>,
+        max_bytes: Option<usize>,
+    ) -> Result<ParamDocument, String> {
+        let mut found = Documents::default();
+        for bytes in documents {
+            let value =
+                ifcx_param::jcs::parse_document(&bytes).map_err(|e| format!("documents: {e}"))?;
+            let canonical = json(&value)?;
+            found
+                .0
+                .insert(ifcx_param::hash::digest(canonical.as_bytes()), canonical);
+        }
+        for bytes in meshes {
+            let value =
+                ifcx_param::jcs::parse_document(&bytes).map_err(|e| format!("meshes: {e}"))?;
+            let canonical = json(&value)?;
+            let digest = ifcx_param::hash::digest(canonical.as_bytes());
+            found.1.pin(digest.clone());
+            (found.1.insert(digest, &canonical)).map_err(|code| format!("meshes: {code}"))?;
+        }
+        Document::load_with(text, &found)
+            .map(|doc| Self(doc, found))
+            .map_err(|d| failures(d, max_bytes))
     }
 
     /// `source` or `canonical`: the form the document was written in.
@@ -64,21 +90,70 @@ impl ParamDocument {
     }
 
     /// Evaluates with `values`, a JSON object of input ids to values over the defaults, under
-    /// the bake profile `representations`, and returns the result as JSON text. Throws, as a
-    /// string, when `values` is not a JSON object.
-    pub fn flex(&self, values: &str, representations: Vec<String>) -> Result<String, String> {
+    /// the bake profile `representations` and the context `handedness` (`normal` when absent),
+    /// and returns the result as JSON text. Throws, as a string, when `values` is not a JSON
+    /// object or `handedness` is neither `normal` nor `mirrored`.
+    ///
+    /// `part` is `values` or `geometry` for that part only, as `Flex::values_json` and
+    /// `Flex::geometry_json` give it, with each list and map at about `max_bytes` at most, and
+    /// absent for the whole result.
+    pub fn flex(
+        &self,
+        values: &str,
+        representations: Vec<String>,
+        handedness: Option<String>,
+        part: Option<String>,
+        max_bytes: Option<usize>,
+    ) -> Result<String, String> {
         let values: BTreeMap<String, Value> = match parse(values) {
             Ok(Value::Object(m)) => m,
             Ok(_) => return Err("values: not a JSON object".into()),
             Err(e) => return Err(format!("values: {e}")),
         };
-        json(
-            &self
-                .0
-                .flex_with(&values, &representations, &self.1)
-                .to_json(),
-        )
+        let context = Context {
+            handedness: match handedness.as_deref() {
+                None => Handedness::Normal,
+                Some(s) => Handedness::parse(s).ok_or("handedness: not normal or mirrored")?,
+            },
+            ..Context::default()
+        };
+        let max = max_bytes.unwrap_or(usize::MAX);
+        let flex = (self.0).flex_in(&values, &representations, &context, &self.1);
+        json(&match part.as_deref() {
+            None => flex.to_json(),
+            Some("values") => flex.values_json(max),
+            Some("geometry") => flex.geometry_json(max),
+            Some(_) => return Err("part: not values or geometry".into()),
+        })
     }
+
+    /// The source form as JSON text, or nothing when an expression has no text form.
+    pub fn source(&self) -> Result<Option<String>, String> {
+        self.0.to_source(&self.1).map(|v| json(&v)).transpose()
+    }
+
+    /// The number of flex cases the definition holds.
+    pub fn case_count(&self) -> usize {
+        self.0.case_count()
+    }
+
+    /// Flex case `index` run and compared, as JSON text, or nothing past the last. Each list
+    /// and map of it holds about `max_bytes` of JSON at most.
+    pub fn run_case(
+        &self,
+        index: usize,
+        max_bytes: Option<usize>,
+    ) -> Result<Option<String>, String> {
+        let max = max_bytes.unwrap_or(usize::MAX);
+        (self.0.run_case(index, &self.1, max).map(|v| json(&v))).transpose()
+    }
+}
+
+/// The document digest of canonical JSON text in any bytes. Throws, as a string, the JSON
+/// report when the text does not parse.
+#[wasm_bindgen]
+pub fn digest(text: &str) -> Result<String, String> {
+    ifcx_param::document::digest(text).map_err(|d| failures(d, None))
 }
 
 /// The version of `ifcx-param` these bindings carry.
@@ -87,97 +162,12 @@ pub fn version() -> String {
     ifcx_param::VERSION.into()
 }
 
+/// The JSON report of the diagnostics `d`, each list at about `max` bytes at most.
+fn failures(d: Vec<Diagnostic>, max: Option<usize>) -> String {
+    json(&report_within(&d, max.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
+}
+
 /// `v` as RFC 8785 text; an error message when it holds a number JSON cannot write.
 fn json(v: &Value) -> Result<String, String> {
     canonical_string(v).map_err(|e| e.to_string())
-}
-
-/// What [`ParamDocument::load_with`] throws.
-#[derive(Debug)]
-enum NotLoaded {
-    /// The JSON report, or `documents: ` and what is wrong with one: thrown as a string.
-    Text(String),
-    /// A report past [`MAX_REPORT`]: thrown as an `Error`.
-    TooLarge(String),
-}
-
-fn load(text: &str, documents: Vec<String>) -> Result<ParamDocument, NotLoaded> {
-    let mut found = Documents::default();
-    for bytes in documents {
-        let value =
-            parse_document(&bytes).map_err(|e| NotLoaded::Text(format!("documents: {e}")))?;
-        let canonical = json(&value).map_err(NotLoaded::Text)?;
-        found
-            .0
-            .insert(ifcx_param::hash::digest(canonical.as_bytes()), canonical);
-    }
-    Document::load_with(text, &found)
-        .map(|doc| ParamDocument(doc, found))
-        .map_err(|d| load_report(&d))
-}
-
-/// The most text, in bytes, a load report may take as JSON. Every load error is reported with
-/// its full path (`spec/evaluation.md`, E2), so a document of 1 MB can ask for gigabytes; the
-/// report and its JSON together have to fit in 4 GiB of wasm memory and in one JavaScript string.
-const MAX_REPORT: usize = 268_435_456;
-
-/// The JSON report of the load errors `d`.
-fn load_report(d: &[Diagnostic]) -> NotLoaded {
-    let bytes = d.iter().fold(0usize, |sum, d| {
-        let path = d.path.as_ref().map_or(0, |p| written(&p.to_string()));
-        let source = d
-            .source
-            .as_ref()
-            .map_or(0, |s| written(&s.pointer.to_string()));
-        // With the member names, the code and the offsets.
-        sum.saturating_add(path + source + written(&d.message) + 160)
-    });
-    if bytes > MAX_REPORT {
-        let (n, mb) = (d.len(), bytes / 1_000_000);
-        return NotLoaded::TooLarge(format!(
-            "the document does not load: {n} errors whose report takes {mb} MB"
-        ));
-    }
-    NotLoaded::Text(json(&report(d)).unwrap_or_else(|e| e))
-}
-
-/// The bytes `s` takes in a JSON string, at most.
-fn written(s: &str) -> usize {
-    s.bytes()
-        .map(|b| match b {
-            b'"' | b'\\' => 2,
-            0..=0x1f => 6,
-            _ => 1,
-        })
-        .sum()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A document whose report is too large gives an error, not a trap: 3,000 unknown members
-    /// under one name of 100,000 characters.
-    #[test]
-    fn a_report_too_large_to_write_is_an_error() {
-        let document = |name: usize, members: usize| {
-            let unknown: String = (0..members).map(|i| format!(r#","u{i}":1"#)).collect();
-            let name = "P".repeat(name);
-            format!(
-                r#"{{"form":"source","kind":"definition","id":"example.org/a","version":"1.0.0","language":"ifcx-param/1.0","properties":{{"org.example::prop::{name}":{{"expr":"= 1"{unknown}}}}},"representations":[]}}"#
-            )
-        };
-        let error = |text: &str| load(text, Vec::new()).err().expect("does not load");
-        match error(&document(100_000, 3_000)) {
-            NotLoaded::TooLarge(m) => assert_eq!(
-                m,
-                "the document does not load: 3000 errors whose report takes 300 MB"
-            ),
-            NotLoaded::Text(t) => panic!("a report of {} bytes", t.len()),
-        }
-        match error(&document(10, 3)) {
-            NotLoaded::Text(t) => assert!(t.starts_with(r#"{"diagnostics":["#)),
-            NotLoaded::TooLarge(m) => panic!("{m}"),
-        }
-    }
 }

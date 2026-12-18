@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Failure;
-use ifcx_param::document::{report, Diagnostic, Document, Form};
+use ifcx_param::definition::{Context, Failure, Handedness};
+use ifcx_param::document::{digest, report, report_within, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
 const BASIN: &str = include_str!("../../../docs/examples/wall-basin.json");
@@ -59,6 +59,11 @@ fn errors(text: &str) -> Vec<Diagnostic> {
         Err(d) => d,
         Ok(_) => panic!("loads"),
     }
+}
+
+/// The resolver of a document that pins nothing.
+fn nowhere(_: &str, _: &str) -> Option<String> {
+    None
 }
 
 /// A source document with a length input `w`, a material input `mat` and the given members.
@@ -245,7 +250,7 @@ fn a_typing_error_in_a_derived_value_has_its_span() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path, Some("#/derived/area/expr".into()));
+    assert_eq!(d[0].path.as_deref(), Some("#/derived/area/expr"));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/derived/area/expr");
     assert_eq!((s.span.start, s.span.end), (1, 10));
@@ -259,7 +264,7 @@ fn a_property_object_points_at_its_expr() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path, Some("#/properties/Width".into()));
+    assert_eq!(d[0].path.as_deref(), Some("#/properties/Width"));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/properties/Width/expr");
 }
@@ -274,7 +279,7 @@ fn an_evaluation_error_points_at_the_item_of_an_array() {
     let d = flex.diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, Some("divisionByZero"));
-    assert_eq!(d[0].path, Some("#/representations/0/ops/0/x".into()));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
     assert_eq!((s.span.start, s.span.end), (1, 18));
@@ -394,7 +399,7 @@ fn source_review_probes() {
     let d = errors(&source(op));
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].kind, Some("load"));
-    assert_eq!(d[0].path, Some("#/representations/0/ops/0/at".into()));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/at"));
 
     // A broken enum is reported once, not again at each reader of its members that are ids.
     let text = source(
@@ -404,7 +409,7 @@ fn source_review_probes() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path, Some("#/enums/E".into()));
+    assert_eq!(d[0].path.as_deref(), Some("#/enums/E"));
 
     // A member of the wrong type has the span of its whole text.
     let text = source(
@@ -469,7 +474,10 @@ fn a_flex_case_leaves_an_optional_material_unset() {
     let d = doc.flex(&BTreeMap::new(), &[]).diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, Some("unsetInput"));
-    assert_eq!(d[0].path, Some("#/representations/0/ops/0/material".into()));
+    assert_eq!(
+        d[0].path.as_deref(),
+        Some("#/representations/0/ops/0/material")
+    );
     // Nothing reads it: the instance evaluates, and `sourceHash` holds it as null.
     let guarded = load(&text.replace(
         r#""op": "block","#,
@@ -484,4 +492,152 @@ fn a_flex_case_leaves_an_optional_material_unset() {
     };
     let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
     assert_eq!(got, [("missingMaterial", "mat")]);
+}
+
+/// Case 0 of a source document with a property `w` and the given flex case.
+fn case(case: &str) -> Value {
+    let doc = load(&source(&format!(
+        r#""derived": {{"half": {{"type": "length", "expr": "= w / 2"}}}},
+        "checks": {{"small": {{"expr": "= w < 2 m", "severity": "error", "message": {{"en": "small"}}}}}},
+        "properties": {{"org.example::prop::W": "= w"}}, "flex": [{case}]"#
+    )));
+    assert_eq!(doc.case_count(), 1);
+    assert_eq!(doc.run_case(1, &nowhere, usize::MAX), None);
+    doc.run_case(0, &nowhere, usize::MAX).unwrap()
+}
+
+#[test]
+fn a_flex_case_passes_only_bit_for_bit() {
+    let pass = case(
+        r#"{"values": {"w": {"q": "500", "u": "mm"}}, "expect": {
+        "derived": {"half": {"q": "0.25", "u": "m"}}, "checks": {"small": "pass"},
+        "properties": {"org.example::prop::W": {"q": "0.5", "u": "m"}}}}"#,
+    );
+    assert_eq!(get(&pass, "pass"), Some(&Value::Bool(true)), "{pass:?}");
+    assert_eq!(get(&pass, "mismatches"), Some(&Value::Array(vec![])));
+
+    // One unit in the last place off, an id that is not declared, and a check with the wrong
+    // outcome each count.
+    let fail = case(
+        r#"{"values": {}, "expect": {"derived": {"half": {"q": "0.5000000000000001", "u": "m"},
+        "gone": {"q": "1", "u": "m"}}, "checks": {"small": "fail"}}}"#,
+    );
+    assert_eq!(get(&fail, "pass"), Some(&Value::Bool(false)));
+    let at = ["/derived/gone", "/derived/half", "/checks/small"];
+    let at = at.map(|p| Value::String(p.into())).to_vec();
+    assert_eq!(get(&fail, "mismatches"), Some(&Value::Array(at)));
+}
+
+#[test]
+fn a_flex_case_that_fails_a_check_has_no_geometry() {
+    let values = r#""values": {"w": {"q": "3", "u": "m"}}"#;
+    let right =
+        format!(r#"{{{values}, "expect": {{"checks": {{"small": "fail"}}, "geometry": "none"}}}}"#);
+    assert_eq!(get(&case(&right), "pass"), Some(&Value::Bool(true)));
+    let silent = format!(r#"{{{values}, "expect": {{"checks": {{"small": "fail"}}}}}}"#);
+    let at = Value::Array(vec![Value::String("/geometry".into())]);
+    assert_eq!(get(&case(&silent), "mismatches"), Some(&at));
+}
+
+#[test]
+fn a_flex_case_value_the_definition_rejects_never_passes() {
+    let r = case(
+        r#"{"values": {"w": {"q": "1", "u": "s"}}, "expect": {"error": "valueType", "geometry": "none"}}"#,
+    );
+    assert_eq!(get(&r, "pass"), Some(&Value::Bool(false)), "{r:?}");
+}
+
+#[test]
+fn a_canonical_document_prints_to_source_that_loads_back() {
+    for text in [BASIN, LEVER] {
+        let doc = load(text);
+        let canonical = load(doc.canonical());
+        let source = canonical.to_source(&nowhere).expect("prints");
+        let again = load(&canonical_string(&source).unwrap());
+        assert_eq!(again.form(), Form::Source);
+        assert_eq!(again.canonical(), doc.canonical());
+    }
+}
+
+#[test]
+fn a_digest_is_over_the_canonical_bytes() {
+    let doc = load(BASIN);
+    let pretty = doc.canonical().replace(",\"", ", \"");
+    assert_ne!(pretty, doc.canonical());
+    assert_eq!(digest(&pretty), digest(doc.canonical()));
+    let broken = digest("{").unwrap_err();
+    assert_eq!(broken[0].code, Some("load"));
+}
+
+#[test]
+fn flex_gives_properties_partition_and_ports() {
+    let flex = load(BASIN).flex(&BTreeMap::new(), &[]).to_json();
+    let width = get(&flex, "properties").and_then(|p| get(p, "bsi::ifc::prop::Width"));
+    assert_eq!(width, Some(&Value::Number(0.6)));
+    assert!(get(&flex, "ports").is_some_and(|p| get(p, "waste").is_some()));
+    assert!(get(&flex, "partition").is_some_and(|p| get(p, "Body").is_some()));
+    let none = load(&source(r#""properties": {}"#))
+        .flex(&BTreeMap::new(), &[])
+        .to_json();
+    assert_eq!(get(&none, "ports"), None);
+}
+
+#[test]
+fn flex_in_binds_handedness() {
+    let doc = load(&source(
+        r#""properties": {"org.example::prop::Side": "= handedness"}"#,
+    ));
+    let side = |handedness| {
+        let context = Context {
+            handedness,
+            ..Context::default()
+        };
+        let flex = doc.flex_in(&BTreeMap::new(), &[], &context, &nowhere);
+        let evaluation = flex.evaluation().expect("evaluates");
+        evaluation.properties()["org.example::prop::Side"].clone()
+    };
+    assert_eq!(side(Handedness::Normal), Value::String("normal".into()));
+    assert_eq!(side(Handedness::Mirrored), Value::String("mirrored".into()));
+}
+
+/// A source document whose three circles are each extruded `count` times: 102 points a step.
+fn rods(count: usize) -> Document {
+    let rod =
+        r#"{"op": "extrude", "profile": {"op": "circle", "radius": "= 1 mm"}, "depth": "= 1 m"}"#;
+    load(&source(&format!(
+        r#""representations": [{{"identifier": "Body", "ops": [{{"op": "repeat", "count": "= {count}",
+        "max": 10000, "index": "i", "body": {{"op": "group", "ops": [{rod}, {rod}, {rod}]}}}}]}}]"#
+    )))
+}
+
+#[test]
+fn the_vertices_of_limit_output_are_counted_without_a_kernel() {
+    // 9,803 steps make 999,906 points and one more 1,000,008.
+    let under = rods(9_803).flex(&BTreeMap::new(), &[]);
+    assert!(get(&under.geometry_json(usize::MAX), "records").is_some());
+    let over = rods(9_804).flex(&BTreeMap::new(), &[]);
+    let json = over.geometry_json(usize::MAX);
+    assert_eq!(get(&json, "records"), None);
+    let Some(Value::Array(d)) = get(&json, "diagnostics") else {
+        panic!("{json:?}");
+    };
+    let code = get(&d[0], "diagnostic").and_then(|d| get(d, "code"));
+    assert_eq!(code, Some(&Value::String("limitOutput".into())));
+}
+
+#[test]
+fn a_report_is_cut_with_its_totals() {
+    let derived: Vec<String> = (0..50)
+        .map(|i| format!(r#""d{i}": {{"type": "length", "expr": "= ?"}}"#))
+        .collect();
+    let text = source(&format!(r#""derived": {{{}}}"#, derived.join(", ")));
+    let all = Document::load(&text).unwrap_err();
+    let cut = report_within(&all, 1_000);
+    let Some(Value::Array(kept)) = get(&cut, "diagnostics") else {
+        panic!("{cut:?}");
+    };
+    assert!((1..50).contains(&kept.len()));
+    let totals = BTreeMap::from([("/diagnostics".to_string(), Value::Number(50.0))]);
+    assert_eq!(get(&cut, "truncated"), Some(&Value::Object(totals)));
+    assert_eq!(get(&report_within(&all, usize::MAX), "truncated"), None);
 }

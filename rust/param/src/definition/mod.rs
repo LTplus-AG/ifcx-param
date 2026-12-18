@@ -19,7 +19,7 @@
 //! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
 //! `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
-//! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
+//! properties, kept for a tool, and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
@@ -58,7 +58,6 @@ mod expand;
 mod file;
 mod mesh;
 mod nest;
-mod path;
 mod resolve;
 mod settable;
 mod slot;
@@ -84,8 +83,6 @@ pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, Instan
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
-pub use path::FieldPath;
-pub(crate) use path::Paths;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
@@ -98,10 +95,6 @@ use crate::schema::check_definition;
 use crate::schema::pattern::{self, structural};
 use settable::Bound;
 
-/// The length a load error's message is cut to, in characters. It is free text
-/// (`spec/evaluation.md`, Diagnostics) and can quote a name of any length.
-const MAX_MESSAGE: usize = 400;
-
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -112,7 +105,7 @@ pub enum LoadError {
         /// The registry code.
         code: &'static str,
         /// The JSON Pointer of the member.
-        path: FieldPath,
+        path: String,
         /// What is wrong, free text.
         message: String,
         /// Where the error sits in the expression text, for a document loaded from source form
@@ -123,7 +116,7 @@ pub enum LoadError {
     /// valid: load errors inside the member go unreported.
     Unsupported {
         /// The JSON Pointer of the member.
-        path: FieldPath,
+        path: String,
         /// What it is.
         what: String,
     },
@@ -136,18 +129,15 @@ pub struct SourceSpan {
     /// The JSON Pointer, in the source document, of the expression string the offsets count in:
     /// the member's own string, or for a member written as a JSON array the item's
     /// (`/representations/0/ops/0/x/1`), or for a property written as an object its `expr`.
-    pub pointer: FieldPath,
+    pub pointer: String,
     /// The offsets in that string, in UTF-16 code units from its leading `=`.
     pub span: Span,
 }
 
 impl SourceSpan {
     /// The span of `e` in the string at `pointer`, if `e` has one.
-    pub(crate) fn of(pointer: impl Into<FieldPath>, span: Option<Span>) -> Option<Self> {
-        span.map(|span| Self {
-            pointer: pointer.into(),
-            span,
-        })
+    pub(crate) fn of(pointer: String, span: Option<Span>) -> Option<Self> {
+        span.map(|span| Self { pointer, span })
     }
 }
 
@@ -193,14 +183,14 @@ impl LoadError {
     pub(crate) fn from_json(e: crate::jcs::JcsError) -> Self {
         Self::Invalid {
             code: e.registry_code(),
-            path: "".into(),
+            path: String::new(),
             message: e.to_string(),
             source: None,
         }
     }
 
     /// The JSON Pointer of the member.
-    pub fn path(&self) -> &FieldPath {
+    pub fn path(&self) -> &str {
         match self {
             Self::Invalid { path, .. } | Self::Unsupported { path, .. } => path,
         }
@@ -232,7 +222,7 @@ fn schema(document: &Value) -> Result<(), Vec<LoadError>> {
 fn coded(code: &'static str, path: &str, message: impl Into<String>) -> LoadError {
     LoadError::Invalid {
         code,
-        path: path.into(),
+        path: path.to_string(),
         message: message.into(),
         source: None,
     }
@@ -240,7 +230,7 @@ fn coded(code: &'static str, path: &str, message: impl Into<String>) -> LoadErro
 
 fn unsupported(path: &str, what: impl Into<String>) -> LoadError {
     LoadError::Unsupported {
-        path: path.into(),
+        path: path.to_string(),
         what: what.into(),
     }
 }
@@ -253,7 +243,7 @@ fn expr_error(path: &str, e: crate::expr::Error) -> LoadError {
 fn located_error(path: &str, e: crate::expr::Error, source: Option<SourceSpan>) -> LoadError {
     LoadError::Invalid {
         code: e.code.registry_code().unwrap_or("load"),
-        path: path.into(),
+        path: path.to_string(),
         message: e.message,
         source,
     }
@@ -373,7 +363,7 @@ struct RowTable<'v> {
 #[derive(Debug, Clone)]
 struct Op {
     /// The field path of the op, `#/representations/0/ops/1`.
-    path: FieldPath,
+    path: String,
     when: Option<Node>,
     at: Option<Frame>,
     kind: OpKind,
@@ -434,7 +424,7 @@ type Envelopes = Vec<(String, usize)>;
 
 /// Ops still to load, depth first: the graph slot each fills, its value, its path and the
 /// [`Loader::scopes`] entry it lowers in.
-type Work<'v> = Vec<(usize, &'v Value, FieldPath, usize)>;
+type Work<'v> = Vec<(usize, &'v Value, String, usize)>;
 
 /// The names an op's expressions may read where a `repeat` encloses it, the innermost
 /// enclosing `repeat` without a `key`, if any, where a `use` or `element` is a load error, and
@@ -442,13 +432,15 @@ type Work<'v> = Vec<(usize, &'v Value, FieldPath, usize)>;
 #[derive(Default)]
 struct Scoped {
     scope: Scope,
-    keyless: Option<FieldPath>,
-    repeat: Option<FieldPath>,
+    keyless: Option<String>,
+    repeat: Option<String>,
 }
 
 /// A property or an `ifc` attribute.
 #[derive(Debug, Clone)]
 struct Output {
+    /// The key of a property; `None` for an attribute.
+    property: Option<String>,
     /// Its field path.
     path: String,
     /// The pointer of its expression, which for a property written as an object is its `expr`.
@@ -690,7 +682,7 @@ fn all_nfc(doc: &Value) -> bool {
 
 /// Whether an object is an expression node: exactly `op` and `args`, as the reference
 /// `isAstNode` reads it. Any other object is data, whatever its keys.
-fn is_expr(m: &BTreeMap<String, Value>) -> bool {
+pub(crate) fn is_expr(m: &BTreeMap<String, Value>) -> bool {
     m.len() == 2 && m.contains_key("op") && m.contains_key("args")
 }
 
@@ -945,8 +937,6 @@ struct Loader {
     /// Every load error found so far (E2). Each method reports into it and goes on with the
     /// members beside the failing one; the document loads only when it stays empty.
     errors: Vec<LoadError>,
-    /// The paths of `errors`, `graph` and `scopes`, each name in them held once.
-    paths: Paths,
     /// Names whose declaration failed or is unsupported: enums, inputs, derived values and
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
@@ -979,34 +969,8 @@ struct Loader {
 }
 
 impl Loader {
-    /// Keeps `e`, its paths shared with those before it and its message cut to
-    /// [`MAX_MESSAGE`]: a document can hold as many errors as members, each under one long name.
     fn report(&mut self, e: LoadError) {
-        let e = self.shared(e);
         self.errors.push(e);
-    }
-
-    /// `e` as [`Loader::report`] keeps it, for an error that waits to be reported.
-    fn shared(&mut self, mut e: LoadError) -> LoadError {
-        let (path, message) = match &mut e {
-            LoadError::Invalid {
-                path,
-                message,
-                source,
-                ..
-            } => {
-                if let Some(s) = source {
-                    s.pointer = self.paths.share(&s.pointer.to_string());
-                }
-                (path, message)
-            }
-            LoadError::Unsupported { path, what } => (path, what),
-        };
-        *path = self.paths.share(&path.to_string());
-        if let Some((end, _)) = message.char_indices().nth(MAX_MESSAGE) {
-            *message = format!("{}...", &message[..end]);
-        }
-        e
     }
 
     /// The value of `r`, or None with its error reported.
@@ -1018,26 +982,25 @@ impl Loader {
     /// order the spec gives ids and keys. Errors at one path keep the order they were found in.
     fn finish(mut self) -> Vec<LoadError> {
         // An unsupported member that already holds a load error is not reported as unsupported.
-        // The paths are shared, so a member's path is one address in every path inside it.
-        let mut invalid = BTreeSet::new();
-        for e in &self.errors {
-            if let LoadError::Invalid { path, .. } = e {
-                // What is above an address already there is there too.
-                for a in path.addresses() {
-                    if !invalid.insert(a) {
-                        break;
-                    }
-                }
-            }
-        }
+        // Every path starting with `{path}/` sorts at or after it, so the first one there decides.
+        let invalid: BTreeSet<String> = self
+            .errors
+            .iter()
+            .filter(|e| matches!(e, LoadError::Invalid { .. }))
+            .map(|e| format!("{}/", e.path()))
+            .collect();
         self.errors.retain(|e| match e {
-            LoadError::Unsupported { path, .. } => !path
-                .addresses()
-                .next()
-                .is_some_and(|a| invalid.contains(&a)),
+            LoadError::Unsupported { path, .. } => {
+                let inside = format!("{path}/");
+                !invalid
+                    .range(inside.clone()..)
+                    .next()
+                    .is_some_and(|i| i.starts_with(&inside))
+            }
             _ => true,
         });
-        self.errors.sort_by(|a, b| a.path().cmp_utf16(b.path()));
+        self.errors
+            .sort_by(|a, b| a.path().encode_utf16().cmp(b.path().encode_utf16()));
         self.errors
     }
 
@@ -1153,7 +1116,7 @@ impl Loader {
         let inputs = self.inputs(top.get("inputs"));
         let rows = self.rows(&tables, &inputs);
         let derived = self.derived(top.get("derived"));
-        let derived_order = acyclic(&derived, &mut |e| self.report(e));
+        let derived_order = acyclic(&derived, &mut self.errors);
         self.ui(top.get("inputs"));
         let checks = self.checks(top.get("checks"));
         let class = match top.get("class") {
@@ -1479,6 +1442,7 @@ impl Loader {
                 };
                 if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
                     out.push(Output {
+                        property: Some(key.clone()),
                         path: format!("#{path}"),
                         pointer,
                         node,
@@ -1527,12 +1491,13 @@ impl Loader {
                             code: "ifcBound",
                             message: format!("ifc.{node}.{name} is not above zero"),
                             source: SourceSpan::of(path.clone(), typed.span),
-                            path: path.into(),
+                            path,
                         });
                         continue;
                     }
                 }
                 out.push(Output {
+                    property: None,
                     path: format!("#{path}"),
                     pointer: path,
                     node: typed,
@@ -2021,7 +1986,7 @@ impl Loader {
             if was_within {
                 self.report(LoadError::Invalid {
                     code: "limitAstNodes",
-                    path: path.into(),
+                    path: path.to_string(),
                     message: format!("more than {MAX_AST_NODES} expression nodes in the document"),
                     source: None,
                 });
@@ -2057,7 +2022,7 @@ impl Loader {
             _ => {
                 self.report(LoadError::Invalid {
                     code: ErrorCode::Type.registry_code().unwrap_or("load"),
-                    path: path.into(),
+                    path: path.to_string(),
                     message: match want {
                         Some(want) => format!("not of type {want:?}"),
                         None => "not typed".into(),
@@ -2082,7 +2047,7 @@ impl Loader {
             _ => {
                 self.report(LoadError::Invalid {
                     code: ErrorCode::Type.registry_code().unwrap_or("load"),
-                    path: path.into(),
+                    path: path.to_string(),
                     message: "not a list of 2D points".into(),
                     source: SourceSpan::of(path.to_string(), node.span),
                 });
@@ -2186,7 +2151,7 @@ impl Loader {
         while let Some((slot, v, path, scope)) = work.pop() {
             self.use_scope(scope);
             let weight = self.weight;
-            self.graph[slot] = self.op(v, &path.to_string(), inputs, &mut work);
+            self.graph[slot] = self.op(v, &path, inputs, &mut work);
             self.own_weight.insert(slot, self.weight - weight);
             if let Some(past) = self.use_past.take() {
                 self.past.insert(slot, past);
@@ -2216,12 +2181,12 @@ impl Loader {
     }
 
     /// The innermost enclosing `repeat` without a `key`, in the scope in use.
-    fn keyless(&self) -> Option<&FieldPath> {
+    fn keyless(&self) -> Option<&String> {
         self.scopes.get(self.scope_id)?.keyless.as_ref()
     }
 
     /// The innermost enclosing `repeat`, in the scope in use.
-    fn in_repeat(&self) -> Option<&FieldPath> {
+    fn in_repeat(&self) -> Option<&String> {
         self.scopes.get(self.scope_id)?.repeat.as_ref()
     }
 
@@ -2237,15 +2202,15 @@ impl Loader {
     fn body<'v>(
         &mut self,
         v: &'v Value,
-        path: &str,
+        path: String,
         scope: usize,
         work: &mut Work<'v>,
     ) -> Vec<usize> {
         match v {
-            Value::Array(ops) => self.reserve(ops, path, scope, work),
+            Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
-                work.push((slot, op, self.paths.share(path), scope));
+                work.push((slot, op, path, scope));
                 vec![slot]
             }
         }
@@ -2263,11 +2228,7 @@ impl Loader {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
         let queued = list.iter().enumerate().rev();
-        let paths = &mut self.paths;
-        work.extend(queued.map(|(i, v)| {
-            let path = paths.share(&format!("{path}/{i}"));
-            (first + i, v, path, scope)
-        }));
+        work.extend(queued.map(|(i, v)| (first + i, v, format!("{path}/{i}"), scope)));
         (first..self.graph.len()).collect()
     }
 
@@ -2413,7 +2374,7 @@ impl Loader {
         };
         let (when, at) = common?;
         Some(Op {
-            path: self.paths.share(&format!("#{path}")),
+            path: format!("#{path}"),
             when,
             at,
             kind: OpKind::Solid {
@@ -2875,8 +2836,7 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {
-                        let path = op.path.to_string();
-                        let path = path.trim_start_matches('#');
+                        let path = op.path.trim_start_matches('#');
                         return Some(invalid(
                             path,
                             "split and unsplit solids in one representation",
@@ -2932,7 +2892,7 @@ fn names_handedness(doc: &Value) -> bool {
 /// derived values, each after those it reads, are returned.
 /// An iterative depth-first walk with a visited set: it visits each derived value once, so it
 /// ends on any input.
-fn acyclic(derived: &BTreeMap<String, Derived>, report: &mut dyn FnMut(LoadError)) -> Vec<String> {
+fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Vec<LoadError>) -> Vec<String> {
     let mut done = BTreeSet::new();
     let mut order = Vec::new();
     for start in derived.keys() {
@@ -2951,7 +2911,7 @@ fn acyclic(derived: &BTreeMap<String, Derived>, report: &mut dyn FnMut(LoadError
                     if chain.insert(to.as_str()) {
                         stack.push((to.as_str(), 0));
                     } else {
-                        report(invalid(
+                        errors.push(invalid(
                             &format!("/derived/{}/expr", token(name)),
                             format!("a cycle through {to:?}"),
                         ));

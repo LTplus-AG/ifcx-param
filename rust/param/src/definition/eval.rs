@@ -17,13 +17,13 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, FieldPath, Frame, Input, Member, Op, Port, PortMember,
-    Profile, Solid, SourceSpan, UNTYPED,
+    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
+    Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate_tracking, input_literal, typecheck, Charge, EvalError, EvalErrorCode, LookupMeter,
-    Node, Scope, Type, Val, Values,
+    evaluate_tracking, input_literal, lower, typecheck, Charge, EvalError, EvalErrorCode,
+    LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
 use crate::identity::GeneratedChild;
@@ -109,8 +109,7 @@ pub enum Failure {
         code: &'static str,
     },
     /// A watchdog stopped the instance (`spec/limits.md`, Watchdogs): it is pending, nothing is
-    /// baked and no error is reported. Watchdogs bound polygon work, actual lookup scans and the
-    /// text of the records.
+    /// baked and no error is reported. Watchdogs bound polygon work and actual lookup scans.
     Pending {
         /// The field path of the member whose work tripped it.
         path: String,
@@ -322,6 +321,7 @@ pub struct Evaluation {
     body_keys: BTreeMap<String, (Value, String)>,
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
+    properties: BTreeMap<String, Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
     /// Each table read to its package document digest.
@@ -338,18 +338,6 @@ pub struct Evaluation {
 }
 
 impl Evaluation {
-    /// The text it holds beside its records, which are charged one by one: an approximation
-    /// that leaves out digests.
-    pub(super) fn text_bytes(&self) -> usize {
-        let keys = self.body_keys.values().map(|(preimage, _)| preimage);
-        [&self.partition, &self.source_preimage]
-            .into_iter()
-            .chain(&self.ports)
-            .chain(keys)
-            .map(Value::text_bytes)
-            .sum()
-    }
-
     /// Generated instances by use site, each with its placement frames (innermost first)
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
@@ -387,6 +375,17 @@ impl Evaluation {
     /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
     pub fn partition(&self) -> &Value {
         &self.partition
+    }
+
+    /// Each port whose `when` holds to its evaluated form, as the derived record stores them;
+    /// `None` when the definition declares no ports.
+    pub fn ports(&self) -> Option<&Value> {
+        self.ports.as_ref()
+    }
+
+    /// Each declared property's value in its stored form, by its key: a quantity in SI.
+    pub fn properties(&self) -> &BTreeMap<String, Value> {
+        &self.properties
     }
 
     /// The `sourceHash` preimage.
@@ -559,9 +558,10 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
     ) -> Flex {
-        self.flex_in(given, profile, resolver, None)
+        self.flex_in(given, profile, context, resolver, None)
     }
 
     /// As [`Definition::flex`], charging `file`.
@@ -569,6 +569,7 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
         file: Option<&FileMeter>,
     ) -> Flex {
@@ -576,7 +577,7 @@ impl Definition {
             file,
             ..Trace::default()
         };
-        let result = self.flex_traced(given, profile, resolver, &mut trace);
+        let result = self.flex_into(given, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
             checks: trace.checks,
@@ -584,7 +585,43 @@ impl Definition {
         }
     }
 
+    /// The enums, the only names a typed literal reads.
+    fn enum_scope(&self) -> Scope {
+        let mut scope = Scope::new();
+        for (name, members) in &self.enums {
+            // Declared at load, so they fit the grammar.
+            let _ = scope.declare_enum(name, members.iter().cloned());
+        }
+        scope
+    }
+
+    /// The stored form of `v`, a typed literal a flex case expects of a value of type `ty`, or
+    /// `None` when it is no such literal. A quantity may have a compound unit.
+    pub(crate) fn expected_literal(&self, v: &Value, ty: &Type) -> Option<Value> {
+        let scope = self.enum_scope();
+        let lit = match (ty, v) {
+            (Type::Quantity(_), Value::Number(_) | Value::Object(_)) => {
+                let node = lower(v, &scope).ok()?;
+                let fits = typecheck(&node, &self.env).ok()??.ty.fits(ty);
+                match node.kind {
+                    NodeKind::Lit(lit) if fits => lit,
+                    _ => return None,
+                }
+            }
+            _ => input_literal(v, ty, &scope).ok()?,
+        };
+        Some(json(&Val::from_lit(&lit)))
+    }
+
+    /// The type of the expression of property `key`, when the definition declares it.
+    pub(crate) fn property_type(&self, key: &str) -> Option<Type> {
+        let mut outputs = self.outputs.iter();
+        let output = outputs.find(|o| o.property.as_deref() == Some(key))?;
+        Some(typecheck(&output.node, &self.env).ok()??.ty)
+    }
+
     /// As [`Definition::flex`], filling `trace`.
+    #[cfg(feature = "conformance")]
     pub(crate) fn flex_traced(
         &self,
         given: &BTreeMap<String, Value>,
@@ -592,11 +629,18 @@ impl Definition {
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        let mut scope = Scope::new();
-        for (name, members) in &self.enums {
-            // Declared at load, so they fit the grammar.
-            let _ = scope.declare_enum(name, members.iter().cloned());
-        }
+        self.flex_into(given, profile, &super::Context::default(), resolver, trace)
+    }
+
+    fn flex_into(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+        trace: &mut Trace<'_>,
+    ) -> Result<Evaluation, Failure> {
+        let scope = self.enum_scope();
         let mut values: BTreeMap<String, Value> = given
             .iter()
             .map(|(id, v)| {
@@ -619,14 +663,7 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(
-            &values,
-            Some(&uris),
-            profile,
-            &super::Context::default(),
-            resolver,
-            trace,
-        )
+        self.run(&values, Some(&uris), profile, context, resolver, trace)
     }
 
     /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
@@ -784,19 +821,23 @@ impl Definition {
             }
         }
         // Outputs, after geometry (`spec/evaluation.md`, step 4, E1): the ports, then the
-        // properties and `ifc.occurrence`. The ports are kept for the derived record; the
-        // properties and attributes are not yet. A failure fails the instance.
+        // properties and `ifc.occurrence`. The ports are kept for the derived record and the
+        // properties for a tool; the attributes are not yet. A failure fails the instance.
         let mut ports = BTreeMap::new();
         for port in &self.ports {
             if let Some(p) = run.port(port)? {
                 ports.insert(port.id.clone(), p);
             }
         }
+        let mut properties = BTreeMap::new();
         for out in &self.outputs {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
                 let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
                 if !out.bound.holds(&v) {
                     return Err(Run::fail(out.path.clone(), "ifcBound"));
+                }
+                if let Some(key) = &out.property {
+                    properties.insert(key.clone(), json(&v));
                 }
             }
         }
@@ -878,6 +919,7 @@ impl Definition {
             source_hash,
             body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
+            properties,
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
             packages: std::mem::take(&mut run.packages)
@@ -1068,22 +1110,12 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     })
 }
 
-/// The bytes of strings and member names an instance's records, use sites and shared children's
-/// values may hold, over every use it expands: this evaluator's part of the peak-memory watchdog
-/// (`spec/limits.md`, Watchdogs). Ids and URIs have no length limit, and each record repeats the
-/// ids of its use site, so the records limit alone does not bound them. The results and their
-/// JSON hold a few copies, which at this size stay under the watchdog's 1 GiB. An instance at
-/// the records limit may spend over 1,300 bytes on each record.
-pub(super) const MAX_TEXT: usize = 134_217_728;
-
 /// A single budget moves through all uses, including generated children.
 pub(super) struct Meter<'f> {
     file: Option<&'f FileMeter>,
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
-    /// The bytes of text the results may still hold ([`MAX_TEXT`]).
-    text: usize,
 }
 
 impl<'f> Meter<'f> {
@@ -1093,20 +1125,7 @@ impl<'f> Meter<'f> {
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
-            text: MAX_TEXT,
         }
-    }
-
-    /// Charges `bytes` of text the results will hold, before it is written: the instance is
-    /// pending at field path `path` once they pass [`MAX_TEXT`].
-    pub(super) fn text(&mut self, bytes: usize, path: &FieldPath) -> Result<(), Failure> {
-        self.text = self
-            .text
-            .checked_sub(bytes)
-            .ok_or_else(|| Failure::Pending {
-                path: path.to_string(),
-            })?;
-        Ok(())
     }
 
     /// Counts the placement of a generated child towards the per-file limit, which a `false`
@@ -1411,8 +1430,7 @@ impl Run<'_> {
         material: Option<&String>,
         solid: &Solid,
     ) -> Result<Option<Value>, Failure> {
-        let path = op.path.to_string();
-        let p = |m: &str| format!("{path}/{m}");
+        let p = |m: &str| format!("{}/{m}", op.path);
         let mut frames: Vec<Value> = self.at(op)?.into_iter().collect();
         frames.extend(self.frames.iter().rev().cloned());
         let kind = match solid {
@@ -1422,7 +1440,7 @@ impl Run<'_> {
         };
         let mut r = BTreeMap::from([
             ("record".to_string(), Value::String(kind.into())),
-            ("path".to_string(), Value::String(path.clone())),
+            ("path".to_string(), Value::String(op.path.clone())),
             ("frames".to_string(), Value::Array(frames)),
         ]);
         // `material` is read where its name falls among the members.
@@ -1446,7 +1464,7 @@ impl Run<'_> {
                 self.check_cap(
                     polygon::rectangle_cap,
                     &[[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
-                    &path,
+                    &op.path,
                 )?;
                 r.insert("block".into(), Value::Object(block));
             }
@@ -1457,7 +1475,7 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, outline)) = self.profile(profile, &path)? else {
+                let Some((prof, outline)) = self.profile(profile, &op.path)? else {
                     return Ok(None);
                 };
                 self.profile_cap(&prof, &outline, &p("profile"))?;
@@ -1467,7 +1485,7 @@ impl Run<'_> {
                 let a = self.eval(angle, &p("angle"))?;
                 r.insert("angle".into(), json(&a));
                 self.material(op, material, &mut r)?;
-                let prof = self.profile(profile, &path)?;
+                let prof = self.profile(profile, &op.path)?;
                 // O7: the profile, then the angle, then x < 0; the angle even when the
                 // profile's `when` is false (O1).
                 if !matches!(a, Val::Number(a) if segments(a).is_some()) {
@@ -1686,7 +1704,7 @@ impl Run<'_> {
         };
         let key = (self.key.clone(), part.clone());
         if self.parts.entry(key).or_insert_with(|| material.clone()) != material {
-            return Err(Self::fail(op.path.to_string(), "partMaterial"));
+            return Err(Self::fail(op.path.clone(), "partMaterial"));
         }
         Ok(())
     }
