@@ -260,6 +260,7 @@ pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::def
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (alloc::vec::Vec<ifcx_param::jcs::Value>, ifcx_param::definition::Evaluation)>
@@ -772,6 +773,49 @@ pub fn ifcx_param::hash::output_digest(attributes: &alloc::collections::btree::m
 pub fn ifcx_param::hash::output_preimage(attributes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, inherits: &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::package_evaluation_projection(package: &ifcx_param::jcs::Value) -> ifcx_param::jcs::Value
 pub fn ifcx_param::hash::value_digest(value: &ifcx_param::jcs::Value) -> core::result::Result<alloc::string::String, ifcx_param::jcs::JcsError>
+pub mod ifcx_param::identity
+#[non_exhaustive] pub enum ifcx_param::identity::IdentityError
+pub ifcx_param::identity::IdentityError::MalformedKey(alloc::string::String)
+pub ifcx_param::identity::IdentityError::NoSteps
+pub ifcx_param::identity::IdentityError::OpId(alloc::string::String)
+impl core::clone::Clone for ifcx_param::identity::IdentityError
+pub fn ifcx_param::identity::IdentityError::clone(&self) -> ifcx_param::identity::IdentityError
+impl core::cmp::Eq for ifcx_param::identity::IdentityError
+impl core::cmp::PartialEq for ifcx_param::identity::IdentityError
+pub fn ifcx_param::identity::IdentityError::eq(&self, other: &ifcx_param::identity::IdentityError) -> bool
+impl core::error::Error for ifcx_param::identity::IdentityError
+impl core::fmt::Debug for ifcx_param::identity::IdentityError
+pub fn ifcx_param::identity::IdentityError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::identity::IdentityError
+pub fn ifcx_param::identity::IdentityError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::identity::IdentityError
+#[non_exhaustive] pub struct ifcx_param::identity::GeneratedChild
+pub ifcx_param::identity::GeneratedChild::child_name: alloc::string::String
+pub ifcx_param::identity::GeneratedChild::global_id: alloc::string::String
+pub ifcx_param::identity::GeneratedChild::path: alloc::string::String
+pub ifcx_param::identity::GeneratedChild::use_site: alloc::string::String
+impl ifcx_param::identity::GeneratedChild
+pub fn ifcx_param::identity::GeneratedChild::new(parent_path: &str, steps: &[ifcx_param::identity::Step]) -> core::result::Result<Self, ifcx_param::identity::IdentityError>
+impl core::clone::Clone for ifcx_param::identity::GeneratedChild
+pub fn ifcx_param::identity::GeneratedChild::clone(&self) -> ifcx_param::identity::GeneratedChild
+impl core::cmp::Eq for ifcx_param::identity::GeneratedChild
+impl core::cmp::PartialEq for ifcx_param::identity::GeneratedChild
+pub fn ifcx_param::identity::GeneratedChild::eq(&self, other: &ifcx_param::identity::GeneratedChild) -> bool
+impl core::fmt::Debug for ifcx_param::identity::GeneratedChild
+pub fn ifcx_param::identity::GeneratedChild::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::identity::GeneratedChild
+pub struct ifcx_param::identity::Step
+pub ifcx_param::identity::Step::keys: alloc::vec::Vec<alloc::string::String>
+pub ifcx_param::identity::Step::op: alloc::string::String
+impl core::clone::Clone for ifcx_param::identity::Step
+pub fn ifcx_param::identity::Step::clone(&self) -> ifcx_param::identity::Step
+impl core::cmp::Eq for ifcx_param::identity::Step
+impl core::cmp::PartialEq for ifcx_param::identity::Step
+pub fn ifcx_param::identity::Step::eq(&self, other: &ifcx_param::identity::Step) -> bool
+impl core::fmt::Debug for ifcx_param::identity::Step
+pub fn ifcx_param::identity::Step::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::identity::Step
+pub fn ifcx_param::identity::global_id(path: &str) -> core::option::Option<alloc::string::String>
 pub mod ifcx_param::jcs
 #[non_exhaustive] pub enum ifcx_param::jcs::JcsError
 pub ifcx_param::jcs::JcsError::DuplicateKey

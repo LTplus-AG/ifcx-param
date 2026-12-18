@@ -27,6 +27,11 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   preimage), and the UUIDv5 paths
   `identity_uuid` and `baked_node_path`. SHA-256 and SHA-1 (for UUIDv5 only) are implemented
   here, in integer arithmetic.
+- `identity`, the generated identity of `spec/transforms-identity.md`: `GeneratedChild::new`
+  gives the use site, child name, UUIDv5 path and IFC GlobalId of the child at an address of
+  `Step`s under a parent path, and `global_id` the GlobalId of a path.
+  `Evaluation::generated_children` gives those of an instance's shared children by use site; a
+  child's own children take its path.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
@@ -120,13 +125,13 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Lowering` | `lowering.json` | `spec/grammar-and-lowering.md`, Test vectors | every case: the AST, then a print and relower round trip; or a load error |
 | `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
 | `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset, and every node case whose composition and value resolution the crate also supports: status, values, `uses`, checks, the diagnostic, and a node case's diagnostics as a set |
-| `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
+| `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | every case: use site, child name, path preimage, path and GlobalId from the parent path and steps; the key an error names; the GlobalId of a path |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `cuts` empty and no `base`, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
-| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
+| `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
 
 The runner relies on these members:
 
@@ -168,6 +173,9 @@ The runner relies on these members:
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
   `values` under its `bakeProfile`, must give its `records` and `partition`.
+- `Identity`: each case has exactly the members of its list's shape in `src/conformance.rs`. The
+  file's `namespace` (`url`, `name`, `uuid`) is checked by every `cases` case; `errors` and
+  `globalIds` cases do not depend on it.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -200,7 +208,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs generated identity**: `Identity` cases, error cases and GlobalIds.
 - **needs frames**: `Transforms` frames, placements and errors.
 - **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
 - **needs stamps**: a `bodyKey` case once whatever bytes and digest it states check.
@@ -212,16 +219,14 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
 - **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
   definition loads as `Unsupported`, a `Load` case whose document reports a member as
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
-  and no error with the code its outcome names (else its own), or that names other definitions
-  in a `bundle`, a `sourceHash`
+  and no error with the code its outcome names (else its own), a `sourceHash`
   preimage whose `cuts` is not empty (or missing) or that has a `base`,
   and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
   or whose nodes store a list input's value or name a
   catalog package's row.
 - **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
-  document case is checked at load only) or counting the canonical depth of a source document
-  (the crate counts the form it parses), or a `Limits` expression case expecting an error this
+  document case is checked at load only), or a `Limits` expression case expecting an error this
   crate does not raise; no case of the current vectors is one (a `typing` case must still
   lower, and none may leave a type pending).
 

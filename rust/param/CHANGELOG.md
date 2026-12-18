@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
+  holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent
+  path and the `Step`s of its address; `global_id` gives the GlobalId of any UUID path.
+  `Evaluation::generated_children` gives those of an instance's shared children by use site.
+- `conformance`: `identity.json` runs, 22/22, and so do the three canonical-depth cases of
+  `limits.json`, 43/43: the crate already counted a lowered source document again in canonical
+  form, and the runner held the cases back. `NotYet::Identity` is gone.
 - `definition`: add `Handedness`, `Cut`, `Context` and `Definition::evaluate_in`; propagate
   handedness through root, non-shared `use` and shared child evaluations, record cut-host `cuts`
   and optional `base` on `sourceHash` preimages, and compute per-representation `bodyKey` and
