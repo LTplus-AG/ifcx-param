@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 
 import * as evaluator from '../npm/index.js';
 import { createTools } from '../npm/tools/index.js';
-import { cliVersion, isLimit, run } from './claude.mjs';
+import { cliVersion, isLimit, messagesOnly, run } from './claude.mjs';
 import { parseReply, score } from './score.mjs';
 import { buildTasks } from './tasks.mjs';
 
@@ -40,19 +40,27 @@ const deadline = started + Number(options.minutes) * 60_000;
 const results = [];
 let stopped;
 
+const api = await messagesOnly();
+
 async function worker() {
   while (queue.length && !stopped) {
     const left = (deadline - Date.now()) / 1000;
     if (left <= 0) {
-      stopped = `${options.minutes} minutes were up`;
+      stopped ??= `${options.minutes} minutes were up`;
       return;
     }
     const { task, attempt } = queue.shift();
-    const session = await run(task, { system: skill, bundle, model: options.model, effort: options.effort, seconds: Math.min(left, 600) });
+    let session;
+    try {
+      session = await run(task, { system: skill, bundle, model: options.model, effort: options.effort, seconds: Math.min(left, 600), api: api.url });
+    } catch (e) {
+      stopped ??= `${task.id} could not be run: ${e.message}`;
+      return;
+    }
     const { reply, events, error, ...measured } = session;
     if (options.raw) writeFileSync(join(options.raw, `${task.id}-${attempt}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
     if (isLimit(error)) {
-      stopped = `the CLI reported a limit: ${error}`;
+      stopped ??= `the CLI reported a limit: ${error}`;
       return;
     }
     const parsed = parseReply(reply ?? '');
@@ -67,6 +75,7 @@ async function worker() {
 
 if (options.raw) mkdirSync(options.raw, { recursive: true });
 await Promise.all(Array.from({ length: Number(options.parallel) }, worker));
+api.close();
 
 const order = new Map(tasks.map((t, i) => [t.id, i]));
 results.sort((a, b) => order.get(a.task) - order.get(b.task) || a.attempt - b.attempt);

@@ -203,10 +203,12 @@ ifc-lite kernel adapter and comes later.
 - **Corpus**: the definitions and data packages in `docs/examples` and the lowering, numerics and
   resolution vectors in `spec/vectors`. The project writes a one-paragraph spec sheet for each
   example, with no manufacturer data ([D8][decided]).
-- **Skill**: a `SKILL.md` in this repository (path not chosen) with the loop, the notation rules
-  above, the tool list and two worked examples. ifc-lite's `.claude/skills/use-ifclite` links to
-  it rather than copying it.
-- **Evals**, run on demand and when the skill, the tool schemas or the registry change, not per PR:
+- **Skill**: [`npm/skills/ifcx-param/SKILL.md`](../npm/skills/ifcx-param/SKILL.md), with the loop,
+  the notation rules above, the tool list and two worked examples, all run through the tools by a
+  test. It ships in the npm package. ifc-lite's `.claude/skills/use-ifclite` links to it rather than
+  copying it.
+- **Evals** ([`evals/`](../evals/README.md)), run on demand and when the skill, the tool schemas or the
+  registry change, not per PR:
   - author the lever handle (M1a scope) from its spec sheet; the basin, the elbow and the
     silencer once M1b evaluates tables, `lookup` and ports; the casement and the door (v1.1)
     once M2 evaluates them;

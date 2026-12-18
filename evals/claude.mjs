@@ -5,6 +5,8 @@
 // Runs one task through the Claude Code CLI signed in on this machine, in a sandbox that holds the
 // MCP server and nothing else of this repository. Linux with bubblewrap.
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { request } from 'node:https';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +17,8 @@ const SERVER = 'ifcx-param';
 const PREFIX = `mcp__${SERVER}__`;
 /** What the server needs of the package. The skill reaches the agent as its system prompt. */
 const PACKAGE = ['index.js', 'package.json', 'pkg', 'server', 'tools'];
+
+const API = 'api.anthropic.com';
 
 const which = (name) => realpathSync(execFileSync('which', [name]).toString().trim());
 
@@ -31,18 +35,43 @@ export async function stage(dir, heldOut, bundle) {
   for (const { name, text } of bundle) writeFileSync(join(dir, 'bundle', name), text);
 }
 
+/**
+ * Passes the CLI's Messages requests on and answers any other with 404, on a port of this machine.
+ * The sandbox resolves the API's own name to nowhere, so this is its only way out. Otherwise the CLI
+ * fetches the account's profile and, when that answer is early enough, writes the account's address
+ * into the context of the session. Nothing is read or kept here.
+ */
+export async function messagesOnly() {
+  const server = createServer((from, to) => {
+    if (from.method !== 'POST' || !/^\/v1\/messages(\?|$)/.test(from.url)) {
+      to.writeHead(404).end();
+      return;
+    }
+    const on = request({ host: API, path: from.url, method: 'POST', headers: { ...from.headers, host: API } }, (answer) => {
+      to.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(to);
+    });
+    on.on('error', () => to.destroy());
+    to.on('close', () => on.destroy());
+    from.pipe(on);
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => { server.close(); server.closeAllConnections(); } };
+}
+
 /** The bubblewrap arguments: the system's programs, node, the CLI and its sign-in read-only, the
  * staged files, a fresh configuration directory and an empty folder to work in. */
-function sandbox(dir) {
+function sandbox(dir, api) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
   const readOnly = {
     '/usr': '/usr', '/node': dirname(dirname(which('node'))), '/claude': which('claude'),
     '/package': join(dir, 'package'), '/bundle': join(dir, 'bundle'), '/mcp.json': join(dir, 'mcp.json'),
-    ...Object.fromEntries(['/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl', '/etc/pki'].filter(existsSync).map((p) => [p, p])),
+    '/etc/hosts': join(dir, 'hosts'),
+    ...Object.fromEntries(['/etc/resolv.conf', '/etc/nsswitch.conf', '/etc/ssl', '/etc/pki'].filter(existsSync).map((p) => [p, p])),
   };
   const env = {
     HOME: '/work', PATH: '/node/bin:/usr/bin', LANG: 'C.UTF-8', CLAUDE_CONFIG_DIR: '/config',
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    ANTHROPIC_BASE_URL: api, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   };
   return [
     '--unshare-all', '--share-net', '--die-with-parent', '--clearenv',
@@ -63,8 +92,8 @@ function checkSession({ tools, mcp_servers: servers, skills, apiKeySource }) {
   }
 }
 
-/** Throws if the CLI added the account to the context: the session's record of that context, which
- * stays in `config`, must be empty. */
+/** Throws unless the session's own record in `config` shows that the CLI added nothing of the
+ * account to the context. `messagesOnly` is what prevents it; this is the check. */
 function checkPrivate(config) {
   const projects = join(config, 'projects');
   const logs = existsSync(projects) ? readdirSync(projects, { recursive: true }).filter((f) => f.endsWith('.jsonl')) : [];
@@ -103,14 +132,15 @@ export const cliVersion = () => execFileSync(which('claude'), ['--version']).toS
 
 /** Runs `prompt` with `system` as the system prompt and resolves to what `readSession` gives and
  * the raw `events`. The process is stopped after `seconds`. */
-export async function run({ prompt, heldOut }, { system, bundle, model, effort, seconds }) {
+export async function run({ prompt, heldOut }, { system, bundle, model, effort, seconds, api }) {
   const dir = mkdtempSync(join(tmpdir(), 'ifcx-eval-'));
   try {
     await stage(dir, heldOut, bundle);
     mkdirSync(join(dir, 'config'));
     writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { [SERVER]: { command: '/node/bin/node', args: ['/package/server/cli.js', '--bundle', '/bundle'] } } }));
+    writeFileSync(join(dir, 'hosts'), `127.0.0.1 localhost\n127.0.0.2 ${API} platform.claude.com console.anthropic.com claude.ai\n`);
     const child = spawn('bwrap', [
-      ...sandbox(dir), '/claude', '--print', '--model', model, '--effort', effort, '--system-prompt', system,
+      ...sandbox(dir, api), '/claude', '--print', '--model', model, '--effort', effort, '--system-prompt', system,
       '--tools', '', '--restricted', '--setting-sources', '', '--disable-slash-commands',
       '--strict-mcp-config', '--mcp-config', '/mcp.json', '--allowedTools', `mcp__${SERVER}`,
       '--output-format', 'stream-json', '--verbose',

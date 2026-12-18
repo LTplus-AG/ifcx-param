@@ -115,6 +115,9 @@ jobs:
         run: |
           npm run build
           npm test
+      # The scorer, the seeded errors and the hidden cases of the authoring evals. No model runs here.
+      - name: Eval scorer
+        run: node --test evals/test/*.test.mjs
 
   docs:
     name: Docs and examples
