@@ -248,7 +248,10 @@ Which points each rule reads:
   extent test, and the points and triangles of the [solids](#solids-1). So a frame can take an
   outline across the axis of a `revolve`, or bring one back from x < 0.
 
-Neither test has a tolerance: an outline that touches the axis only before rounding can fail.
+No test of a placed outline has a tolerance, so rounding can fail an outline that is valid as
+given: one that a frame turns until it touches the axis can have an x just below 0
+(`revolveProfile`), and the cap of a `polygon` with three or more points on one line can be left
+with no ear once the frame has turned them off it (`capTriangulation`).
 
 #### Cap triangulation
 

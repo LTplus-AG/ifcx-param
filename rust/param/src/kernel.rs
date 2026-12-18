@@ -163,8 +163,9 @@ pub trait Kernel {
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
 /// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
 /// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
-/// them, and a `rectangle` or `block` a finite width and height. Past them an orientation can
-/// overflow and the cap is not the rules' one.
+/// them, a `rectangle` or `block` a finite width and height, and any outline its profile's own
+/// frame placed the extent bound of a `polygon`. Past them an orientation can overflow and the
+/// cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -254,8 +255,8 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
 /// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a partial turn's
 /// polygonal cap with no ear give [`KernelFailure::Rejected`]. Evaluation finds a bad angle and a `polygon`
 /// with no ear (O7). A full turn builds no caps, so no cap is clipped (Cap triangulation, ruled
-/// 2026-12-11). A partial turn's `rectangle` cap with no ear fails evaluation with
-/// `capTriangulation` at the profile (#57).
+/// 2026-12-11). A partial turn's cap with no ear, of a `rectangle` or of a `polygon` its own
+/// frame placed, fails evaluation with `capTriangulation` at the profile (#57).
 ///
 /// ```
 /// use ifcx_param::kernel::{spec_revolve, Outline};
