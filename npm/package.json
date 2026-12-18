@@ -34,6 +34,7 @@
     "pkg/ifcx_param_wasm_bg.wasm",
     "pkg/tool-data.js",
     "server",
+    "skills",
     "tools",
     "NOTICE.md",
     "LICENSE-libm.txt"

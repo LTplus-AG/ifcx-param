@@ -24,6 +24,9 @@ as `-0.45999999999999996`, the double that `-(0.16 + 0.3)` gives.
 | [railing.json](railing.json) | v1.3 draft | source | Path functions, nested `repeat` over `element`. |
 | [stair.json](stair.json) | v1.3 draft | source | Derived pitch frame, nested elements. |
 
+[sheets/](sheets/lever-handle.md) holds spec sheets for the [authoring evals](../../evals/README.md): a
+paragraph that fixes a product's ids, sizes and frame without its definition. The lever handle has one.
+
 Each document declares `form` and `kind` and is identified by `id` and `version`. Source
 documents write expressions as text with a leading `=`
 ([Expression forms](../spec-sketch.md#expression-forms)). Canonical documents are RFC 8785 bytes
