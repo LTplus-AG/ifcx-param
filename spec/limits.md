@@ -16,6 +16,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * [The static recurrence](#the-static-recurrence)
 * [Units, exponents and digits](#units-exponents-and-digits)
 * [Vectors](#vectors)
+* [File vectors](#file-vectors)
 * [Decisions](#decisions)
 
 ## Rules
@@ -68,7 +69,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. |
-| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. |
+| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). An op named in an `of` is consumed:
@@ -105,6 +106,39 @@ case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
 
+Each placement of a shared child, reused or not, also charges the per-instance limits
+(`limitLookup`, `limitRecords`, `limitOutput`) at its use site, as if it were evaluated there, so
+reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
+all expanded uses draw from the same per-instance limits
+([Evaluation order](evaluation.md#evaluation-order)).
+
+The per-file rows count as follows:
+
+* **Instances evaluated**: one for each top-level instance when its evaluation starts, even if it
+  turns out not evaluable, and one for each placement of a generated child, after the bindings and
+  value tests of its `use` and before its own evaluation. A flex case counts none, nor do the
+  children it generates.
+* **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
+* **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
+  slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
+  `limitCost`: the whole Cost, also where it passes `limitCost`. It covers every `use`, so a generated child adds none of its own.
+* **`lookup` units**: each charge `limitLookup` counts, when it counts it.
+
+An instance's failure ends its charges. What a tool evaluates past it, such as the checks after a
+failed one, charges the file nothing, so it cannot make the instance pending
+([Canonical order](evaluation.md#canonical-order)).
+
+Four points are provisional, until the maintainer rules on them
+([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64):
+
+* an instance that fails or is not evaluable keeps what it charged, the charge that exceeded its
+  instance limit included;
+* flex cases charge the file in the order the caller evaluates them, before, between or after its
+  instances;
+* an instance counts as evaluated at the points the first row above gives;
+* step 7 counts `limitOutput` and the per-file vertices mesh by mesh, as
+  [Counting a mesh](#counting-a-mesh) says.
+
 | Kind | Limit | Placeholder | On exceed |
 |---|---|---|---|
 | Watchdog | Peak memory of the geometry job, cancellable | 1 GiB | the instance is pending |
@@ -112,6 +146,30 @@ charge exceeds both an instance limit and a per-file limit, the per-file limit a
 | Watchdog | Wall time per file | 120 s | evaluation stops (above) |
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
+
+### Counting a mesh
+
+Step 7 counts each record's mesh before it makes the next one, in the order it bakes them: the
+representation entries in order and the records of each in op order, then the envelopes in id order,
+then the shared children, each in the same way
+([Canonical order](evaluation.md#canonical-order) item 5). For each mesh, in this order:
+
+1. its points, against the per-file vertices and then against the vertices of `limitOutput`;
+2. its points are placed and rounded, and one that is not finite is `nonFinite`;
+3. its bytes, against the bytes of `limitOutput`: what the mesh adds to the RFC 8785 form of the
+   `usd::usdgeom::mesh` value of the baked node it belongs to,
+   `{"faceVertexIndices":[...],"points":[...]}`. These are its indices, offset by the points before
+   them in that node, and its placed and rounded points, with the comma that joins each list to what
+   the node already holds. The first mesh of a node also adds the 36 bytes of that object with
+   both lists empty.
+
+The bytes counted for a node therefore sum to the bytes of its stored mesh value; its key and the
+node's other attributes do not count. The first test that fails decides. A mesh that exceeds both
+the per-file vertices and `limitOutput`, in vertices or in bytes, stops the evaluation of the file
+and leaves its instance pending. One that exceeds `limitOutput` alone fails its instance, whose later
+meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes is counted before the
+kernel is called for it, so a kernel failure there changes no count. The mesh of a boolean is counted
+when the kernel returns it, and an empty one counts nothing.
 
 ## The static recurrence
 
@@ -233,7 +291,8 @@ No vectors exist yet for the limits below; their cases follow in M1a unless the 
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
 * `limitTable` cells, whose smallest case is a table of over 6 MB;
-* `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry;
+* `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry; the
+  [file vectors](#file-vectors) hold two `limitOutput` cases on bytes;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
 * `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
   not yet enforce.
@@ -243,6 +302,37 @@ From this directory, after `npm ci --ignore-scripts`:
 ```sh
 node tools/limits.mjs           # checks
 node tools/limits.mjs --write   # regenerates vectors/limits.json
+```
+
+## File vectors
+
+[vectors/file-limits.json](vectors/file-limits.json) holds the vectors of the
+[per-file limits](#watchdogs-and-per-file-limits), in strict JSON with one definition and one case
+per line. The file holds `format`, `description`, `limits` (each per-file limit's number in the
+table: `instances`, `vertices`, `cost` and `lookup`), `definitions`, a map from `<id>@<version>` to
+source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in the
+[vectors](#vectors) above. A case has:
+
+* `id`;
+* `limits`, optional: the per-file limits it lowers, the others keeping their number;
+* `instances`: the top-level instances of one file, in no order, each a `path`, the `definition` it
+  pins and its resolved `values`, if any, in their stored form. Each evaluates under the bake
+  profile `{"representations": ["Body"]}` and is baked;
+* `expect`: `instances`, the outcome of each in evaluation order, and `stopped` when a per-file
+  limit was exceeded: the `limit` and the `path` of the instance being evaluated. An outcome is the
+  `path` and a `status`: `evaluated` with `vertices`, the points of all its meshes, those of its
+  generated children included; `failed` with the `code`, which a failed check has not; or `pending`.
+
+`tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
+counts each case again: it walks the ops with the example tools' evaluator and the block mesh of
+`tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
+its total and one past it. The `bytes-*` cases rest on the provisional
+[count of a mesh](#counting-a-mesh); no case rests on another provisional point or covers a flex case
+or a supplied mesh.
+
+```sh
+node tools/file-limits.mjs           # checks
+node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
 ```
 
 ## Decisions

@@ -563,6 +563,17 @@ fn members_follow_the_schema() {
         unsupported(&extrude(r#", "emit": true"#)),
         "/representations/0/ops/0/profile/emit"
     );
+    let at = |members: &str| extrude(&format!(r#", "at": {{{members}}}"#));
+    let axis = |m: &str, z: f64| {
+        let [zero, z] = [0.0, z].map(|v| lit(&format!("{v:?}")));
+        format!(r#""{m}": {{"op": "list", "args": [{zero}, {zero}, {z}]}}"#)
+    };
+    assert!(Definition::load(&at("")).is_ok());
+    // Its frame's load rules are those of an op's `at`: one direction alone is an error.
+    assert_eq!(
+        invalid_at(&at(&axis("axis", 1.0))),
+        "/representations/0/ops/0/profile/at/refDirection"
+    );
     let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
     let outputs = with_body(r#""interface": {"outputs": {}}"#);
@@ -620,13 +631,13 @@ fn outputs_are_typed_and_evaluated() {
     assert_eq!(evaluation(&f).1, "#/properties/a::P");
     let f = failure(
         &with(&format!(
-            r#""class": "IfcMechanicalFastener", "ifc": {{"occurrence": {{"Tag": {divide}}}}}"#
+            r#""class": "IfcMechanicalFastener", "ifc": {{"occurrence": {{"NominalLength": {divide}}}}}"#
         )),
         "{}",
     );
-    assert_eq!(evaluation(&f).1, "#/ifc/occurrence/Tag");
+    assert_eq!(evaluation(&f).1, "#/ifc/occurrence/NominalLength");
     let type_only = with(&format!(
-        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"ElementType": {divide}}}}}"#
+        r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"NominalLength": {divide}}}}}"#
     ));
     assert!(Definition::load(&type_only)
         .unwrap()
@@ -662,6 +673,62 @@ fn a_computed_positive_measure_is_above_zero() {
         .unwrap()
         .evaluate(&with_mat("{}"), &[])
         .is_ok());
+}
+
+/// An `ifc` value is of its attribute's value kind (`spec/settable-attributes.md`, decision 2): a
+/// literal or a computed value of another type is a `load` error, whatever its bound would say.
+#[test]
+fn an_ifc_value_is_of_its_attributes_kind() {
+    let with = |class: &str, node: &str, name: &str, expr: &str| {
+        definition(&format!(
+            r#""enums": {{"DOOR": [{{"id": "DOOR"}}]}}, "class": "{class}", "ifc": {{"{node}": {{"{name}": {expr}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    let area = call("*", &m(1.0), &r("w"));
+    let dimensionless = r#"{"op": "lit", "args": [2.5, {}]}"#.to_string();
+    let member = r#"{"op": "lit", "args": [{"enum": "DOOR", "member": "DOOR"}]}"#.to_string();
+    let (zero, text, truth) = (lit("0"), lit(r#""DOOR""#), lit("true"));
+    // Each value kind with an attribute that has it, what fits and what does not.
+    let check = |class: &str, node: &str, name: &str, fit: &[&String], other: &[&String]| {
+        for expr in fit {
+            Definition::load(&with(class, node, name, expr))
+                .unwrap_or_else(|e| panic!("{name} {expr}: {e:?}"));
+        }
+        for expr in other {
+            match load_error(&with(class, node, name, expr)) {
+                LoadError::Invalid { code, path, .. } => assert_eq!(
+                    (code, path),
+                    ("load", format!("/ifc/{node}/{name}")),
+                    "{expr}"
+                ),
+                e => panic!("{name} {expr}: {e:?}"),
+            }
+        }
+    };
+    let (door, kind) = ("IfcDoor", [&zero, &truth, &member]);
+    check(door, "occurrence", "Description", &[&text], &kind);
+    check(door, "type", "PredefinedType", &[&text], &kind);
+    let flag = "ParameterTakesPrecedence";
+    check(door, "type", flag, &[&truth], &[&zero, &text]);
+    let wide = [&zero, &text, &area];
+    check(door, "occurrence", "OverallWidth", &[&m(1.0)], &wide);
+    let count = [&text, &truth, &dimensionless];
+    check(
+        "IfcStairFlight",
+        "occurrence",
+        "NumberOfRisers",
+        &[&zero],
+        &count,
+    );
+    let section = [&zero, &text, &dimensionless];
+    check(
+        "IfcReinforcingBar",
+        "type",
+        "CrossSectionArea",
+        &[&area],
+        &section,
+    );
 }
 
 /// Value resolution reports every validation error, not the first.

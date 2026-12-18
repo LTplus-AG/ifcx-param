@@ -11,13 +11,14 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::bake::{marker, normal_length, orthogonal, profile_outline, Placement};
+use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
+use super::file::{self, FileLimit, FileMeter};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
     item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
-    Solid, SourceSpan,
+    Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -68,7 +69,8 @@ pub enum Failure {
         /// `nonFinite` (an outline point or a cap's width or height, at the profile or the
         /// `block`, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `portPhases`, `ifcBound`, or the registry code an expression raises.
+        /// `frameAxis`, `profileFrame`, `portPhases`, `ifcBound`, or the registry code an
+        /// expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -454,9 +456,11 @@ impl Mixes {
 
 /// What an evaluation keeps beside its result: each derived value that evaluated and each root
 /// check's outcome, which a later failure does not discard; and, when asked for with `Some`, the
-/// root's `sourceHash` values and each expanded use site's values in that form.
+/// root's `sourceHash` values and each expanded use site's values in that form. `file` is the
+/// budget of the file the instance belongs to, if any, which the evaluation charges.
 #[derive(Debug, Default)]
-pub(crate) struct Trace {
+pub(crate) struct Trace<'f> {
+    pub(crate) file: Option<&'f FileMeter>,
     pub(crate) derived: BTreeMap<String, Value>,
     pub(crate) checks: BTreeMap<String, bool>,
     pub(crate) values: Option<BTreeMap<String, Value>>,
@@ -557,8 +561,23 @@ impl Definition {
         context: &super::Context,
         resolver: &dyn Resolve,
     ) -> Flex {
-        let mut trace = Trace::default();
-        let result = self.flex_in(given, profile, context, resolver, &mut trace);
+        self.flex_in(given, profile, context, resolver, None)
+    }
+
+    /// As [`Definition::flex`], charging `file`.
+    pub(super) fn flex_in(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+        file: Option<&FileMeter>,
+    ) -> Flex {
+        let mut trace = Trace {
+            file,
+            ..Trace::default()
+        };
+        let result = self.flex_into(given, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
             checks: trace.checks,
@@ -608,18 +627,18 @@ impl Definition {
         given: &BTreeMap<String, Value>,
         profile: &[String],
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        self.flex_in(given, profile, &super::Context::default(), resolver, trace)
+        self.flex_into(given, profile, &super::Context::default(), resolver, trace)
     }
 
-    fn flex_in(
+    fn flex_into(
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let scope = self.enum_scope();
         let mut values: BTreeMap<String, Value> = given
@@ -657,7 +676,7 @@ impl Definition {
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let (mut resolved, mut source_values, slots, mut errors) =
             self.resolve(values, uris.is_some());
@@ -695,8 +714,10 @@ impl Definition {
                 return Err(Run::fail(format!("#/inputs/{}", token(id)), code));
             }
         }
-        if let Some(nodes) = &nodes {
-            nodes.charge()?;
+        match &nodes {
+            Some(nodes) => nodes.charge(trace.file)?,
+            // Its own bounds passed the instance limits at load.
+            None => file::charge_cost(trace.file, self.cost)?,
         }
         // A root material holds a node path, `{ref}`, or in a flex case a URI, `{uri}`.
         let materials = source_values
@@ -721,7 +742,7 @@ impl Definition {
             frames: Vec::new(),
             records: 0,
             steps: Steps::new(STEPS),
-            meter: Meter::new(),
+            meter: Meter::new(trace.file),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
@@ -743,7 +764,7 @@ impl Definition {
     pub(super) fn finish(
         &self,
         run: &mut Run<'_>,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
         context: &super::Context,
     ) -> Result<Evaluation, Failure> {
         run.derive(&mut trace.derived)?;
@@ -1090,19 +1111,44 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
 }
 
 /// A single budget moves through all uses, including generated children.
-pub(super) struct Meter {
+pub(super) struct Meter<'f> {
+    file: Option<&'f FileMeter>,
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
 }
 
-impl Meter {
-    pub(super) fn new() -> Self {
+impl<'f> Meter<'f> {
+    pub(super) fn new(file: Option<&'f FileMeter>) -> Self {
         Self {
+            file,
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
         }
+    }
+
+    /// Counts the placement of a generated child towards the per-file limit, which a `false`
+    /// says it exceeds.
+    pub(super) fn child(&self) -> bool {
+        file::charge(self.file, FileLimit::Instances, 1)
+    }
+
+    /// Whether the scan watchdog or a per-file limit tripped: either leaves the instance pending.
+    fn stopped(&self) -> bool {
+        self.scans.tripped() || self.file.is_some_and(|f| f.exceeded().is_some())
+    }
+
+    /// Charges `limitLookup` and the per-file limit, which comes first where both are exceeded
+    /// (`spec/limits.md`).
+    fn lookup(&mut self, units: u64) -> Result<(), EvalError> {
+        if !file::charge(self.file, FileLimit::Lookup, units) {
+            return Err(EvalError::new(
+                EvalErrorCode::LimitLookup,
+                "the per-file lookup units are exceeded",
+            ));
+        }
+        self.lookups.charge(units)
     }
 
     // Called just before a real scan, including eager trace work and diagnostic
@@ -1124,7 +1170,7 @@ impl Meter {
     ) -> Result<(), EvalError> {
         // A direct lookup must pass its semantic limit before attempting a scan.
         if let Charge::Lookup(units, table) = charge {
-            self.lookups.charge(units)?;
+            self.lookup(units)?;
             self.scans.charge(units)?;
             reads.insert(table);
             return Ok(());
@@ -1139,7 +1185,7 @@ impl Meter {
                     }
                 }
                 Charge::Lookup(units, table) => {
-                    self.lookups.charge(units)?;
+                    self.lookup(units)?;
                     reads.insert(table);
                 }
                 Charge::List(bytes) => {
@@ -1174,7 +1220,7 @@ pub(super) struct Run<'d> {
     pub(super) records: usize,
     /// The kernel-steps watchdog, over every use the instance expands.
     pub(super) steps: Steps,
-    pub(super) meter: Meter,
+    pub(super) meter: Meter<'d>,
     pub(super) deferred: BTreeMap<String, Vec<Charge>>,
     /// The key of the current iteration of each enclosing keyed `repeat`, outermost first.
     pub(super) keys: Vec<String>,
@@ -1263,15 +1309,22 @@ impl Run<'_> {
     /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
     /// field path for a property written as an object.
     fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
-        let typed = typecheck(node, &self.def.env)
-            .ok()
-            .flatten()
-            .expect("typed at load");
+        // Load lets one expression through untyped: an `ifc.type` attribute, which only a shared
+        // child evaluates.
+        let typed = typecheck(node, &self.def.env).expect("load reports a type error");
+        let Some(typed) = typed else {
+            return Err(Failure::Unsupported {
+                path: path.into(),
+                what: UNTYPED.into(),
+                at: None,
+                source: SourceSpan::of(pointer.to_string(), node.span),
+            });
+        };
         evaluate_tracking(&typed, &self.values, &mut |event| {
             self.meter.apply(event, &mut self.deferred, &mut self.reads)
         })
         .map_err(|e| {
-            if self.meter.scans.tripped() {
+            if self.meter.stopped() {
                 return Failure::Pending { path: path.into() };
             }
             if matches!(
@@ -1351,6 +1404,9 @@ impl Run<'_> {
             }
             if let (Ok(()), Some(f)) = (&result, failure) {
                 result = Err(f);
+                // The instance has failed: the checks left only report, so they charge the file
+                // nothing and cannot turn the failure into a pending instance.
+                self.meter.file = None;
             }
         }
         result
@@ -1405,7 +1461,11 @@ impl Run<'_> {
                 }
                 // Even strictly increasing intervals can have a zero orientation after rounding.
                 let [[x0, x1], [y0, y1], _] = bounds;
-                self.check_cap(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], &op.path)?;
+                self.check_cap(
+                    polygon::rectangle_cap,
+                    &[[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+                    &op.path,
+                )?;
                 r.insert("block".into(), Value::Object(block));
             }
             Solid::Extrude { profile, depth } => {
@@ -1418,7 +1478,7 @@ impl Run<'_> {
                 let Some((prof, outline)) = self.profile(profile, &op.path)? else {
                     return Ok(None);
                 };
-                self.rectangle_cap(&prof, &outline, &p("profile"))?;
+                self.profile_cap(&prof, &outline, &p("profile"))?;
                 r.insert("profile".into(), prof);
             }
             Solid::Revolve { profile, angle } => {
@@ -1438,7 +1498,7 @@ impl Run<'_> {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
                 if !matches!(a, Val::Number(x) if x == std::f64::consts::TAU) {
-                    self.rectangle_cap(&prof, &outline, &p("profile"))?;
+                    self.profile_cap(&prof, &outline, &p("profile"))?;
                 }
                 r.insert("profile".into(), prof);
             }
@@ -1473,8 +1533,10 @@ impl Run<'_> {
     }
 
     /// The record and outlines of the profile an op at `path` holds, or None when its `when`
-    /// is false: its members in name order, then the conditions between them and its outline
-    /// points (O7).
+    /// is false: its own frame, which comes first in name order, its other members, then its
+    /// outline as the frame places it (`spec/ops.md`, Placed outlines). The record's other
+    /// members are the unplaced ones, with the frame as its `frame` when the op has an `at`
+    /// (`spec/hashes-records.md`, H1).
     fn profile(
         &mut self,
         profile: &Profile,
@@ -1486,10 +1548,43 @@ impl Run<'_> {
                 return Ok(None);
             }
         }
-        if profile.op == "polygon" {
+        let at = profile.at.as_ref();
+        let frame = at.map(|at| self.profile_frame(at, &pp("at"))).transpose()?;
+        let (mut record, mut outline) = match profile.op {
             // Its one member, `points` (`PROFILES`).
-            return self.polygon(&profile.members[0].1, &pp("points")).map(Some);
+            "polygon" => self.polygon(&profile.members[0].1, &pp("points"))?,
+            _ => self.sized_profile(profile, path)?,
+        };
+        if let Some(frame) = frame {
+            outline = Placement::of(&frame).outline(outline);
+            if !outline.is_finite() {
+                return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
+            }
+            if let Value::Object(members) = &mut record {
+                members.insert("frame".into(), frame);
+            }
         }
+        Ok(Some((record, outline)))
+    }
+
+    /// A profile op's own `at`, evaluated and valid, then tested to keep the profile plane:
+    /// `profileFrame` at the first member that leaves it.
+    fn profile_frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
+        let frame = self.frame(at, path)?;
+        match leaves_plane(&frame) {
+            Some(m) => Err(Self::fail(format!("{path}/{m}"), "profileFrame")),
+            None => Ok(frame),
+        }
+    }
+
+    /// The record members and unplaced outlines of any profile but a `polygon`: its members in
+    /// name order, then the conditions between them and its outline points (O7).
+    fn sized_profile(
+        &mut self,
+        profile: &Profile,
+        path: &str,
+    ) -> Result<(Value, Outline), Failure> {
+        let pp = |m: &str| format!("{path}/profile/{m}");
         let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
         let origin = match &profile.origin {
             Some(o) => json(&self.eval(o, &pp("origin"))?),
@@ -1523,29 +1618,38 @@ impl Run<'_> {
         // tool tests them (O7).
         let prof = Value::Object(prof);
         let outline = profile_outline(&prof)
-            .filter(|o| o.points().flatten().all(|v| v.is_finite()))
+            .filter(Outline::is_finite)
             .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
-        Ok(Some((prof, outline)))
+        Ok((prof, outline))
     }
 
-    // A rectangle can collapse when its origin is added in binary64 (#57).
-    // Polygons have already passed ear clipping as a profile condition.
-    fn rectangle_cap(
+    // A rectangle can collapse when its origin is added in binary64 (#57), and any outline when
+    // its profile's own frame places it.
+    // Other polygons have already passed ear clipping as a profile condition.
+    fn profile_cap(
         &mut self,
         profile: &Value,
         outline: &Outline,
         path: &str,
     ) -> Result<(), Failure> {
         if let Outline::Polygon(points) = outline {
-            if matches!(profile.get_member("profile"), Some(Value::String(k)) if k == "rectangle") {
-                self.check_cap(points, path)?;
+            let kind = profile.get_member("profile");
+            if profile.get_member("frame").is_some() {
+                self.check_cap(polygon::placed_cap, points, path)?;
+            } else if matches!(kind, Some(Value::String(k)) if k == "rectangle") {
+                self.check_cap(polygon::rectangle_cap, points, path)?;
             }
         }
         Ok(())
     }
 
-    fn check_cap(&mut self, points: &[[f64; 2]], path: &str) -> Result<(), Failure> {
-        polygon::rectangle_cap(points, &mut self.steps).map_err(|e| match e {
+    fn check_cap(
+        &mut self,
+        cap: fn(&[[f64; 2]], &mut Steps) -> Result<(), Invalid>,
+        points: &[[f64; 2]],
+        path: &str,
+    ) -> Result<(), Failure> {
+        cap(points, &mut self.steps).map_err(|e| match e {
             Invalid::Tripped => Failure::Pending { path: path.into() },
             Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
             Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
@@ -1784,7 +1888,7 @@ mod meter_tests {
 
     #[test]
     fn at_the_list_byte_limit_a_diamond_charges_the_dependency_once() {
-        let mut meter = Meter::new();
+        let mut meter = Meter::new(None);
         let mut deferred = BTreeMap::from([
             ("left".into(), vec![Charge::Read("common".into())]),
             ("right".into(), vec![Charge::Read("common".into())]),

@@ -5,6 +5,7 @@
 // A small evaluator over canonical ASTs for the scalar parts of the examples, flex cases and ports.
 import { jcs, own } from './canon.mjs';
 import { VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
+import { combineDims, ifcAttributes, inBound, scaleDim } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 
 // Unset rule: a missing value key or null cell leaves an input unset. Reading it gives its declared
@@ -112,8 +113,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
   // The static dimension where this tool can tell from literals and declared types; null otherwise.
   const dim = (n) => {
     const a = n.args;
-    const combine = (sign) => { const x = dim(a[0]); const y = dim(a[1]); if (!x || !y) return null;
-      const r = { ...x }; for (const [k, e] of Object.entries(y)) { r[k] = (r[k] || 0) + sign * e; if (!r[k]) delete r[k]; } return r; };
+    const combine = (sign) => { const x = dim(a[0]); const y = dim(a[1]); return x && y && combineDims(x, y, sign); };
     if (n.op === 'lit') return a.length === 2 ? a[1] : typeof a[0] === 'number' ? {} : null;
     if (n.op === 'ref') return own(DECLARED_DIM, declared(n)) || null;
     if (n.op === '*') return combine(1);
@@ -122,8 +122,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'if') return dim(a[1]);
     if (n.op === 'atan2') return { rad: 1 };
     if (n.op === 'sqrt' || n.op === 'pow') {
-      const x = dim(a[0]); if (!x) return null;
-      return Object.fromEntries(Object.entries(x).map(([k, e]) => [k, n.op === 'sqrt' ? e / 2 : e * a[1].args[0]]).filter(([, e]) => e));
+      const x = dim(a[0]);
+      return x && scaleDim(x, (e) => (n.op === 'sqrt' ? e / 2 : e * a[1].args[0]));
     }
     if (n.op === 'roundTo') return dim(a[0]);
     return ['+', '-', 'neg', 'min', 'max', 'abs', 'floor', 'ceil', 'round'].includes(n.op) ? dim(a[0]) : null;
@@ -300,8 +300,9 @@ export function checkValues(doc, given) {
 }
 // Flex cases compared bit-exact: an expected quantity is a decimal that round-trips the evaluated double.
 // "geometry": "none" holds exactly when evaluation ends in an error: a rejected value, a failed `error`
-// check, or an error reaching a port or property. `error` names the error the case must raise: `range`
-// or `step` for a rejected value, `evaluation` for an error reaching a port or property.
+// check, or an error reaching a port, a property or an `ifc.occurrence` attribute. `error` names the
+// error the case must raise: `range` or `step` for a rejected value, `evaluation` for an error
+// reaching one of those outputs.
 export function runFlex(doc, packages = {}) {
   return (doc.flex || []).map((c, i) => {
     // A tool error is anything thrown that is not an EvaluationError. A case with one reports only
@@ -334,8 +335,9 @@ export function runFlex(doc, packages = {}) {
         for (const [id, want] of Object.entries(wantChecks)) if (own(r.checks, id) !== want) {
           problems.push(`check ${id}: expected ${want}, computed ${own(r.checks, id)}${Object.hasOwn(r.errors, id) ? ` (${r.errors[id]})` : ''}`);
         }
-        // After a failed `error` check evaluation has ended. Otherwise each port and property is
-        // evaluated on its own; an evaluation error there is what `error: "evaluation"` expects.
+        // After a failed `error` check evaluation has ended. Otherwise each port, property and
+        // occurrence attribute is evaluated on its own; an evaluation error there is what
+        // `error: "evaluation"` expects. `ifc.type` is evaluated for a type node only.
         geometry = r.geometry;
         if (geometry) {
           const evaluation = () => { raised = 'evaluation'; };
@@ -344,6 +346,7 @@ export function runFlex(doc, packages = {}) {
             const got = attempt(`property ${k}`, () => e.ev(propExpr(p)), evaluation);
             return got ? [[k, got[0]]] : [];
           }));
+          evalIfc(doc, 'occurrence', e.ev, (path, fn) => attempt(path, fn, evaluation)?.[0]);
         }
       }
       // A rejected value ends evaluation before checks and derived values: only an absent or empty map may be expected.
@@ -397,6 +400,10 @@ export const evalPorts = (doc, ev, each = (id, fn) => fn()) => Object.fromEntrie
   .map(([id, p]) => [id, each(id, () => (p.when === undefined || ev(p.when) ? evalPort(p, ev) : undefined))]).filter(([, r]) => r !== undefined));
 // The value of ifcxparam::ifc for `member` (`type` on a type node, `occurrence` on an
 // instance): the evaluated attributes without the `label` and `description` metadata. Undefined
-// when the definition declares no such member.
-export const evalIfc = (doc, member, ev) => (doc.ifc?.[member] === undefined ? undefined
-  : { [member]: Object.fromEntries(Object.entries(doc.ifc[member]).filter(([k]) => k !== 'label' && k !== 'description').map(([k, x]) => [k, ev(x)])) });
+// when the definition declares no such member. A value outside its IFC bound is ifcBound. `each`
+// runs each attribute's evaluation.
+export const evalIfc = (doc, member, ev, each = (path, fn) => fn()) => (doc.ifc?.[member] === undefined ? undefined
+  : { [member]: Object.fromEntries(ifcAttributes(doc.ifc[member]).map(([k, x]) => [k, each(`ifc.${member}.${k}`, () => {
+    const v = ev(x);
+    return inBound(doc.class, member, k, v) ? v : fail(`ifc.${member}.${k} ${v} is outside its IFC bound`, 'ifcBound');
+  })])) });

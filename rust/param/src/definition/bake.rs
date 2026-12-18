@@ -9,6 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::eval::Evaluation;
+use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
@@ -22,7 +23,7 @@ use crate::math;
 const LIMIT_VERTICES: usize = 1_000_000;
 /// `limitOutput`: the RFC 8785 bytes of every mesh of one instance, as the baked nodes store
 /// them.
-const LIMIT_BYTES: usize = 64 << 20;
+const LIMIT_BYTES: u64 = 64 << 20;
 
 /// Why an evaluation did not bake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,8 +38,9 @@ pub enum BakeError {
         path: String,
     },
     /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
-    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). It is metered on
-    /// each kernel mesh before the mesh is checked, so an oversized broken mesh gives this.
+    /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). Each mesh is
+    /// counted before the next is made. A kernel's mesh that is not the rules' one gives this
+    /// instead of `Rejected` when its points, or a lower bound on its bytes, exceed what is left.
     LimitOutput,
     /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
     /// fixes, points and triangles in their order: an evaluation error of the instance with no
@@ -166,10 +168,27 @@ impl Evaluation {
     /// definition's order, each record in op order, then the envelopes in id order (UTF-16).
     /// Shared children follow in use-site order, all under the same output limits.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
-        self.bake_with(kernel, &mut Budget::default())
+        self.bake_in(kernel, None)
     }
 
-    fn bake_with(&self, kernel: &mut dyn Kernel, budget: &mut Budget) -> Result<Bake, BakeError> {
+    /// As [`Evaluation::bake`], each mesh also charged to `file`.
+    pub(super) fn bake_in(
+        &self,
+        kernel: &mut dyn Kernel,
+        file: Option<&FileMeter>,
+    ) -> Result<Bake, BakeError> {
+        let mut budget = Budget {
+            file,
+            ..Budget::default()
+        };
+        self.bake_with(kernel, &mut budget)
+    }
+
+    fn bake_with(
+        &self,
+        kernel: &mut dyn Kernel,
+        budget: &mut Budget<'_>,
+    ) -> Result<Bake, BakeError> {
         let records = self.records();
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
@@ -226,12 +245,8 @@ impl Evaluation {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
             add(record, meshes.entry(name).or_default())?;
         }
-        // Every child's bytes are counted before any child is built, so an instance over the
-        // limit stops before it allocates a mesh tree.
-        budget.bytes += within_bytes(
-            meshes.iter().map(|(k, m)| (*k, m)),
-            LIMIT_BYTES - budget.bytes,
-        )?;
+        // Every mesh is counted by now, so a definition over `limitOutput` stops before it
+        // allocates a mesh tree.
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
             let Some(mesh) = meshes.remove(name.as_str()) else {
@@ -358,30 +373,43 @@ impl Evaluation {
     }
 }
 
-/// What one instance has baked so far, against `limitOutput`.
-#[derive(Clone, Default)]
-struct Budget {
-    bytes: usize,
+/// What one instance has baked so far, against `limitOutput`, and the file it belongs to.
+#[derive(Clone, Copy, Default)]
+struct Budget<'f> {
+    file: Option<&'f FileMeter>,
+    bytes: u64,
     vertices: usize,
-    /// A lower bound on the mesh bytes while solids are appended (8 per point, `[0,0,0],`,
-    /// and 2 per index, `0,`), so a huge kernel mesh stops before it is checked.
-    floor: usize,
 }
 
-impl Budget {
-    /// Charges a mesh of the instance against `limitOutput`.
-    fn charge(&mut self, mesh: &Mesh) -> Result<(), BakeError> {
-        let n = mesh.points.len();
-        self.vertices = self.vertices.saturating_add(n);
-        let floor = n
-            .saturating_mul(8)
-            .saturating_add(mesh.triangles.len().saturating_mul(6));
-        self.floor = self.floor.saturating_add(floor);
-        if self.vertices > LIMIT_VERTICES || self.floor > LIMIT_BYTES {
-            return Err(BakeError::LimitOutput);
+impl Budget<'_> {
+    /// Counts the points of the mesh of the record at `path`: against the per-file vertices,
+    /// which come first where both are exceeded, then against `limitOutput`.
+    fn vertices(&mut self, points: usize, path: &str) -> Result<(), BakeError> {
+        if !file::charge(self.file, FileLimit::Vertices, points as u64) {
+            return Err(BakeError::Pending { path: path.into() });
         }
-        Ok(())
+        self.vertices = self.vertices.saturating_add(points);
+        within(self.vertices <= LIMIT_VERTICES)
     }
+
+    /// Counts the bytes a mesh adds to its baked node.
+    fn bytes(&mut self, bytes: u64) -> Result<(), BakeError> {
+        self.bytes = self.bytes.saturating_add(bytes);
+        within(self.bytes <= LIMIT_BYTES)
+    }
+
+    /// Whether a kernel's mesh would still fit: its points, and a lower bound on its bytes, 8
+    /// per point (`[0,0,0],`) and 2 per index (`0,`), since its points need not be finite.
+    fn fits(&self, mesh: &Mesh) -> Result<(), BakeError> {
+        let (points, triangles) = (mesh.points.len(), mesh.triangles.len());
+        let bytes = points as u64 * 8 + triangles as u64 * 6;
+        within(points <= LIMIT_VERTICES - self.vertices && bytes <= LIMIT_BYTES - self.bytes)
+    }
+}
+
+/// `limitOutput` unless `fits`.
+fn within(fits: bool) -> Result<(), BakeError> {
+    fits.then_some(()).ok_or(BakeError::LimitOutput)
 }
 
 /// Appends one record's solid to `mesh`: a supplied mesh from `supplied` by its digest, or its
@@ -392,7 +420,7 @@ fn solid(
     kernel: &mut dyn Kernel,
     supplied: &BTreeMap<String, Arc<Mesh>>,
     mesh: &mut Mesh,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     let path = text(record.get_member("path")).to_string();
     match text(record.get_member("record")) {
@@ -401,22 +429,22 @@ fn solid(
             let local = supplied
                 .get(digest)
                 .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
-            budget.charge(local)?;
-            place(local, record, &path, mesh)
+            place(local, record, &path, mesh, budget)
         }
         _ => kernel_solid(record, kernel, &path, mesh, budget),
     }
 }
 
-/// Appends a block, extrude or revolve record's solid to `mesh`: the rules' mesh, placed, which
-/// the kernel's must equal. A rules' mesh over `limitOutput` or with a placed point that is not
-/// finite fails before the kernel runs, so neither error depends on the kernel.
+/// Appends a block, extrude or revolve record's solid to `mesh`: the rules' mesh, placed and
+/// counted, which the kernel's must equal. A rules' mesh over a limit or with a placed point that
+/// is not finite fails before the kernel runs, so neither that failure nor any count depends on
+/// the kernel.
 fn kernel_solid(
     record: &Value,
     kernel: &mut dyn Kernel,
     path: &str,
     mesh: &mut Mesh,
-    budget: &mut Budget,
+    budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     let rejected = |reason: &str| BakeError::Rejected {
         path: path.to_string(),
@@ -437,18 +465,17 @@ fn kernel_solid(
         Sweep::Angle(angle) => spec_revolve(&outline, angle),
     }
     .map_err(failed)?;
-    // A trial: the instance is charged for the kernel's mesh, metered before it is compared.
-    budget.clone().charge(&want)?;
-    place(&want, record, path, mesh)?;
+    let before = *budget;
+    place(&want, record, path, mesh, budget)?;
     let local = match sweep {
         Sweep::Levels(levels) => kernel.extrude(&outline, levels),
         Sweep::Angle(angle) => kernel.revolve(&outline, angle),
     }
     .map_err(failed)?;
-    budget.charge(&local)?;
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
     if local != want {
+        before.fits(&local)?;
         return Err(rejected(
             "not the mesh of spec/ops.md, Solids, in its order",
         ));
@@ -458,14 +485,24 @@ fn kernel_solid(
 
 /// Appends `local`, a record's mesh in its local frame, to `mesh`: each point placed through the
 /// record's frames and rounded, `nonFinite` at `path` when it is not finite, the triangles in
-/// order with their indices offset by the points before them.
-fn place(local: &Mesh, record: &Value, path: &str, mesh: &mut Mesh) -> Result<(), BakeError> {
+/// order with their indices offset by the points before them. Counts it in `budget` in the order
+/// `spec/limits.md` gives: the points before any is placed, the bytes once all are and before the
+/// triangles are appended.
+fn place(
+    local: &Mesh,
+    record: &Value,
+    path: &str,
+    mesh: &mut Mesh,
+    budget: &mut Budget<'_>,
+) -> Result<(), BakeError> {
+    budget.vertices(local.points.len(), path)?;
     let frames: Vec<Placement> = items(record.get_member("frames"))
         .iter()
         .map(Placement::of)
         .collect();
     // limitOutput bounds the points far below u32::MAX.
-    let offset = u32::try_from(mesh.points.len())
+    let start = mesh.points.len();
+    let offset = u32::try_from(start)
         .map_err(|_| BakeError::Internal(format!("{path}: too many points")))?;
     for p in &local.points {
         let placed = frames.iter().fold(*p, |p, f| f.apply(p));
@@ -478,8 +515,11 @@ fn place(local: &Mesh, record: &Value, path: &str, mesh: &mut Mesh) -> Result<()
         }
         mesh.points.push(point);
     }
-    mesh.triangles
-        .extend(local.triangles.iter().map(|t| t.map(|i| i + offset)));
+    let triangles = local.triangles.iter().map(|t| t.map(|i| i + offset));
+    let bytes = added_bytes(mesh, start, triangles.clone())
+        .map_err(|e| BakeError::Internal(format!("{path}: {e}")))?;
+    budget.bytes(bytes)?;
+    mesh.triangles.extend(triangles);
     Ok(())
 }
 
@@ -536,42 +576,36 @@ fn geometry(mesh: &Mesh) -> Value {
     ]))
 }
 
-/// `limitOutput` on bytes: the meshes of one instance, as [`geometry`] stores them, in at most
-/// `limit` bytes, counted without building any of them.
-fn within_bytes<'a>(
-    meshes: impl IntoIterator<Item = (&'a str, &'a Mesh)>,
-    limit: usize,
-) -> Result<usize, BakeError> {
-    let mut bytes = 0usize;
-    for (name, mesh) in meshes {
-        let n = mesh_bytes(mesh).map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
-        bytes = bytes.saturating_add(n);
-        if bytes > limit {
-            return Err(BakeError::LimitOutput);
-        }
+/// The RFC 8785 bytes a solid adds to [`geometry`],
+/// `{"faceVertexIndices":[..],"points":[[x,y,z],..]}`: its points, `mesh`'s from `start` on,
+/// and its `triangles`, not in `mesh` yet. The first solid adds the object too. Every point is
+/// finite and rounded, so only a bug makes it fail.
+fn added_bytes(
+    mesh: &Mesh,
+    start: usize,
+    triangles: impl Iterator<Item = [u32; 3]>,
+) -> Result<u64, JcsError> {
+    // A comma before each item but a list's first.
+    let commas = |before: usize, n: u64| if before == 0 { n.saturating_sub(1) } else { n };
+    let (mut digits, mut indices) = (0u64, 0u64);
+    for i in triangles.flatten() {
+        indices += 1;
+        digits += i.checked_ilog10().map_or(1, |d| u64::from(d) + 1);
     }
-    Ok(bytes)
-}
-
-/// The RFC 8785 bytes of [`geometry`],
-/// `{"faceVertexIndices":[..],"points":[[x,y,z],..]}`, counted without building it. Every
-/// point is finite and rounded, so only a bug makes it fail.
-fn mesh_bytes(mesh: &Mesh) -> Result<usize, JcsError> {
-    let indices = mesh.triangles.len() * 3;
-    let mut bytes = r#"{"faceVertexIndices":[],"points":[]}"#.len()
-        + indices.saturating_sub(1)
-        + mesh.points.len().saturating_sub(1);
-    for &i in mesh.triangles.iter().flatten() {
-        bytes += i.checked_ilog10().map_or(1, |d| d as usize + 1);
+    let points = &mesh.points[start..];
+    let mut bytes = digits + commas(mesh.triangles.len(), indices);
+    bytes += commas(start, points.len() as u64);
+    if start == 0 {
+        bytes += r#"{"faceVertexIndices":[],"points":[]}"#.len() as u64;
     }
-    let mut digits = String::new();
-    for p in &mesh.points {
+    let mut number = String::new();
+    for p in points {
         // `[x,y,z]`
         bytes += 4;
         for &v in p {
-            digits.clear();
-            write_number(&mut digits, v)?;
-            bytes += digits.len();
+            number.clear();
+            write_number(&mut number, v)?;
+            bytes += number.len() as u64;
         }
     }
     Ok(bytes)
@@ -597,7 +631,11 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
             Sweep::Levels(z),
         ));
     }
-    let outline = profile_outline(record.get_member("profile")?)?;
+    let profile = record.get_member("profile")?;
+    let mut outline = profile_outline(profile)?;
+    if let Some(frame) = profile.get_member("frame") {
+        outline = Placement::of(frame).outline(outline);
+    }
     let sweep = match text(record.get_member("record")) {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
@@ -605,7 +643,8 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     Some((outline, sweep))
 }
 
-/// The outlines of a profile record (`spec/ops.md`, Outlines), or None when it is malformed.
+/// The outlines of a profile record (`spec/ops.md`, Outlines) before its own frame places them,
+/// or None when it is malformed.
 pub(super) fn profile_outline(profile: &Value) -> Option<Outline> {
     if text(profile.get_member("profile")) == "polygon" {
         // The record holds the outline itself (`spec/hashes-records.md`).
@@ -708,6 +747,34 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
+    /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
+    /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise.
+    pub(super) fn outline(&self, outline: Outline) -> Outline {
+        let point = |[u, v]: [f64; 2]| {
+            let [u, v, _] = self.apply([u, v, 0.0]);
+            [u, v]
+        };
+        let place = |points: Vec<[f64; 2]>| {
+            let mut points: Vec<_> = points.into_iter().map(point).collect();
+            if self.axes[2][2] < 0.0 {
+                points[1..].reverse();
+            }
+            points
+        };
+        match outline {
+            Outline::Polygon(o) => Outline::Polygon(place(o)),
+            Outline::Circle { ring, centre } => Outline::Circle {
+                ring: place(ring),
+                centre: point(centre),
+            },
+            Outline::Hollow { outer, inner } => Outline::Hollow {
+                outer: place(outer),
+                inner: place(inner),
+            },
+        }
+    }
+
     /// R(v)i = (v0 × x̂i + v1 × ŷi) + v2 × ẑi: a direction, without the origin.
     fn turn(&self, v: [f64; 3]) -> [f64; 3] {
         let [x, y, z] = &self.axes;
@@ -751,6 +818,22 @@ pub(crate) fn normal_length(v: &[f64]) -> bool {
 /// Whether a · r is 0 in binary64, the exact test until Annex C item 35 sets a bound.
 pub(crate) fn orthogonal(a: &[f64], r: &[f64]) -> bool {
     (a[0] * r[0] + a[1] * r[1]) + a[2] * r[2] == 0.0
+}
+
+/// The member of a profile op's own frame that leaves the profile plane, the first in name
+/// order: the z of its `origin`, the x and y of its `axis` and the z of its `refDirection` are
+/// each 0 (`spec/transforms-identity.md`, Profile frames).
+pub(super) fn leaves_plane(frame: &Value) -> Option<&'static str> {
+    let off = |m: &str, out: &[usize]| {
+        triple(frame.get_member(m)).is_some_and(|v| out.iter().any(|&i| v[i] != 0.0))
+    };
+    [
+        ("axis", &[0, 1][..]),
+        ("origin", &[2]),
+        ("refDirection", &[2]),
+    ]
+    .into_iter()
+    .find_map(|(m, out)| off(m, out).then_some(m))
 }
 
 /// `round(v × 10^6) / 10^6`, halves towards +∞, `-0` as `0`; None when v is not finite before
@@ -820,38 +903,35 @@ mod tests {
     use super::*;
     use crate::jcs::canonical_string;
 
-    /// The limit is on the instance: meshes that each fit can exceed it together, and that is
-    /// found before any of them is built.
+    /// A limit of N allows N, over every mesh of the instance.
     #[test]
-    fn the_byte_limit_sums_the_instance() {
-        let mesh = Mesh {
-            points: vec![[0.5; 3]; 3],
-            triangles: vec![[0, 1, 2]],
-        };
-        let one = mesh_bytes(&mesh).expect("finite");
-        let (a, b) = (("a", &mesh), ("b", &mesh));
-        assert_eq!(within_bytes([a], one), Ok(one));
-        assert_eq!(within_bytes([a, b], 2 * one), Ok(2 * one));
-        assert_eq!(
-            within_bytes([a, b], 2 * one - 1),
-            Err(BakeError::LimitOutput)
-        );
+    fn the_byte_limit_allows_its_number() {
+        let mut budget = Budget::default();
+        assert_eq!(budget.bytes(LIMIT_BYTES - 1), Ok(()));
+        assert_eq!(budget.bytes(1), Ok(()));
+        assert_eq!(budget.bytes(1), Err(BakeError::LimitOutput));
     }
 
-    /// The counted bytes are the bytes the baked node stores.
+    /// The bytes counted solid by solid sum to the bytes the baked node stores.
     #[test]
-    fn mesh_bytes_count_the_canonical_mesh() {
+    fn added_bytes_sum_to_the_canonical_mesh() {
         let mut mesh = Mesh::default();
-        for (p, t) in [
-            ([0.0, -0.000001, 1.234567], [0, 9, 10]),
-            ([1e21, 123456.5, -7.0], [99, 100, 4_294_967_295]),
+        let mut sum = 0;
+        for (points, triangles) in [
+            (vec![[0.0, -0.000001, 1.234567]; 2], vec![[0, 9, 10]]),
+            // A supplied mesh has a triangle, but the count does not rest on it.
+            (vec![[0.5; 3]], vec![]),
+            (
+                vec![[1e21, 123456.5, -7.0]],
+                vec![[99, 100, 4_294_967_295], [1, 2, 3]],
+            ),
         ] {
-            let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
-            assert_eq!(mesh_bytes(&mesh), Ok(want));
-            mesh.points.push(p);
-            mesh.triangles.push(t);
+            let start = mesh.points.len();
+            mesh.points.extend(points);
+            sum += added_bytes(&mesh, start, triangles.iter().copied()).expect("finite");
+            mesh.triangles.extend(triangles);
+            let want = canonical_string(&geometry(&mesh)).expect("canonical");
+            assert_eq!(sum, want.len() as u64);
         }
-        let want = canonical_string(&geometry(&mesh)).expect("canonical").len();
-        assert_eq!(mesh_bytes(&mesh), Ok(want));
     }
 }

@@ -7,6 +7,7 @@
 // provisional stand-ins for M0 deliverables, written to check the examples, not a reference evaluator.
 export * from './canon.mjs';
 export * from './units.mjs';
+export * from './types.mjs';
 export * from './lower.mjs';
 export * from './records.mjs';
 export * from './evaluate.mjs';

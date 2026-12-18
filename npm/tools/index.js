@@ -331,9 +331,12 @@ function list(_, { query, id }) {
     const { text, ...row } = found;
     return { ok: true, ...row, doc: text };
   }
-  const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = examples.map(({ text, ...row }) => row);
-  return { ok: true, examples: rows.filter((row) => words.every((w) => Object.values(row).join(' ').toLowerCase().includes(w))) };
+  const words = [...new Set((query ?? '').toLowerCase().split(/\s+/).filter(Boolean))];
+  const matches = (row) => {
+    const text = Object.values(row).join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  return { ok: true, examples: examples.map(({ text, ...row }) => row).filter(matches) };
 }
 
 /** What the object a pin path names refers to: `{kind, reference?}`, or undefined. */

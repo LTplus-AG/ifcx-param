@@ -116,6 +116,16 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
     ears(o, steps).map(drop)
 }
 
+/// The cap of an outline its profile's own frame placed, tested: `nonFinite` when its extent
+/// overflows the bound of a `polygon`, since a turned rectangle's sides need not be parallel to
+/// the axes, then its ears.
+pub(crate) fn placed_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Invalid> {
+    if !extent_fits(o) {
+        return Err(Invalid::NonFinite("placed cap extent overflows"));
+    }
+    ears(o, steps).map(drop)
+}
+
 /// orient(a, b, c) of `spec/ops.md`, Cap triangulation.
 fn orient(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -192,7 +202,7 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
 /// the first ear among them is the pass's first ear. Each corner or point a test reads is a
 /// step.
 ///
-/// No orient may be NaN: [`outline`] and [`rectangle_cap`] test the extent first.
+/// No orient may be NaN: [`outline`], [`rectangle_cap`] and [`placed_cap`] test the extent first.
 pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();

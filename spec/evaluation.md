@@ -96,8 +96,10 @@ in parallel. Three rules fix what it observes:
    `meshDigest`; every `polygon` condition and its signed-area and extent overflow, at `points`) is tested when
    that member is evaluated. A `mesh` op's `digest` chosen by value is then checked against the pin
    list and resolved, at `digest`; failing either is `meshUnresolved` (Annex C item 51). A frame's `frameAxis` for orthogonality is tested after the frame's
-   last member, at `refDirection`. Any other condition between members (`hollowWall`,
-   `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
+   last member, at `refDirection`. A profile op's own `at` is its first member in name order; `profileFrame`
+   is tested on it after that, at the member that leaves the profile plane, so before any other
+   member of the profile ([Profile frames](transforms-identity.md#profile-frames)). Any other condition between members (`hollowWall`,
+   `revolveProfile`, which reads the [placed outline](ops.md#placed-outlines)) is tested after the op's last member, at the member it names: `wall` or
    `profile`. So is a `revolve`'s `angle` range (`revolveAngle`, at `angle`), which O7 places
    after the profile: every member of a `revolve`, `material` included, is evaluated first, then
    O7's tests (ruled 2026-12-11). Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,
@@ -117,7 +119,8 @@ in parallel. Three rules fix what it observes:
 5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
    work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
    order. Mesh the parent first, then its shared children in the order their use sites were
-   evaluated. Apply this order recursively to each child (Annex C item 53).
+   evaluated. Apply this order recursively to each child (Annex C item 53). Each mesh is counted
+   against `limitOutput` before the next is made ([Counting a mesh](limits.md#counting-a-mesh)).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under
@@ -306,13 +309,15 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 `section`, an optional `note`, `document`, a canonical definition, an optional `bundle` of canonical definitions keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the root definition. A runner loads the document from its canonical bytes and
-compares the list. Each document passes the wire schemas, so a schema validator's choice of
-failures does not enter a case.
+compares the list. Each document passes the wire schemas, or fails them only by lacking a
+required member, which the case expects at that member, so a schema validator's choice of failures
+does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
+documents and bundle definitions the schemas accept but for such a missing member, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
-representation, and `ifcBound` exactly at each `ifc` attribute whose literal is outside its
-[IFC bound](settable-attributes.md#decisions). The JavaScript tools have no full loader; the crate's conformance
+representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
+`load` at an attribute that is not settable or whose value is not of its kind, and `ifcBound` at a
+literal outside its IFC bound and nowhere else. The JavaScript tools have no full loader; the crate's conformance
 runner checks each case's outcome.

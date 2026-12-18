@@ -72,7 +72,7 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | `repeat` | `count`, `max`, `index`, `body` |
 | `use` | `id` and exactly one of `ref` and `slot` |
 | `element` (1.1) | `id` |
-| Port | `frame`, `domain`, `flow`; `size` unless `domain` is `CABLE` |
+| Port | `frame`, `domain`, `flow`; `size` unless `domain` is `CABLE`, and on any port with a `height` (Annex C item 78) |
 | Anchor | `point` |
 | Envelope | `kind`, `op`; `x`, `y`, `z` for a block; `profile`, `depth` for a `cutOut` |
 | Table | one form: `columns` and `rows`, or `package` and `digest`, or `catalog` |
@@ -245,7 +245,8 @@ naming a declared enum and member, a `ref` naming a declared name, a `slot` nami
 `of` naming op ids, `keys` naming columns, an `input` column or accessory naming an input); the
 shared namespace and unique op ids; typechecking and builtin arity; range order, the step test and
 `default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
-rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7); cell values
+rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7) and the
+value kind and bound of each `ifc` value; cell values
 against their column types (the localised-text key pattern also admits objects such as
 `{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
 within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit.
