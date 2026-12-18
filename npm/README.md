@@ -96,14 +96,17 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   texts of definitions (source or canonical), data packages and supplied meshes.
 - A member this evaluator does not cover gives `ok: false` and `unsupported` in place of the result.
   A wrong argument or a patch that does not apply gives `problems`, each with a path.
+- Give `doc` as text to have a member name written twice refused: an object has lost the first one
+  before a tool sees it.
 - A document is at most 4,194,304 bytes of JSON and a bundle 67,108,864 (`limitEmbedded`); a
   document nests at most 600 deep, and a batch holds at most 1,000 operations.
 - A result holds at most 1,048,576 bytes of JSON (`MAX_RESULT`) besides its `doc`, which has the
   limit of a document. `check` in a `param_edit` result has the same bound of its own. A longer
   result is cut and says so in `truncated`, which maps the JSON Pointer of each place cut to its size
   in all: `{"/diagnostics": 60000}`. A list keeps its first entries and an object its smallest
-  members. `ok` is always that of the whole. A flex case takes at most 65,536 bytes, with its own
-  `truncated`, cases that pass leave half the room to those that do not, and `summary` counts them all.
+  members. When the places are too many to list, the outermost stay, with their number under `""`.
+  `ok` is always that of the whole. A flex case takes at most 65,536 bytes, with its own
+  `truncated` and the values that differ kept first, cases that pass leave half the room to those that do not, and `summary` counts them all.
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
   `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
 - A row is found in the inline tables, or in a catalog package of the bundle written `for` the

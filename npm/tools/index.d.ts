@@ -30,7 +30,7 @@ export interface ToolResult {
   problems?: { path: string; message: string }[];
   /** Present when the result was cut to `MAX_RESULT`: the JSON Pointer of each place cut, to its
    * size in all: the entries of a list or an object, the UTF-16 code units of a string. `ok` is
-   * that of the whole. A flex case and the `check` of `param_edit` hold their own. */
+   * that of the whole. Past too many places it holds the outermost, and under "" their number. A flex case and the `check` of `param_edit` hold their own. */
   truncated?: Record<string, number>;
   [member: string]: unknown;
 }

@@ -20,6 +20,9 @@ const CASES_MS = 120_000;
 
 /** The most bytes one flex case takes of a result, so a failing case leaves room for others. */
 const MAX_CASE = MAX_RESULT / 16;
+/** The most bytes each map of a case takes, so that its members fit `MAX_CASE` together and the
+ * values that differ, which the evaluator keeps first, are not cut again here. */
+const MAX_CASE_PART = MAX_CASE / 8;
 
 const each = (o) => (isObject(o) ? Object.entries(o) : []);
 const count = (o) => (Array.isArray(o) ? o.length : isObject(o) ? Object.keys(o).length : 0);
@@ -226,7 +229,7 @@ function cases(env, { doc }) {
         note({ index: i, pending: [{ diagnostic: { path: `#/flex/${i}` }, message }] });
         continue;
       }
-      const { unsupported, diagnostics, ...result } = loaded.runCase(i, { maxBytes: MAX_CASE });
+      const { unsupported, diagnostics, ...result } = loaded.runCase(i, { maxBytes: MAX_CASE_PART });
       if (unsupported.length) return { ok: false, diagnostics: [], unsupported: hinted(unsupported.map((e) => ({ ...e, case: i }))) };
       note({ ...result, ...(diagnostics.length && { diagnostics: hinted(diagnostics) }) });
     }

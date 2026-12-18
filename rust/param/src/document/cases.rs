@@ -5,7 +5,7 @@
 //! A definition's own flex cases (spec sketch, Flex cases): each evaluated with its values over
 //! the defaults and compared bit for bit with what it expects.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::cut::Cut;
 use super::{checks_json, Document};
@@ -50,24 +50,12 @@ impl Document {
     ///
     /// The comparison is whole. What is returned is cut as [`super::Flex::values_json`] cuts it,
     /// the members of `expected` and `actual` each at about `max` bytes of JSON
-    /// (`/actual/properties` in `truncated`); `usize::MAX` cuts nothing.
+    /// (`/actual/properties` in `truncated`), those that differ kept first; `usize::MAX` cuts nothing.
     pub fn run_case(&self, index: usize, resolver: &dyn Resolve, max: usize) -> Option<Value> {
         let case = self.cases().get(index)?;
         let mut out = BTreeMap::from([("index".to_string(), Value::Number(index as f64))]);
         let expect = case.get_member("expect").unwrap_or(&Value::Null);
         let mut cut = Cut::new(max);
-        let expected = match expect {
-            Value::Object(m) => Value::Object(
-                m.iter()
-                    .map(|(k, v)| {
-                        let at = format!("/expected/{}", crate::definition::token(k));
-                        (k.clone(), cut.value(&at, v))
-                    })
-                    .collect(),
-            ),
-            _ => expect.clone(),
-        };
-        out.insert("expected".into(), expected);
 
         // A release 1.0 case binds `handedness` only; another name needs a declared context,
         // which is unsupported at load.
@@ -82,6 +70,7 @@ impl Document {
                 out.insert("pass".into(), Value::Bool(false));
                 out.insert("actual".into(), Value::Object(BTreeMap::new()));
                 out.insert("mismatches".into(), Value::Array(vec![Value::String(at)]));
+                out.insert("expected".into(), expected(expect, &[], &mut cut));
                 return Some(with_report(out, &[], cut));
             };
             context.handedness = side;
@@ -90,6 +79,7 @@ impl Document {
         let flex = self.flex_in(members(case, "values"), &[], &context, resolver);
         let diagnostics = flex.diagnostics();
         if diagnostics.iter().any(|d| d.pending || d.kind.is_none()) {
+            out.insert("expected".into(), expected(expect, &[], &mut cut));
             return Some(with_report(out, &diagnostics, cut));
         }
 
@@ -125,17 +115,21 @@ impl Document {
         let mut compare =
             |member: &str, got: &BTreeMap<String, Value>, ty: &dyn Fn(&str) -> Option<Type>| {
                 let want = members(expect, member);
+                let mut wrong = BTreeSet::new();
                 for (id, want) in want {
                     let got = got.get(id);
                     let want = ty(id).and_then(|ty| self.definition.expected_literal(want, &ty));
                     // A quantity compares as its double.
                     if want.is_none() || want.as_ref() != got {
+                        wrong.insert(id.as_str());
                         differs(format!("/{member}/{}", crate::definition::token(id)));
                     }
                 }
                 if expect.get_member(member).is_some() {
                     let shown = want.keys().filter_map(|id| got.get_key_value(id));
-                    let shown = cut.entries(&format!("/actual/{member}"), shown.collect());
+                    let shown = cut.entries(&format!("/actual/{member}"), shown.collect(), |id| {
+                        wrong.contains(id)
+                    });
                     actual.insert(member.into(), shown);
                 }
             };
@@ -174,10 +168,38 @@ impl Document {
         }
 
         out.insert("pass".into(), Value::Bool(mismatches.is_empty()));
+        out.insert("expected".into(), expected(expect, &mismatches, &mut cut));
         out.insert("actual".into(), Value::Object(actual));
         out.insert("mismatches".into(), cut.list("/mismatches", &mismatches));
         Some(with_report(out, &diagnostics, cut))
     }
+}
+
+/// The case's `expect` with each member cut, those `mismatches` names kept first.
+fn expected(expect: &Value, mismatches: &[Value], cut: &mut Cut) -> Value {
+    let Value::Object(m) = expect else {
+        return expect.clone();
+    };
+    let wrong: BTreeSet<&str> = mismatches
+        .iter()
+        .filter_map(|at| match at {
+            Value::String(at) => Some(at.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut out = BTreeMap::new();
+    for (k, v) in m {
+        let at = format!("/{}", crate::definition::token(k));
+        let place = format!("/expected{at}");
+        let v = match v {
+            Value::Object(ids) => cut.entries(&place, ids.iter().collect(), |id| {
+                wrong.contains(format!("{at}/{}", crate::definition::token(id)).as_str())
+            }),
+            _ => cut.value(&place, v),
+        };
+        out.insert(k.clone(), v);
+    }
+    Value::Object(out)
 }
 
 /// `out` with the members of [`super::report`] and what `cut` left out.

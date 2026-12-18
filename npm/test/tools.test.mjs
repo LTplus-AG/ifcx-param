@@ -9,6 +9,7 @@ import { test } from 'node:test';
 
 import * as evaluator from '../index.js';
 import { registry } from '../pkg/tool-data.js';
+import { bounded } from '../tools/bounded.js';
 import { bounds } from '../tools/bounds.js';
 import { fragmentsFor, hintFor } from '../tools/hints.js';
 import { MAX_DOCUMENT, MAX_RESULT, createTools } from '../tools/index.js';
@@ -475,6 +476,24 @@ test('a long result is cut to one bound, with its totals', () => {
   assert.deepEqual([echoed.ok, size(echoed) <= MAX_RESULT, echoed.problems[0].path], [false, true, '/code']);
 });
 
+test('what a cut leaves out hides no small value, and the bound holds', () => {
+  const huge = { type: 'string', expr: `= "${'x'.repeat(1_200_000)}"` };
+  const seven = { type: 'integer', expr: '= 7' };
+  const r = ok(t.param_flex({ doc: source({ derived: { a: huge, b: seven } }) }));
+  assert.deepEqual([r.derived.b, r.truncated], [7, { '/derived': 2 }]);
+
+  // A name too long to show leaves its value out.
+  const key = `org.example::prop::${'k'.repeat(2_000_000)}`;
+  const named = ok(t.param_flex({ doc: source({ properties: { [key]: '= 1' } }) }));
+  assert.deepEqual([named.properties, named.truncated], [{}, { '/properties': 1 }]);
+
+  // So many places are cut that naming each would pass the bound.
+  const deep = bounded({ ok: false, list: many(3000, (i) => [`${i}-${'k'.repeat(200)}`, { text: 'x'.repeat(600) }]) });
+  assert.ok(size(deep) <= MAX_RESULT, `${size(deep)}`);
+  assert.ok(deep.truncated[''] > Object.keys(deep.truncated).length);
+  assert.equal(deep.ok, false);
+});
+
 test('param_cases counts every case and lists the ones that fail first', () => {
   const value = 'x'.repeat(4000);
   const expect = { properties: many(1000, (i) => [`org.example::prop::P${i}`, value]) };
@@ -485,12 +504,16 @@ test('param_cases counts every case and lists the ones that fail first', () => {
   assert.deepEqual(one.cases[0].mismatches, ['/properties/org.example::prop::P999']);
   assert.deepEqual(one.cases[0].truncated, { '/expected/properties': 1000, '/actual/properties': 1000 });
 
+  // The value that differs is shown, though 999 come before it.
+  assert.equal(one.cases[0].expected.properties['org.example::prop::P999'], 'y');
+  assert.equal(one.cases[0].actual.properties['org.example::prop::P999'], value);
+
   // Every case fails on every property: 160 MB of results when all are listed.
   const none = { values: {}, expect: { properties: many(1000, (i) => [`org.example::prop::P${i}`, 'y']) } };
   const all = t.param_cases({ doc: wide({ flex: Array(20).fill(none) }) });
   assert.ok(size(all) <= MAX_RESULT);
-  assert.deepEqual([all.ok, all.summary.failed, all.truncated], [false, 20, { '/cases': 20 }]);
-  assert.ok(all.cases.length >= 10 && all.cases.every((c) => c.mismatches.length && c.truncated));
+  assert.deepEqual([all.ok, all.summary.failed, all.cases.length], [false, 20, 20]);
+  assert.ok(all.cases.every((c) => c.mismatches.length && c.truncated['/mismatches'] === 1000));
 
   // The case that fails is the last of 30,000, long past the room.
   const pass = { values: {}, expect: { derived: { n: 1 } } };
