@@ -8,8 +8,8 @@
 //! types it (`spec/grammar-and-lowering.md`, `spec/types-numerics.md`, `spec/builtins.md`),
 //! evaluates it and prints it back; [`jcs`], the RFC 8785 canonicaliser every hash is taken over;
 //! [`hash`], the digests and paths of `spec/hashes-records.md`; [`identity`], the paths and IFC
-//! GlobalIds of generated children; [`math`], the reference math library; [`definition`], the slice evaluator, which loads and evaluates a definition of its
-//! subset and bakes it through a [`kernel::Kernel`], checking each mesh against
+//! GlobalIds of generated children; [`math`], the reference math library; [`definition`], the slice
+//! evaluator, which loads and evaluates a definition of its subset and bakes it through a [`kernel::Kernel`], checking each mesh against
 //! [`kernel::spec_mesh`]; and [`document`], the document API the JavaScript bindings expose:
 //! load a definition in source or canonical form, describe it, flex it; and [`carrier`], an
 //! occurrence's composition, whose values [`definition::Definition::evaluate_node`] resolves.

@@ -241,7 +241,7 @@ const IDENTITY_NAMESPACE: [u8; 16] = [
     0x66, 0x94, 0xcf, 0x7f, 0x4e, 0x93, 0x5e, 0x1a, 0xb6, 0x99, 0x8a, 0x6a, 0x36, 0x5d, 0x41, 0x1b,
 ];
 
-pub(crate) fn uuid_v5(namespace: &[u8; 16], name: &str) -> String {
+fn uuid_v5(namespace: &[u8; 16], name: &str) -> String {
     let mut message = namespace.to_vec();
     message.extend_from_slice(name.as_bytes());
     let mut u = [0u8; 16];

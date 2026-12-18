@@ -122,7 +122,7 @@ pub fn global_id(path: &str) -> Option<String> {
 }
 
 /// The 128 bits of a UUID in the RFC 9562 form, hex digits of either case.
-pub(crate) fn uuid_bits(uuid: &str) -> Option<u128> {
+fn uuid_bits(uuid: &str) -> Option<u128> {
     if uuid.len() != 36 {
         return None;
     }

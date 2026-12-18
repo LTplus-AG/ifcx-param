@@ -1499,8 +1499,7 @@ fn generated_children_take_identity_from_their_parent_node() {
         "root",
         &format!(
             "[{}, {}, {}]",
-            keyed("r", "i", 2, &use_op("leaf", "sash", ""))
-                .replace(r#""count": 1"#, r#""count": 2"#),
+            repeat(2, &use_op("leaf", "sash", "")),
             shared("handle", "handle", "1 m"),
             shared("other", "handle", "2 m"),
         ),

@@ -978,12 +978,6 @@ fn identity_is_computed_not_read() {
         assert_eq!(tally.pass + tally.fail, 22);
         tally.fail
     };
-    let set = |member: &'static str, v: &str| {
-        let v = parse(v).unwrap();
-        move |m: &mut BTreeMap<String, Value>| {
-            assert!(m.insert(member.into(), v.clone()).is_some(), "{member}");
-        }
-    };
     assert_eq!(failing("cases", &|_| {}), 0);
     for member in [
         "parentPath",
