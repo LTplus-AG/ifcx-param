@@ -68,7 +68,8 @@ pub enum Failure {
         /// `nonFinite` (an outline point or a cap's width or height, at the profile or the
         /// `block`, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `portPhases`, `ifcBound`, or the registry code an expression raises.
+        /// `frameAxis`, `portPhases`, `ifcBound`, `ifcEnumeration`, or the registry code an
+        /// expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -763,7 +764,7 @@ impl Definition {
             if context.generated || !out.pointer.starts_with("/ifc/type/") {
                 let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
                 if !out.bound.holds(&v) {
-                    return Err(Run::fail(out.path.clone(), "ifcBound"));
+                    return Err(Run::fail(out.path.clone(), out.bound.code()));
                 }
             }
         }

@@ -14,14 +14,21 @@ use crate::jcs::{parse, Value};
 
 const LIST: &str = include_str!("settable-attributes.json");
 
-/// The bound an attribute's IFC type puts on its values (`spec/settable-attributes.md`,
-/// decision 3): outside it a value is `ifcBound`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What an attribute's IFC type asks of a value beyond its kind (`spec/settable-attributes.md`,
+/// decisions 3 and 7).
+#[derive(Debug, Clone, Copy)]
 pub(super) enum Bound {
-    /// The IFC type has no bound.
+    /// Nothing.
     None,
     /// `IfcPositiveLengthMeasure`: above zero.
     Positive,
+    /// An enumeration: a member in a schema that covers the class.
+    Member {
+        /// The enumeration's name.
+        ifc: &'static str,
+        /// The names of the covering schemas.
+        schemas: &'static [Value],
+    },
 }
 
 impl Bound {
@@ -29,7 +36,29 @@ impl Bound {
     pub(super) fn holds(self, v: &Val) -> bool {
         match (self, v) {
             (Self::Positive, Val::Number(x)) => *x > 0.0,
+            (Self::Member { ifc, schemas }, Val::String(s)) => {
+                schemas.iter().filter_map(text).any(|schema| {
+                    matches!(get(list(), &["enumerations", ifc, schema]), Some(Value::Array(m))
+                        if m.iter().any(|m| text(m) == Some(s.as_str())))
+                })
+            }
             _ => true,
+        }
+    }
+
+    /// The evaluation error of a computed value outside the bound.
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::Member { .. } => "ifcEnumeration",
+            Self::None | Self::Positive => "ifcBound",
+        }
+    }
+
+    /// The code and message of the load error of a literal outside the bound.
+    pub(super) fn load_error(self) -> (&'static str, String) {
+        match self {
+            Self::Member { ifc, .. } => ("load", format!("not a member of {ifc}")),
+            Self::None | Self::Positive => ("ifcBound", "not above zero".into()),
         }
     }
 }
@@ -50,68 +79,37 @@ fn text(v: &Value) -> Option<&str> {
     }
 }
 
-/// Checks the attribute `name` of `ifc.<node>` (`type` or `occurrence`), whose expression is
-/// `expr`, against the definition's `class` (rules 4 and 6): a key the class does not allow in
-/// either schema is a load error, as is a literal enumeration value that is not a member in a
-/// schema that covers the class (provisional, open item 7). Gives the type of the attribute's
-/// value kind, which the caller holds the expression to, and the bound of its IFC type, which the
-/// caller tests on a literal and on the value. `label` and `description` are member metadata and
-/// are not checked here.
-pub(super) fn check(
+/// Looks up the attribute `name` of `ifc.<node>` (`type` or `occurrence`) for the definition's
+/// `class` (rules 4 and 6): a key the class does not allow in either schema is a load error. Gives
+/// the type of the attribute's value kind, which the caller holds the expression to, and the bound
+/// of its IFC type, which the caller tests on a literal and on the value. `label` and
+/// `description` are member metadata and are not looked up here.
+pub(super) fn attribute(
     class: Option<&str>,
     node: &str,
     name: &str,
-    expr: &Value,
     path: &str,
 ) -> Result<(Type, Bound), LoadError> {
     let list = list();
     let entry = class.and_then(|c| get(list, &["classes", c]));
-    let Some(attribute) = entry.and_then(|e| get(e, &[node, name])) else {
+    let Some((entry, attribute)) = entry.and_then(|e| Some((e, get(e, &[node, name])?))) else {
         let class = class.unwrap_or("a definition without a class");
         return Err(invalid(
             path,
             format!("{class} does not allow ifc.{node}.{name}"),
         ));
     };
-    let ifc = attribute
-        .get_member("ifc")
-        .and_then(text)
-        .unwrap_or_default();
-    let kind = attribute
-        .get_member("value")
-        .and_then(text)
-        .unwrap_or_default();
-    // Every kind but an enumeration, whose values are strings, is the declared type of its name.
-    let ty = match kind {
-        "enum" => Type::String,
-        _ => Type::declared(&Value::String(kind.into())).expect("the list's kinds are types"),
-    };
-    let literal = match (
-        expr.get_member("op").and_then(text),
-        expr.get_member("args"),
-    ) {
-        (Some("lit"), Some(Value::Array(args))) if kind == "enum" => match args.as_slice() {
-            [Value::String(literal)] => Some(literal),
-            _ => None,
-        },
-        _ => None,
-    };
-    if let Some(literal) = literal {
-        let covering = match entry.and_then(|e| e.get_member("schemas")) {
-            Some(Value::Array(s)) => s.as_slice(),
-            _ => &[],
+    let member = |name| attribute.get_member(name).and_then(text);
+    let ifc = member("ifc").expect("an attribute names its IFC type");
+    let kind = member("value").expect("an attribute names its value kind");
+    // An enumeration's values are strings; every other kind is the declared type of its name.
+    if kind == "enum" {
+        let Some(Value::Array(schemas)) = entry.get_member("schemas") else {
+            panic!("a class lists its schemas");
         };
-        let member = covering.iter().filter_map(text).any(|schema| {
-            matches!(
-                get(list, &["enumerations", ifc, schema]),
-                Some(Value::Array(members)) if members.iter().any(|m| text(m) == Some(literal))
-            )
-        });
-        if !member {
-            let message = format!("{literal:?} is not a member of {ifc}");
-            return Err(invalid(path, message));
-        }
+        return Ok((Type::String, Bound::Member { ifc, schemas }));
     }
+    let ty = Type::declared(&Value::String(kind.into())).expect("the list's kinds are types");
     let bound = match ifc {
         "IfcPositiveLengthMeasure" => Bound::Positive,
         _ => Bound::None,

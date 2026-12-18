@@ -2337,6 +2337,195 @@
         }
       ]
     },
+    "example.org/test/leaf@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/leaf",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {
+        "kind": {
+          "type": "string",
+          "scope": "instance",
+          "default": "DO"
+        },
+        "operation": {
+          "type": "string",
+          "scope": "instance",
+          "default": "SWING_LEFT"
+        },
+        "width": {
+          "type": "length",
+          "scope": "instance",
+          "default": {
+            "q": "900",
+            "u": "mm"
+          }
+        },
+        "typeKind": {
+          "type": "string",
+          "default": "DO"
+        }
+      },
+      "ifc": {
+        "occurrence": {
+          "OperationType": "= concat(\"SINGLE_\", operation)",
+          "OverallWidth": "= width",
+          "PredefinedType": "= concat(kind, \"OR\")"
+        },
+        "type": {
+          "PredefinedType": "= concat(typeKind, \"OR\")"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/leaf-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/leaf-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "kind": {
+          "type": "string",
+          "default": "DO"
+        },
+        "typeKind": {
+          "type": "string",
+          "default": "DO"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "door",
+              "op": "use",
+              "shared": true,
+              "ref": {
+                "definition": "example.org/test/leaf@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "kind": "= kind",
+                "typeKind": "= typeKind"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/leaf-use@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/leaf-use",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "kind": {
+          "type": "string",
+          "default": "DO"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "door",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/leaf@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "kind": "= kind"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/beam-standard@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/beam-standard",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBeamStandardCase",
+      "inputs": {
+        "kind": {
+          "type": "string",
+          "scope": "instance",
+          "default": "BEAM"
+        }
+      },
+      "ifc": {
+        "occurrence": {
+          "PredefinedType": "= kind"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/door-lifting@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/door-lifting",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDoor",
+      "inputs": {},
+      "ifc": {
+        "occurrence": {
+          "OperationType": "= concat(\"LIFTING_\", \"HORIZONTAL\")",
+          "PredefinedType": "= concat(\"TURN\", \"STILE\")"
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/sizes@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -2784,6 +2973,18 @@
     {"id":"ifc-bound-negative","section":"settable-attributes.md#decisions","note":"a negative one too","definition":"example.org/test/fastener@1.0.0","flex":{"values":{"length":{"q":"-50","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcBound","path":"#/ifc/occurrence/NominalLength"},"values":{"length":{"real":"-0.05"},"diameter":{"real":"0.008"}}}},
     {"id":"ifc-bound-type-not-evaluated","section":"settable-attributes.md#decisions","note":"an instance does not evaluate its own ifc.type, which belongs to the type node","definition":"example.org/test/fastener@1.0.0","flex":{"values":{"diameter":{"q":"0","u":"mm"}}},"expect":{"status":"current","values":{"length":{"real":"0.05"},"diameter":0}}},
     {"id":"ifc-bound-shared-child-type","section":"settable-attributes.md#decisions","note":"a shared child evaluates its ifc.type last, at its use site (Annex C item 33)","definition":"example.org/test/fastener-host@1.0.0","flex":{"values":{"diameter":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcBound","path":"bolt#/ifc/type/NominalDiameter"},"values":{"diameter":0}}},
+    {"id":"ifc-enum-member","section":"settable-attributes.md#decisions","note":"computed enumeration values that are members evaluate","definition":"example.org/test/leaf@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"kind":"DO","operation":"SWING_LEFT","width":{"real":"0.9"},"typeKind":"DO"}}},
+    {"id":"ifc-enum-one-schema","section":"settable-attributes.md#decisions","note":"a member in either schema that covers the class will do: IFC4 has no LIFTING_HORIZONTAL door operation, nor the door type TURNSTILE (decision 7)","definition":"example.org/test/door-lifting@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{}}},
+    {"id":"ifc-enum-not-member","section":"settable-attributes.md#decisions","note":"a computed value that is not a member is ifcEnumeration at the attribute","definition":"example.org/test/leaf@1.0.0","flex":{"values":{"kind":"FLO"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"#/ifc/occurrence/PredefinedType"},"values":{"kind":"FLO","operation":"SWING_LEFT","width":{"real":"0.9"},"typeKind":"DO"}}},
+    {"id":"ifc-enum-case","section":"settable-attributes.md#decisions","note":"members compare exactly, so case matters","definition":"example.org/test/leaf@1.0.0","flex":{"values":{"kind":"do"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"#/ifc/occurrence/PredefinedType"},"values":{"kind":"do","operation":"SWING_LEFT","width":{"real":"0.9"},"typeKind":"DO"}}},
+    {"id":"ifc-enum-other-enumeration","section":"settable-attributes.md#decisions","note":"the enumeration is the attribute's own: DOOR is a member of IfcDoorTypeEnum, not of IfcBeamTypeEnum","definition":"example.org/test/beam-standard@1.0.0","flex":{"values":{"kind":"DOOR"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"#/ifc/occurrence/PredefinedType"},"values":{"kind":"DOOR"}}},
+    {"id":"ifc-enum-uncovering-schema","section":"settable-attributes.md#decisions","note":"EDGEBEAM is a member of IfcBeamTypeEnum in IFC4.3 only, which lacks IfcBeamStandardCase","definition":"example.org/test/beam-standard@1.0.0","flex":{"values":{"kind":"EDGEBEAM"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"#/ifc/occurrence/PredefinedType"},"values":{"kind":"EDGEBEAM"}}},
+    {"id":"ifc-enum-before-bound","section":"settable-attributes.md#decisions","note":"the attributes evaluate in name order, so OperationType fails before OverallWidth","definition":"example.org/test/leaf@1.0.0","flex":{"values":{"operation":"X","width":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"#/ifc/occurrence/OperationType"},"values":{"kind":"DO","operation":"X","width":0,"typeKind":"DO"}}},
+    {"id":"ifc-enum-after-bound","section":"settable-attributes.md#decisions","note":"and OverallWidth before PredefinedType","definition":"example.org/test/leaf@1.0.0","flex":{"values":{"kind":"X","width":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcBound","path":"#/ifc/occurrence/OverallWidth"},"values":{"kind":"X","operation":"SWING_LEFT","width":0,"typeKind":"DO"}}},
+    {"id":"ifc-enum-type-not-evaluated","section":"settable-attributes.md#decisions","note":"an instance does not evaluate its own ifc.type","definition":"example.org/test/leaf@1.0.0","flex":{"values":{"typeKind":"X"}},"expect":{"status":"current","values":{"kind":"DO","operation":"SWING_LEFT","width":{"real":"0.9"},"typeKind":"X"}}},
+    {"id":"ifc-enum-use-not-evaluated","section":"settable-attributes.md#decisions","note":"a use that is not shared evaluates no ifc attribute of its definition","definition":"example.org/test/leaf-use@1.0.0","flex":{"values":{"kind":"X"}},"expect":{"status":"current","values":{"kind":"X"},"uses":{"door":{"kind":"X","operation":"SWING_LEFT","width":{"real":"0.9"},"typeKind":"DO"}}}},
+    {"id":"ifc-enum-shared-child-type","section":"settable-attributes.md#decisions","note":"a shared child's ifc.type is tested too, at its use site","definition":"example.org/test/leaf-host@1.0.0","flex":{"values":{"typeKind":"X"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"door#/ifc/type/PredefinedType"},"values":{"kind":"DO","typeKind":"X"}}},
+    {"id":"ifc-enum-shared-child-order","section":"settable-attributes.md#decisions","note":"after its ifc.occurrence","definition":"example.org/test/leaf-host@1.0.0","flex":{"values":{"kind":"X","typeKind":"X"}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcEnumeration","path":"door#/ifc/occurrence/PredefinedType"},"values":{"kind":"X","typeKind":"X"}}},
     {"id":"lookup-set-cell","section":"builtins.md#lookup","note":"a lookup that reads a set cell","definition":"example.org/test/sizes@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"size":"s","read":true}}},
     {"id":"lookup-unset-cell","section":"builtins.md#lookup","note":"using a null cell is unsetCell at the member that reads it (Annex C item 60)","definition":"example.org/test/sizes@1.0.0","flex":{"values":{"size":{"enum":"Size","member":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetCell","path":"#/representations/0/ops/0/x"},"values":{"size":"m","read":true}}},
     {"id":"lookup-unset-cell-untaken","section":"builtins.md#lookup","note":"a lookup in a branch not taken uses nothing, nor does a derived value nothing reads","definition":"example.org/test/sizes@1.0.0","flex":{"values":{"size":{"enum":"Size","member":"m"},"read":false}},"expect":{"status":"current","values":{"size":"m","read":false}}},

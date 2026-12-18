@@ -133,8 +133,16 @@ const { classes, enumerations } = JSON.parse(readFileSync(new URL('settable-attr
 // The bound an IFC type puts on a value (decision 3).
 const BOUNDS = { IfcPositiveLengthMeasure: (v) => v > 0 };
 const row = (cls, node, name) => own(own(own(classes, cls), node), name);
-// Whether the SI value `v` of `ifc.<node>.<name>` on class `cls` is within its IFC bound.
-export const inBound = (cls, node, name, v) => own(BOUNDS, row(cls, node, name)?.ifc)?.(v) ?? true;
+// Whether `v` is a member of enumeration `ifc` in a schema that covers class `cls` (decision 7).
+const isMember = (cls, ifc, v) => classes[cls].schemas.some((s) => own(enumerations[ifc], s)?.includes(v));
+// The evaluation error of `ifc.<node>.<name>` on class `cls` at the SI value `v`: `ifcEnumeration`
+// for a string that is no member of its enumeration, `ifcBound` for a value outside its IFC bound,
+// otherwise undefined.
+export function ifcValueError(cls, node, name, v) {
+  const r = row(cls, node, name);
+  if (r?.value === 'enum') return isMember(cls, r.ifc, v) ? undefined : 'ifcEnumeration';
+  return own(BOUNDS, r?.ifc)?.(v) ?? true ? undefined : 'ifcBound';
+}
 // The load error of attribute `name` of `node` (`type` or `occurrence`) on class `cls`, whose
 // lowered expression in `doc` is `n`: {code, message}, or null. The checks run in the crate's order.
 // A pending type is no error here.
@@ -143,7 +151,7 @@ export function ifcError(cls, node, name, n, doc) {
   const error = (message, code = 'load') => ({ code, message });
   if (!r) return error(`is not settable on ${cls}`);
   const literal = n.op === 'lit' ? n.args[0] : undefined;
-  if (r.value === 'enum' && typeof literal === 'string' && !classes[cls].schemas.some((s) => own(enumerations[r.ifc], s)?.includes(literal))) {
+  if (r.value === 'enum' && typeof literal === 'string' && !isMember(cls, r.ifc, literal)) {
     return error(`is not an enumeration value of ${r.ifc}: ${literal}`);
   }
   let t;
@@ -153,7 +161,7 @@ export function ifcError(cls, node, name, n, doc) {
   }
   // A value kind is the declared type of its name (rule 6); an enumeration value is a string.
   if (t !== null && !fits(t, r.value === 'enum' ? 'string' : declared(r.value))) return error(`is of type ${jcs(t)}, not of value kind ${r.value}`);
-  if (literal !== undefined && !inBound(cls, node, name, literal)) return error(`is outside the bound of ${r.ifc}`, 'ifcBound');
+  if (literal !== undefined && ifcValueError(cls, node, name, literal)) return error(`is outside the bound of ${r.ifc}`, 'ifcBound');
   return null;
 }
 // The attributes of an `ifc.type` or `ifc.occurrence` map: every member but its `label` and

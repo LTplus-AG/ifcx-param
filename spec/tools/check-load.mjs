@@ -19,7 +19,7 @@
 //    literal digest that is not in `pins`, wherever the op stands (spec-sketch.md, Supplied
 //    meshes); an envelope takes no mesh. Every `ifc` error of
 //    settable-attributes.md (decisions 2 and 3) is expected, and `ifcBound` nowhere else: `load` for an attribute that is not
-//    settable or whose value is not of its kind, `ifcBound` for a literal outside its IFC bound.
+//    settable, a literal that is not a member of its enumeration or a value not of its kind, `ifcBound` for a literal outside its IFC bound.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
