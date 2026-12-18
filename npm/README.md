@@ -83,7 +83,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 | Tool | Result, besides `ok` |
 |---|---|
 | `param_examples` | `examples`; with `id`, that row and its `doc` as stored |
-| `param_check` | `diagnostics`, `summary` |
+| `param_check` | `diagnostics`, `summary`; `warnings` when there are any |
 | `param_edit` | `doc` in the type it was given, `applied`, `check`. `ok` says the patch applied, `check.ok` that the edited document is clean |
 | `param_flex` | `derived`, `checks`, `properties`, `ports`, `outputs`, `diagnostics`, `sourceHash` |
 | `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches` |
@@ -94,6 +94,14 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 
 - The tools write nothing and open no file or connection. A pin is found in `bundle` only: JSON
   texts of definitions (source or canonical), data packages and supplied meshes.
+- `param_check` also runs the flex cases that give values, for 120 s at most, and reports each value
+  its input refuses (an unknown name, a wrong unit or type, a value outside `range`, `step` or
+  `allowed`) at its path, such as `#/flex/0/values/width`, unless the case expects that code. The
+  document still loads: `ok` is `false` because the case fails. `param_cases` compares the rest.
+- `warnings` is a list of `{ path, message }` that leaves `ok` as it is. `param_check` warns of a bare
+  number, other than 0, for a length or another quantity in a flex case of a source document, and
+  `param_flex` and `param_preview` of one in `values`: it is read in SI, so `700` is 700 m. Write
+  `{"q": "700", "u": "mm"}`.
 - A member this evaluator does not cover gives `ok: false` and `unsupported` in place of the result.
   A wrong argument or a patch that does not apply gives `problems`, each with a path.
 - Give `doc` as text to have a member name written twice refused: an object has lost the first one
@@ -151,8 +159,8 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   `initialize`. The loop is written by hand, so the package has no runtime dependencies.
 - A tool's result is in `structuredContent` and, as JSON, in a text block. `isError` is set for
   `problems` only: a document that fails its check is a result.
-- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases` call of
-  up to 120 s holds up those after it.
+- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases`,
+  `param_check` or `param_edit` call that runs flex cases for up to 120 s holds up those after it.
 - A request that fails inside the server gets an internal error and the session goes on. Only a trap
   in the wasm evaluator, or its stack running out, ends the process after the answer, since the instance may be broken.
 - A request id is a string or an integer of at most 2^53 - 1; a larger one is an invalid request.
