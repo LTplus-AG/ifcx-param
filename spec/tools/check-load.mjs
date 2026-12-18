@@ -18,8 +18,9 @@
 //    (evaluation.md, Vectors). `notPinned` is expected exactly at each representation `mesh` op's
 //    literal digest that is not in `pins`, wherever the op stands (spec-sketch.md, Supplied
 //    meshes); an envelope takes no mesh. Every `ifc` error of
-//    settable-attributes.md (decisions 2 and 3) is expected, and `ifcBound` nowhere else: `load` for an attribute that is not
-//    settable or whose value is not of its kind, `ifcBound` for a literal outside its IFC bound.
+//    settable-attributes.md (decisions 2, 3 and 7) is expected, and `ifcBound` nowhere else:
+//    `load` for an attribute that is not settable, a literal that is not a member of its
+//    enumeration or a value not of its kind, `ifcBound` for a literal outside its IFC bound.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -96,7 +97,9 @@ for (const c of bundle.cases) {
   });
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
-  const ifc = ifcErrors(c.document).map(({ code, path }) => `${code} #${path}`);
+  // The schemas already reject these attributes, so their expressions are not typed.
+  const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
+  const ifc = ifcErrors(c.document, malformed).map(({ code, path }) => `${code} #${path}`);
   const expected = c.expect.map((d) => `${d.code} ${d.path}`);
   ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);
   ok(expected.every((e) => !e.startsWith('ifcBound ') || ifc.includes(e)), `case ${id}: ifcBound only at a literal outside its bound`);

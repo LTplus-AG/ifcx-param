@@ -44,6 +44,11 @@ export const combineDims = (a, b, sign) => {
   return r;
 };
 export const scaleDim = (d, f) => Object.fromEntries(Object.entries(d).map(([k, e]) => [k, f(e)]).filter(([, e]) => e));
+// The type `t`, read or computed, with every exponent of a dimension within its limit.
+const within = (t) => {
+  if (isDim(t) && Object.values(t).some((e) => Math.abs(e) > 2 ** 31 - 1)) throw new IllTyped('a unit exponent outside 32-bit range', 'limitExponent');
+  return t;
+};
 // The signature of each typed operator and builtin: its result type over the types `t` of its
 // arguments `args`, or undefined where it does not take them. One without a signature here is pending.
 const number = (f) => ([a], args) => (isNumber(a) ? f(a, args) : undefined);
@@ -104,7 +109,7 @@ function check(n, doc) {
   switch (n.op) {
     case 'lit': {
       const [v, dim] = a;
-      if (dim !== undefined) return dim;
+      if (dim !== undefined) return within(dim);
       return typeof v === 'object' ? { enum: v.enum } : typeof v === 'number' ? 'integer' : typeof v;
     }
     case 'ref': return own(doc.tables, a[0]) ? wrong('a value', [`table ${a[0]}`]) : nameType(doc, a[0]);
@@ -120,9 +125,8 @@ function check(n, doc) {
       return declared(columns[column].type);
     }
     default: {
-      const t = values(a); const r = SIGNATURES[n.op](t, a) ?? wrong(n.op, t);
-      if (isDim(r) && Object.values(r).some((e) => Math.abs(e) > 2 ** 31 - 1)) throw new IllTyped('a unit exponent outside 32-bit range', 'limitExponent');
-      return r;
+      const t = values(a);
+      return within(SIGNATURES[n.op](t, a) ?? wrong(n.op, t));
     }
   }
 }
@@ -133,8 +137,14 @@ const { classes, enumerations } = JSON.parse(readFileSync(new URL('settable-attr
 // The bound an IFC type puts on a value (decision 3).
 const BOUNDS = { IfcPositiveLengthMeasure: (v) => v > 0 };
 const row = (cls, node, name) => own(own(own(classes, cls), node), name);
-// Whether the SI value `v` of `ifc.<node>.<name>` on class `cls` is within its IFC bound.
-export const inBound = (cls, node, name, v) => own(BOUNDS, row(cls, node, name)?.ifc)?.(v) ?? true;
+// The evaluation error of `ifc.<node>.<name>` on class `cls` at the SI value `v`: `ifcEnumeration`
+// for a string that is no member of its enumeration in a schema covering the class (decision 7),
+// `ifcBound` for a value outside its IFC bound, otherwise undefined.
+export function ifcValueError(cls, node, name, v) {
+  const r = row(cls, node, name);
+  if (r?.value === 'enum') return classes[cls].schemas.some((s) => own(enumerations[r.ifc], s)?.includes(v)) ? undefined : 'ifcEnumeration';
+  return own(BOUNDS, r?.ifc)?.(v) ?? true ? undefined : 'ifcBound';
+}
 // The load error of attribute `name` of `node` (`type` or `occurrence`) on class `cls`, whose
 // lowered expression in `doc` is `n`: {code, message}, or null. The checks run in the crate's order.
 // A pending type is no error here.
@@ -143,9 +153,6 @@ export function ifcError(cls, node, name, n, doc) {
   const error = (message, code = 'load') => ({ code, message });
   if (!r) return error(`is not settable on ${cls}`);
   const literal = n.op === 'lit' ? n.args[0] : undefined;
-  if (r.value === 'enum' && typeof literal === 'string' && !classes[cls].schemas.some((s) => own(enumerations[r.ifc], s)?.includes(literal))) {
-    return error(`is not an enumeration value of ${r.ifc}: ${literal}`);
-  }
   let t;
   try { t = typeOf(n, doc); } catch (e) {
     if (!(e instanceof IllTyped)) throw e;
@@ -153,14 +160,16 @@ export function ifcError(cls, node, name, n, doc) {
   }
   // A value kind is the declared type of its name (rule 6); an enumeration value is a string.
   if (t !== null && !fits(t, r.value === 'enum' ? 'string' : declared(r.value))) return error(`is of type ${jcs(t)}, not of value kind ${r.value}`);
-  if (literal !== undefined && !inBound(cls, node, name, literal)) return error(`is outside the bound of ${r.ifc}`, 'ifcBound');
-  return null;
+  if (literal === undefined || !ifcValueError(cls, node, name, literal)) return null;
+  return r.value === 'enum' ? error(`is not an enumeration value of ${r.ifc}: ${literal}`) : error(`is outside the bound of ${r.ifc}`, 'ifcBound');
 }
 // The attributes of an `ifc.type` or `ifc.occurrence` map: every member but its `label` and
 // `description` metadata.
 export const ifcAttributes = (map) => Object.entries(map ?? {}).filter(([k]) => k !== 'label' && k !== 'description');
 // The load errors of a lowered definition's `ifc`, each {code, path, message}, `path` a JSON Pointer.
-export const ifcErrors = (doc) => ['occurrence', 'type'].flatMap((node) => ifcAttributes(doc?.ifc?.[node]).flatMap(([name, n]) => {
-  const e = ifcError(doc.class, node, name, n, doc);
-  return e ? [{ ...e, path: `/ifc/${node}/${name.replace(/~/g, '~0').replace(/\//g, '~1')}` }] : [];
+// An attribute whose path `malformed` holds for is not read: its expression is no valid node.
+export const ifcErrors = (doc, malformed = () => false) => ['occurrence', 'type'].flatMap((node) => ifcAttributes(doc?.ifc?.[node]).flatMap(([name, n]) => {
+  const path = `/ifc/${node}/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+  const e = malformed(path) ? null : ifcError(doc.class, node, name, n, doc);
+  return e ? [{ ...e, path }] : [];
 }));
