@@ -368,7 +368,8 @@ fn baked_output_is_limited() {
 }
 
 /// `limitOutput` stops the bake before the kernel runs: full turns of a `circleHollow`, 1,024
-/// points each, of which 976 fit the instance, so the kernel is never asked for the 977th.
+/// points each, of which 976 fit the instance, so the kernel is never asked for the 977th. Each is
+/// a part of its own, whose indices start at 0, so the vertices reach their limit before the bytes.
 #[test]
 fn the_output_limit_comes_before_the_kernel() {
     struct Counted(usize);
@@ -388,6 +389,7 @@ fn the_output_limit_comes_before_the_kernel() {
         .map(|i| {
             format!(
                 r#"{{"id": "r{i}", "op": "revolve",
+                    "part": "p{i}",
                     "angle": {{"op": "lit", "args": [{turn:?}, {{"rad": 1}}]}},
                     "material": {{"op": "ref", "args": ["material"]}},
                     "profile": {{"op": "circleHollow", "radius": {r}, "wall": {w},
