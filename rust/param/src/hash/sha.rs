@@ -6,9 +6,10 @@
 //! integer arithmetic, so they are bit-identical on every target.
 
 /// The FIPS 180-4 padding: the message, `0x80`, zeros to 56 mod 64, then the bit length,
-/// big-endian. Yields the 64-byte blocks.
-fn blocks(message: &[u8]) -> impl Iterator<Item = [u8; 64]> + '_ {
-    let bits = (message.len() as u64).wrapping_mul(8);
+/// big-endian. Yields the 64-byte blocks. `message` is the end of one of `len` bytes whose blocks
+/// before it are done, or all of it.
+fn blocks(message: &[u8], len: u64) -> impl Iterator<Item = [u8; 64]> + '_ {
+    let bits = len.wrapping_mul(8);
     let padded = (message.len() + 9).div_ceil(64) * 64;
     (0..padded / 64).map(move |b| {
         let mut block = [0u8; 64];
@@ -46,12 +47,66 @@ const K256: [u32; 64] = [
 
 /// The SHA-256 digest of `message`.
 pub(crate) fn sha256(message: &[u8]) -> [u8; 32] {
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    for block in blocks(message) {
-        let mut w: [u32; 64] = words(&block);
+    let mut sha = Sha256::new();
+    sha.update(message);
+    sha.finish()
+}
+
+/// A SHA-256 of a message given in pieces, of which it holds less than one block.
+pub(crate) struct Sha256 {
+    h: [u32; 8],
+    /// The message bytes after the last whole block, `len % 64` of them.
+    tail: [u8; 64],
+    len: u64,
+}
+
+impl Sha256 {
+    pub(crate) fn new() -> Self {
+        Self {
+            h: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            tail: [0; 64],
+            len: 0,
+        }
+    }
+
+    pub(crate) fn update(&mut self, mut bytes: &[u8]) {
+        #[cfg(test)]
+        LARGEST_PIECE.with(|l| l.set(l.get().max(bytes.len())));
+        while !bytes.is_empty() {
+            let held = self.held();
+            let (now, later) = bytes.split_at(bytes.len().min(64 - held));
+            self.tail[held..held + now.len()].copy_from_slice(now);
+            self.len = self.len.wrapping_add(now.len() as u64);
+            if self.held() == 0 {
+                let block = self.tail;
+                self.compress(&block);
+            }
+            bytes = later;
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> [u8; 32] {
+        let tail = self.tail;
+        for block in blocks(&tail[..self.held()], self.len) {
+            self.compress(&block);
+        }
+        let mut out = [0u8; 32];
+        for (o, x) in out.chunks_exact_mut(4).zip(self.h) {
+            o.copy_from_slice(&x.to_be_bytes());
+        }
+        out
+    }
+
+    /// The bytes `tail` holds.
+    fn held(&self) -> usize {
+        (self.len % 64) as usize
+    }
+
+    fn compress(&mut self, block: &[u8; 64]) {
+        let mut w: [u32; 64] = words(block);
         for t in 16..64 {
             let s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3);
             let s1 = w[t - 2].rotate_right(17) ^ w[t - 2].rotate_right(19) ^ (w[t - 2] >> 10);
@@ -60,7 +115,7 @@ pub(crate) fn sha256(message: &[u8]) -> [u8; 32] {
                 .wrapping_add(w[t - 7])
                 .wrapping_add(s1);
         }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = self.h;
         for t in 0..64 {
             let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
             let ch = (e & f) ^ (!e & g);
@@ -73,21 +128,29 @@ pub(crate) fn sha256(message: &[u8]) -> [u8; 32] {
             let t2 = s0.wrapping_add((a & b) ^ (a & c) ^ (b & c));
             (hh, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
         }
-        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+        for (x, y) in self.h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
             *x = x.wrapping_add(y);
         }
     }
-    let mut out = [0u8; 32];
-    for (o, x) in out.chunks_exact_mut(4).zip(h) {
-        o.copy_from_slice(&x.to_be_bytes());
+}
+
+impl std::fmt::Write for Sha256 {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.update(s.as_bytes());
+        Ok(())
     }
-    out
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The most bytes one [`Sha256::update`] on this thread was given since a test set it to 0.
+    pub(super) static LARGEST_PIECE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The SHA-1 digest of `message`. Used only for UUIDv5 (RFC 9562), never as a content hash.
 pub(crate) fn sha1(message: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
-    for block in blocks(message) {
+    for block in blocks(message, message.len() as u64) {
         let mut w: [u32; 80] = words(&block);
         for t in 16..80 {
             w[t] = (w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16]).rotate_left(1);
@@ -179,6 +242,11 @@ mod tests {
             ),
         ] {
             assert_eq!(hex(&sha256(&vec![b'a'; n])), want, "{n} bytes");
+            for piece in [1, 7, 63] {
+                let mut sha = Sha256::new();
+                vec![b'a'; n].chunks(piece).for_each(|p| sha.update(p));
+                assert_eq!(hex(&sha.finish()), want, "{n} bytes by {piece}");
+            }
         }
     }
 }

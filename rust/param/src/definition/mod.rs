@@ -970,8 +970,8 @@ struct Loader<'r> {
     /// The load errors found so far (E2). Each method reports into it and goes on with the
     /// members beside the failing one; the document loads only when it stays empty.
     errors: Found,
-    /// The first schema failure of a canonical document, reported unless a load error
-    /// covers it ([`Found::covers`]).
+    /// The first schema failure of a canonical document, reported unless the
+    /// loader says the same ([`Found::push_schema`]).
     schema: Option<LoadError>,
     /// Names whose declaration failed or is unsupported: enums, inputs, derived values and
     /// tables. An expression that reads one is not checked further, so a failed declaration is
@@ -1025,12 +1025,10 @@ impl Loader<'_> {
         r.map_err(|e| self.report(e)).ok()
     }
 
-    /// Reports the schema failure, unless a load error already covers it.
+    /// Reports the schema failure, unless the loader reported the same.
     fn report_schema(&mut self) {
         if let Some(e) = self.schema.take() {
-            if !self.errors.covers(e.path()) {
-                self.report(e);
-            }
+            self.errors.push_schema(e);
         }
     }
 

@@ -584,7 +584,7 @@ const direct = [
       (n) => ({ representations: [{ identifier: 'Body', targetView: n, ops: [] }] }),
       (n) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'block', id: n }] }] }),
       (n) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'switch', on: '= e', cases: { values: { op: 'block', id: n } } }] }] })];
-    return at.every((d) => !past(d(long(256)))) && at.slice(0, 1).concat(at.slice(2)).every((d) => past(d(long(257))))
+    return at.every((d) => !past(d(long(256)))) && at.every((d) => past(d(long(257))))
       && !past({ label: { en: long(300) }, enums: { E: [{ id: 'a', code: long(300) }] }, inputs: { id: { type: 'string', default: long(300) } } }); }],
   ['a context declaration is structural', () =>
     [{ host: { from: '= x' } }, { host: { from: 'parent', provides: { t: { type: ref('x') } } } }].every((context) => throws(() => lowered({ context })))

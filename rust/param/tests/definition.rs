@@ -863,7 +863,7 @@ fn load_rules() {
         invalid_at(&definition(&body(&not_material))),
         "/representations/0/ops/0/material"
     );
-    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e");
+    assert_eq!(invalid_at(&with(r#""enums": {"e": ["a"]}"#)), "/enums/e/0");
     assert_eq!(
         invalid_at(&definition(&body(r#"{"op": "nope"}"#))),
         "/representations/0/ops/0/op"
@@ -892,7 +892,7 @@ fn load_rules_round_four() {
         invalid_at(&with(
             r#""tables": {"t": {"catalog": "example.org/x/y", "columns": {}, "rows": {}}}"#
         )),
-        "/tables/t"
+        "/tables/t/package"
     );
     let enum_input = definition(&body(&unit_block(""))).replace(
         r#""inputs":{"#,

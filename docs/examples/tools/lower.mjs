@@ -324,6 +324,8 @@ function boundNames(doc) {
     const [v, section, depth, at, map] = stack.pop();
     let op = false;
     if (v === null || typeof v !== 'object') continue;
+    // An enum member written as its id alone.
+    if (section === 'enums' && depth === 2 && Array.isArray(v)) for (const m of v) if (typeof m === 'string') fits(m, 'id');
     if (!Array.isArray(v)) {
       for (const k of Object.keys(v)) fits(k, k);
       const named = ids(v, section, depth, at, map);

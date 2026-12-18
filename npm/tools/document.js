@@ -124,18 +124,22 @@ export class Bundle {
     }
     // A source definition has a digest once what it pins is in the bundle, so each round adds
     // those whose pins the rounds before it added.
+    const pending = new Set();
     for (let left = Infinity; sources.length && sources.length < left;) {
       left = sources.length;
       sources = sources.filter((s) => {
         const loaded = s.kind === 'definition' ? this.load(s.text) : { ok: false };
-        if (!loaded.ok) return true;
+        if (!loaded.ok) {
+          if (loaded.pending) pending.add(s);
+          return true;
+        }
         const text = loaded.document.canonical;
         loaded.document.free();
         this.#add(this.#evaluator.digest(text).digest, { ...s, text, json: JSON.parse(text) });
         return false;
       });
     }
-    for (const s of sources) this.#skip(s.name, 'a source document that does not load has no digest');
+    for (const s of sources) this.#skip(s.name, pending.has(s) ? 'a source document too large to load in the memory there is has no digest' : 'a source document that does not load has no digest');
   }
 
   #skip(name, message) {

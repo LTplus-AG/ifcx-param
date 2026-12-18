@@ -244,7 +244,7 @@ of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
 `limitName` bounds the names a document holds, because field paths, use sites, origins and messages
 are built from them. A **character** is a Unicode code point, as for `limitString`: `😀` is one. A
-name in a source document is counted after NFC. A name is:
+name is counted after NFC. A name is:
 
 * **every member name of every object in the document**, whether the author chooses it, the schemas
   define it or no release knows it, since an error quotes an unknown one too. The names an author

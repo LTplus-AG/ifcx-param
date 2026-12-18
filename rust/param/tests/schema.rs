@@ -394,10 +394,10 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
             }
             other => panic!("{other:?}"),
         }
-        // The schema fails at the innermost type, inside the slot type the loader rejects.
-        assert_eq!(
-            rejected_at(&nested("5")),
-            "/inputs/s/type/slot/requires/inputs/a"
+        let failing = rejected_at(&nested("5"));
+        assert!(
+            failing.contains("/requires/inputs/a/slot/requires/inputs/a"),
+            "{failing}"
         );
     });
 }

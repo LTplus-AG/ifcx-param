@@ -228,9 +228,9 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
   the report takes the same memory however many errors the document holds.
 
 A failure of the [wire schemas](wire-schemas.md) is a load error like any other and ends no report:
-the loader goes on to every rule it can still check. One mistake is one error, so a loader that
-finds a failure itself does not report the schemas' view of it, at that member, inside it or around
-it, a second time.
+the loader goes on to every rule it can still check. One mistake is one error: where a rule
+of the loader and a schema fail at one member, or one inside the other's member, the report has the
+one at the deeper path.
 
 Three things stop a load before the other rules: JSON that does not parse or nests past
 `limitJsonDepth`, names past `limitName`, all of which are reported, and a

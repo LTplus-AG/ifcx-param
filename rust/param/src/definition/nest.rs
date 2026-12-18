@@ -302,10 +302,7 @@ impl<'r> Nest<'r> {
         match Definition::load_any(doc, self) {
             Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
             Err(f) if matches!(f.errors[0], LoadError::Pending { .. }) => Nested::Pending,
-            Err(f) => Nested::Failed(
-                f.errors.iter().map(LoadError::registry_code).collect(),
-                f.bounds,
-            ),
+            Err(f) => Nested::Failed(f.errors.codes().clone(), f.bounds),
         }
     }
 }

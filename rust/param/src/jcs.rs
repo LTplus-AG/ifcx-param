@@ -20,7 +20,7 @@
 //! Parsing uses `str::parse::<f64>`, which rounds to nearest, ties to even.
 
 use std::collections::BTreeMap;
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 /// Nesting limit of [`parse`] and the writers, equal to the TypeScript `JCS_MAX_DEPTH`. It bounds
 /// their work stacks and is not a normative limit: [`parse_document`] applies the spec's
@@ -235,9 +235,23 @@ pub fn canonical_bytes(value: &Value) -> Result<Vec<u8>, JcsError> {
     canonical_string(value).map(String::into_bytes)
 }
 
+/// Where the writers put canonical text: a string that holds it, or a hash that does not. Writing
+/// to one cannot fail.
+pub(crate) trait Sink: fmt::Write {
+    fn push_str(&mut self, s: &str) {
+        let _ = self.write_str(s);
+    }
+
+    fn push(&mut self, c: char) {
+        let _ = self.write_char(c);
+    }
+}
+
+impl<W: fmt::Write> Sink for W {}
+
 /// Writes `value` without recursing, the arrays and objects open around it kept on a stack, so a
 /// value as deep as [`MAX_DEPTH`] allows writes on a small stack.
-fn write_value(out: &mut String, value: &Value) -> Result<(), JcsError> {
+pub(crate) fn write_value(out: &mut impl Sink, value: &Value) -> Result<(), JcsError> {
     // The items or members left of an array or object being written.
     enum Rest<'a> {
         Array(std::slice::Iter<'a, Value>),
@@ -315,7 +329,7 @@ fn enter_within(depth: usize, max: usize) -> Result<(), JcsError> {
 /// RFC 8785 section 3.2.2.2: `"` and `\` and the short forms `\b \t \n \f \r`, any other
 /// control character as lowercase `\u00xx`, everything else literal (including U+007F,
 /// U+2028 and U+2029). No normalisation is applied.
-fn write_string(out: &mut String, s: &str) {
+fn write_string(out: &mut impl Sink, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {
@@ -327,7 +341,6 @@ fn write_string(out: &mut String, s: &str) {
             '\u{c}' => out.push_str("\\f"),
             '\r' => out.push_str("\\r"),
             c if c < '\u{20}' => {
-                // Writing to a String cannot fail.
                 let _ = write!(out, "\\u{:04x}", u32::from(c));
             }
             c => out.push(c),
@@ -354,7 +367,7 @@ fn write_string(out: &mut String, s: &str) {
 /// only where the nearest digits fall outside the narrower rounding interval below a power of
 /// two; then the shortest output is the only candidate and is kept. `tests/jcs.rs` checks the
 /// result against V8.
-pub(crate) fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
+pub(crate) fn write_number(out: &mut impl Sink, x: f64) -> Result<(), JcsError> {
     if !x.is_finite() {
         return Err(JcsError::NonFiniteNumber);
     }
@@ -396,10 +409,7 @@ pub(crate) fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
 
     if k <= n && n <= 21 {
         out.push_str(&digits);
-        out.extend(std::iter::repeat_n(
-            '0',
-            usize::try_from(n - k).unwrap_or(0),
-        ));
+        (k..n).for_each(|_| out.push('0'));
     } else if 0 < n && n <= 21 {
         let split = usize::try_from(n).unwrap_or(0);
         out.push_str(&digits[..split]);
@@ -407,7 +417,7 @@ pub(crate) fn write_number(out: &mut String, x: f64) -> Result<(), JcsError> {
         out.push_str(&digits[split..]);
     } else if -6 < n && n <= 0 {
         out.push_str("0.");
-        out.extend(std::iter::repeat_n('0', usize::try_from(-n).unwrap_or(0)));
+        (n..0).for_each(|_| out.push('0'));
         out.push_str(&digits);
     } else {
         out.push_str(&digits[..1]);

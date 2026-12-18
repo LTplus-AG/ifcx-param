@@ -7,7 +7,7 @@
 //! Errors past the limit are counted and dropped as they are found, so collecting them takes the
 //! same memory however many a document holds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
 use super::{LoadError, SourceSpan};
@@ -28,6 +28,8 @@ pub struct LoadErrors<E = LoadError> {
     entries: Vec<E>,
     total: usize,
     unsupported: usize,
+    /// The registry code of every error found, of those the list leaves out too.
+    codes: BTreeSet<&'static str>,
 }
 
 impl<E> LoadErrors<E> {
@@ -44,11 +46,16 @@ impl<E> LoadErrors<E> {
         self.unsupported
     }
 
+    pub(super) fn codes(&self) -> &BTreeSet<&'static str> {
+        &self.codes
+    }
+
     pub(crate) fn map<F>(self, f: impl FnMut(E) -> F) -> LoadErrors<F> {
         LoadErrors {
             entries: self.entries.into_iter().map(f).collect(),
             total: self.total,
             unsupported: self.unsupported,
+            codes: self.codes,
         }
     }
 }
@@ -100,10 +107,13 @@ const CHARGES: [&str; 3] = ["limitUseDepth", "limitUseCount", "limitCost"];
 struct First {
     kept: BTreeMap<Key, LoadError>,
     total: usize,
+    codes: BTreeSet<&'static str>,
 }
 
 impl First {
     fn push(&mut self, e: LoadError) {
+        let code = e.registry_code();
+        self.codes.insert(code);
         if self.kept.len() == MAX_ERRORS {
             let last = self.kept.last_key_value().map(|((path, ..), _)| path);
             if last.is_some_and(|last| e.path().encode_utf16().gt(last.iter().copied())) {
@@ -111,7 +121,6 @@ impl First {
                 return;
             }
         }
-        let code = e.registry_code();
         let rank = CHARGES.iter().position(|c| *c == code);
         let path = e.path().encode_utf16().collect();
         let key = (path, rank.unwrap_or(CHARGES.len()), code);
@@ -173,14 +182,33 @@ impl Found {
         self.len() == 0
     }
 
-    /// Whether a kept load error covers one at `path`: it stands there or below, or it says that a
-    /// member above is wrong. A limit of the document itself covers nothing below it.
-    pub(super) fn covers(&self, path: &str) -> bool {
+    /// Reports `e`, the schema's view of a document the loader has read, unless the loader says the
+    /// same: an error at its member or below it stands for `e`. One at a member above says less
+    /// than `e`, which takes its place. So one mistake is one error, at the deeper path.
+    pub(super) fn push_schema(&mut self, e: LoadError) {
         let below = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|r| r.starts_with('/'));
-        self.invalid.kept.values().any(|e| {
-            let p = e.path();
-            p == path || below(p, path) || (!p.is_empty() && below(path, p))
-        })
+        let path = e.path();
+        let kept = &self.invalid.kept;
+        if kept
+            .values()
+            .any(|k| k.path() == path || below(k.path(), path))
+        {
+            return;
+        }
+        // A limit of the document itself, at the empty path, says nothing of its members.
+        let above = |k: &LoadError| {
+            k.registry_code() == "load" && !k.path().is_empty() && below(path, k.path())
+        };
+        let coarse = kept.iter().rfind(|(_, k)| above(k));
+        if let Some(key) = coarse.map(|(key, _)| key.clone()) {
+            // Once errors were dropped, taking one out would leave the list short.
+            if self.invalid.total > MAX_ERRORS {
+                return;
+            }
+            self.invalid.kept.remove(&key);
+            self.invalid.total -= 1;
+        }
+        self.push(e);
     }
 
     pub(super) fn finish(self) -> LoadErrors {
@@ -191,6 +219,7 @@ impl Found {
         } = self;
         if let Some(e) = pending {
             return LoadErrors {
+                codes: BTreeSet::from([e.registry_code()]),
                 entries: vec![e],
                 total: 0,
                 unsupported: 0,
@@ -209,12 +238,17 @@ impl Found {
             first(path) != Some(path) && !first(&inside).is_some_and(|p| p.starts_with(&inside))
         });
         let dropped = found - unsupported.kept.len();
+        let mut codes = invalid.codes;
+        if unsupported.total > dropped {
+            codes.append(&mut unsupported.codes);
+        }
         let mut entries = invalid.kept;
         entries.append(&mut unsupported.kept);
         LoadErrors {
             entries: entries.into_values().collect(),
             total: invalid.total,
             unsupported: unsupported.total - dropped,
+            codes,
         }
     }
 }
@@ -248,6 +282,38 @@ mod tests {
         assert_eq!((report.len(), report.total()), (1_000, 2_500));
         assert_eq!(report[0].path(), "/u0000");
         assert_eq!(report[999].path(), "/u0999");
+    }
+
+    #[test]
+    fn a_code_past_the_thousandth_error_is_still_known() {
+        let mut found = Found::default();
+        for i in 0..1_000 {
+            found.push(invalid(&format!("/a{i:04}"), "wrong"));
+        }
+        found.push(coded("ifcBound", "/b", "past"));
+        let report = found.finish();
+        assert!(report.iter().all(|e| e.registry_code() == "load"));
+        assert!(report.codes().iter().eq(&["ifcBound", "load"]));
+    }
+
+    /// The schema's failure and the loader's of one mistake are one error, at the deeper path.
+    #[test]
+    fn a_schema_failure_repeats_no_mistake() {
+        for (loader, schema, reported) in [
+            ("/a/b", "/a", vec!["/a/b"]),
+            ("/a", "/a", vec!["/a"]),
+            ("/a", "/a/b", vec!["/a/b"]),
+            ("/a", "/ab", vec!["/a", "/ab"]),
+            ("", "/a", vec!["", "/a"]),
+        ] {
+            let mut found = Found::default();
+            found.push(invalid(loader, "loader"));
+            found.push_schema(invalid(schema, "schema"));
+            let report = found.finish();
+            assert_eq!(report.total(), reported.len());
+            let paths: Vec<_> = report.iter().map(LoadError::path).collect();
+            assert_eq!(paths, reported, "{loader} {schema}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::slice;
 
 use super::report::{Found, LoadErrors};
 use super::{coded, token, Member as _, OPS};
-use crate::expr::chars_past;
+use crate::expr::{chars_past, nfc};
 use crate::jcs::Value;
 
 /// `limitName`: the characters (code points) of a name.
@@ -58,10 +58,8 @@ pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
             continue;
         };
         let long = match (step, v) {
-            (Step::Member(k), Value::String(s)) if top.ids.contains(&k) => {
-                chars_past(k, MAX_NAME).or(chars_past(s, MAX_NAME))
-            }
-            (Step::Member(k), _) => chars_past(k, MAX_NAME),
+            (Step::Member(k), Value::String(s)) if top.ids.contains(&k) => past(k).or(past(s)),
+            (Step::Member(k), _) => past(k),
             (Step::Item(_), _) => None,
         };
         if let Some(n) = long {
@@ -81,6 +79,12 @@ pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
         true => Ok(()),
         false => Err(found.finish()),
     }
+}
+
+/// The characters of `name` after NFC, when they pass `limitName`. Member names are still as
+/// written here, and one that is not in NFC is an error of its own.
+fn past(name: &str) -> Option<usize> {
+    chars_past(name, MAX_NAME).and_then(|_| chars_past(&nfc(name), MAX_NAME))
 }
 
 fn open<'a>(v: &'a Value, step: Step<'a>, ids: &'static [&'static str]) -> Option<Open<'a>> {
@@ -183,6 +187,12 @@ mod tests {
             let long = name(257);
             assert_eq!(found(&doc.replace('N', &long)), [path.replace('N', &long)]);
         }
+    }
+
+    /// 400 code points as written, 200 after NFC.
+    #[test]
+    fn a_name_is_counted_after_nfc() {
+        assert!(found(&format!(r#"{{"{}": 1}}"#, "e\u{301}".repeat(200))).is_empty());
     }
 
     #[test]
