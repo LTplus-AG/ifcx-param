@@ -561,13 +561,27 @@ impl Definition {
         context: &super::Context,
         resolver: &dyn Resolve,
     ) -> Flex {
-        self.flex_in(given, profile, context, resolver, None)
+        self.flex_in(given, Form::Stored, profile, context, resolver, None)
     }
 
-    /// As [`Definition::flex`], charging `file`.
+    /// As [`Definition::flex`], with `given` the `values` of a flex case: typed literals only
+    /// (`docs/spec-sketch.md`, Flex cases).
+    pub(crate) fn flex_case(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+    ) -> Flex {
+        self.flex_in(given, Form::Literal, profile, context, resolver, None)
+    }
+
+    /// As [`Definition::flex`], charging `file`. `form` is [`Form::Literal`] for a flex case,
+    /// whose values are typed literals only.
     pub(super) fn flex_in(
         &self,
         given: &BTreeMap<String, Value>,
+        form: Form,
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
@@ -577,7 +591,7 @@ impl Definition {
             file,
             ..Trace::default()
         };
-        let result = self.flex_into(given, profile, context, resolver, &mut trace);
+        let result = self.flex_into(given, form, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
             checks: trace.checks,
@@ -620,7 +634,7 @@ impl Definition {
         Some(typecheck(&output.node, &self.env).ok()??.ty)
     }
 
-    /// As [`Definition::flex`], filling `trace`.
+    /// As [`Definition::flex_case`], filling `trace`.
     #[cfg(feature = "conformance")]
     pub(crate) fn flex_traced(
         &self,
@@ -629,57 +643,68 @@ impl Definition {
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        self.flex_into(given, profile, &super::Context::default(), resolver, trace)
+        let context = super::Context::default();
+        self.flex_into(given, Form::Literal, profile, &context, resolver, trace)
     }
 
+    /// As [`Definition::flex_in`], filling `trace`.
     fn flex_into(
         &self,
         given: &BTreeMap<String, Value>,
+        form: Form,
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
         let scope = self.enum_scope();
-        let mut values: BTreeMap<String, Value> = given
-            .iter()
-            .map(|(id, v)| {
-                let stored = self.stored_flex_value(&scope, id, v);
-                (id.clone(), stored.unwrap_or_else(|| v.clone()))
-            })
-            .collect();
-        // A material given as a string is a URI, as one left at its default is.
-        let mut uris: BTreeSet<&str> = given
-            .iter()
-            .filter(|(id, v)| {
-                let material = self.inputs.get(id.as_str()).map(|i| &i.ty) == Some(&Type::Material);
-                material && matches!(v, Value::String(_))
-            })
-            .map(|(id, _)| id.as_str())
-            .collect();
+        let mut flex = FlexGiven {
+            form,
+            uris: BTreeSet::new(),
+            refused: BTreeSet::new(),
+        };
+        let mut values = BTreeMap::new();
+        for (id, v) in given {
+            let stored = self.stored_flex_value(&scope, id, v);
+            let ty = self.inputs.get(id).map(|i| &i.ty);
+            // A material given as a URI is one, as one left at its default is.
+            if stored.is_some() && ty == Some(&Type::Material) {
+                flex.uris.insert(id);
+            }
+            // A slot value has no stored form before its candidate is known: its shape, pin and
+            // digest are checked here, its own `values` with the candidate.
+            let literal = match ty {
+                Some(Type::Slot) => SlotValue::parse(v, Form::Stored).is_some(),
+                Some(_) => stored.is_some(),
+                // Reported as `undeclaredKey`.
+                None => true,
+            };
+            if form == Form::Literal && !literal {
+                flex.refused.insert(id);
+            }
+            values.insert(id.clone(), stored.unwrap_or_else(|| v.clone()));
+        }
         for (id, input) in &self.inputs {
             if let (false, Some(uri)) = (values.contains_key(id), &input.default_uri) {
                 values.insert(id.clone(), reference(uri));
-                uris.insert(id.as_str());
+                flex.uris.insert(id.as_str());
             }
         }
-        self.run(&values, Some(&uris), profile, context, resolver, trace)
+        self.run(&values, Some(&flex), profile, context, resolver, trace)
     }
 
-    /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
-    /// URI, not a node path, and one left out with no default is unset. `None` is a node's values,
-    /// where a material left out is `missingMaterial`.
+    /// Evaluates, filling `trace`. `flex` is `Some` for flex values only, where a material left
+    /// out with no default is unset. `None` is a node's values, where it is `missingMaterial`.
     pub(super) fn run(
         &self,
         values: &BTreeMap<String, Value>,
-        uris: Option<&BTreeSet<&str>>,
+        flex: Option<&FlexGiven>,
         profile: &[String],
         context: &super::Context,
         resolver: &dyn Resolve,
         trace: &mut Trace<'_>,
     ) -> Result<Evaluation, Failure> {
-        let (mut resolved, mut source_values, slots, mut errors) =
-            self.resolve(values, uris.is_some());
+        let (mut resolved, mut source_values, slots, mut errors) = self.resolve(values, flex);
         resolved.value(
             "handedness",
             Val::String(context.handedness.as_str().into()),
@@ -724,7 +749,7 @@ impl Definition {
             .iter()
             .filter(|(id, v)| self.inputs[id.as_str()].ty == Type::Material && **v != Value::Null)
             .map(|(id, v)| {
-                let form = match uris.is_some_and(|u| u.contains(id.as_str())) {
+                let form = match flex.is_some_and(|f| f.uris.contains(id.as_str())) {
                     true => "uri",
                     false => "ref",
                 };
@@ -970,13 +995,12 @@ impl Definition {
     }
 
     /// A flex value of input `id` in its stored form: a typed literal of the input's type, its
-    /// enums in `scope`, and for a material input its URI string. `None` when `id` names no
-    /// input or `v` is no such value: it is then given as written, and evaluation takes it as
-    /// stored or rejects it.
+    /// enums in `scope`, and for a material input its URI, as `{uri}` or a bare string. `None`
+    /// when `id` names no input or `v` is no such value: it is then given as written, and
+    /// evaluation takes it as stored or, in a flex case, rejects it.
     fn stored_flex_value(&self, scope: &Scope, id: &str, v: &Value) -> Option<Value> {
         match (&self.inputs.get(id)?.ty, v) {
-            (Type::Material, Value::String(uri)) => Some(reference(uri)),
-            (Type::Material, _) => None,
+            (Type::Material, v) => material_uri(v).map(reference),
             // A member of the input's enum that it does not declare: stored as its id, so that
             // evaluation rejects it as `enumMember`, as it does the stored form.
             (Type::Enum(e), Value::Object(m))
@@ -1000,7 +1024,7 @@ impl Definition {
     fn resolve(
         &self,
         given: &BTreeMap<String, Value>,
-        flex: bool,
+        flex: Option<&FlexGiven>,
     ) -> (
         Values,
         BTreeMap<String, Value>,
@@ -1022,13 +1046,16 @@ impl Definition {
         let mut values = Values::over(&self.defaults);
         let mut source = BTreeMap::new();
         let mut slots = BTreeMap::new();
+        let form = flex.map_or(Form::Stored, |f| f.form);
         for (id, input) in &self.inputs {
+            let refused = flex.is_some_and(|f| f.refused.contains(id.as_str()));
             // A slot input holds only a presence marker, which `isSet` reads; its `sourceHash`
             // form is its slot value's.
             if input.ty == Type::Slot {
                 let value = match given.get(id) {
+                    _ if refused => Err("valueType"),
                     Some(Value::Null) => Err("nullValue"),
-                    Some(v) => match SlotValue::parse(v, Form::Stored) {
+                    Some(v) => match SlotValue::parse(v, form) {
                         Some(v) => Ok(slots.entry(id.clone()).or_insert(Some(v)).as_ref()),
                         None => Err("valueType"),
                     },
@@ -1049,8 +1076,9 @@ impl Definition {
                 continue;
             }
             let v = match (given.get(id), &input.ty) {
+                _ if refused => Err("valueType"),
                 (Some(v), _) => self.stored_value(input, v).map(Some),
-                (None, Type::Material) if !flex => Err("missingMaterial"),
+                (None, Type::Material) if flex.is_none() => Err("missingMaterial"),
                 (None, _) => Ok(input.default.as_ref().map(Val::from_lit)),
             };
             match v {
@@ -1094,6 +1122,28 @@ impl Definition {
             (Some(test), Value::Number(x)) => test.test(*x),
             _ => None,
         }
+    }
+}
+
+/// What a flex evaluation knows of the values given beside their stored form.
+pub(super) struct FlexGiven<'a> {
+    /// The form the `values` of a slot value given are in.
+    form: Form,
+    /// The material inputs that hold a URI, not a node path.
+    uris: BTreeSet<&'a str>,
+    /// The inputs whose value in a flex case is no typed literal of their type.
+    refused: BTreeSet<&'a str>,
+}
+
+/// The URI of a material given as `{uri}` or as a bare string.
+fn material_uri(v: &Value) -> Option<&str> {
+    match v {
+        Value::String(uri) => Some(uri),
+        Value::Object(m) if m.len() == 1 => match m.get("uri") {
+            Some(Value::String(uri)) => Some(uri),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

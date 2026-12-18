@@ -179,8 +179,8 @@ source form: a quantity stays `{q, u}` ([Stored values](#stored-values)).
 | `{"q": "900", "u": "mm"}` | quantity; `q` is an exact decimal string (`-?[0-9]+(\.[0-9]+)?`: no exponent, no `+`), `u` a unit ([Units](../spec/types-numerics.md#units)) |
 | `2`, `true`, `"text"` | integer, boolean, string (NFC, code-point semantics) |
 | `{"enum": "DN", "member": "dn25"}` | enum member |
-| `{"uri": "…"}` | material reference by dictionary URI; only in a material input's `default` |
-| `{"definition": "<id>@<version>", "digest": "sha256-…", "values"?: {…}}` | slot value; only in a slot input's `default`; `values` maps nested input ids to typed literals |
+| `{"uri": "…"}` | material reference by dictionary URI; only in a material input's `default` or a flex case's `values` |
+| `{"definition": "<id>@<version>", "digest": "sha256-…", "values"?: {…}}` | slot value; only in a slot input's `default` or a flex case's `values`; `values` maps nested input ids to typed literals |
 | `[0, -1, 0]` | a list; in an expression position it lowers to one `list` node ([rule 9](../spec/grammar-and-lowering.md#lowering)) |
 
 Every AST node has one shape, `{"op": <name>, "args": [...]}`. Leaves are `lit` and `ref`. Operators
@@ -893,7 +893,8 @@ marker set because the node's inputs or its effective bake profile changed, as b
 Flex cases are
 `{values, context?, expect: {derived?, checks?, ports?, properties?, error?, geometry?: "none"}}`.
 `values` maps input ids to typed literals and sits over the definition's defaults; a key that names
-no input fails the case. Each value is
+no input fails the case. A material is `{"uri": "…"}` or the bare URI string, which mean the same
+value. Each value is
 tested against its input's range and step as if the instance held it, whatever the input's scope,
 since a case has no type node ([step 4](#steps)); a rejected one gives the code `range`, `step` or
 `allowed`.

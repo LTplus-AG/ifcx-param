@@ -26,7 +26,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, UNITS, quantity, jcs, sha } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, jcs, sha } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -159,7 +159,7 @@ const defOf = (pin) => own(defs, pin) || unsupported(`unresolved ${pin}`);
 // A default or typed literal as an evaluation value.
 const literal = (inp, lit) => {
   if (lit === undefined) return null;
-  if (inp.type === 'material') return lit; // {uri}: a material a flex case does not set, or a use site neither binds nor sets (V5)
+  if (inp.type === 'material') return typeof lit === 'string' ? { uri: lit } : lit; // {uri}: a material a flex case does not set, or a use site neither binds nor sets (V5)
   if (isSlot(inp)) return { ...lit, values: Object.fromEntries(Object.entries(lit.values || {}).map(([k, v]) => [k, si(v)])) };
   return si(lit);
 };
@@ -420,7 +420,7 @@ function expandUse(ctx, op, ptr) {
   for (const [id, inp] of Object.entries(nd.inputs)) {
     if (Object.hasOwn(bound, id)) { vals[id] = bound[id]; tests[id] = { at: fp(ctx, `${ptr}/values/${id}`) }; }
     else if (sv && Object.hasOwn(sv.values || {}, id)) {
-      if (holder.node) { vals[id] = sv.values[id]; tests[id] = { node: holder.node, attribute: holder.attribute, pointer: `/values/${id}` }; }
+      if (holder.attribute) { vals[id] = sv.values[id]; tests[id] = { ...holder, pointer: `/values/${id}` }; }
       else { vals[id] = literal(inp, sv.values[id]); tests[id] = { at: `${holder.at}/values/${id}` }; }
     } else vals[id] = literal(inp, inp.default);
   }
@@ -589,23 +589,36 @@ function evaluateInstance(doc, vals, tested, holders) {
   }
   return { status: 'current', ...result };
 }
-// A flex case: no carrier; values over defaults, each tested whatever its scope.
+// Why a flex case's value is no typed literal of its input: a list of {code, pointer?}, the pointer
+// to a member of a slot value's `values`, each a literal of the candidate's input.
+function refusals(doc, inp, lit) {
+  const code = literalError(doc, inp.type, lit);
+  if (code) return [{ code }];
+  if (!isSlot(inp)) return [];
+  if (storedError(doc, inp, lit)) return [{ code: 'valueType' }];
+  const nd = defOf(lit.definition);
+  if (nd.class !== inp.type.slot.class) unsupported('a flex slot value of another class');
+  return Object.entries(lit.values || {}).flatMap(([k, v]) => {
+    const t = own(nd.inputs, k)?.type;
+    // A slot value's `values` are scalar literals (common-1.schema.json, slotLiteral).
+    const bad = t === undefined ? 'undeclaredKey' : t === 'material' || t.slot ? 'valueType' : literalError(nd, t, v);
+    return bad ? [{ code: bad, pointer: `/values/${k}` }] : [];
+  });
+}
+// A flex case: no carrier; values over defaults, each tested whatever its scope. No node holds a
+// value, so a diagnostic names its input id as `attribute` alone.
 function runFlex(c) {
   const doc = defOf(c.definition);
-  const vals = {};
-  for (const [k, lit] of Object.entries(c.flex.values)) {
+  const vals = {}; const holders = {};
+  const diagnostics = Object.entries(c.flex.values).flatMap(([k, lit]) => {
     const inp = own(doc.inputs, k);
-    if (!inp) unsupported(`flex value ${k} names no input`);
-    const t = inp.type; const dim = typeof t === 'string' ? own(VALUE_TYPES, t)?.dim : null;
-    const fits = dim ? isPlainObject(lit) && 'q' in lit && UNITS.has(lit.u) && isDeepStrictEqual(quantity(lit).dim, dim)
-      : t === 'integer' ? Number.isSafeInteger(lit)
-        : t === 'boolean' || t === 'string' ? typeof lit === t
-          : isPlainObject(t) && t.enum !== undefined ? isPlainObject(lit) && lit.enum === t.enum && doc.enums[t.enum].some((m) => m.id === lit.member)
-            : false; // material and slot flex values are outside these vectors
-    if (!fits) unsupported(`flex value ${k} is not a literal of its input's type`);
-  }
+    if (!inp) return [{ kind: 'validation', code: 'undeclaredKey', attribute: k }];
+    if (isSlot(inp)) holders[k] = { attribute: k };
+    return refusals(doc, inp, lit).map((e) => ({ kind: 'validation', attribute: k, ...e }));
+  });
+  if (diagnostics.length) return { status: 'notEvaluable', diagnostics };
   for (const [id, inp] of Object.entries(doc.inputs)) vals[id] = literal(inp, Object.hasOwn(c.flex.values, id) ? c.flex.values[id] : inp.default);
-  return evaluateInstance(doc, vals, sorted(c.flex.values), {});
+  return evaluateInstance(doc, vals, sorted(c.flex.values), holders);
 }
 
 const ids = new Set();

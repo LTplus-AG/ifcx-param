@@ -682,6 +682,15 @@ const direct = [
       && one((properties) => ({ properties }))
       && one((properties) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'element', id: 'e', class: 'IfcMember', properties }] }] }))
       && throws(() => lowered({ properties: { 'x::P': { expr: '= 1 m', unit: 'mm' } } })); }],
+  ['a flex case takes typed literals only: a stored number, 0 included, or member id fails it, and a material is {uri} or the bare URI', () => {
+    const doc = { enums: { E: ['x', 'y'] }, inputs: { w: { type: 'length', default: len('1') }, n: { type: 'integer', default: 1 },
+      e: { type: { enum: 'E' }, default: { enum: 'E', member: 'x' } }, m: { type: 'material', optional: true }, s: { type: { slot: { class: 'IfcDoor', requires: {} } }, optional: true } } };
+    const problems = (values) => runFlex(lowered({ ...doc, flex: [{ values, expect: {} }] }))[0].problems.join('; ');
+    const uri = 'https://example.org/m';
+    return problems({ w: 2 }) === 'value w: valueType' && problems({ w: 0, e: 'y' }) === 'value w: valueType; value e: valueType'
+      && problems({ w: { q: '1', u: 's' } }) === 'value w: valueType' && problems({ n: '1' }) === 'value n: valueType' && problems({ s: uri }) === 'value s: valueType'
+      && problems({ m: { ref: 'a' } }) === 'value m: valueType'
+      && [{ w: len('2'), n: 2, e: { enum: 'E', member: 'y' } }, { m: uri }, { m: { uri } }].every((v) => problems(v) === ''); }],
   ['flex cases check ranges, steps, ports, properties and expected errors', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')], step: { q: '100', u: 'mm' } } },
       properties: { 'x::W': '= w' }, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size: '= w' } } } };

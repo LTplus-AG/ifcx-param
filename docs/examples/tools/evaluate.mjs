@@ -4,7 +4,7 @@
 
 // A small evaluator over canonical ASTs for the scalar parts of the examples, flex cases and ports.
 import { jcs, own } from './canon.mjs';
-import { VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
+import { UNITS, VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 
@@ -301,6 +301,21 @@ export function checkValues(doc, given) {
   }
   return null;
 }
+// Why a flex case's value `lit` is no typed literal of input type `t` (spec-sketch.md, Flex cases):
+// `valueType`, `enumMember` or null. A material is `{uri}` or the bare URI. A slot value's own
+// `values` are its candidate's to judge. The later types have no literal yet (Annex C item 37).
+export function literalError(doc, t, lit) {
+  const has = (...keys) => isPlainObject(lit) && Object.keys(lit).sort().join() === keys.join();
+  const enumerated = () => (doc.enums[t.enum].some((m) => m.id === lit.member) ? null : 'enumMember');
+  if (isPlainObject(t) && 'enum' in t) return has('enum', 'member') && lit.enum === t.enum && typeof lit.member === 'string' ? enumerated() : 'valueType';
+  const dim = own(VALUE_TYPES, t)?.dim;
+  const fits = dim ? has('q', 'u') && typeof lit.q === 'string' && UNITS.has(lit.u) && jcs(UNITS.get(lit.u)[2]) === jcs(dim)
+    : t === 'integer' ? Number.isSafeInteger(lit)
+      : t === 'boolean' || t === 'string' ? typeof lit === t
+        : t === 'material' ? typeof (has('uri') ? lit.uri : lit) === 'string'
+          : isPlainObject(t) && 'slot' in t ? isPlainObject(lit) && 'definition' in lit && 'digest' in lit : true;
+  return fits ? null : 'valueType';
+}
 // Flex cases compared bit-exact: an expected quantity is a decimal that round-trips the evaluated double.
 // "geometry": "none" holds exactly when evaluation ends in an error: a rejected value, a failed `error`
 // check, or an error reaching a port, a property or an `ifc.occurrence` attribute. `error` names the
@@ -320,6 +335,12 @@ export function runFlex(doc, packages = {}) {
     attempt('case', () => {
       // `values` keys are input ids; a key that names no input fails the case.
       for (const k of Object.keys(c.values)) if (!Object.hasOwn(doc.inputs || {}, k)) problems.push(`value ${k}: not an input`);
+      // A value that is no typed literal of its input fails the case, which is then not evaluated.
+      const refused = Object.entries(c.values).flatMap(([k, v]) => {
+        const code = Object.hasOwn(doc.inputs || {}, k) && literalError(doc, doc.inputs[k].type, v);
+        return code ? [`value ${k}: ${code}`] : [];
+      });
+      if (refused.length) { problems.push(...refused); return; }
       const given = Object.fromEntries(Object.entries(c.values).map(([k, v]) => [k, si(v)]));
       let raised = checkValues(doc, given); let geometry = !raised; let ports = {}; let properties = {}; let evaluated = false;
       // An expected `derived`, `checks` or `properties` that is not a map is reported once and its keys are not read.

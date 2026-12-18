@@ -304,7 +304,9 @@ named here:
   edge name to a node path; `instance` names the occurrence evaluated. Paths are opaque strings.
   The composed `ifcxparam::ref` names the definition.
 * **Flex subject**: `definition`, a key of `definitions`, and `flex`, `{values}` as a flex case's
-  `values`.
+  `values`. A value that is no typed literal of its input's type is a validation error, `valueType`
+  or `enumMember`. No node holds a value, so a diagnostic on one has the input id as `attribute`
+  and no `node`.
 
 A runner resolves every pin by its `<id>@<version>` among `definitions` and checks no digest; each
 digest in the bundle is `sha256-` and 64 zeros. Step 2 is outside these vectors.

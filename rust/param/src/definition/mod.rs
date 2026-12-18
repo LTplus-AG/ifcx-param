@@ -1125,6 +1125,7 @@ impl Loader<'_> {
         let derived_order = acyclic(&derived, &mut self.errors);
         self.ui(top.get("inputs"));
         let checks = self.checks(top.get("checks"));
+        self.flex_contexts(top);
         let class = match top.get("class") {
             Some(Value::String(c)) => Some(c.as_str()),
             _ => None,
@@ -1407,6 +1408,30 @@ impl Loader<'_> {
             )
         } else {
             unsupported(path, what)
+        }
+    }
+
+    /// The names each flex case's `context` binds: `handedness`, or from 1.1 a context the
+    /// definition declares, reported as unsupported there (`spec/wire-schemas.md`, Member kinds).
+    /// The schema checks the shapes.
+    fn flex_contexts(&mut self, top: &BTreeMap<String, Value>) {
+        let Some(Value::Array(cases)) = top.get("flex") else {
+            return;
+        };
+        for (i, case) in cases.iter().enumerate() {
+            let Some(Value::Object(bound)) = case.get_member("context") else {
+                continue;
+            };
+            for name in bound.keys().filter(|n| *n != "handedness") {
+                let declared = top.get("context").and_then(|c| c.get_member(name));
+                let why = match declared {
+                    None => "not a context a flex case binds",
+                    Some(_) if after("1.1", self.release) => "a declared context is 1.1",
+                    Some(_) => continue,
+                };
+                let path = format!("/flex/{i}/context/{}", token(name));
+                self.report(invalid(&path, why));
+            }
         }
     }
 
