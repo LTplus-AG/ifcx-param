@@ -168,7 +168,7 @@ pub(super) fn lookup_table(
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> Option<LookupTable> {
-    let before = loader.errors.len();
+    let before = loader.errors.pushed();
     let within = within_limit(loader, columns, rows, path);
     // An array of ids, as the schema checked, each naming a lookup column (`spec/wire-schemas.md`,
     // What the schemas do not check).
@@ -245,7 +245,12 @@ pub(super) fn lookup_table(
                 kinds.insert(id.clone(), ColKind::Successor);
             }
             _ => {
-                let at = format!("{path}/columns/{}/role", token(id));
+                let role = if let Value::Object(_) = c {
+                    "/role"
+                } else {
+                    ""
+                };
+                let at = format!("{path}/columns/{}{role}", token(id));
                 loader.report(invalid(&at, "unsupported lookup table column role"));
             }
         }
@@ -289,7 +294,7 @@ pub(super) fn lookup_table(
             cells.push(out);
         }
     }
-    if broken_enum || loader.errors.len() != before {
+    if broken_enum || loader.errors.pushed() != before {
         return None;
     }
     // Key tuples are unique among the rows whose key cells are all set.
@@ -354,11 +359,12 @@ pub(super) fn package(
         .ok_or_else(|| coded("unresolved", path, pin))?;
     let doc =
         crate::jcs::parse_document(&text).map_err(|_| invalid(path, "invalid package JSON"))?;
-    if let Err(e) = super::names::check(&doc) {
+    if let Err(e) = super::names::check(&doc, false) {
         return Err(coded(e[0].registry_code(), path, e[0].to_string()));
     }
-    crate::schema::check_package(&doc)
-        .map_err(|e| invalid(path, format!("{}: {}", e.path, e.message)))?;
+    if let Some(e) = crate::schema::check_package(&doc).first() {
+        return Err(invalid(path, format!("{}: {}", e.path, e.message)));
+    }
     if super::nest::pin_of(&doc).as_deref() != Some(pin)
         || crate::hash::value_digest(&doc).as_deref() != Ok(digest)
     {

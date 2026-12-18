@@ -407,7 +407,7 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
 /// with depth times size.
 #[test]
 fn a_failure_deep_in_alternatives_is_found_once() {
-    let on = r#"{"op": "lit", "args": ["a"]}"#;
+    let on = r#"{"op": "lit", "args": [{"enum": "E", "member": "a"}]}"#;
     let group = r#"{"op": "group", "ops": []}"#;
     let many = vec![group; 4000].join(", ");
     let mut op = format!(
@@ -416,15 +416,17 @@ fn a_failure_deep_in_alternatives_is_found_once() {
     for i in 0..200 {
         op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
     }
-    let doc = with(
+    let mut doc = with(
         &["representations"],
         &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
     );
+    if let Value::Object(top) = &mut doc {
+        let enums = parse(r#"{"E": [{"id": "a"}]}"#).expect("parses");
+        top.insert("enums".into(), enums);
+    }
     let started = std::time::Instant::now();
-    // The loader reports each `on` beside it.
-    let errors = Definition::load(&canonical_string(&doc).expect("canonical")).unwrap_err();
-    let found = |e: &&LoadError| e.path().ends_with("/ops/4000/ops");
-    assert_eq!(errors.iter().filter(found).count(), 1, "{errors:?}");
+    let path = rejected_at(&doc);
+    assert!(path.ends_with("/ops/4000/ops"), "{path}");
     // About 0.2 s unoptimised once; the walk that re-probed each level took 17 s.
     let took = started.elapsed();
     assert!(took.as_secs() < 4, "{took:?}");

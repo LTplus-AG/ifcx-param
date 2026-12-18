@@ -537,6 +537,18 @@ test('a document that would take too much memory is pending, and the module stil
   ok(t.param_check({ doc: basin }));
 });
 
+test('a call gives one answer whatever ran before it and whatever is held open', () => {
+  const large = source({ derived: many(30_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
+  // About 100 MB each.
+  const held = Array.from({ length: 5 }, () => evaluator.load(large));
+  assert.deepEqual(held.map((r) => r.ok), [true, true, true, true, true]);
+  const uri = `https://example.org/${'u'.repeat(45_000)}`;
+  const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
+  const flex = () => evaluator.load(doc).document.flex({}, { representations: ['Body'] });
+  for (let i = 0; i < 3; i++) assert.equal(flex().pending?.length, 1, `call ${i}`);
+  assert.equal(evaluator.load(large).ok, true);
+});
+
 test('what a cut leaves out hides no small value, and the bound holds', () => {
   const huge = { type: 'string', expr: `= "${'x'.repeat(1_200_000)}"` };
   const seven = { type: 'integer', expr: '= 7' };

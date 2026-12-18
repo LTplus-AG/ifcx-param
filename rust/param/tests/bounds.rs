@@ -173,6 +173,98 @@ fn a_long_value_key_is_undeclared() {
     assert_eq!(found[0].code, Some("undeclaredKey"));
 }
 
+/// Members whose paths share their first 4,096 characters, their length and their code are reported
+/// alike, and each still counts.
+#[test]
+fn errors_past_the_cut_of_a_path_are_told_apart() {
+    let member = |i: usize| format!("{i:02}{}", "m".repeat(248));
+    let blocks = list(400, |_| BLOCK.replace(r#""id": "b""#, r#""u": 1"#));
+    let ids = list(20, |i| format!(r#""m{}""#, member(i)));
+    let mut op = format!(r#"{{"op": "group", "id": "g", "ops": [{blocks}]}}"#);
+    for i in 0..20 {
+        let case = format!("m{}", member(i));
+        op = format!(
+            r#"{{"op": "switch", "id": "s{i}", "on": "= e", "cases": {{"{case}": {op}}}}}"#
+        );
+    }
+    let members = format!(
+        r#""enums": {{"E": [{ids}]}}, "inputs": {{"e": {{"type": {{"enum": "E"}}, "default": {{"enum": "E", "member": "m{}"}}}}}},"#,
+        member(0)
+    );
+    let found = Document::load(&source("cut", &members, &op)).unwrap_err();
+    assert_eq!((found.len(), found.total()), (400, 400));
+}
+
+/// The paths of the load errors of a canonical document with `members`.
+fn canonical_errors(members: &str) -> Vec<String> {
+    let text = format!(
+        r#"{{"form": "canonical", "kind": "definition", "language": "ifcx-param/1.0", {members}}}"#
+    );
+    let found = errors(&text, &[]);
+    found.iter().map(|e| e.replacen("load ", "", 1)).collect()
+}
+
+#[test]
+fn one_mistake_of_a_canonical_document_is_one_error() {
+    let head = r#""id": "example.org/one", "version": "1.0.0""#;
+    let proxy = r#""class": "IfcBuildingElementProxy""#;
+    for (members, path) in [
+        (
+            r#""enums": {"E": [{"id": "a"}, {"code": "b"}]}"#,
+            "#/enums/E/1/id",
+        ),
+        (r#""enums": {"E": [{"id": "a"}, 5]}"#, "#/enums/E/1"),
+        (r#""label": {"en": "e\u0301"}"#, "#/label/en"),
+        // The first in a declaration.
+        (
+            r#""enums": {"E": [{"id": "a", "code": "e\u0301"}, {"id": "b", "code": "e\u0301"}]}"#,
+            "#/enums/E/0/code",
+        ),
+        (
+            r#""tables": {"t": {"keys": [], "columns": {"c": {"role": "lookup", "type": "integer"}, "d": 5}, "rows": {}}}"#,
+            "#/tables/t/columns/d",
+        ),
+    ] {
+        let found = canonical_errors(&format!("{head}, {proxy}, {members}"));
+        assert_eq!(found, [path]);
+    }
+    let ifc = r#""ifc": {"occurrence": {"PredefinedType": {"op": "lit", "args": ["NOTDEFINED"]}}}"#;
+    let found = canonical_errors(&format!(r#"{head}, "class": 5, {ifc}"#));
+    assert_eq!(found, ["#/class"]);
+    let id = r#""id": "example.org/e\u0301", "version": "1.0.0""#;
+    assert_eq!(canonical_errors(&format!("{id}, {proxy}")), ["#/id"]);
+    // A document in neither form.
+    let text = r#"{"form": "sauce", "kind": "definition", "enums": {"E": ["a"]}}"#;
+    assert_eq!(errors(text, &[]), ["load #/form"]);
+}
+
+/// The schema check goes on past a failure to the other declarations (E2).
+#[test]
+fn a_schema_failure_hides_no_other_declaration() {
+    let found = canonical_errors(r#""id": "nope", "version": "1", "class": 5, "successor": 5"#);
+    assert_eq!(found, ["#/class", "#/id", "#/successor", "#/version"]);
+    let found = canonical_errors(r#""version": "1", "class": 5"#);
+    assert_eq!(found, ["#/class", "#/id", "#/version"]);
+    // A wrong `op` says nothing of its arguments.
+    let x = r#"{"op": "nope", "args": [1, 2]}"#;
+    let found = canonical_errors(&format!(
+        r#""id": "a.org/b", "version": "1.0.0", "derived": {{"a": {{"type": "integer", "expr": {x}}}, "b": {{"type": "integer", "expr": {x}}}}}"#
+    ));
+    assert_eq!(found.len(), 2, "{found:?}");
+}
+
+/// A `part` is counted after NFC, as written in either form.
+#[test]
+fn a_part_is_counted_after_nfc() {
+    let load = |part: &str| {
+        let op = BLOCK.replace(r#""id": "b""#, &format!(r#""id": "b", "part": "{part}""#));
+        Document::load(&source("part", "", &op)).map_err(|e| e[0].code)
+    };
+    assert_eq!(load(&"\u{958}".repeat(129)).err(), Some(Some("limitName")));
+    let found = load(&"e\u{301}".repeat(200)).err();
+    assert_ne!(found, Some(Some("limitName")));
+}
+
 fn member<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(v, |v, k| match v {
         Value::Object(m) => m.get(*k),

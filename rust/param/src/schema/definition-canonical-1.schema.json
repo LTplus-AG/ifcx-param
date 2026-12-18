@@ -1233,8 +1233,7 @@
           ]
         },
         "targetView": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString",
-          "maxLength": 256
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
         },
         "when": {
           "$ref": "#/$defs/expr"
@@ -1634,8 +1633,7 @@
           "$ref": "#/$defs/expr"
         },
         "part": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString",
-          "maxLength": 256
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
         },
         "clips": {
           "$ref": "#/$defs/expr"
@@ -1859,8 +1857,7 @@
           "$ref": "#/$defs/expr"
         },
         "part": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString",
-          "maxLength": 256
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
         }
       },
       "unevaluatedProperties": false

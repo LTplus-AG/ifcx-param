@@ -9,8 +9,8 @@ use std::collections::btree_map;
 use std::iter::Enumerate;
 use std::slice;
 
-use super::report::{Found, LoadErrors};
-use super::{coded, token, Member as _, OPS};
+use super::report::{declaration, Found, LoadErrors};
+use super::{coded, invalid, token, Member as _, OPS};
 use crate::expr::{chars_past, nfc};
 use crate::jcs::Value;
 
@@ -43,9 +43,13 @@ struct Open<'a> {
 
 /// Fails with each name of `doc` past `limitName`: each member name of any object, which is not
 /// entered, then each id a string holds ([`ids`]). `doc` is a definition in canonical form or a
-/// normalised source, or a data package.
-pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
+/// normalised source, or a data package. Returns the first string or member name not in NFC of each
+/// [`declaration`], but for the strings of a `source`: its expression text keeps the author's, and
+/// lowering writes NFC.
+pub(super) fn check(doc: &Value, source: bool) -> Result<Found, LoadErrors> {
     let mut found = Found::default();
+    let mut names = Found::default();
+    let mut last = String::new();
     let mut stack: Vec<Open<'_>> = Vec::new();
     stack.extend(open(doc, Step::Item(0), &["id", "version"]));
     while let Some(top) = stack.last_mut() {
@@ -62,29 +66,46 @@ pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
             (Step::Member(k), _) => past(k),
             (Step::Item(_), _) => None,
         };
-        if let Some(n) = long {
+        let path = || {
             let steps = stack.iter().skip(1).map(|o| o.step).chain([step]);
-            let path = steps.fold(String::new(), |p, s| match s {
+            steps.fold(String::new(), |p, s| match s {
                 Step::Item(i) => format!("{p}/{i}"),
                 Step::Member(k) => p + "/" + &token(k),
-            });
+            })
+        };
+        if let Some(n) = long {
             let message = format!("a name of {n} characters, past limitName ({MAX_NAME})");
-            found.push(coded("limitName", &path, message));
+            names.push(coded("limitName", &path(), message));
             continue;
+        }
+        let name = matches!(step, Step::Member(k) if !is_nfc(k));
+        if name || matches!(v, Value::String(s) if !source && !is_nfc(s)) {
+            let path = path();
+            if declaration(&path) != last {
+                last = declaration(&path).to_string();
+                found.before(invalid(&path, "a string or member name not in NFC"));
+            }
         }
         let ids = ids(&stack, step, v);
         stack.extend(open(v, step, ids));
     }
-    match found.is_empty() {
-        true => Ok(()),
-        false => Err(found.finish()),
+    match names.is_empty() {
+        true => Ok(found),
+        false => Err(names.finish()),
     }
 }
 
-/// The characters of `name` after NFC, when they pass `limitName`. Member names are still as
-/// written here, and one that is not in NFC is an error of its own.
+fn is_nfc(s: &str) -> bool {
+    s.is_ascii() || nfc(s) == s
+}
+
+/// The characters of `name` after NFC, which can triple them, when they pass `limitName`. Member
+/// names are still as written here, and one that is not in NFC is an error of its own.
 fn past(name: &str) -> Option<usize> {
-    chars_past(name, MAX_NAME).and_then(|_| chars_past(&nfc(name), MAX_NAME))
+    if name.len() <= MAX_NAME / 3 {
+        return None;
+    }
+    chars_past(&nfc(name), MAX_NAME)
 }
 
 fn open<'a>(v: &'a Value, step: Step<'a>, ids: &'static [&'static str]) -> Option<Open<'a>> {
@@ -134,8 +155,8 @@ mod tests {
 
     /// The code and path of each error.
     fn found(doc: &str) -> Vec<String> {
-        match check(&parse(doc).unwrap()) {
-            Ok(()) => Vec::new(),
+        match check(&parse(doc).unwrap(), false) {
+            Ok(_) => Vec::new(),
             Err(e) => e.iter().map(|e| e.path().to_string()).collect(),
         }
     }
@@ -189,10 +210,13 @@ mod tests {
         }
     }
 
-    /// 400 code points as written, 200 after NFC.
+    /// 400 code points as written, 200 after NFC; and 129, 258 after it.
     #[test]
     fn a_name_is_counted_after_nfc() {
         assert!(found(&format!(r#"{{"{}": 1}}"#, "e\u{301}".repeat(200))).is_empty());
+        assert!(found(&format!(r#"{{"{}": 1}}"#, "\u{958}".repeat(128))).is_empty());
+        let long = "\u{958}".repeat(129);
+        assert_eq!(found(&format!(r#"{{"{long}": 1}}"#)), [format!("/{long}")]);
     }
 
     #[test]

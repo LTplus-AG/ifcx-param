@@ -213,14 +213,15 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
 * **Order.** Errors are sorted by field path, by the UTF-16 code units of the pointer as reported,
   as ids and keys are ordered, so `/representations/10` comes before `/representations/2`. Errors at
   one path are sorted by code: `limitUseDepth`, `limitUseCount` and `limitCost` first, in that
-  order, then the other codes by their code units. Two errors with one path and one code are one
-  error.
+  order, then the other codes by their code units. Two errors with one whole path and one code are
+  one error; members whose paths differ only past the cut are reported alike and each counts.
 * **Total.** A report that leaves errors out says how many the load found. Up to 1,000 errors the
   list itself gives the number. A loader need not remember the errors it leaves out, so one it finds
   twice may count twice there. How a tool writes the total is its own; the crate and the npm
   package give `truncated: {"/diagnostics": <total>}`.
 * **Paths.** A field path of more than 4,096 characters, its `#` included, is reported as its first
-  4,096, then `…` and its length in parentheses: `#/representations/0/…(75021)`. A character is a
+  4,096, then `…` and its length in parentheses: `#/representations/0/…(75021)`. A cut that would
+  split an escape, `~0` or `~1`, falls before it. A character is a
   code point, as [`limitName`](limits.md#names) counts one. A pointer into source text is cut alike.
 * **Outcome.** Leaving an error out never changes the outcome: a document with any load error does not
   load, whatever its report shows.
@@ -231,6 +232,12 @@ A failure of the [wire schemas](wire-schemas.md) is a load error like any other 
 the loader goes on to every rule it can still check. One mistake is one error: where a rule
 of the loader and a schema fail at one member, or one inside the other's member, the report has the
 one at the deeper path.
+
+What the schemas and the NFC rule report is bounded: the first failure in each member of the document, and in each
+member or item of one, such as `#/id`, `#/inputs/w` or `#/representations/0`. Others in the same one
+may follow from the first, as a wrong `op` puts its `args` under the wrong schema, so a tool that
+fixes it may then see the next. A source document meets its schema in canonical form, once the
+loader has passed it. A `form` that is neither `source` nor `canonical` is reported alone.
 
 Three things stop a load before the other rules: JSON that does not parse or nests past
 `limitJsonDepth`, names past `limitName`, all of which are reported, and a

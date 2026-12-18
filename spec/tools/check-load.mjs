@@ -14,7 +14,7 @@
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice. A path past 4,096 characters is
-//    cut: its first 4,096, then `…` and its length in parentheses. At most 1,000 are listed, with
+//    cut: its first 4,096, or one fewer before an escape, then `…` and its length in parentheses. At most 1,000 are listed, with
 //    `total`, the number in all, exactly when there are more.
 // 4. `pins` is a list of mesh digests and `meshes` an object whose values pass the intake limits
 //    (evaluation.md, Vectors). `notPinned` is expected exactly at each representation `mesh` op's
@@ -97,7 +97,7 @@ for (const c of bundle.cases) {
     ok(isDeepStrictEqual(Object.keys(d).sort(), ['code', 'kind', 'path']) && d.kind === 'load', `case ${id} expect[${i}]: {kind: "load", code, path}`);
     ok(LOAD_CODES.has(d.code), `case ${id} expect[${i}]: ${d.code} is a registry code of kind load`);
     const [, whole, length] = /^(.*)…\((\d+)\)$/su.exec(d.path) ?? [null, d.path];
-    ok(length === undefined ? [...String(whole)].length <= PATH : [...whole].length === PATH && Number(length) > PATH, `case ${id} expect[${i}]: a path is cut at ${PATH} characters`);
+    ok(length === undefined ? [...String(whole)].length <= PATH : [PATH - 1, PATH].includes([...whole].length) && !whole.endsWith('~') && Number(length) > PATH, `case ${id} expect[${i}]: a path is cut at ${PATH} characters`);
     const pointer = typeof whole === 'string' && whole.startsWith('#/') ? whole.slice(1) : null;
     ok(pointer !== null && member(c.document, pointer.slice(0, pointer.lastIndexOf('/'))) !== undefined,
       `case ${id} expect[${i}]: ${d.path} is a root field path whose parent is in the document`);

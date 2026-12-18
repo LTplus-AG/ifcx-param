@@ -298,14 +298,14 @@ function jsonDepth(x) {
   }
   return max;
 }
-// limitName (spec/limits.md): a name holds at most 256 characters, counted as code points. Each
+// limitName (spec/limits.md): a name holds at most 256 characters, counted as code points after NFC. Each
 // member name of any object is one, and each id a string holds: the document's `id` and `version`,
 // an enum member's `id`, a representation's `targetView`, and the `id`, `part` and `index` of an
 // op. Runs before any other rule but the nesting depth, and throws at the first name past it.
 const MAX_NAME = 256;
 function boundNames(doc) {
   const fits = (name, where) => {
-    const n = name.length > MAX_NAME ? [...name.normalize('NFC')].length : 0;
+    const n = [...name.normalize('NFC')].length;
     if (n > MAX_NAME) throw Object.assign(new Error(`a name of ${n} characters, past limitName (${MAX_NAME}): ${where.slice(0, 80)}`), { code: 'limitName' });
   };
   // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its

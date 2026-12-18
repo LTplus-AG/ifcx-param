@@ -23,6 +23,9 @@ doctest = false
 
 # The CLI in CI (`.github/actions/install-wasm-bindgen`) and `npm/build.mjs` must be this exact version.
 [dependencies]
+# Counts live bytes for the memory watchdog. The workspace forbids unsafe code, which an allocator
+# of our own would need.
+cap = { version = "=0.1.2", default-features = false }
 ifcx-param = { path = "../param" }
 wasm-bindgen = "=0.2.130"
 

@@ -9,8 +9,9 @@
   `LoadErrors::<Diagnostic>::report_within` writes the total in `truncated`.
 - `definition`: a name of more than 256 characters in a definition or data package is the load
   error `limitName` (`spec/limits.md`, Names), checked before any other rule.
-- `definition`, fix: a canonical document that fails its wire schema reports the loader's errors
-  too, not the schema's first failure alone.
+- `definition`, fix: a canonical document that fails its wire schema reports the first failure in
+  each of its declarations and the loader's errors, not the schema's first failure alone. A string
+  not in NFC is reported at its own path, not at `#`.
 - `definition`: add `Resolve::exhausted`, a watchdog the host sets, `false` by default. Once it is
   true a load fails with the new `LoadError::Pending` and an evaluation with `Failure::Pending`. The
   npm package sets it on wasm memory.

@@ -373,7 +373,7 @@
       "additionalProperties": false,
       "properties": {
         "identifier": { "enum": ["Body", "Clearance", "FootPrint", "Annotation", "Axis"] },
-        "targetView": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 },
+        "targetView": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
         "when": { "$ref": "#/$defs/expr" },
         "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
@@ -440,7 +440,7 @@
       "description": "Members of solids. clips is 1.2.",
       "properties": {
         "material": { "$ref": "#/$defs/expr" },
-        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 },
+        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
         "clips": { "$ref": "#/$defs/expr" }
       }
     },
@@ -504,7 +504,7 @@
       "properties": {
         "digest": { "$ref": "#/$defs/expr" },
         "material": { "$ref": "#/$defs/expr" },
-        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 }
+        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" }
       },
       "unevaluatedProperties": false
     },

@@ -7,7 +7,9 @@
 //! Errors past the limit are counted and dropped as they are found, so collecting them takes the
 //! same memory however many a document holds.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 
 use super::{LoadError, SourceSpan};
@@ -95,8 +97,9 @@ impl From<LoadError> for LoadErrors {
 }
 
 /// The order of a report: the path as reported by UTF-16 code units, then the limits of
-/// [`CHARGES`] in that order, then the code.
-type Key = (Vec<u16>, usize, &'static str);
+/// [`CHARGES`] in that order, then the code. Last the hash of a path that was cut, which tells
+/// apart the members whose paths are reported alike; 0 for a whole one.
+type Key = (Vec<u16>, usize, &'static str, u64);
 
 /// The limits a load finds at the document itself, in the order step 4 charges them
 /// (`spec/limits.md`, Rules).
@@ -111,7 +114,7 @@ struct First {
 }
 
 impl First {
-    fn push(&mut self, e: LoadError) {
+    fn push(&mut self, e: LoadError, hash: u64) {
         let code = e.registry_code();
         self.codes.insert(code);
         if self.kept.len() == MAX_ERRORS {
@@ -123,7 +126,7 @@ impl First {
         }
         let rank = CHARGES.iter().position(|c| *c == code);
         let path = e.path().encode_utf16().collect();
-        let key = (path, rank.unwrap_or(CHARGES.len()), code);
+        let key = (path, rank.unwrap_or(CHARGES.len()), code, hash);
         // Two errors of one code at one path are one error; the first one found gives its message.
         if self.kept.contains_key(&key) {
             return;
@@ -136,17 +139,34 @@ impl First {
     }
 }
 
+/// The declaration `path` is in: a member of the document, or a member or item of one. The checks
+/// before the loader report one mistake in each, so their paths take no more than the document's
+/// own text.
+pub(crate) fn declaration(path: &str) -> &str {
+    let end = path.match_indices('/').nth(2).map(|(at, _)| at);
+    &path[..end.unwrap_or(path.len())]
+}
+
 /// The load errors and unsupported members found so far.
 #[derive(Default)]
 pub(super) struct Found {
     /// The first place a watchdog stopped the load: the report is then this alone.
     pending: Option<LoadError>,
+    /// What the checks before the loader found ([`Found::before`]), by path, each with whether the
+    /// loader found the same mistake.
+    before: BTreeMap<Vec<u16>, (LoadError, bool)>,
+    /// How many errors the loader reported, those that repeat a mistake included.
+    pushed: usize,
     invalid: First,
     unsupported: First,
 }
 
 impl Found {
     pub(super) fn push(&mut self, mut e: LoadError) {
+        self.pushed += 1;
+        if self.repeats(&e) {
+            return;
+        }
         match &mut e {
             LoadError::Invalid {
                 path,
@@ -154,17 +174,17 @@ impl Found {
                 source,
                 ..
             } => {
-                cut(path, 1);
+                let hash = cut(path, 1);
                 cut(message, 0);
                 if let Some(SourceSpan { pointer, .. }) = source {
                     cut(pointer, 1);
                 }
-                self.invalid.push(e);
+                self.invalid.push(e, hash);
             }
             LoadError::Unsupported { path, what } => {
-                cut(path, 1);
+                let hash = cut(path, 1);
                 cut(what, 0);
-                self.unsupported.push(e);
+                self.unsupported.push(e, hash);
             }
             LoadError::Pending { path } => {
                 cut(path, 1);
@@ -173,49 +193,65 @@ impl Found {
         }
     }
 
-    /// How many were found, which tells whether a step found any.
-    pub(super) fn len(&self) -> usize {
-        self.invalid.total + self.unsupported.total + usize::from(self.pending.is_some())
+    /// How many errors the loader reported, which tells whether a step reported any.
+    pub(super) fn pushed(&self) -> usize {
+        self.pushed
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.pushed == 0 && self.before.is_empty()
     }
 
-    /// Reports `e`, the schema's view of a document the loader has read, unless the loader says the
-    /// same: an error at its member or below it stands for `e`. One at a member above says less
-    /// than `e`, which takes its place. So one mistake is one error, at the deeper path.
-    pub(super) fn push_schema(&mut self, e: LoadError) {
-        let below = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|r| r.starts_with('/'));
-        let path = e.path();
-        let kept = &self.invalid.kept;
-        if kept
-            .values()
-            .any(|k| k.path() == path || below(k.path(), path))
-        {
-            return;
+    /// Adds `e`, found by a check of the whole document before the loader reads it: its schema or
+    /// its NFC. The loader may find the same mistake, which [`Found::push`] then reports once.
+    pub(super) fn before(&mut self, e: LoadError) {
+        let path = e.path().encode_utf16().collect();
+        self.before.entry(path).or_insert((e, false));
+    }
+
+    /// Whether an earlier check found a mistake at `path`.
+    pub(super) fn found_at(&self, path: &str) -> bool {
+        let path: Vec<u16> = path.encode_utf16().collect();
+        self.before.contains_key(&path)
+    }
+
+    /// Whether an earlier check found the loader's error `e` at a member inside its own, which says
+    /// more. `e` in turn stands for what they found at its member or around it. So one mistake is
+    /// one error, at the deeper path. A member they refuse is not reported as unsupported.
+    fn repeats(&mut self, e: &LoadError) -> bool {
+        if self.before.is_empty() {
+            return false;
+        }
+        let unsupported = matches!(e, LoadError::Unsupported { .. });
+        let slash = u16::from(b'/');
+        let mut path: Vec<u16> = e.path().encode_utf16().collect();
+        path.push(slash);
+        for at in (0..path.len()).filter(|&at| path[at] == slash) {
+            if let Some((_, repeated)) = self.before.get_mut(&path[..at]) {
+                if unsupported {
+                    return true;
+                }
+                *repeated = true;
+            }
         }
         // A limit of the document itself, at the empty path, says nothing of its members.
-        let above = |k: &LoadError| {
-            k.registry_code() == "load" && !k.path().is_empty() && below(path, k.path())
-        };
-        let coarse = kept.iter().rfind(|(_, k)| above(k));
-        if let Some(key) = coarse.map(|(key, _)| key.clone()) {
-            // Once errors were dropped, taking one out would leave the list short.
-            if self.invalid.total > MAX_ERRORS {
-                return;
-            }
-            self.invalid.kept.remove(&key);
-            self.invalid.total -= 1;
-        }
-        self.push(e);
+        let inside = self.before.range(path.clone()..).next();
+        e.registry_code() == "load"
+            && path.len() > 1
+            && inside.is_some_and(|(p, _)| p.starts_with(&path))
     }
 
-    pub(super) fn finish(self) -> LoadErrors {
+    pub(super) fn finish(mut self) -> LoadErrors {
+        for (e, repeated) in std::mem::take(&mut self.before).into_values() {
+            if !repeated {
+                self.push(e);
+            }
+        }
         let Self {
             pending,
             invalid,
             mut unsupported,
+            ..
         } = self;
         if let Some(e) = pending {
             return LoadErrors {
@@ -230,7 +266,7 @@ impl Found {
         let found = unsupported.kept.len();
         unsupported.kept.retain(|(path, ..), _| {
             let first = |from: &[u16]| {
-                let mut next = invalid.kept.range((from.to_vec(), 0, "")..);
+                let mut next = invalid.kept.range((from.to_vec(), 0, "", 0)..);
                 next.next().map(|((p, ..), _)| p)
             };
             let mut inside = path.clone();
@@ -254,16 +290,23 @@ impl Found {
 }
 
 /// Cuts `s` to [`MAX_PATH`] characters, with `…` and the characters it had in parentheses after
-/// them. `hidden` characters more count in both: 1 for a field path, whose `#` `s` leaves out.
-fn cut(s: &mut String, hidden: usize) {
+/// them. `hidden` characters more count in both: 1 for a field path, whose `#` `s` leaves out and
+/// whose escapes stay whole. Returns the hash of an `s` that was cut, or 0.
+fn cut(s: &mut String, hidden: usize) -> u64 {
     let max = MAX_PATH - hidden;
     let Some(length) = chars_past(s, max) else {
-        return;
+        return 0;
     };
-    let at = s.char_indices().nth(max).map_or(s.len(), |(at, _)| at);
+    let mut hash = DefaultHasher::new();
+    s.hash(&mut hash);
+    let mut at = s.char_indices().nth(max).map_or(s.len(), |(at, _)| at);
+    if hidden == 1 && s[..at].ends_with('~') {
+        at -= 1;
+    }
     s.truncate(at);
     s.push_str(&format!("…({})", length + hidden));
     s.shrink_to_fit();
+    hash.finish()
 }
 
 #[cfg(test)]
@@ -307,8 +350,8 @@ mod tests {
             ("", "/a", vec!["", "/a"]),
         ] {
             let mut found = Found::default();
+            found.before(invalid(schema, "schema"));
             found.push(invalid(loader, "loader"));
-            found.push_schema(invalid(schema, "schema"));
             let report = found.finish();
             assert_eq!(report.total(), reported.len());
             let paths: Vec<_> = report.iter().map(LoadError::path).collect();
@@ -349,6 +392,10 @@ mod tests {
             let long = LoadErrors::from(invalid(&path(5_000), ""));
             assert_eq!(long[0].path(), format!("{}…(5002)", path(4_094)));
         }
+        // An escape is not split.
+        let long = format!("/{}~0", "p".repeat(4_093));
+        let cut = LoadErrors::from(invalid(&long, ""));
+        assert_eq!(cut[0].path(), format!("{}…(4097)", &long[..4_094]));
     }
 
     #[test]

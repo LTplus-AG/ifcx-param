@@ -83,7 +83,10 @@ it emits no record of its own where it stands, only within its boolean's `operan
 ## Watchdogs and per-file limits
 
 These have no code and are not errors. A watchdog on memory may also stop a load: the document is
-then pending, neither loaded nor refused, and its report holds no error. A watchdog is an implementation limit and is not
+then pending, neither loaded nor refused, and its report holds no error. The npm package measures
+the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
+the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
+address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
 conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. A
 `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6

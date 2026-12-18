@@ -1226,7 +1226,7 @@ fn load_rules_round_six() {
     )
     .is_ok());
     let not_nfc = with(r#""label": {"en": "é"}"#);
-    assert_eq!(invalid_at(&not_nfc), "");
+    assert_eq!(invalid_at(&not_nfc), "/label/en");
 }
 
 /// `limitString` caps a string read from an input, not a derived string: a derived literal of

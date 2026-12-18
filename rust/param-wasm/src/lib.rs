@@ -6,9 +6,12 @@
 //! Every value crosses as JSON text, which the npm package's wrapper parses: the crate's JSON
 //! is RFC 8785, so numbers read back as the same doubles. No kernel: flex returns records.
 
+use std::alloc::System;
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::sync::Once;
 
+use cap::Cap;
 use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
 use ifcx_param::document::{report, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
@@ -18,29 +21,35 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct ParamDocument(Document, Documents);
 
-/// Documents and supplied meshes by digest, every mesh given on the pin list, and the bytes of
-/// linear memory past which the call in progress is pending.
+/// Documents and supplied meshes by digest, every mesh given on the pin list, and the live bytes
+/// past which the call in progress is pending.
 #[derive(Default)]
 struct Documents(BTreeMap<String, String>, Meshes, Cell<usize>);
 
-/// The bytes of linear memory a load or an evaluation may grow to. Writing a result as JSON can
-/// take twice as much again, which keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
+/// Counts the live bytes of the module, so that a call is measured by what it uses itself and not
+/// by the linear memory, which never shrinks.
+#[global_allocator]
+static LIVE: Cap<System> = Cap::new(System, usize::MAX);
+
+/// The live bytes a load or an evaluation may add. Writing a result as JSON can take twice as much
+/// again, which keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
 const LIMIT: usize = 402_653_184;
 
-/// The bytes of linear memory, which grows and never shrinks; 0 off wasm, where the module is
-/// only type-checked.
-fn memory() -> usize {
-    #[cfg(target_arch = "wasm32")]
-    return core::arch::wasm32::memory_size::<0>() * 65_536;
-    #[cfg(not(target_arch = "wasm32"))]
-    0
-}
+/// The live bytes past which every call is pending, whatever it adds: what is left of the 4 GiB a
+/// wasm module can address is about what one call can take.
+const FULL: usize = 3_221_225_472;
+
+/// Reads the tables the crate keeps once it has used them, so that no call counts them as its own:
+/// the schemas and the settable attributes.
+const TABLES: &str = r#"{"form": "canonical", "kind": "definition", "id": "a.org/b",
+    "version": "1.0.0", "language": "ifcx-param/1.0", "ifc": {"type": {"Name": 1}}}"#;
 
 impl Documents {
-    /// Starts a call that may grow the memory to [`LIMIT`], or use what an earlier call grew and
-    /// freed.
+    /// Starts a call that may add [`LIMIT`] live bytes.
     fn start(&self) -> &Self {
-        self.2.set(LIMIT.max(memory()));
+        static READ: Once = Once::new();
+        READ.call_once(|| drop(Document::load(TABLES)));
+        self.2.set(FULL.min(LIVE.allocated().saturating_add(LIMIT)));
         self
     }
 }
@@ -55,7 +64,7 @@ impl Resolve for Documents {
     }
 
     fn exhausted(&self) -> bool {
-        memory() > self.2.get()
+        LIVE.allocated() > self.2.get()
     }
 }
 

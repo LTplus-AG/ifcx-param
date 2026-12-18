@@ -34,10 +34,11 @@
 //!
 //! The names of a document are checked first (`limitName`), and a longer one stops the load. Then
 //! it is checked against `spec/schemas/definition-canonical-1.schema.json`
-//! (`spec/wire-schemas.md`, Use), whose first failure is one load error, and by the loader in
-//! full: a failure in one member does not stop the members beside it. [`LoadErrors`] holds the
-//! first 1,000 load errors by field path and the total (`spec/evaluation.md`, Load report). An expression that reads a name whose declaration failed is not
-//! checked further, so one mistake is reported once. [`LoadError::Unsupported`] marks a member
+//! (`spec/wire-schemas.md`, Use), whose first failure in each declaration is a load error, and by
+//! the loader in full: a failure in one member does not stop the members beside it. [`LoadErrors`]
+//! holds the first 1,000 load errors by field path and the total (`spec/evaluation.md`, Load
+//! report). An expression that reads a name whose declaration failed is not checked further, so
+//! one mistake is reported once. [`LoadError::Unsupported`] marks a member
 //! the slice cannot evaluate; the load rules inside that member are not checked, so the list
 //! makes no claim about them. A frame with `rotate` (1.3) is a load error in an earlier document
 //! and unsupported from 1.3, whether on an op or a port.
@@ -87,6 +88,7 @@ pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, Instan
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
+pub(crate) use report::declaration;
 use report::Found;
 pub use report::LoadErrors;
 pub(crate) use report::MAX_ERRORS;
@@ -227,12 +229,6 @@ impl LoadError {
 
 fn invalid(path: &str, message: impl Into<String>) -> LoadError {
     coded("load", path, message)
-}
-
-/// The definition schema check (`spec/wire-schemas.md`, Use): the first failure.
-fn schema(document: &Value) -> Option<LoadError> {
-    let failed = check_definition(document).err()?;
-    Some(invalid(&failed.path, failed.message))
 }
 
 /// A load error with registry code `code`.
@@ -677,26 +673,6 @@ fn later_op(node: &Node, release: &str) -> Option<&'static str> {
     None
 }
 
-/// Whether every string and member name of the document is in NFC, as lowering writes them.
-fn all_nfc(doc: &Value) -> bool {
-    let is_nfc = |s: &str| crate::expr::nfc(s) == s;
-    let mut stack = vec![doc];
-    while let Some(v) = stack.pop() {
-        match v {
-            Value::String(s) if !is_nfc(s) => return false,
-            Value::Array(a) => stack.extend(a),
-            Value::Object(m) => {
-                if !m.keys().all(|k| is_nfc(k)) {
-                    return false;
-                }
-                stack.extend(m.values());
-            }
-            _ => {}
-        }
-    }
-    true
-}
-
 /// Whether an object is an expression node: exactly `op` and `args`, as the reference
 /// `isAstNode` reads it. Any other object is data, whatever its keys.
 pub(crate) fn is_expr(m: &BTreeMap<String, Value>) -> bool {
@@ -832,9 +808,9 @@ impl Definition {
             return Self::load_source_in(parsed, nest);
         }
         let bytes = canonical_string(&parsed).map_err(LoadError::from_json)?;
-        names::check(&parsed)?;
+        let found = names::check(&parsed, false)?;
         let nested = nest.prepare(&parsed);
-        let def = Self::load_prepared(&bytes, &parsed, nested, nest)?;
+        let def = Self::load_prepared(&bytes, &parsed, nested, nest, found)?;
         Ok((def, bytes, parsed))
     }
 
@@ -843,23 +819,33 @@ impl Definition {
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
             return Err(invalid("", "the bytes are not in canonical form").into());
         }
-        names::check(&document)?;
+        let found = names::check(&document, false)?;
         let nested = nest.prepare(&document);
-        Self::load_prepared(bytes, &document, nested, nest).map_err(|f| f.errors)
+        Self::load_prepared(bytes, &document, nested, nest, found).map_err(|f| f.errors)
     }
 
     /// Loads `document`, whose canonical bytes are `bytes`, once its names are checked and its
-    /// nested definitions are resolved.
+    /// nested definitions are resolved. `found` is what that check found besides.
     fn load_prepared(
         bytes: &str,
         document: &Value,
         nested: nest::Prepared,
         nest: &nest::Nest<'_>,
+        mut found: Found,
     ) -> Result<Self, LoadFailure> {
+        // Every other rule depends on the form.
+        let form = document.get_member("form");
+        if matches!(document, Value::Object(_)) && form != Some(&Value::String("canonical".into()))
+        {
+            return Err(invalid("/form", "missing, or not source or canonical").into());
+        }
+        for failed in check_definition(document) {
+            found.before(invalid(&failed.path, failed.message));
+        }
         let loader = Loader {
             nested,
             host: Some(nest.resolver),
-            schema: schema(document),
+            errors: found,
             ..Loader::default()
         };
         loader.load(document, digest(bytes.as_bytes()))
@@ -881,13 +867,14 @@ impl Definition {
         // Each form is dropped once the next is made: a document can take 100 times its bytes.
         let source = normalise_source(&document);
         drop(document);
-        names::check(&source)?;
+        let found = names::check(&source, true)?;
         // Both loads below read the nested definitions resolved here.
         let nested = nest.prepare(&source);
         let loader = Loader {
             source: true,
             nested: nested.clone(),
             host: Some(nest.resolver),
+            errors: found,
             ..Loader::default()
         };
         // The digests are taken from the canonical form below.
@@ -902,7 +889,7 @@ impl Definition {
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
         let parsed = parse_document(&bytes).map_err(LoadError::from_json)?;
-        let stored = Self::load_prepared(&bytes, &parsed, nested, nest)?;
+        let stored = Self::load_prepared(&bytes, &parsed, nested, nest, Found::default())?;
         Ok((
             Self {
                 evaluation_digest: stored.evaluation_digest,
@@ -970,9 +957,6 @@ struct Loader<'r> {
     /// The load errors found so far (E2). Each method reports into it and goes on with the
     /// members beside the failing one; the document loads only when it stays empty.
     errors: Found,
-    /// The first schema failure of a canonical document, reported unless the
-    /// loader says the same ([`Found::push_schema`]).
-    schema: Option<LoadError>,
     /// Names whose declaration failed or is unsupported: enums, inputs, derived values and
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
@@ -1025,16 +1009,8 @@ impl Loader<'_> {
         r.map_err(|e| self.report(e)).ok()
     }
 
-    /// Reports the schema failure, unless the loader reported the same.
-    fn report_schema(&mut self) {
-        if let Some(e) = self.schema.take() {
-            self.errors.push_schema(e);
-        }
-    }
-
     /// What the load reports.
-    fn finish(mut self) -> LoadErrors {
-        self.report_schema();
+    fn finish(self) -> LoadErrors {
         self.errors.finish()
     }
 
@@ -1087,10 +1063,6 @@ impl Loader<'_> {
         doc: &Value,
     ) -> Result<(Definition, BTreeMap<usize, Value>), LoadFailure> {
         let top = obj(doc, "")?;
-        // Source form is normalised before it loads; its expression text keeps the author's.
-        if !self.source && !all_nfc(doc) {
-            self.report(invalid("", "a string or member name not in NFC"));
-        }
         // Every release rule reads the language: without one, loading stops here.
         let language = match str_member(top, "language", "") {
             Ok(l) => l.to_string(),
@@ -1250,7 +1222,6 @@ impl Loader<'_> {
         if let Some(e) = mixed_solids(&self.graph, &entries) {
             self.report(e);
         }
-        self.report_schema();
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
             .into_iter()
@@ -1489,6 +1460,10 @@ impl Loader<'_> {
         let Some(ifc) = ifc.and_then(|i| self.keep(obj(i, "/ifc"))) else {
             return out;
         };
+        // A class that is wrong has its own error, and allows nothing to check against.
+        if self.errors.found_at("/class") {
+            return out;
+        }
         self.only(ifc, &["type", "occurrence"], "/ifc");
         for node in ["occurrence", "type"] {
             let Some(attrs) = ifc.get(node) else { continue };
@@ -1550,22 +1525,22 @@ impl Loader<'_> {
         };
         for (name, members) in enums {
             let path = format!("/enums/{}", token(name));
-            let before = self.errors.len();
+            let before = self.errors.pushed();
             let ids = match members {
                 Value::Array(members) => members
                     .iter()
-                    .filter_map(|m| match m {
-                        Value::Object(o) => {
-                            self.only(o, &["id", "code", "label", "description"], &path);
-                            self.keep(str_member(o, "id", &path).map(str::to_string))
-                        }
-                        _ => {
+                    .enumerate()
+                    .filter_map(|(i, m)| {
+                        let path = format!("{path}/{i}");
+                        let Value::Object(o) = m else {
                             self.report(invalid(
                                 &path,
                                 "a member that is not an object, as canonical form writes it",
                             ));
-                            None
-                        }
+                            return None;
+                        };
+                        self.only(o, &["id", "code", "label", "description"], &path);
+                        self.keep(str_member(o, "id", &path).map(str::to_string))
                     })
                     .collect::<Vec<_>>(),
                 _ => {
@@ -1573,7 +1548,7 @@ impl Loader<'_> {
                     Vec::new()
                 }
             };
-            if self.errors.len() == before {
+            if self.errors.pushed() == before {
                 let declared = self.scope.declare_enum(name, ids.iter().cloned());
                 if self
                     .keep(declared.map_err(|e| expr_error(&path, e)))
