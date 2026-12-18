@@ -356,10 +356,12 @@ const IFC_ATTRIBUTES = {
     // The attributes IfcWindowType and IfcDoorType have in IFC4 and IFC4.3.
     IfcWindow: { PartitioningType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedPartitioningType: 'text' },
     IfcDoor: { OperationType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedOperationType: 'text' },
+    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
   },
   occurrence: {
     '*': { PredefinedType: 'enum', ObjectType: 'text', Description: 'text', Tag: 'text' },
     IfcWindow: { OverallWidth: 'length', OverallHeight: 'length' }, IfcDoor: { OverallWidth: 'length', OverallHeight: 'length' },
+    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
   },
 };
 const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;

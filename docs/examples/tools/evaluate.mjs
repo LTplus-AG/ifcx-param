@@ -198,8 +198,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       // The quotient rounds to an integral double and is not range-checked; the result is when both
       // arguments are integers (open item builtins.md B1).
       case 'roundTo': {
-        // A null cell reads as 0 here; Annex C item 60 makes using it an evaluation error. An illegal integer operand is a tool error.
-        const [x, st] = a.map((e) => ev(e) ?? 0); const intOp = isInt(n);
+        // An illegal integer operand is a tool error.
+        const [x, st] = a.map(ev); const intOp = isInt(n);
         if (intOp && !(Number.isSafeInteger(x) && Number.isSafeInteger(st))) throw new Error('roundTo takes two integers');
         if (!(st > 0)) fail('roundTo step must be positive', 'roundToStep');
         if (!intOp) return finite(roundHalfEven(x / st) * st);
@@ -240,10 +240,12 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const col = colNode.args[0]; const mode = modeNode.args[0];
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
     const keys = ev(keysNode);
+    // Every position an expression's value reaches uses it, so an unset result is an error here.
+    const cell = (row) => norm(si(own(row, col)) ?? fail(`null cell in column ${col}`, 'unsetCell'));
     // A row with a null key cell is skipped by every mode.
     const rows = Object.values(t.rows).filter((row) => t.keys.every((k) => own(row, k) != null));
     if (mode === 'exact') {
-      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return norm(si(own(row, col)));
+      for (const row of rows) if (t.keys.every((k, i) => si(own(row, k)) === keys[i])) return cell(row);
       fail('exact lookup miss', 'lookupMiss');
     }
     // nearest and range take one numeric key column.
@@ -257,7 +259,7 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       } else if (v <= k && (!best || v > keyOf(best))) best = row;
     }
     if (!best) fail(mode === 'range' ? 'range lookup below the first key' : 'nearest lookup with no set key', 'lookupMiss');
-    return norm(si(own(best, col)));
+    return cell(best);
   };
   const checks = {}; const errors = {};
   // Derived values are evaluated on demand: one that nothing reads cannot fail the run. An error in

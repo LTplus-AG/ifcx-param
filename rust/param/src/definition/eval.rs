@@ -66,7 +66,7 @@ pub enum Failure {
         /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `polygon`,
         /// `nonFinite` (an outline point, at the profile, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `portPhases`, or the registry code an expression raises.
+        /// `frameAxis`, `portPhases`, `ifcBound`, or the registry code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -738,9 +738,12 @@ impl Definition {
                 ports.insert(port.id.clone(), p);
             }
         }
-        for (path, pointer, node) in &self.outputs {
-            if context.generated || !pointer.starts_with("/ifc/type/") {
-                run.eval_at(node, path, pointer)?;
+        for out in &self.outputs {
+            if context.generated || !out.pointer.starts_with("/ifc/type/") {
+                let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
+                if !out.bound.holds(&v) {
+                    return Err(Run::fail(out.path.clone(), "ifcBound"));
+                }
             }
         }
         let (partition, collision) = partition(&representations, &envelopes);
