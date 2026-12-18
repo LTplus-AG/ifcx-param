@@ -5,8 +5,7 @@
 // Reference computations for spec/ops.md (tessellation and mesh rules) and
 // spec/transforms-identity.md (frames and generated identity). Every step is the binary64
 // operation the text writes, in its order. sin and cos are parameters: the text requires the
-// ADR 0004 functions, which JavaScript does not have, so only results that use no trig are
-// conformance vectors.
+// ADR 0004 functions, which trig.mjs gives and the engine's Math does not.
 
 import { uuidv5, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
 import { r6 as round6 } from '../../docs/examples/tools/mesh.mjs';
@@ -120,6 +119,14 @@ export function earClip(L) {
   return tris;
 }
 
+// The cap of the rectangle L, corners in order: a `rectangle` profile's or a `block`'s. Its width
+// and height are finite, or an orient would be inf × 0 (O7, ruled 2026-12-11). With both finite
+// none is NaN: one product of each orient has a factor 0.
+export function finiteExtent(L) {
+  if (![L[1][0] - L[0][0], L[2][1] - L[1][1]].every(Number.isFinite)) fail('cap extent not finite');
+}
+const rectangleCap = (L) => { finiteExtent(L); return earClip(L); };
+
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
 // Outline loops of a profile op with evaluated members, in the profile plane, each point checked
@@ -138,7 +145,7 @@ export function profileLoops(p, trig) {
 }
 
 // A polygonal outline's cap: a polygon's, clipped in outlines(), or a rectangle's, clipped here.
-const capOf = (lp) => lp.cap ?? earClip(lp.outer);
+const capOf = (lp) => lp.cap ?? rectangleCap(lp.outer);
 
 function outlines(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
@@ -214,7 +221,7 @@ export function block(b) {
   const [[x0, x1], [y0, y1], [z0, z1]] = [b.x, b.y, b.z];
   for (const [lo, hi] of [b.x, b.y, b.z]) if (!(lo < hi)) fail('interval bounds not increasing');
   const L = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  return prism({ outer: L, cap: earClip(L) }, z0, z1);
+  return prism({ outer: L, cap: rectangleCap(L) }, z0, z1);
 }
 
 export function extrude(e, trig) {

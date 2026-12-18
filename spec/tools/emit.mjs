@@ -31,6 +31,8 @@ const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(
 const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
 
 function profileRecord(p, ev) {
+  // How a record carries a profile's own frame is not settled (Annex C item 54).
+  if (p.at !== undefined) throw new Error('no record for a profile with its own at');
   if (p.op === 'polygon') return { profile: 'polygon', points: polygonOutline(ev(p.points)) };
   if (!Object.hasOwn(PROFILES, p.op)) throw new Error(`no record for profile ${p.op}`);
   const r = { profile: p.op, origin: p.origin === undefined ? [0, 0] : ev(p.origin) };

@@ -1254,6 +1254,44 @@
         }
       ]
     },
+    "example.org/test/wide-block@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/wide-block",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "u": "m"
+          }
+        },
+        "height": {
+          "type": "length",
+          "default": {
+            "q": "1",
+            "u": "m"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "wide",
+              "op": "block",
+              "x": "= [-width, width]",
+              "y": "= [-height, height]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/flat-extrude@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -2394,6 +2432,8 @@
     {"id":"revolve-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{"angle":{"q":"90","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
     {"id":"extrude-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-extrude@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
     {"id":"block-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-block@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0"}}},
+    {"id":"block-infinite-width","section":"ops.md#cap-triangulation","note":"finite bounds whose difference overflows, so an orient of the cap would be inf x 0; the code does not depend on a kernel (O7)","definition":"example.org/test/wide-block@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonFinite","path":"#/representations/0/ops/0"}}},
+    {"id":"block-infinite-extent","section":"ops.md#cap-triangulation","note":"width and height overflow: every orient would be NaN, and the extent is tested before the ears, so this is nonFinite, not capTriangulation","definition":"example.org/test/wide-block@1.0.0","flex":{"values":{"height":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonFinite","path":"#/representations/0/ops/0"}}},
     {"id":"flex-material-unset-read","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset, and a solid that reads it is unsetInput","definition":"example.org/test/optmat@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"#/representations/0/ops/0/material"}}},
     {"id":"flex-material-unset-unread","section":"value-resolution.md#flex-cases","note":"a flex case has no missingMaterial: an optional material input it leaves out, with no default, is unset; nothing reads it, so the instance evaluates","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"read":false}},"expect":{"status":"current","values":{"mat":null,"read":false}}},
     {"id":"node-material-optional-missing","section":"value-resolution.md#resolution-table","note":"on the carrier the flex rule does not apply: an occurrence that supplies no key for an optional material with no default is missingMaterial","nodes":{"occ":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/optmat@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"missingMaterial","node":"occ","attribute":"ifcxparam::value::org.example::test.optmat::mat"}]}},

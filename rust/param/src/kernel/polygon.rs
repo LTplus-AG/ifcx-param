@@ -87,12 +87,29 @@ fn two_equal(points: &[[f64; 2]]) -> bool {
 /// (O7, ruled 2026-12-11). Then no orient and no fold product the tests below compute overflows,
 /// whatever order they take the pairs and corners in (`spec/ops.md`, Decisions, O7).
 fn extent_fits(points: &[[f64; 2]]) -> bool {
+    let [w, h] = extent(points);
+    let e = w.max(h);
+    ((e * e) * 2.0).is_finite()
+}
+
+/// The width and height of an outline.
+fn extent(points: &[[f64; 2]]) -> [f64; 2] {
     let (lo, hi) = points.iter().fold(
         ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
         |(lo, hi), &[u, v]| ([lo[0].min(u), lo[1].min(v)], [hi[0].max(u), hi[1].max(v)]),
     );
-    let e = (hi[0] - lo[0]).max(hi[1] - lo[1]);
-    ((e * e) * 2.0).is_finite()
+    [hi[0] - lo[0], hi[1] - lo[1]]
+}
+
+/// The cap of the rectangle `o`, a `rectangle` profile's or a `block`'s outline, tested:
+/// `nonFinite` when its width or height is not finite, where an orient would be inf × 0 (O7),
+/// then its ears. With both finite no orient is NaN, since the sides are parallel to the axes
+/// and one product of each orient has a factor 0.
+pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Invalid> {
+    if !extent(o).iter().all(|d| d.is_finite()) {
+        return Err(Invalid::NonFinite);
+    }
+    ears(o, steps).map(drop)
 }
 
 /// orient(a, b, c) of `spec/ops.md`, Cap triangulation.
@@ -170,6 +187,8 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
 /// that point remains. Such a corner is skipped; the others are tested in the pass's order, and
 /// the first ear among them is the pass's first ear. Each corner or point a test reads is a
 /// step.
+///
+/// No orient may be NaN: [`outline`] and [`rectangle_cap`] test the extent first.
 pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();

@@ -46,11 +46,11 @@ const VECTORS: &[Vectors] = vectors![
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),
     ("lowering.json", Lowering, 244, 244),
-    ("meshes.json", Meshes, 56, 0),
+    ("meshes.json", Meshes, 68, 68),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 7),
-    ("resolution.json", Resolution, 187, 187),
-    ("transforms.json", Transforms, 19, 0),
+    ("resolution.json", Resolution, 189, 189),
+    ("transforms.json", Transforms, 19, 19),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -941,6 +941,129 @@ fn hash_preimages_are_computed_not_read() {
             .filter(|c| c.id.starts_with(&format!("{list}/")) && matches!(c.outcome, Fail(_)))
             .count();
         assert_eq!(failed, n, "{list}");
+    }
+}
+
+/// Every value of the mesh and frame vectors is computed: each case fails once a value it expects
+/// changes, and once an input it computes from does.
+#[test]
+fn meshes_and_frames_are_computed_not_read() {
+    /// Changes the first number of `v`, at any depth.
+    fn nudge(v: &mut Value) {
+        match v {
+            Value::Array(a) => nudge(&mut a[0]),
+            Value::Object(m) => nudge(m.values_mut().next().expect("a member")),
+            Value::Number(n) => *n += 1.0,
+            Value::String(s) => {
+                let x: f64 = s.parse().expect("a number");
+                *s = canonical_string(&Value::Number(x + 1.0)).expect("finite");
+            }
+            other => panic!("no number: {other:?}"),
+        }
+    }
+    let reason = |v: &mut Value| *v = Value::String("no such reason".into());
+    // The reason of another error of the same list, whose code or path differs.
+    let other = |v: &mut Value| {
+        let is = |s: &str| *v == Value::String(s.into());
+        let swapped = match () {
+            _ if is("length not normal") => "not orthogonal",
+            _ if is("not orthogonal") => "length not normal",
+            _ if is("two points equal") => "zero area",
+            _ => "two points equal",
+        };
+        *v = Value::String(swapped.into());
+    };
+    type Edit<'a> = &'a dyn Fn(&mut Value);
+    let edits: &[(&str, Kind, &str, &str, Edit)] = &[
+        ("meshes.json", Kind::Meshes, "round6", "rounded", &nudge),
+        ("meshes.json", Kind::Meshes, "round6", "v", &nudge),
+        ("meshes.json", Kind::Meshes, "segments", "segments", &nudge),
+        (
+            "meshes.json",
+            Kind::Meshes,
+            "segmentErrors",
+            "error",
+            &reason,
+        ),
+        (
+            "meshes.json",
+            Kind::Meshes,
+            "segmentErrors",
+            "error",
+            &other,
+        ),
+        ("meshes.json", Kind::Meshes, "cases", "points", &nudge),
+        (
+            "meshes.json",
+            Kind::Meshes,
+            "cases",
+            "faceVertexIndices",
+            &nudge,
+        ),
+        ("meshes.json", Kind::Meshes, "errors", "error", &reason),
+        ("meshes.json", Kind::Meshes, "errors", "error", &other),
+        ("transforms.json", Kind::Transforms, "cases", "axes", &nudge),
+        (
+            "transforms.json",
+            Kind::Transforms,
+            "cases",
+            "point",
+            &nudge,
+        ),
+        (
+            "transforms.json",
+            Kind::Transforms,
+            "cases",
+            "result",
+            &nudge,
+        ),
+        (
+            "transforms.json",
+            Kind::Transforms,
+            "placements",
+            "transform",
+            &nudge,
+        ),
+        (
+            "transforms.json",
+            Kind::Transforms,
+            "errors",
+            "error",
+            &reason,
+        ),
+        (
+            "transforms.json",
+            Kind::Transforms,
+            "errors",
+            "error",
+            &other,
+        ),
+    ];
+    for &(name, kind, list, member, edit) in edits {
+        let source = VECTORS.iter().find(|v| v.file == name).unwrap().source;
+        let Value::Object(mut file) = parse(source).unwrap() else {
+            panic!("an object")
+        };
+        // Only the edited list runs.
+        for (k, v) in file.iter_mut() {
+            if let (Value::Array(cases), true) = (v, k != list) {
+                cases.clear();
+            }
+        }
+        let Some(Value::Array(cases)) = file.get_mut(list) else {
+            panic!("no {list}")
+        };
+        assert!(!cases.is_empty());
+        for case in cases.iter_mut() {
+            let Value::Object(case) = case else {
+                panic!("a case")
+            };
+            edit(case.get_mut(member).expect("the member"));
+        }
+        let report = run(kind, &canonical_string(&Value::Object(file)).unwrap()).unwrap();
+        for case in report.cases {
+            assert!(matches!(case.outcome, Fail(_)), "{member}: {case:?}");
+        }
     }
 }
 

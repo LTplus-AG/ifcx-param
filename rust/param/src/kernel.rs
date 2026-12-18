@@ -130,9 +130,10 @@ pub trait Kernel {
     ///
     /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
     /// in the order the rules give. The outputDigest and baked node path hash both lists, so
-    /// any other mesh, even one with the same surface, bakes differently. The crate meters the
-    /// mesh against `limitOutput`, then rejects any mesh but the rules' one, then reports a
-    /// placed point that is not finite (`nonFinite`).
+    /// any other mesh, even one with the same surface, bakes differently. Before it calls the
+    /// kernel, the crate places the rules' mesh and reports a point that is not finite
+    /// (`nonFinite`), so that error does not depend on the kernel. Then it meters the kernel's
+    /// mesh against `limitOutput` and rejects any mesh but the rules' one.
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 
     /// The solid of `outline` turned by `angle` radians about local y, by the right-hand rule,
@@ -151,8 +152,9 @@ pub trait Kernel {
 /// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
 /// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
-/// assumes an outline that passed the polygon tests of O7, the extent bound among them: past
-/// it, an orientation can overflow and the cap is not the rules' one.
+/// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
+/// them, and a `rectangle` or `block` a finite width and height. Past them an orientation can
+/// overflow and the cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.

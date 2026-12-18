@@ -14,7 +14,7 @@ use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
 
 mod common;
-use common::{load, load_counting, on_a_small_stack};
+use common::{canon, load, load_counting, on_a_small_stack};
 
 const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -131,6 +131,11 @@ fn shared_uses_evaluate_as_separate_instances() {
     assert!(get(get(Some(eval.records()), "representations"), "Body").is_none());
     let (frames, child) = &eval.shared_children()["u"];
     assert!(frames.is_empty());
+    assert_eq!(
+        canon(&eval.shared_transform("u").expect("a finite frame")),
+        r#"{"transform":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]}"#
+    );
+    assert_eq!(eval.shared_transform("v"), None);
     assert_eq!(body(child).len(), 1);
     assert_eq!(
         get(get(Some(child.source_preimage()), "context"), "handedness"),

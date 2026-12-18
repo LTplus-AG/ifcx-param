@@ -6,11 +6,12 @@
 //   node tools/vectors.mjs           check (CI)
 //   node tools/vectors.mjs --write   regenerate
 // Numbers whose exact binary64 value matters are strings, written as JavaScript writes them
-// (shortest round trip; "-0" for negative zero). Only trig-free cases are vectors.
+// (shortest round trip; "-0" for negative zero). sin and cos are the pinned ones of trig.mjs.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import * as G from './geometry.mjs';
+import * as pinned from './trig.mjs';
 import { uuidv5, URL_NS, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
 import { hollowBend, translate, usdMesh, box, stats } from '../../docs/examples/tools/mesh.mjs';
 
@@ -22,7 +23,6 @@ const errorOf = (f) => {
   try { f(); } catch (e) { if (e instanceof G.GeometryError) return e.message; throw e; }
   throw new Error('an error case did not fail');
 };
-const noTrig = { sin: () => { throw new Error('trig in a vector'); }, cos: () => { throw new Error('trig in a vector'); } };
 const mapVals = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 const strFrame = (f) => mapVals(f, S);
 const numFrame = (f) => mapVals(f, N);
@@ -30,7 +30,7 @@ const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? st
 const SOLIDS = { block: G.block, extrude: G.extrude, revolve: G.revolve };
 const solid = (op) => {
   if (!Object.hasOwn(SOLIDS, op.op)) throw new Error(`no solid op ${op.op}`);
-  return SOLIDS[op.op](op, noTrig);
+  return SOLIDS[op.op](op, pinned);
 };
 
 // ---- identity.json ----
@@ -123,6 +123,7 @@ const mCase = (name, op, frames = []) => {
 };
 // The largest extent e with 2 × (e × e) finite, and the next double (O7, ruled 2026-12-11).
 const EXTENT = 9.480751908109176e153; const EXTENT_OVER = 9.480751908109177e153;
+const DEG90 = Math.PI / 2;
 const door = [[0, 0], [0.05, 0], [0.05, 2.05], [0.95, 2.05], [0.95, 0], [1, 0], [1, 2.1], [0, 2.1]];
 const meshes = {
   spec: 'spec/ops.md#meshes',
@@ -157,6 +158,21 @@ const meshes = {
       profile: { op: 'polygon', points: [[0, 0], [EXTENT, 0], [0, EXTENT]] } }),
     mCase('extrude of a polygon whose reflex point lies on a candidate ear\'s edge (blocking test inclusive)',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [4, 0], [4, 4], [2, 2], [0, 4]] } }),
+    mCase('extrude of a circle with an origin', { op: 'extrude', depth: 0.1, profile: { op: 'circle', radius: 0.02, origin: [0.3, -0.1] } }),
+    mCase('extrude of a circle of radius 1e12, where most changes of one unit in the last place of sin or cos move a point',
+      { op: 'extrude', depth: 1, profile: { op: 'circle', radius: 1e12 } }),
+    mCase('extrude of a hollow circle in a frame (pipe)', { op: 'extrude', depth: 0.5,
+      profile: { op: 'circleHollow', radius: 0.014, wall: 0.0012 } },
+      [{ origin: [0.1, 0.2, 0.3], axis: [1, 1, 0], refDirection: [1, -1, 0] }]),
+    mCase('revolve of a rectangle by 90 deg, 8 segments and two caps', { op: 'revolve', angle: DEG90,
+      profile: { op: 'rectangle', x: 0.2, y: 0.1, origin: [0.3, 0] } }),
+    mCase('revolve of a rectangle on the axis by 360 deg, no caps', { op: 'revolve', angle: 2 * Math.PI,
+      profile: { op: 'rectangle', x: 0.2, y: 0.1 } }),
+    mCase('revolve of a circle by 90 deg, a centre point for each cap', { op: 'revolve', angle: DEG90,
+      profile: { op: 'circle', radius: 0.05, origin: [0.2, 0] } }),
+    mCase('revolve of a hollow circle by 45 deg in the frame of a group (pipe elbow)', { op: 'revolve', angle: DEG90 / 2,
+      profile: { op: 'circleHollow', radius: 0.014, wall: 0.0012, origin: [0.042, 0] } },
+      [{ origin: [-0.042, 0, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }, { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }]),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],
@@ -183,6 +199,9 @@ const meshes = {
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
     ['rectangle whose origin plus size overflows', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: 1e308, y: 1, origin: [1e308, 0] } }],
     ['block bounds that overflow when scaled by 10^6', { op: 'block', x: [1e303, 2e303], y: [0, 1], z: [0, 1] }],
+    // x1 - x0 overflows, so an orient of the cap is inf x 0 (O7, ruled 2026-12-11).
+    ['block whose width is not finite', { op: 'block', x: [-1e308, 1e308], y: [0, 1], z: [0, 1] }],
+    ['block whose width and height are not finite', { op: 'block', x: [-1e308, 1e308], y: [-1e308, 1e308], z: [0, 1] }],
     ['revolve polygon with one point at x < 0', { op: 'revolve', angle: 1.5707963267948966,
       profile: { op: 'polygon', points: [[1, 0], [2, 0], [2, 1], [-0.1, 1]] } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => G.bake(solid(op), [])) })),
@@ -244,10 +263,9 @@ function blockKeepsBounds() {
   if (isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
-// Rules that need trig cannot be vectors: with V8's trig, every profile kind, extruded and revolved,
-// must give a closed mesh (each directed edge once, its reverse once) with positive volume.
+// Every profile kind, extruded and revolved, must give a closed mesh (each directed edge once, its
+// reverse once) with positive volume.
 function closedAndOutward() {
-  const trig = { sin: Math.sin, cos: Math.cos };
   const profiles = [
     { op: 'rectangle', x: 2, y: 1, origin: [1, 0.5] },
     { op: 'rectangleHollow', x: 2, y: 1, wall: 0.2, origin: [1, 0.5] },
@@ -262,8 +280,8 @@ function closedAndOutward() {
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
   for (const p of profiles) {
-    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, trig));
-    for (const deg of [30, 90, 200, 360]) check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: deg * 0.017453292519943295 }, trig));
+    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, pinned));
+    for (const deg of [30, 90, 200, 360]) check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: deg * 0.017453292519943295 }, pinned));
   }
 }
 
@@ -278,6 +296,7 @@ function fmt(v, ind = '') {
   return '{\n' + Object.entries(v).map(([k, x]) => i2 + JSON.stringify(k) + ': ' + fmt(x, i2)).join(',\n') + '\n' + ind + '}';
 }
 
+pinned.checkTrig();
 recompute();
 examplesFollowRules();
 blockKeepsBounds();

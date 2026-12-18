@@ -89,10 +89,6 @@ pub enum Kind {
 pub enum NotYet {
     /// Generated identity: UUIDv5 paths and IFC GlobalIds.
     Identity,
-    /// Frames and placements.
-    Frames,
-    /// Mesh generation.
-    Geometry,
     /// A definition document the vectors name and do not hold, a pin two different documents
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
@@ -108,8 +104,6 @@ impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Identity => "needs generated identity",
-            Self::Frames => "needs frames",
-            Self::Geometry => "needs geometry",
             Self::Definition => "needs a definition the vectors do not hold",
             Self::Subset => "needs evaluation beyond the slice subset",
             Self::Limit => "needs the limit or its code",
@@ -400,12 +394,12 @@ fn layout(kind: Kind) -> Layout {
         Kind::Transforms => (
             &["cases", "placements", "errors"],
             &["spec"],
-            Cases::NotYet(NotYet::Frames),
+            Cases::Run(geometry::transforms),
         ),
         Kind::Meshes => (
             &["round6", "segments", "segmentErrors", "cases", "errors"],
             &["spec"],
-            Cases::NotYet(NotYet::Geometry),
+            Cases::Run(geometry::meshes),
         ),
         Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
         Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
@@ -880,6 +874,7 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
         .map(|e| format!("the file's scope fails to load: {e}"))
 }
 
+mod geometry;
 mod resolution;
 
 mod lowering {
