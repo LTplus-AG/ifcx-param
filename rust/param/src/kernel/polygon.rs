@@ -116,30 +116,16 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
     ears(o, steps).map(drop)
 }
 
-/// The cap of an outline its profile's own frame placed, as indices into the placed outline,
-/// clipped on `given`, the outline before the frame, so no rounding of the placement moves an
-/// ear. `over` says that the frame turns the profile over: `given` is then mirrored in v and
-/// taken in the placed order.
-pub(crate) fn given_ears(
-    given: &[[f64; 2]],
-    over: bool,
-    steps: &mut Steps,
-) -> Result<Vec<[u32; 3]>, Invalid> {
-    if !over {
-        return ears(given, steps);
-    }
-    let mut mirrored: Vec<_> = given.iter().map(|&[u, v]| [u, -v]).collect();
-    mirrored[1..].reverse();
-    ears(&mirrored, steps)
-}
-
-/// The cap of [`given_ears`], tested on the outline as `placed`: `nonFinite` when its extent
-/// overflows the bound of a `polygon`, since a turned rectangle's sides need not be parallel to
-/// the axes; then the ears; then the placed outline must not touch itself and its area, summed
-/// over the triangles, must be positive, or the mesh would be collapsed or inverted.
+/// The cap of an outline its profile's own frame placed, tested. `given` is the outline the cap is
+/// clipped on, before that frame ([`Placement::clipped`]), and `placed` the one it meshes:
+/// `nonFinite` when the extent of `placed` overflows the bound of a `polygon`, since a turned
+/// rectangle's sides need not be parallel to the axes; then the ears of `given`; then `placed`
+/// must not touch itself and its area, summed over the triangles, must be positive, or the mesh
+/// would be collapsed or inverted.
+///
+/// [`Placement::clipped`]: crate::definition::Placement::clipped
 pub(crate) fn placed_cap(
     given: &[[f64; 2]],
-    over: bool,
     placed: &[[f64; 2]],
     steps: &mut Steps,
 ) -> Result<(), Invalid> {
@@ -147,7 +133,7 @@ pub(crate) fn placed_cap(
     if !extent_fits(placed) {
         return Err(Invalid::NonFinite("placed cap extent overflows"));
     }
-    let cap = given_ears(given, over, steps)?;
+    let cap = ears(given, steps)?;
     if self_intersects(placed, steps)? {
         return Err(Invalid::Polygon("placed outline touches itself"));
     }
@@ -415,10 +401,10 @@ mod tests {
                     })
                     .collect()
             };
-            let fast = ears(&o, &mut Steps::new(u64::MAX)).ok();
+            let fast = ears(&o, &mut Steps::unmetered()).ok();
             assert_eq!(fast, ears_as_written(&o), "{o:?}");
             clipped += usize::from(fast.is_some());
-            let mut unlimited = Steps::new(u64::MAX);
+            let mut unlimited = Steps::unmetered();
             let swept = self_intersects(&o, &mut unlimited).expect("unlimited");
             assert_eq!(swept, every_pair(&o), "{o:?}");
             crossed += usize::from(swept);
@@ -430,7 +416,7 @@ mod tests {
 
     #[test]
     fn contacts_that_count() {
-        let mut steps = Steps::new(u64::MAX);
+        let mut steps = Steps::unmetered();
         let mut check = |points: &[[f64; 2]]| outline(points.to_vec(), &mut steps);
         let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
         assert!(check(&square).is_ok());
@@ -485,7 +471,7 @@ mod tests {
         assert_eq!(
             outline(
                 vec![[0.0, 0.0], [1e154, 0.0], [2e154, 0.0]],
-                &mut Steps::new(u64::MAX)
+                &mut Steps::unmetered()
             ),
             Err(Invalid::NonFinite("outline extent overflows"))
         );

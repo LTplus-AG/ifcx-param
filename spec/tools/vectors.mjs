@@ -136,17 +136,16 @@ const tSection = (b, h, w, f) => { const l = (b - w) / 2; const r = l + w;
   return [[l, 0], [r, 0], [r, h - f], [b, h - f], [b, h], [0, h], [0, h - f], [l, h - f]]; };
 const HEA200 = [[-0.1, -0.095], [0.1, -0.095], [0.1, -0.085], [0.00325, -0.085], [0.00325, 0.085], [0.1, 0.085],
   [0.1, 0.095], [-0.1, 0.095], [-0.1, 0.085], [-0.00325, 0.085], [-0.00325, -0.085], [-0.1, -0.085]];
-const SECTIONS = { I: iSection, T: tSection };
 const turnedBy = (frame, u, deg) => { const t = deg * 0.017453292519943295; return frame([u, 0, 0], [pinned.cos(t), pinned.sin(t), 0]); };
 // Each section at an angle where the placed points have no ear, so a tool that clips them fails:
 // extruded and revolved by 45 deg, turned and turned over.
 const placedSections = [
-  ...['I', 'T'].flatMap((name) => { const big = SECTIONS[name](1, 2, 0.2, 0.2); const small = SECTIONS[name](0.3, 0.3, 0.02, 0.04);
+  ...[['an I section', iSection], ['a T section', tSection]].flatMap(([name, section]) => { const big = section(1, 2, 0.2, 0.2); const small = section(0.3, 0.3, 0.02, 0.04);
     return [['extrude', 'turned', small, 0.25, 165], ['extrude', 'turned over', small, 0.25, 203],
-      ['revolve', 'turned', big, 3, 267], ['revolve', 'turned over', small, 2, 249]].map((c) => [`${name} section`, ...c]); }),
-  ['HEA 200', 'extrude', 'turned', HEA200, 0, 36], ['HEA 200', 'extrude', 'turned over', HEA200, 0, 41],
-  ['HEA 200', 'revolve', 'turned', HEA200, 2, 127], ['HEA 200', 'revolve', 'turned over', HEA200, 2, 127],
-].map(([name, op, how, points, u, deg]) => [`${op} of an ${name} ${how} by ${deg} deg, whose placed points have no ear`.replace('an T', 'a T'),
+      ['revolve', 'turned', big, 3, 267], ['revolve', 'turned over', small, 2, 249]].map((c) => [name, ...c]); }),
+  ['an HEA 200', 'extrude', 'turned', HEA200, 0, 36], ['an HEA 200', 'extrude', 'turned over', HEA200, 0, 41],
+  ['an HEA 200', 'revolve', 'turned', HEA200, 2, 127], ['an HEA 200', 'revolve', 'turned over', HEA200, 2, 127],
+].map(([name, op, how, points, u, deg]) => [`${op} of ${name} ${how} by ${deg} deg, whose placed points have no ear`,
   { op, ...(op === 'extrude' ? { depth: 1 } : { angle: DEG90 / 2 }),
     profile: { op: 'polygon', at: turnedBy(how === 'turned' ? turned : over, u, deg), points } }]);
 // Three points on a slanted line, off it by rounding alone.

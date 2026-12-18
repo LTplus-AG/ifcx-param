@@ -572,13 +572,12 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     let mut outline = profile_outline(profile)?;
     if let Some(frame) = profile.get_member("frame") {
         let frame = Placement::of(frame);
-        // A full turn has no caps. Evaluation found every other cap's ears, which are
-        // unmetered here as in `spec_mesh`; a list left empty is rejected there.
-        let cap = match (&outline, &sweep) {
-            (_, Sweep::Angle(a)) if *a == std::f64::consts::TAU => Vec::new(),
-            (Outline::Polygon(given), _) => {
-                polygon::given_ears(given, frame.turns_over(), &mut Steps::new(u64::MAX))
-                    .unwrap_or_default()
+        // A full turn has no caps. Evaluation found every other cap's ears; a list left empty is
+        // rejected by `spec_mesh`.
+        let full = matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
+        let cap = match frame.clipped(&outline) {
+            Some(given) if !full => {
+                polygon::ears(&given, &mut Steps::unmetered()).unwrap_or_default()
             }
             _ => Vec::new(),
         };
@@ -691,27 +690,39 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
-    /// Whether a profile's own frame turns it over: its local z is the plane's −z.
-    pub(super) fn turns_over(&self) -> bool {
+    /// An outline's points in the order a profile's own frame leaves them: p0, pn−1, …, p1 when
+    /// it turns the profile over, its local z along the plane's −z.
+    fn ordered(&self, mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+        if self.turns_over() {
+            points[1..].reverse();
+        }
+        points
+    }
+
+    fn turns_over(&self) -> bool {
         self.axes[2][2] < 0.0
     }
 
+    /// The outline the cap of a polygonal `outline` is clipped on when this is its profile's own
+    /// frame (`spec/ops.md`, Cap triangulation): `outline` itself, or mirrored in v when the
+    /// frame turns it over, point k being point k of the placed outline. None for another outline.
+    pub(super) fn clipped(&self, outline: &Outline) -> Option<Vec<[f64; 2]>> {
+        let Outline::Polygon(given) = outline else {
+            return None;
+        };
+        let side = if self.turns_over() { -1.0 } else { 1.0 };
+        Some(self.ordered(given.iter().map(|&[u, v]| [u, side * v]).collect()))
+    }
+
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
-    /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
-    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. A polygonal one
-    /// takes `cap`, the cap of `polygon::given_ears`.
+    /// Placed outlines). Each is taken in the order that keeps it counter-clockwise. A polygonal one
+    /// takes `cap`, the ears of [`Self::clipped`].
     pub(super) fn outline(&self, outline: Outline, cap: Vec<[u32; 3]>) -> Outline {
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);
             [u, v]
         };
-        let place = |points: Vec<[f64; 2]>| {
-            let mut points: Vec<_> = points.into_iter().map(point).collect();
-            if self.turns_over() {
-                points[1..].reverse();
-            }
-            points
-        };
+        let place = |points: Vec<[f64; 2]>| self.ordered(points.into_iter().map(point).collect());
         match outline {
             Outline::Polygon(points) | Outline::PlacedPolygon { points, .. } => {
                 Outline::PlacedPolygon {

@@ -10,7 +10,7 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use common::{canon, get, items, number, pair, text};
+use common::{canon, closed, get, items, number, pair, text, volume};
 
 use ifcx_param::definition::{Definition, Evaluation, Failure};
 use ifcx_param::jcs::{parse, Value};
@@ -271,31 +271,6 @@ fn spec_revolve_follows_the_reference_segments() {
         let angle = number(get(case, "angle").expect("angle"));
         assert!(spec_revolve(&square, angle).is_err(), "{angle}");
     }
-}
-
-/// Each directed edge once and its reverse once: the mesh is closed and consistently wound.
-fn closed(mesh: &Mesh) -> bool {
-    let mut edges = std::collections::BTreeMap::new();
-    for t in &mesh.triangles {
-        for e in 0..3 {
-            *edges.entry((t[e], t[(e + 1) % 3])).or_insert(0) += 1;
-        }
-    }
-    edges
-        .iter()
-        .all(|(&(a, b), &c)| c == 1 && edges.get(&(b, a)) == Some(&1))
-}
-
-/// Six times the signed volume, by the divergence theorem.
-fn volume(mesh: &Mesh) -> f64 {
-    mesh.triangles
-        .iter()
-        .map(|t| {
-            let [a, b, c] = t.map(|i| mesh.points[i as usize]);
-            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                + a[2] * (b[0] * c[1] - b[1] * c[0])
-        })
-        .sum()
 }
 
 /// The checks `tools/vectors.mjs` runs with V8's trig, here with the pinned trig: every profile

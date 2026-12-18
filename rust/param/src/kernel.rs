@@ -49,6 +49,13 @@ impl Steps {
         }
     }
 
+    /// No watchdog, for a mesh. Bake meshes only records evaluation made, whose clipping
+    /// evaluation already charged and which costs the same again, since it is deterministic; a
+    /// direct caller of [`spec_mesh`] gets no watchdog.
+    pub(crate) const fn unmetered() -> Self {
+        Self::new(u64::MAX)
+    }
+
     /// The steps left; 0 once the watchdog is spent.
     #[cfg(test)]
     pub(crate) fn left(&self) -> u64 {
@@ -120,10 +127,7 @@ impl Outline {
     /// or the outline is not a polygonal one.
     fn cap(&self) -> Option<Cow<'_, [[u32; 3]]>> {
         match self {
-            // Unmetered. Bake meshes only records evaluation made, whose clipping evaluation
-            // already charged and which costs the same here, since it is deterministic; a
-            // direct caller of `spec_mesh` gets no watchdog.
-            Self::Polygon(o) => polygon::ears(o, &mut Steps::new(u64::MAX))
+            Self::Polygon(o) => polygon::ears(o, &mut Steps::unmetered())
                 .ok()
                 .map(Cow::Owned),
             Self::PlacedPolygon { points, cap } => {

@@ -9,7 +9,7 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_4, TAU};
 
-use common::{canon, get, items};
+use common::{canon, closed, get, items, volume};
 
 use ifcx_param::definition::{Definition, Failure, LoadError};
 use ifcx_param::jcs::{parse, Value};
@@ -161,36 +161,17 @@ struct Keep(Vec<Mesh>);
 impl Kernel for Keep {
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
         assert!(matches!(outline, Outline::PlacedPolygon { .. }));
-        self.0.push(spec_mesh(outline, levels)?);
-        Ok(self.0[self.0.len() - 1].clone())
+        let mesh = spec_mesh(outline, levels)?;
+        self.0.push(mesh.clone());
+        Ok(mesh)
     }
 
     fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
         assert!(matches!(outline, Outline::PlacedPolygon { .. }));
-        self.0.push(spec_revolve(outline, angle)?);
-        Ok(self.0[self.0.len() - 1].clone())
+        let mesh = spec_revolve(outline, angle)?;
+        self.0.push(mesh.clone());
+        Ok(mesh)
     }
-}
-
-/// The signed volume of a mesh whose every directed edge appears once, as does its reverse: it
-/// is closed and its triangles agree on a side.
-fn closed_volume(mesh: &Mesh) -> f64 {
-    let mut edges: Vec<[u32; 2]> = mesh
-        .triangles
-        .iter()
-        .flat_map(|&[a, b, c]| [[a, b], [b, c], [c, a]])
-        .collect();
-    edges.sort_unstable();
-    assert!(edges.windows(2).all(|w| w[0] != w[1]), "an edge twice");
-    for &[a, b] in &edges {
-        assert!(edges.binary_search(&[b, a]).is_ok(), "an open edge");
-    }
-    let volume = |t: &[u32; 3]| {
-        let [a, b, c] = t.map(|i| mesh.points[i as usize]);
-        a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-            + a[2] * (b[0] * c[1] - b[1] * c[0])
-    };
-    mesh.triangles.iter().map(volume).sum::<f64>() / 6.0
 }
 
 /// The area and the area times the mean u of a counter-clockwise outline.
@@ -315,7 +296,8 @@ fn every_turn_of_a_section_meshes() {
                     .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert_eq!(kernel.0.len(), 2, "{what}");
                 for (mesh, want) in kernel.0.iter().zip([area, swept]) {
-                    let got = closed_volume(mesh);
+                    assert!(closed(mesh), "{what}: not closed");
+                    let got = volume(mesh) / 6.0;
                     assert!(
                         (got - want).abs() <= 1e-11 * want,
                         "{what}: {got}, not {want}"

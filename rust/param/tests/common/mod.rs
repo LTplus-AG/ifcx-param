@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, parse, Value};
+use ifcx_param::kernel::Mesh;
 
 pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -152,4 +153,29 @@ pub fn object(json: &str) -> BTreeMap<String, Value> {
         Value::Object(m) => m,
         _ => panic!("values are an object"),
     }
+}
+
+/// Each directed edge once and its reverse once: the mesh is closed and consistently wound.
+pub fn closed(mesh: &Mesh) -> bool {
+    let mut edges = BTreeMap::new();
+    for t in &mesh.triangles {
+        for e in 0..3 {
+            *edges.entry((t[e], t[(e + 1) % 3])).or_insert(0) += 1;
+        }
+    }
+    edges
+        .iter()
+        .all(|(&(a, b), &c)| c == 1 && edges.get(&(b, a)) == Some(&1))
+}
+
+/// Six times the signed volume, by the divergence theorem.
+pub fn volume(mesh: &Mesh) -> f64 {
+    mesh.triangles
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|i| mesh.points[i as usize]);
+            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0])
+        })
+        .sum()
 }
