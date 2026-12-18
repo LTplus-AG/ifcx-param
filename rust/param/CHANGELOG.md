@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `conformance`: every case of `meshes.json` (68) and `transforms.json` (19) runs through load,
+- `conformance`: every case of `meshes.json` (70) and `transforms.json` (19) runs through load,
   evaluation and bake. `NotYet::Frames` and `NotYet::Geometry` are gone.
 - `definition`: add `Evaluation::shared_transform`, the stored `usd::xformop` placement of a
   shared child.

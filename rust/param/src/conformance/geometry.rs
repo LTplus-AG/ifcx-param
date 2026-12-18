@@ -10,8 +10,9 @@
 //! reads `-0` as `0`.
 //!
 //! An error case names a reason of the reference tool, where the crate gives a registry code and
-//! a field path: [`expected`] maps one to the other. A `polygon`'s reason is also compared with
-//! the one its outline test gives, and a frame's with the tests evaluation makes.
+//! a field path: [`expected`] maps one to the other. Reasons that share a code and path are told apart:
+//! a `polygon`'s by the one its outline test gives, a `wall`'s by its value and a frame's by the
+//! tests evaluation makes.
 
 use super::*;
 use crate::definition::{
@@ -229,7 +230,7 @@ fn raises(op: &Value, reason: &str) -> Result<(), String> {
             })
             .collect::<Result<_, _>>()?;
         match polygon::outline(points, &mut Steps::new(STEPS)) {
-            Err(Invalid::Polygon(got)) if got != reason => {
+            Err(Invalid::Polygon(got) | Invalid::NonFinite(got)) if got != reason => {
                 return Err(format!(
                     "the outline test says {got:?}, expected {reason:?}"
                 ));
@@ -269,6 +270,15 @@ fn expected(op: &Value, reason: &str) -> Result<Raised, String> {
         BAD_ANGLE => ("revolveAngle", "/angle".into()),
         "profile reaches x < 0" => ("revolveProfile", "/profile".into()),
         "wall not positive" | "wall not below half the smaller side" | "wall not below radius" => {
+            // One code and path for the three, so the case's own wall tells them apart.
+            let said = match number(member(op, "profile")?, "wall")? > 0.0 {
+                false => "wall not positive",
+                _ if profile == "circleHollow" => "wall not below radius",
+                _ => "wall not below half the smaller side",
+            };
+            if said != reason {
+                return Err(format!("{said}, expected {reason:?}"));
+            }
             ("hollowWall", "/profile/wall".into())
         }
         "x not positive" | "y not positive" | "radius not positive" => {
@@ -278,6 +288,8 @@ fn expected(op: &Value, reason: &str) -> Result<Raised, String> {
         "signed area not finite" | "outline extent overflows" => {
             ("nonFinite", "/profile/points".into())
         }
+        // A placed point, before or after the scaling for rounding: the op's own (E1).
+        "mesh point not finite" => ("nonFinite", String::new()),
         "point not finite" | "cap extent not finite" => {
             let at = match (kind, profile) {
                 ("block", _) => "",

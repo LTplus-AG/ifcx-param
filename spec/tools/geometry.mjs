@@ -69,7 +69,7 @@ export function sweepSegments(a) {
 // ---- Profiles (ops.md, Profiles) ----
 
 // A point coordinate that is not finite is the sketch's non-finite evaluation error.
-const finite = (v) => (Number.isFinite(v) ? v : fail('point not finite'));
+const finite = (v, what = 'point') => (Number.isFinite(v) ? v : fail(`${what} not finite`));
 
 const orient = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 
@@ -270,7 +270,7 @@ export function revolve(r, trig) {
 // Points to object coordinates through the frames (innermost first), then rounded.
 export const bake = (mesh, frames) => ({
   faceVertexIndices: mesh.faces,
-  points: mesh.points.map((p) => applyAll(frames, p).map((v) => finite(round6(v)))),
+  points: mesh.points.map((p) => applyAll(frames, p).map((v) => finite(round6(v), 'mesh point'))),
 });
 
 // ---- Generated identity (transforms-identity.md, Generated identity) ----

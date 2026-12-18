@@ -10,7 +10,7 @@ mod common;
 use common::{canon, get, items};
 
 use ifcx_param::definition::{Definition, Failure, LoadError};
-use ifcx_param::jcs::{parse, Value};
+use ifcx_param::jcs::parse;
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
 struct Rules;

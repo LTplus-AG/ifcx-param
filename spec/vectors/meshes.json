@@ -699,7 +699,32 @@
         "y": ["0", "1"],
         "z": ["0", "1"]
       },
-      "error": "point not finite"
+      "error": "mesh point not finite"
+    },
+    {
+      "name": "extrude depth that overflows when scaled by 10^6",
+      "op": {
+        "op": "extrude",
+        "depth": "1e+303",
+        "profile": {
+          "op": "rectangle",
+          "x": "1",
+          "y": "1"
+        }
+      },
+      "error": "mesh point not finite"
+    },
+    {
+      "name": "polygon whose signed area overflows",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "points": [["0","0"], ["1e+200","0"], ["0","1e+200"]]
+        }
+      },
+      "error": "signed area not finite"
     },
     {
       "name": "block whose width is not finite",

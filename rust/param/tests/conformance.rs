@@ -46,7 +46,7 @@ const VECTORS: &[Vectors] = vectors![
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),
     ("lowering.json", Lowering, 244, 244),
-    ("meshes.json", Meshes, 68, 68),
+    ("meshes.json", Meshes, 70, 70),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 7),
     ("resolution.json", Resolution, 189, 189),
@@ -973,13 +973,48 @@ fn meshes_and_frames_are_computed_not_read() {
         };
         *v = Value::String(swapped.into());
     };
+    // Inputs: an op's first number, the first frame's origin, and replacements for the inputs of
+    // error cases that give no error, or of segment counts that give another.
+    let op = |v: &mut Value| {
+        let Value::Object(op) = v else {
+            panic!("an op")
+        };
+        let k = ["depth", "angle", "x"]
+            .into_iter()
+            .find(|k| op.contains_key(*k));
+        nudge(op.get_mut(k.expect("a number")).expect("the member"));
+    };
+    let frames = |v: &mut Value| {
+        let Value::Array(frames) = v else {
+            panic!("frames")
+        };
+        if frames.is_empty() {
+            frames.push(parse(r#"{"origin": ["0", "0", "0"]}"#).unwrap());
+        }
+        let Value::Object(frame) = &mut frames[0] else {
+            panic!("a frame")
+        };
+        nudge(frame.get_mut("origin").expect("an origin"));
+    };
+    let valid = |text: &'static str| move |v: &mut Value| *v = parse(text).unwrap();
+    let (turn, tenth) = (valid(r#""7""#), valid(r#""0.1""#));
+    let block = valid(r#"{"op": "block", "x": ["0", "1"], "y": ["0", "1"], "z": ["0", "1"]}"#);
+    let frame = valid(r#"{"axis": ["0", "0", "1"], "refDirection": ["1", "0", "0"]}"#);
     type Edit<'a> = &'a dyn Fn(&mut Value);
     let edits: &[(&str, &str, &str, Edit)] = &[
         ("meshes.json", "round6", "rounded", &nudge),
         ("meshes.json", "round6", "v", &nudge),
         ("meshes.json", "segments", "segments", &nudge),
+        ("meshes.json", "segments", "angle", &turn),
+        ("meshes.json", "segmentErrors", "angle", &tenth),
         ("meshes.json", "segmentErrors", "error", &reason),
         ("meshes.json", "segmentErrors", "error", &other),
+        ("meshes.json", "cases", "op", &op),
+        ("meshes.json", "cases", "frames", &frames),
+        ("meshes.json", "errors", "op", &block),
+        ("transforms.json", "cases", "frames", &frames),
+        ("transforms.json", "placements", "frames", &frames),
+        ("transforms.json", "errors", "frame", &frame),
         ("meshes.json", "cases", "points", &nudge),
         ("meshes.json", "cases", "faceVertexIndices", &nudge),
         ("meshes.json", "errors", "error", &reason),

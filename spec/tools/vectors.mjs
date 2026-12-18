@@ -199,6 +199,8 @@ const meshes = {
     ['revolve profile reaching x < 0', { op: 'revolve', angle: 1.5707963267948966, profile: { op: 'rectangle', x: 1, y: 1, origin: [-0.5, 0] } }],
     ['rectangle whose origin plus size overflows', { op: 'extrude', depth: 1, profile: { op: 'rectangle', x: 1e308, y: 1, origin: [1e308, 0] } }],
     ['block bounds that overflow when scaled by 10^6', { op: 'block', x: [1e303, 2e303], y: [0, 1], z: [0, 1] }],
+    ['extrude depth that overflows when scaled by 10^6', { op: 'extrude', depth: 1e303, profile: { op: 'rectangle', x: 1, y: 1 } }],
+    ['polygon whose signed area overflows', { op: 'extrude', depth: 1, profile: { op: 'polygon', points: [[0, 0], [1e200, 0], [0, 1e200]] } }],
     // x1 - x0 overflows, so an orient of the cap is inf x 0 (O7, ruled 2026-12-11).
     ['block whose width is not finite', { op: 'block', x: [-1e308, 1e308], y: [0, 1], z: [0, 1] }],
     ['block whose width and height are not finite', { op: 'block', x: [-1e308, 1e308], y: [-1e308, 1e308], z: [0, 1] }],

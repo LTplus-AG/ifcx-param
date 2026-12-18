@@ -1478,7 +1478,7 @@ impl Run<'_> {
     fn check_cap(&mut self, points: &[[f64; 2]], path: &str) -> Result<(), Failure> {
         polygon::rectangle_cap(points, &mut self.steps).map_err(|e| match e {
             Invalid::Tripped => Failure::Pending { path: path.into() },
-            Invalid::NonFinite => Self::fail(path.into(), "nonFinite"),
+            Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
             Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
         })
     }
@@ -1503,7 +1503,7 @@ impl Run<'_> {
         let outline = polygon::outline(given, &mut self.steps).map_err(|e| {
             let code = match e {
                 Invalid::Polygon(_) => "polygon",
-                Invalid::NonFinite => "nonFinite",
+                Invalid::NonFinite(_) => "nonFinite",
                 Invalid::Tripped => {
                     let path = path.to_string();
                     return Failure::Pending { path };
