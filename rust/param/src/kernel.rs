@@ -149,6 +149,11 @@ impl Outline {
     }
 }
 
+/// Why a polygonal outline gives no mesh with caps.
+const NO_CAP: &str =
+    "a cap with no ear, or a placed outline without the n - 2 triangles of its cap \
+     (spec/ops.md, Cap triangulation)";
+
 /// A triangle mesh: points and three point indices per triangle.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mesh {
@@ -201,8 +206,8 @@ pub trait Kernel {
 /// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
 /// them, a `rectangle` or `block` a finite width and height. Past them an orientation can overflow
 /// and the cap is not the rules' one. An [`Outline::PlacedPolygon`] brings its cap, which is used
-/// as it is; one that does not hold n - 2 triangles of its n points is rejected, as it would
-/// leave the mesh open.
+/// as it is: only that it holds n - 2 triangles of its n points is checked, so a caller that makes
+/// its own answers for the rest.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -223,9 +228,7 @@ pub trait Kernel {
 /// assert_eq!((mesh.points.len(), mesh.triangles.len()), (8, 12));
 /// ```
 pub fn spec_mesh(outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-    rules(outline, levels).ok_or_else(|| {
-        KernelFailure::Rejected("a cap with no ear (spec/ops.md, Cap triangulation)".into())
-    })
+    rules(outline, levels).ok_or_else(|| KernelFailure::Rejected(NO_CAP.into()))
 }
 
 /// The mesh `spec/ops.md` (Solids) gives for `extrude` and `block`, or None when a polygonal
@@ -286,11 +289,12 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
 
 /// The mesh [`Kernel::revolve`] must return for `outline` and `angle`: the `revolve` mesh of
 /// `spec/ops.md` (Solids), in the profile's local frame, with the sweep segments of
-/// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a partial turn's
-/// polygonal cap with no ear give [`KernelFailure::Rejected`]. Evaluation finds a bad angle and a `polygon`
-/// with no ear (O7). A full turn builds no caps, so no cap is clipped (Cap triangulation, ruled
-/// 2026-12-11). A partial turn's cap with no ear, of a `rectangle` or of a `polygon` its own
-/// frame placed, fails evaluation with `capTriangulation` at the profile (#57).
+/// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a partial
+/// turn's polygonal cap with no ear give [`KernelFailure::Rejected`]. A full turn builds no caps,
+/// so no cap is clipped or read (Cap triangulation, ruled 2026-12-11). An
+/// [`Outline::PlacedPolygon`] brings its cap, as for [`spec_mesh`]. Evaluation finds a bad angle, a
+/// `polygon` with no ear (O7), and, with `capTriangulation` at the profile, a partial turn's cap
+/// that has no ear or whose placed outline touches itself or has no positive area.
 ///
 /// ```
 /// use ifcx_param::kernel::{spec_revolve, Outline};
@@ -304,9 +308,7 @@ pub fn spec_revolve(outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure
     let m = segments(angle).ok_or_else(|| {
         KernelFailure::Rejected("a revolve angle outside (0, 360 deg] (spec/ops.md, Solids)".into())
     })?;
-    revolve_rules(outline, angle, m).ok_or_else(|| {
-        KernelFailure::Rejected("a cap with no ear (spec/ops.md, Cap triangulation)".into())
-    })
+    revolve_rules(outline, angle, m).ok_or_else(|| KernelFailure::Rejected(NO_CAP.into()))
 }
 
 /// The sweep segments of a `revolve` of `angle` (`spec/ops.md`, Tessellation):

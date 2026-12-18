@@ -254,7 +254,9 @@ No test of a placed outline has a tolerance, so rounding can fail an outline tha
 given: one that a frame turns until it touches the axis can have an x just below 0
 (`revolveProfile`), and one that a frame moves so far that its parts meet in binary64 has no valid
 cap (`capTriangulation`). Points on one line that a turn rounds off it fail nothing, since the ears
-are found before F.
+are found before F. Turning the profile over clips the points in the reverse order, though, so a
+`polygon` whose own coordinates round points off a slanted line can have ears as given and none turned
+over (`capTriangulation`).
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an
