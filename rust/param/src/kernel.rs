@@ -49,9 +49,9 @@ impl Steps {
         }
     }
 
-    /// No watchdog, for the ears of a rectangle or ears clipped again. Evaluation charges a
-    /// `polygon`'s clipping once, and a repeat, to place or to mesh its cap, costs the same. A
-    /// direct caller of [`spec_mesh`] gets no watchdog.
+    /// No watchdog, for the ears of a rectangle or ears clipped again at bake. Evaluation charges
+    /// a `polygon`'s clipping, and bake's repeat costs the same. A direct caller of
+    /// [`spec_mesh`] gets no watchdog.
     pub(crate) const fn unmetered() -> Self {
         Self::new(u64::MAX)
     }
@@ -78,6 +78,11 @@ impl Steps {
 
 /// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them, placed by
 /// the profile's own frame when it has one (Placed outlines): a kernel never sees that frame.
+///
+/// A [`Kernel`] that matches on this needs a wildcard arm, so a new variant does not stop it from
+/// compiling: if that arm rejects the outline, bake fails. One written before
+/// [`Outline::PlacedPolygon`] rejects every `rectangle` and `polygon` with its own `at` until it
+/// has an arm for it, or returns [`spec_mesh`] and [`spec_revolve`].
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Outline {
@@ -85,8 +90,9 @@ pub enum Outline {
     /// `polygon` without its own frame.
     Polygon(Vec<[f64; 2]>),
     /// A `rectangle` or `polygon` its own frame has placed, with the cap triangulated before the
-    /// frame did (Cap triangulation). Use `cap` as it is: rounding in the placement can leave the
-    /// placed points with other ears, or none.
+    /// frame did (Cap triangulation). A kernel takes `points` as the outer ring and `cap` as it
+    /// is, and never triangulates again: rounding in the placement can leave the placed points
+    /// with other ears, or none. It accepts an empty `cap` for a full turn.
     PlacedPolygon {
         /// The placed outline, counter-clockwise.
         points: Vec<[f64; 2]>,
@@ -137,6 +143,11 @@ impl Outline {
             }
             _ => None,
         }
+    }
+
+    /// [`Outline::cap`], or no triangles when there is none.
+    pub(crate) fn ears(&self) -> Vec<[u32; 3]> {
+        self.cap().map(Cow::into_owned).unwrap_or_default()
     }
 
     /// Whether every point is finite, a circle's centre included.

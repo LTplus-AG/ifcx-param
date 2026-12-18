@@ -252,9 +252,10 @@ Which points each rule reads:
 
 No test of a placed outline has a tolerance, so rounding can fail an outline that is valid as
 given: one that a frame turns until it touches the axis can have an x just below 0
-(`revolveProfile`), and one that a frame moves so far that its parts meet in binary64 has no valid
-cap (`capTriangulation`). Points on one line that a turn rounds off it fail nothing, since the ears
-are found before F.
+(`revolveProfile`), and one whose parts meet in binary64 once placed has no valid cap
+(`capTriangulation`). Moving any outline far enough does that, and a turn can do it to one with a
+point that nearly touches another edge. Points on one line that a turn rounds off it fail nothing,
+since the ears are found before F, and neither does any outline under a frame that rounds nothing.
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an
@@ -294,16 +295,21 @@ point indices, initially 0 to n − 1:
    * Every pass of step 2 finds an ear, or it is `capTriangulation`. Only a `rectangle` can fail
      this: a `polygon` without an ear has failed at `points`.
    * The placed outline does not touch itself by the [self-intersection](#outlines) test, or it is
-     `capTriangulation`. This finds an outline that rounding collapses, wholly or in part.
+     `capTriangulation`. The test reads the placed points in the order of the outline as given,
+     also when F turns the profile over, so before they are reversed. An exact mirror then negates
+     every orient exactly and an exact quarter turn keeps it, so neither can change the verdict;
+     the reversed order would round other products. This finds an outline that rounding collapses,
+     wholly or in part.
    * The sum of orient(a, b, c) over the triangles of T, with the placed points, accumulated from 0
      in T's order, is above 0, or it is `capTriangulation`. It is twice the area of the placed
      outline.
 
-   With these the mesh is closed, and its caps cover the placed outline facing outward. One placed
-   triangle may still lose its area or turn over, when its height is below the rounding of the
-   placed coordinates, as with points that rounding alone takes off a slanted line. It is kept, as a
-   triangle that rounding a baked point turns over is ([O6](#decisions)); failing it would fail such
-   an outline at many angles.
+   With these the mesh is closed, and its caps cover the placed outline facing outward as a signed
+   sum: the orients of T add up to twice its area. Placed triangles, one or several, may still lose
+   their area or turn over, each when its height is below the rounding of the placed coordinates, as
+   with points that rounding alone takes off a slanted line. They are kept, as a triangle that
+   rounding a baked point turns over is ([O6](#decisions)); failing them would fail such an outline
+   at many angles.
 
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
 cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
@@ -395,7 +401,7 @@ cap's ear clipping reads those coordinates, in triangle order.
 
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
 segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
-frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, and the failing cases with
+frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, one turned over exactly whose points nearly touch its edges, and the failing cases with
 their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a

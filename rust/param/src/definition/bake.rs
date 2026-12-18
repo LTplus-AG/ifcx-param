@@ -4,7 +4,6 @@
 
 //! Baking an evaluation through a [`Kernel`] and writing its derived record.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -605,7 +604,8 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     let mut outline = profile_outline(profile)?;
     if let Some(frame) = profile.get_member("frame") {
         let capped = !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
-        outline = Placement::of(frame).outline(outline, capped);
+        let cap = if capped { outline.ears() } else { Vec::new() };
+        outline = Placement::of(frame).outline(outline, cap);
     }
     Some((outline, sweep))
 }
@@ -714,15 +714,18 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
+    /// Whether this frame, a profile's own, turns the profile over.
+    pub(super) fn turns_over(&self) -> bool {
+        self.axes[2][2] < 0.0
+    }
+
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
     /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
-    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. A polygonal one
-    /// brings the ears it has as given (Cap triangulation) when the solid is `capped`, as any but a
-    /// full turn is; its `cap` is empty when it has none, which evaluation reports.
-    pub(super) fn outline(&self, outline: Outline, capped: bool) -> Outline {
-        let ears = if capped { outline.cap() } else { None };
-        let mut cap = ears.map(Cow::into_owned).unwrap_or_default();
-        let over = self.axes[2][2] < 0.0;
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. `cap` is the ears a
+    /// polygonal one has as given (Cap triangulation), empty for a full turn, which has no caps,
+    /// and when it has none, which evaluation reports.
+    pub(super) fn outline(&self, outline: Outline, mut cap: Vec<[u32; 3]>) -> Outline {
+        let over = self.turns_over();
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);
             [u, v]
@@ -887,6 +890,7 @@ pub(crate) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
 mod tests {
     use super::*;
     use crate::jcs::canonical_string;
+    use crate::kernel::{polygon, Steps};
 
     /// A limit of N allows N, over every mesh of the instance.
     #[test]
@@ -918,5 +922,54 @@ mod tests {
             let want = canonical_string(&geometry(&mesh)).expect("canonical");
             assert_eq!(sum, want.len() as u64);
         }
+    }
+
+    /// A flip or quarter turn about the origin rounds nothing, so every outline that is valid as
+    /// given is valid placed by one (`spec/ops.md`, Cap triangulation). The outlines here have a
+    /// point that nearly touches an edge; some, tested in their reversed order, touch themselves.
+    #[test]
+    fn an_exact_frame_keeps_every_valid_cap() {
+        let steps = &mut Steps::unmetered();
+        // A Lehmer generator, so every target tests the same outlines.
+        let mut state = 1_u64;
+        let mut random = |n: u64| {
+            state = state * 48_271 % 2_147_483_647;
+            state % n
+        };
+        let unit = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]];
+        let frames = [1.0, -1.0].map(|z| {
+            unit.map(|[x, y]| {
+                let triple = |v: [f64; 3]| Value::Array(v.map(Value::Number).to_vec());
+                let frame = [
+                    ("origin".into(), triple([0.0; 3])),
+                    ("axis".into(), triple([0.0, 0.0, z])),
+                    ("refDirection".into(), triple([x, y, 0.0])),
+                ];
+                Placement::of(&Value::Object(frame.into()))
+            })
+        });
+        let (mut valid, mut reversed) = (0, 0);
+        for _ in 0..20_000 {
+            let mut point = || [0; 2].map(|_| random(31) as f64 / 10.0);
+            let (a, b, c, e) = (point(), point(), point(), point());
+            let t = random(101) as f64 / 100.0;
+            let near = [0, 1].map(|k| ((a[k] + (b[k] - a[k]) * t) * 100.0).round() / 100.0);
+            let Ok((given, ears)) = polygon::outline(vec![a, b, c, near, e], steps) else {
+                continue;
+            };
+            valid += 1;
+            for frame in frames.iter().flatten() {
+                let placed = frame.outline(Outline::Polygon(given.clone()), ears.clone());
+                let Outline::PlacedPolygon { points, cap } = placed else {
+                    panic!("a polygon stays one");
+                };
+                let over = frame.turns_over();
+                let tested = polygon::placed_cap(&points, &cap, over, steps);
+                assert_eq!(tested, Ok(()), "{given:?} in {frame:?}");
+                let touches = polygon::self_intersects(&points, steps);
+                reversed += usize::from(over && touches == Ok(true));
+            }
+        }
+        assert!(valid > 1_000 && reversed > 50, "{valid}, {reversed}");
     }
 }

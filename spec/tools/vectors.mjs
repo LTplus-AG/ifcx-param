@@ -158,6 +158,9 @@ const oneWayEars = [
   ['revolve of a polygon turned over by 30 deg, with ears as given and none in the reversed order',
     { op: 'revolve', angle: DEG90 / 2, profile: { op: 'polygon', at: turnedBy(over, 2, 30), points: ONE_WAY } }],
 ];
+// Two points that nearly touch the edges beside them. Mirrored exactly and then reversed, the outline
+// touches itself in binary64: a tool that tests it in that order fails.
+const NEAR_TOUCH = [[2.7, 2.5], [2.3, 1.9], [0.4, 0.8], [2.34, 1.96], [0, 1.6]];
 // Three points on a slanted line, off it by rounding alone.
 const SLANTED = [[0, 0], [0.1, 0.3], [0.2, 0.6], [0.3, 0.9], [-0.4, 0.9]];
 const meshes = {
@@ -238,6 +241,8 @@ const meshes = {
     ...oneWayEars.map(([name, op]) => mCase(name, op)),
     mCase('extrude of a polygon with points on a slanted line: its frame turns a triangle of no height over, which is kept',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turnedBy(turned, 0, 38), points: SLANTED } }),
+    mCase('extrude of a polygon whose points nearly touch its edges, turned over exactly: the touch test reads the placed points in the order given',
+      { op: 'extrude', depth: 1, profile: { op: 'polygon', at: over([0, 0, 0], [1, 0, 0]), points: NEAR_TOUCH } }),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],

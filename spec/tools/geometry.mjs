@@ -169,8 +169,9 @@ function placeLoops(lp, F) {
   const order = ([first, ...rest]) => [first, ...(over ? rest.reverse() : rest)];
   const loop = (L) => order(L.map(point));
   const placed = { placed: true, over, outer: loop(lp.outer) };
-  // The cap is clipped on the outline as given (Cap triangulation).
-  if (lp.capped) { placed.capped = true; placed.given = lp; }
+  // The cap is clipped on the outline as given, and the self-intersection test reads the placed points
+  // in that order (Cap triangulation).
+  if (lp.capped) { placed.capped = true; placed.given = lp; placed.unreversed = lp.outer.map(point); }
   if (lp.inner) placed.inner = loop(lp.inner);
   if (lp.centre) placed.centre = point(lp.centre);
   finiteLoops(placed, 'placed point');
@@ -192,14 +193,14 @@ export const capExtent = (lp) => (lp.placed ? boundedExtent(lp.outer, 'placed ca
 const remap = (T, n) => T.map(([a, b, c]) => [a, c, b].map((k) => (n - k) % n));
 
 // A polygonal outline's cap after its extent test. A placed one is clipped on the outline as given, a
-// polygon's already in outlines(); then the placed outline must not touch itself, and the placed triangles' orients, summed from 0 in
-// their order, must be positive. One reason for all three, since they share a code and path.
+// polygon's already in outlines(); then the placed outline, its points in the order given, must not touch
+// itself, and the placed triangles' orients, summed from 0 in their order, must be positive. One reason for all three, since they share a code and path.
 export function capEars(lp) {
   if (!lp.placed) return earClip(lp.outer);
   const none = 'placed cap has no ear'; const L = lp.outer;
   const T = lp.given.cap ?? earClip(lp.given.outer, none);
   const tris = lp.over ? remap(T, L.length) : T;
-  if (selfIntersects(L)) fail(none);
+  if (selfIntersects(lp.unreversed)) fail(none);
   if (!(tris.reduce((s, [a, b, c]) => s + orient(L[a], L[b], L[c]), 0) > 0)) fail(none);
   return tris;
 }

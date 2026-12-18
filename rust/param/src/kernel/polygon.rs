@@ -6,6 +6,7 @@
 //! self-intersection test (O3) and cap triangulation by ear clipping. The work an author can
 //! size is charged to the kernel-steps watchdog (`spec/limits.md`, Watchdogs).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use super::{Steps, Tripped};
@@ -29,14 +30,15 @@ impl From<Tripped> for Invalid {
     }
 }
 
-/// The outline of a `polygon` with these `points` (`spec/ops.md`, Outlines): without a last
-/// point equal to the first, counter-clockwise. Its conditions are tested in O7's order: the
-/// count, two equal points, every point finite, the signed area finite, the extent within
-/// bounds, the area not zero, then the self-intersection test and ear clipping on the outline.
+/// The outline of a `polygon` with these `points` (`spec/ops.md`, Outlines), without a last
+/// point equal to the first, counter-clockwise, and its [`ears`]. Its conditions are tested in
+/// O7's order: the count, two equal points, every point finite, the signed area finite, the
+/// extent within bounds, the area not zero, then the self-intersection test and ear clipping on
+/// the outline.
 pub(crate) fn outline(
     mut points: Vec<[f64; 2]>,
     steps: &mut Steps,
-) -> Result<Vec<[f64; 2]>, Invalid> {
+) -> Result<(Vec<[f64; 2]>, Vec<[u32; 3]>), Invalid> {
     if points.len() > 1 && points.first() == points.last() {
         points.pop();
     }
@@ -70,8 +72,8 @@ pub(crate) fn outline(
     if self_intersects(&points, steps)? {
         return Err(Invalid::Polygon("outline intersects itself"));
     }
-    ears(&points, steps)?;
-    Ok(points)
+    let cap = ears(&points, steps)?;
+    Ok((points, cap))
 }
 
 /// Whether two points are equal as binary64 compares them (`-0` equals `0`, NaN equals
@@ -121,9 +123,15 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
 /// extent overflows the bound of a `polygon`, since a turned rectangle's sides need not be
 /// parallel to the axes; then there must be ears, the outline must not touch itself and its area,
 /// summed over the triangles, must be positive, or the mesh would be collapsed or inverted.
+///
+/// `over` says that the frame turned the profile over, so that `placed` is reversed. The
+/// self-intersection test reads the points in the order they had before: a frame that rounds
+/// nothing keeps or negates every orient of that order exactly, so it cannot change the verdict.
+/// The reversed order takes each orient from another corner, which rounds differently.
 pub(crate) fn placed_cap(
     placed: &[[f64; 2]],
     cap: &[[u32; 3]],
+    over: bool,
     steps: &mut Steps,
 ) -> Result<(), Invalid> {
     // First, since a given extent that is not finite, which can leave no ear, fails it too.
@@ -133,7 +141,11 @@ pub(crate) fn placed_cap(
     if cap.is_empty() {
         return Err(Invalid::Polygon("no ear"));
     }
-    if self_intersects(placed, steps)? {
+    let mut given = Cow::Borrowed(placed);
+    if over {
+        given.to_mut()[1..].reverse();
+    }
+    if self_intersects(&given, steps)? {
         return Err(Invalid::Polygon("placed outline touches itself"));
     }
     let area = cap.iter().fold(0.0, |s, t| {
@@ -488,7 +500,7 @@ mod tests {
             o
         };
         let mut steps = Steps::new(STEPS);
-        let o = outline(comb(3_000), &mut steps).expect("a comb");
+        let (o, _) = outline(comb(3_000), &mut steps).expect("a comb");
         assert_eq!(o.len(), 3_000);
         assert!(steps.left() > STEPS / 2, "{} steps left", steps.left());
         let mut steps = Steps::new(STEPS);

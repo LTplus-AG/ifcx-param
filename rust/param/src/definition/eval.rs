@@ -1495,13 +1495,24 @@ impl Run<'_> {
         }
         let at = profile.at.as_ref();
         let frame = at.map(|at| self.profile_frame(at, &pp("at"))).transpose()?;
-        let (mut record, mut outline) = match profile.op {
+        let (mut record, mut outline, ears) = match profile.op {
             // Its one member, `points` (`PROFILES`).
-            "polygon" => self.polygon(&profile.members[0].1, &pp("points"))?,
-            _ => self.sized_profile(profile, path)?,
+            "polygon" => {
+                let (r, o, ears) = self.polygon(&profile.members[0].1, &pp("points"))?;
+                (r, o, Some(ears))
+            }
+            _ => {
+                let (r, o) = self.sized_profile(profile, path)?;
+                (r, o, None)
+            }
         };
         if let Some(frame) = frame {
-            outline = Placement::of(&frame).outline(outline, capped);
+            let cap = match ears {
+                _ if !capped => Vec::new(),
+                Some(ears) => ears,
+                None => outline.ears(),
+            };
+            outline = Placement::of(&frame).outline(outline, cap);
             if !outline.is_finite() {
                 return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
             }
@@ -1580,7 +1591,9 @@ impl Run<'_> {
         let rectangle = |r: &Value| matches!(r.get_member("profile"), Some(Value::String(k)) if k == "rectangle");
         let cap = match outline {
             Outline::PlacedPolygon { points, cap } => {
-                polygon::placed_cap(points, cap, &mut self.steps)
+                let frame = record.get_member("frame").map(Placement::of);
+                let over = frame.is_some_and(|f| f.turns_over());
+                polygon::placed_cap(points, cap, over, &mut self.steps)
             }
             Outline::Polygon(points) if rectangle(record) => {
                 polygon::rectangle_cap(points, &mut self.steps)
@@ -1598,9 +1611,13 @@ impl Run<'_> {
         })
     }
 
-    /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions
-    /// tested at `path`, its `points`, in O7's order.
-    fn polygon(&mut self, points: &Node, path: &str) -> Result<(Value, Outline), Failure> {
+    /// A `polygon` profile's record, its outline (`spec/ops.md`, Outlines) and the outline's
+    /// ears, its conditions tested at `path`, its `points`, in O7's order.
+    fn polygon(
+        &mut self,
+        points: &Node,
+        path: &str,
+    ) -> Result<(Value, Outline, Vec<[u32; 3]>), Failure> {
         // Typed at load as a list of lists of two lengths.
         let given = match self.eval(points, path)? {
             Val::List(items) => items
@@ -1615,7 +1632,7 @@ impl Run<'_> {
                 .collect(),
             _ => Vec::new(),
         };
-        let outline = polygon::outline(given, &mut self.steps).map_err(|e| {
+        let (outline, ears) = polygon::outline(given, &mut self.steps).map_err(|e| {
             let code = match e {
                 Invalid::Polygon(_) => "polygon",
                 Invalid::NonFinite(_) => "nonFinite",
@@ -1634,7 +1651,7 @@ impl Run<'_> {
             ("profile", Value::String("polygon".into())),
             ("points", Value::Array(points)),
         ]);
-        Ok((record, Outline::Polygon(outline)))
+        Ok((record, Outline::Polygon(outline), ears))
     }
 
     /// Notes the material of the part of record `r`: a record whose part already holds another
