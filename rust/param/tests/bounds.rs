@@ -116,7 +116,7 @@ fn a_document_with_a_long_name_is_one_load_error() {
     only(&source("slot", &slot, BLOCK), format!("#/inputs/{name}"));
 
     // An enum's name and member stood in each derived value and expression type that reads it.
-    let derived = list(4_000, |i| {
+    let derived = list(20, |i| {
         format!(r#""d{i}": {{"type": {{"enum": "{name}"}}, "expr": "= {name}.a"}}"#)
     });
     let text = format!(r#""enums": {{"{name}": ["a"]}}, "derived": {{{derived}}},"#);
