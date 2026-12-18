@@ -177,6 +177,9 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case 'tan': return finite(Math.tan(ev(a[0])));
       case 'isSet': {
         const name = a[0].op === 'ref' ? a[0].args[0] : null;
+        // A material has no value an expression reads, so `values` leaves it out; only its presence counts.
+        const inp = own(doc.inputs, name);
+        if (inp?.type === 'material') return (own(given, name) ?? inp.default ?? null) !== null;
         if (!name || !has(values, name)) throw new Error('isSet takes an input name');
         return values[name] !== null;
       }

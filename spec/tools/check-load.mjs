@@ -97,7 +97,9 @@ for (const c of bundle.cases) {
   });
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
-  const ifc = ifcErrors(c.document).map(({ code, path }) => `${code} #${path}`);
+  // The schemas already reject these attributes, so their expressions are not typed.
+  const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
+  const ifc = ifcErrors(c.document, malformed).map(({ code, path }) => `${code} #${path}`);
   const expected = c.expect.map((d) => `${d.code} ${d.path}`);
   ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);
   ok(expected.every((e) => !e.startsWith('ifcBound ') || ifc.includes(e)), `case ${id}: ifcBound only at a literal outside its bound`);
