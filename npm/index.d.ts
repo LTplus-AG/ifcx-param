@@ -134,8 +134,9 @@ export interface CaseResult extends Report {
   pending?: Entry[];
 }
 
-/** A value as a flex case writes it: a typed literal, a stored value, or a material's URI. */
-export type FlexValue = number | boolean | string | { q: string; u: string } | { enum: string; member: string } | { ref: string } | { definition: string; digest: string; values?: Record<string, FlexValue> };
+/** A typed literal, as a flex case writes it, or its stored form, which a flex case itself does
+ * not take. A material is its URI, bare or as `{ uri }`. */
+export type FlexValue = number | boolean | string | { q: string; u: string } | { enum: string; member: string } | { uri: string } | { ref: string } | { definition: string; digest: string; values?: Record<string, FlexValue> };
 
 /** A loaded definition document. */
 export class Document {

@@ -43,8 +43,8 @@ impl Document {
     /// Returns `{"index", "pass", "expected", "actual", "mismatches", "diagnostics",
     /// "unsupported"}`: `expected` is the case's `expect`; `actual` has the same members, the
     /// derived values, checks and properties the case names; `mismatches` holds the JSON Pointer
-    /// in `expect` of each member that differs, or `/context/<name>` for a context the case may
-    /// not bind, and is empty exactly when the case passes. A case that
+    /// in `expect` of each member that differs, or `/context/handedness` for a side that is
+    /// none, and is empty exactly when the case passes. A case that
     /// reaches an unsupported construct or a watchdog (`pending`) decides nothing: it has no
     /// `pass`, `actual` or `mismatches`.
     ///
@@ -57,26 +57,27 @@ impl Document {
         let expect = case.get_member("expect").unwrap_or(&Value::Null);
         let mut cut = Cut::new(max);
 
-        // A release 1.0 case binds `handedness` only; another name needs a declared context,
-        // which is unsupported at load.
+        // The load refuses any other name, and a declared context is unsupported there.
         let mut context = Context::default();
-        for (name, v) in members(case, "context") {
+        if let Some(v) = members(case, "context").get("handedness") {
             let side = match v {
-                Value::String(h) if name == "handedness" => Handedness::parse(h),
+                Value::String(h) => Handedness::parse(h),
                 _ => None,
             };
             let Some(side) = side else {
-                let at = format!("/context/{}", crate::definition::token(name));
+                let at = Value::String("/context/handedness".into());
                 out.insert("pass".into(), Value::Bool(false));
                 out.insert("actual".into(), Value::Object(BTreeMap::new()));
-                out.insert("mismatches".into(), Value::Array(vec![Value::String(at)]));
+                out.insert("mismatches".into(), Value::Array(vec![at]));
                 out.insert("expected".into(), expected(expect, &[], &mut cut));
                 return Some(with_report(out, &[], cut));
             };
             context.handedness = side;
         }
 
-        let flex = self.flex_in(members(case, "values"), &[], &context, resolver);
+        let flex = self
+            .definition
+            .flex_case(members(case, "values"), &[], &context, resolver);
         let diagnostics = flex.diagnostics();
         if diagnostics.iter().any(|d| d.pending || d.kind.is_none()) {
             out.insert("expected".into(), expected(expect, &[], &mut cut));

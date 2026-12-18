@@ -77,8 +77,9 @@ impl SlotSpec {
     }
 }
 
-/// Which form the `values` of a slot value hold: typed literals in a slot `default`, stored
-/// values in a value given to an instance (`spec/value-resolution.md`, Stored values).
+/// Which form the `values` of a slot value hold: typed literals in a slot `default` and a flex
+/// case, stored values in a value given to an instance (`spec/value-resolution.md`, Stored
+/// values).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Form {
     Literal,

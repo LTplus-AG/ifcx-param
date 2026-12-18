@@ -1374,18 +1374,16 @@ fn a_flex_default_material_is_its_uri_at_the_root_too() {
         .map(|r| get(Some(r), "material").cloned())
         .collect();
     assert_eq!(got, [Some(uri.clone()), Some(uri.clone())]);
-    // A material given as a URI is one too.
-    let given = BTreeMap::from([(
-        "mat".to_string(),
+    // A material given as a URI, bare or as `{uri}`, is one too.
+    for given in [
         Value::String("https://example.org/steel".into()),
-    )]);
-    let flex = doc.flex(&given, &[]);
-    let eval = flex.evaluation().expect("evaluates");
-    let got: Vec<_> = body(eval)
-        .iter()
-        .map(|r| get(Some(r), "material").cloned())
-        .collect();
-    assert_eq!(got, [Some(uri.clone()), Some(uri)]);
+        uri.clone(),
+    ] {
+        let flex = doc.flex(&BTreeMap::from([("mat".to_string(), given)]), &[]);
+        let again = flex.evaluation().expect("evaluates");
+        assert_eq!(again.records(), eval.records());
+        assert_eq!(again.source_hash(), eval.source_hash());
+    }
 }
 
 /// A value a `use` binds is tested against the nested input's range once every binding has

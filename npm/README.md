@@ -38,7 +38,7 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   derived values and checks without their expressions, and the representation identifiers.
 - `document.flex(values, { representations, handedness })` evaluates with values over the defaults, as a
   flex case writes them: `{ q, u }` quantities, integers, booleans, strings, `{ enum, member }`,
-  a material's URI. It returns each derived value (a quantity in SI), each check as `pass` or
+  a material's URI, bare or as `{ uri }`. It returns each derived value (a quantity in SI), each check as `pass` or
   `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
   material partition, the properties and the ports.
 - `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in

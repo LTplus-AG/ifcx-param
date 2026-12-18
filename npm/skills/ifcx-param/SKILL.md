@@ -47,15 +47,14 @@ of a flex case, `param_flex` and `param_preview`.
 | `/flex/0/expect` | `"checks": {"deepEnough": "pass"}` | `"geometry": "some"` |
 | `/flex/0/expect` | `"derived": {"brackets": 2}` | `"bounds": {"min": [0, -250, -120]}` |
 | `values` | `"width": {"q": "900", "u": "mm"}` | `"width": 900` |
-| `values` | `"material": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"` | `"material": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"}` |
 
 - **Two notations for one quantity.** Defaults, ranges, steps, table cells and `values` are typed
-  literals, `{"q": "900", "u": "mm"}`. A material's default is `{"uri": ...}`, its value the URI
-  alone. Sizes, conditions and derived values are expression text.
+  literals, `{"q": "900", "u": "mm"}`. A material is `{"uri": ...}`; `values` take the bare URI
+  too. Sizes, conditions and derived values are expression text.
 - **Units are checked.** Both sides of `+`, `-` and a comparison need one dimension. `1` is an
   integer and `1.0` a number without a unit; `round(width / 1 mm)` makes an integer of a length.
-- **A bare number for a length is metres**: `"width": 900` is 900 m, and no error says so when the
-  input has no range.
+- **A bare number for a length is metres** in `param_flex` and `param_preview`: `"width": 900` is
+  900 m, and no error says so when the input has no range. In a flex case it is `valueType`.
 - **Ids** are letters, digits and `_`, starting with a letter. A misspelt member is an error.
 - **`expect` holds only** `derived`, `properties`, `ports`, `checks`, `error` and `geometry`. `geometry` is only
   ever `"none"`: leave it out when the case gives solids. Bounds belong in `param_preview`.
