@@ -974,74 +974,26 @@ fn meshes_and_frames_are_computed_not_read() {
         *v = Value::String(swapped.into());
     };
     type Edit<'a> = &'a dyn Fn(&mut Value);
-    let edits: &[(&str, Kind, &str, &str, Edit)] = &[
-        ("meshes.json", Kind::Meshes, "round6", "rounded", &nudge),
-        ("meshes.json", Kind::Meshes, "round6", "v", &nudge),
-        ("meshes.json", Kind::Meshes, "segments", "segments", &nudge),
-        (
-            "meshes.json",
-            Kind::Meshes,
-            "segmentErrors",
-            "error",
-            &reason,
-        ),
-        (
-            "meshes.json",
-            Kind::Meshes,
-            "segmentErrors",
-            "error",
-            &other,
-        ),
-        ("meshes.json", Kind::Meshes, "cases", "points", &nudge),
-        (
-            "meshes.json",
-            Kind::Meshes,
-            "cases",
-            "faceVertexIndices",
-            &nudge,
-        ),
-        ("meshes.json", Kind::Meshes, "errors", "error", &reason),
-        ("meshes.json", Kind::Meshes, "errors", "error", &other),
-        ("transforms.json", Kind::Transforms, "cases", "axes", &nudge),
-        (
-            "transforms.json",
-            Kind::Transforms,
-            "cases",
-            "point",
-            &nudge,
-        ),
-        (
-            "transforms.json",
-            Kind::Transforms,
-            "cases",
-            "result",
-            &nudge,
-        ),
-        (
-            "transforms.json",
-            Kind::Transforms,
-            "placements",
-            "transform",
-            &nudge,
-        ),
-        (
-            "transforms.json",
-            Kind::Transforms,
-            "errors",
-            "error",
-            &reason,
-        ),
-        (
-            "transforms.json",
-            Kind::Transforms,
-            "errors",
-            "error",
-            &other,
-        ),
+    let edits: &[(&str, &str, &str, Edit)] = &[
+        ("meshes.json", "round6", "rounded", &nudge),
+        ("meshes.json", "round6", "v", &nudge),
+        ("meshes.json", "segments", "segments", &nudge),
+        ("meshes.json", "segmentErrors", "error", &reason),
+        ("meshes.json", "segmentErrors", "error", &other),
+        ("meshes.json", "cases", "points", &nudge),
+        ("meshes.json", "cases", "faceVertexIndices", &nudge),
+        ("meshes.json", "errors", "error", &reason),
+        ("meshes.json", "errors", "error", &other),
+        ("transforms.json", "cases", "axes", &nudge),
+        ("transforms.json", "cases", "point", &nudge),
+        ("transforms.json", "cases", "result", &nudge),
+        ("transforms.json", "placements", "transform", &nudge),
+        ("transforms.json", "errors", "error", &reason),
+        ("transforms.json", "errors", "error", &other),
     ];
-    for &(name, kind, list, member, edit) in edits {
-        let source = VECTORS.iter().find(|v| v.file == name).unwrap().source;
-        let Value::Object(mut file) = parse(source).unwrap() else {
+    for &(name, list, member, edit) in edits {
+        let vectors = VECTORS.iter().find(|v| v.file == name).unwrap();
+        let Value::Object(mut file) = parse(vectors.source).unwrap() else {
             panic!("an object")
         };
         // Only the edited list runs.
@@ -1060,7 +1012,11 @@ fn meshes_and_frames_are_computed_not_read() {
             };
             edit(case.get_mut(member).expect("the member"));
         }
-        let report = run(kind, &canonical_string(&Value::Object(file)).unwrap()).unwrap();
+        let report = run(
+            vectors.kind,
+            &canonical_string(&Value::Object(file)).unwrap(),
+        )
+        .unwrap();
         for case in report.cases {
             assert!(matches!(case.outcome, Fail(_)), "{member}: {case:?}");
         }

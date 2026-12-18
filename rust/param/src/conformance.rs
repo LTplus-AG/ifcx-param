@@ -541,6 +541,39 @@ fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
+fn member<'a>(v: &'a Value, key: &str) -> Result<&'a Value, String> {
+    get(v, key).ok_or_else(|| format!("no {key}"))
+}
+
+/// Where `a` and `b` first differ, each number compared bit for bit (`-0` is not `0`): the JSON
+/// Pointer and both sides, a number as its `f64` debug form; `None` when equal.
+fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
+    let here = || Some(format!("at {at:?}, {} against {}", show(a), show(b)));
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) if x.to_bits() != y.to_bits() => here(),
+        (Value::Number(_), Value::Number(_)) => None,
+        (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => x
+            .iter()
+            .zip(y.values())
+            .find_map(|((k, v), w)| differ(v, w, &format!("{at}/{k}"))),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (v, w))| differ(v, w, &format!("{at}/{i}"))),
+        _ if a == b => None,
+        _ => here(),
+    }
+}
+
+/// A value for a message: a number as its `f64` debug form, which keeps `-0.0`.
+fn show(v: &Value) -> String {
+    match v {
+        Value::Number(x) => format!("{x:?}"),
+        other => canon(other),
+    }
+}
+
 fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
     match v {
         Some(Value::Object(m)) => m.iter().collect(),
@@ -1599,10 +1632,6 @@ mod hashes {
             true => Ok(()),
             false => Err(format!("{what} is {got}, not {want}")),
         }
-    }
-
-    fn member<'a>(case: &'a Value, key: &str) -> Result<&'a Value, String> {
-        get(case, key).ok_or(format!("no {key}"))
     }
 
     fn text<'a>(case: &'a Value, key: &str) -> Result<&'a str, String> {

@@ -402,6 +402,7 @@ fn kernel_solid(
         Sweep::Angle(angle) => spec_revolve(&outline, angle),
     }
     .map_err(failed)?;
+    // A trial: the instance is charged for the kernel's mesh, metered before it is compared.
     budget.clone().charge(&want)?;
     place(&want, record, path, mesh)?;
     let local = match sweep {

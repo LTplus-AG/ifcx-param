@@ -65,78 +65,93 @@ const OP_PATH: &str = "#/representations/0/ops/0";
 const BAD_ANGLE: &str = "revolve angle outside (0, 360 deg]";
 const ZEROS: &str = "sha256-0000000000000000000000000000000000000000000000000000000000000000";
 
+/// A list's check of one case, whose shape is checked before.
+type Check = fn(&Value) -> Result<(), String>;
+
 pub(super) fn meshes(_: &Ctx, list: &str, case: &Value) -> Outcome {
-    let shape = match list {
-        "round6" => Shape::Object(
-            &[("v", Shape::Str), ("rounded", Shape::Str)],
-            &["v", "rounded"],
+    let (shape, check_one): (Shape, Check) = match list {
+        "round6" => (
+            Shape::Object(
+                &[("v", Shape::Str), ("rounded", Shape::Str)],
+                &["v", "rounded"],
+            ),
+            rounding,
         ),
-        "segments" => Shape::Object(
-            &[("angle", Shape::Str), ("segments", Shape::Any)],
-            &["angle", "segments"],
+        "segments" => (
+            Shape::Object(
+                &[("angle", Shape::Str), ("segments", Shape::Any)],
+                &["angle", "segments"],
+            ),
+            segment_count,
         ),
-        "segmentErrors" => Shape::Object(
-            &[("angle", Shape::Str), ("error", Shape::Str)],
-            &["angle", "error"],
+        "segmentErrors" => (
+            Shape::Object(
+                &[("angle", Shape::Str), ("error", Shape::Str)],
+                &["angle", "error"],
+            ),
+            segment_error,
         ),
-        "cases" => Shape::Object(
-            &[
-                ("name", Shape::Str),
-                ("op", OP),
-                ("frames", FRAMES),
-                ("points", Shape::List(&NUMBERS)),
-                ("faceVertexIndices", Shape::List(&Shape::Any)),
-            ],
-            &["name", "op", "frames", "points", "faceVertexIndices"],
+        "cases" => (
+            Shape::Object(
+                &[
+                    ("name", Shape::Str),
+                    ("op", OP),
+                    ("frames", FRAMES),
+                    ("points", Shape::List(&NUMBERS)),
+                    ("faceVertexIndices", Shape::List(&Shape::Any)),
+                ],
+                &["name", "op", "frames", "points", "faceVertexIndices"],
+            ),
+            mesh,
         ),
-        _ => Shape::Object(
-            &[("name", Shape::Str), ("op", OP), ("error", Shape::Str)],
-            &["name", "op", "error"],
+        _ => (
+            Shape::Object(
+                &[("name", Shape::Str), ("op", OP), ("error", Shape::Str)],
+                &["name", "op", "error"],
+            ),
+            mesh_error,
         ),
-    };
-    let check_one = match list {
-        "round6" => rounding,
-        "segments" => segment_count,
-        "segmentErrors" => segment_error,
-        "cases" => mesh,
-        _ => mesh_error,
     };
     outcome(check(case, shape, "case").and_then(|()| check_one(case)))
 }
 
 pub(super) fn transforms(_: &Ctx, list: &str, case: &Value) -> Outcome {
-    let shape = match list {
-        "cases" => Shape::Object(
-            &[
-                ("name", Shape::Str),
-                ("frames", FRAMES),
-                ("point", NUMBERS),
-                ("axes", Shape::List(&AXES)),
-                ("result", NUMBERS),
-            ],
-            &["name", "frames", "point", "axes", "result"],
+    let (shape, check_one): (Shape, Check) = match list {
+        "cases" => (
+            Shape::Object(
+                &[
+                    ("name", Shape::Str),
+                    ("frames", FRAMES),
+                    ("point", NUMBERS),
+                    ("axes", Shape::List(&AXES)),
+                    ("result", NUMBERS),
+                ],
+                &["name", "frames", "point", "axes", "result"],
+            ),
+            transform,
         ),
-        "placements" => Shape::Object(
-            &[
-                ("name", Shape::Str),
-                ("frames", FRAMES),
-                ("transform", Shape::List(&NUMBERS)),
-            ],
-            &["name", "frames", "transform"],
+        "placements" => (
+            Shape::Object(
+                &[
+                    ("name", Shape::Str),
+                    ("frames", FRAMES),
+                    ("transform", Shape::List(&NUMBERS)),
+                ],
+                &["name", "frames", "transform"],
+            ),
+            placement,
         ),
-        _ => Shape::Object(
-            &[
-                ("name", Shape::Str),
-                ("frame", FRAME),
-                ("error", Shape::Str),
-            ],
-            &["name", "frame", "error"],
+        _ => (
+            Shape::Object(
+                &[
+                    ("name", Shape::Str),
+                    ("frame", FRAME),
+                    ("error", Shape::Str),
+                ],
+                &["name", "frame", "error"],
+            ),
+            frame_error,
         ),
-    };
-    let check_one = match list {
-        "cases" => transform,
-        "placements" => placement,
-        _ => frame_error,
     };
     outcome(check(case, shape, "case").and_then(|()| check_one(case)))
 }
@@ -383,11 +398,7 @@ fn frame_error(case: &Value) -> Result<(), String> {
                 return Err(format!("one direction alone, expected {reason:?}"));
             }
             let missing = if a.is_some() { "refDirection" } else { "axis" };
-            Raised {
-                kind: "load",
-                code: "load".into(),
-                path: at(missing),
-            }
+            Raised::load("load", at(missing))
         }
         _ => return Err("a frame without directions".into()),
     };
@@ -412,6 +423,14 @@ impl Raised {
     fn evaluation(code: &str, path: String) -> Self {
         Self {
             kind: "evaluation",
+            code: code.into(),
+            path,
+        }
+    }
+
+    fn load(code: &str, path: String) -> Self {
+        Self {
+            kind: "load",
             code: code.into(),
             path,
         }
@@ -490,11 +509,7 @@ fn evaluate(op: Value, frames: &[Value]) -> Result<Evaluation, Raised> {
     let def =
         Definition::load_with(&definition("case", op)?, &resolve).map_err(
             |errors| match &errors[..] {
-                [LoadError::Invalid { code, path, .. }] => Raised {
-                    kind: "load",
-                    code: code.to_string(),
-                    path: format!("#{path}"),
-                },
+                [LoadError::Invalid { code, path, .. }] => Raised::load(code, format!("#{path}")),
                 _ => Raised::other(errors),
             },
         )?;
@@ -574,10 +589,6 @@ fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
     Value::Object(members.map(|(k, v)| (k.to_string(), v)).into())
 }
 
-fn member<'a>(v: &'a Value, key: &str) -> Result<&'a Value, String> {
-    get(v, key).ok_or_else(|| format!("no {key}"))
-}
-
 fn reason(case: &Value) -> &str {
     string(get(case, "error")).unwrap_or_default()
 }
@@ -626,25 +637,7 @@ fn numbers(v: &Value) -> Result<Value, String> {
     })
 }
 
-/// Whether two values hold the same numbers bit for bit, `-0` apart from `0`, or where they
-/// first differ.
-fn same(got: &Value, want: &Value, path: &str) -> Result<(), String> {
-    match (got, want) {
-        (Value::Number(a), Value::Number(b)) if a.to_bits() == b.to_bits() => Ok(()),
-        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
-            .iter()
-            .zip(b)
-            .enumerate()
-            .try_for_each(|(i, (a, b))| same(a, b, &format!("{path}[{i}]"))),
-        (Value::Object(a), Value::Object(b)) if a.keys().eq(b.keys()) => a
-            .iter()
-            .zip(b.values())
-            .try_for_each(|((k, a), b)| same(a, b, &format!("{path}.{k}"))),
-        (Value::Array(a), Value::Array(b)) => Err(format!(
-            "{path}: got {} items, expected {}",
-            a.len(),
-            b.len()
-        )),
-        _ => Err(format!("{path}: got {got:?}, expected {want:?}")),
-    }
+/// `got` and `want` hold the same numbers bit for bit, `-0` apart from `0`.
+fn same(got: &Value, want: &Value, what: &str) -> Result<(), String> {
+    differ(got, want, "").map_or(Ok(()), |at| Err(format!("{what}: {at}")))
 }

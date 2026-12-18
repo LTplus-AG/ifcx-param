@@ -96,8 +96,7 @@ mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash`
 match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
 digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
 rounding, ports and the kernel call order;
-`tests/revolve.rs` checks a revolve's record, its errors in O7's order, the reference tool's
-segment counts, that every profile kind revolves closed and outward, and pins the elbow's
+`tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind revolves closed and outward, and pins the elbow's
 outputDigest under the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
