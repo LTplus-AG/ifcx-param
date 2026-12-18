@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
+import { inBound, literalsOutOfBound } from './ifc-bounds.mjs';
 import { normalAxis, orthogonal, earClip, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -104,6 +105,8 @@ const literalDigests = (x) => {
   return [...(typeof d === 'string' && DIGEST.test(d) ? [d] : []), ...Object.values(x).flatMap(literalDigests)];
 };
 for (const [pin, doc] of Object.entries(defs)) ok(literalDigests(doc.representations).every((d) => PINS.has(d)), `${pin}: every literal mesh digest is pinned`);
+// So does one with a literal `ifc` value outside its bound (`ifcBound`).
+for (const [pin, doc] of Object.entries(defs)) ok(!literalsOutOfBound(doc).length, `${pin}: every literal ifc value is within its bound`);
 
 // A diagnostic, a status outcome or an unsupported construct ends a case run. A NotEvaluable
 // carries the load error step 6 finds, `meshUnresolved`.
@@ -368,7 +371,8 @@ function geometry(ctx, only) {
     if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
   });
 }
-function outputs(ctx) {
+// The outputs: `ifc.occurrence`, then, for a shared child, its own `ifc.type` (Annex C item 33).
+function outputs(ctx, shared = false) {
   for (const id of sorted(ctx.doc.interface?.ports)) {
     const p = ctx.doc.interface.ports[id]; const base = `/interface/ports/${id}`;
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
@@ -378,7 +382,12 @@ function outputs(ctx) {
     }
   }
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);
-  for (const k of sorted(ctx.doc.ifc?.occurrence).filter((a) => a !== 'label' && a !== 'description')) evalAt(ctx, ctx.doc.ifc.occurrence[k], `/ifc/occurrence/${k}`);
+  for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
+    for (const k of sorted(ctx.doc.ifc?.[node]).filter((a) => a !== 'label' && a !== 'description')) {
+      const p = `/ifc/${node}/${k}`;
+      if (!inBound(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p))) fail(ctx, 'ifcBound', p);
+    }
+  }
 }
 // A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
@@ -418,7 +427,7 @@ function expandUse(ctx, op, ptr) {
   // at its use site (E1); a non-shared use merges the nested entries of its own key only.
   if (op.shared === true) {
     geometry(sub);
-    outputs(sub);
+    outputs(sub, true);
   } else geometry(sub, ctx.key);
 }
 // Steps 5, 6 and the outputs for resolved root values.

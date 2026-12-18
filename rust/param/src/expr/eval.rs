@@ -415,6 +415,8 @@ pub enum EvalErrorCode {
     UnsetInput,
     /// A `lookup` that selects no row: `lookupMiss`.
     LookupMiss,
+    /// A `lookup` whose row holds a `null` cell in the column it reads: `unsetCell`.
+    UnsetCell,
     /// A string result longer than 4,096 code points: `limitString`.
     LimitString,
     /// `lookup` work past the meter of [`evaluate_metered`]: `limitLookup`.
@@ -422,8 +424,7 @@ pub enum EvalErrorCode {
     /// The instance exhausted its list allocation budget.
     LimitListBytes,
     /// Registry code `unsupported`: the expression is valid, as far as this evaluator checked
-    /// it, and reaches what it does not evaluate yet: a node typing leaves pending, or an outcome
-    /// the spec leaves open, as for a `null` cell in a lookup's result column (Annex C item 60).
+    /// it, and reaches what it does not evaluate yet: a node typing leaves pending.
     /// Also given when the [`Values`] lack a name or a table the expression reads, or hold a
     /// value of another type than the expression was typed against. Not a failure of the
     /// document.
@@ -441,6 +442,7 @@ impl EvalErrorCode {
             Self::RoundToStep => "roundToStep",
             Self::UnsetInput => "unsetInput",
             Self::LookupMiss => "lookupMiss",
+            Self::UnsetCell => "unsetCell",
             Self::LimitString => "limitString",
             Self::LimitLookup => "limitLookup",
             Self::LimitListBytes => "limitListBytes",
@@ -1004,9 +1006,12 @@ fn lookup(args: &[Node], keys: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError
     };
     match selected.get(column) {
         Some(v) => v.read(),
-        None => Err(unsupported(format!(
-            "a null cell in column {column:?}, which Annex C item 60 leaves open"
-        ))),
+        // Every position an expression's value reaches uses it, and `isSet` takes only an input
+        // name, so the unset value is an error where it is read (Annex C item 60).
+        None => Err(EvalError::new(
+            EvalErrorCode::UnsetCell,
+            format!("a null cell in column {column:?}"),
+        )),
     }
 }
 
