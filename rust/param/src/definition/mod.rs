@@ -70,6 +70,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
+#[cfg(feature = "conformance")]
+pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]

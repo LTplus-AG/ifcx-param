@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use common::{canon, get, number, pair};
+use common::{canon, get};
 
 use ifcx_param::definition::{
     stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
@@ -20,7 +20,7 @@ use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
 /// The trivial conforming kernel: it returns `spec_mesh`, which
-/// `rules_give_the_vector_triangles` pins to the reference tool.
+/// the conformance runner pins to the reference tool's `meshes.json`.
 struct Rules;
 
 impl Kernel for Rules {
@@ -291,6 +291,28 @@ fn kernel_failures_and_bad_points() {
             path: first.clone(),
         })
     );
+    // So it is whatever the kernel does: it is found before the kernel runs.
+    for k in [
+        Ok(Mesh::default()),
+        Err(KernelFailure::Rejected("no".into())),
+        Err(KernelFailure::Pending),
+    ] {
+        assert_eq!(
+            rose([1e303, 2e303], [0.0, 1.0], [0.0, 1.0]).bake(&mut Fixed(k)),
+            Err(BakeError::Evaluation {
+                code: "nonFinite",
+                path: first.clone(),
+            })
+        );
+    }
+    // A block whose width, height or both overflow fails at evaluation, before any kernel (#34).
+    let (wide, unit) = ([-1e308, 1e308], [0.0, 1.0]);
+    for (x, y) in [(wide, unit), (unit, wide), (wide, wide)] {
+        let endless = rose_at(None, x, y, unit);
+        assert!(
+            matches!(endless, Err(Failure::Evaluation { code: "nonFinite", path, .. }) if path == first)
+        );
+    }
     // A block whose orientations underflow fails at evaluation (#57).
     let flat = rose_at(None, [0.0, 1e-200], [0.0, 1e-200], [0.0, 1.0]);
     assert!(
@@ -795,123 +817,6 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
         })
         .collect();
     assert_eq!(got, want);
-}
-
-fn member(v: &Value, key: &str) -> f64 {
-    number(get(v, key).expect(key))
-}
-
-/// The rectangle (x0, y0), (x1, y0), (x1, y1), (x0, y1).
-fn corners(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<[f64; 2]> {
-    vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
-}
-
-/// The case's frame applied to a local point and rounded (`spec/ops.md`, Numbers): the vectors
-/// have at most one frame, and an axis and refDirection that are unit already.
-fn placed(frames: &[Value], p: [f64; 3]) -> [f64; 3] {
-    let p = frames.iter().fold(p, |p, f| {
-        let triple = |k: &str| match common::items(get(f, k)) {
-            [a, b, c] => [number(a), number(b), number(c)],
-            _ => panic!("{k}"),
-        };
-        let (o, z, x) = (triple("origin"), triple("axis"), triple("refDirection"));
-        let y = [
-            z[1] * x[2] - z[2] * x[1],
-            z[2] * x[0] - z[0] * x[2],
-            z[0] * x[1] - z[1] * x[0],
-        ];
-        [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
-    });
-    p.map(|v| {
-        let scaled = v * 1e6;
-        let floor = scaled.floor();
-        let whole = if scaled - floor >= 0.5 {
-            floor + 1.0
-        } else {
-            floor
-        };
-        whole / 1e6 + 0.0
-    })
-}
-
-/// `spec_mesh` gives the reference tool's meshes in `spec/vectors/meshes.json`, for
-/// every case: the points, placed and rounded, and the triangles. Polygons are first taken as
-/// `spec/ops.md` Outlines says: a last point equal to the first dropped, a clockwise one
-/// reversed.
-#[test]
-fn rules_give_the_vector_triangles() {
-    let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
-    let cases = common::items(get(&vectors, "cases"));
-    for case in cases {
-        let op = get(case, "op").expect("op");
-        let levels = match get(op, "depth") {
-            Some(d) => [0.0, number(d)],
-            None => pair(get(op, "z")),
-        };
-        let outline = match get(op, "profile") {
-            None => {
-                let ([x0, x1], [y0, y1]) = (pair(get(op, "x")), pair(get(op, "y")));
-                Outline::Polygon(corners(x0, y0, x1, y1))
-            }
-            Some(p) => match get(p, "op") {
-                Some(Value::String(k)) if k == "rectangle" => {
-                    let [ou, ov] = pair(get(p, "origin"));
-                    let (x, y) = (member(p, "x"), member(p, "y"));
-                    Outline::Polygon(corners(ou, ov, ou + x, ov + y))
-                }
-                Some(Value::String(k)) if k == "rectangleHollow" => {
-                    let (x, y, w) = (member(p, "x"), member(p, "y"), member(p, "wall"));
-                    Outline::Hollow {
-                        outer: corners(0.0, 0.0, x, y),
-                        inner: corners(w, w, x - w, y - w),
-                    }
-                }
-                Some(Value::String(k)) if k == "polygon" => {
-                    let mut points: Vec<[f64; 2]> = common::items(get(p, "points"))
-                        .iter()
-                        .map(|q| pair(Some(q)))
-                        .collect();
-                    if points.len() > 1 && points.first() == points.last() {
-                        points.pop();
-                    }
-                    let n = points.len();
-                    let area: f64 = (0..n)
-                        .map(|i| {
-                            let (a, b) = (points[i], points[(i + 1) % n]);
-                            a[0] * b[1] - b[0] * a[1]
-                        })
-                        .sum();
-                    if area < 0.0 {
-                        // p0, pn−1, …, p1
-                        points[1..].reverse();
-                    }
-                    Outline::Polygon(points)
-                }
-                other => panic!("a profile the vectors do not use: {other:?}"),
-            },
-        };
-        let mesh = spec_mesh(&outline, levels).expect("an ear");
-        let frames = common::items(get(case, "frames"));
-        let points: Vec<[f64; 3]> = mesh.points.iter().map(|&p| placed(frames, p)).collect();
-        let want: Vec<[f64; 3]> = common::items(get(case, "points"))
-            .iter()
-            .map(|p| match common::items(Some(p)) {
-                [a, b, c] => [number(a), number(b), number(c)],
-                _ => panic!("a point"),
-            })
-            .collect();
-        assert_eq!(points, want, "{:?}", get(case, "name"));
-        let want: Vec<u32> = common::items(get(case, "faceVertexIndices"))
-            .iter()
-            .map(|i| match i {
-                Value::Number(i) => *i as u32,
-                _ => panic!("an index"),
-            })
-            .collect();
-        let got: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
-        assert_eq!(got, want, "{:?}", get(case, "name"));
-    }
-    assert!(!cases.is_empty());
 }
 
 /// `limitOutput` on bytes is per instance: 13,500 `circleHollow` extrudes, 9,900 in

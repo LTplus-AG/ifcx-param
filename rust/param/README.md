@@ -41,7 +41,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
-  placement frames and separate evaluation, including its outputs and nested children.
+  placement frames and separate evaluation, including its outputs and nested children, and
+  `Evaluation::shared_transform(site)` the `usd::xformop` value that places it.
   `Evaluation::bake` meshes the parent first, then shared children in use-site order.
   `Bake::shared_children()` returns their separate bakes. All uses share the top-level
   resource limits. A derived value charges lookup and list work once, on first read.
@@ -100,8 +101,7 @@ mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash`
 match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
 digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
 rounding, ports and the kernel call order;
-`tests/revolve.rs` checks a revolve's record, its errors in O7's order, the reference tool's
-segment counts, that every profile kind revolves closed and outward, and pins the elbow's
+`tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind revolves closed and outward, and pins the elbow's
 outputDigest under the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
@@ -126,8 +126,8 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Expressions` | `numerics.json`, `builtins.json` | `spec/types-numerics.md` and `spec/builtins.md`, Vectors | every case: the result type and value, a load error, or an evaluation error with a registry code |
 | `Resolution` | `resolution.json` | `spec/evaluation.md`, Vectors | every flex case whose definition is in the slice subset, and every node case whose composition and value resolution the crate also supports: status, values, `uses`, checks, the diagnostic, and a node case's diagnostics as a set |
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | every case: use site, child name, path preimage, path and GlobalId from the parent path and steps; the key an error names; the GlobalId of a path |
-| `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
-| `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
+| `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | every case: axes, placed points and stored placements bit for bit, a frame's error code and path |
+| `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | every case: rounding, segment counts, each op baked as a definition and its points and triangles compared bit for bit, an error's code and path |
 | `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `cuts` empty and no `base`, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
@@ -210,8 +210,6 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs frames**: `Transforms` frames, placements and errors.
-- **needs geometry**: `Meshes` rounding, segment counts, meshes and errors.
 - **needs stamps**: a `bodyKey` case once whatever bytes and digest it states check.
 - **needs a definition the vectors do not hold**: an `inputsHash` or `sourceHash` case whose pin
   names no document given to `run_with` nor a canonical `documents` or `evaluation` document of
