@@ -234,7 +234,14 @@ impl FileRun {
         let instances = &self.meter.left[FileLimit::Instances as usize];
         let left = instances.replace(u64::MAX);
         let definition = document.definition();
-        let flex = definition.flex_in(values, representations, resolver, Some(&self.meter));
+        let context = super::Context::default();
+        let flex = definition.flex_in(
+            values,
+            representations,
+            &context,
+            resolver,
+            Some(&self.meter),
+        );
         instances.set(left);
         self.settle(None).then_some(flex)
     }

@@ -32,6 +32,15 @@
 - `conformance`: `identity.json` runs, 22/22, and so do the three canonical-depth cases of
   `limits.json`, 43/43: the crate already counted a lowered source document again in canonical
   form, and the runner held the cases back. `NotYet::Identity` is gone.
+- `document`: add `Document::case_count` and `Document::run_case`, which run a definition's own
+  flex cases and compare bit for bit; `Document::to_source`, the source form printed from the
+  canonical one; `Document::flex_in` with an evaluation `Context`; and `digest` for a canonical
+  document's text. `Flex::to_json` also gives `partition`, `properties` and `ports`.
+- `document`: add `Flex::values_json`, `Flex::geometry_json` and `report_within`, which cut each
+  list and map at a given size and name what they cut in `truncated`; `run_case` takes the same size.
+- `definition`: add `Evaluation::ports`, `Evaluation::properties` and `Handedness::parse`.
+- `definition`: add `Evaluation::exceeds_output_vertices`, the vertices of `limitOutput` counted
+  without a kernel.
 - `definition`: an `ifc` attribute of type `IfcPositiveLengthMeasure` that is zero or below is
   `ifcBound` (`spec/settable-attributes.md`, decision 3): a load error for a literal, an
   evaluation error for a computed value, a shared child's `ifc.type` included.
