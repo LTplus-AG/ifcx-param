@@ -2679,7 +2679,7 @@ impl Loader {
     }
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
-    /// the domain is `CABLE`, and the cable fields only on a `CABLE` port.
+    /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
@@ -2697,8 +2697,12 @@ impl Loader {
         if !m.contains_key("frame") {
             self.report(invalid(&p("frame"), "missing"));
         }
-        if !cable && !m.contains_key("size") {
-            self.report(invalid(&p("size"), "missing on a port that is not CABLE"));
+        if !m.contains_key("size") && (!cable || m.contains_key("height")) {
+            let message = match cable {
+                true => "missing on a port with a height",
+                false => "missing on a port that is not CABLE",
+            };
+            self.report(invalid(&p("size"), message));
         }
         let when = m
             .get("when")

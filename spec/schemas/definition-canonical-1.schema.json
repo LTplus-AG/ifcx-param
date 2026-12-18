@@ -2274,6 +2274,11 @@
           }
         }
       },
+      "dependentRequired": {
+        "height": [
+          "size"
+        ]
+      },
       "else": {
         "required": [
           "size"

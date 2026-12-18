@@ -29,6 +29,8 @@ pub(super) struct Node {
     pub(super) prefix: Vec<usize>,
     pub(super) items: Option<usize>,
     pub(super) required: Vec<&'static str>,
+    /// For each member named, the members an object that has it must have.
+    pub(super) dependent: Vec<(&'static str, Vec<&'static str>)>,
     pub(super) min_properties: Option<usize>,
     pub(super) max_properties: Option<usize>,
     pub(super) names: Option<usize>,
@@ -219,6 +221,12 @@ impl Compiler {
                 "prefixItems" => n.prefix = list(v).iter().map(|x| sub(self, x)).collect(),
                 "items" => n.items = Some(sub(self, v)),
                 "required" => n.required = strings(v),
+                "dependentRequired" => {
+                    let Value::Object(d) = v else {
+                        panic!("dependentRequired is an object")
+                    };
+                    n.dependent = d.iter().map(|(k, x)| (k.as_str(), strings(x))).collect();
+                }
                 "minProperties" => n.min_properties = count(v),
                 "maxProperties" => n.max_properties = count(v),
                 "propertyNames" => n.names = Some(sub(self, v)),

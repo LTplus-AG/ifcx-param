@@ -309,11 +309,12 @@ line: `format` (`ifcx-param-load-vectors/1`), `description`, the optional `pins`
 `section`, an optional `note`, `document`, a canonical definition, an optional `bundle` of canonical definitions keyed by `id@version`, and `expect`, the document's
 load error diagnostics in the order a loader reports them, each `{kind, code, path}` with `path` a
 field path of the root definition. A runner loads the document from its canonical bytes and
-compares the list. Each document passes the wire schemas, so a schema validator's choice of
-failures does not enter a case.
+compares the list. Each document passes the wire schemas, or fails them only by lacking a
+required member, which the case expects at that member, so a schema validator's choice of failures
+does not enter a case.
 
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
-documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
+documents and bundle definitions the schemas accept but for such a missing member, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):

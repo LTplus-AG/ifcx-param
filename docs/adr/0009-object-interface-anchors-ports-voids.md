@@ -54,7 +54,8 @@ a baked-only reader checks port shapes and that the derived record's port digest
 stamp, the port digest not defined yet; port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets, another value being
 a load error; `etim-mc` is the only `frameConvention` in v1.0, another value a load error; cable
 fields align with ETIM, `voltage` is nominal with an AC or DC field, and `phases` is 1 to 3; a
-port gains an optional `height`, `size` being the width when it is set; envelope kinds take the
+port gains an optional `height`, `size` being the width when it is set, and a `height` without a
+`size` is a load error (ruled 2026-12-18); envelope kinds take the
 ISO 16757-2 clause 5.3 definitions, the overall space is derived on export and no kind is added
 in v1.0; from v1.1 a `cutOut` envelope becomes a void rather than standing beside one (M2).
 
