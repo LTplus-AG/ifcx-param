@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
-use ifcx_param::document::{report, Diagnostic, Document, Form};
+use ifcx_param::document::{report_within, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
@@ -36,15 +36,17 @@ impl ParamDocument {
     /// Loads a definition document from JSON text, in source or canonical form. Throws, as a
     /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load.
     pub fn load(text: &str) -> Result<ParamDocument, String> {
-        Self::load_with(text, Vec::new(), Vec::new())
+        Self::load_with(text, Vec::new(), Vec::new(), None)
     }
 
     /// Local canonical definitions and lookup packages, and supplied meshes, indexed by their
     /// computed digest. Keep the same resolver for slot candidates when the document is flexed.
+    /// Each list of a thrown report holds about `max_bytes` of JSON at most.
     pub fn load_with(
         text: &str,
         documents: Vec<String>,
         meshes: Vec<String>,
+        max_bytes: Option<usize>,
     ) -> Result<ParamDocument, String> {
         let mut found = Documents::default();
         for bytes in documents {
@@ -65,7 +67,7 @@ impl ParamDocument {
         }
         Document::load_with(text, &found)
             .map(|doc| Self(doc, found))
-            .map_err(failures)
+            .map_err(|d| failures(d, max_bytes))
     }
 
     /// `source` or `canonical`: the form the document was written in.
@@ -91,11 +93,17 @@ impl ParamDocument {
     /// the bake profile `representations` and the context `handedness` (`normal` when absent),
     /// and returns the result as JSON text. Throws, as a string, when `values` is not a JSON
     /// object or `handedness` is neither `normal` nor `mirrored`.
+    ///
+    /// `part` is `values` or `geometry` for that part only, as `Flex::values_json` and
+    /// `Flex::geometry_json` give it, with each list and map at about `max_bytes` at most, and
+    /// absent for the whole result.
     pub fn flex(
         &self,
         values: &str,
         representations: Vec<String>,
         handedness: Option<String>,
+        part: Option<String>,
+        max_bytes: Option<usize>,
     ) -> Result<String, String> {
         let values: BTreeMap<String, Value> = match parse(values) {
             Ok(Value::Object(m)) => m,
@@ -109,12 +117,14 @@ impl ParamDocument {
             },
             ..Context::default()
         };
-        json(
-            &self
-                .0
-                .flex_in(&values, &representations, &context, &self.1)
-                .to_json(),
-        )
+        let max = max_bytes.unwrap_or(usize::MAX);
+        let flex = (self.0).flex_in(&values, &representations, &context, &self.1);
+        json(&match part.as_deref() {
+            None => flex.to_json(),
+            Some("values") => flex.values_json(max),
+            Some("geometry") => flex.geometry_json(max),
+            Some(_) => return Err("part: not values or geometry".into()),
+        })
     }
 
     /// The source form as JSON text, or nothing when an expression has no text form.
@@ -127,9 +137,15 @@ impl ParamDocument {
         self.0.case_count()
     }
 
-    /// Flex case `index` run and compared, as JSON text, or nothing past the last.
-    pub fn run_case(&self, index: usize) -> Result<Option<String>, String> {
-        (self.0.run_case(index, &self.1).map(|v| json(&v))).transpose()
+    /// Flex case `index` run and compared, as JSON text, or nothing past the last. Each list
+    /// and map of it holds about `max_bytes` of JSON at most.
+    pub fn run_case(
+        &self,
+        index: usize,
+        max_bytes: Option<usize>,
+    ) -> Result<Option<String>, String> {
+        let max = max_bytes.unwrap_or(usize::MAX);
+        (self.0.run_case(index, &self.1, max).map(|v| json(&v))).transpose()
     }
 }
 
@@ -137,7 +153,7 @@ impl ParamDocument {
 /// report when the text does not parse.
 #[wasm_bindgen]
 pub fn digest(text: &str) -> Result<String, String> {
-    ifcx_param::document::digest(text).map_err(failures)
+    ifcx_param::document::digest(text).map_err(|d| failures(d, None))
 }
 
 /// The version of `ifcx-param` these bindings carry.
@@ -146,9 +162,9 @@ pub fn version() -> String {
     ifcx_param::VERSION.into()
 }
 
-/// The JSON report of the diagnostics `d`.
-fn failures(d: Vec<Diagnostic>) -> String {
-    json(&report(&d)).unwrap_or_else(|e| e)
+/// The JSON report of the diagnostics `d`, each list at about `max` bytes at most.
+fn failures(d: Vec<Diagnostic>, max: Option<usize>) -> String {
+    json(&report_within(&d, max.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
 }
 
 /// `v` as RFC 8785 text; an error message when it holds a number JSON cannot write.

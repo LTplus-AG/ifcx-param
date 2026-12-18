@@ -7,7 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use super::{checks_json, report, Document};
+use super::cut::Cut;
+use super::{checks_json, Document};
 use crate::definition::{Context, Handedness, Member, Resolve};
 use crate::expr::Type;
 use crate::jcs::Value;
@@ -46,11 +47,27 @@ impl Document {
     /// not bind, and is empty exactly when the case passes. A case that
     /// reaches an unsupported construct or a watchdog (`pending`) decides nothing: it has no
     /// `pass`, `actual` or `mismatches`.
-    pub fn run_case(&self, index: usize, resolver: &dyn Resolve) -> Option<Value> {
+    ///
+    /// The comparison is whole. What is returned is cut as [`super::Flex::values_json`] cuts it,
+    /// the members of `expected` and `actual` each at about `max` bytes of JSON
+    /// (`/actual/properties` in `truncated`); `usize::MAX` cuts nothing.
+    pub fn run_case(&self, index: usize, resolver: &dyn Resolve, max: usize) -> Option<Value> {
         let case = self.cases().get(index)?;
         let mut out = BTreeMap::from([("index".to_string(), Value::Number(index as f64))]);
-        let expect = case.get_member("expect").cloned().unwrap_or(Value::Null);
-        out.insert("expected".into(), expect.clone());
+        let expect = case.get_member("expect").unwrap_or(&Value::Null);
+        let mut cut = Cut::new(max);
+        let expected = match expect {
+            Value::Object(m) => Value::Object(
+                m.iter()
+                    .map(|(k, v)| {
+                        let at = format!("/expected/{}", crate::definition::token(k));
+                        (k.clone(), cut.value(&at, v))
+                    })
+                    .collect(),
+            ),
+            _ => expect.clone(),
+        };
+        out.insert("expected".into(), expected);
 
         // A release 1.0 case binds `handedness` only; another name needs a declared context,
         // which is unsupported at load.
@@ -65,7 +82,7 @@ impl Document {
                 out.insert("pass".into(), Value::Bool(false));
                 out.insert("actual".into(), Value::Object(BTreeMap::new()));
                 out.insert("mismatches".into(), Value::Array(vec![Value::String(at)]));
-                return Some(with_report(out, &[]));
+                return Some(with_report(out, &[], cut));
             };
             context.handedness = side;
         }
@@ -73,7 +90,7 @@ impl Document {
         let flex = self.flex_in(members(case, "values"), &[], &context, resolver);
         let diagnostics = flex.diagnostics();
         if diagnostics.iter().any(|d| d.pending || d.kind.is_none()) {
-            return Some(with_report(out, &diagnostics));
+            return Some(with_report(out, &diagnostics, cut));
         }
 
         let mut actual = BTreeMap::new();
@@ -107,13 +124,9 @@ impl Document {
         // `ty` gives the type an expected literal must have; `None` for an undeclared id.
         let mut compare =
             |member: &str, got: &BTreeMap<String, Value>, ty: &dyn Fn(&str) -> Option<Type>| {
-                let want = members(&expect, member);
-                let mut shown = BTreeMap::new();
+                let want = members(expect, member);
                 for (id, want) in want {
                     let got = got.get(id);
-                    if let Some(got) = got {
-                        shown.insert(id.clone(), got.clone());
-                    }
                     let want = ty(id).and_then(|ty| self.definition.expected_literal(want, &ty));
                     // A quantity compares as its double.
                     if want.is_none() || want.as_ref() != got {
@@ -121,7 +134,9 @@ impl Document {
                     }
                 }
                 if expect.get_member(member).is_some() {
-                    actual.insert(member.into(), Value::Object(shown));
+                    let shown = want.keys().filter_map(|id| got.get_key_value(id));
+                    let shown = cut.entries(&format!("/actual/{member}"), shown.collect());
+                    actual.insert(member.into(), shown);
                 }
             };
         compare("derived", flex.derived(), &|id| {
@@ -139,7 +154,7 @@ impl Document {
             let outcomes = checks_json(flex.checks());
             // A limit metered per instance leaves the check that reaches it open (E1).
             let open = matches!(code, Some("limitLookup" | "limitListBytes"));
-            for (id, want) in members(&expect, "checks") {
+            for (id, want) in members(expect, "checks") {
                 let got = outcomes.get_member(id);
                 let declared = members(&self.document, "checks").contains_key(id);
                 if got != Some(want) && !(got.is_none() && open && declared) {
@@ -147,7 +162,7 @@ impl Document {
                 }
                 shown.extend(got.map(|got| (id.clone(), got.clone())));
             }
-            actual.insert("checks".into(), Value::Object(shown));
+            actual.insert("checks".into(), cut.map("/actual/checks", &shown));
         }
         if let Some(want) = expect.get_member("ports") {
             let empty = Value::Object(BTreeMap::new());
@@ -155,20 +170,22 @@ impl Document {
             if want != got {
                 differs("/ports".into());
             }
-            actual.insert("ports".into(), got.clone());
+            actual.insert("ports".into(), cut.value("/actual/ports", got));
         }
 
         out.insert("pass".into(), Value::Bool(mismatches.is_empty()));
         out.insert("actual".into(), Value::Object(actual));
-        out.insert("mismatches".into(), Value::Array(mismatches));
-        Some(with_report(out, &diagnostics))
+        out.insert("mismatches".into(), cut.list("/mismatches", &mismatches));
+        Some(with_report(out, &diagnostics, cut))
     }
 }
 
-/// `out` with the members of [`report`].
-fn with_report(mut out: BTreeMap<String, Value>, diagnostics: &[super::Diagnostic]) -> Value {
-    if let Value::Object(m) = report(diagnostics) {
-        out.extend(m);
-    }
-    Value::Object(out)
+/// `out` with the members of [`super::report`] and what `cut` left out.
+fn with_report(
+    mut out: BTreeMap<String, Value>,
+    diagnostics: &[super::Diagnostic],
+    mut cut: Cut,
+) -> Value {
+    out.extend(cut.report(diagnostics));
+    cut.finish(out)
 }

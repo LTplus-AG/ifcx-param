@@ -38,11 +38,11 @@ function failed(e) {
 }
 
 /** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
-export function load(doc, documents = [], { meshes = [] } = {}) {
+export function load(doc, documents = [], { meshes = [], maxBytes } = {}) {
   const given = [strings('documents', documents), strings('meshes', meshes)];
   let inner;
   try {
-    inner = ParamDocument.load_with(textOf(doc), ...given);
+    inner = ParamDocument.load_with(textOf(doc), ...given, maxBytes);
   } catch (e) {
     return failed(e);
   }
@@ -91,9 +91,10 @@ export class Document {
   }
 
   /** Evaluates with `values` over the defaults, under the bake profile `representations` and
-   * the context `handedness`. */
-  flex(values = {}, { representations = [], handedness } = {}) {
-    return JSON.parse(call(() => this.#inner.flex(JSON.stringify(values), representations, handedness)));
+   * the context `handedness`. `part` is `values` or `geometry` for that part only, each of its
+   * lists and maps cut at about `maxBytes`. */
+  flex(values = {}, { representations = [], handedness, part, maxBytes } = {}) {
+    return JSON.parse(call(() => this.#inner.flex(JSON.stringify(values), representations, handedness, part, maxBytes)));
   }
 
   /** The source form as JSON text with every quantity in SI, or undefined when an expression
@@ -107,9 +108,10 @@ export class Document {
     return this.#inner.case_count();
   }
 
-  /** Runs flex case `index` and compares it bit for bit, or returns undefined past the last. */
-  runCase(index) {
-    const r = call(() => this.#inner.run_case(index));
+  /** Runs flex case `index` and compares it bit for bit, or returns undefined past the last.
+   * The comparison is whole; each list and map returned is cut at about `maxBytes`. */
+  runCase(index, { maxBytes } = {}) {
+    const r = call(() => this.#inner.run_case(index, maxBytes));
     return r === undefined ? undefined : JSON.parse(r);
   }
 

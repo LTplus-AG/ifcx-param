@@ -9,6 +9,8 @@ import { hintFor } from './hints.js';
 /** `limitEmbedded` (spec/limits.md, ADR 0017): UTF-8 bytes of one document, and of a bundle. */
 export const MAX_DOCUMENT = 4_194_304;
 export const MAX_BUNDLE = 67_108_864;
+/** The most bytes of JSON a tool returns besides a document (npm/README.md, Tools). */
+export const MAX_RESULT = 1_048_576;
 
 export const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export const own = (o, k) => (isObject(o) && Object.hasOwn(o, k) ? o[k] : undefined);
@@ -32,7 +34,8 @@ export function child(value, t) {
   return own(value, t);
 }
 
-const bytes = (text) => new TextEncoder().encode(text).length;
+/** The UTF-8 bytes of `text`. */
+export const bytes = (text) => new TextEncoder().encode(text).length;
 
 /** `value` as JSON text, or the refusal of one that nests or weighs too much. */
 export function stringify(value) {
@@ -75,6 +78,17 @@ export function parse(evaluator, doc) {
 }
 
 const DIGEST = /sha256-[0-9a-f]{64}/g;
+
+/** What is wrong with the members the tools read of a canonical definition or package `json`
+ * before the evaluator has loaded it, or undefined. */
+function malformed(json) {
+  const named = ['id', 'version'].find((k) => typeof own(json, k) !== 'string');
+  if (named) return `its ${named} is not a string`;
+  if (json.kind !== 'package') return undefined;
+  const map = ['columns', 'rows'].find((k) => !isObject(own(json, k)) || !Object.values(json[k]).every(isObject));
+  return map && `its ${map} is not an object of objects`;
+}
+
 const isMesh = (v) => Array.isArray(own(v, 'points')) && Array.isArray(own(v, 'faceVertexIndices'));
 
 /**
@@ -125,8 +139,25 @@ export class Bundle {
   }
 
   #add(digest, entry) {
+    const reason = entry.kind === 'mesh' ? this.#refusedMesh(entry.text) : malformed(entry.json);
+    if (reason) {
+      this.#skip(entry.name, reason);
+      return;
+    }
     const pin = entry.kind === 'mesh' ? {} : { pin: `${entry.json.id}@${entry.json.version}` };
     this.entries.set(digest, { ...entry, ...pin });
+  }
+
+  /** Why the evaluator throws on the mesh `text`, as on one whose canonical bytes pass
+   * `limitEmbedded`, or undefined. */
+  #refusedMesh(text) {
+    try {
+      this.#evaluator.load('{}', [], { meshes: [text] });
+      return undefined;
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      return e.message;
+    }
   }
 
   /** Loads `text` with the documents and meshes whose digests it or a document it reaches holds. */
@@ -142,16 +173,18 @@ export class Bundle {
       }
     }
     const texts = (mesh) => [...found.values()].filter((e) => (e.kind === 'mesh') === mesh).map((e) => e.text);
-    return this.#evaluator.load(text, texts(false), { meshes: texts(true) });
+    return this.#evaluator.load(text, texts(false), { meshes: texts(true), maxBytes: MAX_RESULT });
   }
 }
 
 /** The JSON of a report's entries as a tool returns them: `unsupported` only when it holds one. */
-export function reported({ diagnostics, unsupported = [], pending }) {
+export function reported({ diagnostics, unsupported = [], pending, truncated }) {
   return {
     diagnostics: hinted(diagnostics),
     ...(unsupported.length && { unsupported: hinted(unsupported) }),
     ...(pending && { pending }),
+    // The cut lists, by their place, which a tool keeps at the top of its result.
+    ...(truncated && { truncated }),
   };
 }
 

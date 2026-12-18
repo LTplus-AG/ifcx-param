@@ -258,6 +258,7 @@ pub struct ifcx_param::definition::Evaluation
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::bake(&self, kernel: &mut dyn ifcx_param::kernel::Kernel) -> core::result::Result<ifcx_param::definition::Bake, ifcx_param::definition::BakeError>
 pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::definition::Bake, stamp: ifcx_param::definition::Stamp<'_>) -> ifcx_param::jcs::Value
+pub fn ifcx_param::definition::Evaluation::exceeds_output_vertices(&self) -> bool
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
@@ -380,7 +381,7 @@ pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx
 pub fn ifcx_param::document::Document::to_source(&self, resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::jcs::Value>
 impl ifcx_param::document::Document
 pub fn ifcx_param::document::Document::case_count(&self) -> usize
-pub fn ifcx_param::document::Document::run_case(&self, index: usize, resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::jcs::Value>
+pub fn ifcx_param::document::Document::run_case(&self, index: usize, resolver: &dyn ifcx_param::definition::Resolve, max: usize) -> core::option::Option<ifcx_param::jcs::Value>
 impl core::clone::Clone for ifcx_param::document::Document
 pub fn ifcx_param::document::Document::clone(&self) -> ifcx_param::document::Document
 impl core::fmt::Debug for ifcx_param::document::Document
@@ -391,13 +392,16 @@ pub fn ifcx_param::document::Flex::checks(&self) -> &alloc::collections::btree::
 pub fn ifcx_param::document::Flex::derived(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub fn ifcx_param::document::Flex::diagnostics(&self) -> alloc::vec::Vec<ifcx_param::document::Diagnostic>
 pub fn ifcx_param::document::Flex::evaluation(&self) -> core::option::Option<&ifcx_param::definition::Evaluation>
+pub fn ifcx_param::document::Flex::geometry_json(&self, max: usize) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Flex::to_json(&self) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::Flex::values_json(&self, max: usize) -> ifcx_param::jcs::Value
 impl core::clone::Clone for ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::clone(&self) -> ifcx_param::document::Flex
 impl core::fmt::Debug for ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn ifcx_param::document::digest(text: &str) -> core::result::Result<alloc::string::String, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::report(diagnostics: &[ifcx_param::document::Diagnostic]) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::report_within(diagnostics: &[ifcx_param::document::Diagnostic], max: usize) -> ifcx_param::jcs::Value
 pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity

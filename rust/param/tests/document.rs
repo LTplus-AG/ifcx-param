@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::{Context, Failure, Handedness};
-use ifcx_param::document::{digest, report, Diagnostic, Document, Form};
+use ifcx_param::document::{digest, report, report_within, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
 const BASIN: &str = include_str!("../../../docs/examples/wall-basin.json");
@@ -502,8 +502,8 @@ fn case(case: &str) -> Value {
         "properties": {{"org.example::prop::W": "= w"}}, "flex": [{case}]"#
     )));
     assert_eq!(doc.case_count(), 1);
-    assert_eq!(doc.run_case(1, &nowhere), None);
-    doc.run_case(0, &nowhere).unwrap()
+    assert_eq!(doc.run_case(1, &nowhere, usize::MAX), None);
+    doc.run_case(0, &nowhere, usize::MAX).unwrap()
 }
 
 #[test]
@@ -598,4 +598,46 @@ fn flex_in_binds_handedness() {
     };
     assert_eq!(side(Handedness::Normal), Value::String("normal".into()));
     assert_eq!(side(Handedness::Mirrored), Value::String("mirrored".into()));
+}
+
+/// A source document whose three circles are each extruded `count` times: 102 points a step.
+fn rods(count: usize) -> Document {
+    let rod =
+        r#"{"op": "extrude", "profile": {"op": "circle", "radius": "= 1 mm"}, "depth": "= 1 m"}"#;
+    load(&source(&format!(
+        r#""representations": [{{"identifier": "Body", "ops": [{{"op": "repeat", "count": "= {count}",
+        "max": 10000, "index": "i", "body": {{"op": "group", "ops": [{rod}, {rod}, {rod}]}}}}]}}]"#
+    )))
+}
+
+#[test]
+fn the_vertices_of_limit_output_are_counted_without_a_kernel() {
+    // 9,803 steps make 999,906 points and one more 1,000,008.
+    let under = rods(9_803).flex(&BTreeMap::new(), &[]);
+    assert!(get(&under.geometry_json(usize::MAX), "records").is_some());
+    let over = rods(9_804).flex(&BTreeMap::new(), &[]);
+    let json = over.geometry_json(usize::MAX);
+    assert_eq!(get(&json, "records"), None);
+    let Some(Value::Array(d)) = get(&json, "diagnostics") else {
+        panic!("{json:?}");
+    };
+    let code = get(&d[0], "diagnostic").and_then(|d| get(d, "code"));
+    assert_eq!(code, Some(&Value::String("limitOutput".into())));
+}
+
+#[test]
+fn a_report_is_cut_with_its_totals() {
+    let derived: Vec<String> = (0..50)
+        .map(|i| format!(r#""d{i}": {{"type": "length", "expr": "= ?"}}"#))
+        .collect();
+    let text = source(&format!(r#""derived": {{{}}}"#, derived.join(", ")));
+    let all = Document::load(&text).unwrap_err();
+    let cut = report_within(&all, 1_000);
+    let Some(Value::Array(kept)) = get(&cut, "diagnostics") else {
+        panic!("{cut:?}");
+    };
+    assert!((1..50).contains(&kept.len()));
+    let totals = BTreeMap::from([("/diagnostics".to_string(), Value::Number(50.0))]);
+    assert_eq!(get(&cut, "truncated"), Some(&Value::Object(totals)));
+    assert_eq!(get(&report_within(&all, usize::MAX), "truncated"), None);
 }

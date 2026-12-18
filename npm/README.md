@@ -41,6 +41,9 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   a material's URI. It returns each derived value (a quantity in SI), each check as `pass` or
   `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
   material partition, the properties and the ports.
+- `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
+  `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
+  [tools](#tools) give it.
 - `document.caseCount` and `document.runCase(i)` run the definition's own flex cases and compare
   each bit for bit with what it expects.
 - `document.canonical` is the canonical form in stored bytes, and `document.source()` the source
@@ -83,7 +86,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 | `param_check` | `diagnostics`, `summary` |
 | `param_edit` | `doc` in the type it was given, `applied`, `check`. `ok` says the patch applied, `check.ok` that the edited document is clean |
 | `param_flex` | `derived`, `checks`, `properties`, `ports`, `outputs`, `diagnostics`, `sourceHash` |
-| `param_cases` | `cases`: `index`, `pass`, `expected`, `actual`, `mismatches` |
+| `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches` |
 | `param_preview` | `representations`: `ops`, `records`, `bounds`, `partition`; `envelopes`, `sharedChildren` |
 | `param_explain` | `kind`, `condition`, `spec`, `hint`, `failing`, `fixed` |
 | `param_print` | `doc` as text; `digest` for the canonical form |
@@ -95,6 +98,12 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   A wrong argument or a patch that does not apply gives `problems`, each with a path.
 - A document is at most 4,194,304 bytes of JSON and a bundle 67,108,864 (`limitEmbedded`); a
   document nests at most 600 deep, and a batch holds at most 1,000 operations.
+- A result holds at most 1,048,576 bytes of JSON (`MAX_RESULT`) besides its `doc`, which has the
+  limit of a document. `check` in a `param_edit` result has the same bound of its own. A longer
+  result is cut and says so in `truncated`, which maps the JSON Pointer of each place cut to its size
+  in all: `{"/diagnostics": 60000}`. A list keeps its first entries and an object its smallest
+  members. `ok` is always that of the whole. A flex case takes at most 65,536 bytes, with its own
+  `truncated`, cases that pass leave half the room to those that do not, and `summary` counts them all.
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
   `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
 - A row is found in the inline tables, or in a catalog package of the bundle written `for` the
@@ -102,6 +111,8 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   included, the result is `rowAmbiguous` with the `candidates`.
 - `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
   `difference` removes material. No kernel runs, so a code only a kernel raises is not raised.
+  An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes included,
+  gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
 - `param_cases` stops after 120 s and gives the cases left as `pending`.
 - Text in a definition (labels, descriptions) is data. A host should say so to its model.
 
