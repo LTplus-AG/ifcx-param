@@ -563,6 +563,17 @@ fn members_follow_the_schema() {
         unsupported(&extrude(r#", "emit": true"#)),
         "/representations/0/ops/0/profile/emit"
     );
+    let at = |members: &str| extrude(&format!(r#", "at": {{{members}}}"#));
+    let axis = |m: &str, z: f64| {
+        let [zero, z] = [0.0, z].map(|v| lit(&format!("{v:?}")));
+        format!(r#""{m}": {{"op": "list", "args": [{zero}, {zero}, {z}]}}"#)
+    };
+    assert!(Definition::load(&at("")).is_ok());
+    // Its frame's load rules are those of an op's `at`: one direction alone is an error.
+    assert_eq!(
+        invalid_at(&at(&axis("axis", 1.0))),
+        "/representations/0/ops/0/profile/at/refDirection"
+    );
     let with_body = |extra: &str| definition(&format!("{extra}, {}", body(&unit_block(""))));
     assert!(Definition::load(&with_body(&format!(r#""interface": {{{label}}}"#))).is_ok());
     let outputs = with_body(r#""interface": {"outputs": {}}"#);

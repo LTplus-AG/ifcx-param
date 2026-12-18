@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
-import { normalAxis, orthogonal, earClip, finiteExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
+import { normalAxis, orthogonal, leavesPlane, earClip, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -253,14 +253,15 @@ function notePart(ctx, { part, material }, ptr) {
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
 const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh']);
+const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
 function geometryTest(ctx, code, path, f) {
   try { return f(); } catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, code, path); }
 }
-// The cap of a rectangle or block outline (ops.md, Cap triangulation): its extent, then its ears.
-function testCap(ctx, outline, path) {
-  geometryTest(ctx, 'nonFinite', path, () => finiteExtent(outline));
-  geometryTest(ctx, 'capTriangulation', path, () => earClip(outline));
+// The cap of a polygonal outline (ops.md, Cap triangulation): its extent, then its ears.
+function testCap(ctx, loops, path) {
+  geometryTest(ctx, 'nonFinite', path, () => capExtent(loops));
+  geometryTest(ctx, 'capTriangulation', path, () => earClip(loops.outer));
 }
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {
@@ -293,7 +294,7 @@ function walkOp(ctx, op, ptr) {
     return;
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
-  if (!['block', 'extrude', 'revolve', 'group', 'rectangle', 'rectangleHollow', 'circle', 'circleHollow', 'mesh'].includes(op.op)) unsupported(`op ${op.op}`);
+  if (op.op !== 'group' && !SOLIDS.has(op.op) && !PROFILES.has(op.op)) unsupported(`op ${op.op}`);
   // A solid emits a record unless `emit` is false or its profile's `when` is.
   const v = {}; let part = null; let emits = op.emit !== false; let profile = null;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
@@ -301,7 +302,14 @@ function walkOp(ctx, op, ptr) {
     if (m === 'material') part = materialOf(ctx, op.material, p);
     else if (m === 'profile') { profile = walkOp(ctx, op.profile, p); emits = profile !== false && emits; }
     else if (m === 'ops') op.ops.forEach((o, k) => walkOp(ctx, o, `${p}/${k}`));
-    else if (m === 'at') evalFrame(ctx, op.at, p);
+    else if (m === 'at') {
+      const f = evalFrame(ctx, op.at, p);
+      if (!PROFILES.has(op.op)) continue;
+      // A profile's own frame keeps the profile plane; its outline tests read it.
+      const out = leavesPlane(f);
+      if (out) fail(ctx, 'profileFrame', `${p}/${out}`);
+      v.at = f;
+    }
     else {
       v[m] = evalAt(ctx, op[m], p);
       if (op.op === 'block' && !(v[m][0] < v[m][1])) fail(ctx, 'interval', p);
@@ -315,7 +323,7 @@ function walkOp(ctx, op, ptr) {
   if (op.op === 'circleHollow' && !(v.wall > 0 && v.wall < v.radius)) fail(ctx, 'hollowWall', `${ptr}/wall`);
   if (op.op === 'block') {
     const [[x0, x1], [y0, y1]] = [v.x, v.y];
-    testCap(ctx, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], ptr);
+    testCap(ctx, { outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }, ptr);
   }
   // After every member, O7's revolve tests: the profile's outline points finite, the angle,
   // then x < 0; the angle even when the profile's `when` is false (O1, and evaluation.md,
@@ -328,9 +336,7 @@ function walkOp(ctx, op, ptr) {
       geometryTest(ctx, 'revolveAngle', `${ptr}/angle`, () => sweepSegments(v.angle));
       if (lp && reachesNegativeX(lp)) fail(ctx, 'revolveProfile', `${ptr}/profile`);
     }
-    if (lp && op.profile.op === 'rectangle' && v.angle !== 2 * Math.PI) {
-      testCap(ctx, lp.outer, `${ptr}/profile`);
-    }
+    if (lp?.capped && v.angle !== 2 * Math.PI) testCap(ctx, lp, `${ptr}/profile`);
   }
   if (part && emits) notePart(ctx, part, ptr);
   // Only a solid emits a record: a profile and a `group` hold no material and emit none.

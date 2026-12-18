@@ -9,7 +9,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
-import { profileLoops } from './geometry.mjs';
+import { profileLoops, profileFrame } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
 const PROFILES = {
@@ -31,11 +31,13 @@ const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(
 const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
 
 function profileRecord(p, ev) {
-  // How a record carries a profile's own frame is not settled (Annex C item 54).
-  if (p.at !== undefined) throw new Error('no record for a profile with its own at');
-  if (p.op === 'polygon') return { profile: 'polygon', points: polygonOutline(ev(p.points)) };
+  // The profile's own `at` is the member `frame`, absent without one; the members beside it are
+  // the unplaced ones (H1, Annex C item 54).
+  const placed = p.at === undefined ? {} : { frame: frameRecord(p.at, ev) };
+  if (placed.frame) profileFrame(placed.frame); // the mesh code's tests
+  if (p.op === 'polygon') return { profile: 'polygon', ...placed, points: polygonOutline(ev(p.points)) };
   if (!Object.hasOwn(PROFILES, p.op)) throw new Error(`no record for profile ${p.op}`);
-  const r = { profile: p.op, origin: p.origin === undefined ? [0, 0] : ev(p.origin) };
+  const r = { profile: p.op, ...placed, origin: p.origin === undefined ? [0, 0] : ev(p.origin) };
   for (const m of PROFILES[p.op]) r[m] = ev(p[m]);
   return r;
 }

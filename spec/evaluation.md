@@ -96,8 +96,10 @@ in parallel. Three rules fix what it observes:
    `meshDigest`; every `polygon` condition and its signed-area and extent overflow, at `points`) is tested when
    that member is evaluated. A `mesh` op's `digest` chosen by value is then checked against the pin
    list and resolved, at `digest`; failing either is `meshUnresolved` (Annex C item 51). A frame's `frameAxis` for orthogonality is tested after the frame's
-   last member, at `refDirection`. Any other condition between members (`hollowWall`,
-   `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
+   last member, at `refDirection`. A profile op's own `at` is its first member in name order; `profileFrame`
+   is tested on it after that, at the member that leaves the profile plane, so before any other
+   member of the profile ([Profile frames](transforms-identity.md#profile-frames)). Any other condition between members (`hollowWall`,
+   `revolveProfile`, which reads the [placed outline](ops.md#placed-outlines)) is tested after the op's last member, at the member it names: `wall` or
    `profile`. So is a `revolve`'s `angle` range (`revolveAngle`, at `angle`), which O7 places
    after the profile: every member of a `revolve`, `material` included, is evaluated first, then
    O7's tests (ruled 2026-12-11). Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,

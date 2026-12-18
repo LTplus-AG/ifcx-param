@@ -10,7 +10,8 @@
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one `limitLookup`
 //! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
+//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each with an
+//! `at` that keeps its plane) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
 //! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
@@ -503,6 +504,8 @@ struct Profile {
     op: &'static str,
     /// False: the `extrude` or `revolve` that holds it yields an empty result (O1).
     when: Option<Node>,
+    /// Its own frame, which keeps the profile plane.
+    at: Option<Box<Frame>>,
     origin: Option<Node>,
     /// The members in name order.
     members: Vec<(&'static str, Node)>,
@@ -2440,13 +2443,8 @@ impl Loader {
             ));
             return None;
         };
-        for k in ["at", "emit"] {
-            if m.contains_key(k) {
-                self.report(unsupported(
-                    &format!("{path}/{k}"),
-                    format!("{k} on a profile"),
-                ));
-            }
+        if m.contains_key("emit") {
+            self.report(unsupported(&format!("{path}/emit"), "emit on a profile"));
         }
         // A polygon has no `origin`: its points place it.
         let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
@@ -2464,6 +2462,7 @@ impl Loader {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
+        let at = m.get("at").map(|at| self.frame(at, &format!("{path}/at")));
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()));
@@ -2486,6 +2485,7 @@ impl Loader {
         Some(Profile {
             op,
             when: present(when)?,
+            at: present(at)?.map(Box::new),
             origin: present(origin)?,
             members,
         })

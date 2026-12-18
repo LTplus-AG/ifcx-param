@@ -12,7 +12,14 @@
   computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
 - `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
   `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
-- `conformance`: `load.json` runs 26/26 and `resolution.json` 212/212.
+- `conformance`: `load.json` runs 26/26 and `resolution.json` 222/222.
+- `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
+  the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
+  so a `Kernel` receives placed outlines and its interface is unchanged. A frame that leaves the
+  profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
+- `conformance`: the profile frame cases run. `meshes.json` is at 93, `records.json` at 12
+  and `hashes.json` at 105, all passing. A mesh error case checks a
+  `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent
   path and the `Step`s of its address; `global_id` gives the GlobalId of any UUID path.

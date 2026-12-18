@@ -39,7 +39,7 @@ fn definition(ops: &[String]) -> String {
 
 fn lit(x: f64, unit: &str) -> String {
     let unit = match unit {
-        "" => String::new(),
+        "" => ", {}".to_string(),
         u => format!(r#", {{"{u}": 1}}"#),
     };
     format!(r#"{{"op": "lit", "args": [{x:?}{unit}]}}"#)
@@ -133,6 +133,45 @@ fn the_record_holds_the_profile_and_the_angle() {
             "profile": {"origin": [0.1, 0], "profile": "circle", "radius": 0.05},
             "record": "revolve"}"##
         ))
+    );
+}
+
+/// The profile op `p` with its own `at`, the members `at` gives.
+fn framed(p: &str, at: &str) -> String {
+    let members = p.strip_suffix('}').expect("an object");
+    format!(r#"{members}, "at": {{{at}}}}}"#)
+}
+
+/// The `axis` and `refDirection` members of a frame.
+fn directions(axis: [f64; 3], reference: [f64; 3]) -> String {
+    let list = |v: [f64; 3]| list(v.map(|c| lit(c, "")));
+    format!(
+        r#""axis": {}, "refDirection": {}"#,
+        list(axis),
+        list(reference)
+    )
+}
+
+/// H1: a profile op's own `at` is the `frame` of its profile record, the other members as they
+/// are without it, and the solid's `frames` empty; `at: {}` writes the zero origin.
+#[test]
+fn the_profile_record_holds_its_own_frame() {
+    let record = |at: &str| {
+        let p = framed(&profile(&circle(0.1, 0.05), None), at);
+        let eval = evaluate(&definition(&[revolve(FRAC_PI_2, &p)])).expect("evaluates");
+        let solid = &body(&eval)[0];
+        assert!(items(get(solid, "frames")).is_empty());
+        canon(get(solid, "profile").expect("a profile"))
+    };
+    let want = |frame: &str| {
+        canon(&json(&format!(
+            r#"{{"frame": {frame}, "origin": [0.1, 0], "profile": "circle", "radius": 0.05}}"#
+        )))
+    };
+    assert_eq!(record(""), want(r#"{"origin": [0, 0, 0]}"#));
+    assert_eq!(
+        record(&directions([0.0, 0.0, -1.0], [1.0, 0.0, 0.0])),
+        want(r#"{"axis": [0, 0, -1], "origin": [0, 0, 0], "refDirection": [1, 0, 0]}"#)
     );
 }
 
@@ -260,7 +299,8 @@ fn volume(mesh: &Mesh) -> f64 {
 }
 
 /// The checks `tools/vectors.mjs` runs with V8's trig, here with the pinned trig: every profile
-/// kind, revolved by 30, 90, 200 and 360 deg, gives a closed mesh with positive volume.
+/// kind, revolved by 30, 90, 200 and 360 deg, in no frame of its own, turned in its plane and
+/// turned over, gives a closed mesh with positive volume.
 #[test]
 fn every_profile_revolves_closed_and_outward() {
     /// Checks each revolve mesh as bake asks for it.
@@ -283,12 +323,27 @@ fn every_profile_revolves_closed_and_outward() {
         r#"{"op": "circleHollow", "radius": 0.5, "wall": 0.1, "origin": [1, 0.5]}"#,
         r#"{"op": "polygon", "points": [[0, 0], [0.1, 0], [0.1, 1.9], [0.9, 1.9], [0.9, 0], [1, 0], [1, 2], [0, 2]]}"#,
     ];
+    // Its own frame turns the profile, or turns it over, 5 m from the axis.
+    let origin = format!(
+        r#""origin": {}"#,
+        list([5.0, 1.0, 0.0].map(|v| lit(v, "m")))
+    );
+    let turned = directions([0.0, 0.0, 1.0], [0.6, 0.8, 0.0]);
+    let over = directions([0.0, 0.0, -1.0], [0.6, 0.8, 0.0]);
+    let frames = ["", &turned, &over];
     for p in profiles {
         let p = json(p);
-        for deg in [30.0, 90.0, 200.0, 360.0] {
+        for (deg, at) in [30.0, 90.0, 200.0, 360.0]
+            .into_iter()
+            .flat_map(|deg| frames.map(|at| (deg, at)))
+        {
             let angle = deg * 0.017_453_292_519_943_295;
-            let name = format!("{} {deg} deg", text(get(&p, "op").expect("op")));
-            evaluate(&definition(&[revolve(angle, &profile(&p, None))]))
+            let name = format!("{} {deg} deg {at}", text(get(&p, "op").expect("op")));
+            let mut op = profile(&p, None);
+            if !at.is_empty() {
+                op = framed(&op, &format!("{origin}, {at}"));
+            }
+            evaluate(&definition(&[revolve(angle, &op)]))
                 .expect("evaluates")
                 .bake(&mut Checked(name))
                 .expect("bakes");
