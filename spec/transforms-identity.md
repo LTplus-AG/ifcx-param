@@ -50,7 +50,7 @@ zeros, so p′i is that coordinate plus oi in one rounding.
 is not shared, the `use` op's `at` and the frames around it, out to the object frame. A profile
 point (u, v) is the point (u, v, 0) of the frame of the `extrude` or `revolve` that holds it. A
 profile op's own `at` applies first, in the profile plane, before the frame of the `extrude` or
-`revolve` and those around it (Annex C item 54).
+`revolve` and those around it (Annex C item 54; [Profile frames](#profile-frames)).
 
 **Composed frames.** Where a whole frame is carried outwards, as for a generated child's placement,
 the frame (o, x̂, ŷ, ẑ) is taken through each enclosing frame F in turn, innermost first, with no
@@ -78,10 +78,28 @@ it, and what `place` adds is specified in M2 (Annex C item 4).
 **Rounding.** Only baked mesh points are rounded, once, in object coordinates
 ([Meshes](ops.md#numbers)). Records, port frames included, hold the unrounded values.
 
+### Profile frames
+
+A profile op's `at` is a frame like any other v1.0 `at`, its `origin` a list of three lengths, with
+the defaults and validity above. It places the outline within the profile plane (Annex C item 54),
+so it must keep that plane: the z of `origin`, the x and y of `axis` and the z of `refDirection`
+are each exactly 0, either zero. The test runs on the evaluated members, after the frame's own
+validity tests; failing it is the evaluation error `profileFrame` at the first of `axis`, `origin`
+and `refDirection` that fails. The `refDirection` is tested although a · r = 0 nearly implies it: a
+product can underflow to 0, and the bound of Annex C item 35 will accept a small z.
+
+What stays is a translation in the plane, a rotation about its normal (`axis` along +z) and
+turning the profile over (`axis` along −z). A frame turned over is still right-handed, but within
+the plane it reflects the outline, so the order of the outline's points is reversed
+([Placed outlines](ops.md#placed-outlines)) and the faces still point outward.
+
+The frame is in the profile record, as its member `frame`, and not in the solid's `frames`
+([Procedural records](hashes-records.md#procedural-records)).
+
 ## Reflection and winding
 
 Winding is the order of a triangle's indices. Only meshes have one; a profile's point order never
-matters ([Outlines](ops.md#outlines)). A reflection arises only from `mirror` (1.1). The plane a
+matters ([Outlines](ops.md#outlines)), turned over by its own frame or not ([Profile frames](#profile-frames)). A reflection of a solid arises only from `mirror` (1.1). The plane a
 `mirror` reflects through, and what it produces, are specified in M2 from the rules here (Annex C
 item 4); given a reflection, each record kind changes as below.
 
