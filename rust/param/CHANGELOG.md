@@ -20,12 +20,22 @@
 - `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
   `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
 - `conformance`: `load.json` runs 25/25 and `resolution.json` 210/210.
+- `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
+  default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
+  of a file in node path order, each `Given` as a composed node or as values, and
+  `FileRun::flex` charges a flex case to the same budget. `FileRun::stopped` gives the diagnostic,
+  a `FileStop`, once a limit is exceeded. Single evaluations charge no file, as before.
+- `definition`: bake counts `limitOutput` bytes mesh by mesh, next to the vertices, so an instance
+  over 64 MiB fails at the mesh that exceeds it (provisional, Annex C item 64). The instances that
+  pass are the same.
+- `conformance`: new kind `FileLimits` for `file-limits.json`, 24/24. `identity.json` gains a
+  parent path in uppercase, 23/23.
 - `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
   so a `Kernel` receives placed outlines and its interface is unchanged. A frame that leaves the
   profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
-- `conformance`: the profile frame cases run. `meshes.json` is at 93, `records.json` at 12
-  and `hashes.json` at 105, all passing. A mesh error case checks a
+- `conformance`: the profile frame cases run. `meshes.json` is at 93, `records.json` at 12,
+  `hashes.json` at 105 and `resolution.json` at 208 before the two cases above, all passing. A mesh error case checks a
   `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent

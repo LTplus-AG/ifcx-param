@@ -368,7 +368,8 @@ fn baked_output_is_limited() {
 }
 
 /// `limitOutput` stops the bake before the kernel runs: full turns of a `circleHollow`, 1,024
-/// points each, of which 976 fit the instance, so the kernel is never asked for the 977th.
+/// points each, in one node. With the 959th the node passes 64 MiB, so the kernel is asked for
+/// 958. (Their points would fit: 976 solids reach the vertex limit.)
 #[test]
 fn the_output_limit_comes_before_the_kernel() {
     struct Counted(usize);
@@ -409,7 +410,7 @@ fn the_output_limit_comes_before_the_kernel() {
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     let mut kernel = Counted(0);
     assert_eq!(eval.bake(&mut kernel), Err(BakeError::LimitOutput));
-    assert_eq!(kernel.0, 1_000_000 / 1024);
+    assert_eq!(kernel.0, 958);
 }
 
 /// A length literal of `v` metres.

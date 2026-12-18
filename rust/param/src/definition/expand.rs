@@ -360,6 +360,12 @@ impl<'d> Run<'d> {
             }
         }
         if shared {
+            // Every placement counts, whatever the sites before it evaluated.
+            if !self.meter.child() {
+                return Err(Failure::Pending {
+                    path: op.path.to_string(),
+                });
+            }
             // The site, held three times.
             self.meter.text(3 * site.len(), &op.path)?;
             let frames = frame
@@ -381,7 +387,7 @@ impl<'d> Run<'d> {
                 frames: Vec::new(),
                 records: self.records,
                 steps: self.steps,
-                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
                 deferred: BTreeMap::new(),
                 keys: Vec::new(),
                 key: String::new(),
@@ -430,7 +436,7 @@ impl<'d> Run<'d> {
             frames,
             records: self.records,
             steps: self.steps,
-            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
