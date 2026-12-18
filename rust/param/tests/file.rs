@@ -3,16 +3,18 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The per-file limits (`spec/limits.md`, Watchdogs and per-file limits) beyond what
-//! `spec/vectors/file-limits.json` holds: vertices past both limits, flex cases, composed
-//! nodes, what a failed instance leaves charged, and how a host cancels.
+//! `spec/vectors/file-limits.json` holds: supplied meshes, flex cases, composed nodes, what a
+//! failed instance leaves charged, equal paths, kept results, and how a host cancels.
 
 use std::collections::BTreeMap;
 
 use ifcx_param::carrier::{Composition, Node, NodeFailure};
 use ifcx_param::definition::{
     BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance, InstanceFailure,
+    Meshes, Resolve,
 };
 use ifcx_param::document::Document;
+use ifcx_param::hash::digest;
 use ifcx_param::jcs::Value;
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
@@ -111,12 +113,11 @@ fn limits(edit: impl FnOnce(&mut FileLimits)) -> FileRun {
     FileRun::new(limits)
 }
 
-/// A reused placement charges `limitOutput` at its own use site, and the per-file limit comes
-/// first where one mesh exceeds both.
+/// A reused placement charges `limitOutput` at its own use site.
 #[test]
-fn each_placement_charges_the_output_and_the_file_comes_first() {
+fn each_placement_charges_the_output() {
     let pair = pair();
-    let bake = |points: usize, vertices: u64| {
+    let bake = |points: usize| {
         // The second placement's mesh, metered before it is checked.
         let mut kernel = After {
             calls: 1,
@@ -127,24 +128,88 @@ fn each_placement_charges_the_output_and_the_file_comes_first() {
                 })
             },
         };
-        let mut run = limits(|l| l.vertices = vertices);
-        let result = evaluate(&mut run, &[(&pair, "{}")], &mut kernel).remove(0);
-        (result.unwrap_err(), run.stopped().map(|s| s.limit))
+        let mut run = FileRun::new(FileLimits::default());
+        evaluate(&mut run, &[(&pair, "{}")], &mut kernel).remove(0)
     };
-    let over = 1_000_000 - 8 + 1;
     assert_eq!(
-        bake(over, 1_000_001),
-        (InstanceFailure::Bake(BakeError::LimitOutput), None)
-    );
-    assert_eq!(
-        bake(over, 1_000_000),
-        (InstanceFailure::Stopped, Some(FileLimit::Vertices))
+        bake(1_000_000 - 8 + 1),
+        Err(InstanceFailure::Bake(BakeError::LimitOutput))
     );
     // At the limit the mesh is metered, then rejected as not the rules' mesh.
     assert!(matches!(
-        bake(over - 1, 1_000_000),
-        (InstanceFailure::Bake(BakeError::Rejected { .. }), None)
+        bake(1_000_000 - 8),
+        Err(InstanceFailure::Bake(BakeError::Rejected { .. }))
     ));
+}
+
+/// A definition that places the supplied mesh `bytes` `n` times, n at most 100, its origin at
+/// 1234.567891 m on each axis.
+fn placing(bytes: &str) -> Document {
+    struct Supplied(Meshes);
+    impl Resolve for Supplied {
+        fn resolve(&self, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn meshes(&self) -> Option<&Meshes> {
+            Some(&self.0)
+        }
+    }
+    let digest = digest(bytes.as_bytes());
+    let mut meshes = Meshes::new();
+    meshes.pin(digest.as_str());
+    meshes
+        .insert(digest.as_str(), bytes)
+        .expect("within the intake limits");
+    let ops = format!(
+        r#"{{"op": "repeat", "id": "r", "index": "i", "count": "= n", "max": 100,
+            "body": {{"op": "mesh", "id": "m", "digest": "= \"{digest}\"",
+                "at": {{"origin": "= [1234.567891 m, 1234.567891 m, 1234.567891 m]"}}}}}}"#
+    );
+    let inputs = r#""inputs": {"n": {"type": "integer", "scope": "instance", "default": 1}},"#;
+    Document::load_with(&definition("placing", inputs, &ops), &Supplied(meshes)).expect("loads")
+}
+
+/// A supplied mesh charges its points to the file, at each placement.
+#[test]
+fn a_supplied_mesh_charges_the_file() {
+    let placing = placing(r#"{"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#);
+    let run = |vertices| {
+        let mut run = limits(|l| l.vertices = vertices);
+        let result = evaluate(&mut run, &[(&placing, r#"{"n": 2}"#)], &mut rules()).remove(0);
+        (result, run.stopped().map(|s| s.limit))
+    };
+    assert_eq!(run(6), (Ok(()), None));
+    assert_eq!(
+        run(5),
+        (Err(InstanceFailure::Stopped), Some(FileLimit::Vertices))
+    );
+}
+
+/// `limitOutput` counts bytes mesh by mesh, next to the vertices: an instance past 64 MiB at one
+/// mesh does not reach the per-file limit its later meshes would exceed. Where one mesh exceeds
+/// both, the per-file limit applies.
+#[test]
+fn an_instance_past_its_bytes_charges_no_further_mesh() {
+    // 60,000 points and 500,000 triangles; the sixth placement passes 64 MiB.
+    let placing = placing(&format!(
+        r#"{{"faceVertexIndices":[0{}],"points":[[0,0,0]{}]}}"#,
+        ",0".repeat(1_500_000 - 1),
+        ",[0,0,0]".repeat(60_000 - 1)
+    ));
+    let run = |n: u32, vertices| {
+        let mut run = limits(|l| l.vertices = vertices);
+        let values = format!(r#"{{"n": {n}}}"#);
+        let result = evaluate(&mut run, &[(&placing, &values)], &mut rules()).remove(0);
+        (result.unwrap_err(), run.stopped().map(|s| s.limit))
+    };
+    let failed = (InstanceFailure::Bake(BakeError::LimitOutput), None);
+    assert_eq!(run(6, 400_000), failed);
+    assert_eq!(run(10, 400_000), failed);
+    assert_eq!(run(10, 360_000), failed);
+    assert_eq!(
+        run(10, 359_999),
+        (InstanceFailure::Stopped, Some(FileLimit::Vertices))
+    );
 }
 
 /// A flex case charges its cost and lookup units to the file, and no instance for itself or the
@@ -301,4 +366,39 @@ fn a_host_cancels_through_its_kernel_and_the_iterator() {
     assert_eq!(done, ["a"]);
     // No per-file limit stopped it.
     assert_eq!(run.stopped(), None);
+}
+
+/// Results a host keeps borrow the instances' paths, not the run: it can read the diagnostic,
+/// evaluate a flex case and evaluate again while it holds them. Equal paths are two instances,
+/// in the order given.
+#[test]
+fn kept_results_leave_the_run_free() {
+    let (good, bad) = (one(""), one(&check("1 == 2")));
+    let (values, context, none) = (BTreeMap::new(), Context::default(), resolver(&[]));
+    let instance = |document| Instance {
+        path: "a",
+        definition: Document::definition(document),
+        given: Given::Values(&values, &context),
+    };
+    let mut kernel = rules();
+    let mut run = limits(|l| l.instances = 3);
+    let mut kept: Vec<_> = run
+        .evaluate(
+            vec![instance(&bad), instance(&good)],
+            &[],
+            &none,
+            &mut kernel,
+        )
+        .collect();
+    assert_eq!(run.stopped(), None);
+    assert!(run.flex(&good, &values, &[], &none).is_some());
+    kept.extend(run.evaluate(
+        vec![instance(&good), instance(&good)],
+        &[],
+        &none,
+        &mut kernel,
+    ));
+    let ok: Vec<_> = kept.iter().map(|(p, r)| (*p, r.is_ok())).collect();
+    assert_eq!(ok, [("a", false), ("a", true), ("a", true), ("a", false)]);
+    assert!(run.stopped().is_some());
 }

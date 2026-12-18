@@ -198,14 +198,19 @@ impl FileRun {
     /// Evaluates and bakes `instances` one by one, in the order of their paths by UTF-16 code
     /// units, whatever order they are given in. Each item is an instance's path and its result,
     /// computed when the iterator reaches it. Once a per-file limit is exceeded, the instance
-    /// being evaluated and every later one give [`InstanceFailure::Stopped`].
-    pub fn evaluate<'a>(
+    /// being evaluated and every later one give [`InstanceFailure::Stopped`]. A file's paths are
+    /// distinct, and this does not check it: instances with equal paths each evaluate and charge
+    /// the file, in the order given.
+    ///
+    /// The iterator borrows the run, but its items only the instances, so a host may keep them
+    /// and use the run again.
+    pub fn evaluate<'a, 'i: 'a>(
         &'a mut self,
-        mut instances: Vec<Instance<'a>>,
+        mut instances: Vec<Instance<'i>>,
         profile: &'a [String],
         resolver: &'a dyn Resolve,
         kernel: &'a mut dyn Kernel,
-    ) -> impl Iterator<Item = (&'a str, Result<(Evaluation, Bake), InstanceFailure>)> + 'a {
+    ) -> impl Iterator<Item = (&'i str, Result<(Evaluation, Bake), InstanceFailure>)> + 'a {
         instances.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         instances.into_iter().map(move |instance| {
             let result = self.instance(&instance, profile, resolver, kernel);

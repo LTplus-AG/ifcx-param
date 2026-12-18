@@ -7,7 +7,10 @@
   of a file in node path order, each `Given` as a composed node or as values, and
   `FileRun::flex` charges a flex case to the same budget. `FileRun::stopped` gives the diagnostic,
   a `FileStop`, once a limit is exceeded. Single evaluations charge no file, as before.
-- `conformance`: new kind `FileLimits` for `file-limits.json`, 20/20. `identity.json` gains a
+- `definition`: bake counts `limitOutput` bytes mesh by mesh, next to the vertices, so an instance
+  over 64 MiB fails at the mesh that exceeds it (provisional, Annex C item 64). The instances that
+  pass are the same.
+- `conformance`: new kind `FileLimits` for `file-limits.json`, 24/24. `identity.json` gains a
   parent path in uppercase, 23/23.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent

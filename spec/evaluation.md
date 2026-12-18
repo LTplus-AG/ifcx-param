@@ -117,7 +117,8 @@ in parallel. Three rules fix what it observes:
 5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
    work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
    order. Mesh the parent first, then its shared children in the order their use sites were
-   evaluated. Apply this order recursively to each child (Annex C item 53).
+   evaluated. Apply this order recursively to each child (Annex C item 53). Each mesh is counted
+   against `limitOutput` before the next is made ([Counting a mesh](limits.md#counting-a-mesh)).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under

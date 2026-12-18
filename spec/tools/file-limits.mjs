@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { block as blockMesh } from './geometry.mjs';
+import { bake as place, block as blockMesh } from './geometry.mjs';
 import { evaluator, isAstNode, lower } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
@@ -27,6 +27,7 @@ const PER_FILE = { instances, vertices, cost: each, lookup: each };
 // The instance limit a charge may also exceed, with its code.
 const PER_INSTANCE = {
   vertices: ['limitOutput', column('| Baked output |', 4)[0]],
+  bytes: ['limitOutput', column('| Baked output |', 4)[1]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
 };
@@ -63,6 +64,13 @@ define('scan', [{ op: 'repeat', id: 'r', index: 'i', count: '= n', max: 1001,
 });
 // Two placements of `scan`, which read the same: 2 × n lookups.
 define('scans', [shared('a', 'scan', { values: { n: '= n' } }), shared('b', 'scan', { values: { n: '= n' } })], { inputs: count });
+// A non-shared use of `scan`, then a shared one: 2 × n lookups, half of them after the first use.
+define('nested', [{ ...shared('a', 'scan', { values: { n: '= n' } }), shared: false }, shared('b', 'scan', { values: { n: '= n' } })], { inputs: count });
+// 90,000 blocks of one node, each number of a point 23 bytes. Each block has 8 vertices and
+// 8 × (4 + 3 × 23) = 584 point bytes; its 36 indices grow with the points before them.
+const far = '= [-1234567890123456800000000000000 m, -1134567890123456700000000000000 m]';
+define('far', [{ op: 'repeat', id: 'r', index: 'i', count: 9, max: 9,
+  body: { op: 'repeat', id: 's', index: 'j', count: 10000, max: 10000, body: { ...block('a'), x: far, y: far, z: far } } }]);
 // Cost 2 + 1,000 × (2 + 4,998) = 5,000,002.
 define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
   body: { op: 'repeat', id: 's', index: 'j', count: 1, max: 4998, body: { op: 'group', id: 'g', ops: [] } } }]);
@@ -110,6 +118,10 @@ add('cost-past-limit', { cost: 51 }, costs, [ok('a', 8), ok('b', 16), pending('c
 const lookups = [at('a', 'scan', { n: 2 }), at('b', 'scans', { n: 2 })];
 add('lookup-at-limit', { lookup: 60_000 }, lookups, [ok('a', 0), ok('b', 0)]);
 add('lookup-past-limit', { lookup: 59_999 }, lookups, [ok('a', 0), pending('b')], stop('lookup', 'b'));
+// What follows a non-shared use still charges the file.
+const nested = [at('a', 'nested', { n: 2 })];
+add('lookup-after-nested-use-at-limit', { lookup: 40_000 }, nested, [ok('a', 0)]);
+add('lookup-after-nested-use-past-limit', { lookup: 39_999 }, nested, [pending('a')], stop('lookup', 'a'));
 // limitLookup meters each placement too, reused or not.
 add('shared-lookup-at-instance-limit', null, [at('a', 'scans', { n: 500 })], [ok('a', 0)]);
 add('shared-lookup-past-instance-limit', null, [at('a', 'scans', { n: 501 })], [failed('a', 'limitLookup')]);
@@ -118,6 +130,12 @@ add('shared-lookup-past-instance-limit', null, [at('a', 'scans', { n: 501 })], [
 const lookupBoth = [at('a', 'scan', { n: 1001 }), at('b', 'one')];
 add('lookup-instance-limit-alone', { lookup: 10_010_000 }, lookupBoth, [failed('a', 'limitLookup'), ok('b', 8)]);
 add('lookup-both-limits', { lookup: 10_009_999 }, lookupBoth, [pending('a'), pending('b')], stop('lookup', 'a'));
+// limitOutput counts bytes mesh by mesh: block FAR of `far` is the first past 64 MiB, so the file
+// is charged the vertices of the blocks up to it and no more. One vertex less in the per-file
+// limit, and that block exceeds both, so the per-file limit applies.
+const FAR = 80_106;
+add('bytes-instance-limit-alone', { vertices: 8 * FAR }, [at('a', 'far')], [failed('a', 'limitOutput')]);
+add('bytes-both-limits', { vertices: 8 * FAR - 1 }, [at('a', 'far')], [pending('a')], stop('vertices', 'a'));
 // The same for limitCost, which a slot value makes an evaluation error.
 const costBoth = [at('a', 'host', { s: ref('heavy') }), at('b', 'one')];
 add('cost-instance-limit-alone', { cost: 10_000_016 }, costBoth, [failed('a', 'limitCost'), ok('b', 8)]);
@@ -184,36 +202,47 @@ function* lookupsOf(n, d, ev) {
   for (const a of n.args) yield* lookupsOf(a, d, ev);
 }
 
-// Steps 5 and 6 of a definition: the charges as they come, and into `out` the vertices of each of
-// its meshes and, in `children`, the same of each shared child. A failed check ends them.
+// Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its blocks and,
+// in `children`, the same of each shared child. A failed check ends them.
 function* expand(d, values, out) {
   const { ev } = evaluator(d, values);
   const read = function* (n) { for (const units of lookupsOf(n, d, ev)) yield ['lookup', units]; return ev(n); };
   for (const id of Object.keys(d.checks ?? {}).sort()) if (!(yield* read(d.checks[id].expr))) yield ['check', 1];
   const run = function* (op) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
-    if (op.op === 'block') out.meshes.push(blockMesh({ x: ev(op.x), y: ev(op.y), z: ev(op.z) }).points.length);
+    if (op.op === 'block') out.blocks.push({ x: ev(op.x), y: ev(op.y), z: ev(op.z) });
     else if (op.op === 'group') for (const o of op.ops) yield* run(o);
     else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* run(op.body); }
-    else if (op.op === 'use' && op.shared) {
+    else if (op.op === 'use' && op.ref) {
       const bound = {};
       for (const [k, n] of Object.entries(op.values ?? {})) bound[k] = yield* read(n);
+      if (!op.shared) { yield* expand(docs[op.ref.definition], bound, out); return; }
       yield ['instances', 1];
-      const child = { meshes: [], children: [] };
+      const child = { blocks: [], children: [] };
       out.children.push(child);
       yield* expand(docs[op.ref.definition], bound, child);
     } else unknown(op.op);
   };
   for (const op of d.representations[0].ops) yield* run(op);
 }
-// Step 7: the parent's meshes, then each shared child's.
+// Step 7: the parent's meshes, then each shared child's. No op above has a material, so an
+// instance has one baked node, whose stored mesh grows by each mesh in turn.
 function* bake(out) {
-  for (const n of out.meshes) yield ['vertices', n];
+  let before = 0;
+  for (const b of out.blocks) {
+    const mesh = place(blockMesh(b), []);
+    yield ['vertices', mesh.points.length];
+    const faceVertexIndices = mesh.faceVertexIndices.map((i) => i + before);
+    // A list appended to another drops its brackets and gains a comma.
+    yield ['bytes', before === 0 ? JSON.stringify({ faceVertexIndices, points: mesh.points }).length
+      : JSON.stringify(faceVertexIndices).length - 1 + JSON.stringify(mesh.points).length - 1];
+    before += mesh.points.length;
+  }
   for (const c of out.children) yield* bake(c);
 }
 function* charges({ definition, values = {} }) {
   const d = docs[definition];
-  const out = { meshes: [], children: [] };
+  const out = { blocks: [], children: [] };
   yield ['instances', 1];
   yield ['cost', costOfDefinition(d, values)];
   yield* expand(d, values, out);
@@ -227,11 +256,13 @@ function outcome({ limits, instances: list }) {
   const results = list.toSorted((a, b) => (a.path < b.path ? -1 : 1)).map((instance) => {
     const { path } = instance;
     if (stopped) return pending(path);
-    const own = { vertices: 0, cost: 0, lookup: 0 };
+    const own = { vertices: 0, bytes: 0, cost: 0, lookup: 0 };
     for (const [limit, units] of charges(instance)) {
       if (limit === 'check') return failed(path);
-      file[limit] += units;
-      if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }
+      if (limit in file) {
+        file[limit] += units;
+        if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }
+      }
       if (!(limit in own)) continue;
       own[limit] += units;
       const [code, max] = PER_INSTANCE[limit];

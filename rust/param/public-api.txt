@@ -327,7 +327,7 @@ impl core::marker::Copy for ifcx_param::definition::FileLimits
 impl core::marker::StructuralPartialEq for ifcx_param::definition::FileLimits
 pub struct ifcx_param::definition::FileRun
 impl ifcx_param::definition::FileRun
-pub fn ifcx_param::definition::FileRun::evaluate<'a>(&'a mut self, instances: alloc::vec::Vec<ifcx_param::definition::Instance<'a>>, profile: &'a [alloc::string::String], resolver: &'a dyn ifcx_param::definition::Resolve, kernel: &'a mut dyn ifcx_param::kernel::Kernel) -> impl core::iter::traits::iterator::Iterator<Item = (&'a str, core::result::Result<(ifcx_param::definition::Evaluation, ifcx_param::definition::Bake), ifcx_param::definition::InstanceFailure>)> + 'a
+pub fn ifcx_param::definition::FileRun::evaluate<'a, 'i: 'a>(&'a mut self, instances: alloc::vec::Vec<ifcx_param::definition::Instance<'i>>, profile: &'a [alloc::string::String], resolver: &'a dyn ifcx_param::definition::Resolve, kernel: &'a mut dyn ifcx_param::kernel::Kernel) -> impl core::iter::traits::iterator::Iterator<Item = (&'i str, core::result::Result<(ifcx_param::definition::Evaluation, ifcx_param::definition::Bake), ifcx_param::definition::InstanceFailure>)> + 'a
 pub fn ifcx_param::definition::FileRun::flex(&mut self, document: &ifcx_param::document::Document, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::document::Flex>
 pub fn ifcx_param::definition::FileRun::new(limits: ifcx_param::definition::FileLimits) -> Self
 pub fn ifcx_param::definition::FileRun::stopped(&self) -> core::option::Option<&ifcx_param::definition::FileStop>
