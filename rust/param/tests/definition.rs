@@ -634,6 +634,36 @@ fn outputs_are_typed_and_evaluated() {
         .is_ok());
 }
 
+/// A computed `IfcPositiveLengthMeasure` of zero or below is the evaluation error `ifcBound` at the
+/// attribute, which the `failed` marker names.
+#[test]
+fn a_computed_positive_measure_is_above_zero() {
+    let with = |expr: &str| {
+        definition(&format!(
+            r#""class": "IfcMechanicalFastener", "ifc": {{"occurrence": {{"NominalLength": {expr}}}}}, {}"#,
+            body(&unit_block(""))
+        ))
+    };
+    for expr in [
+        call("-", &r("w"), &r("w")),
+        format!(r#"{{"op": "neg", "args": [{}]}}"#, r("w")),
+    ] {
+        let f = failure(&with(&expr), "{}");
+        assert_eq!(
+            evaluation(&f),
+            ("ifcBound", "#/ifc/occurrence/NominalLength", None)
+        );
+        assert_eq!(
+            canonical_string(&f.marker().expect("a failed marker")).unwrap(),
+            r#"{"reason":"ifcBound","status":"failed"}"#
+        );
+    }
+    assert!(Definition::load(&with(&r("w")))
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+}
+
 /// Value resolution reports every validation error, not the first.
 #[test]
 fn every_validation_error_is_reported() {

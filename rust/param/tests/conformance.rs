@@ -40,16 +40,16 @@ macro_rules! vectors {
 
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
-    ("builtins.json", Expressions, 101, 101),
+    ("builtins.json", Expressions, 108, 108),
     ("hashes.json", Hashes, 103, 103),
     ("identity.json", Identity, 22, 22),
     ("limits.json", Limits, 43, 43),
-    ("load.json", Load, 14, 14),
+    ("load.json", Load, 16, 16),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 56, 0),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 7, 7),
-    ("resolution.json", Resolution, 187, 187),
+    ("resolution.json", Resolution, 196, 196),
     ("transforms.json", Transforms, 19, 0),
 ];
 
@@ -691,6 +691,12 @@ fn evaluation_errors_carry_their_codes() {
         ("lookup-exact-near", "lookupMiss"),
         ("lookup-range-below", "lookupMiss"),
         ("lookup-empty-nearest", "lookupMiss"),
+        ("lookup-unset-exact", "unsetCell"),
+        ("lookup-unset-nearest", "unsetCell"),
+        ("lookup-unset-range", "unsetCell"),
+        ("lookup-unset-roundto", "unsetCell"),
+        ("lookup-unset-roundto-step", "unsetCell"),
+        ("lookup-unset-equal", "unsetCell"),
         ("concat-over-cap", "limitString"),
         ("format-over-cap", "limitString"),
     ];

@@ -448,6 +448,7 @@ pub ifcx_param::expr::EvalErrorCode::LookupMiss
 pub ifcx_param::expr::EvalErrorCode::NonFinite
 pub ifcx_param::expr::EvalErrorCode::RoundToStep
 pub ifcx_param::expr::EvalErrorCode::SqrtNegative
+pub ifcx_param::expr::EvalErrorCode::UnsetCell
 pub ifcx_param::expr::EvalErrorCode::UnsetInput
 pub ifcx_param::expr::EvalErrorCode::Unsupported
 impl ifcx_param::expr::EvalErrorCode
