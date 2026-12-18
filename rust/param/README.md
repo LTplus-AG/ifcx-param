@@ -29,7 +29,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   here, in integer arithmetic.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
-  slice subset (inputs without slots, enums, derived values, checks, inline lookup tables,
+  slice subset (inputs including slots, enums, derived values, checks, inline lookup tables,
   Body and Clearance entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among
   them, composed through `group`, `switch` and `repeat`, block envelopes, ports, anchors).
   `Definition::load_with` also loads a non-shared `use` by `ref`,
@@ -87,6 +87,9 @@ rounding, ports and the kernel call order;
 segment counts, that every profile kind revolves closed and outward, and pins the elbow's
 outputDigest under the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
+
+For a composed occurrence with stored slots, use `Definition::evaluate_node_with`.
+The resolver supplies candidates. `NodeError::pointer` locates a failing slot member.
 
 ## Conformance runner
 
@@ -204,7 +207,7 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   preimage whose `packages` or `cuts` is not empty (or missing) or that has a `base`,
   and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
-  whose definition reaches a slot input, or whose nodes store a list input's value or name a
+  or whose nodes store a list input's value or name a
   catalog package's row.
 - **needs the limit or its code**: a `Limits` document case expecting an evaluation error (a
   document case is checked at load only) or counting the canonical depth of a source document

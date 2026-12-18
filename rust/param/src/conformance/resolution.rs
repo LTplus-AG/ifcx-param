@@ -171,6 +171,7 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
             Ok(doc) => doc.definition().evaluate_node_traced(
                 &composition,
                 &["Body".to_string()],
+                &Bundle::of(file)?,
                 &mut trace,
             ),
             Err(outcome) => return Ok(outcome),
@@ -244,6 +245,9 @@ fn node_error(e: &NodeError) -> Value {
         ("node".to_string(), Value::String(e.node.clone())),
         ("attribute".to_string(), Value::String(e.attribute.clone())),
     ]);
+    if let Some(pointer) = &e.pointer {
+        m.insert("pointer".into(), Value::String(pointer.clone()));
+    }
     if let Some(path) = &e.path {
         m.insert("path".into(), Value::String(path.clone()));
     }

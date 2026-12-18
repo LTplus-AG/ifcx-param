@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Definition::evaluate_node_with` resolves slot candidates for composed occurrences.
+  Struct literals of `NodeError` now require `pointer`, the optional location within a slot.
+
 - `definition`: inline lookup tables load and `lookup` reads them (`spec/builtins.md`,
   `lookup`). A table whose columns are all `lookup` columns takes quantity, integer,
   boolean, string and enum columns; a duplicate key tuple among rows whose key cells are all
@@ -65,9 +68,9 @@
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
-  checks, the diagnostic, and a node case's diagnostics as a set, are compared. A node case
-  whose definition reaches a slot input, and a case with a shared `use`, wait for the subset; a
-  flex case whose slot candidate the vectors do not hold waits for its definition. 158 of 187
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. Cases with a shared
+  `use` wait for the subset; a
+  flex case whose slot candidate the vectors do not hold waits for its definition. 184 of 187
   pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
@@ -85,9 +88,8 @@
   occurrence's own keys, the type node's row, the type node's values against their value
   tests, every validation error reported as `NodeFailure::NotEvaluable`. A value an own key
   holds is tested at step 4, in input id order, and a failure names that key
-  (`NodeFailure::Value`). A definition that reaches a slot input (its own or a used
-  definition's) is unsupported, as are a list input's stored value and a catalog package's
-  rows. A definition, or version, other than the one the composition pins is
+  (`NodeFailure::Value`). A list input's stored value and a catalog package's rows remain
+  unsupported. A definition, or version, other than the one the composition pins is
   `NodeFailure::OtherDefinition`.
 - `spec/tools/check-resolution.mjs`: a well-formed `ifcxparam::ref` takes the schema's pin and
   digest patterns, so a version that is not SemVer is malformed (vector `ref-not-semver`); a
