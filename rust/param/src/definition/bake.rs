@@ -12,7 +12,9 @@ use super::eval::Evaluation;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
-use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
+use crate::kernel::{
+    polygon, spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline, Steps,
+};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -563,14 +565,25 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
         ));
     }
     let profile = record.get_member("profile")?;
-    let mut outline = profile_outline(profile)?;
-    if let Some(frame) = profile.get_member("frame") {
-        outline = Placement::of(frame).outline(outline);
-    }
     let sweep = match text(record.get_member("record")) {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
     };
+    let mut outline = profile_outline(profile)?;
+    if let Some(frame) = profile.get_member("frame") {
+        let frame = Placement::of(frame);
+        // A full turn has no caps. Evaluation found every other cap's ears, which are
+        // unmetered here as in `spec_mesh`; a list left empty is rejected there.
+        let cap = match (&outline, &sweep) {
+            (_, Sweep::Angle(a)) if *a == std::f64::consts::TAU => Vec::new(),
+            (Outline::Polygon(given), _) => {
+                polygon::given_ears(given, frame.turns_over(), &mut Steps::new(u64::MAX))
+                    .unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        outline = frame.outline(outline, cap);
+    }
     Some((outline, sweep))
 }
 
@@ -678,23 +691,34 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
+    /// Whether a profile's own frame turns it over: its local z is the plane's −z.
+    pub(super) fn turns_over(&self) -> bool {
+        self.axes[2][2] < 0.0
+    }
+
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
     /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
-    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise.
-    pub(super) fn outline(&self, outline: Outline) -> Outline {
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. A polygonal one
+    /// takes `cap`, the cap of `polygon::given_ears`.
+    pub(super) fn outline(&self, outline: Outline, cap: Vec<[u32; 3]>) -> Outline {
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);
             [u, v]
         };
         let place = |points: Vec<[f64; 2]>| {
             let mut points: Vec<_> = points.into_iter().map(point).collect();
-            if self.axes[2][2] < 0.0 {
+            if self.turns_over() {
                 points[1..].reverse();
             }
             points
         };
         match outline {
-            Outline::Polygon(o) => Outline::Polygon(place(o)),
+            Outline::Polygon(points) | Outline::PlacedPolygon { points, .. } => {
+                Outline::PlacedPolygon {
+                    points: place(points),
+                    cap,
+                }
+            }
             Outline::Circle { ring, centre } => Outline::Circle {
                 ring: place(ring),
                 centre: point(centre),

@@ -128,6 +128,29 @@ const DEG90 = Math.PI / 2;
 const turned = (origin, refDirection) => ({ origin, axis: [0, 0, 1], refDirection });
 const over = (origin, refDirection) => ({ origin, axis: [0, 0, -1], refDirection });
 const door = [[0, 0], [0.05, 0], [0.05, 2.05], [0.95, 2.05], [0.95, 0], [1, 0], [1, 2.1], [0, 2.1]];
+// Rolled sections with parallel flanges: b wide, h high, a web w and a flange f thick. An I and a T
+// with a corner of their box at the origin, and an HEA 200 (190 x 200 x 6.5 x 10 mm) about its centre.
+const iSection = (b, h, w, f) => { const l = (b - w) / 2; const r = l + w;
+  return [[0, 0], [b, 0], [b, f], [r, f], [r, h - f], [b, h - f], [b, h], [0, h], [0, h - f], [l, h - f], [l, f], [0, f]]; };
+const tSection = (b, h, w, f) => { const l = (b - w) / 2; const r = l + w;
+  return [[l, 0], [r, 0], [r, h - f], [b, h - f], [b, h], [0, h], [0, h - f], [l, h - f]]; };
+const HEA200 = [[-0.1, -0.095], [0.1, -0.095], [0.1, -0.085], [0.00325, -0.085], [0.00325, 0.085], [0.1, 0.085],
+  [0.1, 0.095], [-0.1, 0.095], [-0.1, 0.085], [-0.00325, 0.085], [-0.00325, -0.085], [-0.1, -0.085]];
+const SECTIONS = { I: iSection, T: tSection };
+const turnedBy = (frame, u, deg) => { const t = deg * 0.017453292519943295; return frame([u, 0, 0], [pinned.cos(t), pinned.sin(t), 0]); };
+// Each section at an angle where the placed points have no ear, so a tool that clips them fails:
+// extruded and revolved by 45 deg, turned and turned over.
+const placedSections = [
+  ...['I', 'T'].flatMap((name) => { const big = SECTIONS[name](1, 2, 0.2, 0.2); const small = SECTIONS[name](0.3, 0.3, 0.02, 0.04);
+    return [['extrude', 'turned', small, 0.25, 165], ['extrude', 'turned over', small, 0.25, 203],
+      ['revolve', 'turned', big, 3, 267], ['revolve', 'turned over', small, 2, 249]].map((c) => [`${name} section`, ...c]); }),
+  ['HEA 200', 'extrude', 'turned', HEA200, 0, 36], ['HEA 200', 'extrude', 'turned over', HEA200, 0, 41],
+  ['HEA 200', 'revolve', 'turned', HEA200, 2, 127], ['HEA 200', 'revolve', 'turned over', HEA200, 2, 127],
+].map(([name, op, how, points, u, deg]) => [`${op} of an ${name} ${how} by ${deg} deg, whose placed points have no ear`.replace('an T', 'a T'),
+  { op, ...(op === 'extrude' ? { depth: 1 } : { angle: DEG90 / 2 }),
+    profile: { op: 'polygon', at: turnedBy(how === 'turned' ? turned : over, u, deg), points } }]);
+// Three points on a slanted line, off it by rounding alone.
+const SLANTED = [[0, 0], [0.1, 0.3], [0.2, 0.6], [0.3, 0.9], [-0.4, 0.9]];
 const meshes = {
   spec: 'spec/ops.md#meshes',
   round6: [0, -0, 1.5e-6, 2.5e-6, -2.5e-6, 5e-7, -5e-7, -3.5e-6, 1.0000005, -1.0000005, 0.1 + 0.2, 1e-7, -4e-7]
@@ -183,7 +206,7 @@ const meshes = {
     mCase('extrude of a rectangle in its own frame, inside the frame of the extrude', { op: 'extrude', depth: 0.5,
       profile: { op: 'rectangle', at: turned([0.5, 0.25, 0], [3, 4, 0]), x: 2, y: 1, origin: [-1, -0.5] } },
       [{ origin: [1, 2, 3], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
-    mCase('extrude of a polygon whose cap differs once its frame has placed it: the ears read the placed outline',
+    mCase('extrude of a polygon whose cap differs once its frame has placed it: the ears read the outline as given',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turned([0.1, 0.2, 0], [2, 1, 0]), points: [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]] } }),
     mCase('extrude of a concave polygon turned over by its frame: the placed outline is reversed', { op: 'extrude', depth: 0.1,
       profile: { op: 'polygon', at: over([0.25, 0, 0], [1, 0, 0]), points: door } }),
@@ -201,6 +224,10 @@ const meshes = {
       profile: { op: 'rectangleHollow', at: over([1, 1, 0], [1, 0, 0]), x: 0.2, y: 0.1, wall: 0.02 } }),
     mCase('revolve of a polygon turned over by its frame', { op: 'revolve', angle: DEG90,
       profile: { op: 'polygon', at: over([3, 0, 0], [-1, 0, 0]), points: [[0, 0], [2, 0], [2, 1]] } }),
+    // The cap is clipped before the frame places the outline.
+    ...placedSections.map(([name, op]) => mCase(name, op)),
+    mCase('extrude of a polygon with points on a slanted line: its frame turns a triangle of no height over, which is kept',
+      { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turnedBy(turned, 0, 38), points: SLANTED } }),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],
@@ -255,6 +282,9 @@ const meshes = {
     ['rectangle that collapses once its frame places it', { op: 'extrude', depth: 1, profile: { op: 'rectangle', at: { origin: [1e17, 0, 0] }, x: 1, y: 1 } }],
     ['polygon that collapses once its frame places it', { op: 'revolve', angle: DEG90,
       profile: { op: 'polygon', at: { origin: [1e17, 0, 0] }, points: [[0, 0], [1, 0], [0, 1]] } }],
+    // Its area stays positive; only its web has gone.
+    ['section whose web collapses once its frame places it, so its outline touches itself', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', at: { origin: [1e14, 0, 0] }, points: HEA200 } }],
     ['placed rectangle whose extent overflows the bound of a polygon', { op: 'extrude', depth: 1,
       profile: { op: 'rectangle', at: turned([0, 0, 0], [1, 1, 0]), x: 1e200, y: 1 } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => G.bake(solid(op), [])) })),
@@ -332,6 +362,7 @@ function closedAndOutward() {
     for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
+  for (const [name, op] of placedSections) check(name, solid(op));
   // Each in no frame of its own, one turned about z and one turned over, all at x > 0.
   for (const [how, at] of [['', undefined], [' turned', turned([5, 0, 0], [3, 4, 0])], [' turned over', over([5, 0, 0], [3, 4, 0])]]) {
     for (const profile of profiles.map((p) => ({ ...p, at }))) {

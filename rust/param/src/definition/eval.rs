@@ -1352,11 +1352,9 @@ impl Run<'_> {
                 }
                 // Even strictly increasing intervals can have a zero orientation after rounding.
                 let [[x0, x1], [y0, y1], _] = bounds;
-                self.check_cap(
-                    polygon::rectangle_cap,
-                    &[[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
-                    &op.path,
-                )?;
+                let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+                let cap = polygon::rectangle_cap(&corners, &mut self.steps);
+                Self::checked_cap(cap, &op.path)?;
                 r.insert("block".into(), Value::Object(block));
             }
             Solid::Extrude { profile, depth } => {
@@ -1447,7 +1445,8 @@ impl Run<'_> {
             _ => self.sized_profile(profile, path)?,
         };
         if let Some(frame) = frame {
-            outline = Placement::of(&frame).outline(outline);
+            // Its cap is clipped with the other tests of the solid, when it has caps.
+            outline = Placement::of(&frame).outline(outline, Vec::new());
             if !outline.is_finite() {
                 return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
             }
@@ -1515,32 +1514,38 @@ impl Run<'_> {
     }
 
     // A rectangle can collapse when its origin is added in binary64 (#57), and any outline when
-    // its profile's own frame places it.
-    // Other polygons have already passed ear clipping as a profile condition.
+    // its profile's own frame places it, so a placed one is tested both as given and as placed
+    // (`spec/ops.md`, Cap triangulation). A polygon without a frame has already passed ear
+    // clipping as a profile condition.
     fn profile_cap(
         &mut self,
         profile: &Value,
         outline: &Outline,
         path: &str,
     ) -> Result<(), Failure> {
-        if let Outline::Polygon(points) = outline {
-            let kind = profile.get_member("profile");
-            if profile.get_member("frame").is_some() {
-                self.check_cap(polygon::placed_cap, points, path)?;
-            } else if matches!(kind, Some(Value::String(k)) if k == "rectangle") {
-                self.check_cap(polygon::rectangle_cap, points, path)?;
+        let kind = profile.get_member("profile");
+        match outline {
+            Outline::PlacedPolygon { points, .. } => {
+                let (Some(Outline::Polygon(given)), Some(frame)) =
+                    (profile_outline(profile), profile.get_member("frame"))
+                else {
+                    return Ok(());
+                };
+                let over = Placement::of(frame).turns_over();
+                let cap = polygon::placed_cap(&given, over, points, &mut self.steps);
+                Self::checked_cap(cap, path)
             }
+            Outline::Polygon(points) if matches!(kind, Some(Value::String(k)) if k == "rectangle") =>
+            {
+                let cap = polygon::rectangle_cap(points, &mut self.steps);
+                Self::checked_cap(cap, path)
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 
-    fn check_cap(
-        &mut self,
-        cap: fn(&[[f64; 2]], &mut Steps) -> Result<(), Invalid>,
-        points: &[[f64; 2]],
-        path: &str,
-    ) -> Result<(), Failure> {
-        cap(points, &mut self.steps).map_err(|e| match e {
+    fn checked_cap(cap: Result<(), Invalid>, path: &str) -> Result<(), Failure> {
+        cap.map_err(|e| match e {
             Invalid::Tripped => Failure::Pending { path: path.into() },
             Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
             Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),

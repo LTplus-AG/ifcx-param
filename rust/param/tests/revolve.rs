@@ -414,3 +414,19 @@ fn a_full_turn_clips_no_cap() {
         ("capTriangulation", format!("{OP}/profile"))
     );
 }
+
+/// The same for a rectangle that only its own frame collapses.
+#[test]
+fn a_full_turn_clips_no_placed_cap() {
+    let at =
+        r#", "at": {"origin": "#.to_string() + &list([1e17, 0.0, 0.0].map(|v| lit(v, "m"))) + "}}";
+    let square = profile(&json(r#"{"op": "rectangle", "x": 1, "y": 1}"#), None);
+    let flat = square.strip_suffix('}').expect("an object").to_string() + &at;
+    let full = evaluate(&definition(&[revolve(TAU, &flat)])).expect("evaluates");
+    full.bake(&mut Rules).expect("a full turn bakes");
+    let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &flat)]));
+    assert_eq!(
+        failure(partial),
+        ("capTriangulation", format!("{OP}/profile"))
+    );
+}

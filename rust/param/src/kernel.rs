@@ -20,15 +20,17 @@
 //! slice subset emits. `difference`, `union` and clip planes join them with the boolean records,
 //! with default bodies so an existing kernel keeps compiling, as `revolve` has.
 
+use std::borrow::Cow;
+
 pub(crate) mod polygon;
 
 /// The kernel-steps watchdog of one instance (`spec/limits.md`, Watchdogs, a placeholder).
 pub(crate) const STEPS: u64 = 10_000_000;
 
 /// The steps left on the kernel-steps watchdog of one instance. What a step is, is the
-/// implementation's: a `polygon` charges one per corner or point an ear test reads and one per
-/// pair of edges its self-intersection test compares. Once a charge is refused the watchdog
-/// stays spent.
+/// implementation's: a polygonal outline charges one per corner or point an ear test reads and
+/// one per pair of edges its self-intersection test compares, placed or not. Once a charge is
+/// refused the watchdog stays spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Steps {
     left: u64,
@@ -72,9 +74,19 @@ impl Steps {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Outline {
-    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, whose sides its own
-    /// frame may turn off the axes, a `polygon` or a `block`.
+    /// A polygonal outline without a hole, counter-clockwise: a `block`, or a `rectangle` or
+    /// `polygon` without its own frame.
     Polygon(Vec<[f64; 2]>),
+    /// A `rectangle` or `polygon` its own frame has placed, with the cap triangulated before the
+    /// frame did (Cap triangulation). Use `cap` as it is: rounding in the placement can leave the
+    /// placed points with other ears, or none.
+    PlacedPolygon {
+        /// The placed outline, counter-clockwise.
+        points: Vec<[f64; 2]>,
+        /// The triangle list T, as indices into `points`; empty for a full turn, which has no
+        /// caps.
+        cap: Vec<[u32; 3]>,
+    },
     /// A `circle`: its ring of 16 points and its centre.
     Circle {
         /// The ring, point k at angle (2π × k) / 16 before the profile's own frame places it.
@@ -96,11 +108,31 @@ impl Outline {
     /// Every outline point, outer then inner; a circle's centre is not one.
     pub(crate) fn points(&self) -> impl Iterator<Item = &[f64; 2]> {
         let (outer, inner): (&[_], &[_]) = match self {
-            Self::Polygon(o) => (o, &[]),
+            Self::Polygon(o) | Self::PlacedPolygon { points: o, .. } => (o, &[]),
             Self::Circle { ring, .. } => (ring, &[]),
             Self::Hollow { outer, inner } => (outer, inner),
         };
         outer.iter().chain(inner)
+    }
+
+    /// The triangle list T of a polygonal cap (`spec/ops.md`, Cap triangulation), or None when
+    /// no ear is found, a placed outline's `cap` does not hold n - 2 triangles of its n points,
+    /// or the outline is not a polygonal one.
+    fn cap(&self) -> Option<Cow<'_, [[u32; 3]]>> {
+        match self {
+            // Unmetered. Bake meshes only records evaluation made, whose clipping evaluation
+            // already charged and which costs the same here, since it is deterministic; a
+            // direct caller of `spec_mesh` gets no watchdog.
+            Self::Polygon(o) => polygon::ears(o, &mut Steps::new(u64::MAX))
+                .ok()
+                .map(Cow::Owned),
+            Self::PlacedPolygon { points, cap } => {
+                let n = points.len();
+                let inside = cap.iter().flatten().all(|&i| (i as usize) < n);
+                (cap.len() + 2 == n && inside).then_some(Cow::Borrowed(cap))
+            }
+            _ => None,
+        }
     }
 
     /// Whether every point is finite, a circle's centre included.
@@ -163,9 +195,10 @@ pub trait Kernel {
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
 /// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
 /// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
-/// them, a `rectangle` or `block` a finite width and height, and any outline its profile's own
-/// frame placed the extent bound of a `polygon`. Past them an orientation can overflow and the
-/// cap is not the rules' one.
+/// them, a `rectangle` or `block` a finite width and height. Past them an orientation can overflow
+/// and the cap is not the rules' one. An [`Outline::PlacedPolygon`] brings its cap, which is used
+/// as it is; one that does not hold n - 2 triangles of its n points is rejected, as it would
+/// leave the mesh open.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -197,13 +230,10 @@ pub fn spec_mesh(outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFail
 fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
     let mut m = Mesh::default();
     match outline {
-        Outline::Polygon(o) => {
+        Outline::Polygon(o) | Outline::PlacedPolygon { points: o, .. } => {
             let n = o.len() as u32;
             m.points.extend(level(o, z0).chain(level(o, z1)));
-            // Unmetered. Bake meshes only records evaluation made, whose clipping evaluation
-            // already charged and which costs the same here, since it is deterministic; a
-            // direct caller of `spec_mesh` gets no watchdog.
-            let caps = polygon::ears(o, &mut Steps::new(u64::MAX)).ok()?;
+            let caps = outline.cap()?;
             m.triangles.extend(caps.iter().map(|&[a, b, c]| [a, c, b]));
             m.triangles.extend(caps.iter().map(|t| t.map(|i| n + i)));
             for k in 0..n {
@@ -287,7 +317,9 @@ pub(crate) fn segments(angle: f64) -> Option<u32> {
 /// polygonal cap has no ear.
 fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
     let (outer, inner) = match outline {
-        Outline::Polygon(o) | Outline::Circle { ring: o, .. } => (o, None),
+        Outline::Polygon(o)
+        | Outline::PlacedPolygon { points: o, .. }
+        | Outline::Circle { ring: o, .. } => (o, None),
         Outline::Hollow { outer, inner } => (outer, Some(inner)),
     };
     // A full turn shares ring 0 as ring m.
@@ -353,9 +385,8 @@ fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
                     .extend([[cs, o(0, k), o(0, k + 1)], [ce, o(m, k + 1), o(m, k)]]);
             }
         }
-        Outline::Polygon(_) => {
-            // Unmetered, as in `rules`.
-            let caps = polygon::ears(outer, &mut Steps::new(u64::MAX)).ok()?;
+        Outline::Polygon(_) | Outline::PlacedPolygon { .. } => {
+            let caps = outline.cap()?;
             mesh.triangles
                 .extend(caps.iter().map(|t| t.map(|a| o(0, a))));
             mesh.triangles

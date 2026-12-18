@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { inBound, literalsOutOfBound } from './ifc-bounds.mjs';
-import { normalAxis, orthogonal, leavesPlane, earClip, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
+import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -260,10 +260,10 @@ const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollo
 function geometryTest(ctx, code, path, f) {
   try { return f(); } catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, code, path); }
 }
-// The cap of a polygonal outline (ops.md, Cap triangulation): its extent, then its ears.
+// The cap of a polygonal outline (ops.md, Cap triangulation): its extent, then its ears and, placed, its outline.
 function testCap(ctx, loops, path) {
   geometryTest(ctx, 'nonFinite', path, () => capExtent(loops));
-  geometryTest(ctx, 'capTriangulation', path, () => earClip(loops.outer));
+  geometryTest(ctx, 'capTriangulation', path, () => capEars(loops));
 }
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {

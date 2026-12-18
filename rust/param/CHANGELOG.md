@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- `kernel`: a polygonal cap is triangulated before its profile's own `at` places the outline
+  (`spec/ops.md`, Cap triangulation), so a turned section no longer fails with `capTriangulation`
+  by rounding alone. `Outline` gains the variant `PlacedPolygon`, the placed points and the cap's
+  triangles, for a `rectangle` or `polygon` with its own `at`. The methods of `Kernel` keep their
+  signatures; a kernel that matches on `Outline` needs an arm for it. An outline that its frame
+  collapses, so that it touches itself or loses its area, is still `capTriangulation`.
 - `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
-  so a `Kernel` receives placed outlines and its interface is unchanged. A frame that leaves the
+  so a `Kernel` receives placed outlines. A frame that leaves the
   profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
-- `conformance`: the profile frame cases run. `meshes.json` is at 93, `records.json` at 12,
+- `conformance`: the profile frame cases run. `meshes.json` is at 107, `records.json` at 12,
   `hashes.json` at 105 and `resolution.json` at 208, all passing. A mesh error case checks a
   `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
