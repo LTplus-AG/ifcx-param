@@ -115,7 +115,7 @@ const seeds = (b) => [
     { inputs: { depth: length(300) }, ...body(block(['= 0 mm', '= 600 mm'], ['= 0 mm', '= -depth'], ['= 0 mm', '= 20 mm'])) },
     body(block(['= 0 mm', '= 600 mm'], ['= -depth', '= 0 mm'], ['= 0 mm', '= 20 mm'])), [{ depth: mm(250) }]],
   ['nonPositiveSize', '#/representations/0/ops/1/depth', 'A cabinet of 700 mm on a plinth that fills the rest of the height. At a height of 700 mm it stands without the plinth.',
-    { inputs: { height: length(700, { range: [mm(700), mm(900)] }) }, ...plinth({}) }, plinth({ when: '= height > 700 mm' }), [{ height: mm(820) }]],
+    { inputs: { height: length(700, { range: [mm(700), mm(900)] }) }, ...plinth({}) }, plinth({ when: '= height > 700 mm' }), [{ height: mm(820) }, { height: mm(701) }]],
   ['hollowWall', '#/representations/0/ops/0/profile/wall', 'A tube of 20 mm outside diameter with a wall of 1.5 mm.',
     { inputs: { wall: length(15) }, ...body(extrude({ op: 'circleHollow', radius: '= 10 mm', wall: '= wall' }, '= 500 mm')) }, { inputs: { wall: length('1.5') } }, [{ wall: mm(2) }]],
   ['frameAxis', '#/representations/0/ops/0/at/refDirection', 'A bar of 20 mm by 40 mm, 500 mm long, laid along x: its 20 mm side runs along y and its 40 mm side along z.',
@@ -176,7 +176,7 @@ const seeds = (b) => [
   ['notPinned', '#/representations/0/ops/0/digest', 'A foot whose body is the one supplied mesh of the bundle.',
     body({ id: 'part', op: 'mesh', digest: `sha256-${'0'.repeat(64)}` }), body({ id: 'part', op: 'mesh', digest: b.mesh.digest })],
   ['meshUnresolved', '#/representations/0/ops/0/digest', 'A foot whose body is the one supplied mesh of the bundle, chosen by the input model.',
-    { inputs: { model: { type: 'string', default: `sha256-${'0'.repeat(64)}` } }, ...body({ id: 'part', op: 'mesh', digest: '= model' }) }, { inputs: { model: { type: 'string', default: b.mesh.digest } } }],
+    { inputs: { model: { type: 'string', default: `sha256-${'0'.repeat(64)}` } }, ...body({ id: 'part', op: 'mesh', digest: '= model' }) }, { inputs: { model: { type: 'string', default: b.mesh.digest } } }, [{ model: `sha256-${'0'.repeat(64)}` }]],
   ['load', '#/derived/half/expr', 'half is half the width.',
     { inputs: { width: length(600) }, derived: { half: derived('length', '= width / 2mm') } }, { derived: { half: derived('length', '= width / 2') } }, [{ width: mm(450) }]],
 ];

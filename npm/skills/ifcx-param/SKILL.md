@@ -67,6 +67,7 @@ of a flex case, `param_flex` and `param_preview`.
   definition. Change that definition, or the values the `use` op `handle` gives it.
 - **A derived value missing from `param_flex`** failed, and nothing reads it. Read it in a check or
   a property to see the code.
+- **An op that is there only sometimes** takes `when`, a boolean expression: `"when": "= width > 900 mm"`.
 - **`unsupported`** means the tools do not cover that member yet, not that it is wrong.
 
 ## Tools
@@ -126,8 +127,9 @@ Each takes the document as `doc`, an object or its JSON text, except the last tw
 ```
 
 A rejected value or an evaluation error is expected as `error`. A failed check has no code, so it is
-expected under `checks`. Both leave no geometry. `param_preview` at the other end of the range, here
-and below without its `doc`:
+expected under `checks`. An error and a failed check of severity `error` leave no geometry; a failed
+check of severity `warning` is reported and the solids stay. `param_preview` at the other end of the
+range, here and below without its `doc`:
 
 ```json param_preview
 {"values": {"width": {"q": "1200", "u": "mm"}}}

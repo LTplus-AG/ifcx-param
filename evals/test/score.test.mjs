@@ -4,8 +4,12 @@
 
 // The scorer on right answers and on wrong ones, and the seeds and hidden cases it uses. No model.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import * as evaluator from '../../npm/index.js';
 import { registry } from '../../npm/pkg/tool-data.js';
@@ -26,7 +30,7 @@ const lever = task('author-lever-handle');
 /** The lever handle as another author would write it, not the stored target. */
 const handle = () => ({
   form: 'source', kind: 'definition', language: 'ifcx-param/1.0', id: 'example.org/hardware/lever-handle', version: '1.0.0',
-  class: 'IfcDiscreteAccessory',
+  class: 'IfcDiscreteAccessory', manufacturer: 'Example Hardware Ltd',
   inputs: {
     projection: { type: 'length', default: mm(65), range: [mm(40), mm(100)] },
     leverLength: { type: 'length', default: mm(120) },
@@ -59,15 +63,15 @@ test('a wrong definition fails by the rule it breaks', () => {
   const ops = (d) => d.representations[0].ops;
   // Wrong at the defaults.
   assert.deepEqual(fails((d) => { ops(d)[2].y[0] = '= -8 mm'; ops(d)[0].y = ['= -half', '= 200 mm']; }), ['bounds', 'solids']);
-  assert.deepEqual(fails((d) => { d.inputs.projection.default = mm(66); }), ['bounds', 'solids']);
+  assert.deepEqual(fails((d) => { d.inputs.projection.default = mm(66); }), ['inputs', 'bounds', 'solids']);
   // Right at the defaults only.
   assert.deepEqual(fails((d) => { ops(d)[2].y[1] = '= 120 mm'; }), ['bounds', 'solids']);
   assert.deepEqual(fails((d) => { ops(d)[0].x = ['= -26 mm', '= 26 mm']; }), ['bounds', 'solids']);
   // No range, and one a little too wide: the bounds and the cases both see it.
-  assert.deepEqual(fails((d) => { delete d.inputs.projection.range; }), ['bounds', 'solids', 'values', 'cases']);
-  assert.deepEqual(fails((d) => { d.inputs.projection.range[1] = mm(101); }), ['bounds', 'solids', 'values', 'cases']);
+  assert.deepEqual(fails((d) => { delete d.inputs.projection.range; }), ['inputs', 'bounds', 'solids', 'values', 'cases']);
+  assert.deepEqual(fails((d) => { d.inputs.projection.range[1] = mm(101); }), ['inputs', 'bounds', 'solids', 'values', 'cases']);
   // Another id for an input.
-  assert.deepEqual(fails((d) => { d.inputs.steel = d.inputs.material; delete d.inputs.material; for (const op of ops(d)) op.material = '= steel'; }), ['bounds', 'solids', 'values', 'cases']);
+  assert.deepEqual(fails((d) => { d.inputs.steel = d.inputs.material; delete d.inputs.material; for (const op of ops(d)) op.material = '= steel'; }), ['inputs', 'bounds', 'solids', 'values', 'cases']);
   // A millimetre lost to a unit.
   assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 1 mm'; ops(d)[2].z[1] = '= projection + 0.001 mm'; }), ['bounds', 'solids']);
   // What the outer bounds hide: a missing neck, a thinner rose.
@@ -75,7 +79,7 @@ test('a wrong definition fails by the rule it breaks', () => {
   assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 9 mm'; }), ['solids']);
   assert.deepEqual(fails((d) => { for (const op of ops(d)) delete op.material; }), ['values']);
   // Another product.
-  for (const change of [(d) => { d.id = 'example.org/x/y'; }, (d) => { d.version = '9.9.9'; }, (d) => { d.class = 'IfcWall'; }]) {
+  for (const change of [(d) => { d.id = 'example.org/x/y'; }, (d) => { d.version = '9.9.9'; }, (d) => { d.class = 'IfcWall'; }, (d) => { delete d.manufacturer; }, (d) => { d.manufacturer = 'Other Ltd'; }]) {
     assert.deepEqual(fails(change), ['identity']);
   }
   assert.deepEqual(fails((d) => { delete d.interface; }), ['values']);
@@ -83,7 +87,24 @@ test('a wrong definition fails by the rule it breaks', () => {
   for (const change of [(d) => { ops(d)[0].x[0] = '= -haf'; }, (d) => { ops(d)[0].op = 'loft'; }, (d) => { ops(d).push({ id: 'cut', op: 'difference', of: ['rose', 'neck'] }); }]) {
     assert.ok(fails(change).includes('check'));
   }
-  for (const reply of [undefined, [], {}, 7, '']) assert.deepEqual(failed(score(scoring, lever, reply)), ['check', 'identity', 'bounds', 'solids', 'values', 'cases']);
+  for (const reply of [undefined, [], {}, 7, '']) assert.deepEqual(failed(score(scoring, lever, reply)), ['check', 'identity', 'inputs', 'bounds', 'solids', 'values', 'cases']);
+});
+
+test('an input is compared by what it accepts, not by its spelling', () => {
+  const of = (change) => score(scoring, lever, edited((d) => change(d.inputs)));
+  for (const change of [
+    (i) => { i.projection.step = mm(5); },
+    (i) => { i.leverLength.range = [mm(50), mm(500)]; },
+    (i) => { i.roseDiameter.range = [mm(10), mm(100)]; },
+    (i) => { i.roseDiameter.allowed = [mm(12), mm(52), mm(60)]; },
+    (i) => { i.finish = { type: 'string', default: 'matt' }; },
+    (i) => { i.projection.range[1] = mm('100.05'); },
+    (i) => { i.leverLength.optional = true; },
+  ]) assert.deepEqual(failed(of(change)), ['inputs']);
+  const r = of((i) => {
+    i.projection = { type: 'length', default: { q: '0.0650', u: 'm' }, range: [{ q: '4', u: 'cm' }, { q: '0.1', u: 'm' }], optional: false, label: { en: 'Projection' } };
+  });
+  assert.deepEqual([r.pass, r.notes], [true, []]);
 });
 
 test('the cases an agent writes are reported and do not count', () => {
@@ -101,9 +122,33 @@ test('the basin feature: the target passes and near misses fail', () => {
   const fails = (change) => { const doc = withCase(feature.target); change(doc); return failed(score(scoring, feature, doc)); };
   assert.deepEqual(fails((d) => { d.derived.hasUpstand.expr = '= width >= 700 mm'; }), ['bounds', 'solids', 'values', 'cases']);
   assert.deepEqual(fails((d) => { delete d.representations[0].ops[2].when; }), ['bounds', 'solids', 'values']);
-  assert.deepEqual(fails((d) => { d.interface.envelopes.installation.z[1] = '= upstandHeight'; }), ['bounds']);
-  assert.deepEqual(fails((d) => { delete d.checks.wasteFits; }), ['values', 'cases', 'own']);
+  assert.deepEqual(fails((d) => { d.interface.envelopes.installation.z[1] = '= upstandHeight'; }), ['rest', 'bounds']);
+  assert.deepEqual(fails((d) => { delete d.checks.wasteFits; }), ['rest', 'values', 'cases', 'own']);
+  // Between two steps of the width, and a range a little too wide.
+  assert.deepEqual(fails((d) => { d.derived.hasUpstand.expr = '= width > 705 mm'; }), ['values']);
+  assert.deepEqual(fails((d) => { d.inputs.upstandHeight.range[1] = mm(205); }), ['inputs']);
+  // Something else changed.
+  assert.deepEqual(fails((d) => { delete d.inputs.bowlHeight.range; }), ['inputs', 'rest']);
+  assert.deepEqual(fails((d) => { d.manufacturer = 'Other Ltd'; }), ['identity', 'rest']);
+  for (const change of [
+    (d) => { d.inputs.width.label.en = 'Breadth'; }, (d) => { delete d.inputs.depth.ui; }, (d) => { d.licence = 'MIT'; },
+    (d) => { d.checks.wasteFits.message.en = 'Too large'; }, (d) => { d.description = { en: 'New' }; },
+  ]) assert.deepEqual(fails(change), ['rest']);
   assert.ok(fails((d) => { d.representations[0].ops[2].x = ['= 0 mm', '= width']; }).includes('bounds'));
+});
+
+test('the basin feature in other words passes', () => {
+  const feature = task('feature-basin-upstand');
+  const doc = withCase(feature.target);
+  const { ops } = doc.representations[0];
+  doc.derived.limit = { type: 'length', expr: '= 70 cm' };
+  doc.derived.hasUpstand = { type: 'boolean', expr: '= !(width <= limit)', label: { en: 'Has an upstand' } };
+  doc.inputs.upstandHeight.label = { en: 'Upstand height' };
+  doc.inputs.width.default = { q: '0.6', u: 'm' };
+  const { when: _, ...solid } = ops.pop();
+  ops.unshift({ id: 'ifWide', op: 'repeat', count: '= if(hasUpstand, 1, 0)', max: 1, index: 'i', body: solid });
+  const r = score(scoring, feature, doc);
+  assert.deepEqual([r.pass, r.notes], [true, []]);
 });
 
 test('every registry code is seeded or has a reason not to be', () => {
@@ -146,6 +191,62 @@ test('a repair that silences the error without the product said is wrong', () =>
   assert.deepEqual(fails('repair-nonPositiveSize', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'solids', 'values']);
   assert.deepEqual(fails('repair-duplicateKey', (d) => { d.representations[0].ops[0].count = '= 1'; }), ['bounds', 'solids', 'values']);
   assert.deepEqual(fails('repair-partMaterial', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'solids', 'values']);
+});
+
+/** The score of the target of `repair-<code>` after `change`. */
+const repaired = (code, change) => {
+  const t = task(`repair-${code}`);
+  const doc = structuredClone(t.target);
+  change(doc, doc.representations[0]?.ops);
+  return score(scoring, t, { ...t.finding, doc });
+};
+
+test('a repair that misses what the prompt states is wrong', () => {
+  const fails = (code, change) => failed(repaired(code, change));
+  assert.deepEqual(fails('step', (d) => { d.inputs.width.step = mm(25); }), ['inputs']);
+  assert.deepEqual(fails('allowed', (d) => { d.inputs.width.allowed.push(mm(800)); }), ['inputs']);
+  assert.deepEqual(fails('range', (d) => { d.inputs.depth.range = [mm(195), mm(505)]; }), ['inputs']);
+  assert.deepEqual(fails('partMaterial', (d, ops) => { d.inputs.other = d.inputs.material; ops[1].values.material = '= other'; }), ['inputs']);
+  assert.deepEqual(fails('meshUnresolved', (d, ops) => { ops[0].digest = d.inputs.model.default; }), ['bounds', 'solids', 'values']);
+  assert.deepEqual(fails('polygon', (_, ops) => { ops[0].at = { origin: ['= 100 mm', '= 100 mm', '= 0 mm'], axis: [0, 0, 1], refDirection: [-1, 0, 0] }; }), ['solids']);
+  for (const code of ['duplicateKey', 'malformedKey']) {
+    assert.deepEqual(fails(code, (_, ops) => { delete ops[0].key; }), ['values']);
+    assert.deepEqual(fails(code, (_, ops) => { ops[0].key = '= concat("h", format(i, "0"))'; }), ['values']);
+  }
+});
+
+test('a repair may leave an input alone, spell a key otherwise and order a list otherwise', () => {
+  const passes = (code, change) => {
+    const r = repaired(code, change);
+    assert.deepEqual([r.pass, r.notes], [true, []], code);
+  };
+  passes('revolveAngle', (d, ops) => { d.inputs.turns.default = 2; ops[0].angle = '= 360 deg'; });
+  passes('allowed', (d) => { d.inputs.width.allowed = [mm(900), { q: '75', u: 'cm' }, mm(600)]; });
+  passes('duplicateKey', (_, ops) => { ops[0].index = 'n'; ops[0].body.x = ['= n * 100 mm', '= n * 100 mm + 10 mm']; ops[0].key = '= concat("ho", concat("ok", format(n, "0")))'; });
+});
+
+test('a prism is the same from any corner, either way round and from either end', () => {
+  for (const change of [
+    ({ profile }) => { profile.points.push(profile.points.shift()); },
+    ({ profile }) => { profile.points.reverse(); },
+    ({ profile }) => { profile.points.splice(1, 0, ['= 50 mm', '= 0 mm']); },
+    // From the far end, with y turned round.
+    (op) => { op.at = { origin: ['= 0 mm', '= 0 mm', '= 40 mm'], axis: [0, 0, -1], refDirection: [1, 0, 0] }; op.profile.points = op.profile.points.map(([x, y]) => [x, y.replace('= ', '= -')]); },
+  ]) {
+    const r = repaired('polygon', (_, [op]) => change(op));
+    assert.deepEqual([r.pass, r.notes], [true, []]);
+  }
+  const square = { op: 'polygon', points: [['= half', '= half'], ['= half', '= -half'], ['= -half', '= -half'], ['= -half', '= half']] };
+  const r = score(scoring, lever, edited((d) => { d.representations[0].ops[0] = { id: 'rose', op: 'extrude', material: '= material', depth: '= 10 mm', profile: square }; }));
+  assert.deepEqual([r.pass, r.notes], [true, []]);
+});
+
+test('a box leaning the other way is another solid of the same bounds', () => {
+  const t = task('repair-polygon');
+  const leaning = (y) => ({ ...t.target, representations: [{ identifier: 'Body', ops: [{ id: 'part', op: 'block', x: ['= -5 mm', '= 5 mm'], y: ['= -40 mm', '= 40 mm'], z: ['= 0 mm', '= 10 mm'], at: { axis: [0, 0, 1], refDirection: [1, y, 0] } }] }] });
+  const of = (y) => score(scoring, { ...t, target: leaning(1) }, { ...t.finding, doc: leaning(y) });
+  assert.equal(of(1).pass, true);
+  assert.deepEqual(failed(of(-1)), ['solids']);
 });
 
 test('solids are compared by op id, shape and place', () => {
@@ -222,6 +323,36 @@ test('a reply is its last fenced block, or all of it', () => {
   assert.deepEqual(parseReply('a\n```json\n{"a": 1}\n```\nb\n```json\n{"a": 2}\n```\n'), { a: 2 });
   assert.deepEqual(parseReply('{"a": 3}'), { a: 3 });
   for (const text of ['', 'none', '```json\n{"a": \n```', '```json\n[1]\n```']) assert.equal(parseReply(text), undefined);
+});
+
+test('a session that cannot start stops the run: exit 1, the results kept, no local path in them', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ifcx-eval-test-'));
+  try {
+    // A node in the home folder, a CLI that only knows its version, and a bubblewrap that fails.
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    const program = (name, text) => writeFileSync(join(bin, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+    program('node', 'exit 1');
+    program('claude', 'echo 0.0.0');
+    program('bwrap', `printf '%s\\n' "$@" > '${home}/args'; echo 'bwrap: cannot open ${home}/secret' >&2; exit 1`);
+    const out = join(home, 'out.json');
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../run.mjs', import.meta.url)), '--out', out, '--tasks', 'explain-', '--parallel', '1'], {
+      env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes(`cannot open ${home}/secret`));
+    const text = readFileSync(out, 'utf8');
+    assert.ok(!text.includes(home) && !text.includes('bwrap'));
+    const { stopped, notRun, results } = JSON.parse(text);
+    assert.deepEqual([stopped, notRun.length, results], ['explain-check could not be run', 3, []]);
+    // Nothing mounted is the home folder or holds it.
+    const args = readFileSync(join(home, 'args'), 'utf8').split('\n');
+    const mounted = args.filter((_, i) => /^--(ro-)?bind$/.test(args[i - 1]));
+    assert.ok(mounted.includes(join(bin, 'node')));
+    assert.deepEqual(mounted.filter((m) => `${home}/`.startsWith(`${m}/`)), []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('the hidden cases agree with the target, and their bounds by hand with the preview', () => {

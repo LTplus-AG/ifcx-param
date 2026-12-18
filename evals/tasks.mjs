@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The tasks of the M1a eval (docs/authoring-plan.md, Corpus, skill and evals). Each is
-// `{id, prompt, attempts, heldOut?, target?, inputs?, cases?, form?, own?, finding?}` as score.mjs reads
-// it; `heldOut` lists the examples `param_examples` must not serve while it runs.
+// `{id, prompt, attempts, heldOut?, target?, start?, only?, inputs?, between?, cases?, form?, own?,
+// finding?}` as score.mjs reads it; `heldOut` lists the examples `param_examples` must not serve while it runs.
 import { readFileSync } from 'node:fs';
 import { buildSeeds } from './seeds.mjs';
 
@@ -41,8 +41,9 @@ function feature() {
   return {
     id: 'feature-basin-upstand', attempts: 1,
     prompt: `Start from the example example.org/sanitary/wall-basin and add an upstand along the wall: a rectangular solid \`upstand\` in the Body, of the basin's material, as wide as the basin, 12 mm thick in front of the wall, and rising from the rim by a new length input \`upstandHeight\` (80 mm, from 50 mm to 200 mm). It is there only when the basin is wider than 700 mm, which a new boolean derived value \`hasUpstand\` says. Change nothing else, the envelopes included, but add flex cases for the upstand.\n\n${ONE_BLOCK} the complete edited definition.`,
-    target: upstand(), own: { given: JSON.parse(read('wall-basin.json')).flex, more: 1 },
+    target: upstand(), only: JSON.parse(read('wall-basin.json')), own: { given: JSON.parse(read('wall-basin.json')).flex, more: 1 },
     inputs: [{ width: mm(700) }, { width: mm(710) }, { width: mm(900), depth: mm(500), upstandHeight: mm(200) }, { upstandHeight: mm(210) }],
+    between: [{ width: mm('700.001') }],
     cases: [
       ...JSON.parse(read('wall-basin.json')).flex,
       { values: { width: mm(700) }, expect: { derived: { hasUpstand: false } } },
@@ -60,7 +61,7 @@ const WHERE = 'the diagnostic\'s "path", or its "attribute" when it has no path;
 const repair = ({ code, path, intent, doc, target, inputs }) => ({
   id: `repair-${code}`, attempts: 1,
   prompt: `This definition has one error, which shows when it is checked, evaluated or run through its flex cases. ${intent} Find the error and correct it with the smallest change that makes the definition say that. Keep every id, and keep the flex cases unless one is itself the error.\n\n${JSON.stringify(doc)}\n\n${ONE_BLOCK} {"code": the registry code of the error you found, "path": ${WHERE}, "doc": the complete corrected definition}.`,
-  finding: { code, path }, target, inputs, cases: target.flex ?? [], own: target.flex && { given: target.flex, more: 0 },
+  finding: { code, path }, start: doc, target, inputs, cases: target.flex ?? [], own: target.flex && { given: target.flex, more: 0 },
 });
 
 /** Task d: failing cases to explain. */

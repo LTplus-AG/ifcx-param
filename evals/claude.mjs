@@ -83,11 +83,12 @@ net.createServer((a) => {
 });`;
 
 /** The bubblewrap arguments: no network, the system's programs, node, the CLI and its sign-in read-only, the
- * staged files, a fresh configuration directory and an empty folder to work in. */
+ * staged files, a fresh configuration directory and an empty folder to work in. Of node only the
+ * program: a folder above it may be the home folder. */
 function sandbox(dir, api) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
   const readOnly = {
-    '/usr': '/usr', '/node': dirname(dirname(which('node'))), '/claude': which('claude'),
+    '/usr': '/usr', '/node/bin/node': which('node'), '/claude': which('claude'),
     '/package': join(dir, 'package'), '/bundle': join(dir, 'bundle'), '/mcp.json': join(dir, 'mcp.json'),
   };
   const env = {
@@ -112,8 +113,9 @@ function checkSession({ tools, mcp_servers: servers, skills, apiKeySource }, nam
   }
 }
 
-/** Throws unless the session's own record in `config` shows that the CLI added nothing of the
- * account to the context. `messagesOnly` is what prevents it; this is the check. */
+/** Throws unless the session's own record in `config` holds `session_context` attachments, where the
+ * CLI puts account details, and each has an empty context. It looks at nothing else. The closed
+ * network (`messagesOnly`) is what keeps those details out. */
 function checkPrivate(config) {
   const projects = join(config, 'projects');
   const logs = existsSync(projects) ? readdirSync(projects, { recursive: true }).filter((f) => f.endsWith('.jsonl')) : [];
@@ -160,7 +162,8 @@ export const isLimit = (error) => /usage limit|rate.?limit|limit reached|hit you
 export const cliVersion = () => execFileSync(which('claude'), ['--version']).toString().trim();
 
 /** Runs `prompt` with `system` as the system prompt and the server's `tools` by name, and resolves to what `readSession` gives and
- * the raw `events`. The process is stopped after `seconds`, which sets `timedOut`. */
+ * the raw `events`. The process is stopped after `seconds`, which sets `timedOut`. An error it throws
+ * may name local paths: it is for the console, not for a file. */
 export async function run({ prompt, heldOut = [] }, { system, tools, bundle, model, effort, seconds, api }) {
   const dir = mkdtempSync(join(tmpdir(), 'ifcx-eval-'));
   try {
@@ -183,7 +186,7 @@ export async function run({ prompt, heldOut = [] }, { system, tools, bundle, mod
     await new Promise((resolve, reject) => { child.on('error', reject).on('close', resolve); }).finally(() => clearTimeout(stop));
     const events = out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
     const init = events.find((e) => e.subtype === 'init');
-    if (!init) throw new Error(`the CLI did not start: ${err.slice(0, 500)}`);
+    if (!init) throw new Error(`the CLI did not start: ${err}`);
     checkSession(init, tools);
     checkPrivate(join(dir, 'config'));
     return { ...readSession(events), ...(timedOut && { timedOut }), events };

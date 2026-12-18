@@ -85,8 +85,10 @@ async function worker() {
     try {
       session = await run(task, { system: skill, tools: Object.keys(scoring.tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, ATTEMPT), api: api.path });
     } catch (e) {
-      stopped ??= `${task.id} could not be run: ${e.message}`;
-      notRun.push({ task: task.id, attempt, error: e.message });
+      // The message may name local paths, and the file is published.
+      console.error(`${task.id} ${attempt}: ${e.message}`);
+      stopped ??= `${task.id} could not be run`;
+      notRun.push({ task: task.id, attempt, error: 'the session could not be run; the console says why' });
       return;
     }
     const { reply, events, error, timedOut: _, answered: __, ...measured } = session;
@@ -117,3 +119,5 @@ try {
 }
 const total = save();
 console.log(JSON.stringify(total), stopped ?? '');
+// Some attempt has no verdict.
+if (stopped || notRun.length) process.exitCode = 1;

@@ -75,6 +75,19 @@ test('a derived value that fails unread is left out of param_flex', () => {
   assert.deepEqual([r.ok, Object.keys(r.derived).sort()], [true, ['brackets', 'pitch']]);
 });
 
+test('a failed check leaves no solids at severity error only, and `when` switches an op', () => {
+  const preview = (doc, values) => tools.param_preview({ doc, values });
+  const at = (severity) => preview({ ...shelf, checks: { deepEnough: { ...shelf.checks.deepEnough, severity } } }, { depth: { q: '80', u: 'mm' } });
+  assert.equal(at('error').ok, false);
+  assert.deepEqual([at('warning').ok, at('warning').representations[0].records], [true, 3]);
+
+  const { when } = JSON.parse(`{${/takes `when`.*`("when": .*)`/.exec(skill)[1]}}`);
+  const doc = structuredClone(shelf);
+  doc.representations[0].ops[1].when = when;
+  const records = (width) => preview(doc, { width: { q: width, u: 'mm' } }).representations[0].records;
+  assert.deepEqual([records('800'), records('1000')], [1, 4]);
+});
+
 test('the skill lists every tool and no other, and stays short', () => {
   assert.deepEqual(rows('Tools').map(([name]) => name).sort(), Object.keys(tools).sort());
   assert.deepEqual([...new Set(skill.match(/param_[a-z]+/g))].sort(), Object.keys(tools).sort());
