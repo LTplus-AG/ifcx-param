@@ -136,7 +136,7 @@ export function readSession(events) {
   const usage = end?.usage ?? {};
   return {
     reply: end && !end.is_error ? end.result : undefined,
-    ...((!end || end.is_error) && { error: end?.result ?? end?.subtype ?? 'no result' }),
+    ...((!end || end.is_error) && { error: end?.result || end?.errors?.join('; ') || end?.subtype || 'no result' }),
     calls, turns: end?.num_turns ?? 0,
     tokens: {
       input: usage.input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0,
@@ -145,6 +145,11 @@ export function readSession(events) {
     seconds: Math.round((end?.duration_ms ?? 0) / 100) / 10,
   };
 }
+
+/** Whether the agent itself ended a session without a reply: its answer was too long, or its time ran
+ * out after it had begun to answer. Any other error is the service's or the harness's. */
+export const isOwn = ({ error, timedOut, turns, calls }, full) => (
+  /output token maximum/i.test(error) || Boolean(timedOut && full && (turns || Object.keys(calls).length)));
 
 /** Whether a failed session means that no more can be started. */
 export const isLimit = (error) => /usage limit|rate.?limit|limit reached|hit your .*limit|\b429\b|overloaded|credit/i.test(error ?? '');

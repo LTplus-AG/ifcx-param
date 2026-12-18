@@ -10,9 +10,8 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import * as evaluator from '../npm/index.js';
-import { createTools } from '../npm/tools/index.js';
-import { cliVersion, isLimit, messagesOnly, run } from './claude.mjs';
-import { parseReply, score } from './score.mjs';
+import { cliVersion, isLimit, isOwn, messagesOnly, run } from './claude.mjs';
+import { parseReply, score, scorer } from './score.mjs';
 import { buildTasks } from './tasks.mjs';
 
 const { values: options } = parseArgs({
@@ -31,7 +30,7 @@ evaluator.initSync(readFileSync(new URL('../npm/pkg/ifcx_param_wasm_bg.wasm', im
 const skill = readFileSync(new URL('../npm/skills/ifcx-param/SKILL.md', import.meta.url), 'utf8');
 const { version } = JSON.parse(readFileSync(new URL('../npm/package.json', import.meta.url), 'utf8'));
 const { tasks, bundle } = buildTasks(evaluator);
-const tools = Object.fromEntries(createTools(evaluator, { bundle }).map((t) => [t.name, t.call]));
+const scoring = scorer(evaluator, bundle);
 
 const prefixes = options.tasks.split(',');
 const queue = tasks.filter((t) => prefixes.some((p) => t.id.startsWith(p)))
@@ -81,16 +80,15 @@ async function worker() {
     const { task, attempt } = queue.shift();
     let session;
     try {
-      session = await run(task, { system: skill, tools: Object.keys(tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, ATTEMPT), api: api.path });
+      session = await run(task, { system: skill, tools: Object.keys(scoring.tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, ATTEMPT), api: api.path });
     } catch (e) {
       stopped ??= `${task.id} could not be run: ${e.message}`;
       notRun.push({ task: task.id, attempt, error: e.message });
       return;
     }
-    const { reply, events, error, timedOut, ...measured } = session;
+    const { reply, events, error, timedOut: _, ...measured } = session;
     if (options.raw) writeFileSync(join(options.raw, `${task.id}-${attempt}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-    // Only an answer, or the full time used up without one, says something about the agent.
-    if (error && !(timedOut && left > ATTEMPT)) {
+    if (error && !isOwn(session, left > ATTEMPT)) {
       notRun.push({ task: task.id, attempt, error });
       save();
       if (!isLimit(error)) continue;
@@ -98,7 +96,7 @@ async function worker() {
       return;
     }
     const parsed = parseReply(reply ?? '');
-    const { pass, parts, notes, own } = score(tools, task, parsed);
+    const { pass, parts, notes, own } = score(scoring, task, parsed);
     results.push({
       task: task.id, attempt, pass, parts, ...(notes.length && { notes }), ...(own && { ownCases: own }), ...measured,
       ...(error && { error }), ...(!pass && reply !== undefined && { reply }),

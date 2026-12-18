@@ -35,7 +35,7 @@ the CLI with its sign-in, an empty folder to work in, and a copy of the npm pack
 examples the task holds out. This repository is not in it. Every built-in tool is off, and the run
 stops if the session lists any tool but those of the server. The skill is the system prompt. The
 CLI starts from an empty configuration. The sandbox has no network: a socket of the harness passes
-Messages requests on and nothing else, so the CLI cann fetch the account's profile and put its address into the context. The run stops if
+Messages requests on and nothing else, so the CLI cannot fetch the account's profile and put its address into the context. The run stops if
 the session's record shows any account detail there.
 
 The basin and the silencer stay in `param_examples`, since the other tasks start from them. The window
@@ -48,10 +48,11 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | Rule | Holds when | Tasks |
 |---|---|---|
 | `check` | `param_check` is clean | author, feature, repair |
-| `identity` | id, version, class and anchors are the target's | author, feature, repair |
-| `bounds` | `param_preview` gives the target's bounds, for authoring and the feature also of each op on its own, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
+| `identity` | id, version and class are the target's | author, feature, repair |
+| `bounds` | `param_preview` gives the target's bounds, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
+| `solids` | each solid has the op id, shape and bounds of one of the target's at the same inputs; a box is a box, as a `block` or as a rectangle extruded | author, feature, repair |
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
-| `values` | checks, properties, IFC attributes, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
+| `values` | checks, properties, IFC attributes, anchors, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
 | `finding` | the reply names the code and field path, or for a failed check its path | repair, explain |
 
