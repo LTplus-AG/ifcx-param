@@ -2,12 +2,14 @@
 
 `pkg/ifcx_param_wasm_bg.wasm` holds these crates compiled, and `pkg/ifcx_param_wasm.js` is written by
 `wasm-bindgen`. All are used under the MIT licence below. `NOTICE.md` covers the math
-library. `build.mjs` fails when a crate of the build is not listed here.
+library. `build.mjs` fails when a Cargo dependency of the build is not listed here. It does not see the
+crates inside the Rust standard library, so check those when the toolchain changes.
 
 | Crate | Copyright |
 |---|---|
 | `cap` | Alec Mocatta (no copyright line in its licence file) |
 | `cfg-if` | Copyright (c) 2014 Alex Crichton |
+| `dlmalloc`, part of the Rust standard library | Copyright (c) 2014 Alex Crichton |
 | `tinyvec` | Lokathor (no copyright line in its licence file) |
 | `unicode-ident` | David Tolnay (no copyright line in its licence file) |
 | `unicode-normalization` | Copyright (c) 2015 The Rust Project Developers |

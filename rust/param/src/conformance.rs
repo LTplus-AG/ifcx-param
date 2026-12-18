@@ -585,9 +585,8 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
-/// they do not hold, or one outside the slice subset, waits; so does a failed evaluation of a
-/// definition that names `handedness`, when `mirrored`, since the slice evaluates it as
-/// `normal`. Invalid values fail regardless. Without a `context`, `values` are a flex case's.
+/// they do not hold, or one outside the slice subset, waits. Invalid values fail regardless.
+/// Without a `context`, `values` are a flex case's.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
@@ -1500,7 +1499,7 @@ mod hashes {
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
     //! evaluated with its `given` values must give its preimage, unless the definition or the
     //! preimage needs more than the slice subset. Either waits when the definition is not among
-    //! the documents. A `bodyKey` case waits for stamps once its digest is checked; a
+    //! the documents. A `bodyKey` case is evaluated the same way; a
     //! `dependencies` case's documents must be those its `source`, a sourceHash case, read, once
     //! that case passes, and otherwise it waits for what that case waits for. A scenario passes
     //! when each case it names passes and their digests compare as it says, and otherwise waits

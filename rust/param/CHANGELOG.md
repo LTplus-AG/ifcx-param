@@ -8,6 +8,11 @@ The evaluator of M1a (`docs/implementation.md`). Changes to make when moving fro
 - A struct literal of `ValidationError` needs the new field `pointer`.
 - A `Kernel` needs an arm for `Outline::PlacedPolygon`. `Kernel::revolve` has a default body.
 - `Definition::load` and `Document::load` resolve no `use`. Pass a `Resolve` to `load_with`.
+- Value tests apply: a value outside its input's `range`, `step`, `allowed` or `steps` fails, where
+  it evaluated before.
+- In a flex case, a root material given as a URI is `{"uri": ...}` in the records, not
+  `{"ref": ...}`. The `sourceHash` is the same.
+- A name of more than 256 characters is the load error `limitName`.
 - The variants of `EvalErrorCode` have a new order, so `<` and `as` casts give other results.
 
 - **Breaking:** `Definition::load` and `load_with` fail with `LoadErrors`, and `Document::load` and

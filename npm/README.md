@@ -1,9 +1,9 @@
 # ifcx-param for JavaScript
 
-The ifcx-param document API ([ADR 0020](../docs/adr/implementation/0020-authoring-surfaces.md),
+The ifcx-param document API ([ADR 0020](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/adr/implementation/0020-authoring-surfaces.md),
 D1 and D16) for browsers and Node: the `document` module of the Rust crate
-([`rust/param`](../rust/param)) built to wasm through the bindings in
-[`rust/param-wasm`](../rust/param-wasm). It loads, describes and flexes definitions; it holds no
+([`rust/param`](https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param)) built to wasm through the bindings in
+[`rust/param-wasm`](https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param-wasm). It loads, describes and flexes definitions; it holds no
 geometry kernel, so flex returns procedural records, not meshes. `@ifc-lite/wasm` links the same
 crate module, so both expose the same functions.
 
@@ -51,14 +51,14 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   a data package or a supplied mesh.
 
 A diagnostic is `{ diagnostic, message, pointer?, start?, end? }`. `diagnostic` holds the members
-of the spec's [Diagnostics](../spec/evaluation.md#diagnostics). For an error inside expression
+of the spec's [Diagnostics](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/evaluation.md#diagnostics). For an error inside expression
 text, `pointer` is the JSON Pointer of that string in the document (an item of an array, such as
 `/representations/0/ops/0/x/1`, or a property's `expr`) and `start` and `end` are offsets in it in
 UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists the members this
 evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
 present, names the member whose work tripped a kernel, lookup scan or memory watchdog: the instance is
 pending, which is no failure. `load` gives it too, with `ok: false` and no diagnostics, for a document
-that would take too much memory ([Watchdogs](../spec/limits.md#watchdogs-and-per-file-limits)). Call
+that would take too much memory ([Watchdogs](https://github.com/LTplus-AG/ifcx-param/blob/main/spec/limits.md#watchdogs-and-per-file-limits)). Call
 `free` on a document you are done with. Parsing is not covered: a caller of `load` must bound the text
 itself, as the tools do at 4 MiB.
 
@@ -76,7 +76,7 @@ the sites of nested uses are joined by `/`, outermost first.
 ## Tools
 
 `ifcx-param/tools` has the read-only authoring tools of the
-[authoring plan](../docs/authoring-plan.md#mcp-tools) for an MCP host. They take the evaluator as a
+[authoring plan](https://github.com/LTplus-AG/ifcx-param/blob/main/docs/authoring-plan.md#mcp-tools) for an MCP host. They take the evaluator as a
 parameter, so a host with another build of the same functions passes that one.
 
 ```js
@@ -179,7 +179,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 
 [`skills/ifcx-param/SKILL.md`](skills/ifcx-param/SKILL.md) teaches an agent the loop, the notation
 and the tools, with two worked examples. Link or copy its folder to where your agent reads skills,
-such as `.claude/skills/`. `npm test` runs every fragment in it, and the [evals](../evals/README.md)
+such as `.claude/skills/`. `npm test` runs every fragment in it, and the [evals](https://github.com/LTplus-AG/ifcx-param/blob/main/evals/README.md)
 measure what agents do with it.
 
 ## Build and test

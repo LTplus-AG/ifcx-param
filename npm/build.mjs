@@ -30,7 +30,7 @@ if (cli !== pinned) {
   process.exit(1);
 }
 
-// THIRD-PARTY.md names every crate the wasm links; a new dependency must be added to it.
+// THIRD-PARTY.md names every Cargo dependency the wasm links; add a new one to it.
 const notices = readFileSync(join(root, 'npm', 'THIRD-PARTY.md'), 'utf8');
 const linked = run('cargo', ['tree', '-p', 'ifcx-param-wasm', '--locked', '--target', 'wasm32-unknown-unknown', '-e', 'normal,no-proc-macro', '--prefix', 'none', '--format', '{p}']);
 const unnamed = [...new Set(linked.trim().split(/\r?\n/).map((l) => l.split(' ')[0]))]
