@@ -562,7 +562,11 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
             Sweep::Levels(z),
         ));
     }
-    let outline = profile_outline(record.get_member("profile")?)?;
+    let profile = record.get_member("profile")?;
+    let mut outline = profile_outline(profile)?;
+    if let Some(frame) = profile.get_member("frame") {
+        outline = Placement::of(frame).outline(outline);
+    }
     let sweep = match text(record.get_member("record")) {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
@@ -570,7 +574,8 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
     Some((outline, sweep))
 }
 
-/// The outlines of a profile record (`spec/ops.md`, Outlines), or None when it is malformed.
+/// The outlines of a profile record (`spec/ops.md`, Outlines) before its own frame places them,
+/// or None when it is malformed.
 pub(super) fn profile_outline(profile: &Value) -> Option<Outline> {
     if text(profile.get_member("profile")) == "polygon" {
         // The record holds the outline itself (`spec/hashes-records.md`).
@@ -673,6 +678,34 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
+    /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
+    /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise.
+    pub(super) fn outline(&self, outline: Outline) -> Outline {
+        let point = |[u, v]: [f64; 2]| {
+            let [u, v, _] = self.apply([u, v, 0.0]);
+            [u, v]
+        };
+        let place = |points: Vec<[f64; 2]>| {
+            let mut points: Vec<_> = points.into_iter().map(point).collect();
+            if self.axes[2][2] < 0.0 {
+                points[1..].reverse();
+            }
+            points
+        };
+        match outline {
+            Outline::Polygon(o) => Outline::Polygon(place(o)),
+            Outline::Circle { ring, centre } => Outline::Circle {
+                ring: place(ring),
+                centre: point(centre),
+            },
+            Outline::Hollow { outer, inner } => Outline::Hollow {
+                outer: place(outer),
+                inner: place(inner),
+            },
+        }
+    }
+
     /// R(v)i = (v0 × x̂i + v1 × ŷi) + v2 × ẑi: a direction, without the origin.
     fn turn(&self, v: [f64; 3]) -> [f64; 3] {
         let [x, y, z] = &self.axes;
@@ -716,6 +749,22 @@ pub(crate) fn normal_length(v: &[f64]) -> bool {
 /// Whether a · r is 0 in binary64, the exact test until Annex C item 35 sets a bound.
 pub(crate) fn orthogonal(a: &[f64], r: &[f64]) -> bool {
     (a[0] * r[0] + a[1] * r[1]) + a[2] * r[2] == 0.0
+}
+
+/// The member of a profile op's own frame that leaves the profile plane, the first in name
+/// order: the z of its `origin`, the x and y of its `axis` and the z of its `refDirection` are
+/// each 0 (`spec/transforms-identity.md`, Profile frames).
+pub(super) fn leaves_plane(frame: &Value) -> Option<&'static str> {
+    let off = |m: &str, out: &[usize]| {
+        triple(frame.get_member(m)).is_some_and(|v| out.iter().any(|&i| v[i] != 0.0))
+    };
+    [
+        ("axis", &[0, 1][..]),
+        ("origin", &[2]),
+        ("refDirection", &[2]),
+    ]
+    .into_iter()
+    .find_map(|(m, out)| off(m, out).then_some(m))
 }
 
 /// `round(v × 10^6) / 10^6`, halves towards +∞, `-0` as `0`; None when v is not finite before

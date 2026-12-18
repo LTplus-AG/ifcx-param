@@ -8,27 +8,25 @@
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
-//! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one `limitLookup`
-//! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
-//! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
-//! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
-//! op graph and evaluation expands it into flat records in the canonical order
-//! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
-//! `properties` and `ifc` are
-//! typed; the ports are evaluated after geometry and kept for the derived record, then the
-//! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
-//! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
-//! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
-//! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
-//! ([`Resolve::meshes`]). Anything else (
-//! booleans, mixed-role tables) is [`LoadError::Unsupported`], and a
-//! construct of a release later than the document's `language` is a load error. Value tests
-//! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
-//! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
-//! Range, step and allowed); slot values are tested once a slot evaluates.
-//! [`Definition::evaluate_node`] resolves an occurrence's values through its type node
+//! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one
+//! `limitLookup` meter per instance, representation entries of `block`, `extrude`, `revolve` and
+//! `mesh` ops (profiles `rectangle`, `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each
+//! with an `at` that keeps its plane) composed through `group`, `switch` and `repeat`, `when` on
+//! every op and profile, `use` by `ref`, slot inputs, whose candidates evaluation resolves and
+//! checks in step 4, and `use` by `slot`, which expands the candidate in effect at its use site,
+//! and `block` envelopes. The ops load into an op graph and evaluation expands it into flat records
+//! in the canonical order (`spec/evaluation.md`), each record carrying the frames of the ops that
+//! enclose it. `properties` and `ifc` are typed; the ports are evaluated after geometry and kept
+//! for the derived record, then the properties and `ifc.occurrence` attributes, their values not
+//! kept yet. Anchor points are typed and not evaluated. Members that never reach the records or
+//! stamps (metadata, catalog tables) load and are not read. A solid with neither `material` nor
+//! `part` takes the object's material. A `mesh` op places a supplied mesh from the [`Meshes`] the
+//! resolver gives ([`Resolve::meshes`]). Anything else (booleans, mixed-role tables) is
+//! [`LoadError::Unsupported`], and a construct of a release later than the document's `language` is
+//! a load error. Value tests (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to
+//! the values an evaluation is given and to each value a `use` by `ref` binds
+//! (`spec/value-resolution.md`, Range, step and allowed); slot values are tested once a slot
+//! evaluates. [`Definition::evaluate_node`] resolves an occurrence's values through its type node
 //! (`spec/value-resolution.md`, Resolution table) before evaluating them.
 //!
 //! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
@@ -501,6 +499,8 @@ struct Profile {
     op: &'static str,
     /// False: the `extrude` or `revolve` that holds it yields an empty result (O1).
     when: Option<Node>,
+    /// Its own frame, which keeps the profile plane.
+    at: Option<Box<Frame>>,
     origin: Option<Node>,
     /// The members in name order.
     members: Vec<(&'static str, Node)>,
@@ -2440,13 +2440,8 @@ impl Loader {
             ));
             return None;
         };
-        for k in ["at", "emit"] {
-            if m.contains_key(k) {
-                self.report(unsupported(
-                    &format!("{path}/{k}"),
-                    format!("{k} on a profile"),
-                ));
-            }
+        if m.contains_key("emit") {
+            self.report(unsupported(&format!("{path}/emit"), "emit on a profile"));
         }
         // A polygon has no `origin`: its points place it.
         let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
@@ -2464,6 +2459,7 @@ impl Loader {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
+        let at = m.get("at").map(|at| self.frame(at, &format!("{path}/at")));
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()));
@@ -2486,6 +2482,7 @@ impl Loader {
         Some(Profile {
             op,
             when: present(when)?,
+            at: present(at)?.map(Box::new),
             origin: present(origin)?,
             members,
         })

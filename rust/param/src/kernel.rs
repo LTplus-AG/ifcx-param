@@ -67,18 +67,19 @@ impl Steps {
     }
 }
 
-/// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them.
+/// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them, placed by
+/// the profile's own frame when it has one (Placed outlines): a kernel never sees that frame.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Outline {
-    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, a `polygon` or a
-    /// `block`.
+    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, whose sides its own
+    /// frame may turn off the axes, a `polygon` or a `block`.
     Polygon(Vec<[f64; 2]>),
     /// A `circle`: its ring of 16 points and its centre.
     Circle {
-        /// The ring, point k at angle (2π × k) / 16.
+        /// The ring, point k at angle (2π × k) / 16 before the profile's own frame places it.
         ring: Vec<[f64; 2]>,
-        /// The centre, the profile's `origin`.
+        /// The centre, the profile's `origin`, placed as the ring is.
         centre: [f64; 2],
     },
     /// A `rectangleHollow` or `circleHollow`: the outer and the inner outline, with as many
@@ -100,6 +101,15 @@ impl Outline {
             Self::Hollow { outer, inner } => (outer, inner),
         };
         outer.iter().chain(inner)
+    }
+
+    /// Whether every point is finite, a circle's centre included.
+    pub(crate) fn is_finite(&self) -> bool {
+        let centre = match self {
+            Self::Circle { centre, .. } => Some(centre),
+            _ => None,
+        };
+        self.points().chain(centre).flatten().all(|v| v.is_finite())
     }
 }
 

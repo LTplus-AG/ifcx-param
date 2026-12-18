@@ -24,7 +24,7 @@ Every op takes these. A solid is a `block`, `extrude`, `revolve`, `difference` o
 | `id` | an op id, `[A-Za-z][A-Za-z0-9_]*` (Annex C item 46) | none | required on `use` (and `element`, 1.1). Op ids form their own namespace and are unique in the definition; a duplicate is a load error. |
 | `when` | a boolean expression | always taken | false: the op yields an empty result and none of its other members, nested ops or nested definitions is evaluated; a `use` whose `when` is false is not expanded ([step 6](../docs/spec-sketch.md#steps)). An error that reaches `when` stops evaluation, as for every geometry argument (Annex C item 53). |
 | `emit` | boolean | `true` | an op with `emit: false` is not drawn where it stands; a `place` or `mirror` (1.1) that names it draws it. An op named in an `of` is consumed: it is not drawn on its own, whatever its `emit`. `emit: false` hides only an op that no `of` names, and an `emit: false` operand still takes part (Annex C item 4). |
-| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
+| `at` | a frame | the parent frame | places the op ([Frames](transforms-identity.md#frames)); on a profile it places the outline and keeps the profile plane ([Profile frames](transforms-identity.md#profile-frames)); on a `difference` or `union` it places nothing, since the operands' frames place the result, and the `at` of an op enclosing the boolean but none of its operands does not place the boolean's result but still places its other ops. Both `at`s are evaluated and validated like any `at` ([Procedural records](hashes-records.md#procedural-records), H2) |
 | `label`, `description` | localised text, literal-only | none | metadata ([Hashes](hashes-records.md) says which locations the evaluation digest drops) |
 | `material` | an expression of type `material` | none | solids and `mesh` only; a solid with neither `material` nor `part` takes the object's material; one with a `part` and no `material` is a load error (Annex C item 47) |
 | `part` | a structural string | none | solids and `mesh` only; names the baked part ([Baked children](../docs/spec-sketch.md#ifcx-carrier)) |
@@ -46,7 +46,9 @@ the instance, raised at [step 6](../docs/spec-sketch.md#steps), except a kernel'
 A profile op is the `profile` of an `extrude` or `revolve`, or of a `cutOut` envelope, and lies in
 the local xy plane of the op that holds it ([Frames](transforms-identity.md#frames)). A profile op
 anywhere else is a load error ([O5](#decisions)).
-`origin` defaults to `[0 m, 0 m]`.
+`origin` defaults to `[0 m, 0 m]`. A profile op's own `at` places its outline in that plane, after
+`origin` ([Placed outlines](#placed-outlines)); the conditions in the table read the members as given,
+before it.
 
 | Op | Members | Fails when | Outline ([Meshes](#outlines)) |
 |---|---|---|---|
@@ -65,7 +67,7 @@ self-intersecting polygon is an evaluation error ([O3](#decisions)).
 |---|---|---|---|
 | `block` | `x`, `y`, `z`, length intervals in the op's frame | a first bound is not below its second | an `extrude` record in block form: the rectangle and the depth given by the bounds x0, x1, y0, y1, z0 and z1 themselves |
 | `extrude` | `profile` (one profile op), `depth` a length | `depth` is not positive; the profile fails | an `extrude` record: the profile at local z = 0, swept along local +z by `depth` |
-| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); an outline point has local x < 0; the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
+| `revolve` | `profile`, `angle` an angle | `angle` is outside (0, 360 deg], compared in binary64 with the lowered `360 deg` (2π); a point of the [placed outline](#placed-outlines) has local x < 0; the profile fails | a `revolve` record ([orientation](#revolve-orientation)) |
 | `difference` | `of`, a list of op ids | the kernel rejects the boolean ([step 7](../docs/spec-sketch.md#steps)). A supplied mesh in an operand is a load error at step 3, or an evaluation error at step 7 when a `use` brings it ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)). | a boolean record: the first operand minus the others, in `of` order |
 | `union` | `of`, a list of op ids | the kernel rejects the boolean | a boolean record: the union of the operands |
 | `mesh` | `digest`, a string expression | the value is not `sha256-` and 64 lowercase hex digits | a placement of the supplied mesh ([Supplied meshes](../docs/spec-sketch.md#supplied-meshes)); the op takes `material` and `part` but no other solid member |
@@ -134,7 +136,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
-| an op whose `at` is not a valid frame | | | an evaluation error ([Frames](transforms-identity.md#frames)) |
+| an op whose `at` is not a valid frame, or a profile op whose `at` leaves the profile plane | | | an evaluation error ([Frames](transforms-identity.md#frames)) |
 
 An empty result is not an error: a representation with no triangles is not stored
 ([What is stored](../docs/spec-sketch.md#ifcx-carrier)). A `difference` whose first operand is
@@ -226,10 +228,32 @@ two neighbours on one line that run on do not. A tool may skip pairs whose bound
 meet, so the test costs less than n² pairs on most outlines; the work is charged to the
 kernel-steps watchdog ([Limits](limits.md#watchdogs-and-per-file-limits)), as ear clipping is.
 
+#### Placed outlines
+
+A profile op's own `at` F (Annex C item 54) places every outline above, and a `circle`'s centre,
+before anything else does: (u, v) becomes the first two coordinates of the point (u, v, 0) taken
+through F by the rule of [Frames](transforms-identity.md#frames). The third is 0, since F keeps the
+profile plane ([Profile frames](transforms-identity.md#profile-frames)). When F turns the profile
+over (the z of its `axis` is below 0), each placed outline, a ring or an inner one included, is then
+taken as p0, pn−1, …, p1, which keeps it counter-clockwise. The outline of a profile without its
+own `at` is its placed outline.
+
+Which points each rule reads:
+
+* **The outline as given, before F**: every condition of the [Profiles](#profiles) table, with the
+  orientation, area, extent, self-intersection and ear tests of a `polygon`. They depend on the profile
+  op's members alone and are not repeated on the placed outline.
+* **The placed outline**: the test that each point is finite (`nonFinite` at `profile`, a `circle`'s
+  centre included), a `revolve`'s test for x < 0, every [cap](#cap-triangulation) with its
+  extent test, and the points and triangles of the [solids](#solids-1). So a frame can take an
+  outline across the axis of a `revolve`, or bring one back from x < 0.
+
+Neither test has a tolerance: an outline that touches the axis only before rounding can fail.
+
 #### Cap triangulation
 
 A cap of a polygonal outline without a hole (`rectangle`, `polygon`, `block`) is triangulated by
-ear clipping. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
+ear clipping on the [placed outline](#placed-outlines). With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
 of remaining point indices, initially 0 to n − 1:
 
 1. For s = 1, 2, …, |R|, with a, b, c the entries s − 1, s and s + 1 of R (positions mod |R|):
@@ -244,6 +268,12 @@ of remaining point indices, initially 0 to n − 1:
    would be ∞ × 0: if not, report `nonFinite` at the same path ([O7](#decisions); vectors
    `block-infinite-width` and `block-infinite-extent`). A full turn has no cap. A `polygon` still
    checks its ears as a profile condition and reports `polygon` at `points`.
+3. For a `rectangle` or `polygon` with its own `at`, in an `extrude` or a partial `revolve`, the cap
+   is clipped on the placed outline, whose sides need not be parallel to the axes. Before its ears,
+   the extent e of the placed outline, the larger of its width and height, must give a finite
+   2 × (e × e), the bound of [O7](#decisions): if not, report `nonFinite` at `profile`. A pass that
+   finds no ear is `capTriangulation` at `profile`, for a `polygon` too, whose conditions at
+   `points` held before the frame placed it.
 
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
 cap would have no ear revolves. Its profile's own conditions still apply, a `polygon`'s ear
@@ -333,15 +363,15 @@ cap's ear clipping reads those coordinates, in triangle order.
 ## Vectors
 
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
-segment counts, `block`, `extrude` and `revolve` meshes of every profile kind but a revolved
-`rectangleHollow` or `polygon`, and the failing cases with
-their reason, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
+segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
+frames, turned and turned over, and the failing cases with
+their reason, profile frames that leave the plane, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
 mesh coordinate that is not finite is reported at its op, in step 7, [E1](evaluation.md#decisions)). Meshes that need `sin` or
 `cos` take the pinned ones from `tools/trig.mjs`, a JavaScript port checked bit for bit against the
 reference library's vectors. `tools/vectors.mjs` also checks that every profile,
-extruded and revolved, gives a closed mesh with positive volume. Numbers whose binary64 value
+extruded and revolved, in no frame of its own, a turned one and one turned over, gives a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
 
@@ -382,7 +412,8 @@ item 99).
   [canonical order](evaluation.md#canonical-order)): an `extrude`'s `depth`, then its profile (the
   profile's Fails column, with a polygon's points checked as finite and its area for overflow
   after the count and equality tests and before the zero-area test, then the self-intersection
-  test (ruled 2026-12-11), then outline points, then ear clipping), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
+  test (ruled 2026-12-11), then outline points, then ear clipping; its own `at` before all of these,
+  and the placed outline's points after them), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
   orientation or signed area that overflows while every point is finite is an evaluation error.
   Ruled 2026-12-11: the orientation case is caught by one test that does not depend on the order
   a tool takes pairs or corners in, `nonFinite` at `points`, right after the area overflow test

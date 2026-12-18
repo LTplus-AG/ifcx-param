@@ -39,6 +39,7 @@ const PROFILE: Shape = Shape::Object(
         ("y", Shape::Str),
         ("radius", Shape::Str),
         ("wall", Shape::Str),
+        ("at", FRAME),
         ("origin", NUMBERS),
         ("points", Shape::List(&NUMBERS)),
     ],
@@ -221,7 +222,10 @@ fn mesh_error(case: &Value) -> Result<(), String> {
 /// `op` fails with the code and path that [`expected`] gives for `reason`.
 fn raises(op: &Value, reason: &str) -> Result<(), String> {
     let want = expected(op, reason)?;
-    if let Some(points) = get(op, "profile").and_then(|p| get(p, "points")) {
+    // Only a reason of the polygon's own: another condition of the op may come first (O7).
+    let own = want.path == format!("{OP_PATH}/profile/points");
+    let points = get(op, "profile").and_then(|p| get(p, "points"));
+    if let Some(points) = points.filter(|_| own) {
         let points = items(Some(points))
             .iter()
             .map(|p| match floats(p)?[..] {
@@ -288,6 +292,16 @@ fn expected(op: &Value, reason: &str) -> Result<Raised, String> {
         "signed area not finite" | "outline extent overflows" => {
             ("nonFinite", "/profile/points".into())
         }
+        "profile axis out of the plane" => ("profileFrame", "/profile/at/axis".into()),
+        "profile origin out of the plane" => ("profileFrame", "/profile/at/origin".into()),
+        "profile refDirection out of the plane" => {
+            ("profileFrame", "/profile/at/refDirection".into())
+        }
+        // The outline its profile's own frame placed.
+        "placed point not finite" | "placed cap extent overflows" => {
+            ("nonFinite", "/profile".into())
+        }
+        "placed cap has no ear" => ("capTriangulation", "/profile".into()),
         // A placed point, before or after the scaling for rounding: the op's own (E1).
         "mesh point not finite" => ("nonFinite", String::new()),
         "point not finite" | "cap extent not finite" => {
@@ -497,12 +511,7 @@ fn bake(op: Value, frames: &[Value]) -> Result<Value, Raised> {
 fn evaluate(op: Value, frames: &[Value]) -> Result<Evaluation, Raised> {
     let placed = |op: Value, frame: Option<&Value>| match (op, frame) {
         (Value::Object(mut op), Some(frame)) => {
-            let lengths = |k: &str| if k == "origin" { Some("m") } else { None };
-            let at = entries(Some(frame))
-                .into_iter()
-                .map(|(k, v)| (k.clone(), literal(v, lengths(k))))
-                .collect();
-            op.insert("at".into(), Value::Object(at));
+            op.insert("at".into(), at(frame));
             Value::Object(op)
         }
         (op, _) => op,
@@ -557,11 +566,23 @@ fn solid(op: &Value) -> Result<Value, String> {
             "op" => v.clone(),
             "profile" => solid(v)?,
             "angle" => literal(&numbers(v)?, Some("rad")),
+            "at" => at(&numbers(v)?),
             _ => literal(&numbers(v)?, Some("m")),
         };
         out.insert(k.clone(), v);
     }
     Ok(Value::Object(out))
+}
+
+/// A frame's numbers as an `at`, its members literals: the origin in metres.
+fn at(frame: &Value) -> Value {
+    let unit = |k: &str| (k == "origin").then_some("m");
+    let members = entries(Some(frame)).into_iter();
+    Value::Object(
+        members
+            .map(|(k, v)| (k.clone(), literal(v, unit(k))))
+            .collect(),
+    )
 }
 
 /// A block of 1 m.
