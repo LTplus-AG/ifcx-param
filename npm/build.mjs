@@ -5,10 +5,12 @@
 // Builds pkg/: the bindings crate rust/param-wasm for wasm32-unknown-unknown, then wasm-bindgen
 // (`--target web`). The wasm-bindgen CLI must be the version Cargo.lock pins for the crate, since
 // the generated glue and the wasm must match; `WASM_BINDGEN` names the binary if it is not on PATH.
+// Last, the registry and the examples the authoring tools serve (tool-data.mjs).
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toolData } from './tool-data.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] }).toString();
@@ -38,4 +40,5 @@ const math = join(root, 'rust', 'param', 'src', 'math');
 for (const [from, name] of [[root, 'LICENSE'], [math, 'NOTICE.md'], [math, 'LICENSE-libm.txt']]) {
   copyFileSync(join(from, name), join(root, 'npm', name));
 }
+writeFileSync(join(root, 'npm', 'pkg', 'tool-data.js'), toolData(root));
 console.log('built npm/pkg');

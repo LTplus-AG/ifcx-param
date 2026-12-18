@@ -18,7 +18,7 @@
 //! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
 //! `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
-//! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
+//! properties, kept for a tool, and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
@@ -242,6 +242,18 @@ fn located_error(path: &str, e: crate::expr::Error, source: Option<SourceSpan>) 
     }
 }
 
+/// A property or a settable attribute, evaluated after geometry.
+#[derive(Debug, Clone)]
+struct Output {
+    /// The key of a property; `None` for an attribute.
+    property: Option<String>,
+    /// The field path.
+    path: String,
+    /// The pointer of the expression, which for a property written as an object is its `expr`.
+    pointer: String,
+    node: Node,
+}
+
 /// A canonical definition document of the subset, loaded and typed.
 #[derive(Debug, Clone)]
 pub struct Definition {
@@ -274,9 +286,8 @@ pub struct Definition {
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
     /// The outputs step 7's canonical order evaluates after geometry: the properties in key
-    /// order, then the `ifc.occurrence` attributes in name order, each with its field path and
-    /// the pointer of its expression, which for a property written as an object is its `expr`.
-    outputs: Vec<(String, String, Node)>,
+    /// order, then the `ifc.occurrence` attributes in name order.
+    outputs: Vec<Output>,
     /// Every op of the representations and envelopes; an op that holds others names them by
     /// their index here.
     graph: Vec<Op>,
@@ -656,7 +667,7 @@ fn all_nfc(doc: &Value) -> bool {
 
 /// Whether an object is an expression node: exactly `op` and `args`, as the reference
 /// `isAstNode` reads it. Any other object is data, whatever its keys.
-fn is_expr(m: &BTreeMap<String, Value>) -> bool {
+pub(crate) fn is_expr(m: &BTreeMap<String, Value>) -> bool {
     m.len() == 2 && m.contains_key("op") && m.contains_key("args")
 }
 
@@ -1401,7 +1412,7 @@ impl Loader {
         class: Option<&str>,
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
-    ) -> Vec<(String, String, Node)> {
+    ) -> Vec<Output> {
         let mut out = Vec::new();
         if let Some(p) = properties.and_then(|p| self.keep(obj(p, "/properties"))) {
             for (key, v) in utf16_order(p) {
@@ -1415,7 +1426,12 @@ impl Loader {
                     v => (Some(v), path.clone()),
                 };
                 if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
-                    out.push((format!("#{path}"), pointer, node));
+                    out.push(Output {
+                        property: Some(key.clone()),
+                        path: format!("#{path}"),
+                        pointer,
+                        node,
+                    });
                 }
             }
         }
@@ -1453,7 +1469,12 @@ impl Loader {
                         ));
                     }
                 }
-                out.push((format!("#{path}"), path, typed));
+                out.push(Output {
+                    property: None,
+                    path: format!("#{path}"),
+                    pointer: path,
+                    node: typed,
+                });
             }
         }
         out

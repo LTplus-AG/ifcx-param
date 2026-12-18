@@ -1,0 +1,51 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import type { digest, load } from '../index.js';
+
+/** What the tools need of an initialised evaluator module: this package's main export, or one
+ * with the same two functions. */
+export interface Evaluator {
+  load: typeof load;
+  digest: typeof digest;
+}
+
+/** One definition, data package or supplied mesh, as its JSON text. The name labels it in a list
+ * of candidates and is data. */
+export type BundleFile = string | { name?: string; text: string };
+
+/** A JSON Schema of an object, in the few keywords the tools use. */
+export interface InputSchema {
+  type: 'object';
+  properties: Record<string, object>;
+  required?: string[];
+  additionalProperties: false;
+}
+
+/** What every tool returns: `ok` and the tool's own members (npm/README.md, Tools). */
+export interface ToolResult {
+  ok: boolean;
+  /** An argument that is wrong in itself, where no registry code applies. */
+  problems?: { path: string; message: string }[];
+  [member: string]: unknown;
+}
+
+export interface Tool {
+  name: string;
+  /** `validate` for a tool that gives a pass or fail verdict, `read` for the rest. None writes. */
+  scope: 'read' | 'validate';
+  description: string;
+  inputSchema: InputSchema;
+  /** Checks `args` against `inputSchema`, then runs. Wrong input is a result, not an exception. */
+  call(args?: Record<string, unknown>): ToolResult;
+}
+
+/** `limitEmbedded`: UTF-8 bytes of one document, and of a bundle. */
+export const MAX_DOCUMENT: number;
+export const MAX_BUNDLE: number;
+
+/** The read-only authoring tools over `evaluator`. A pin is found in `bundle` only, which is
+ * read at the first call that needs it; that call throws a RangeError when it holds more than
+ * `MAX_BUNDLE` bytes. */
+export function createTools(evaluator: Evaluator, options?: { bundle?: Iterable<BundleFile> }): Tool[];

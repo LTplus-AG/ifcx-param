@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::Failure;
-use ifcx_param::document::{report, Diagnostic, Document, Form};
+use ifcx_param::definition::{Context, Failure, Handedness};
+use ifcx_param::document::{digest, report, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 
 const BASIN: &str = include_str!("../../../docs/examples/wall-basin.json");
@@ -59,6 +59,11 @@ fn errors(text: &str) -> Vec<Diagnostic> {
         Err(d) => d,
         Ok(_) => panic!("loads"),
     }
+}
+
+/// The resolver of a document that pins nothing.
+fn nowhere(_: &str, _: &str) -> Option<String> {
+    None
 }
 
 /// A source document with a length input `w`, a material input `mat` and the given members.
@@ -487,4 +492,110 @@ fn a_flex_case_leaves_an_optional_material_unset() {
     };
     let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.code, e.input.as_str())).collect();
     assert_eq!(got, [("missingMaterial", "mat")]);
+}
+
+/// Case 0 of a source document with a property `w` and the given flex case.
+fn case(case: &str) -> Value {
+    let doc = load(&source(&format!(
+        r#""derived": {{"half": {{"type": "length", "expr": "= w / 2"}}}},
+        "checks": {{"small": {{"expr": "= w < 2 m", "severity": "error", "message": {{"en": "small"}}}}}},
+        "properties": {{"org.example::prop::W": "= w"}}, "flex": [{case}]"#
+    )));
+    assert_eq!(doc.case_count(), 1);
+    assert_eq!(doc.run_case(1, &nowhere), None);
+    doc.run_case(0, &nowhere).unwrap()
+}
+
+#[test]
+fn a_flex_case_passes_only_bit_for_bit() {
+    let pass = case(
+        r#"{"values": {"w": {"q": "500", "u": "mm"}}, "expect": {
+        "derived": {"half": {"q": "0.25", "u": "m"}}, "checks": {"small": "pass"},
+        "properties": {"org.example::prop::W": {"q": "0.5", "u": "m"}}}}"#,
+    );
+    assert_eq!(get(&pass, "pass"), Some(&Value::Bool(true)), "{pass:?}");
+    assert_eq!(get(&pass, "mismatches"), Some(&Value::Array(vec![])));
+
+    // One unit in the last place off, an id that is not declared, and a check with the wrong
+    // outcome each count.
+    let fail = case(
+        r#"{"values": {}, "expect": {"derived": {"half": {"q": "0.5000000000000001", "u": "m"},
+        "gone": {"q": "1", "u": "m"}}, "checks": {"small": "fail"}}}"#,
+    );
+    assert_eq!(get(&fail, "pass"), Some(&Value::Bool(false)));
+    let at = ["/derived/gone", "/derived/half", "/checks/small"];
+    let at = at.map(|p| Value::String(p.into())).to_vec();
+    assert_eq!(get(&fail, "mismatches"), Some(&Value::Array(at)));
+}
+
+#[test]
+fn a_flex_case_that_fails_a_check_has_no_geometry() {
+    let values = r#""values": {"w": {"q": "3", "u": "m"}}"#;
+    let right =
+        format!(r#"{{{values}, "expect": {{"checks": {{"small": "fail"}}, "geometry": "none"}}}}"#);
+    assert_eq!(get(&case(&right), "pass"), Some(&Value::Bool(true)));
+    let silent = format!(r#"{{{values}, "expect": {{"checks": {{"small": "fail"}}}}}}"#);
+    let at = Value::Array(vec![Value::String("/geometry".into())]);
+    assert_eq!(get(&case(&silent), "mismatches"), Some(&at));
+}
+
+#[test]
+fn a_flex_case_value_the_definition_rejects_never_passes() {
+    let r = case(
+        r#"{"values": {"w": {"q": "1", "u": "s"}}, "expect": {"error": "valueType", "geometry": "none"}}"#,
+    );
+    assert_eq!(get(&r, "pass"), Some(&Value::Bool(false)), "{r:?}");
+}
+
+#[test]
+fn a_canonical_document_prints_to_source_that_loads_back() {
+    for text in [BASIN, LEVER] {
+        let doc = load(text);
+        let canonical = load(doc.canonical());
+        let source = canonical.to_source(&nowhere).expect("prints");
+        let again = load(&canonical_string(&source).unwrap());
+        assert_eq!(again.form(), Form::Source);
+        assert_eq!(again.canonical(), doc.canonical());
+    }
+}
+
+#[test]
+fn a_digest_is_over_the_canonical_bytes() {
+    let doc = load(BASIN);
+    let pretty = doc.canonical().replace(",\"", ", \"");
+    assert_ne!(pretty, doc.canonical());
+    assert_eq!(digest(&pretty), digest(doc.canonical()));
+    let broken = digest("{").unwrap_err();
+    assert_eq!(broken[0].code, Some("load"));
+}
+
+#[test]
+fn flex_gives_properties_partition_and_ports() {
+    let flex = load(BASIN).flex(&BTreeMap::new(), &[]).to_json();
+    let width = get(&flex, "properties").and_then(|p| get(p, "bsi::ifc::prop::Width"));
+    assert_eq!(width, Some(&Value::Number(0.6)));
+    assert!(get(&flex, "ports").is_some_and(|p| get(p, "waste").is_some()));
+    assert!(get(&flex, "partition").is_some_and(|p| get(p, "Body").is_some()));
+    let none = load(&source(r#""properties": {}"#))
+        .flex(&BTreeMap::new(), &[])
+        .to_json();
+    assert_eq!(get(&none, "ports"), None);
+}
+
+#[test]
+fn flex_in_binds_handedness() {
+    let doc = load(&source(
+        r#""properties": {"org.example::prop::Side": "= handedness"}"#,
+    ));
+    let side = |handedness| {
+        let context = Context {
+            handedness,
+            ..Context::default()
+        };
+        let flex = doc.flex_in(&BTreeMap::new(), &[], &context, &nowhere);
+        let evaluation = flex.evaluation().expect("evaluates");
+        evaluation.properties()["org.example::prop::Side"].clone()
+    };
+    assert_eq!(side(Handedness::Normal), Value::String("normal".into()));
+    assert_eq!(side(Handedness::Mirrored), Value::String("mirrored".into()));
 }

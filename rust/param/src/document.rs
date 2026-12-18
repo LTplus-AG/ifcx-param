@@ -19,12 +19,15 @@
 //! [`Definition::evaluate`] are given (at `#/inputs/<id>`), and to each value a `use` by `ref`
 //! binds (at `<site>#/inputs/<id>`).
 
+mod cases;
+
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
+    is_expr, Context, Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
 };
-use crate::jcs::{parse_document, Value};
+use crate::expr::{to_text, Node};
+use crate::jcs::{canonical_string, parse_document, Value};
 
 /// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
 /// the AST the digests are taken over.
@@ -213,8 +216,54 @@ impl Document {
         representations: &[String],
         resolver: &dyn Resolve,
     ) -> Flex {
-        self.definition.flex(values, representations, resolver)
+        self.flex_in(values, representations, &Context::default(), resolver)
     }
+
+    /// As [`Document::flex_with`], in an external evaluation context, as a flex case's
+    /// `context` binds `handedness`.
+    pub fn flex_in(
+        &self,
+        values: &BTreeMap<String, Value>,
+        representations: &[String],
+        context: &Context,
+        resolver: &dyn Resolve,
+    ) -> Flex {
+        self.definition
+            .flex(values, representations, context, resolver)
+    }
+
+    /// The source form: the canonical form with each expression printed as text
+    /// ([`crate::expr::to_text`]), which writes a quantity in SI whatever unit its author
+    /// used. `None` when an expression has no text form, a quantity past `limitUnitNames`.
+    /// `resolver` is the one the document was loaded with: the text is loaded again, and
+    /// returned only when it has this document's canonical form.
+    pub fn to_source(&self, resolver: &dyn Resolve) -> Option<Value> {
+        // An object of `op` and `args` in a member that takes free JSON is data: it prints to
+        // text that does not load back to it.
+        let mut source = self.document.rebuild(|v| match v {
+            Value::Object(m) if is_expr(m) => {
+                let text = to_text(&Node::from_json(v).ok()?).ok()?;
+                Some(Value::String(text))
+            }
+            _ => None,
+        });
+        if let Value::Object(m) = &mut source {
+            m.insert("form".into(), Value::String("source".into()));
+        }
+        let text = canonical_string(&source).ok()?;
+        let again = Self::load_with(&text, resolver).ok()?;
+        (again.canonical == self.canonical).then_some(source)
+    }
+}
+
+/// The document digest (`spec/hashes-records.md`, Document digests) of a canonical definition,
+/// data package or supplied mesh given as JSON text, over its RFC 8785 bytes whatever bytes
+/// `text` holds. A source document has none: digest its [`Document::canonical`].
+pub fn digest(text: &str) -> Result<String, Vec<Diagnostic>> {
+    let bytes = parse_document(text).and_then(|v| canonical_string(&v));
+    bytes
+        .map(|b| crate::hash::digest(b.as_bytes()))
+        .map_err(|e| vec![json_error(e)])
 }
 
 impl Flex {
@@ -244,8 +293,9 @@ impl Flex {
     }
 
     /// `{"derived", "checks", "diagnostics", "unsupported"}`, with `sourceHash` and `records`
-    /// (the record set, `spec/hashes-records.md`) when the instance evaluated. Each check is
-    /// `"pass"` or `"fail"`, as a flex case expects them.
+    /// (the record set, `spec/hashes-records.md`), its material `partition`, the `properties`
+    /// and, when the definition declares any, the `ports` when the instance evaluated. Each
+    /// check is `"pass"` or `"fail"`, as a flex case expects them.
     pub fn to_json(&self) -> Value {
         let mut out = match report(&self.diagnostics()) {
             Value::Object(m) => m,
@@ -264,6 +314,11 @@ impl Flex {
 fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation) {
     out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
     out.insert("records".into(), e.records().clone());
+    out.insert("partition".into(), e.partition().clone());
+    out.insert("properties".into(), Value::Object(e.properties().clone()));
+    if let Some(ports) = e.ports() {
+        out.insert("ports".into(), ports.clone());
+    }
     if !e.shared_children().is_empty() {
         let children = e
             .shared_children()

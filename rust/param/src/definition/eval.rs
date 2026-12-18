@@ -21,8 +21,8 @@ use super::{
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate_tracking, input_literal, typecheck, Charge, EvalError, EvalErrorCode, LookupMeter,
-    Node, Scope, Type, Val, Values,
+    evaluate_tracking, input_literal, lower, typecheck, Charge, EvalError, EvalErrorCode,
+    LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
 use crate::identity::GeneratedChild;
@@ -318,6 +318,7 @@ pub struct Evaluation {
     body_keys: BTreeMap<String, (Value, String)>,
     /// Each port whose `when` holds to its evaluated form, when the definition declares ports.
     pub(super) ports: Option<Value>,
+    properties: BTreeMap<String, Value>,
     pub(super) language: String,
     pub(super) document_digest: String,
     /// Each table read to its package document digest.
@@ -363,6 +364,17 @@ impl Evaluation {
     /// the earlier; [`Evaluation::bake`] reports that as [`super::BakeError::ChildName`].
     pub fn partition(&self) -> &Value {
         &self.partition
+    }
+
+    /// Each port whose `when` holds to its evaluated form, as the derived record stores them;
+    /// `None` when the definition declares no ports.
+    pub fn ports(&self) -> Option<&Value> {
+        self.ports.as_ref()
+    }
+
+    /// Each declared property's value in its stored form, by its key: a quantity in SI.
+    pub fn properties(&self) -> &BTreeMap<String, Value> {
+        &self.properties
     }
 
     /// The `sourceHash` preimage.
@@ -533,10 +545,11 @@ impl Definition {
         &self,
         given: &BTreeMap<String, Value>,
         profile: &[String],
+        context: &super::Context,
         resolver: &dyn Resolve,
     ) -> Flex {
         let mut trace = Trace::default();
-        let result = self.flex_traced(given, profile, resolver, &mut trace);
+        let result = self.flex_in(given, profile, context, resolver, &mut trace);
         Flex {
             derived: trace.derived,
             checks: trace.checks,
@@ -544,7 +557,43 @@ impl Definition {
         }
     }
 
+    /// The enums, the only names a typed literal reads.
+    fn enum_scope(&self) -> Scope {
+        let mut scope = Scope::new();
+        for (name, members) in &self.enums {
+            // Declared at load, so they fit the grammar.
+            let _ = scope.declare_enum(name, members.iter().cloned());
+        }
+        scope
+    }
+
+    /// The stored form of `v`, a typed literal a flex case expects of a value of type `ty`, or
+    /// `None` when it is no such literal. A quantity may have a compound unit.
+    pub(crate) fn expected_literal(&self, v: &Value, ty: &Type) -> Option<Value> {
+        let scope = self.enum_scope();
+        let lit = match (ty, v) {
+            (Type::Quantity(_), Value::Number(_) | Value::Object(_)) => {
+                let node = lower(v, &scope).ok()?;
+                let fits = typecheck(&node, &self.env).ok()??.ty.fits(ty);
+                match node.kind {
+                    NodeKind::Lit(lit) if fits => lit,
+                    _ => return None,
+                }
+            }
+            _ => input_literal(v, ty, &scope).ok()?,
+        };
+        Some(json(&Val::from_lit(&lit)))
+    }
+
+    /// The type of the expression of property `key`, when the definition declares it.
+    pub(crate) fn property_type(&self, key: &str) -> Option<Type> {
+        let mut outputs = self.outputs.iter();
+        let output = outputs.find(|o| o.property.as_deref() == Some(key))?;
+        Some(typecheck(&output.node, &self.env).ok()??.ty)
+    }
+
     /// As [`Definition::flex`], filling `trace`.
+    #[cfg(feature = "conformance")]
     pub(crate) fn flex_traced(
         &self,
         given: &BTreeMap<String, Value>,
@@ -552,11 +601,18 @@ impl Definition {
         resolver: &dyn Resolve,
         trace: &mut Trace,
     ) -> Result<Evaluation, Failure> {
-        let mut scope = Scope::new();
-        for (name, members) in &self.enums {
-            // Declared at load, so they fit the grammar.
-            let _ = scope.declare_enum(name, members.iter().cloned());
-        }
+        self.flex_in(given, profile, &super::Context::default(), resolver, trace)
+    }
+
+    fn flex_in(
+        &self,
+        given: &BTreeMap<String, Value>,
+        profile: &[String],
+        context: &super::Context,
+        resolver: &dyn Resolve,
+        trace: &mut Trace,
+    ) -> Result<Evaluation, Failure> {
+        let scope = self.enum_scope();
         let mut values: BTreeMap<String, Value> = given
             .iter()
             .map(|(id, v)| {
@@ -579,14 +635,7 @@ impl Definition {
                 uris.insert(id.as_str());
             }
         }
-        self.run(
-            &values,
-            Some(&uris),
-            profile,
-            &super::Context::default(),
-            resolver,
-            trace,
-        )
+        self.run(&values, Some(&uris), profile, context, resolver, trace)
     }
 
     /// Evaluates, filling `trace`. `uris` is `Some` for a flex case only: a material in it holds a
@@ -742,17 +791,21 @@ impl Definition {
             }
         }
         // Outputs, after geometry (`spec/evaluation.md`, step 4, E1): the ports, then the
-        // properties and `ifc.occurrence`. The ports are kept for the derived record; the
-        // properties and attributes are not yet. A failure fails the instance.
+        // properties and `ifc.occurrence`. The ports are kept for the derived record and the
+        // properties for a tool; the attributes are not yet. A failure fails the instance.
         let mut ports = BTreeMap::new();
         for port in &self.ports {
             if let Some(p) = run.port(port)? {
                 ports.insert(port.id.clone(), p);
             }
         }
-        for (path, pointer, node) in &self.outputs {
-            if context.generated || !pointer.starts_with("/ifc/type/") {
-                run.eval_at(node, path, pointer)?;
+        let mut properties = BTreeMap::new();
+        for output in &self.outputs {
+            if context.generated || !output.pointer.starts_with("/ifc/type/") {
+                let value = run.eval_at(&output.node, &output.path, &output.pointer)?;
+                if let Some(key) = &output.property {
+                    properties.insert(key.clone(), json(&value));
+                }
             }
         }
         let (partition, collision) = partition(&representations, &envelopes);
@@ -833,6 +886,7 @@ impl Definition {
             source_hash,
             body_keys,
             ports: self.declares_ports.then_some(Value::Object(ports)),
+            properties,
             language: self.language.clone(),
             document_digest: self.document_digest.clone(),
             packages: std::mem::take(&mut run.packages)

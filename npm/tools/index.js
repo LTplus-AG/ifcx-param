@@ -1,0 +1,405 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The read-only authoring tools of M1a (docs/authoring-plan.md, MCP tools; ADR 0020, D2). They
+// take the evaluator as a parameter, so ifc-lite registers the same functions over its own wasm
+// export. They write nothing and open no file or connection: a pin is found in the bundle the
+// caller gives. Strings of a definition come back as data.
+import { examples, registry } from '../pkg/tool-data.js';
+import { bounds } from './bounds.js';
+import { Bundle, child, hinted, isObject, own, parse, problem, refuse, reported, stringify, token, tokens, withDocument, withParsed } from './document.js';
+import { fragmentsFor, hintFor } from './hints.js';
+import { MAX_OPS, patch } from './patch.js';
+
+export { MAX_BUNDLE, MAX_DOCUMENT } from './document.js';
+
+/** The wall time one param_cases call may take (spec/limits.md, Watchdogs). */
+const CASES_MS = 120_000;
+
+const each = (o) => (isObject(o) ? Object.entries(o) : []);
+const count = (o) => (Array.isArray(o) ? o.length : isObject(o) ? Object.keys(o).length : 0);
+
+/** Calls `visit` on each op of `ops`, one op or a list, and the ops they hold. */
+function walkOps(ops, visit) {
+  const left = [ops];
+  while (left.length) {
+    const op = left.pop();
+    // One push for each: spreading a long array into arguments overflows the stack.
+    if (Array.isArray(op)) for (const o of op) left.push(o);
+    else if (isObject(op)) {
+      visit(op);
+      left.push(own(op, 'ops'), own(op, 'body'));
+      for (const [, held] of each(own(op, 'cases'))) left.push(held);
+    }
+  }
+}
+
+/** The members the check counts; `ops` are those of the representations, at any depth. */
+function summary(doc) {
+  let ops = 0;
+  for (const entry of Array.isArray(own(doc, 'representations')) ? doc.representations : []) walkOps(own(entry, 'ops'), () => { ops += 1; });
+  return { inputs: count(own(doc, 'inputs')), derived: count(own(doc, 'derived')), ops, cases: count(own(doc, 'flex')) };
+}
+
+function check(env, { doc }) {
+  const parsed = parse(env.evaluator, doc);
+  if (parsed.failure) return parsed.failure;
+  const result = withParsed(env, parsed, () => ({ ok: true, diagnostics: [] }));
+  // `unsupported` stands in place of the result.
+  return result.unsupported ? result : { ...result, summary: summary(parsed.json) };
+}
+
+function edit(env, { doc, ops, check: checked = true }) {
+  const parsed = parse(env.evaluator, doc);
+  if (parsed.failure) return parsed.failure;
+  const { value, problems } = patch(parsed.json, ops);
+  if (problems) return { ok: false, problems };
+  const { text, failure } = stringify(value);
+  if (failure) return failure;
+  // Indented, unless that takes it past the size every tool takes.
+  const indented = () => stringify(JSON.stringify(value, null, 2)).text ?? text;
+  return {
+    ok: true,
+    doc: typeof doc === 'string' ? indented() : value,
+    applied: ops.length,
+    ...(checked && { check: check(env, { doc: text }) }),
+  };
+}
+
+/** Whether `a` and `b` are the same value of `type` in the definition `doc`: a quantity in SI, the
+ * same double. Evaluation reports an `a` of another type, so that counts as the same here. */
+function same(evaluator, doc, type, a, b) {
+  const probe = {
+    form: 'source', kind: 'definition', id: 'example.org/probe', version: '1.0.0', language: doc.language, representations: [],
+    ...(doc.enums && { enums: doc.enums }),
+    inputs: { v: { type, optional: true } }, derived: { d: { type, expr: '= v' } },
+  };
+  const loaded = evaluator.load(probe);
+  if (!loaded.ok) throw new Error(`the probe does not load: ${JSON.stringify(loaded.diagnostics)}`);
+  try {
+    const [x, y] = [a, b].map((v) => JSON.stringify(loaded.document.flex({ v }).derived.d));
+    return x === undefined || x === y;
+  } finally {
+    loaded.document.free();
+  }
+}
+
+/** Whether `value` fails `mustMatchRow` against the cell of input `id`. Material and slot cells
+ * are not compared, nor an input in instance scope, which an occurrence may override. */
+function mismatch(evaluator, doc, id, value, cell) {
+  const input = own(own(doc, 'inputs'), id);
+  // Evaluation reports a catalog column that names no input.
+  if (!input || input.scope === 'instance' || input.type === 'material' || own(input.type, 'slot') !== undefined) return false;
+  return cell === null || !same(evaluator, doc, input.type, value, cell);
+}
+
+/** The tables that may hold a row of the table `name`: itself when it is inline, and else the
+ * catalog packages in the bundle written for this definition, whose ids share the family id the
+ * table names as their prefix (spec sketch, Data packages). */
+function holders(bundle, doc, name, table) {
+  const catalog = own(table, 'catalog');
+  if (catalog === undefined) return [{ at: `#/tables/${token(name)}`, table }];
+  return [...bundle().entries]
+    .filter(([, { kind, json }]) => kind === 'package' && json.for === doc.id && json.id.startsWith(catalog))
+    .map(([digest, { pin, json }]) => ({ at: `#/tables/${token(name)}`, package: pin, digest, table: json }));
+}
+
+/** The values the `input` columns of row `row` set, `{values}`, or the refusal
+ * (spec/value-resolution.md, Rows). */
+function rowValues({ evaluator, bundle }, doc, row, values) {
+  const found = [];
+  const missing = [];
+  for (const [name, table] of each(own(doc, 'tables'))) {
+    const candidates = holders(bundle, doc, name, table);
+    if (!candidates.length) missing.push(name);
+    for (const { table: holder, ...place } of candidates) {
+      const cells = own(own(holder, 'rows'), row);
+      const columns = each(own(holder, 'columns')).filter(([, c]) => own(c, 'role') === 'input');
+      if (cells !== undefined && columns.length) found.push({ place, cells, columns, must: table.mustMatchRow === true });
+    }
+  }
+  const invalid = (code, attribute, message) => refuse({ kind: 'validation', code, attribute }, message);
+  if (found.length > 1) {
+    const message = `${found.length} tables or packages hold the row ${row}: a type node pins one, so give a bundle that holds only that one`;
+    return { ...invalid('rowAmbiguous', 'ifcxparam::row', message), candidates: found.map((f) => f.place) };
+  }
+  if (!found.length && missing.length) {
+    const message = `the bundle holds no catalog package ${doc.tables[missing[0]].catalog} for ${doc.id}`;
+    return refuse({ kind: 'load', code: 'unresolved', path: `#/tables/${token(missing[0])}` }, message);
+  }
+  if (!found.length) return invalid('rowUnknown', 'ifcxparam::row', `no table holds the row ${row}`);
+  const [{ cells, columns, must }] = found;
+  const set = [];
+  for (const [id] of columns) {
+    const cell = own(cells, id) ?? null;
+    if (must && Object.hasOwn(values, id) && mismatch(evaluator, doc, id, values[id], cell)) {
+      return invalid('rowMismatch', id, `the table says mustMatchRow, and the row writes ${id} as ${JSON.stringify(cell)}`);
+    }
+    // An empty cell writes no value, so the input reads its default.
+    if (cell !== null) set.push([id, cell]);
+  }
+  return { values: Object.fromEntries(set) };
+}
+
+/** Evaluates `doc` with a row's values, then `values`, over the defaults, under the profile
+ * `representations` gives for the loaded document, and passes the evaluated instance to `use`. */
+function evaluate(env, { doc, values = {}, context = {}, row }, representations, use) {
+  const other = Object.keys(context).find((k) => k !== 'handedness');
+  if (other !== undefined) return refuse({ kind: 'load', code: 'load' }, `a release 1.0 definition binds the context handedness only, not ${other}`);
+  const parsed = parse(env.evaluator, doc);
+  if (parsed.failure) return parsed.failure;
+  const given = parse(env.evaluator, values);
+  if (given.failure) return given.failure;
+  let all = given.json;
+  if (row !== undefined) {
+    // Read from the loaded document, and before the load below, which needs the pins of its cells.
+    const fromRow = withParsed(env, parsed, (loaded) => rowValues(env, JSON.parse(loaded.canonical), row, all));
+    if (!fromRow.values) return fromRow;
+    all = { ...fromRow.values, ...all };
+  }
+  return withParsed(env, parsed, (loaded) => {
+    const flex = loaded.flex(all, { representations: representations(loaded), handedness: context.handedness });
+    // An expression reached a member past the evaluator's scope.
+    if (flex.unsupported.length) return { ok: false, ...reported(flex) };
+    return use(flex, () => JSON.parse(loaded.canonical));
+  }, JSON.stringify(all));
+}
+
+function flex(env, args) {
+  return evaluate(env, args, () => [], (r) => ({
+    ok: r.records !== undefined,
+    derived: r.derived, checks: r.checks,
+    properties: r.properties ?? {},
+    ...(r.ports && { ports: r.ports }),
+    // Interface outputs are release 1.2: a definition that declares one is refused at load.
+    outputs: {},
+    ...reported(r),
+    ...(r.sourceHash && { sourceHash: r.sourceHash }),
+  }));
+}
+
+function cases(env, { doc }) {
+  return withDocument(env, doc, (loaded) => {
+    const until = Date.now() + CASES_MS;
+    const results = [];
+    for (let i = 0; i < loaded.caseCount; i++) {
+      if (Date.now() > until) {
+        const message = `not run: the cases before it took ${CASES_MS / 1000} s`;
+        results.push({ index: i, pending: [{ diagnostic: { path: `#/flex/${i}` }, message }] });
+        continue;
+      }
+      const { unsupported, diagnostics, ...result } = loaded.runCase(i);
+      if (unsupported.length) return { ok: false, diagnostics: [], unsupported: hinted(unsupported.map((e) => ({ ...e, case: i }))) };
+      results.push({ ...result, ...(diagnostics.length && { diagnostics: hinted(diagnostics) }) });
+    }
+    return { ok: results.every((r) => r.pass), cases: results };
+  });
+}
+
+/** The op at field path `path`, `<sites>#<pointer>`, in the definition `doc`, or undefined where
+ * a site's definition comes from a slot. */
+function opAt(bundle, doc, path) {
+  const hash = path.indexOf('#');
+  let definition = doc;
+  for (const site of path.slice(0, hash).split('/').filter(Boolean)) {
+    const [id] = site.split(':');
+    let digest;
+    for (const entry of definition.representations) walkOps(entry.ops, (op) => { if (op.op === 'use' && op.id === id) digest = own(op.ref, 'digest'); });
+    definition = bundle.entries.get(digest)?.json;
+    if (!definition) return undefined;
+  }
+  return tokens(path.slice(hash + 1)).reduce(child, definition);
+}
+
+/** One instance's records as the preview shows them; `outer` holds the frames around it. */
+function shown(instance, outer, opId, mesh) {
+  const { representations, envelopes = {} } = instance.records;
+  const partitions = Object.entries(instance.partition ?? {});
+  return {
+    representations: Object.entries(representations).map(([key, records]) => {
+      const ops = new Map();
+      for (const r of records) {
+        const at = ops.get(r.path) ?? { path: r.path, ...opId(r.path), record: r.record, records: 0 };
+        at.records += 1;
+        ops.set(r.path, at);
+      }
+      const parts = partitions.filter(([, p]) => p.representation === key).map(([name, p]) => {
+        const { part, material } = records[p.records[0]];
+        return { name, ...(part !== undefined && { part }), ...(material && { material }), records: p.records.length };
+      });
+      return { key, records: records.length, bounds: bounds(records, outer, mesh), ops: [...ops.values()], partition: parts };
+    }),
+    envelopes: Object.entries(envelopes).map(([id, r]) => ({ id, path: r.path, bounds: bounds([r], outer, mesh) })),
+    sharedChildren: Object.entries(instance.sharedChildren ?? {}).map(([site, c]) => ({
+      site,
+      ...shown(c, [...c.frames, ...outer], () => ({}), mesh),
+    })),
+  };
+}
+
+function preview(env, args) {
+  const profile = (loaded) => {
+    const { representations, envelopes } = loaded.describe();
+    return [...representations, ...(envelopes.length ? ['Clearance'] : [])];
+  };
+  return evaluate(env, args, profile, (r, canonical) => {
+    if (!r.records) return { ok: false, ...reported(r) };
+    const bundle = env.bundle();
+    const doc = canonical();
+    const opId = (path) => {
+      const id = own(opAt(bundle, doc, path), 'id');
+      return id === undefined ? {} : { id };
+    };
+    return { ok: true, unit: 'mm', ...shown(r, [], opId, (digest) => bundle.entries.get(digest).json) };
+  });
+}
+
+function print(env, { doc, form }) {
+  return withDocument(env, doc, (loaded, json, text) => {
+    if (form === 'canonical') return { ok: true, form, doc: loaded.canonical, digest: env.evaluator.digest(loaded.canonical).digest };
+    // Printing through the AST would replace the author's units with SI.
+    if (loaded.form === 'source') return { ok: true, form, doc: typeof doc === 'string' ? text : JSON.stringify(json, null, 2) };
+    const source = loaded.source();
+    if (source !== undefined) return { ok: true, form, doc: JSON.stringify(JSON.parse(source), null, 2) };
+    const message = 'the definition has no source form: a quantity has a dimension that needs more unit names than limitUnitNames, or a free member holds an object shaped like an expression';
+    return { ok: false, ...reported({ diagnostics: [], unsupported: [{ diagnostic: { code: 'unsupported' }, message }] }) };
+  });
+}
+
+function explain(_, { code, location }) {
+  const row = own(registry, code);
+  if (!row) return problem('/code', `no registry code is named ${code}; the codes are ${Object.keys(registry).join(', ')}`);
+  return { ok: true, code, ...row, hint: hintFor(code, location), ...fragmentsFor(code) };
+}
+
+function list(_, { query, id }) {
+  if (id !== undefined) {
+    const found = examples.find((e) => e.id === id);
+    if (!found) return problem('/id', `no example has the id ${id}; call param_examples without id for the list`);
+    const { text, ...row } = found;
+    return { ok: true, ...row, doc: text };
+  }
+  const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = examples.map(({ text, ...row }) => row);
+  return { ok: true, examples: rows.filter((row) => words.every((w) => Object.values(row).join(' ').toLowerCase().includes(w))) };
+}
+
+/** What the object a pin path names refers to: `{kind, reference?}`, or undefined. */
+function pinned(value) {
+  const kind = ['definition', 'package'].find((k) => typeof own(value, k) === 'string');
+  if (kind) return { kind, reference: value[kind] };
+  return own(value, 'op') === 'mesh' ? { kind: 'mesh' } : undefined;
+}
+
+function pin(env, { doc, path }) {
+  const parsed = parse(env.evaluator, doc);
+  if (parsed.failure) return parsed.failure;
+  const at = tokens(path.replace(/^#/, ''));
+  if (!at) return problem('/path', `${path} is neither a field path nor a JSON Pointer`);
+  if (at.at(-1) === 'digest') at.pop();
+  const value = at.reduce(child, parsed.json);
+  const target = pinned(value);
+  if (!target) return problem('/path', `${path} names no pin: give the path of an object with definition and digest, of a table with package and digest, or of a mesh op`);
+
+  const field = `#${at.map((t) => `/${token(t)}`).join('')}`;
+  const current = typeof own(value, 'digest') === 'string' ? value.digest : undefined;
+  const candidates = [...env.bundle().entries].filter(([, e]) => e.kind === target.kind
+    && (target.kind === 'mesh' || e.pin === target.reference));
+  const answer = { path: field, kind: target.kind, ...(target.reference && { reference: target.reference }), ...(current !== undefined && { current }) };
+  // A mesh has no id, so the digest the op holds, or a bundle's only mesh, is what names it.
+  const exact = target.kind === 'mesh' && candidates.filter(([digest]) => digest === current);
+  const [only, ...others] = exact?.length ? exact : candidates;
+  if (only && !others.length) return { ok: true, ...answer, digest: only[0], matches: only[0] === current };
+  const listed = candidates.map(([digest, e]) => ({ digest, ...(e.name !== undefined && { name: e.name }) }));
+  if (only) return { ok: false, ...answer, problems: [{ path: '/path', message: `the bundle holds ${candidates.length} documents this pin may name` }], candidates: listed };
+  const code = target.kind === 'mesh' ? 'meshUnresolved' : 'unresolved';
+  const { skipped } = env.bundle();
+  return {
+    ...refuse({ kind: 'load', code, path: field }, `the bundle holds no ${target.kind}${target.reference ? ` ${target.reference}` : ''}`),
+    ...answer,
+    // Why a file that was meant to be the one is not.
+    ...(skipped.length && { skipped }),
+  };
+}
+
+const DOC = { type: ['object', 'string'], description: 'The definition document: a JSON object, or its JSON text. Source form (expressions as text starting with "=") or canonical form.' };
+const INSTANCE = {
+  doc: DOC,
+  values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI.' },
+  context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
+  row: { type: 'string', description: 'A row id of a table with input columns, inline or in the catalog package: its values apply under `values`.' },
+};
+
+const TOOLS = [
+  ['param_examples', 'read', list, 'List the example definitions and data packages, or get one as stored. A draft uses a release these tools do not evaluate.', {
+    query: { type: 'string', description: 'Words that each listed example must contain.' },
+    id: { type: 'string', description: 'The id of one example, to get its document.' },
+  }],
+  ['param_check', 'validate', check, 'Check a definition and return every diagnostic: its registry code, field path, offsets in UTF-16 code units for an error inside expression text (start and end in the string at pointer), and a repair hint.', { doc: DOC }, ['doc']],
+  ['param_edit', 'read', edit, 'Apply a JSON Patch (RFC 6902) to a definition and return the edited document, checked. The operations apply in order, all or none. A patch pointer is a field path without its leading "#". Nothing is saved.', {
+    doc: DOC,
+    ops: { type: 'array', items: { type: 'object' }, maxItems: MAX_OPS, description: 'The operations: add, remove, replace, move, copy, test.' },
+    check: { type: 'boolean', description: 'Whether to check the edited document (default true). The result is under `check`.' },
+  }, ['doc', 'ops']],
+  ['param_flex', 'read', flex, 'Evaluate a definition at given input values: derived values and properties (quantities in SI), ports and check outcomes.', INSTANCE, ['doc']],
+  ['param_cases', 'validate', cases, 'Run the flex cases a definition holds and compare each bit for bit with what it expects.', { doc: DOC }, ['doc']],
+  ['param_preview', 'read', preview, 'Evaluate a definition and summarise its geometry without a mesh: per representation the ops, the record count, the axis-aligned bounds in mm and the material partition.', INSTANCE, ['doc']],
+  ['param_explain', 'read', explain, 'Explain an error code: its registry row, a repair hint, the place in the spec, and a minimal failing and fixed fragment where a few members show it.', {
+    code: { type: 'string', description: 'A registry code, such as hollowWall.' },
+    location: { type: 'string', description: 'The field path the diagnostic gave, for a hint about that member.' },
+  }, ['code']],
+  ['param_print', 'read', print, 'Return a definition in source or canonical form. The canonical form comes with its digest. A canonical document printed as source has its quantities in SI.', {
+    doc: DOC, form: { enum: ['source', 'canonical'] },
+  }, ['doc', 'form']],
+  ['param_pin', 'read', pin, 'Compute the digest a pin needs: of the definition, data package or mesh that the member at a path refers to, read from the local bundle.', {
+    doc: DOC, path: { type: 'string', description: 'The field path of the pin or of its digest member, such as #/tables/dims.' },
+  }, ['doc', 'path']],
+];
+
+const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+
+/** What `args` breaks of `schema`, an object schema in the few keywords the tools use. */
+function violations(schema, args, at = '') {
+  if (typeOf(args) !== 'object') return [{ path: at, message: 'must be an object' }];
+  const out = (schema.required ?? []).filter((k) => own(args, k) === undefined).map((k) => ({ path: `${at}/${k}`, message: 'is required' }));
+  for (const [k, v] of Object.entries(args)) {
+    const path = `${at}/${token(k)}`;
+    const want = own(schema.properties, k);
+    if (!want) {
+      if (schema.additionalProperties === false) out.push({ path, message: 'is no argument of this tool' });
+    } else if (v === undefined) continue;
+    else if (want.enum && !want.enum.includes(v)) out.push({ path, message: `must be one of ${want.enum.join(', ')}` });
+    else if (want.type && ![want.type].flat().includes(typeOf(v))) out.push({ path, message: `must be ${[want.type].flat().join(' or ')}` });
+    else if (want.properties) out.push(...violations(want, v, path));
+  }
+  return out;
+}
+
+/**
+ * The tools over `evaluator`, an initialised module with `load` and `digest` as `ifcx-param`
+ * exports them, and `bundle`, the definitions, data packages and meshes a pin may name, as JSON
+ * texts or `{name, text}`.
+ */
+export function createTools(evaluator, { bundle: files = [] } = {}) {
+  let given = [...files];
+  let indexed;
+  const bundle = () => {
+    if (!indexed) {
+      indexed = new Bundle(evaluator, given);
+      given = undefined;
+    }
+    return indexed;
+  };
+  const env = { evaluator, bundle };
+  return TOOLS.map(([name, scope, run, description, properties, required = []]) => {
+    const inputSchema = { type: 'object', properties, ...(required.length && { required }), additionalProperties: false };
+    return {
+      name, scope, description, inputSchema,
+      call(args = {}) {
+        const problems = violations(inputSchema, args);
+        return problems.length ? { ok: false, problems } : run(env, args);
+      },
+    };
+  });
+}
