@@ -356,6 +356,7 @@ test('bounds follow a profile\'s own frame, whose boxes bake gives too', () => {
   assert.deepEqual(box({ ...flat, at: over }), [[400, 0, 0], [500, 20, 70]]);
   const points = [[0, 0], [100, 0], [0, 20]].map((p) => p.map((v) => `= ${v} mm`));
   assert.deepEqual(box({ op: 'polygon', points, at: turned }), [[280, 0, 0], [300, 100, 70]]);
+  assert.deepEqual(box({ op: 'polygon', points, at: over }), [[400, 0, 0], [500, 20, 70]]);
   const round = { op: 'circle', radius: '= 10 mm', origin: ['= 50 mm', '= 0 mm'] };
   assert.deepEqual(box({ ...round, at: turned }), [[290, 40, 0], [310, 60, 70]]);
   const [min, max] = box({ ...flat, at: placed }, { angle: '= 360 deg' });
