@@ -11,6 +11,9 @@ use std::collections::BTreeSet;
 
 use super::{Steps, Tripped};
 
+/// A cap's triangles, as point indices: the list T of `spec/ops.md`, Cap triangulation.
+pub(crate) type Cap = Vec<[u32; 3]>;
+
 /// Why a polygon gives no outline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Invalid {
@@ -38,7 +41,7 @@ impl From<Tripped> for Invalid {
 pub(crate) fn outline(
     mut points: Vec<[f64; 2]>,
     steps: &mut Steps,
-) -> Result<(Vec<[f64; 2]>, Vec<[u32; 3]>), Invalid> {
+) -> Result<(Vec<[f64; 2]>, Cap), Invalid> {
     if points.len() > 1 && points.first() == points.last() {
         points.pop();
     }
@@ -238,7 +241,7 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
 ///
 /// No orient may be NaN in a list that is used: [`outline`] and [`rectangle_cap`] test the extent
 /// first, and [`placed_cap`] rejects a `rectangle` clipped before its frame with no finite extent.
-pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
+pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Cap, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
     let mut prev: Vec<usize> = (0..n).map(|i| (i + n - 1) % n).collect();

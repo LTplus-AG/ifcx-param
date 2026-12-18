@@ -1672,7 +1672,7 @@ impl Run<'_> {
         &mut self,
         points: &Node,
         path: &str,
-    ) -> Result<(Value, Outline, Vec<[u32; 3]>), Failure> {
+    ) -> Result<(Value, Outline, polygon::Cap), Failure> {
         // Typed at load as a list of lists of two lengths.
         let given = match self.eval(points, path)? {
             Val::List(items) => items
