@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use super::cost::{self, Bounds};
 use super::eval::{under, Failure, ValidationError};
+use super::file::{self, FileMeter};
 use super::nest::{self, NotLoaded, Pin, Resolve};
 use super::slot::{self, Facts, SlotValue};
 use super::{token, Definition, Meshes, OpKind, Target};
@@ -418,8 +419,9 @@ impl<'d> Nodes<'d> {
 
 impl Nodes<'_> {
     /// `slotCycle`, then the per-instance charges in the order step 4 reports them:
-    /// `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks).
-    pub(super) fn charge(&self) -> Result<(), Failure> {
+    /// `limitUseDepth`, `limitUseCount`, `limitCost` (`spec/limits.md`, The walks). The cost also
+    /// charges `file`, whose limit comes first where both are exceeded.
+    pub(super) fn charge(&self, file: Option<&FileMeter>) -> Result<(), Failure> {
         let order = self.acyclic()?;
         // The root's charge, counting a use only when `kept` keeps the node it reaches, each
         // node measured after every node it reaches.
@@ -429,9 +431,14 @@ impl Nodes<'_> {
             for &n in &order {
                 (depth[n], bounds[n]) = self.measure(n, &depth, &bounds, kept);
             }
-            failed(depth[0], bounds[0])
+            (depth[0], bounds[0])
         };
-        let Some(code) = charge(&|_| true) else {
+        let (depth, root) = charge(&|_| true);
+        let code = failed(depth, root);
+        if matches!(code, None | Some("limitCost")) {
+            file::charge_cost(file, root.cost)?;
+        }
+        let Some(code) = code else {
             return Ok(());
         };
         // The instance's slot key whose candidates the charge fails through: the one key such
@@ -440,9 +447,10 @@ impl Nodes<'_> {
         // its own key where exactly one qualifies for it. A key's candidate can sit below a
         // `use` by `ref` that passes it on, so every node is measured again without it.
         let keys: BTreeSet<&str> = self.nodes.iter().filter_map(|n| n.key.as_deref()).collect();
-        let mut passing = keys
-            .into_iter()
-            .filter(|&k| charge(&|c: usize| self.nodes[c].key.as_deref() != Some(k)) != Some(code));
+        let mut passing = keys.into_iter().filter(|&k| {
+            let (depth, root) = charge(&|c: usize| self.nodes[c].key.as_deref() != Some(k));
+            failed(depth, root) != Some(code)
+        });
         let key = match (passing.next(), passing.next()) {
             (Some(k), None) => Some(k.to_string()),
             _ => None,

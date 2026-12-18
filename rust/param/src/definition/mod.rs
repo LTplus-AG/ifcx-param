@@ -57,6 +57,7 @@ mod context;
 mod cost;
 mod eval;
 mod expand;
+mod file;
 mod mesh;
 mod nest;
 mod resolve;
@@ -80,6 +81,7 @@ pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
+pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure};
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;

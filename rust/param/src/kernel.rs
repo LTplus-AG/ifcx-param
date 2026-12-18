@@ -141,9 +141,10 @@ pub trait Kernel {
     /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
     /// in the order the rules give. The outputDigest and baked node path hash both lists, so
     /// any other mesh, even one with the same surface, bakes differently. Before it calls the
-    /// kernel, the crate places the rules' mesh and reports a point that is not finite
-    /// (`nonFinite`), so that error does not depend on the kernel. Then it meters the kernel's
-    /// mesh against `limitOutput` and rejects any mesh but the rules' one.
+    /// kernel, the crate places the rules' mesh, reports a point that is not finite
+    /// (`nonFinite`) and counts the mesh against `limitOutput` and the per-file vertices, so
+    /// none of these depends on the kernel. Then it rejects any mesh but the rules' one
+    /// ([`BakeError`](crate::definition::BakeError) says which error it gives).
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 
     /// The solid of `outline` turned by `angle` radians about local y, by the right-hand rule,
