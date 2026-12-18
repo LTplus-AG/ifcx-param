@@ -86,6 +86,9 @@ test('param_examples lists every example and gives one as stored', () => {
   }
   assert.deepEqual(ok(t.param_examples({ query: 'ELBOW pipe' })).examples.map((r) => r.kind).sort(), ['definition', 'package']);
   assert.deepEqual(ok(t.param_examples({ query: 'no such words' })).examples, []);
+  // A repeated word is looked for once.
+  const all = ok(t.param_examples({})).examples;
+  assert.deepEqual(ok(t.param_examples({ query: 'a '.repeat(5_000_000) })).examples, all);
   assert.equal(t.param_examples({ id: 'x' }).ok, false);
 });
 
@@ -486,6 +489,13 @@ test('what a cut leaves out hides no small value, and the bound holds', () => {
   const key = `org.example::prop::${'k'.repeat(2_000_000)}`;
   const named = ok(t.param_flex({ doc: source({ properties: { [key]: '= 1' } }) }));
   assert.deepEqual([named.properties, named.truncated], [{}, { '/properties': 1 }]);
+
+  // A name weighs what it takes as JSON, where a control character is six bytes and a quote two.
+  for (const [n, key] of [[1, '\u0001'.repeat(690_000)], [3000, '\u0001'.repeat(200)], [9000, '"'.repeat(200)]]) {
+    const r = bounded({ ok: true, properties: many(n, (i) => [`${i}${key}`, 1]) });
+    assert.ok(size(r) <= MAX_RESULT, `${size(r)}`);
+    assert.deepEqual([r.ok, r.truncated], [true, { '/properties': n }]);
+  }
 
   // So many places are cut that naming each would pass the bound.
   const deep = bounded({ ok: false, list: many(3000, (i) => [`${i}-${'k'.repeat(200)}`, { text: 'x'.repeat(600) }]) });

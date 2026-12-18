@@ -46,19 +46,19 @@ function fit(value, room, at, cut) {
 /** The members of `object` in `room` bytes, in their order: the smallest first, and a list or an
  * object that is too long cut to an even share of what is left. `all` drops no member. */
 function members(object, room, at, cut, all = false) {
-  const weighed = Object.entries(object).map(([k, v]) => [k, v, size(v ?? null) + bytes(k) + 4]).sort((a, b) => a[2] - b[2]);
+  const weighed = Object.entries(object).map(([k, v]) => [k, v, size(v ?? null) + size(k) + 2]).sort((a, b) => a[2] - b[2]);
   const kept = new Map();
   let left = room;
   for (const [k, v, weight] of weighed) {
     const share = Math.floor(left / (weighed.length - kept.size));
-    const spare = share - bytes(k) - 4;
+    const spare = share - size(k) - 2;
     // A string is cut only when it would not fit alone, so a value is whole or left out.
     const long = typeof v === 'string' ? weight > room : weight > share && share >= MIN_ROOM;
     // Past the room, or under a name too long to leave any.
     if (!all && (long ? spare < MIN_ROOM && weight > left : weight > left)) break;
     const part = long || weight > left ? fit(v, Math.max(spare, MIN_ROOM), `${at}/${token(k)}`, cut) : v;
     kept.set(k, part);
-    left -= part === v ? weight : size(part) + bytes(k) + 4;
+    left -= part === v ? weight : size(part) + size(k) + 2;
   }
   if (kept.size < weighed.length) cut(at, weighed.length);
   return Object.fromEntries(Object.keys(object).filter((k) => kept.has(k)).map((k) => [k, kept.get(k)]));
