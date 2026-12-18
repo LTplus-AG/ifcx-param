@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { bake as place, block as blockMesh } from './geometry.mjs';
-import { evaluator, isAstNode, lower } from '../../docs/examples/tools/lib.mjs';
+import { evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
 
@@ -66,11 +66,11 @@ define('scan', [{ op: 'repeat', id: 'r', index: 'i', count: '= n', max: 1001,
 define('scans', [shared('a', 'scan', { values: { n: '= n' } }), shared('b', 'scan', { values: { n: '= n' } })], { inputs: count });
 // A non-shared use of `scan`, then a shared one: 2 × n lookups, half of them after the first use.
 define('nested', [{ ...shared('a', 'scan', { values: { n: '= n' } }), shared: false }, shared('b', 'scan', { values: { n: '= n' } })], { inputs: count });
-// 90,000 blocks of one node, each number of a point 23 bytes. Each block has 8 vertices and
+// 81,000 blocks of one node, each number of a point 23 bytes. Each block has 8 vertices and
 // 8 × (4 + 3 × 23) = 584 point bytes; its 36 indices grow with the points before them.
 const far = '= [-1234567890123456800000000000000 m, -1134567890123456700000000000000 m]';
 define('far', [{ op: 'repeat', id: 'r', index: 'i', count: 9, max: 9,
-  body: { op: 'repeat', id: 's', index: 'j', count: 10000, max: 10000, body: { ...block('a'), x: far, y: far, z: far } } }]);
+  body: { op: 'repeat', id: 's', index: 'j', count: 9000, max: 9000, body: { ...block('a'), x: far, y: far, z: far } } }]);
 // Cost 2 + 1,000 × (2 + 4,998) = 5,000,002.
 define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
   body: { op: 'repeat', id: 's', index: 'j', count: 1, max: 4998, body: { op: 'group', id: 'g', ops: [] } } }]);
@@ -234,8 +234,8 @@ function* bake(out) {
     yield ['vertices', mesh.points.length];
     const faceVertexIndices = mesh.faceVertexIndices.map((i) => i + before);
     // A list appended to another drops its brackets and gains a comma.
-    yield ['bytes', before === 0 ? JSON.stringify({ faceVertexIndices, points: mesh.points }).length
-      : JSON.stringify(faceVertexIndices).length - 1 + JSON.stringify(mesh.points).length - 1];
+    yield ['bytes', before === 0 ? jcs({ faceVertexIndices, points: mesh.points }).length
+      : jcs(faceVertexIndices).length - 1 + jcs(mesh.points).length - 1];
     before += mesh.points.length;
   }
   for (const c of out.children) yield* bake(c);

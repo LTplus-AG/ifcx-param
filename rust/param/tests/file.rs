@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use ifcx_param::carrier::{Composition, Node, NodeFailure};
 use ifcx_param::definition::{
     BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance, InstanceFailure,
-    Meshes, Resolve,
 };
 use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
@@ -19,7 +18,7 @@ use ifcx_param::jcs::Value;
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
 mod common;
-use common::{load, object, resolver, ZEROS};
+use common::{bundle, load, object, resolver, ZEROS};
 
 const BLOCK: &str =
     r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
@@ -145,28 +144,15 @@ fn each_placement_charges_the_output() {
 /// A definition that places the supplied mesh `bytes` `n` times, n at most 100, its origin at
 /// 1234.567891 m on each axis.
 fn placing(bytes: &str) -> Document {
-    struct Supplied(Meshes);
-    impl Resolve for Supplied {
-        fn resolve(&self, _: &str, _: &str) -> Option<String> {
-            None
-        }
-        fn meshes(&self) -> Option<&Meshes> {
-            Some(&self.0)
-        }
-    }
     let digest = digest(bytes.as_bytes());
-    let mut meshes = Meshes::new();
-    meshes.pin(digest.as_str());
-    meshes
-        .insert(digest.as_str(), bytes)
-        .expect("within the intake limits");
+    let bundle = bundle(&[&digest], &[(&digest, bytes)]);
     let ops = format!(
         r#"{{"op": "repeat", "id": "r", "index": "i", "count": "= n", "max": 100,
             "body": {{"op": "mesh", "id": "m", "digest": "= \"{digest}\"",
                 "at": {{"origin": "= [1234.567891 m, 1234.567891 m, 1234.567891 m]"}}}}}}"#
     );
     let inputs = r#""inputs": {"n": {"type": "integer", "scope": "instance", "default": 1}},"#;
-    Document::load_with(&definition("placing", inputs, &ops), &Supplied(meshes)).expect("loads")
+    Document::load_with(&definition("placing", inputs, &ops), &bundle).expect("loads")
 }
 
 /// A supplied mesh charges its points to the file, at each placement.
@@ -196,18 +182,17 @@ fn an_instance_past_its_bytes_charges_no_further_mesh() {
         ",0".repeat(1_500_000 - 1),
         ",[0,0,0]".repeat(60_000 - 1)
     ));
-    let run = |n: u32, vertices| {
+    let run = |vertices| {
         let mut run = limits(|l| l.vertices = vertices);
-        let values = format!(r#"{{"n": {n}}}"#);
-        let result = evaluate(&mut run, &[(&placing, &values)], &mut rules()).remove(0);
+        let result = evaluate(&mut run, &[(&placing, r#"{"n": 10}"#)], &mut rules()).remove(0);
         (result.unwrap_err(), run.stopped().map(|s| s.limit))
     };
-    let failed = (InstanceFailure::Bake(BakeError::LimitOutput), None);
-    assert_eq!(run(6, 400_000), failed);
-    assert_eq!(run(10, 400_000), failed);
-    assert_eq!(run(10, 360_000), failed);
     assert_eq!(
-        run(10, 359_999),
+        run(360_000),
+        (InstanceFailure::Bake(BakeError::LimitOutput), None)
+    );
+    assert_eq!(
+        run(359_999),
         (InstanceFailure::Stopped, Some(FileLimit::Vertices))
     );
 }

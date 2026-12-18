@@ -114,9 +114,10 @@ all expanded uses draw from the same per-instance limits
 
 The per-file rows count as follows:
 
-* **Instances evaluated**: one for each top-level instance and one for each placement of a
-  generated child, at the points given below. A flex case counts none, nor do the children it
-  generates.
+* **Instances evaluated**: one for each top-level instance when its evaluation starts, even if it
+  turns out not evaluable, and one for each placement of a generated child, after the bindings and
+  value tests of its `use` and before its own evaluation. A flex case counts none, nor do the
+  children it generates.
 * **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
 * **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
@@ -134,9 +135,7 @@ Four points are provisional, until the maintainer rules on them
   instance limit included;
 * flex cases charge the file in the order the caller evaluates them, before, between or after its
   instances;
-* a top-level instance counts as evaluated when its evaluation starts, even if it turns out not
-  evaluable, and a generated child after the bindings and value tests of its `use` and before its
-  own evaluation;
+* an instance counts as evaluated at the points the first row above gives;
 * step 7 counts `limitOutput` and the per-file vertices mesh by mesh, as
   [Counting a mesh](#counting-a-mesh) says.
 
