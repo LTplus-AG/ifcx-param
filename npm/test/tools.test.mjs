@@ -363,6 +363,7 @@ test('bounds follow a profile\'s own frame, whose boxes bake gives too', () => {
   assert.deepEqual(box({ ...flat, at: over }), [[400, 0, 0], [500, 20, 70]]);
   const points = [[0, 0], [100, 0], [0, 20]].map((p) => p.map((v) => `= ${v} mm`));
   assert.deepEqual(box({ op: 'polygon', points, at: turned }), [[280, 0, 0], [300, 100, 70]]);
+  assert.deepEqual(box({ op: 'polygon', points, at: over }), [[400, 0, 0], [500, 20, 70]]);
   const round = { op: 'circle', radius: '= 10 mm', origin: ['= 50 mm', '= 0 mm'] };
   assert.deepEqual(box({ ...round, at: turned }), [[290, 40, 0], [310, 60, 70]]);
   const [min, max] = box({ ...flat, at: placed }, { angle: '= 360 deg' });
@@ -508,6 +509,28 @@ test('a long result is cut to one bound, with its totals', () => {
   assert.deepEqual([echoed.ok, size(echoed) <= MAX_RESULT, echoed.problems[0].path], [false, true, '/code']);
 });
 
+test('a name holds at most 256 characters and a load reports at most 1,000 errors', () => {
+  const check = (properties) => t.param_check({ doc: source({ properties }) });
+  // Counted in code points: 257 UTF-16 code units are 256 characters here.
+  assert.equal(check({ [`\u{1f600}${'k'.repeat(255)}`]: '= 1' }).ok, true);
+  const long = check({ ['k'.repeat(257)]: { expr: '= 1', u0: 1, u1: 1 } });
+  assert.deepEqual([codes(long), long.truncated], [['limitName'], undefined]);
+  assert.match(JSON.stringify(long.diagnostics[0].hint), /256 characters/);
+
+  const loaded = evaluator.load(source({ derived: many(1_001, (i) => [`d${i}`, { type: 'length', expr: '= ?' }]) }));
+  assert.deepEqual([loaded.ok, loaded.diagnostics.length, loaded.truncated], [false, 1_000, { '/diagnostics': 1_001 }]);
+});
+
+test('a document that would take too much memory is pending, and the module still works', () => {
+  // 10,000 solids that each name a URI of 3 MB, which a record holds.
+  const uri = `https://example.org/${'u'.repeat(3_000_000)}`;
+  const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
+  const r = t.param_flex({ doc });
+  assert.equal(r.pending?.length, 1, JSON.stringify(r).slice(0, 300));
+  assert.deepEqual(codes(r), []);
+  ok(t.param_check({ doc: basin }));
+});
+
 test('what a cut leaves out hides no small value, and the bound holds', () => {
   const huge = { type: 'string', expr: `= "${'x'.repeat(1_200_000)}"` };
   const seven = { type: 'integer', expr: '= 7' };
@@ -516,7 +539,7 @@ test('what a cut leaves out hides no small value, and the bound holds', () => {
 
   // A name too long to show leaves its value out.
   const key = `org.example::prop::${'k'.repeat(2_000_000)}`;
-  const named = ok(t.param_flex({ doc: source({ properties: { [key]: '= 1' } }) }));
+  const named = bounded({ ok: true, properties: { [key]: 1 } });
   assert.deepEqual([named.properties, named.truncated], [{}, { '/properties': 1 }]);
 
   // A name weighs what it takes as JSON, where a control character is six bytes and a quote two.

@@ -6,9 +6,13 @@
 //! self-intersection test (O3) and cap triangulation by ear clipping. The work an author can
 //! size is charged to the kernel-steps watchdog (`spec/limits.md`, Watchdogs).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use super::{Steps, Tripped};
+
+/// A cap's triangles, as point indices: the list T of `spec/ops.md`, Cap triangulation.
+pub(crate) type Cap = Vec<[u32; 3]>;
 
 /// Why a polygon gives no outline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,14 +33,15 @@ impl From<Tripped> for Invalid {
     }
 }
 
-/// The outline of a `polygon` with these `points` (`spec/ops.md`, Outlines): without a last
-/// point equal to the first, counter-clockwise. Its conditions are tested in O7's order: the
-/// count, two equal points, every point finite, the signed area finite, the extent within
-/// bounds, the area not zero, then the self-intersection test and ear clipping on the outline.
+/// The outline of a `polygon` with these `points` (`spec/ops.md`, Outlines), without a last
+/// point equal to the first, counter-clockwise, and its [`ears`]. Its conditions are tested in
+/// O7's order: the count, two equal points, every point finite, the signed area finite, the
+/// extent within bounds, the area not zero, then the self-intersection test and ear clipping on
+/// the outline.
 pub(crate) fn outline(
     mut points: Vec<[f64; 2]>,
     steps: &mut Steps,
-) -> Result<Vec<[f64; 2]>, Invalid> {
+) -> Result<(Vec<[f64; 2]>, Cap), Invalid> {
     if points.len() > 1 && points.first() == points.last() {
         points.pop();
     }
@@ -70,8 +75,8 @@ pub(crate) fn outline(
     if self_intersects(&points, steps)? {
         return Err(Invalid::Polygon("outline intersects itself"));
     }
-    ears(&points, steps)?;
-    Ok(points)
+    let cap = ears(&points, steps)?;
+    Ok((points, cap))
 }
 
 /// Whether two points are equal as binary64 compares them (`-0` equals `0`, NaN equals
@@ -116,14 +121,45 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
     ears(o, steps).map(drop)
 }
 
-/// The cap of an outline its profile's own frame placed, tested: `nonFinite` when its extent
-/// overflows the bound of a `polygon`, since a turned rectangle's sides need not be parallel to
-/// the axes, then its ears.
-pub(crate) fn placed_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Invalid> {
-    if !extent_fits(o) {
+/// The cap of an outline its profile's own frame placed, tested: `placed` with the triangles `cap`,
+/// the [`ears`] found before that frame, or none when there was no ear. `nonFinite` when the
+/// extent overflows the bound of a `polygon`, since a turned rectangle's sides need not be
+/// parallel to the axes; then there must be ears, the outline must not touch itself and its area,
+/// summed over the triangles, must be positive, or the mesh would be collapsed or inverted.
+///
+/// `over` says that the frame turned the profile over, so that `placed` is reversed. The
+/// self-intersection test reads the points in the order they had before, so that a frame that
+/// rounds nothing cannot change the verdict.
+pub(crate) fn placed_cap(
+    placed: &[[f64; 2]],
+    cap: &[[u32; 3]],
+    over: bool,
+    steps: &mut Steps,
+) -> Result<(), Invalid> {
+    // First, since a given extent that is not finite, which can leave no ear, fails it too.
+    if !extent_fits(placed) {
         return Err(Invalid::NonFinite("placed cap extent overflows"));
     }
-    ears(o, steps).map(drop)
+    if cap.is_empty() {
+        return Err(Invalid::Polygon("no ear"));
+    }
+    let mut given = Cow::Borrowed(placed);
+    if over {
+        given.to_mut()[1..].reverse();
+    }
+    if self_intersects(&given, steps)? {
+        return Err(Invalid::Polygon("placed outline touches itself"));
+    }
+    let area = cap.iter().fold(0.0, |s, t| {
+        let [a, b, c] = t.map(|i| placed[i as usize]);
+        s + orient(a, b, c)
+    });
+    // The extent bound keeps every orient finite and the sum from NaN.
+    if area > 0.0 {
+        Ok(())
+    } else {
+        Err(Invalid::Polygon("placed outline has no area"))
+    }
 }
 
 /// orient(a, b, c) of `spec/ops.md`, Cap triangulation.
@@ -202,8 +238,9 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
 /// the first ear among them is the pass's first ear. Each corner or point a test reads is a
 /// step.
 ///
-/// No orient may be NaN: [`outline`], [`rectangle_cap`] and [`placed_cap`] test the extent first.
-pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
+/// No orient may be NaN in a list that is used: [`outline`] and [`rectangle_cap`] test the extent
+/// first, and [`placed_cap`] rejects a `rectangle` clipped before its frame with no finite extent.
+pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Cap, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
     let mut prev: Vec<usize> = (0..n).map(|i| (i + n - 1) % n).collect();
@@ -378,10 +415,10 @@ mod tests {
                     })
                     .collect()
             };
-            let fast = ears(&o, &mut Steps::new(u64::MAX)).ok();
+            let fast = ears(&o, &mut Steps::unmetered()).ok();
             assert_eq!(fast, ears_as_written(&o), "{o:?}");
             clipped += usize::from(fast.is_some());
-            let mut unlimited = Steps::new(u64::MAX);
+            let mut unlimited = Steps::unmetered();
             let swept = self_intersects(&o, &mut unlimited).expect("unlimited");
             assert_eq!(swept, every_pair(&o), "{o:?}");
             crossed += usize::from(swept);
@@ -393,7 +430,7 @@ mod tests {
 
     #[test]
     fn contacts_that_count() {
-        let mut steps = Steps::new(u64::MAX);
+        let mut steps = Steps::unmetered();
         let mut check = |points: &[[f64; 2]]| outline(points.to_vec(), &mut steps);
         let square = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
         assert!(check(&square).is_ok());
@@ -448,7 +485,7 @@ mod tests {
         assert_eq!(
             outline(
                 vec![[0.0, 0.0], [1e154, 0.0], [2e154, 0.0]],
-                &mut Steps::new(u64::MAX)
+                &mut Steps::unmetered()
             ),
             Err(Invalid::NonFinite("outline extent overflows"))
         );
@@ -465,7 +502,7 @@ mod tests {
             o
         };
         let mut steps = Steps::new(STEPS);
-        let o = outline(comb(3_000), &mut steps).expect("a comb");
+        let (o, _) = outline(comb(3_000), &mut steps).expect("a comb");
         assert_eq!(o.len(), 3_000);
         assert!(steps.left() > STEPS / 2, "{} steps left", steps.left());
         let mut steps = Steps::new(STEPS);

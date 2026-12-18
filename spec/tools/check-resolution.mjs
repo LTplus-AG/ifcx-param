@@ -19,8 +19,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { ifcAttributes, inBound } from '../../docs/examples/tools/types.mjs';
-import { normalAxis, orthogonal, leavesPlane, earClip, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
+import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
+import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
 const [EX, VECTORS] = process.argv.slice(2);
@@ -258,10 +258,10 @@ const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollo
 function geometryTest(ctx, code, path, f) {
   try { return f(); } catch (e) { if (!(e instanceof GeometryError)) throw e; return fail(ctx, code, path); }
 }
-// The cap of a polygonal outline (ops.md, Cap triangulation): its extent, then its ears.
+// The cap of a polygonal outline (ops.md, Cap triangulation): its extent, then its ears and, placed, its outline.
 function testCap(ctx, loops, path) {
   geometryTest(ctx, 'nonFinite', path, () => capExtent(loops));
-  geometryTest(ctx, 'capTriangulation', path, () => earClip(loops.outer));
+  geometryTest(ctx, 'capTriangulation', path, () => capEars(loops));
 }
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {
@@ -393,7 +393,8 @@ function outputs(ctx, shared = false) {
   for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
     for (const k of ifcAttributes(ctx.doc.ifc?.[node]).map(([a]) => a).sort()) {
       const p = `/ifc/${node}/${k}`;
-      if (!inBound(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p))) fail(ctx, 'ifcBound', p);
+      const code = ifcValueError(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p));
+      if (code) fail(ctx, code, p);
     }
   }
 }

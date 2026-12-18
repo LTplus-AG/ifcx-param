@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
+import { ifcErrors } from './types.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
@@ -701,6 +702,12 @@ const direct = [
     const code = (w) => { const d = lowered(base); try { evalIfc(d, 'occurrence', evaluator(d, { w }).ev); } catch (e) { return e.code; } };
     return problems('1', {}) === '' && ['0', '-1', '2'].every((w) => problems(w, { error: 'evaluation', geometry: 'none' }) === '' && problems(w, {}) !== '')
       && code(0) === 'ifcBound' && code(1) === undefined; }],
+  ['a computed ifc enumeration value that is no member is ifcEnumeration, on either node, and the evaluation error a flex case expects', () => {
+    const base = { class: 'IfcSlab', inputs: { k: { type: 'string', default: 'BASE' } }, ifc: { occurrence: { PredefinedType: '= concat(k, "SLAB")' }, type: { PredefinedType: '= concat(k, "SLAB")' } } };
+    const problems = (k, expect) => runFlex(lowered({ ...base, flex: [{ values: { k }, expect }] }))[0].problems.join('; ');
+    const code = (node, k) => { const d = lowered(base); try { evalIfc(d, node, evaluator(d, { k }).ev); } catch (e) { return e.code; } };
+    return problems('BASE', {}) === '' && problems('BAN', { error: 'evaluation', geometry: 'none' }) === '' && problems('BAN', {}) !== ''
+      && ['occurrence', 'type'].every((n) => code(n, 'BAN') === 'ifcEnumeration' && code(n, 'BASE') === undefined); }],
   ['after any evaluation error no port or property is written or compared; a case with a tool error reports only its tool errors, in any order', () => {
     const w = { w: { type: 'length', default: len('1'), range: [len('0'), len('3')] } };
     const n = { n: { type: 'string', default: 'ab' } };
@@ -1099,6 +1106,24 @@ const direct = [
     return loads('1.2', { inputs, derived: { a: { type: 'integer', expr: '= sum(map(range(n), b => b * 2))' }, b: { type: 'integer', expr: '= a + 1' } } })
       && loads('1.2', { class: 'IfcBuildingElementProxy', inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), size => size)) > 1, "A", "B")' } } })
       && rejects({ language: 'ifcx-param/1.2', class: 'IfcBuildingElementProxy', inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), x => size)) > 1, "A", "B")' } } }, /ifc.type reads size/); }],
+  ['isSet of a material input is its presence: false when unset, true with a default or a given value', () => {
+    const uri = { uri: 'https://example.org/m' };
+    const code = (finish, given) => {
+      const d = lowered({ class: 'IfcDoor', inputs: { finish: { type: 'material', ...finish } }, ifc: { occurrence: { PredefinedType: '= if(isSet(finish), "DOOR", "GATE")' } } });
+      return evalIfc(d, 'occurrence', evaluator(d, given).ev).occurrence.PredefinedType; };
+    const flex = runFlex(lowered({ class: 'IfcDoor', inputs: { finish: { type: 'material', optional: true } },
+      ifc: { occurrence: { PredefinedType: '= if(isSet(finish), "DOOR", "GATE")' } }, flex: [{ values: {}, expect: {} }, { values: { finish: uri }, expect: {} }] }));
+    return flex.every((r) => !r.problems.length) && code({ optional: true }, {}) === 'GATE' && code({ default: uri }, {}) === 'DOOR'
+      && code({ optional: true }, { finish: uri }) === 'DOOR'; }],
+  ['a literal dimension is within the exponent limit even where a division cancels it, and a malformed attribute is not typed', () => {
+    const lit = (m) => ({ op: 'lit', args: [1, { m }] });
+    const doc = (m) => ({ class: 'IfcDoor', inputs: {}, ifc: { occurrence: { PredefinedType: { op: 'if', args: [
+      { op: '==', args: [{ op: '/', args: [lit(m), lit(m)] }, { op: 'lit', args: [1] }] }, { op: 'lit', args: ['DOOR'] }, { op: 'lit', args: ['GATE'] }] } } } });
+    const errors = (...a) => ifcErrors(...a).map((e) => `${e.code} ${e.path}`).join();
+    const at = '/ifc/occurrence/PredefinedType';
+    const two = { class: 'IfcDoor', inputs: {}, ifc: { occurrence: { PredefinedType: { op: 'lit' } }, type: { PredefinedType: { op: 'lit', args: ['BANANA'] } } } };
+    return errors(doc(2 ** 31)) === `limitExponent ${at}` && errors(doc(-(2 ** 31))) === `limitExponent ${at}` && errors(doc(2 ** 31 - 1)) === ''
+      && errors(two, (path) => path === at) === 'load /ifc/type/PredefinedType'; }],
   ['a chain of 6000 derived values declared last-first loads without overflowing the stack', () => {
     const derived = {};
     for (let i = 5999; i >= 0; i--) derived[`d${i}`] = { type: 'integer', expr: i ? `= d${i - 1} + 1` : '= 1' };

@@ -85,7 +85,8 @@ it emits no record of its own where it stands, only within its boolean's `operan
 These have no code and are not errors. A watchdog on memory may also stop a load: the document is
 then pending, neither loaded nor refused, and its report holds no error. A watchdog is an implementation limit and is not
 conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. A
-`polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)) run in step 6
+`polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
+self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
 and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
 work, which grows faster than the points (ruled 2026-12-11). A polygon near `limitPoints` can
 therefore load and leave its instance pending: the comb of the `points-10000` vector does under

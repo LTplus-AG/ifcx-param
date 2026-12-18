@@ -14,13 +14,34 @@
 - `definition`: add `Resolve::exhausted`, a watchdog the host sets, `false` by default. Once it is
   true a load fails with the new `LoadError::Pending` and an evaluation with `Failure::Pending`. The
   npm package sets it on wasm memory.
-- `conformance`: `load.json` runs 28/28 and `limits.json` 57/57.
+- `conformance`: `load.json` runs 29/29 and `limits.json` 57/57.
+- `kernel`: a polygonal cap is triangulated before its profile's own `at` places the outline
+  (`spec/ops.md`, Cap triangulation), so a turned section no longer fails with `capTriangulation`
+  by rounding alone. A frame that turns the profile over keeps the triangles, with their indices
+  mapped to the reversed points, so a flip cannot lose the cap either. `Outline` gains the variant
+  `PlacedPolygon`, the placed points and the cap's triangles, for a `rectangle` or `polygon` with
+  its own `at`. The methods of `Kernel` keep their signatures, and since `Outline` is
+  `non_exhaustive`, a `Kernel` with a wildcard arm compiles unchanged. If that arm rejects the
+  outlines it does not know, every `rectangle` or `polygon` with its own `at` then fails at bake.
+  Add an arm for `PlacedPolygon`: take `points` as the outer ring and `cap` as it is, never
+  triangulate again, and accept an empty `cap` for a full turn. Or return `spec_mesh` and
+  `spec_revolve`.
+- `definition`: new test of a placed outline that needs a cap: one that touches itself, or whose
+  area is not positive, is `capTriangulation` at `profile`. It fails an outline that its frame
+  collapses, and it can fail one with points that nearly touch another edge, which baked before,
+  when a turn rounds them onto it. A frame that rounds nothing, such as an exact flip or quarter
+  turn about the origin, gives no outline that is valid as given `capTriangulation`.
+- `definition`: a computed `ifc` enumeration value that is not a member in a schema covering the
+  class is the evaluation error `ifcEnumeration` at the attribute, a shared child's `ifc.type`
+  included. It evaluated before. A literal one stays a load error.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.
 - `definition`, fix: an `ifc` value that is not of its attribute's value kind, literal or
   computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
-- `conformance`: `load.json` runs 25/25 and `resolution.json` 210/210.
+- `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
+  `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
+- `conformance`: `load.json` runs 26/26 and `resolution.json` 222/222.
 - `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
   default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
   of a file in node path order, each `Given` as a composed node or as values, and
@@ -33,10 +54,10 @@
   parent path in uppercase, 23/23.
 - `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
-  so a `Kernel` receives placed outlines and its interface is unchanged. A frame that leaves the
+  so a `Kernel` receives placed outlines. A frame that leaves the
   profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
-- `conformance`: the profile frame cases run. `meshes.json` is at 93, `records.json` at 12,
-  `hashes.json` at 105 and `resolution.json` at 208 before the two cases above, all passing. A mesh error case checks a
+- `conformance`: the profile frame cases run. `meshes.json` is at 111, `records.json` at 12,
+  `hashes.json` at 105 and `resolution.json` at 208, all passing. A mesh error case checks a
   `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
   holds a child's use site, child name, UUIDv5 path and IFC GlobalId, computed from its parent

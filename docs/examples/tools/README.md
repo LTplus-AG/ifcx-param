@@ -223,7 +223,6 @@ A malformed file gives failed checks and exit 1, not a crash.
   range-checked only where literals and declared input and derived types show it is one.
 - Load rules beyond those listed above: the arity of builtins whose signature is pending,
   typing, and the [geometry errors](../../../spec/ops.md#geometry-errors).
-- Enumeration membership of a computed `ifc` value against the IFC schema.
 - Value rules on stored values: enum membership of value keys and instance overrides of type-scoped inputs (composition lets the occurrence
   win). Ranges and steps are checked on instances and in flex cases; a value an occurrence inherits
   is reported on the occurrence, not on its type node.
