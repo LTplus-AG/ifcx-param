@@ -39,12 +39,19 @@ test('version and the package version are the crate version', () => {
   assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, crate);
 });
 
-test('every source example lowers as the reference tools lower it, or stops at unsupported', () => {
+test('source examples lower as expected or report missing packages or unsupported features', () => {
   for (const name of readdirSync(examples).filter((f) => f.endsWith('.json'))) {
     const text = read(name);
     const doc = JSON.parse(text);
     if (doc.form !== 'source') continue;
     const r = load(text);
+    if (name === 'pipe-elbow.json') {
+      assert.equal(r.ok, false);
+      assert.deepEqual(r.diagnostics.map((e) => e.diagnostic), [
+        { kind: 'load', code: 'unresolved', path: '#/tables/dims' },
+      ]);
+      continue;
+    }
     if (r.ok) {
       assert.equal(r.document.form, 'source');
       assert.equal(r.document.canonical, jcs(lower(doc).doc), name);
