@@ -93,7 +93,7 @@ const isMesh = (v) => Array.isArray(own(v, 'points')) && Array.isArray(own(v, 'f
 
 /**
  * The definitions, data packages and supplied meshes a caller gives, indexed by digest. `files`
- * holds JSON texts or `{name, text}`; the name only labels an entry in a message. A source
+ * holds JSON texts, `{name, text}`, or `{name, problem}` for one its reader refused; the name only labels an entry in a message. A source
  * definition is indexed by its canonical form. `skipped` lists each file left out, with why.
  * A bundle is what the tools trust as pinned; nothing else is ever read.
  */
@@ -108,7 +108,11 @@ export class Bundle {
     let total = 0;
     let sources = [];
     for (const file of files) {
-      const { name, text } = typeof file === 'string' ? { text: file } : file;
+      const { name, text, problem: unread } = typeof file === 'string' ? { text: file } : file;
+      if (unread) {
+        this.#skip(name, unread);
+        continue;
+      }
       total += bytes(text);
       if (total > MAX_BUNDLE) throw new RangeError(`limitEmbedded: the bundle holds more than ${MAX_BUNDLE} bytes`);
       const { json, digest, failure } = parse(evaluator, text);
@@ -207,9 +211,20 @@ export function withParsed({ bundle }, { text, json }, use, given) {
   }
   const loaded = bundle().load(text, given);
   if (!loaded.ok) return { ok: false, ...reported(loaded) };
+  return freeing(loaded.document, (document) => use(document, json, text));
+}
+
+/** The result of `use(document)`, with the document freed after it. */
+export function freeing(document, use) {
+  let result;
   try {
-    return use(loaded.document, json, text);
-  } finally {
-    loaded.document.free();
+    result = use(document);
+  } catch (e) {
+    // After a trap inside a method the document counts as borrowed, so freeing it throws too.
+    // The first exception is the one that says what happened.
+    try { document.free(); } catch { /* as above */ }
+    throw e;
   }
+  document.free();
+  return result;
 }

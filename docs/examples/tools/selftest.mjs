@@ -693,6 +693,12 @@ const direct = [
     const code = (w) => { const d = lowered(base); try { evalIfc(d, 'occurrence', evaluator(d, { w }).ev); } catch (e) { return e.code; } };
     return problems('1', {}) === '' && ['0', '-1', '2'].every((w) => problems(w, { error: 'evaluation', geometry: 'none' }) === '' && problems(w, {}) !== '')
       && code(0) === 'ifcBound' && code(1) === undefined; }],
+  ['a computed ifc enumeration value that is no member is ifcEnumeration, on either node, and the evaluation error a flex case expects', () => {
+    const base = { class: 'IfcSlab', inputs: { k: { type: 'string', default: 'BASE' } }, ifc: { occurrence: { PredefinedType: '= concat(k, "SLAB")' }, type: { PredefinedType: '= concat(k, "SLAB")' } } };
+    const problems = (k, expect) => runFlex(lowered({ ...base, flex: [{ values: { k }, expect }] }))[0].problems.join('; ');
+    const code = (node, k) => { const d = lowered(base); try { evalIfc(d, node, evaluator(d, { k }).ev); } catch (e) { return e.code; } };
+    return problems('BASE', {}) === '' && problems('BAN', { error: 'evaluation', geometry: 'none' }) === '' && problems('BAN', {}) !== ''
+      && ['occurrence', 'type'].every((n) => code(n, 'BAN') === 'ifcEnumeration' && code(n, 'BASE') === undefined); }],
   ['after any evaluation error no port or property is written or compared; a case with a tool error reports only its tool errors, in any order', () => {
     const w = { w: { type: 'length', default: len('1'), range: [len('0'), len('3')] } };
     const n = { n: { type: 'string', default: 'ab' } };

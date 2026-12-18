@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { ifcAttributes, inBound } from '../../docs/examples/tools/types.mjs';
+import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
@@ -393,7 +393,8 @@ function outputs(ctx, shared = false) {
   for (const node of shared ? ['occurrence', 'type'] : ['occurrence']) {
     for (const k of ifcAttributes(ctx.doc.ifc?.[node]).map(([a]) => a).sort()) {
       const p = `/ifc/${node}/${k}`;
-      if (!inBound(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p))) fail(ctx, 'ifcBound', p);
+      const code = ifcValueError(ctx.doc.class, node, k, evalAt(ctx, ctx.doc.ifc[node][k], p));
+      if (code) fail(ctx, code, p);
     }
   }
 }

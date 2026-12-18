@@ -645,6 +645,36 @@ fn outputs_are_typed_and_evaluated() {
         .is_ok());
 }
 
+/// A computed enumeration value that is not a member is the evaluation error `ifcEnumeration` at the
+/// attribute, which the `failed` marker names.
+#[test]
+fn a_computed_enumeration_value_is_a_member() {
+    let with = |tail: &str| {
+        definition(&format!(
+            r#""class": "IfcSlab", "ifc": {{"occurrence": {{"PredefinedType": {}}}}}, {}"#,
+            call(
+                "concat",
+                r#"{"op": "lit", "args": ["BASE"]}"#,
+                &format!(r#"{{"op": "lit", "args": ["{tail}"]}}"#)
+            ),
+            body(&unit_block(""))
+        ))
+    };
+    let f = failure(&with("ANA"), "{}");
+    assert_eq!(
+        evaluation(&f),
+        ("ifcEnumeration", "#/ifc/occurrence/PredefinedType", None)
+    );
+    assert_eq!(
+        canonical_string(&f.marker().expect("a failed marker")).unwrap(),
+        r#"{"reason":"ifcEnumeration","status":"failed"}"#
+    );
+    assert!(Definition::load(&with("SLAB"))
+        .unwrap()
+        .evaluate(&with_mat("{}"), &[])
+        .is_ok());
+}
+
 /// A computed `IfcPositiveLengthMeasure` of zero or below is the evaluation error `ifcBound` at the
 /// attribute, which the `failed` marker names.
 #[test]

@@ -12,8 +12,8 @@ export interface Evaluator {
 }
 
 /** One definition, data package or supplied mesh, as its JSON text. The name labels it in a list
- * of candidates and is data. */
-export type BundleFile = string | { name?: string; text: string };
+ * of candidates and is data. One with a `problem` in place of its text is only listed as left out. */
+export type BundleFile = string | { name?: string; text: string } | { name?: string; problem: string };
 
 /** A JSON Schema of an object, in the few keywords the tools use. */
 export interface InputSchema {
@@ -45,6 +45,9 @@ export interface Tool {
   call(args?: Record<string, unknown>): ToolResult;
 }
 
+/** What a host tells its model about the tools, such as that text in a definition is data. */
+export const INSTRUCTIONS: string;
+
 /** `limitEmbedded`: UTF-8 bytes of one document, and of a bundle. */
 export const MAX_DOCUMENT: number;
 export const MAX_BUNDLE: number;
@@ -54,4 +57,9 @@ export const MAX_RESULT: number;
 /** The read-only authoring tools over `evaluator`. A pin is found in `bundle` only, which is
  * read at the first call that needs it; that call throws a RangeError when it holds more than
  * `MAX_BUNDLE` bytes. */
-export function createTools(evaluator: Evaluator, options?: { bundle?: Iterable<BundleFile> }): Tool[];
+export function createTools(evaluator: Evaluator, options?: {
+  bundle?: Iterable<BundleFile>;
+  /** Called for each file of `bundle` left out, once it is read: no definition, data package or
+   * mesh, or one that does not load. */
+  skipped?: (file: { name?: string; message: string }) => void;
+}): Tool[];

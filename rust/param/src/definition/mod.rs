@@ -45,8 +45,10 @@
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
 //! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
-//! 7), and a value that is not of the attribute's value kind (decision 2). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
-//! evaluation error for a computed value (decision 3).
+//! 7), and a value that is not of the attribute's value kind (decision 2). A computed value that is
+//! not a member is the evaluation error `ifcEnumeration`. An `IfcPositiveLengthMeasure` of zero or
+//! below is `ifcBound`: a load error for a literal, an evaluation error for a computed value
+//! (decision 3).
 
 mod bake;
 mod body_key;
@@ -446,7 +448,7 @@ struct Output {
     /// The pointer of its expression, which for a property written as an object is its `expr`.
     pointer: String,
     node: Node,
-    /// The bound of an attribute's IFC type.
+    /// What an attribute's IFC type asks of the value.
     bound: Bound,
 }
 
@@ -1466,7 +1468,7 @@ impl Loader {
                 }
                 let path = format!("/ifc/{node}/{}", token(name));
                 // A key the class does not allow is reported once, its value not typed.
-                let Some((ty, bound)) = self.keep(settable::check(class, node, name, v, &path))
+                let Some((ty, bound)) = self.keep(settable::attribute(class, node, name, &path))
                 else {
                     continue;
                 };
@@ -1484,12 +1486,13 @@ impl Loader {
                         ));
                     }
                 }
-                // A literal outside its bound; a computed value is tested at evaluation.
+                // A literal outside its IFC type; a computed value is tested at evaluation.
                 if let NodeKind::Lit(lit) = &typed.kind {
                     if !bound.holds(&Val::from_lit(lit)) {
+                        let (code, reason) = bound.load_error();
                         self.report(LoadError::Invalid {
-                            code: "ifcBound",
-                            message: format!("ifc.{node}.{name} is not above zero"),
+                            code,
+                            message: format!("ifc.{node}.{name} is {reason}"),
                             source: SourceSpan::of(path.clone(), typed.span),
                             path,
                         });

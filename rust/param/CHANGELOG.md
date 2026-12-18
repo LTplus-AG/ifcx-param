@@ -18,12 +18,17 @@
   collapses, and it can fail one with points that nearly touch another edge, which baked before,
   when a turn rounds them onto it. A frame that rounds nothing, such as an exact flip or quarter
   turn about the origin, gives no outline that is valid as given `capTriangulation`.
+- `definition`: a computed `ifc` enumeration value that is not a member in a schema covering the
+  class is the evaluation error `ifcEnumeration` at the attribute, a shared child's `ifc.type`
+  included. It evaluated before. A literal one stays a load error.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.
 - `definition`, fix: an `ifc` value that is not of its attribute's value kind, literal or
   computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
-- `conformance`: `load.json` runs 25/25 and `resolution.json` 210/210.
+- `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
+  `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
+- `conformance`: `load.json` runs 26/26 and `resolution.json` 222/222.
 - `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
   default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
   of a file in node path order, each `Given` as a composed node or as values, and
