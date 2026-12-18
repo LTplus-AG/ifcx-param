@@ -81,6 +81,7 @@ impl<'d> Run<'d> {
         let def: &'d Definition = self.def;
         let op = &def.graph[slot];
         let p = |m: &str| format!("{}/{m}", op.path);
+        self.meter.exhausted(|| op.path.clone())?;
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
                 return Ok(());
@@ -386,7 +387,7 @@ impl<'d> Run<'d> {
                 frames: Vec::new(),
                 records: self.records,
                 steps: self.steps,
-                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
+                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None, None)),
                 deferred: BTreeMap::new(),
                 keys: Vec::new(),
                 key: String::new(),
@@ -434,7 +435,7 @@ impl<'d> Run<'d> {
             frames,
             records: self.records,
             steps: self.steps,
-            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
+            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None, None)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
@@ -452,12 +453,6 @@ impl<'d> Run<'d> {
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
         nested.finish_packages();
-        self.packages.extend(
-            nested
-                .packages
-                .into_iter()
-                .map(|(name, pair)| (format!("{site}/{name}"), pair)),
-        );
         self.records = nested.records;
         self.steps = nested.steps;
         self.meter = nested.meter;
@@ -482,7 +477,17 @@ impl<'d> Run<'d> {
             }
             return Err(f);
         }
+        // A site can be long and each of these holds it, so the watchdog is asked at each.
+        let meter = &self.meter;
+        let rooted = |s: &str| {
+            meter.exhausted(|| op.path.clone())?;
+            Ok(format!("{site}/{s}"))
+        };
+        for (name, pair) in nested.packages {
+            self.packages.insert(rooted(&name)?, pair);
+        }
         for mut record in records {
+            meter.exhausted(|| op.path.clone())?;
             if let Value::Object(m) = &mut record {
                 if let Some(Value::String(path)) = m.get_mut("path") {
                     *path = under(&site, path);
@@ -490,23 +495,19 @@ impl<'d> Run<'d> {
             }
             out.push(record);
         }
-        self.child_order.extend(
-            nested
-                .child_order
-                .into_iter()
-                .map(|s| format!("{site}/{s}")),
-        );
-        self.children.extend(
-            nested
-                .children
-                .into_iter()
-                .map(|(s, c)| (format!("{site}/{s}"), c)),
-        );
-        for (inner, d) in nested.uses {
-            self.uses.insert(format!("{site}/{inner}"), d);
+        for s in nested.child_order {
+            self.child_order.push(rooted(&s)?);
+        }
+        for (s, child) in nested.children {
+            self.children.insert(rooted(&s)?, child);
+        }
+        for (s, d) in nested.uses {
+            self.uses.insert(rooted(&s)?, d);
         }
         if let (Some(sites), Some(inner)) = (&mut self.sites, nested.sites) {
-            sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
+            for (s, values) in inner {
+                sites.insert(rooted(&s)?, values);
+            }
         }
         self.uses.insert(site, def);
         Ok(())

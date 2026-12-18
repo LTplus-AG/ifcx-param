@@ -91,6 +91,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUseDepth` | load; evaluation, step 4, through a slot value | `use` nesting depth |
 | `limitUseCount` | load; evaluation, step 4, through a slot value | expanded `use` occurrences |
 | `limitJsonDepth` | load | JSON nesting depth of a document |
+| `limitName` | load | characters of a [name](limits.md#names) in a document |
 | `limitAstDepth` | load | AST depth |
 | `limitAstNodes` | load | AST nodes per definition |
 | `limitPow` | load | `pow` exponent |

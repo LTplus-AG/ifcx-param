@@ -27,7 +27,7 @@ pub(super) struct LookupTable {
 
 /// Whether `columns` and `rows` fit `limitTable`; reports a load error at `path` if not.
 pub(super) fn within_limit(
-    loader: &mut Loader,
+    loader: &mut Loader<'_>,
     columns: &BTreeMap<String, Value>,
     rows: &BTreeMap<String, Value>,
     path: &str,
@@ -109,7 +109,7 @@ fn check_metadata_cell(
     cell: &Value,
     rows: &BTreeMap<String, Value>,
     at: &str,
-    loader: &mut Loader,
+    loader: &mut Loader<'_>,
 ) {
     match kind {
         ColKind::Text => {
@@ -162,13 +162,13 @@ fn check_metadata_cell(
 /// Loads the lookup table at `path`, reporting each load error: the table as typing sees it and
 /// its rows, `None` if it has a load error.
 pub(super) fn lookup_table(
-    loader: &mut Loader,
+    loader: &mut Loader<'_>,
     keys: Option<&Value>,
     columns: &BTreeMap<String, Value>,
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> Option<LookupTable> {
-    let before = loader.errors.len();
+    let before = loader.errors.pushed();
     let within = within_limit(loader, columns, rows, path);
     // An array of ids, as the schema checked, each naming a lookup column (`spec/wire-schemas.md`,
     // What the schemas do not check).
@@ -245,7 +245,12 @@ pub(super) fn lookup_table(
                 kinds.insert(id.clone(), ColKind::Successor);
             }
             _ => {
-                let at = format!("{path}/columns/{}/role", token(id));
+                let role = if let Value::Object(_) = c {
+                    "/role"
+                } else {
+                    ""
+                };
+                let at = format!("{path}/columns/{}{role}", token(id));
                 loader.report(invalid(&at, "unsupported lookup table column role"));
             }
         }
@@ -255,6 +260,9 @@ pub(super) fn lookup_table(
     let mut cells = Vec::with_capacity(if within { rows.len() } else { 0 });
     for (row, r) in rows {
         let at = format!("{path}/rows/{}", token(row));
+        if loader.stopped(&at) {
+            return None;
+        }
         let Some(r) = loader.keep(obj(r, &at)) else {
             continue;
         };
@@ -286,7 +294,7 @@ pub(super) fn lookup_table(
             cells.push(out);
         }
     }
-    if broken_enum || loader.errors.len() != before {
+    if broken_enum || loader.errors.pushed() != before {
         return None;
     }
     // Key tuples are unique among the rows whose key cells are all set.
@@ -351,8 +359,12 @@ pub(super) fn package(
         .ok_or_else(|| coded("unresolved", path, pin))?;
     let doc =
         crate::jcs::parse_document(&text).map_err(|_| invalid(path, "invalid package JSON"))?;
-    crate::schema::check_package(&doc)
-        .map_err(|e| invalid(path, format!("{}: {}", e.path, e.message)))?;
+    if let Err(e) = super::names::check(&doc, false) {
+        return Err(coded(e[0].registry_code(), path, e[0].to_string()));
+    }
+    if let Some(e) = crate::schema::check_package(&doc).first() {
+        return Err(invalid(path, format!("{}: {}", e.path, e.message)));
+    }
     if super::nest::pin_of(&doc).as_deref() != Some(pin)
         || crate::hash::value_digest(&doc).as_deref() != Ok(digest)
     {
@@ -367,7 +379,7 @@ pub(super) fn package(
     Ok(doc)
 }
 
-impl Loader {
+impl Loader<'_> {
     pub(super) fn package_table(&mut self, name: &str, path: &str) -> Option<LookupTable> {
         let found = self.nested.packages.remove(name)?;
         let doc = self.keep(found)?;

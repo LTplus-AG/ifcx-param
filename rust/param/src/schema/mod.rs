@@ -27,7 +27,7 @@ use std::pin::{pin, Pin};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::definition::token;
+use crate::definition::{declaration, token};
 use crate::jcs::{parse, Value};
 use compile::{Compiled, Node, Pick, Shape};
 
@@ -46,24 +46,21 @@ pub(crate) struct Failure {
     pub(crate) message: Cow<'static, str>,
 }
 
-/// Checks a canonical definition document against its schema.
-pub(crate) fn check_definition(doc: &Value) -> Result<(), Failure> {
+/// The failures of a canonical definition document against its schema: the first in each of its
+/// declarations, as [`Walk::keep`] counts them.
+pub(crate) fn check_definition(doc: &Value) -> Vec<Failure> {
     check_root(doc, DEFINITION_ID)
 }
 
-pub(crate) fn check_package(doc: &Value) -> Result<(), Failure> {
+pub(crate) fn check_package(doc: &Value) -> Vec<Failure> {
     check_root(doc, PACKAGE_ID)
 }
 
-fn check_root(doc: &Value, id: &str) -> Result<(), Failure> {
+fn check_root(doc: &Value, id: &str) -> Vec<Failure> {
     let compiled = compiled();
-    Walk::new(&compiled.nodes)
-        .run(compiled.roots[id], doc, false)
-        .map(|_| ())
-        .map_err(|m| {
-            let (path, message) = m.detail.map(|d| *d).unwrap_or_default();
-            Failure { path, message }
-        })
+    let walk = Walk::new(&compiled.nodes);
+    let _ = walk.run(compiled.roots[id], doc, false);
+    walk.failed.take().into_values().collect()
 }
 
 /// The schemas by `$id`, parsed and compiled once.
@@ -178,6 +175,8 @@ struct Walk<'v> {
     /// The task a waiting check asked for, until [`Walk::run`] puts it on the stack. A task
     /// borrows the walk, so the walk must not drop one: it is empty whenever the walk is idle.
     called: Cell<Option<ManuallyDrop<Task<'v>>>>,
+    /// The failures in the document's own scope, by the declaration they are in ([`Walk::keep`]).
+    failed: RefCell<BTreeMap<String, Failure>>,
     /// The answer of the task that finished last, for the check that waited on it.
     answer: Cell<Option<Checked<'v>>>,
 }
@@ -211,6 +210,7 @@ impl<'v> Walk<'v> {
             pending: RefCell::new(Vec::new()),
             arena: RefCell::new(Vec::new()),
             called: Cell::new(None),
+            failed: RefCell::new(BTreeMap::new()),
             answer: Cell::new(None),
         }
     }
@@ -317,7 +317,10 @@ impl<'v> Walk<'v> {
 
     /// [`Walk::scoped`] past taking the scope's work list.
     async fn drain(&'v self, node: usize, v: &'v Value, at: Loc) -> Checked<'v> {
-        let evaluated = self.call(node, v, at).await?;
+        let evaluated = match self.call(node, v, at).await {
+            Err(m) => self.keep(m).map(|()| Evaluated::new())?,
+            Ok(evaluated) => evaluated,
+        };
         // Each check's own work is reversed onto the stack, so it pops in document order.
         self.pending.borrow_mut().reverse();
         loop {
@@ -325,10 +328,28 @@ impl<'v> Walk<'v> {
                 return Ok(evaluated);
             };
             let mark = self.pending.borrow().len();
-            self.call(p.node, p.v, Loc::Placed(p.place, p.depth))
-                .await?;
+            let placed = Loc::Placed(p.place, p.depth);
+            if let Err(m) = self.call(p.node, p.v, placed).await {
+                self.keep(m)?;
+            }
             self.pending.borrow_mut()[mark..].reverse();
         }
+    }
+
+    /// Keeps a failure in the document's own scope, the first in each [`declaration`], so that the
+    /// others are still checked. What fails beside it in one declaration may follow from it: a
+    /// wrong `op` puts its `args` under the wrong schema. A probe and an alternative end at their
+    /// first failure.
+    fn keep(&self, m: Miss) -> Result<(), Miss> {
+        if self.quiet.get() || self.rerun.get() {
+            return Err(m);
+        }
+        let (path, message) = m.detail.map(|d| *d).unwrap_or_default();
+        let mut failed = self.failed.borrow_mut();
+        failed
+            .entry(declaration(&path).to_string())
+            .or_insert(Failure { path, message });
+        Ok(())
     }
 
     /// Puts off the check of `x`, the member or item `token` of the value at `at`.
@@ -427,9 +448,13 @@ impl<'v> Walk<'v> {
             }
             Value::Object(m) => {
                 let dependent = n.dependent.iter().filter(|(k, _)| m.contains_key(*k));
-                let mut required = n.required.iter().chain(dependent.flat_map(|(_, r)| r));
-                if let Some(r) = required.find(|r| !m.contains_key(**r)) {
-                    return Err(self.missed(at, Some(r), "missing"));
+                let required = n.required.iter().chain(dependent.flat_map(|(_, r)| r));
+                for r in required.filter(|r| !m.contains_key(**r)) {
+                    let missing = self.missed(at, Some(r), "missing");
+                    match at {
+                        Loc::Root => self.keep(missing)?,
+                        Loc::Placed(..) => return Err(missing),
+                    }
                 }
                 if n.min_properties.is_some_and(|l| m.len() < l) {
                     return Err(self.miss(at, "too few members"));
@@ -640,9 +665,9 @@ mod tests {
         let compiled: &'static Compiled =
             Box::leak(Box::new(compile::compile(Box::leak(Box::new(schemas)))));
         let v = parse(instance).expect("instance");
-        Walk::new(&compiled.nodes)
-            .run(compiled.roots["urn:t"], &v, false)
-            .is_ok()
+        let walk = Walk::new(&compiled.nodes);
+        let passed = walk.run(compiled.roots["urn:t"], &v, false).is_ok();
+        passed && walk.failed.take().is_empty()
     }
 
     /// `unevaluatedProperties` in a picked `then` sees only the names the `then` evaluated, not

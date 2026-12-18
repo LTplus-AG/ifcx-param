@@ -26,9 +26,12 @@ export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report)
 export interface Report {
   diagnostics: Entry[];
   unsupported: Entry[];
-  /** Present when `maxBytes` cut a list or a map, which then holds a part of its entries: the JSON
-   * Pointer of each in this object, to the number of entries it has in all. */
+  /** Present when `maxBytes` cut a list or a map, or a load found more than the 1,000 errors a
+   * report lists: the JSON Pointer of each in this object, to the number of entries it has in all. */
   truncated?: Record<string, number>;
+  /** Present when a watchdog stopped the load or left the instance pending: the member reached.
+   * Neither a failure nor unsupported; its diagnostic has no kind and no code. */
+  pending?: Entry[];
 }
 
 /** One diagnostic: the spec's members, a message, and for an error inside expression text the
@@ -45,9 +48,10 @@ export interface Entry {
 export interface Diagnostic {
   /** Absent for `unsupported`, which has no kind. */
   kind?: 'load' | 'evaluation' | 'validation';
-  /** A registry code; absent for a failed check and a pending instance. */
+  /** A registry code; absent for a failed check and in `pending`. */
   code?: string;
-  /** The field path where the failure arose, `#/derived/area/expr`. */
+  /** The field path where the failure arose, `#/derived/area/expr`. One past 4,096 characters is
+   * cut and ends in `…` and its length in parentheses. */
   path?: string;
   /** For an error in a derived value, the field path that read it. */
   at?: string;
@@ -85,9 +89,6 @@ export interface Flex extends Report {
   derived: Record<string, unknown>;
   /** Each root check evaluated. */
   checks: Record<string, 'pass' | 'fail'>;
-  /** Present when a watchdog left the instance pending: the member whose work tripped it.
-   * Neither a failure nor unsupported; its diagnostic has no kind and no code. */
-  pending?: Entry[];
   /** Present when the instance evaluated. */
   sourceHash?: string;
   /** The record set, present when the instance evaluated. */
@@ -131,7 +132,6 @@ export interface CaseResult extends Report {
   actual?: Record<string, unknown>;
   /** JSON Pointers in `expected` of the members that differ. */
   mismatches?: string[];
-  pending?: Entry[];
 }
 
 /** A typed literal, as a flex case writes it, or its stored form, which a flex case itself does

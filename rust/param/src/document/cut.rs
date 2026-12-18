@@ -110,6 +110,11 @@ impl Cut {
         out
     }
 
+    /// Gives `total` as what the list at `at` has in all.
+    pub(super) fn total(&mut self, at: &str, total: usize) {
+        self.totals.insert(at.into(), Value::Number(total as f64));
+    }
+
     /// `out` with `truncated` when a member was cut.
     pub(super) fn finish(self, mut out: BTreeMap<String, Value>) -> Value {
         if !self.totals.is_empty() {

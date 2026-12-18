@@ -144,6 +144,8 @@ const seeds = (b) => [
     value('= pow(1.5, 120)'), value('= pow(1.5, 12)')],
   ['limitDigits', '#/derived/pitch/expr', 'pitch is one metre divided by three.',
     { derived: { pitch: derived('length', `= 0.${'3'.repeat(420)} m`) }, ...value('= pitch') }, { derived: { pitch: derived('length', '= 1 m / 3') } }],
+  ['limitName', `#/derived/${'h'.repeat(300)}`, 'half is half the width.',
+    { inputs: { width: length(600) }, derived: { ['h'.repeat(300)]: derived('length', '= width / 2') } }, { derived: { half: derived('length', '= width / 2') } }, [{ width: mm(450) }]],
   ['limitUnitNames', '#/derived/area/expr', 'area is 2 square metres.',
     { derived: { area: derived('area', `= 2 ${Array(66).fill('m').join('.')}`) } }, { derived: { area: derived('area', '= 2 m2') } }],
   ['limitExponent', AT_VALUE, 'The property is the width divided by itself.',

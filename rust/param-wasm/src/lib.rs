@@ -6,10 +6,14 @@
 //! Every value crosses as JSON text, which the npm package's wrapper parses: the crate's JSON
 //! is RFC 8785, so numbers read back as the same doubles. No kernel: flex returns records.
 
+use std::alloc::System;
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::sync::Once;
 
+use cap::Cap;
 use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
-use ifcx_param::document::{report_within, Diagnostic, Document, Form};
+use ifcx_param::document::{report, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
@@ -17,9 +21,38 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct ParamDocument(Document, Documents);
 
-/// Documents and supplied meshes by digest. Every mesh given is on the pin list.
+/// Documents and supplied meshes by digest, every mesh given on the pin list, and the live bytes
+/// past which the call in progress is pending.
 #[derive(Default)]
-struct Documents(BTreeMap<String, String>, Meshes);
+struct Documents(BTreeMap<String, String>, Meshes, Cell<usize>);
+
+/// Counts the live bytes of the module, so that a call is measured by what it uses itself and not
+/// by the linear memory, which never shrinks.
+#[global_allocator]
+static LIVE: Cap<System> = Cap::new(System, usize::MAX);
+
+/// The live bytes a load or an evaluation may add. Writing a result as JSON can take twice as much
+/// again, which keeps a call at about 1 GiB (`spec/limits.md`, Watchdogs).
+const LIMIT: usize = 402_653_184;
+
+/// The live bytes past which every call is pending, whatever it adds: what is left of the 4 GiB a
+/// wasm module can address is about what one call can take.
+const FULL: usize = 3_221_225_472;
+
+/// Reads the tables the crate keeps once it has used them, so that no call counts them as its own:
+/// the schemas and the settable attributes.
+const TABLES: &str = r#"{"form": "canonical", "kind": "definition", "id": "a.org/b",
+    "version": "1.0.0", "language": "ifcx-param/1.0", "ifc": {"type": {"Name": 1}}}"#;
+
+impl Documents {
+    /// Starts a call that may add [`LIMIT`] live bytes.
+    fn start(&self) -> &Self {
+        static READ: Once = Once::new();
+        READ.call_once(|| drop(Document::load(TABLES)));
+        self.2.set(FULL.min(LIVE.allocated().saturating_add(LIMIT)));
+        self
+    }
+}
 
 impl Resolve for Documents {
     fn resolve(&self, _: &str, digest: &str) -> Option<String> {
@@ -28,6 +61,10 @@ impl Resolve for Documents {
 
     fn meshes(&self) -> Option<&Meshes> {
         Some(&self.1)
+    }
+
+    fn exhausted(&self) -> bool {
+        LIVE.allocated() > self.2.get()
     }
 }
 
@@ -65,9 +102,11 @@ impl ParamDocument {
             found.1.pin(digest.clone());
             (found.1.insert(digest, &canonical)).map_err(|code| format!("meshes: {code}"))?;
         }
-        Document::load_with(text, &found)
+        Document::load_with(text, found.start())
             .map(|doc| Self(doc, found))
-            .map_err(|d| failures(d, max_bytes))
+            .map_err(|e| {
+                json(&e.report_within(max_bytes.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
+            })
     }
 
     /// `source` or `canonical`: the form the document was written in.
@@ -118,17 +157,23 @@ impl ParamDocument {
             ..Context::default()
         };
         let max = max_bytes.unwrap_or(usize::MAX);
-        let flex = (self.0).flex_in(&values, &representations, &context, &self.1);
-        json(&match part.as_deref() {
+        let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
+        let result = match part.as_deref() {
             None => flex.to_json(),
             Some("values") => flex.values_json(max),
             Some("geometry") => flex.geometry_json(max),
             Some(_) => return Err("part: not values or geometry".into()),
-        })
+        };
+        // Freed first: its JSON takes about as much again.
+        drop(flex);
+        json(&result)
     }
 
     /// The source form as JSON text, or nothing when an expression has no text form.
     pub fn source(&self) -> Result<Option<String>, String> {
+        // Nothing for a pending reload would read as no text form; the document loaded within
+        // the limit before.
+        self.1 .2.set(usize::MAX);
         self.0.to_source(&self.1).map(|v| json(&v)).transpose()
     }
 
@@ -145,7 +190,11 @@ impl ParamDocument {
         max_bytes: Option<usize>,
     ) -> Result<Option<String>, String> {
         let max = max_bytes.unwrap_or(usize::MAX);
-        (self.0.run_case(index, &self.1, max).map(|v| json(&v))).transpose()
+        (self
+            .0
+            .run_case(index, self.1.start(), max)
+            .map(|v| json(&v)))
+        .transpose()
     }
 }
 
@@ -153,18 +202,13 @@ impl ParamDocument {
 /// report when the text does not parse.
 #[wasm_bindgen]
 pub fn digest(text: &str) -> Result<String, String> {
-    ifcx_param::document::digest(text).map_err(|d| failures(d, None))
+    ifcx_param::document::digest(text).map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
 }
 
 /// The version of `ifcx-param` these bindings carry.
 #[wasm_bindgen]
 pub fn version() -> String {
     ifcx_param::VERSION.into()
-}
-
-/// The JSON report of the diagnostics `d`, each list at about `max` bytes at most.
-fn failures(d: Vec<Diagnostic>, max: Option<usize>) -> String {
-    json(&report_within(&d, max.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
 }
 
 /// `v` as RFC 8785 text; an error message when it holds a number JSON cannot write.

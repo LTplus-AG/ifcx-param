@@ -341,6 +341,13 @@ impl Error {
     }
 }
 
+/// The code points of `s` when they are more than `max`.
+pub(crate) fn chars_past(s: &str, max: usize) -> Option<usize> {
+    // A string has no more code points than bytes.
+    let n = if s.len() > max { s.chars().count() } else { 0 };
+    (n > max).then_some(n)
+}
+
 /// A string for an error message: quoted, and cut to 32 characters, since a document string has
 /// no length limit of its own.
 pub(crate) fn excerpt(s: &str) -> String {

@@ -12,6 +12,7 @@ import { registry } from '../pkg/tool-data.js';
 import { bounded } from '../tools/bounded.js';
 import { bounds } from '../tools/bounds.js';
 import { fragmentsFor, hintFor } from '../tools/hints.js';
+import { Bundle } from '../tools/document.js';
 import { MAX_DOCUMENT, MAX_RESULT, createTools } from '../tools/index.js';
 
 evaluator.initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
@@ -547,6 +548,12 @@ test('param_pin never guesses', () => {
 test('param_pin says why a bundle file is left out', () => {
   const r = toolsOver([{ name: 'broken.json', text: '{' }, '[]']).param_pin({ doc: elbow, path: '#/tables/dims' });
   assert.deepEqual([codes(r), r.skipped.map((s) => s.name)], [['unresolved'], ['broken.json', undefined]]);
+
+  // The reason is that of the last round: `a` is pending until `b` is loaded, then fails.
+  const given = ['a', 'b'].map((name) => ({ name, text: JSON.stringify(source({ id: `example.org/${name}` })) }));
+  const answers = [() => ({ ok: false, pending: [] }), evaluator.load, () => ({ ok: false })];
+  const { skipped } = new Bundle({ digest: evaluator.digest, load: (...a) => answers.shift()(...a) }, given);
+  assert.deepEqual(skipped, [{ name: 'a', message: 'a source document that does not load has no digest' }]);
 });
 
 test('param_print gives canonical bytes with their digest and source that loads back', () => {
@@ -635,6 +642,42 @@ test('a long result is cut to one bound, with its totals', () => {
   assert.deepEqual([echoed.ok, size(echoed) <= MAX_RESULT, echoed.problems[0].path], [false, true, '/code']);
 });
 
+test('a name holds at most 256 characters and a load reports at most 1,000 errors', () => {
+  const check = (properties) => t.param_check({ doc: source({ properties }) });
+  // Counted in code points: 257 UTF-16 code units are 256 characters here.
+  assert.equal(check({ [`\u{1f600}${'k'.repeat(255)}`]: '= 1' }).ok, true);
+  const long = check({ ['k'.repeat(257)]: { expr: '= 1', u0: 1, u1: 1 } });
+  assert.deepEqual([codes(long), long.truncated], [['limitName'], undefined]);
+  assert.match(JSON.stringify(long.diagnostics[0].hint), /256 characters/);
+
+  const loaded = evaluator.load(source({ derived: many(1_001, (i) => [`d${i}`, { type: 'length', expr: '= ?' }]) }));
+  assert.deepEqual([loaded.ok, loaded.diagnostics.length, loaded.truncated], [false, 1_000, { '/diagnostics': 1_001 }]);
+});
+
+test('a document that would take too much memory is pending, and the module still works', () => {
+  // 10,000 solids that each name a URI of 3 MB, which a record holds.
+  const uri = `https://example.org/${'u'.repeat(3_000_000)}`;
+  const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
+  const r = t.param_flex({ doc });
+  assert.equal(r.pending?.length, 1, JSON.stringify(r).slice(0, 300));
+  assert.deepEqual(codes(r), []);
+  ok(t.param_check({ doc: basin }));
+});
+
+test('a call gives one answer whatever ran before it and whatever is held open', () => {
+  const flex = (characters) => {
+    const uri = `https://example.org/${'u'.repeat(characters)}`;
+    const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
+    return evaluator.load(doc).document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
+  };
+  // About 1,000 and 100 MiB; the first leaves the linear memory past the limit.
+  assert.deepEqual([100_000, 10_000, 100_000, 10_000].map(flex), ['pending', 'ok', 'pending', 'ok']);
+  const large = source({ derived: many(80_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
+  const held = Array.from({ length: 3 }, () => evaluator.load(large));
+  assert.deepEqual(held.map((r) => r.ok), [true, true, true]);
+  for (const { document } of held) document.free();
+});
+
 test('what a cut leaves out hides no small value, and the bound holds', () => {
   const huge = { type: 'string', expr: `= "${'x'.repeat(1_200_000)}"` };
   const seven = { type: 'integer', expr: '= 7' };
@@ -643,7 +686,7 @@ test('what a cut leaves out hides no small value, and the bound holds', () => {
 
   // A name too long to show leaves its value out.
   const key = `org.example::prop::${'k'.repeat(2_000_000)}`;
-  const named = ok(t.param_flex({ doc: source({ properties: { [key]: '= 1' } }) }));
+  const named = bounded({ ok: true, properties: { [key]: 1 } });
   assert.deepEqual([named.properties, named.truncated], [{}, { '/properties': 1 }]);
 
   // A name weighs what it takes as JSON, where a control character is six bytes and a quote two.

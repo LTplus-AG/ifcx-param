@@ -36,11 +36,11 @@ const BASE: &str = r#"{"form": "canonical", "kind": "definition", "id": "example
         "y": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]},
         "z": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]}}]}]}"#;
 
-/// Loads a document; a failure is its one load error, since a schema failure stops loading.
+/// Loads a document; a failure is its one load error, found by the schema, the loader or both.
 fn load(doc: &Value) -> Result<Definition, LoadError> {
-    Definition::load(&canonical_string(doc).expect("canonical")).map_err(|mut errors| {
+    Definition::load(&canonical_string(doc).expect("canonical")).map_err(|errors| {
         assert_eq!(errors.len(), 1, "{errors:?}");
-        errors.remove(0)
+        errors[0].clone()
     })
 }
 
@@ -407,8 +407,8 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
 /// with depth times size.
 #[test]
 fn a_failure_deep_in_alternatives_is_found_once() {
-    let on = r#"{"op": "lit", "args": ["a"]}"#;
-    let group = r#"{"op": "group", "id": "g", "ops": []}"#;
+    let on = r#"{"op": "lit", "args": [{"enum": "E", "member": "a"}]}"#;
+    let group = r#"{"op": "group", "ops": []}"#;
     let many = vec![group; 4000].join(", ");
     let mut op = format!(
         r#"{{"op": "group", "id": "x", "ops": [{many}, {{"op": "group", "id": "bad", "ops": 5}}]}}"#
@@ -416,10 +416,14 @@ fn a_failure_deep_in_alternatives_is_found_once() {
     for i in 0..200 {
         op = format!(r#"{{"op": "switch", "id": "s{i}", "on": {on}, "cases": {{"a": {op}}}}}"#);
     }
-    let doc = with(
+    let mut doc = with(
         &["representations"],
         &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
     );
+    if let Value::Object(top) = &mut doc {
+        let enums = parse(r#"{"E": [{"id": "a"}]}"#).expect("parses");
+        top.insert("enums".into(), enums);
+    }
     let started = std::time::Instant::now();
     let path = rejected_at(&doc);
     assert!(path.ends_with("/ops/4000/ops"), "{path}");

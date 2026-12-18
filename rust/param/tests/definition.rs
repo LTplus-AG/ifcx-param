@@ -73,7 +73,7 @@ fn at<'a>(v: &'a Value, path: &[&str]) -> &'a Value {
 /// The one load error of `text`: a document with one mistake reports it once (E2).
 fn load_error(text: &str) -> LoadError {
     match Definition::load(text) {
-        Err(mut errors) if errors.len() == 1 => errors.remove(0),
+        Err(errors) if errors.len() == 1 => errors[0].clone(),
         Err(errors) => panic!("not one load error: {errors:?}"),
         Ok(_) => panic!("loads"),
     }
@@ -825,9 +825,13 @@ fn load_rules() {
         ))
     };
     assert!(Definition::load(&envelope("functional")).is_ok());
+    // An op of the wrong kind, and the profile it lacks.
     assert_eq!(
-        invalid_at(&envelope("cutOut")),
-        "/interface/envelopes/e/profile"
+        load_errors(&envelope("cutOut")),
+        [
+            "invalid /interface/envelopes/e/op",
+            "invalid /interface/envelopes/e/profile"
+        ]
     );
     let handed = with(&format!(
         r#""class": "IfcMechanicalFastener", "ifc": {{"type": {{"ElementType": {}}}}}"#,
@@ -997,8 +1001,11 @@ fn load_rules_round_six() {
     };
     assert!(Definition::load(&pipe("")).is_ok());
     assert_eq!(
-        invalid_at(&port(r#", "size": 1"#)),
-        "/interface/ports/p/domain"
+        load_errors(&port(r#", "size": 1"#)),
+        [
+            "invalid /interface/ports/p/domain",
+            "invalid /interface/ports/p/size"
+        ]
     );
     assert_eq!(
         invalid_at(&port(r#", "domain": "PIPE""#)),
@@ -1111,7 +1118,7 @@ fn load_rules_round_six() {
         "/interface/ports/p/frame/rotate"
     );
     let volts = format!(r#", "voltage": {}"#, lit("230"));
-    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p");
+    assert_eq!(invalid_at(&pipe(&volts)), "/interface/ports/p/voltage");
     let cable = |extra: &str| port(&format!(r#", "domain": "CABLE"{extra}"#));
     assert_eq!(
         invalid_at(&cable(&format!(r#", "phases": {}"#, m(1.0)))),
@@ -1219,7 +1226,7 @@ fn load_rules_round_six() {
     )
     .is_ok());
     let not_nfc = with(r#""label": {"en": "é"}"#);
-    assert_eq!(invalid_at(&not_nfc), "");
+    assert_eq!(invalid_at(&not_nfc), "/label/en");
 }
 
 /// `limitString` caps a string read from an input, not a derived string: a derived literal of

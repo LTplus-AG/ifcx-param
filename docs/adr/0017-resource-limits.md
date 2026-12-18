@@ -75,6 +75,14 @@ names in one unit string, the magnitude of a dimension exponent, and a `repeat`'
 per-op cost weights are calibrated from the kernel bench in M1a and stay provisional until v1.0
 (item 22).
 
+Ruled 2026-12-18 (maintainer): field paths, use sites and messages are built from names, so names
+are bounded where they enter. A name in a definition or data package has at most 256 characters,
+else the document has the load error `limitName`, and a load report holds at most 1,000 errors, with
+the total, each path at most 4,096 characters
+([L6 and L7](../../spec/limits.md#decisions), items 122 and 123). Charging path text at each place
+that copies a name was tried and dropped: every new copy needed its own charge. The memory
+[watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
+
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked
 body with a diagnostic. Two mechanisms are distinct: **preflight ceilings** reject input from
@@ -111,4 +119,4 @@ Related: [0003](0003-expression-language-units-and-geometric-types.md),
 [0010](0010-composition-iteration-and-generated-identity.md),
 [0011](0011-versioning-distribution-and-resolution.md),
 [spec sketch](../spec-sketch.md#evaluation-and-errors), [Expression and structure
-limits](../../spec/limits.md) (decisions L1 to L5, Annex C items 111 to 115).
+limits](../../spec/limits.md) (decisions L1 to L7, Annex C items 111 to 115, 122 and 123).

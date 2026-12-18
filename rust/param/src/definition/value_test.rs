@@ -111,7 +111,7 @@ fn on_step(v: f64, base: Option<&Bound>, step: &Bound) -> bool {
     }
 }
 
-impl Loader {
+impl Loader<'_> {
     /// The value test an input declaration `decl` of type `ty` states, `None` when it states
     /// none or a member failed, which is reported. Only quantity and integer inputs take `range`
     /// and `step`, and only `length` inputs `allowed` and `steps`; each bound and step is a

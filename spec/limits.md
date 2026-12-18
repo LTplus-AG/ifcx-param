@@ -14,6 +14,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 * [The table](#the-table)
 * [Watchdogs and per-file limits](#watchdogs-and-per-file-limits)
 * [The static recurrence](#the-static-recurrence)
+* [Names](#names)
 * [Units, exponents and digits](#units-exponents-and-digits)
 * [Vectors](#vectors)
 * [File vectors](#file-vectors)
@@ -37,8 +38,10 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
     uses included, whether shared or non-shared. Which failure an instance reports when a meter trips is as
     [E1](evaluation.md#decisions) decides.
 * JSON nesting is found while parsing, before any other rule; the nesting a source document gains
-  in canonical form is found once it is lowered. A loader reports every other load error, sorted
-  by field path ([E2](evaluation.md#decisions)).
+  in canonical form is found once it is lowered. [Names](#names) are checked next, on the document
+  as parsed, and one past `limitName` stops the load too: it reports each such name and nothing
+  else, so no rule builds a path from one. A loader reports every other load error
+  ([Load report](evaluation.md#load-report)).
 * Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
   found while a type node is expanded is a validation error of that node with the same code; an
   intake or load limit stays an error of the file or document.
@@ -52,6 +55,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Baked mesh or curve | `limitMesh` | intake | 1,000,000 per node; 50,000,000 per file | The points of each baked mesh or curve and each embedded supplied mesh, counted as `limitOutput` counts vertices. The per-file number sums them over all nodes. Triangles are bounded by the file and embedded-string byte limits. |
 | IFCX structure | `limitStructure` | intake | 1,000,000 entries; 10,000,000 attributes; depth 64 | Entries: the members of the file's `data` list. Attributes: the members of every entry's `attributes`, summed. Depth: the JSON nesting depth of the file as read, a scalar 0 and an array or object one more than its deepest element or member value. |
 | JSON nesting | `limitJsonDepth` | load | 600 | Each definition and package document in canonical form, a source document counted after lowering, and each embedded supplied mesh: a scalar has depth 0, an array or object one more than its deepest element or member value. Lowering adds nesting and removes none, so a loader may reject a source document deeper than the limit while parsing it. |
+| Name | `limitName` | load | 256 characters | Each [name](#names) of a definition or package document, in Unicode code points, as `limitString` counts them. |
 | AST depth | `limitAstDepth` | load | 256 | Each expression after lowering: the nodes on its longest root-to-leaf path, the root counting 1. A `lit`'s arguments add none, nor do the strings that `ref`, `lambda` and `get` take. Lowering stops at 257, so expression text, where parentheses add no node, and JSON reach the same verdict. |
 | AST nodes | `limitAstNodes` | load | 100,000 | Each definition document: the nodes of all its expressions after lowering, summed; a `lit` is one node. A nested definition counts in its own document. |
 | `pow` exponent | `limitPow` | load | 16 | The integer literal `n` of each `pow(x, n)` ([lowering rule 7](grammar-and-lowering.md#lowering)). |
@@ -78,7 +82,13 @@ it emits no record of its own where it stands, only within its boolean's `operan
 
 ## Watchdogs and per-file limits
 
-These have no code and are not errors. A watchdog is an implementation limit and is not
+These have no code and are not errors. A watchdog on memory may also stop a load: the document is
+then pending, neither loaded nor refused, and its report holds no error. The limits alone do not
+bound memory: names of 256 characters still allow about 11 GB of op paths (150,000 ops under 285
+nested ones), and literals and URIs, which are no names, can be copied as often. The npm package measures
+the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
+the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
+address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
 conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. A
 `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
@@ -235,6 +245,34 @@ nodes they expand yet; one follows with calibration (L4).
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
 
+## Names
+
+`limitName` bounds the names a document holds, because field paths, use sites, origins and messages
+are built from them. A **character** is a Unicode code point, as for `limitString`: `😀` is one. A
+name is counted after NFC. A name is:
+
+* **every member name of every object in the document**, whether the author chooses it, the schemas
+  define it or no release knows it, since an error quotes an unknown one too. The names an author
+  chooses are those of inputs, derived values, enums, tables, columns, rows, row cells, checks,
+  datums, contexts and the fields they provide, anchors, ports, envelopes, outputs, voids,
+  properties, `ifc` attributes, the cases of a `switch`, the `values` of a `use`, a slot literal and
+  a flex case, the members a flex case expects, accessories and the language tags of a text;
+* **each string that declares an id**: the `id` and `version` of a definition or data package, the
+  `id` of an enum member, the `targetView` of a representation entry, and the `id`, the `part` and
+  the `index` of an op.
+
+A string that only refers to a name, such as a `ref` argument, a `slot`, an `of` or a `keys` entry,
+is not counted: it names something declared, or is an error of its own. Nor is a pin
+`<id>@<version>`: one with a longer part names a document that does not load. Labels, descriptions, messages, enum codes, URIs and every other string
+value take any length the other limits allow. A flex case has no name of its own in v1.0.
+
+The error is at the member the name stands for: the member itself for a member name, the string for
+an id. Nothing below a member whose name is too long is read.
+
+A name from outside a document is bounded by what it must equal. A value key of a node, or a member
+of a slot value's `values`, past 256 characters names no declared input, and is the validation
+error `undeclaredKey` at that key ([Stored values](value-resolution.md#stored-values)).
+
 ## Units, exponents and digits
 
 Three limits close gaps the reference evaluator `rust/param` meets
@@ -281,12 +319,16 @@ The json-depth cases nest the file four levels deeper than `limitJsonDepth`; a p
 default depth bound is lower, such as serde_json's 128, needs it raised.
 
 `outcome` is `"ok"`, or `{kind, code}` for the error the case must raise. A case at the limit is
-`"ok"`, except `json-depth-600`, whose arrays also break other load rules (AST depth, the derived
+`"ok"`, except `name-unknown-256` and `json-depth-600`, whose arrays also break other load rules (AST depth, the derived
 value's type): its outcome is `{kind}` alone, a load error with any code but its own. A case past
 the limit raises its own code. The `json-depth-canonical` cases are shallow source definitions
 whose canonical forms reach the limit and pass it. `typing: true` marks a load error that only typechecking finds. The two
 `exponent-pow` cases nest `pow` seven deep with exponent 16 and close with 7 or 8, reaching
 7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
+
+The `name-*` cases hold a name of 256 and of 257 characters. Those whose name need not be an
+identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
+`name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
 No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
 
@@ -338,7 +380,7 @@ node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
 
 ## Decisions
 
-The maintainer decided each item on 2026-12-07. Each is in
+The maintainer decided L1 to L5 on 2026-12-07 and L6 and L7 on 2026-12-18. Each is in
 [Annex C](../docs/spec-sketch.md#annex-c-open-items) with the number given. The numbers stay
 provisional until calibrated (Annex C item 16).
 
@@ -349,3 +391,5 @@ provisional until calibrated (Annex C item 16).
 | L3 | 113 | A bound on the digits of a numeral or a `q` | `limitDigits` stays 400, as [above](#units-exponents-and-digits) |
 | L4 | 114 | The shape of the static recurrence, a bound on `repeat` `max`, and a bound on the use sites the walks reach and, in step 4, the nodes they expand | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`; a use-site and node bound follows with calibration in M1a, and until then one that fires before the cycle check finishes can hide a `slotCycle` behind a limit error |
 | L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; no v1.0 limit bounds the depth of composed `children` and `inherits` chains. `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep; this gives one verdict whatever form a loader receives, where counting the form received would let a definition load as text and fail once embedded; `limitEmbedded` covers embedded supplied meshes |
+| L6 | 122 | A bound on the length of a name | `limitName`, 256 characters, a load error with a code of its own, since every limit of a document has one; what counts as a name, as [above](#names). Names past it are reported alone |
+| L7 | 123 | A bound on the report of a failed load, and on the memory that names within `limitName` can still take | at most 1,000 errors, each path at most 4,096 characters, with the total ([Load report](evaluation.md#load-report)). The peak-memory [watchdog](#watchdogs-and-per-file-limits) covers the rest, on a load as on an evaluation |

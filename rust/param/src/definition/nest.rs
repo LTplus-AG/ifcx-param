@@ -33,6 +33,15 @@ pub trait Resolve {
     fn meshes(&self) -> Option<&Meshes> {
         None
     }
+
+    /// Whether the host has run out of what it can spend on this load or evaluation, such as
+    /// memory: a watchdog (`spec/limits.md`, Watchdogs). Once true, the document or the instance
+    /// is pending, so it stays true until the load or evaluation ends. Asked before each op,
+    /// expression, table row and nested document, so it must be fast. `false`, the default, sets
+    /// no watchdog.
+    fn exhausted(&self) -> bool {
+        false
+    }
 }
 
 impl<F: Fn(&str, &str) -> Option<String>> Resolve for F {
@@ -60,6 +69,8 @@ pub(super) enum Nested {
     PinMismatch(String),
     /// The definition is on a cycle of refs: a chain of them returns to it.
     Cycle,
+    /// A watchdog stopped its load, which leaves the definition that uses it pending.
+    Pending,
 }
 
 /// A pin and its digest.
@@ -83,7 +94,7 @@ pub(super) struct Prepared {
 
 /// The nested definitions of one root load.
 pub(crate) struct Nest<'r> {
-    resolver: &'r dyn Resolve,
+    pub(super) resolver: &'r dyn Resolve,
     loaded: BTreeMap<Pin, Nested>,
     /// Depth(d) of each pin read and not on a cycle.
     depths: BTreeMap<Pin, u32>,
@@ -136,7 +147,10 @@ impl<'r> Nest<'r> {
                     (table.get_member("package"), table.get_member("digest"))
                 {
                     let path = format!("/tables/{}", super::token(name));
-                    let package = super::table::package(self.resolver, pin, digest, doc, &path);
+                    let package = match self.resolver.exhausted() {
+                        true => Err(LoadError::Pending { path }),
+                        false => super::table::package(self.resolver, pin, digest, doc, &path),
+                    };
                     packages.insert(name.clone(), package.map(Arc::new));
                 }
             }
@@ -179,6 +193,10 @@ impl<'r> Nest<'r> {
         let mut todo = starts.clone();
         while let Some(pin) = todo.pop() {
             if self.loaded.contains_key(&pin) || docs.contains_key(&pin) {
+                continue;
+            }
+            if self.resolver.exhausted() {
+                self.loaded.insert(pin, Nested::Pending);
                 continue;
             }
             let Some(doc) = self.read(&pin) else {
@@ -268,9 +286,9 @@ impl<'r> Nest<'r> {
         if let Some(doc) = self.candidates.get(pin) {
             return doc.clone();
         }
-        let doc = self
-            .resolver
-            .resolve(&pin.0, &pin.1)
+        let doc = (!self.resolver.exhausted())
+            .then(|| self.resolver.resolve(&pin.0, &pin.1))
+            .flatten()
             .and_then(|text| parse_document(&text).ok())
             .map(source_normalised)
             .filter(|doc| pin_of(doc).as_deref() == Some(&*pin.0))
@@ -284,10 +302,8 @@ impl<'r> Nest<'r> {
     fn load(&mut self, doc: Value) -> Nested {
         match Definition::load_any(doc, self) {
             Ok((def, ..)) => Nested::Loaded(Arc::new(def)),
-            Err(f) => Nested::Failed(
-                f.errors.iter().map(LoadError::registry_code).collect(),
-                f.bounds,
-            ),
+            Err(f) if matches!(f.errors[0], LoadError::Pending { .. }) => Nested::Pending,
+            Err(f) => Nested::Failed(f.errors.codes().clone(), f.bounds),
         }
     }
 }
@@ -301,6 +317,8 @@ pub(super) enum NotLoaded {
     /// It is valid as far as the crate checked it, and uses what the crate does not implement
     /// yet: its first such member's path and what it is.
     Unsupported { path: String, what: String },
+    /// A watchdog stopped its load.
+    Pending,
 }
 
 /// The slot candidate `pin` names, resolved and loaded on its own, in either form, with the pins
@@ -334,6 +352,7 @@ pub(super) fn load_candidate(
             path: path.clone(),
             what: what.clone(),
         },
+        Some(LoadError::Pending { .. }) => NotLoaded::Pending,
         e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),
     })
 }

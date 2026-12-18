@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Breaking:** `Definition::load` and `load_with` fail with `LoadErrors`, and `Document::load` and
+  `load_with` with `LoadErrors<Diagnostic>`, in place of a `Vec`. It reads as a slice and iterates
+  as the `Vec` did. It holds the first 1,000 load errors in field path order, `total()` counts them
+  all, and a path past 4,096 characters is cut (`spec/evaluation.md`, Load report).
+  `LoadErrors::<Diagnostic>::report_within` writes the total in `truncated`.
+- `definition`: a name of more than 256 characters in a definition or data package is the load
+  error `limitName` (`spec/limits.md`, Names), checked before any other rule.
+- `definition`, fix: a canonical document that fails its wire schema reports the first failure in
+  each of its declarations and the loader's errors, not the schema's first failure alone. A string
+  not in NFC is reported at its own path, not at `#`.
+- `definition`: add `Resolve::exhausted`, a watchdog the host sets, `false` by default. Once it is
+  true a load fails with the new `LoadError::Pending` and an evaluation with `Failure::Pending`. The
+  npm package sets it on wasm memory.
 - `document`, fix: `Document::run_case` takes typed literals only, as the spec says
   (`docs/spec-sketch.md`, Flex cases). A bare number for a quantity, 0 included, and a bare member
   id for an enum are `valueType`; they were read as stored values, so `2` for a length passed as
@@ -40,7 +53,7 @@
   computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
 - `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
   `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
-- `conformance`: `load.json` runs 28/28 and `resolution.json` 233/233.
+- `conformance`: `load.json` runs 31/31, `limits.json` 57/57 and `resolution.json` 233/233.
 - `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
   default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
   of a file in node path order, each `Given` as a composed node or as values, and

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{Failure, Run};
+use super::eval::{Failure, Meter, Run};
 use super::step4::Nodes;
 use super::{Definition, Frame, Member, OpKind, Solid, Target};
 use crate::hash::value_digest;
@@ -20,6 +20,7 @@ pub(super) fn compute(
     source_preimage: &Value,
     effective_profile: &[String],
     root_node: Option<(&Nodes<'_>, usize)>,
+    meter: &Meter<'_>,
 ) -> Result<BTreeMap<String, (Value, String)>, Failure> {
     let mut out = BTreeMap::new();
     for rep in effective_profile {
@@ -28,7 +29,7 @@ pub(super) fn compute(
         if !has_entries && !has_envelopes {
             continue;
         }
-        let pre = preimage_for(def, source_preimage, rep, root_node);
+        let pre = preimage_for(def, source_preimage, rep, root_node, meter)?;
         let digest = value_digest(&pre).map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
         out.insert(rep.clone(), (pre, digest));
     }
@@ -40,7 +41,9 @@ fn preimage_for(
     source_preimage: &Value,
     rep: &str,
     root_node: Option<(&Nodes<'_>, usize)>,
-) -> Value {
+    meter: &Meter<'_>,
+) -> Result<Value, Failure> {
+    meter.exhausted(|| "#".into())?;
     let mut seen = BTreeSet::new();
     let mut read_sites = BTreeSet::new();
     let mut slots = BTreeMap::new();
@@ -55,7 +58,8 @@ fn preimage_for(
         &mut seen,
         &mut read_sites,
         &mut slots,
-    );
+        meter,
+    )?;
 
     // Close `seen` transitively over root `derived` expressions.
     let mut stack: Vec<String> = seen.iter().cloned().collect();
@@ -116,7 +120,7 @@ fn preimage_for(
     if !slots.is_empty() {
         fields.insert("slots".to_string(), Value::Object(slots));
     }
-    Value::Object(fields)
+    Ok(Value::Object(fields))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -130,7 +134,8 @@ fn collect_definition(
     seen: &mut BTreeSet<String>,
     read_sites: &mut BTreeSet<String>,
     slots: &mut BTreeMap<String, Value>,
-) {
+    meter: &Meter<'_>,
+) -> Result<(), Failure> {
     let mut local_reads = BTreeSet::new();
     let mut ops = Vec::new();
     for entry in &def.entries {
@@ -207,7 +212,8 @@ fn collect_definition(
                                     cand_idx,
                                     slots,
                                     &mut local_reads,
-                                );
+                                    meter,
+                                )?;
                             }
                         }
                     }
@@ -225,7 +231,8 @@ fn collect_definition(
                             seen,
                             read_sites,
                             slots,
-                        );
+                            meter,
+                        )?;
                     }
                 }
             }
@@ -254,6 +261,7 @@ fn collect_definition(
             }
         }
     }
+    Ok(())
 }
 
 fn collect_slot_tree(
@@ -263,7 +271,10 @@ fn collect_slot_tree(
     cand_idx: usize,
     slots: &mut BTreeMap<String, Value>,
     root_reads: &mut BTreeSet<String>,
-) {
+    meter: &Meter<'_>,
+) -> Result<(), Failure> {
+    // A definition expands at each of its sites, so the slot paths can outgrow the documents.
+    meter.exhausted(|| "#".into())?;
     let cand_def = nodes.def(cand_idx);
     if cand_def.reads_handedness {
         root_reads.insert("handedness".into());
@@ -281,9 +292,11 @@ fn collect_slot_tree(
                 nested_cand,
                 slots,
                 root_reads,
-            );
+                meter,
+            )?;
         }
     }
+    Ok(())
 }
 
 fn collect_frame(frame: &Frame, out: &mut BTreeSet<String>) {

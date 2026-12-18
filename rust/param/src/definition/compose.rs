@@ -13,12 +13,12 @@ use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
-    Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
+    LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
 
-impl Loader {
+impl Loader<'_> {
     /// A `group` or a `switch`: its own members, then those every op takes. The ops it holds
     /// are queued in `work`.
     pub(super) fn structure<'v>(
@@ -347,6 +347,10 @@ impl Loader {
             Some(Nested::Cycle) => {
                 let e = at("load", format!("{pin} is on a cycle of refs"));
                 (Bounds::default(), vec![e])
+            }
+            Some(Nested::Pending) => {
+                let path = path.to_string();
+                (Bounds::default(), vec![LoadError::Pending { path }])
             }
             // Past `limitUseDepth`, Depth(d) passes it too, at `#`.
             Some(Nested::Failed(codes, bounds)) => {
