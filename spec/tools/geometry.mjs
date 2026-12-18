@@ -155,7 +155,7 @@ export function profileOutlines(p, trig) {
 const finiteLoops = (lp, what) => { for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v, what); };
 
 // A profile op's own frame: a valid frame that keeps the profile plane.
-function profileFrame(at) {
+export function profileFrame(at) {
   const F = frame(at); const m = leavesPlane(at);
   if (m) fail(`profile ${m} out of the plane`);
   return F;

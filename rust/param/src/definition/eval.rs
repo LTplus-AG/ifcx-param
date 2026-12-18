@@ -1439,10 +1439,8 @@ impl Run<'_> {
                 return Ok(None);
             }
         }
-        let frame = match &profile.at {
-            Some(at) => Some(self.profile_frame(at, &pp("at"))?),
-            None => None,
-        };
+        let at = profile.at.as_ref();
+        let frame = at.map(|at| self.profile_frame(at, &pp("at"))).transpose()?;
         let (mut record, mut outline) = match profile.op {
             // Its one member, `points` (`PROFILES`).
             "polygon" => self.polygon(&profile.members[0].1, &pp("points"))?,

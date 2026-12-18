@@ -9,7 +9,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { evaluator, effectiveProfile, sourcePreimage, isName, evaluationDigest, own } from '../../docs/examples/tools/lib.mjs';
-import { profileLoops, frame, leavesPlane } from './geometry.mjs';
+import { profileLoops, profileFrame } from './geometry.mjs';
 
 const SOLID_RECORDS = { block: 'extrude', extrude: 'extrude', revolve: 'revolve' };
 const PROFILES = {
@@ -30,21 +30,14 @@ const withAt = (op, frames, ev) => (op.at === undefined ? frames : [frameRecord(
 // The outline order of ops.md Outlines for a polygon, with its failures: the mesh code's outline.
 const polygonOutline = (points) => profileLoops({ op: 'polygon', points }).outer;
 
-// A profile's own frame is a valid one that keeps the profile plane (transforms-identity.md).
-function profileFrame(f) {
-  frame(f);
-  const m = leavesPlane(f);
-  if (m) throw new Error(`a profile frame whose ${m} leaves the profile plane`);
-  return f;
-}
-
 function profileRecord(p, ev) {
   // The profile's own `at` is the member `frame`, absent without one; the members beside it are
   // the unplaced ones (H1, Annex C item 54).
-  const own = p.at === undefined ? {} : { frame: profileFrame(frameRecord(p.at, ev)) };
-  if (p.op === 'polygon') return { profile: 'polygon', ...own, points: polygonOutline(ev(p.points)) };
+  const placed = p.at === undefined ? {} : { frame: frameRecord(p.at, ev) };
+  if (placed.frame) profileFrame(placed.frame); // the mesh code's tests
+  if (p.op === 'polygon') return { profile: 'polygon', ...placed, points: polygonOutline(ev(p.points)) };
   if (!Object.hasOwn(PROFILES, p.op)) throw new Error(`no record for profile ${p.op}`);
-  const r = { profile: p.op, ...own, origin: p.origin === undefined ? [0, 0] : ev(p.origin) };
+  const r = { profile: p.op, ...placed, origin: p.origin === undefined ? [0, 0] : ev(p.origin) };
   for (const m of PROFILES[p.op]) r[m] = ev(p[m]);
   return r;
 }
