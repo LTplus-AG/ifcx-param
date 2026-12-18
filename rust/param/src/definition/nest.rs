@@ -331,7 +331,7 @@ pub(super) fn load_candidate(
         .or(errors.first());
     Err(match first {
         Some(LoadError::Unsupported { path, what }) => NotLoaded::Unsupported {
-            path: path.clone(),
+            path: path.to_string(),
             what: what.clone(),
         },
         e => NotLoaded::Code(e.map_or("load", LoadError::registry_code)),

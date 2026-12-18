@@ -38,7 +38,7 @@ impl Loader {
         };
         let (when, at) = self.common(m, path, members, false)?;
         Some(Op {
-            path: format!("#{path}"),
+            path: self.paths.share(&format!("#{path}")),
             when,
             at,
             kind: kind?,
@@ -107,7 +107,7 @@ impl Loader {
                 keys = false;
             }
             let scope = self.scope_id;
-            out.insert(member.clone(), self.body(case, case_path, scope, work));
+            out.insert(member.clone(), self.body(case, &case_path, scope, work));
         }
         match (on, members, keys) {
             (Some(on), Some(_), true) => Some(OpKind::Switch { on, cases: out }),
@@ -166,14 +166,15 @@ impl Loader {
         });
         let keyless = match m.contains_key("key") {
             true => self.keyless().cloned(),
-            false => Some(format!("#{path}")),
+            false => Some(self.paths.share(&format!("#{path}"))),
         };
+        let repeat = self.paths.share(&format!("#{path}"));
         let outer = self.scope_id;
         let scope = inner.unwrap_or_else(|| self.scope.clone());
         let scope = self.new_scope(Scoped {
             scope,
             keyless,
-            repeat: Some(format!("#{path}")),
+            repeat: Some(repeat),
         });
         self.use_scope(scope);
         let key = m
@@ -181,7 +182,7 @@ impl Loader {
             .map(|key| self.expr(Some(key), &p("key"), &Type::String));
         self.use_scope(outer);
         let body = match m.get("body") {
-            Some(body) => Some(self.body(body, p("body"), scope, work)),
+            Some(body) => Some(self.body(body, &p("body"), scope, work)),
             None => {
                 self.report(invalid(&p("body"), "missing"));
                 None
@@ -301,7 +302,7 @@ impl Loader {
         };
         match (common, target, values, id) {
             (Some((when, at)), Some(target), Some(values), Some(id)) => Some(Op {
-                path: format!("#{path}"),
+                path: self.paths.share(&format!("#{path}")),
                 when,
                 at,
                 kind: OpKind::Use {

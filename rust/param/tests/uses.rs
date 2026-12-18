@@ -67,10 +67,7 @@ fn a_use_by_ref_loads_its_definition_through_the_resolver() {
         panic!("loads")
     };
     assert_eq!(errors[0].code, Some("unresolved"));
-    assert_eq!(
-        errors[0].path.as_deref(),
-        Some("#/representations/0/ops/0/ref")
-    );
+    assert_eq!(errors[0].path, Some("#/representations/0/ops/0/ref".into()));
 }
 
 #[test]
@@ -826,7 +823,7 @@ fn load_digests(root: &str, defs: &[(String, char, String)], calls: &Cell<usize>
                 format!(
                     "{} {}",
                     d.code.unwrap_or("-"),
-                    d.path.as_deref().unwrap_or("")
+                    d.path.as_ref().map(ToString::to_string).unwrap_or_default()
                 )
             })
             .collect(),

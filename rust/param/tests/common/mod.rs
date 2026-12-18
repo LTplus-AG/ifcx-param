@@ -92,7 +92,7 @@ pub fn load_counting(
                 format!(
                     "{} {}",
                     d.code.unwrap_or("-"),
-                    d.path.as_deref().unwrap_or("")
+                    d.path.as_ref().map(ToString::to_string).unwrap_or_default()
                 )
             })
             .collect()

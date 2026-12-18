@@ -95,6 +95,7 @@ impl<'d> Run<'d> {
                             code: "limitRecords",
                         });
                     }
+                    self.meter.text(record.text_bytes(), &op.path)?;
                     out.push(record);
                 }
             }
@@ -226,10 +227,10 @@ impl<'d> Run<'d> {
         let site = step_site(id, &self.keys);
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
         let default = |input: &str| format!("#/inputs/{}/default", token(input));
-        // The nested value tests that fail, by input, the first in input id order reported once
-        // every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then value tests),
-        // each with the `at` it lifts to a run further up.
-        let mut failed = BTreeMap::new();
+        // Of the nested value tests that fail, the one at the first input in input id order,
+        // reported once every binding has evaluated (`spec/evaluation.md`, step 6: bindings, then
+        // value tests), with the `at` it lifts to a run further up.
+        let mut failed: Option<(&str, _)> = None;
         // The nested slot inputs bound to a slot here whose value is a `default`, here or
         // further up, so a test of its member is reported `at` that `default` member.
         let mut passed = BTreeMap::new();
@@ -245,18 +246,16 @@ impl<'d> Run<'d> {
             }
             if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
                 // At the nested input, under the site; read at the binding, in this run.
-                failed.insert(
-                    input.as_str(),
-                    (
-                        Failure::Evaluation {
-                            code,
-                            path: nested(input),
-                            at: Some(path.clone()),
-                            source: None,
-                        },
-                        None,
-                    ),
+                let failure = (
+                    Failure::Evaluation {
+                        code,
+                        path: nested(input),
+                        at: Some(path.clone()),
+                        source: None,
+                    },
+                    None,
                 );
+                first(&mut failed, input, failure);
             }
             match (&declared.ty, &node.kind) {
                 // A slot binding is a bare reference to a slot input, typed at load. When the
@@ -333,7 +332,7 @@ impl<'d> Run<'d> {
                             )
                         }
                     };
-                    failed.insert(input.as_str(), failure);
+                    first(&mut failed, input, failure);
                 }
                 if (shared || self.sites.is_some()) && declared.ty != Type::Slot {
                     bound.insert(input.as_str(), json(&v));
@@ -345,7 +344,7 @@ impl<'d> Run<'d> {
             }
         }
         // An input set by neither reads its default, which passed its test at load.
-        if let Some((failure, lifted)) = failed.into_values().next() {
+        if let Some((failure, lifted)) = failed.map(|(_, f)| f) {
             self.lifted = lifted;
             return Err(failure);
         }
@@ -361,6 +360,9 @@ impl<'d> Run<'d> {
             }
         }
         if shared {
+            // The site, held three times, and the values the child's `sourceHash` preimage holds.
+            let held: usize = stored.iter().map(|(k, v)| k.len() + v.text_bytes()).sum();
+            self.meter.text(3 * site.len() + held, &op.path)?;
             let frames = frame
                 .into_iter()
                 .chain(self.frames.iter().rev().cloned())
@@ -446,12 +448,6 @@ impl<'d> Run<'d> {
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
         nested.finish_packages();
-        self.packages.extend(
-            nested
-                .packages
-                .into_iter()
-                .map(|(name, pair)| (format!("{site}/{name}"), pair)),
-        );
         self.records = nested.records;
         self.steps = nested.steps;
         self.meter = nested.meter;
@@ -476,6 +472,20 @@ impl<'d> Run<'d> {
             }
             return Err(f);
         }
+        // The site is written in front of all of these: charged before any of it is.
+        let held = records.len()
+            + nested.packages.len()
+            + nested.child_order.len()
+            + nested.children.len()
+            + nested.uses.len();
+        let text = (held + 1).saturating_mul(site.len() + 1);
+        self.meter.text(text, &op.path)?;
+        self.packages.extend(
+            nested
+                .packages
+                .into_iter()
+                .map(|(name, pair)| (format!("{site}/{name}"), pair)),
+        );
         for mut record in records {
             if let Value::Object(m) = &mut record {
                 if let Some(Value::String(path)) = m.get_mut("path") {
@@ -541,5 +551,13 @@ impl<'d> Run<'d> {
             steps.push(Step::Leave);
         }
         steps.extend(ops.iter().rev().map(|&i| Step::Op(i)));
+    }
+}
+
+/// Keeps in `failed` the failure of the first input in input id order, and no other: each holds
+/// the use site.
+fn first<'i, F>(failed: &mut Option<(&'i str, F)>, input: &'i str, failure: F) {
+    if failed.as_ref().map_or(true, |(held, _)| input < *held) {
+        *failed = Some((input, failure));
     }
 }

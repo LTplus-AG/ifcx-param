@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::Resolve;
-use ifcx_param::document::{report, Document, Form};
+use ifcx_param::document::{report, Diagnostic, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
@@ -29,7 +29,8 @@ impl Resolve for Documents {
 #[wasm_bindgen]
 impl ParamDocument {
     /// Loads a definition document from JSON text, in source or canonical form. Throws, as a
-    /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load.
+    /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load, or a
+    /// plain message when that report would pass [`MAX_REPORT`].
     pub fn load(text: &str) -> Result<ParamDocument, String> {
         Self::load_with(text, Vec::new())
     }
@@ -48,7 +49,7 @@ impl ParamDocument {
         }
         Document::load_with(text, &found)
             .map(|doc| Self(doc, found))
-            .map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
+            .map_err(|d| load_report(&d))
     }
 
     /// `source` or `canonical`: the form the document was written in.
@@ -97,4 +98,48 @@ pub fn version() -> String {
 /// `v` as RFC 8785 text; an error message when it holds a number JSON cannot write.
 fn json(v: &Value) -> Result<String, String> {
     canonical_string(v).map_err(|e| e.to_string())
+}
+
+/// The most text, in bytes, a load report may hold. Every load error is reported with its full
+/// path (`spec/evaluation.md`, E2), so a document of 1 MB can ask for gigabytes; the report and its
+/// JSON together have to fit in 4 GiB of wasm memory and in one JavaScript string.
+const MAX_REPORT: usize = 268_435_456;
+
+/// The JSON report of the load errors `d`, or a message when it is too large to write.
+fn load_report(d: &[Diagnostic]) -> String {
+    let bytes = d.iter().fold(0usize, |sum, d| {
+        let path = d.path.as_ref().map_or(0, |p| p.len());
+        let source = d.source.as_ref().map_or(0, |s| s.pointer.len());
+        sum.saturating_add(path + source + d.message.len())
+    });
+    if bytes > MAX_REPORT {
+        let (n, mb) = (d.len(), bytes / 1_000_000);
+        return format!("the document does not load: {n} errors whose report takes {mb} MB");
+    }
+    json(&report(d)).unwrap_or_else(|e| e)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A document whose report is too large gives a message, not a trap: 3,000 unknown members
+    /// under one name of 100,000 characters.
+    #[test]
+    fn a_report_too_large_to_write_is_a_message() {
+        let document = |name: usize, members: usize| {
+            let unknown: String = (0..members).map(|i| format!(r#","u{i}":1"#)).collect();
+            let name = "P".repeat(name);
+            format!(
+                r#"{{"form":"source","kind":"definition","id":"example.org/a","version":"1.0.0","language":"ifcx-param/1.0","properties":{{"org.example::prop::{name}":{{"expr":"= 1"{unknown}}}}},"representations":[]}}"#
+            )
+        };
+        let error = |text: &str| ParamDocument::load(text).err().expect("does not load");
+        let large = error(&document(100_000, 3_000));
+        assert_eq!(
+            large,
+            "the document does not load: 3000 errors whose report takes 300 MB"
+        );
+        assert!(error(&document(10, 3)).starts_with(r#"{"diagnostics":["#));
+    }
 }

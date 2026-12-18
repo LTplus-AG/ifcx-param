@@ -170,13 +170,13 @@ impl core::marker::StructuralPartialEq for ifcx_param::definition::Handedness
 pub ifcx_param::definition::LoadError::Invalid
 pub ifcx_param::definition::LoadError::Invalid::code: &'static str
 pub ifcx_param::definition::LoadError::Invalid::message: alloc::string::String
-pub ifcx_param::definition::LoadError::Invalid::path: alloc::string::String
+pub ifcx_param::definition::LoadError::Invalid::path: ifcx_param::definition::FieldPath
 pub ifcx_param::definition::LoadError::Invalid::source: core::option::Option<ifcx_param::definition::SourceSpan>
 pub ifcx_param::definition::LoadError::Unsupported
-pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
+pub ifcx_param::definition::LoadError::Unsupported::path: ifcx_param::definition::FieldPath
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
 impl ifcx_param::definition::LoadError
-pub fn ifcx_param::definition::LoadError::path(&self) -> &str
+pub fn ifcx_param::definition::LoadError::path(&self) -> &ifcx_param::definition::FieldPath
 pub fn ifcx_param::definition::LoadError::registry_code(&self) -> &'static str
 impl core::clone::Clone for ifcx_param::definition::LoadError
 pub fn ifcx_param::definition::LoadError::clone(&self) -> ifcx_param::definition::LoadError
@@ -274,6 +274,26 @@ pub fn ifcx_param::definition::Evaluation::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Evaluation
+pub struct ifcx_param::definition::FieldPath(_)
+impl ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::len(&self) -> usize
+impl core::clone::Clone for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::clone(&self) -> ifcx_param::definition::FieldPath
+impl core::cmp::Eq for ifcx_param::definition::FieldPath
+impl core::cmp::PartialEq for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::eq(&self, other: &Self) -> bool
+impl core::cmp::PartialEq<&str> for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::eq(&self, other: &&str) -> bool
+impl core::cmp::PartialEq<str> for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::eq(&self, other: &str) -> bool
+impl core::convert::From<&str> for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::from(text: &str) -> Self
+impl core::convert::From<alloc::string::String> for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::from(text: alloc::string::String) -> Self
+impl core::fmt::Debug for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::definition::FieldPath
+pub fn ifcx_param::definition::FieldPath::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ifcx_param::definition::Meshes(_)
 impl ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::insert(&mut self, digest: impl core::convert::Into<alloc::string::String>, bytes: &str) -> core::result::Result<(), &'static str>
@@ -289,7 +309,7 @@ impl core::fmt::Debug for ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Meshes
 #[non_exhaustive] pub struct ifcx_param::definition::SourceSpan
-pub ifcx_param::definition::SourceSpan::pointer: alloc::string::String
+pub ifcx_param::definition::SourceSpan::pointer: ifcx_param::definition::FieldPath
 pub ifcx_param::definition::SourceSpan::span: ifcx_param::expr::Span
 impl core::clone::Clone for ifcx_param::definition::SourceSpan
 pub fn ifcx_param::definition::SourceSpan::clone(&self) -> ifcx_param::definition::SourceSpan
@@ -349,7 +369,7 @@ pub ifcx_param::document::Diagnostic::check: core::option::Option<alloc::string:
 pub ifcx_param::document::Diagnostic::code: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::kind: core::option::Option<&'static str>
 pub ifcx_param::document::Diagnostic::message: alloc::string::String
-pub ifcx_param::document::Diagnostic::path: core::option::Option<alloc::string::String>
+pub ifcx_param::document::Diagnostic::path: core::option::Option<ifcx_param::definition::FieldPath>
 pub ifcx_param::document::Diagnostic::pending: bool
 pub ifcx_param::document::Diagnostic::pointer: core::option::Option<alloc::string::String>
 pub ifcx_param::document::Diagnostic::source: core::option::Option<ifcx_param::definition::SourceSpan>

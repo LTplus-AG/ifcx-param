@@ -38,7 +38,7 @@ fn load_paths(text: &str) -> Option<Vec<String>> {
     Document::load(text).err().map(|errors| {
         errors
             .iter()
-            .map(|d| d.path.clone().unwrap_or_default())
+            .map(|d| d.path.as_ref().unwrap().to_string())
             .collect()
     })
 }
@@ -55,7 +55,10 @@ fn flex(text: &str, given: &str) -> Option<(&'static str, String)> {
         return None;
     }
     let d = &flex.diagnostics()[0];
-    Some((d.code.expect("a code"), d.path.clone().expect("a path")))
+    Some((
+        d.code.expect("a code"),
+        d.path.as_ref().expect("a path").to_string(),
+    ))
 }
 
 fn fails(code: &'static str, path: &str) -> Option<(&'static str, String)> {
@@ -305,7 +308,7 @@ fn load_messages(text: &str) -> Vec<String> {
     match Document::load(text) {
         Err(errors) => errors
             .iter()
-            .map(|d| format!("{}: {}", d.path.as_deref().unwrap_or(""), d.message))
+            .map(|d| format!("{}: {}", d.path.as_ref().unwrap(), d.message))
             .collect(),
         Ok(_) => Vec::new(),
     }

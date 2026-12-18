@@ -85,7 +85,9 @@ work, which grows faster than the points (ruled 2026-12-11). A polygon near `lim
 therefore load and leave its instance pending: the comb of the `points-10000` vector does under
 the reference evaluator, while one of 3,000 points takes under half the budget. What one step is, is the
 implementation's; the reference evaluator charges one per point or corner an ear test reads and one
-per pair of edges compared. When
+per pair of edges compared. The reference evaluator charges the text its records, use sites and
+shared children's values hold, ids and URIs included, to the peak-memory watchdog, at 128 MiB per
+instance. When
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
 partial results and, like the remaining ones, keeps its stored geometry and is

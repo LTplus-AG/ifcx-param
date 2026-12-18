@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
+    Definition, Evaluation, Failure, FieldPath, LoadError, Member, Nest, Paths, Resolve, SourceSpan,
 };
 use crate::jcs::{parse_document, Value};
 
@@ -63,7 +63,7 @@ pub struct Diagnostic {
     /// The registry code; `None` for a failed check and a pending instance.
     pub code: Option<&'static str>,
     /// The field path of the member where the failure arose, `#/derived/area/expr`.
-    pub path: Option<String>,
+    pub path: Option<FieldPath>,
     /// For an error in a derived value, the field path of the member that read it.
     pub at: Option<String>,
     /// For a failed check, the check's field path.
@@ -114,9 +114,10 @@ impl Document {
         };
         let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
         let (definition, canonical, document) = loaded.map_err(|f| {
+            let mut paths = Paths::default();
             f.errors
                 .into_iter()
-                .map(Diagnostic::load)
+                .map(|e| Diagnostic::load(e, &mut paths))
                 .collect::<Vec<_>>()
         })?;
         Ok(Self {
@@ -325,9 +326,21 @@ impl Diagnostic {
         }
     }
 
-    fn load(e: LoadError) -> Self {
-        let message = e.to_string();
-        let path = Some(format!("#{}", e.path()));
+    /// The diagnostic of `e`, its path shared with those before it in `paths`. The message
+    /// quotes the path only when that is short.
+    fn load(e: LoadError, paths: &mut Paths) -> Self {
+        const QUOTED: usize = 400;
+        let path = format!("#{}", e.path());
+        let message = match &e {
+            LoadError::Invalid { code, message, .. } if path.len() > QUOTED => {
+                format!("{code}: {message}")
+            }
+            LoadError::Unsupported { what, .. } if path.len() > QUOTED => {
+                format!("not supported yet: {what}")
+            }
+            e => e.to_string(),
+        };
+        let path = Some(paths.share(&path));
         match e {
             LoadError::Invalid { code, source, .. } => Self {
                 path,
@@ -370,7 +383,7 @@ impl Diagnostic {
                 at,
                 source,
             } => vec![Self {
-                path: Some(path.clone()),
+                path: Some(path.as_str().into()),
                 at: at.clone(),
                 source: source.clone(),
                 ..Self::new(Some("evaluation"), Some(code), message)
@@ -383,7 +396,7 @@ impl Diagnostic {
                 key,
                 pointer,
             } => vec![Self {
-                path: Some(path.clone()),
+                path: Some(path.as_str().into()),
                 attribute: Some(key.clone()),
                 pointer: Some(pointer.clone()),
                 ..Self::new(Some("evaluation"), Some(code), message)
@@ -394,11 +407,11 @@ impl Diagnostic {
                 ..Self::new(Some("evaluation"), Some(code), message)
             }],
             Failure::Load { code, path } => vec![Self {
-                path: Some(path.clone()),
+                path: Some(path.as_str().into()),
                 ..Self::new(Some("load"), Some(code), message)
             }],
             Failure::Pending { path } => vec![Self {
-                path: Some(path.clone()),
+                path: Some(path.as_str().into()),
                 pending: true,
                 ..Self::new(None, None, message)
             }],
@@ -413,7 +426,7 @@ impl Diagnostic {
             } => vec![Self {
                 attribute: key.clone(),
                 pointer: pointer.clone(),
-                path: path.as_ref().map(|p| format!("#{p}")),
+                path: path.as_ref().map(|p| format!("#{p}").into()),
                 ..Self::new(Some("load"), Some(code), message)
             }],
             Failure::SlotCycle { key, .. } => vec![Self {
@@ -423,7 +436,7 @@ impl Diagnostic {
             Failure::Unsupported {
                 path, at, source, ..
             } => vec![Self {
-                path: Some(path.clone()),
+                path: Some(path.as_str().into()),
                 at: at.clone(),
                 source: source.clone(),
                 ..Self::new(None, Some("unsupported"), message)
@@ -443,7 +456,10 @@ impl Diagnostic {
         };
         put("kind", self.kind);
         put("code", self.code);
-        put("path", self.path.as_deref());
+        put(
+            "path",
+            self.path.as_ref().map(FieldPath::to_string).as_deref(),
+        );
         put("at", self.at.as_deref());
         put("check", self.check.as_deref());
         put("attribute", self.attribute.as_deref());
@@ -453,7 +469,7 @@ impl Diagnostic {
             ("message".to_string(), Value::String(self.message.clone())),
         ]);
         if let Some(s) = &self.source {
-            out.insert("pointer".into(), Value::String(s.pointer.clone()));
+            out.insert("pointer".into(), Value::String(s.pointer.to_string()));
             out.insert("start".into(), Value::Number(s.span.start as f64));
             out.insert("end".into(), Value::Number(s.span.end as f64));
         }
@@ -462,7 +478,7 @@ impl Diagnostic {
 }
 
 fn json_error(e: crate::jcs::JcsError) -> Diagnostic {
-    Diagnostic::load(LoadError::from_json(e))
+    Diagnostic::load(LoadError::from_json(e), &mut Paths::default())
 }
 
 /// An object without its member `key`.

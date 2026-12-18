@@ -245,7 +245,7 @@ fn a_typing_error_in_a_derived_value_has_its_span() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path.as_deref(), Some("#/derived/area/expr"));
+    assert_eq!(d[0].path, Some("#/derived/area/expr".into()));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/derived/area/expr");
     assert_eq!((s.span.start, s.span.end), (1, 10));
@@ -259,7 +259,7 @@ fn a_property_object_points_at_its_expr() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path.as_deref(), Some("#/properties/Width"));
+    assert_eq!(d[0].path, Some("#/properties/Width".into()));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/properties/Width/expr");
 }
@@ -274,7 +274,7 @@ fn an_evaluation_error_points_at_the_item_of_an_array() {
     let d = flex.diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, Some("divisionByZero"));
-    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+    assert_eq!(d[0].path, Some("#/representations/0/ops/0/x".into()));
     let s = d[0].source.as_ref().expect("a span");
     assert_eq!(s.pointer, "/representations/0/ops/0/x/1");
     assert_eq!((s.span.start, s.span.end), (1, 18));
@@ -394,7 +394,7 @@ fn source_review_probes() {
     let d = errors(&source(op));
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].kind, Some("load"));
-    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/at"));
+    assert_eq!(d[0].path, Some("#/representations/0/ops/0/at".into()));
 
     // A broken enum is reported once, not again at each reader of its members that are ids.
     let text = source(
@@ -404,7 +404,7 @@ fn source_review_probes() {
     );
     let d = errors(&text);
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].path.as_deref(), Some("#/enums/E"));
+    assert_eq!(d[0].path, Some("#/enums/E".into()));
 
     // A member of the wrong type has the span of its whole text.
     let text = source(
@@ -469,10 +469,7 @@ fn a_flex_case_leaves_an_optional_material_unset() {
     let d = doc.flex(&BTreeMap::new(), &[]).diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, Some("unsetInput"));
-    assert_eq!(
-        d[0].path.as_deref(),
-        Some("#/representations/0/ops/0/material")
-    );
+    assert_eq!(d[0].path, Some("#/representations/0/ops/0/material".into()));
     // Nothing reads it: the instance evaluates, and `sourceHash` holds it as null.
     let guarded = load(&text.replace(
         r#""op": "block","#,

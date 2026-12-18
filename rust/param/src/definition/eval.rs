@@ -16,8 +16,8 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
-    Solid, SourceSpan, UNTYPED,
+    item, token, utf16_order, Definition, FieldPath, Frame, Input, Member, Op, Port, PortMember,
+    Profile, Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -108,7 +108,8 @@ pub enum Failure {
         code: &'static str,
     },
     /// A watchdog stopped the instance (`spec/limits.md`, Watchdogs): it is pending, nothing is
-    /// baked and no error is reported. Watchdogs bound polygon work and actual lookup scans.
+    /// baked and no error is reported. Watchdogs bound polygon work, actual lookup scans and the
+    /// text of the records.
     Pending {
         /// The field path of the member whose work tripped it.
         path: String,
@@ -1036,11 +1037,21 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
     })
 }
 
+/// The bytes of strings and member names an instance's records, use sites and shared children's
+/// values may hold, over every use it expands: this evaluator's part of the peak-memory watchdog
+/// (`spec/limits.md`, Watchdogs). Ids and URIs have no length limit, and each record repeats the
+/// ids of its use site, so the records limit alone does not bound them. The results and their
+/// JSON hold a few copies, which at this size stay under the watchdog's 1 GiB. An instance at
+/// the records limit may spend over 1,300 bytes on each record.
+pub(super) const MAX_TEXT: usize = 134_217_728;
+
 /// A single budget moves through all uses, including generated children.
 pub(super) struct Meter {
     scans: LookupMeter,
     lookups: LookupMeter,
     list_bytes: usize,
+    /// The bytes of text the results may still hold ([`MAX_TEXT`]).
+    text: usize,
 }
 
 impl Meter {
@@ -1049,7 +1060,20 @@ impl Meter {
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
+            text: MAX_TEXT,
         }
+    }
+
+    /// Charges `bytes` of text the results will hold, before it is written: the instance is
+    /// pending at field path `path` once they pass [`MAX_TEXT`].
+    pub(super) fn text(&mut self, bytes: usize, path: &FieldPath) -> Result<(), Failure> {
+        self.text = self
+            .text
+            .checked_sub(bytes)
+            .ok_or_else(|| Failure::Pending {
+                path: path.to_string(),
+            })?;
+        Ok(())
     }
 
     // Called just before a real scan, including eager trace work and diagnostic
@@ -1328,7 +1352,8 @@ impl Run<'_> {
         material: Option<&String>,
         solid: &Solid,
     ) -> Result<Option<Value>, Failure> {
-        let p = |m: &str| format!("{}/{m}", op.path);
+        let path = op.path.to_string();
+        let p = |m: &str| format!("{path}/{m}");
         let mut frames: Vec<Value> = self.at(op)?.into_iter().collect();
         frames.extend(self.frames.iter().rev().cloned());
         let kind = match solid {
@@ -1338,7 +1363,7 @@ impl Run<'_> {
         };
         let mut r = BTreeMap::from([
             ("record".to_string(), Value::String(kind.into())),
-            ("path".to_string(), Value::String(op.path.clone())),
+            ("path".to_string(), Value::String(path.clone())),
             ("frames".to_string(), Value::Array(frames)),
         ]);
         // `material` is read where its name falls among the members.
@@ -1362,7 +1387,7 @@ impl Run<'_> {
                 self.check_cap(
                     polygon::rectangle_cap,
                     &[[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
-                    &op.path,
+                    &path,
                 )?;
                 r.insert("block".into(), Value::Object(block));
             }
@@ -1373,7 +1398,7 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, outline)) = self.profile(profile, &op.path)? else {
+                let Some((prof, outline)) = self.profile(profile, &path)? else {
                     return Ok(None);
                 };
                 self.profile_cap(&prof, &outline, &p("profile"))?;
@@ -1383,7 +1408,7 @@ impl Run<'_> {
                 let a = self.eval(angle, &p("angle"))?;
                 r.insert("angle".into(), json(&a));
                 self.material(op, material, &mut r)?;
-                let prof = self.profile(profile, &op.path)?;
+                let prof = self.profile(profile, &path)?;
                 // O7: the profile, then the angle, then x < 0; the angle even when the
                 // profile's `when` is false (O1).
                 if !matches!(a, Val::Number(a) if segments(a).is_some()) {
@@ -1602,7 +1627,7 @@ impl Run<'_> {
         };
         let key = (self.key.clone(), part.clone());
         if self.parts.entry(key).or_insert_with(|| material.clone()) != material {
-            return Err(Self::fail(op.path.clone(), "partMaterial"));
+            return Err(Self::fail(op.path.to_string(), "partMaterial"));
         }
         Ok(())
     }

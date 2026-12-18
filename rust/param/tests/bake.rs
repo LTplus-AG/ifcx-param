@@ -831,7 +831,7 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
     let at = format!("/representations/{}/identifier", entries.len() - 1);
     match Definition::load(&canon(&doc)).err().as_deref() {
         Some([LoadError::Invalid { code, path, .. }]) => {
-            assert_eq!((*code, path.as_str()), ("load", at.as_str()))
+            assert_eq!((*code, path.to_string().as_str()), ("load", at.as_str()))
         }
         other => panic!("one load error, got {other:?}"),
     }
@@ -857,7 +857,7 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
         .map(|e| match e {
             LoadError::Invalid {
                 code: "load", path, ..
-            } => path.clone(),
+            } => path.to_string(),
             other => panic!("a load error, got {other:?}"),
         })
         .collect();

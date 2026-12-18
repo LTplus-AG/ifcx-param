@@ -62,7 +62,10 @@ fn load_error(text: &str) -> (Option<&'static str>, Option<String>) {
     let Err(errors) = Document::load(text) else {
         panic!("loads")
     };
-    (errors[0].code, errors[0].path.clone())
+    (
+        errors[0].code,
+        errors[0].path.as_ref().map(ToString::to_string),
+    )
 }
 
 #[test]
@@ -87,7 +90,7 @@ fn a_lookup_that_selects_no_row_fails() {
         panic!("evaluates")
     };
     assert_eq!(d[0].code, Some("lookupMiss"));
-    assert_eq!(d[0].path.as_deref(), Some("#/derived/x/expr"));
+    assert_eq!(d[0].path, Some("#/derived/x/expr".into()));
 }
 
 /// Using a `null` cell is `unsetCell` (Annex C item 60): at the member that holds the lookup, and
@@ -101,7 +104,7 @@ fn a_lookup_that_reads_a_null_cell_fails() {
     };
     assert_eq!(d[0].kind, Some("evaluation"));
     assert_eq!(d[0].code, Some("unsetCell"));
-    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+    assert_eq!(d[0].path, Some("#/representations/0/ops/0/x".into()));
     let derived =
         r#"{"v": {"type": "integer", "expr": "= lookup(sizes, [2 m], \"v\", \"exact\")"}}"#;
     let unread = derived_values(&definition("t", &opened, derived, BLOCK)).unwrap();
@@ -315,7 +318,7 @@ fn an_error_after_a_lookup_points_at_its_item() {
     assert_eq!(d[0].code, Some("divisionByZero"));
     let source = d[0].source.as_ref().expect("a span");
     assert!(
-        source.pointer.ends_with("/points/0/1"),
+        source.pointer.to_string().ends_with("/points/0/1"),
         "{}",
         source.pointer
     );
@@ -373,10 +376,7 @@ fn a_derived_value_past_the_limit_trips_only_where_read() {
         panic!("evaluates")
     };
     assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(
-        (d[0].code, d[0].path.as_deref()),
-        (Some("limitLookup"), None)
-    );
+    assert_eq!((d[0].code, &d[0].path), (Some("limitLookup"), &None));
 }
 
 #[test]
@@ -452,7 +452,11 @@ fn scan_watchdog_counts_unread_values_and_expanded_uses() {
         let d = &diagnostics[0];
         assert!(d.pending && d.code.is_none(), "{d:?}");
         assert!(
-            d.path.as_deref().unwrap().starts_with("b#/derived/"),
+            d.path
+                .as_ref()
+                .unwrap()
+                .to_string()
+                .starts_with("b#/derived/"),
             "{d:?}"
         );
     }
@@ -470,7 +474,7 @@ fn a_direct_scan_over_the_watchdog_leaves_a_check_pending() {
     assert_eq!(diagnostics.len(), 1);
     let d = &diagnostics[0];
     assert!(d.pending && d.code.is_none(), "{d:?}");
-    assert_eq!(d.path.as_deref(), Some("#/checks/extra"));
+    assert_eq!(d.path, Some("#/checks/extra".into()));
 }
 
 #[test]

@@ -84,7 +84,7 @@ fn load_errors(text: &str) -> Vec<(&'static str, String)> {
         Err(errors) => errors
             .iter()
             .map(|e| match e {
-                LoadError::Invalid { code, path, .. } => (*code, path.clone()),
+                LoadError::Invalid { code, path, .. } => (*code, path.to_string()),
                 other => panic!("{other:?}"),
             })
             .collect(),
