@@ -90,10 +90,6 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Frames and placements.
-    Frames,
-    /// Mesh generation.
-    Geometry,
     /// A definition document the vectors name and do not hold, a pin two different documents
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
@@ -108,8 +104,6 @@ pub enum NotYet {
 impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Frames => "needs frames",
-            Self::Geometry => "needs geometry",
             Self::Definition => "needs a definition the vectors do not hold",
             Self::Subset => "needs evaluation beyond the slice subset",
             Self::Limit => "needs the limit or its code",
@@ -263,10 +257,7 @@ pub fn run_with(kind: Kind, source: &str, documents: &[&str]) -> Result<Report, 
             if !ids.insert(id.clone()) {
                 return Err(format!("{list}[{i}]: duplicate case id {id:?}"));
             }
-            let outcome = match layout.cases {
-                Cases::Run(check) => check(&ctx, list, case),
-                Cases::NotYet(why) => Outcome::NotYet(why),
-            };
+            let outcome = (layout.check)(&ctx, list, case);
             report.cases.push(CaseResult { id, outcome });
         }
     }
@@ -350,17 +341,13 @@ impl Docs {
 struct Layout {
     lists: &'static [&'static str],
     other: &'static [&'static str],
-    cases: Cases,
+    check: Check,
     /// Case ids are unique within a list only, and are prefixed with it.
     per_list: bool,
 }
 
-/// How a kind's cases run: by a checker taking the file, the case's list and the case, or not
-/// yet.
-enum Cases {
-    Run(fn(&Ctx, &str, &Value) -> Outcome),
-    NotYet(NotYet),
-}
+/// A kind's checker: it takes the file, the case's list and the case.
+type Check = fn(&Ctx, &str, &Value) -> Outcome;
 
 fn layout(kind: Kind) -> Layout {
     const HASHES: &[&str] = &[
@@ -376,59 +363,55 @@ fn layout(kind: Kind) -> Layout {
         "dependencies",
         "scenarios",
     ];
-    let (lists, other, cases): (&[_], &[_], _) = match kind {
-        Kind::Lowering => (
-            &["cases"],
-            &["description", "scope", "hosts"],
-            Cases::Run(|x, _, c| lowering::run(x.file, c)),
-        ),
-        Kind::Expressions => (
-            &["cases"],
-            &["description", "scope"],
-            Cases::Run(|x, _, c| expressions::run(x.file, c)),
-        ),
+    let (lists, other, check): (&[_], &[_], Check) = match kind {
+        Kind::Lowering => (&["cases"], &["description", "scope", "hosts"], |x, _, c| {
+            lowering::run(x.file, c)
+        }),
+        Kind::Expressions => (&["cases"], &["description", "scope"], |x, _, c| {
+            expressions::run(x.file, c)
+        }),
         Kind::Resolution => (
             &["cases"],
             &["format", "description", "definitions", "pins", "meshes"],
-            Cases::Run(|x, _, c| resolution::run(x.file, c)),
+            |x, _, c| resolution::run(x.file, c),
         ),
         Kind::Identity => (
             &["cases", "errors", "globalIds"],
             &["spec", "namespace"],
-            Cases::Run(identity::run),
+            identity::run,
         ),
         Kind::Transforms => (
             &["cases", "placements", "errors"],
             &["spec"],
-            Cases::NotYet(NotYet::Frames),
+            geometry::transforms,
         ),
         Kind::Meshes => (
             &["round6", "segments", "segmentErrors", "cases", "errors"],
             &["spec"],
-            Cases::NotYet(NotYet::Geometry),
+            geometry::meshes,
         ),
-        Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
-        Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
+        Kind::Hashes => (HASHES, &["spec"], hashes::run),
+        Kind::Records => (&["trig", "examples"], &["spec", "documents"], records::run),
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
-            Cases::Run(|x, _, c| limits::run(x.file, c)),
+            |x, _, c| limits::run(x.file, c),
         ),
         Kind::FileLimits => (
             &["cases"],
             &["format", "description", "limits", "definitions"],
-            Cases::Run(|x, _, c| file_limits::run(x.file, c).unwrap_or_else(Outcome::Fail)),
+            |x, _, c| file_limits::run(x.file, c).unwrap_or_else(Outcome::Fail),
         ),
         Kind::Load => (
             &["cases"],
             &["format", "description", "pins", "meshes"],
-            Cases::Run(|x, _, c| load::run(x.file, c)),
+            |x, _, c| load::run(x.file, c),
         ),
     };
     Layout {
         lists,
         other,
-        cases,
+        check,
         per_list: kind == Kind::Hashes,
     }
 }
@@ -552,6 +535,39 @@ fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
+fn member<'a>(v: &'a Value, key: &str) -> Result<&'a Value, String> {
+    get(v, key).ok_or_else(|| format!("no {key}"))
+}
+
+/// Where `a` and `b` first differ, each number compared bit for bit (`-0` is not `0`): the JSON
+/// Pointer and both sides, a number as its `f64` debug form; `None` when equal.
+fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
+    let here = || Some(format!("at {at:?}, {} against {}", show(a), show(b)));
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) if x.to_bits() != y.to_bits() => here(),
+        (Value::Number(_), Value::Number(_)) => None,
+        (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => x
+            .iter()
+            .zip(y.values())
+            .find_map(|((k, v), w)| differ(v, w, &format!("{at}/{k}"))),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (v, w))| differ(v, w, &format!("{at}/{i}"))),
+        _ if a == b => None,
+        _ => here(),
+    }
+}
+
+/// A value for a message: a number as its `f64` debug form, which keeps `-0.0`.
+fn show(v: &Value) -> String {
+    match v {
+        Value::Number(x) => format!("{x:?}"),
+        other => canon(other),
+    }
+}
+
 fn entries(v: Option<&Value>) -> Vec<(&String, &Value)> {
     match v {
         Some(Value::Object(m)) => m.iter().collect(),
@@ -571,13 +587,13 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
 /// they do not hold, or one outside the slice subset, waits; so does a failed evaluation of a
 /// definition that names `handedness`, when `mirrored`, since the slice evaluates it as
-/// `normal`. Invalid values fail regardless.
+/// `normal`. Invalid values fail regardless. Without a `context`, `values` are a flex case's.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
     values: Option<&Value>,
     bake: Option<&Value>,
-    context: &crate::definition::Context,
+    context: Option<&crate::definition::Context>,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, Failure, LoadError};
     // Absent values are none given; anything else but an object, `null` included, is a bad vector.
@@ -614,7 +630,11 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    match def.evaluate_in(&owned(values), &profile, context, resolve) {
+    let result = match context {
+        Some(context) => def.evaluate_in(&owned(values), &profile, context, resolve),
+        None => def.flex(&owned(values), &profile, resolve).result,
+    };
+    match result {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
@@ -898,6 +918,7 @@ fn file_scope_fails(failed: &Failed) -> Option<String> {
         .map(|e| format!("the file's scope fails to load: {e}"))
 }
 
+mod geometry;
 mod resolution;
 
 mod lowering {
@@ -1617,10 +1638,6 @@ mod hashes {
         Ok(true)
     }
 
-    fn member<'a>(case: &'a Value, key: &str) -> Result<&'a Value, String> {
-        get(case, key).ok_or(format!("no {key}"))
-    }
-
     /// The digest an `ifcxparam::baked` marker holds, when there is one.
     fn marker(baked: Option<&Value>) -> Result<Option<&str>, String> {
         baked
@@ -1869,7 +1886,7 @@ mod hashes {
             Value::Array(vec![Value::String(rep.to_string())]),
         );
         let bake = Value::Object(profile);
-        let eval = match evaluate_case(ctx, key, Some(given), Some(&bake), &eval_ctx)? {
+        let eval = match evaluate_case(ctx, key, Some(given), Some(&bake), Some(&eval_ctx))? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
@@ -1914,7 +1931,7 @@ mod hashes {
         let eval_ctx = case_context(case)?;
         let bake = get(pre, "bakeProfile");
         let key = document_key(ctx, case, pin)?;
-        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, &eval_ctx)? {
+        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, Some(&eval_ctx))? {
             Ok(eval) => eval,
             Err(why) => return Ok(Err(Outcome::NotYet(why))),
         };
@@ -1982,7 +1999,8 @@ mod records {
     //! `Kind::Records`: a `trig` entry must be the reference math library's value, bit for bit.
     //! A worked example's definition, found by its digest, evaluated with its `values` under its
     //! `bakeProfile`, must give its `records` and `partition`; a definition outside the slice
-    //! subset waits.
+    //! subset waits. With `flex` the values are a flex case's, so an unset material reads its
+    //! default URI.
 
     use super::*;
     use crate::math;
@@ -2003,6 +2021,7 @@ mod records {
             ("records", Shape::Any),
             ("partition", Shape::Any),
             ("carrier", Shape::Any),
+            ("flex", Shape::Bool),
         ],
         &[],
     );
@@ -2045,12 +2064,14 @@ mod records {
 
     fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let digest = string(get(case, "digest")).ok_or("no digest")?;
+        let root = crate::definition::Context::default();
+        let flex = get(case, "flex") == Some(&Value::Bool(true));
         let eval = match evaluate_case(
             ctx,
             digest,
             get(case, "values"),
             get(case, "bakeProfile"),
-            &crate::definition::Context::default(),
+            (!flex).then_some(&root),
         )? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),

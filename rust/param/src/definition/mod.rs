@@ -44,7 +44,8 @@
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
 //! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
-//! 7).
+//! 7). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
+//! evaluation error for a computed value (decision 3).
 
 mod bake;
 mod body_key;
@@ -70,6 +71,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
 
+#[cfg(feature = "conformance")]
+pub(crate) use bake::{normal_length, orthogonal, round, triple, Placement};
 pub use bake::{stale_marker, Bake, BakeError, BakedChild, Stamp};
 pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
@@ -89,6 +92,7 @@ use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
 use crate::schema::check_definition;
 use crate::schema::pattern::{self, structural};
+use settable::Bound;
 
 /// Why a document did not load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,9 +280,8 @@ pub struct Definition {
     /// The checks in id order: id, expression, whether severity is `error`.
     checks: Vec<(String, Node, bool)>,
     /// The outputs step 7's canonical order evaluates after geometry: the properties in key
-    /// order, then the `ifc.occurrence` attributes in name order, each with its field path and
-    /// the pointer of its expression, which for a property written as an object is its `expr`.
-    outputs: Vec<(String, String, Node)>,
+    /// order, then the `ifc.occurrence` attributes in name order, then those of `ifc.type`.
+    outputs: Vec<Output>,
     /// Every op of the representations and envelopes; an op that holds others names them by
     /// their index here.
     graph: Vec<Op>,
@@ -432,6 +435,18 @@ struct Scoped {
     repeat: Option<String>,
 }
 
+/// A property or an `ifc` attribute.
+#[derive(Debug, Clone)]
+struct Output {
+    /// Its field path.
+    path: String,
+    /// The pointer of its expression, which for a property written as an object is its `expr`.
+    pointer: String,
+    node: Node,
+    /// The bound of an attribute's IFC type.
+    bound: Bound,
+}
+
 /// A port: its `when`, then its members in name order (`spec/evaluation.md`, item 4).
 #[derive(Debug, Clone)]
 struct Port {
@@ -458,6 +473,7 @@ const PORT_MEMBERS: &[&str] = &[
     "domain",
     "flow",
     "frame",
+    "height",
     "label",
     "nominalSize",
     "phases",
@@ -1403,7 +1419,7 @@ impl Loader {
         class: Option<&str>,
         inputs: &BTreeMap<String, Input>,
         derived: &BTreeMap<String, Derived>,
-    ) -> Vec<(String, String, Node)> {
+    ) -> Vec<Output> {
         let mut out = Vec::new();
         if let Some(p) = properties.and_then(|p| self.keep(obj(p, "/properties"))) {
             for (key, v) in utf16_order(p) {
@@ -1417,7 +1433,12 @@ impl Loader {
                     v => (Some(v), path.clone()),
                 };
                 if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
-                    out.push((format!("#{path}"), pointer, node));
+                    out.push(Output {
+                        path: format!("#{path}"),
+                        pointer,
+                        node,
+                        bound: Bound::None,
+                    });
                 }
             }
         }
@@ -1436,12 +1457,9 @@ impl Loader {
                 }
                 let path = format!("/ifc/{node}/{}", token(name));
                 // A key the class does not allow is reported once, its value not typed.
-                if self
-                    .keep(settable::check(class, node, name, v, &path))
-                    .is_none()
-                {
+                let Some(bound) = self.keep(settable::check(class, node, name, v, &path)) else {
                     continue;
-                }
+                };
                 let Some(typed) = self.typed(Some(v), &path, None, node == "occurrence") else {
                     continue;
                 };
@@ -1455,7 +1473,32 @@ impl Loader {
                         ));
                     }
                 }
-                out.push((format!("#{path}"), path, typed));
+                // The bound is the value kind's: an expression of another type is no measure.
+                let bound = match bound {
+                    Bound::Positive => match typecheck(&typed, &self.env) {
+                        Ok(Some(t)) if t.ty.fits(&length()) => Bound::Positive,
+                        _ => Bound::None,
+                    },
+                    Bound::None => Bound::None,
+                };
+                // A literal outside its bound; a computed value is tested at evaluation.
+                if let NodeKind::Lit(lit) = &typed.kind {
+                    if !bound.holds(&Val::from_lit(lit)) {
+                        self.report(LoadError::Invalid {
+                            code: "ifcBound",
+                            message: format!("ifc.{node}.{name} is not above zero"),
+                            source: SourceSpan::of(path.clone(), typed.span),
+                            path,
+                        });
+                        continue;
+                    }
+                }
+                out.push(Output {
+                    path: format!("#{path}"),
+                    pointer: path,
+                    node: typed,
+                    bound,
+                });
             }
         }
         out
@@ -2677,7 +2720,7 @@ impl Loader {
                     continue;
                 }
                 "code" | "nominalSize" => Some(Type::String),
-                "size" => Some(length()),
+                "size" | "height" => Some(length()),
                 "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),

@@ -51,7 +51,9 @@ node tools/schemas.mjs                  # regenerates the canonical definition s
 the reference computation of the mesh, frame and identity rules, gives; with `--write` it
 regenerates them. It also checks that the example elbow, basin bowl and handle `Body` meshes follow
 the mesh rules, that a `block` keeps its bounds, and that every profile kind, extruded and
-revolved, gives a closed, outward mesh with V8's trig. It needs no dependencies:
+revolved, gives a closed, outward mesh. Its `sin` and `cos` are `tools/trig.mjs`, a port of the
+pinned functions that it checks against `rust/param/tests/vectors/math.txt`. It needs no
+dependencies:
 
 ```sh
 node tools/vectors.mjs           # checks
