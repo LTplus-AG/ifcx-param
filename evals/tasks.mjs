@@ -6,7 +6,7 @@
 // `{id, prompt, attempts, heldOut?, target?, start?, only?, inputs?, between?, cases?, form?, own?,
 // finding?}` as score.mjs reads it; `heldOut` lists the examples `param_examples` must not serve while it runs.
 import { readFileSync } from 'node:fs';
-import { buildSeeds } from './seeds.mjs';
+import { buildSeeds, flexPath } from './seeds.mjs';
 
 const read = (path) => readFileSync(new URL(`../docs/examples/${path}`, import.meta.url), 'utf8');
 const hidden = (name) => JSON.parse(readFileSync(new URL(`hidden/${name}.json`, import.meta.url), 'utf8')).cases;
@@ -58,10 +58,10 @@ function feature() {
 const WHERE = 'the diagnostic\'s "path", or its "attribute" when it has no path; leave "path" out when it has neither';
 
 /** Task c: each seeded error. */
-const repair = ({ code, path, intent, doc, target, inputs }) => ({
+const repair = ({ code, path, flexPath: at, intent, doc, target, inputs }) => ({
   id: `repair-${code}`, attempts: 1,
   prompt: `This definition has one error, which shows when it is checked, evaluated or run through its flex cases. ${intent} Find the error and correct it with the smallest change that makes the definition say that. Keep every id, and keep the flex cases unless one is itself the error.\n\n${JSON.stringify(doc)}\n\n${ONE_BLOCK} {"code": the registry code of the error you found, "path": ${WHERE}, "doc": the complete corrected definition}.`,
-  finding: { code, path }, start: doc, target, inputs, cases: target.flex ?? [], own: target.flex && { given: target.flex, more: 0 },
+  finding: { code, path, ...(at && { flexPath: at }) }, start: doc, target, inputs, cases: target.flex ?? [], own: target.flex && { given: target.flex, more: 0 },
 });
 
 /** Task d: failing cases to explain. */
@@ -73,9 +73,10 @@ function explain() {
   delete open.inputs.splitters.range;
   open.properties['org.example::prop::Gap'] = '= gap';
   const failing = (doc, values) => ({ ...doc, flex: [{ values, expect: {} }] });
+  const turned = failing(elbow, { angle: { q: '50', u: 'deg' } });
   return [
     ['check', failing(silencer, { width: mm(2100), splitters: 10 }), { check: '#/checks/widthListed' }],
-    ['step', failing(elbow, { angle: { q: '50', u: 'deg' } }), { code: 'step', path: '#/inputs/angle' }],
+    ['step', turned, { code: 'step', path: '#/inputs/angle', flexPath: flexPath(turned) }],
     ['division', failing(open, { splitters: 0 }), { code: 'divisionByZero', path: '#/derived/pitch/expr' }],
   ].map(([name, doc, finding]) => ({
     id: `explain-${name}`, attempts: 1, doc, finding,

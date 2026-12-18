@@ -152,11 +152,11 @@ batch of edits applies all or nothing, a refusal returns each problem with a pat
 | Tool | Input | Output |
 |---|---|---|
 | `param_examples` | `query?`, `id?` | list of `{id, kind, class?, language, draft, summary}` from `docs/examples`; `draft` marks releases the tools do not evaluate. With `id`, that document as stored |
-| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, start?, end?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
+| `param_check` | `doc` (JSON or string) | `{ok, diagnostics, warnings?, summary: {inputs, derived, ops, cases}}`; each entry `{diagnostic, span?, start?, end?, message?, hint?}`, with `diagnostic` exactly as [Diagnostics](../spec/evaluation.md#diagnostics) defines it |
 | `param_edit` | `doc`, `ops` (RFC 6902 JSON Patch; a root field path with its leading `#` dropped is a patch pointer), `check?` (default true) | `{doc, applied}` and, unless `check` is false, the check result; a patch that fails to apply changes nothing |
-| `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics}` |
+| `param_flex` | `doc`, `values?`, `context?`, `row?` | `{derived, checks, properties, outputs, diagnostics, warnings?}` |
 | `param_cases` | `doc` | `summary` with the counts of all cases; per case `{index, pass, expected, actual}` |
-| `param_preview` | `doc`, `values?`, `context?`, `row?` | per representation: ops by field path (and `id` where set), record count, axis-aligned bounds in mm, material partition; no mesh |
+| `param_preview` | `doc`, `values?`, `context?`, `row?` | per representation: ops by field path (and `id` where set), record count, axis-aligned bounds in mm, material partition; no mesh; `warnings?` as `param_flex` |
 | `param_explain` | `code`, `location?` | registry row, repair hint, spec link, a minimal failing and fixed fragment |
 | `param_print` | `doc`, `form` (`source` or `canonical`) | the document in that form, with digest for canonical |
 | `param_pin` | `doc`, `path` to a pin or digest member | the digest of the referenced definition, data package or mesh, read from the document or a local bundle |

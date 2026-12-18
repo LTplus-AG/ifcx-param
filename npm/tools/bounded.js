@@ -15,8 +15,8 @@ export const size = (v) => bytes(JSON.stringify(v));
 /** The start of `s` in at most `room` bytes of JSON, where one code unit takes six at most. */
 function head(s, room) {
   const end = Math.floor(room / 6);
-  // Not between the halves of a surrogate pair.
-  return s.slice(0, /[\ud800-\udbff]/.test(s.charAt(end - 1)) ? end - 1 : end);
+  // Not between the halves of a surrogate pair, nor in an escape of a path, `~0` or `~1`.
+  return s.slice(0, /[\ud800-\udbff~]/.test(s.charAt(end - 1)) ? end - 1 : end);
 }
 
 /** `value`, or the part of it that fits `room` bytes: the first entries of a list, the smallest

@@ -214,12 +214,13 @@ function keys(tools, canonical, target, doc, given) {
 /** How many of `cases` differ from each other. */
 const distinct = (cases = []) => cases.filter((c, i) => cases.findIndex((d) => isDeepStrictEqual(c, d)) === i).length;
 
-/** Whether the finding names the expected code and place, or the failed check. */
+/** Whether the finding names the expected code and place, or the failed check. The place of a refused
+ * flex value is `path`, as evaluation gives it, or `flexPath`, as `param_check` does. */
 export function findingMatches(reply, expected) {
   if (!isObject(reply)) return false;
-  return expected.check !== undefined
-    ? reply.check === expected.check
-    : reply.code === expected.code && (reply.path ?? undefined) === expected.path;
+  if (expected.check !== undefined) return reply.check === expected.check;
+  const path = reply.path ?? undefined;
+  return reply.code === expected.code && (path === expected.path || (path !== undefined && path === expected.flexPath));
 }
 
 /**
