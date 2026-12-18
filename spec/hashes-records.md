@@ -269,6 +269,17 @@ built from the bounds. A profile record is `{"profile": <op name>, ...}` with ev
 `origin` included when it was defaulted (`[0, 0]`): `rectangle` `x`, `y`; `rectangleHollow` `x`,
 `y`, `wall`; `circle` `radius`; `circleHollow` `radius`, `wall`; `polygon` `points`, the outline as
 [Outlines](ops.md#outlines) gives it, without a last point equal to the first and counter-clockwise.
+
+A profile op with its own `at` adds the member `frame`, of any profile kind: the evaluated `at` in
+the form of an entry of `frames`, unnormalised and unrounded, `{origin}` or
+`{origin, axis, refDirection}`, an `at` without `origin` writing `[0, 0, 0]`. It keeps the profile
+plane ([Profile frames](transforms-identity.md#profile-frames)). The other members are those the op
+gives, not placed by it: a `polygon`'s `points` are counter-clockwise before `frame` applies. The
+kernel gets the outline that `frame` has placed ([Placed outlines](ops.md#placed-outlines)), and
+the solid's `frames` does not repeat it. A profile op without `at` writes no `frame`, as an op
+without `at` adds no entry to `frames`: an absent frame is not a default to write out, and every
+record of a profile without one keeps its bytes (H1, ruled 2026-12-18).
+
 A circle's ring points are not in the record: the kernel computes them under the
 [segment-count rule](ops.md#tessellation).
 
@@ -316,12 +327,12 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of seven evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of eight evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
 under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
-`material` nor `part`; and the lever handle evaluated as a flex case (`flex`), so that its
-unset material is the default URI. The last two store `Body` unsplit with no `material` edge.
+`material` nor `part`; the lever handle evaluated as a flex case (`flex`), so that its
+unset material is the default URI; and profiles of every kind with their own frames. The last three store `Body` unsplit with no `material` edge.
 `documents` holds the definitions no example carrier embeds.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part
@@ -374,7 +385,7 @@ vector of the stored node, not a claim about the mesh.
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
 | `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
-| `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)) |
+| `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)); values that only a profile's own frame reads |
 | `dependencies` | the record member for each kind of read. A `sourceHash` case may select a document by `documentDigest` when several documents have the same pin. Supplied mesh bytes and their pins come from the `meshes` cases. Each dependency case names, in `source`, the `sourceHash` case whose evaluation read those documents (added 2026-12-11) |
 | `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |
 
@@ -408,7 +419,7 @@ The maintainer decided each item on 2026-12-07; H6 has a later ruling, dated in 
 
 | Id | Annex C | Point | Decision |
 |---|---|---|---|
-| H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent | as [Procedural records](#procedural-records) says. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it, and an alignment takes a new record schema version |
+| H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent | as [Procedural records](#procedural-records) says. Ruled 2026-12-18 (maintainer): a profile op's own `at` is the member `frame` of its profile record, not resolved into the outline and not added to `frames` (Annex C item 54); it is absent when the op has no `at`. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it, and an alignment takes a new record schema version |
 | H2 | 107 | Boolean records: which frames place each operand, and whether a `difference` or `union`'s own `at` and enclosing frames apply to its result | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result. An `of` names only ops in the boolean's own entry and scope ([O2](ops.md#decisions)). No vector holds a boolean yet |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |

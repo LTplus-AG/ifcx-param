@@ -6,6 +6,12 @@
       "text": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"20\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+    },
+    {
+      "name": "placed profiles",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/placed-profiles\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"turn\":{\"default\":{\"q\":\"30\",\"u\":\"deg\"},\"type\":\"angle\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"bar\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"cos\"},{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"sin\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangle\",\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"plate\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-2],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[3],\"op\":\"lit\"},{\"args\":[4],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"polygon\",\"points\":{\"args\":[{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}],\"op\":\"list\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"frame\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangleHollow\",\"wall\":{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"},\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"rod\",\"op\":\"extrude\",\"profile\":{\"at\":{},\"op\":\"circle\",\"radius\":{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"}}},{\"angle\":{\"args\":[1.5707963267948966,{\"rad\":1}],\"op\":\"lit\"},\"id\":\"elbow\",\"op\":\"revolve\",\"profile\":{\"at\":{\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"circleHollow\",\"radius\":{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"},\"wall\":{\"args\":[0.002,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-bc400332bae46f603db1eae81183b099f7d044f872405fbfc5f789ddeacc4a25"
     }
   ],
   "trig": [
@@ -18,6 +24,16 @@
       "fn": "tan",
       "x": "0.39269908169872414",
       "result": "0.41421356237309503"
+    },
+    {
+      "fn": "cos",
+      "x": "0.5235987755982988",
+      "result": "0.8660254037844387"
+    },
+    {
+      "fn": "sin",
+      "x": "0.5235987755982988",
+      "result": "0.49999999999999994"
     }
   ],
   "examples": [
@@ -496,6 +512,111 @@
         }
       },
       "flex": true
+    },
+    {
+      "name": "profiles with their own frames",
+      "definition": "example.org/test/placed-profiles@1.0.0",
+      "digest": "sha256-bc400332bae46f603db1eae81183b099f7d044f872405fbfc5f789ddeacc4a25",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [
+                {
+                  "origin": [1, 2, 3]
+                }
+              ],
+              "profile": {
+                "profile": "rectangle",
+                "frame": {
+                  "origin": [0.1, 0, 0],
+                  "axis": [0, 0, 1],
+                  "refDirection": [0.8660254037844387, 0.49999999999999994, 0]
+                },
+                "origin": [0, 0],
+                "x": 2,
+                "y": 1
+              },
+              "depth": 1
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [],
+              "profile": {
+                "profile": "polygon",
+                "frame": {
+                  "origin": [1, 0, 0],
+                  "axis": [0, 0, -2],
+                  "refDirection": [3, 4, 0]
+                },
+                "points": [[0,0], [1,0], [1,2], [0,2]]
+              },
+              "depth": 1
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/2",
+              "frames": [],
+              "profile": {
+                "profile": "rectangleHollow",
+                "frame": {
+                  "origin": [0, 0, 0],
+                  "axis": [0, 0, 1],
+                  "refDirection": [0, 1, 0]
+                },
+                "origin": [0, 0],
+                "x": 2,
+                "y": 1,
+                "wall": 0.1
+              },
+              "depth": 1
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/3",
+              "frames": [],
+              "profile": {
+                "profile": "circle",
+                "frame": {
+                  "origin": [0, 0, 0]
+                },
+                "origin": [0, 0],
+                "radius": 0.5
+              },
+              "depth": 1
+            },
+            {
+              "record": "revolve",
+              "path": "#/representations/0/ops/4",
+              "frames": [],
+              "profile": {
+                "profile": "circleHollow",
+                "frame": {
+                  "origin": [0.1, 0, 0]
+                },
+                "origin": [0, 0],
+                "radius": 0.02,
+                "wall": 0.002
+              },
+              "angle": 1.5707963267948966
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0, 1, 2, 3, 4],
+          "inherits": {}
+        }
+      }
     }
   ]
 }
