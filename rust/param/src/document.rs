@@ -313,8 +313,8 @@ impl Flex {
 
     /// As [`Flex::to_json`], without the records, the partition and the shared children, for a
     /// caller that reads values only. `max` is about the most bytes of JSON one member takes: a
-    /// list or map past it keeps its first entries, at least one, and the rest are never
-    /// written. `truncated`, present when that happened, maps the JSON Pointer of each member
+    /// list past it keeps its first entries and a map its smallest, at least one, and the rest
+    /// are never written. `truncated`, present when that happened, maps the JSON Pointer of each member
     /// cut, `/properties`, to the number of entries it has in all.
     pub fn values_json(&self, max: usize) -> Value {
         let mut cut = Cut::new(max);

@@ -26,7 +26,7 @@ export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report)
 export interface Report {
   diagnostics: Entry[];
   unsupported: Entry[];
-  /** Present when `maxBytes` cut a list or a map, which then holds its first entries: the JSON
+  /** Present when `maxBytes` cut a list or a map, which then holds a part of its entries: the JSON
    * Pointer of each in this object, to the number of entries it has in all. */
   truncated?: Record<string, number>;
 }
@@ -107,8 +107,8 @@ export interface FlexOptions {
   maxBytes?: number;
 }
 export type FlexValues = Omit<Flex, 'records' | 'partition' | 'sharedChildren'>;
-/** A shared child here has no `properties` and no `ports`. */
-export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'properties' | 'ports'>;
+export type FlexGeometry = Omit<Flex, 'derived' | 'checks' | 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
+export type SharedGeometry = Omit<SharedChild, 'properties' | 'ports' | 'sharedChildren'> & { sharedChildren?: Record<string, SharedGeometry> };
 
 export interface SharedChild {
   frames: unknown[];

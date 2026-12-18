@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Reports of bounded size: a member past the bound keeps its first entries, and the rest are
-//! counted but never copied.
+//! Reports of bounded size: past the bound a list keeps its first entries and a map its smallest,
+//! and the rest are counted but never copied.
 
 use std::collections::BTreeMap;
 
@@ -25,20 +25,22 @@ impl Cut {
         }
     }
 
-    /// The entries of the member at `at` until they take `max` bytes, at least one. `entries`
-    /// is not read past the cut.
+    /// The entries of the member at `at` that come before `max` bytes, at least one. `entries` is
+    /// read to the first left out.
     fn take<T>(
         &mut self,
         at: &str,
-        mut entries: impl ExactSizeIterator<Item = T>,
+        entries: impl ExactSizeIterator<Item = T>,
         size: impl Fn(&T) -> usize,
     ) -> Vec<T> {
         let total = entries.len();
         let mut kept = Vec::new();
         let mut used = 0usize;
-        while used < self.max {
-            let Some(entry) = entries.next() else { break };
+        for entry in entries {
             used = used.saturating_add(size(&entry));
+            if used > self.max && !kept.is_empty() {
+                break;
+            }
             kept.push(entry);
         }
         if kept.len() < total {
@@ -48,13 +50,29 @@ impl Cut {
     }
 
     pub(super) fn map(&mut self, at: &str, map: &BTreeMap<String, Value>) -> Value {
-        self.entries(at, map.iter().collect())
+        self.entries(at, map.iter().collect(), |_| false)
     }
 
-    /// The map of `entries`.
-    pub(super) fn entries(&mut self, at: &str, entries: Vec<(&String, &Value)>) -> Value {
-        let kept = self.take(at, entries.into_iter(), |(k, v)| k.len() + 4 + size(v));
-        let own = kept.into_iter().map(|(k, v)| (k.clone(), v.clone()));
+    /// The map of `entries`: those `first` picks, then the smallest, so that one huge value
+    /// hides no other.
+    pub(super) fn entries(
+        &mut self,
+        at: &str,
+        entries: Vec<(&String, &Value)>,
+        first: impl Fn(&str) -> bool,
+    ) -> Value {
+        let weight = |(k, v): &(&String, &Value)| k.len() + 4 + size(v);
+        let mut weighed: Vec<_> = entries.into_iter().map(|e| (weight(&e), e)).collect();
+        let whole = weighed
+            .iter()
+            .fold(0usize, |n, (w, _)| n.saturating_add(*w))
+            <= self.max;
+        if !whole {
+            weighed.sort_by_key(|(w, (k, _))| (!first(k), *w));
+        }
+        let kept = self.take(at, weighed.into_iter(), |(w, _)| *w);
+        let kept = kept.into_iter().map(|(_, e)| e);
+        let own = kept.map(|(k, v)| (k.clone(), v.clone()));
         Value::Object(own.collect())
     }
 
