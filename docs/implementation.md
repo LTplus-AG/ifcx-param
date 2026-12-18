@@ -105,7 +105,8 @@ calls a `Kernel` trait with one method per kernel op (`extrude`, `difference`, c
 `union`), each returning the success and failure variants that M0 deliverable 8 fixes. What the
 spec fixes exactly stays in the core: a profile's own frame, which places the outline before the
 kernel gets it, so an outline may be turned and a `rectangle`'s sides need not be parallel to the
-axes ([Placed outlines](../spec/ops.md#placed-outlines)); `revolve` tessellation under the segment-count rule and the
+axes ([Placed outlines](../spec/ops.md#placed-outlines)); the triangles of its cap, found before that
+frame applies and passed along ([Cap triangulation](../spec/ops.md#cap-triangulation)); `revolve` tessellation under the segment-count rule and the
 `mesh` op's transforms. ifc-lite implements `Kernel` in a new adapter crate, `ifc-lite-ifcx-kernel`
 in ifc-lite `rust/ifcx-kernel` (M0.5 b0-i), over the published `ifc-lite-geometry`. Callers of the
 trait learn records in, mesh or typed failure out; they never see `ClippingProcessor`, `GroupCut`

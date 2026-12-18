@@ -108,7 +108,7 @@ const HINTS = {
   revolveProfile: ['Move the profile to x >= 0, for example with its origin: the axis is local y through the origin.',
     op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm' }, angle: '= 90 deg' }]),
     op([{ op: 'revolve', profile: { op: 'circle', radius: '= 10 mm', origin: ['= 40 mm', '= 0 mm'] }, angle: '= 90 deg' }])],
-  capTriangulation: ['Make the rectangle larger than binary64 rounding at its coordinates, or move it nearer the origin.'],
+  capTriangulation: ['Make the rectangle, block or section larger than binary64 rounding at its coordinates, or move it nearer the origin, its profile\'s own at included. If a placed polygon still fails, move points that nearly touch another edge further from it.'],
   polygon: ['Give at least three different points that enclose an area, in order around the outline, with no edges that cross.',
     extrude({ op: 'polygon', points: points([[0, 0], [10, 10], [10, 0], [0, 10]]) }), extrude({ op: 'polygon', points: points([[0, 0], [10, 0], [10, 10], [0, 10]]) })],
   mixedPartition: ['Give every solid of the representation a material or part, those of the used definition included, or none of them.'],
