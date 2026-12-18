@@ -173,6 +173,9 @@ The runner relies on these members:
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
   `values` under its `bakeProfile`, must give its `records` and `partition`.
+- `Identity`: each case has exactly the members of its list's shape in `src/conformance.rs`. The
+  file's `namespace` (`url`, `name`, `uuid`) is checked by every `cases` case; `errors` and
+  `globalIds` cases do not depend on it.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
@@ -216,8 +219,7 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
 - **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
   definition loads as `Unsupported`, a `Load` case whose document reports a member as
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
-  and no error with the code its outcome names (else its own), or that names other definitions
-  in a `bundle`, a `sourceHash`
+  and no error with the code its outcome names (else its own), a `sourceHash`
   preimage whose `cuts` is not empty (or missing) or that has a `base`,
   and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
