@@ -255,7 +255,8 @@ given: one that a frame turns until it touches the axis can have an x just below
 (`revolveProfile`), and one whose parts meet in binary64 once placed has no valid cap
 (`capTriangulation`). Moving any outline far enough does that, and a turn can do it to one with a
 point that nearly touches another edge. Points on one line that a turn rounds off it fail nothing,
-since the ears are found before F, and neither does any outline under a frame that rounds nothing.
+since the ears are found before F. A frame that rounds nothing gives no outline that is valid as
+given `capTriangulation`.
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an

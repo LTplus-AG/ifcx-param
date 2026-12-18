@@ -17,7 +17,7 @@
   area is not positive, is `capTriangulation` at `profile`. It fails an outline that its frame
   collapses, and it can fail one with points that nearly touch another edge, which baked before,
   when a turn rounds them onto it. A frame that rounds nothing, such as an exact flip or quarter
-  turn about the origin, fails no outline that is valid as given.
+  turn about the origin, gives no outline that is valid as given `capTriangulation`.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.
