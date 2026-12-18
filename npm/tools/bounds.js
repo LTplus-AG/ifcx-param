@@ -26,8 +26,15 @@ function compose(frames) {
   return { axes, origin };
 }
 
-/** Least and greatest of a·u + b·v over a profile's outline. */
-function profileRange(p, a, b) {
+/** Least and greatest of a·u + b·v over a profile's outline, placed by the profile's own `frame`
+ * when it has one (spec/transforms-identity.md, Profile frames). */
+function profileRange({ frame, ...p }, a, b) {
+  if (frame) {
+    const { axes, origin } = compose([frame]);
+    const along = ([u, v]) => a * u + b * v;
+    const [lo, hi] = profileRange(p, along(axes[0]), along(axes[1]));
+    return [along(origin) + lo, along(origin) + hi];
+  }
   const at = ([u, v]) => a * u + b * v;
   if (p.profile === 'polygon') return range(p.points.map(at));
   const centre = at(p.origin);
