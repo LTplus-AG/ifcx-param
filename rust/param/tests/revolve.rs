@@ -10,7 +10,7 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use common::{canon, get, items, number, pair, text};
+use common::{canon, closed, get, items, number, pair, text, volume};
 
 use ifcx_param::definition::{Definition, Evaluation, Failure};
 use ifcx_param::jcs::{parse, Value};
@@ -273,31 +273,6 @@ fn spec_revolve_follows_the_reference_segments() {
     }
 }
 
-/// Each directed edge once and its reverse once: the mesh is closed and consistently wound.
-fn closed(mesh: &Mesh) -> bool {
-    let mut edges = std::collections::BTreeMap::new();
-    for t in &mesh.triangles {
-        for e in 0..3 {
-            *edges.entry((t[e], t[(e + 1) % 3])).or_insert(0) += 1;
-        }
-    }
-    edges
-        .iter()
-        .all(|(&(a, b), &c)| c == 1 && edges.get(&(b, a)) == Some(&1))
-}
-
-/// Six times the signed volume, by the divergence theorem.
-fn volume(mesh: &Mesh) -> f64 {
-    mesh.triangles
-        .iter()
-        .map(|t| {
-            let [a, b, c] = t.map(|i| mesh.points[i as usize]);
-            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                + a[2] * (b[0] * c[1] - b[1] * c[0])
-        })
-        .sum()
-}
-
 /// The checks `tools/vectors.mjs` runs with V8's trig, here with the pinned trig: every profile
 /// kind, revolved by 30, 90, 200 and 360 deg, in no frame of its own, turned in its plane and
 /// turned over, gives a closed mesh with positive volume.
@@ -409,6 +384,22 @@ fn a_full_turn_clips_no_cap() {
     let full = evaluate(&definition(&[revolve(TAU, &profile(&flat, None))])).expect("evaluates");
     full.bake(&mut Rules).expect("a full turn bakes");
     let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &profile(&flat, None))]));
+    assert_eq!(
+        failure(partial),
+        ("capTriangulation", format!("{OP}/profile"))
+    );
+}
+
+/// The same for a rectangle that only its own frame collapses.
+#[test]
+fn a_full_turn_clips_no_placed_cap() {
+    let at =
+        r#", "at": {"origin": "#.to_string() + &list([1e17, 0.0, 0.0].map(|v| lit(v, "m"))) + "}}";
+    let square = profile(&json(r#"{"op": "rectangle", "x": 1, "y": 1}"#), None);
+    let flat = square.strip_suffix('}').expect("an object").to_string() + &at;
+    let full = evaluate(&definition(&[revolve(TAU, &flat)])).expect("evaluates");
+    full.bake(&mut Rules).expect("a full turn bakes");
+    let partial = evaluate(&definition(&[revolve(FRAC_PI_2, &flat)]));
     assert_eq!(
         failure(partial),
         ("capTriangulation", format!("{OP}/profile"))

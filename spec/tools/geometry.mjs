@@ -165,9 +165,13 @@ export function profileFrame(at) {
 // the plane's -z turns the profile over, so each loop is then taken as p0, pn-1, ..., p1.
 function placeLoops(lp, F) {
   const point = ([u, v]) => apply(F, [u, v, 0]).slice(0, 2);
-  const loop = (L) => { const [first, ...rest] = L.map(point); return [first, ...(F.z[2] < 0 ? rest.reverse() : rest)]; };
-  const placed = { placed: true, outer: loop(lp.outer) };
-  if (lp.capped) placed.capped = true;
+  const over = F.z[2] < 0;
+  const order = ([first, ...rest]) => [first, ...(over ? rest.reverse() : rest)];
+  const loop = (L) => order(L.map(point));
+  const placed = { placed: true, over, outer: loop(lp.outer) };
+  // The cap is clipped on the outline as given, and the self-intersection test reads the placed points
+  // in that order (Cap triangulation).
+  if (lp.capped) { placed.capped = true; placed.given = lp; placed.unreversed = lp.outer.map(point); }
   if (lp.inner) placed.inner = loop(lp.inner);
   if (lp.centre) placed.centre = point(lp.centre);
   finiteLoops(placed, 'placed point');
@@ -184,11 +188,28 @@ export function profileLoops(p, trig) {
 // not be parallel to the axes, so it takes the bound of a polygon.
 export const capExtent = (lp) => (lp.placed ? boundedExtent(lp.outer, 'placed cap extent overflows') : finiteExtent(lp.outer));
 
+// The triangles T of the n points as given, for the placed points. A frame that turns the profile over
+// leaves point k at (n - k) mod n, and the last two corners swap to keep each triangle counter-clockwise.
+const remap = (T, n) => T.map(([a, b, c]) => [a, c, b].map((k) => (n - k) % n));
+
+// A polygonal outline's cap after its extent test. A placed one is clipped on the outline as given, a
+// polygon's already in outlines(); then the placed outline, its points in the order given, must not touch
+// itself, and the placed triangles' orients, summed from 0 in their order, must be positive. One reason for all three, since they share a code and path.
+export function capEars(lp) {
+  if (!lp.placed) return earClip(lp.outer);
+  const none = 'placed cap has no ear'; const L = lp.outer;
+  const T = lp.given.cap ?? earClip(lp.given.outer, none);
+  const tris = lp.over ? remap(T, L.length) : T;
+  if (selfIntersects(lp.unreversed)) fail(none);
+  if (!(tris.reduce((s, [a, b, c]) => s + orient(L[a], L[b], L[c]), 0) > 0)) fail(none);
+  return tris;
+}
+
 // A polygonal outline's cap: a polygon's without a frame, clipped in outlines(), or one clipped here.
 function capOf(lp) {
   if (lp.cap) return lp.cap;
   capExtent(lp);
-  return earClip(lp.outer, lp.placed ? 'placed cap has no ear' : undefined);
+  return capEars(lp);
 }
 
 function outlines(p, trig) {

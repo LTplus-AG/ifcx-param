@@ -976,6 +976,9 @@ pub ifcx_param::kernel::Outline::Circle::ring: alloc::vec::Vec<[f64; 2]>
 pub ifcx_param::kernel::Outline::Hollow
 pub ifcx_param::kernel::Outline::Hollow::inner: alloc::vec::Vec<[f64; 2]>
 pub ifcx_param::kernel::Outline::Hollow::outer: alloc::vec::Vec<[f64; 2]>
+pub ifcx_param::kernel::Outline::PlacedPolygon
+pub ifcx_param::kernel::Outline::PlacedPolygon::cap: alloc::vec::Vec<[u32; 3]>
+pub ifcx_param::kernel::Outline::PlacedPolygon::points: alloc::vec::Vec<[f64; 2]>
 pub ifcx_param::kernel::Outline::Polygon(alloc::vec::Vec<[f64; 2]>)
 impl core::clone::Clone for ifcx_param::kernel::Outline
 pub fn ifcx_param::kernel::Outline::clone(&self) -> ifcx_param::kernel::Outline

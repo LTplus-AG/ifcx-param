@@ -88,6 +88,9 @@ validity tests; failing it is the evaluation error `profileFrame` at the first o
 and `refDirection` that fails. The `refDirection` is tested although a · r = 0 nearly implies it: a
 product can underflow to 0, and the bound of Annex C item 35 will accept a small z.
 
+The test is exact, so write a flip with an exact −1, as `axis` [0, 0, −1]. A half turn computed from
+an angle, `axis` [0, sin t, cos t] with t = 180 deg, is `profileFrame`: sin t is not 0 in binary64.
+
 What stays is a translation in the plane, a rotation about its normal (`axis` along +z) and
 turning the profile over (`axis` along −z). A frame turned over is still right-handed, but within
 the plane it reflects the outline, so the order of the outline's points is reversed
