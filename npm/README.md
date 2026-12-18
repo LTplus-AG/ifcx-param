@@ -27,7 +27,8 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
 
 - `load(doc)` takes JSON text or an object, in source form (`=` expression text) or canonical
   form. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
-  every diagnostic.
+  every diagnostic. A pinned lookup package reports `unresolved` because this binding
+  cannot supply package documents yet.
 - `document.describe()` gives the inputs with their types, defaults, ranges and steps, the
   derived values and checks without their expressions, and the representation identifiers.
 - `document.flex(values, { representations })` evaluates with values over the defaults, as a
@@ -42,7 +43,7 @@ text, `pointer` is the JSON Pointer of that string in the document (an item of a
 `/representations/0/ops/0/x/1`, or a property's `expr`) and `start` and `end` are offsets in it in
 UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists the members this
 evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
-present, names the member whose work tripped the kernel-steps watchdog: the instance is pending,
+present, names the member whose work tripped a kernel or lookup scan watchdog: the instance is pending,
 which is no failure.
 
 Value tests (`range`, `step`, `allowed`, `steps`) apply at load and in `flex`. A `default`

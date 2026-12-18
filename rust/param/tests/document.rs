@@ -371,7 +371,14 @@ fn source_examples_load_or_are_unsupported() {
         ("wall", include_str!("../../../docs/examples/wall.json")),
         ("wall-basin", BASIN),
     ] {
-        if let Err(d) = Document::load(text) {
+        let resolver = |pin: &str, _: &str| {
+            (pin == "example.org/pipe/copper-elbow-dims@1.0.0")
+                .then(|| include_str!("../../../docs/examples/pipe-elbow-dims.json").to_string())
+        };
+        let result = Document::load_with(text, &resolver);
+        if name == "pipe-elbow" {
+            result.expect("the supplied lookup package resolves");
+        } else if let Err(d) = result {
             let failures: Vec<_> = d.iter().filter(|d| d.kind.is_some()).collect();
             assert!(failures.is_empty(), "{name}: {failures:#?}");
         }

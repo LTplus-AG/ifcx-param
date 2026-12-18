@@ -9,7 +9,6 @@
 //! the frames that enclose it, so bake sees no structure. The walk is iterative, since ops nest
 //! as deep as the document does; a `use` recurses once per level, at most `limitUseDepth`.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::eval::{json, under, Failure, Run};
@@ -17,7 +16,7 @@ use super::slot;
 use super::step4::Origin;
 use super::token;
 use super::{Definition, Op, OpKind, Target};
-use crate::expr::{LookupMeter, Node, NodeKind, Type, Val, Values};
+use crate::expr::{Node, NodeKind, Type, Val, Values};
 use crate::jcs::Value;
 
 /// `limitRecords`: the procedural records one instance emits.
@@ -369,23 +368,33 @@ impl<'d> Run<'d> {
             frames,
             records: self.records,
             steps: self.steps,
-            lookups: RefCell::new(self.lookups.replace(LookupMeter::new(0))),
+            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+            deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
+            reads: BTreeSet::new(),
+            packages: BTreeMap::new(),
             uses: BTreeMap::new(),
             materials,
             parts: std::mem::take(&mut self.parts),
             sites: self.sites.as_ref().map(|_| BTreeMap::new()),
-            meshes: std::mem::take(&mut self.meshes),
             node: reached,
             passed,
             lifted: None,
+            meshes: std::mem::take(&mut self.meshes),
         };
         let mut records = Vec::new();
         let result = nested.entries(&mut records);
+        nested.finish_packages();
+        self.packages.extend(
+            nested
+                .packages
+                .into_iter()
+                .map(|(name, pair)| (format!("{site}/{name}"), pair)),
+        );
         self.records = nested.records;
         self.steps = nested.steps;
-        self.lookups = nested.lookups;
+        self.meter = nested.meter;
         self.key = nested.key;
         self.parts = nested.parts;
         self.meshes = nested.meshes;
@@ -428,7 +437,7 @@ impl<'d> Run<'d> {
     /// A nested definition's steps 5 and 6: its derived values, its checks, then the ops of its
     /// entries with the key being expanded, each entry's `when` first.
     fn entries(&mut self, out: &mut Vec<Value>) -> Result<(), Failure> {
-        self.derive(&mut BTreeMap::new());
+        self.derive(&mut BTreeMap::new())?;
         self.checks(&mut BTreeMap::new())?;
         let def = self.def;
         for entry in &def.entries {

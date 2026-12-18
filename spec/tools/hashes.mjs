@@ -76,6 +76,10 @@ const dims101 = clone(dims); Object.assign(dims101, { version: '1.0.1', licence:
 
 // A definition holding every metadata location the evaluation digest removes, and entries of id-keyed
 // maps named `label` and `description`, which stay (Annex C item 45).
+// An unused package must still target its declaring definition. Keep its document
+// distinct from the pipe elbow's package even though evaluation reads neither here.
+const projectionDims = { ...dims, id: 'example.org/test/widths', for: 'example.org/test/projection',
+  columns: { w: { role: 'lookup', type: 'length' } }, keys: ['w'], rows: { r1: { w: { q: '1', u: 'm' } } } };
 const projectionSource = {
   form: 'source', kind: 'definition', id: 'example.org/test/projection', version: '2.1.0', language: 'ifcx-param/1.0',
   class: 'IfcBuildingElementProxy', manufacturer: 'Example Ltd', uri: 'https://example.org/ifcx-param/test/projection/2.1.0.json',
@@ -99,7 +103,7 @@ const projectionSource = {
       keys: ['w', 'label'],
       rows: { r1: { w: { q: '1', u: 'm' }, label: { q: '2', u: 'm' }, art: 'A-1', pw: { q: '1', u: 'm' } } },
     },
-    dims: { package: pin(dims), digest: sha(dimsText) },
+    dims: { package: pin(projectionDims), digest: sha(jcs(projectionDims)) },
   },
   derived: {
     area: { type: 'area', expr: '= width * width', label: { en: 'Area' } },
@@ -299,7 +303,7 @@ meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id,
   const [, mesh] = placed[i];
   return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
 });
-documents.push(docCase('mesh placer', jcs(meshPlacer)));
+documents.push(docCase('unused widths', jcs(projectionDims)), docCase('mesh placer', jcs(meshPlacer)), docCase('nested elbow', jcs(bend)), docCase('repinned elbow', jcs(elbowDims101)));
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),

@@ -29,12 +29,21 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   here, in integer arithmetic.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
-  slice subset (inputs including slots, enums, derived values, checks, inline lookup tables,
-  Body and Clearance entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among
-  them, composed through `group`, `switch` and `repeat`, block envelopes, ports, anchors).
-  `Definition::load_with` also loads a non-shared `use` by `ref`,
-  the definition it pins found through a `Resolve` the caller gives, and evaluation expands it
-  at its use site, merging the nested entries of the key that holds it. The same `Resolve`
+  slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
+  entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, composed through
+  `group`, `switch` and `repeat`, block
+  envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
+  packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
+  taken during evaluation appear in the dependency record. A non-shared `use` merges entries
+  of the enclosing key. Shared uses remain unsupported. All expanded uses share the top-level
+  resource limits. A derived value charges lookup and list work once, on first read.
+  A private watchdog counts actual lookup scans across the evaluation, including scans
+  for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
+  returns `Pending` before a scan would exceed that total. Each top-level evaluation starts
+  fresh. The 10,000,000-unit `limitLookup` still applies on first read.
+  Use `Definition::evaluate_with` for stored slots or `Definition::evaluate_node_with`
+  for a composed occurrence with slots. The resolver supplies each slot candidate.
+  `NodeError::pointer` locates a failing member within a slot value. The same `Resolve`
   gives the supplied meshes, `Meshes`: the pin list of mesh digests and the bytes of each, which
   a `mesh` op places (`notPinned` at load, `meshDigest` and `meshUnresolved` at step 6). A construct of a
   later release than the document's `language` is a load error, and anything else is
@@ -88,9 +97,6 @@ segment counts, that every profile kind revolves closed and outward, and pins th
 outputDigest under the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
-For a composed occurrence with stored slots, use `Definition::evaluate_node_with`.
-The resolver supplies candidates. `NodeError::pointer` locates a failing slot member.
-
 ## Conformance runner
 
 `conformance::run(kind, source)` reads one vector file of a `Kind` and gives every case an
@@ -114,7 +120,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | nothing: needs generated identity |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | nothing: needs frames |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | nothing: needs geometry |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `packages` and `cuts` empty and no `base`, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `cuts` empty and no `base`, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
@@ -139,9 +145,10 @@ The runner relies on these members:
   follow from the digest; a case with `filePath`, a node from a carrier, states a `marker` equal
   to its digest. An `inputsHash` case's `type` and occurrence attributes compose, and their
   `inputsHash` for the pinned definition must be its digest. A `sourceHash` case whose preimage
-  states `packages` and `cuts` empty and no `base` is evaluated from its `given` values
+  states `cuts` empty and no `base` is evaluated from its `given` values
   under the preimage's `bakeProfile`, each `use` resolved to the vectors' document of its
-  digest, and must give its preimage and digest. A case with `useSite`, a child
+  digest, and must give its preimage and digest. An optional `documentDigest` disambiguates
+  documents sharing a pin. Mesh cases supply their own digests and canonical bytes. A case with `useSite`, a child
   a `use` produced, must have a preimage `context` object stating handedness; any stated
   handedness must be `normal` or `mirrored`. Where the slice cannot state it, the preimage is
   compared without it and the case waits; a mirrored child whose definition names `handedness`
@@ -152,7 +159,7 @@ The runner relies on these members:
   waits. A `dependencies` case, in `dependencies` only and with only `name`, `source` and an
   object `dependencies`, names a `sourceHash` case in `source`: once that case passes, the
   case's `dependencies` must be its evaluation's whole record, `definition`, `uses` and
-  `packages` (the slice places no supplied mesh, so a record with `meshes` fails), and otherwise
+  `packages`, plus sorted distinct `meshes` when supplied meshes were placed. Otherwise
   the case waits for what that case waits for. Any other case with nothing to check fails.
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
@@ -204,7 +211,7 @@ Not yet decidable, by reason (a scenario waits for the reason of its first waiti
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
   and no error with the code its outcome names (else its own), or that names other definitions
   in a `bundle`, a `sourceHash`
-  preimage whose `packages` or `cuts` is not empty (or missing) or that has a `base`,
+  preimage whose `cuts` is not empty (or missing) or that has a `base`,
   and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
   or whose nodes store a list input's value or name a

@@ -23,7 +23,7 @@
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
 //! ([`Resolve::meshes`]). Anything else (shared `use`,
-//! booleans, package tables) is [`LoadError::Unsupported`], and a
+//! booleans, mixed-role tables) is [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
@@ -58,6 +58,9 @@ mod settable;
 mod slot;
 mod step4;
 mod table;
+
+#[cfg(feature = "conformance")]
+pub(crate) use table::{cell_literal, duplicate_key};
 mod value_test;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -74,7 +77,7 @@ pub use nest::Resolve;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Row, Scope, Span, Type, TypeEnv, Val, AREA,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, Val, AREA,
     VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
@@ -243,6 +246,8 @@ pub struct Definition {
     evaluation_digest: String,
     /// The document digest, the derived record's `dependencies.definition`.
     document_digest: String,
+    // Table name to (evaluation digest, document digest).
+    packages: BTreeMap<String, (String, String)>,
     language: String,
     env: TypeEnv,
     /// Each enum's member ids.
@@ -914,8 +919,9 @@ struct Loader {
     broken: BTreeSet<String>,
     /// The inline tables that hold only rows, which no expression may read yet.
     data_tables: BTreeSet<String>,
-    /// The inline lookup tables that loaded, which `lookup` reads: each one's name, key columns and rows.
-    lookup_tables: Vec<(String, Vec<String>, Vec<Row>)>,
+    /// The inline lookup tables that loaded, which `lookup` reads.
+    packages: BTreeMap<String, (String, String)>,
+    lookup_tables: Vec<(String, table::LookupTable)>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
@@ -1221,12 +1227,15 @@ impl Loader {
                     .or_else(slot),
             )
         }))
-        .with_tables(std::mem::take(&mut self.lookup_tables));
+        .with_tables(
+            (self.lookup_tables.iter()).map(|(name, t)| (name.as_str(), &t.table, t.rows.clone())),
+        );
         let def = Definition {
             defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
                 .expect("a parsed document is finite"),
             document_digest: String::new(),
+            packages: self.packages,
             language,
             env: self.env,
             enums: self.enums,
@@ -1500,13 +1509,10 @@ impl Loader {
         }
     }
 
-    /// Catalog tables load and are not read. An inline table past `limitTable` is a load error,
-    /// and its other load errors are still reported. An inline table whose columns all have the
-    /// role `lookup`, without `mustMatchRow`, loads into the type env and the tables `lookup`
-    /// reads. An inline table whose columns all have the role `input` or `article`, with no
-    /// `keys`, is returned to [`Loader::rows`] with its `mustMatchRow`, columns and rows: it
-    /// holds rows a writer expands into a type node, and nothing evaluation reads. Any other
-    /// table is unsupported.
+    /// Catalog tables load and are not read. An inline table whose columns all have the role
+    /// `input` or `article`, with no `keys`, is returned to [`Loader::rows`] with its
+    /// `mustMatchRow`, columns and rows: it holds rows a writer expands into a type node, and
+    /// nothing evaluation reads. Any other table is unsupported.
     fn tables<'v>(&mut self, tables: Option<&'v Value>) -> Vec<RowTable<'v>> {
         let mut out = Vec::new();
         let Some(tables) = tables.and_then(|t| self.keep(obj(t, "/tables"))) else {
@@ -1548,48 +1554,50 @@ impl Loader {
             {
                 // Not read by records or stamps.
             } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
-                let (Some(Value::Object(columns)), Some(Value::Object(rows))) =
-                    (t.get("columns"), t.get("rows"))
-                else {
-                    self.report(unsupported(&path, "a lookup table"));
-                    self.broken.insert(name.clone());
-                    continue;
-                };
-                // Past the limit, the table's other load errors are still found (`spec/limits.md`,
-                // Rules).
-                if !table::within_limit(self, columns, rows, &path) {
-                    self.broken.insert(name.clone());
-                }
-                if table::is_lookup(columns) && !t.contains_key("mustMatchRow") {
-                    match table::lookup_table(self, t.get("keys"), columns, rows, &path) {
-                        // A name that failed to declare or is past the limit is not a table.
-                        Some(_) if self.broken.contains(name) => {}
-                        Some((table, rows)) => {
-                            let keys = table.keys.clone();
-                            self.env.table(name, table);
-                            self.lookup_tables.push((name.clone(), keys, rows));
-                        }
-                        None => {
-                            self.broken.insert(name.clone());
+                match (t.get("columns"), t.get("rows")) {
+                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
+                        if table::is_lookup(columns) && !t.contains_key("mustMatchRow") =>
+                    {
+                        match table::lookup_table(self, t.get("keys"), columns, rows, &path) {
+                            Some(lookup) => {
+                                self.env.table(name, lookup.table.clone());
+                                self.lookup_tables.push((name.clone(), lookup));
+                            }
+                            None => {
+                                self.broken.insert(name.clone());
+                            }
                         }
                     }
-                } else if !t.contains_key("keys") && columns.values().all(row_roles) {
-                    self.data_tables.insert(name.clone());
-                    out.push(RowTable {
-                        name,
-                        must_match: t.get("mustMatchRow"),
-                        columns,
-                        rows,
-                    });
-                } else {
-                    self.report(unsupported(&path, "a lookup table"));
-                    self.broken.insert(name.clone());
+                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
+                        if !table::within_limit(self, columns, rows, &path) =>
+                    {
+                        self.broken.insert(name.clone());
+                    }
+                    (Some(Value::Object(columns)), Some(Value::Object(rows)))
+                        if !t.contains_key("keys") && columns.values().all(row_roles) =>
+                    {
+                        self.data_tables.insert(name.clone());
+                        out.push(RowTable {
+                            name,
+                            must_match: t.get("mustMatchRow"),
+                            columns,
+                            rows,
+                        });
+                    }
+                    _ => {
+                        self.report(unsupported(&path, "a lookup table"));
+                        self.broken.insert(name.clone());
+                    }
                 }
             } else if all(&["package", "digest"])
                 && !has(&["catalog", "columns", "rows", "keys", "mustMatchRow"])
             {
-                self.report(unsupported(&path, "a lookup table"));
-                self.broken.insert(name.clone());
+                if let Some(lookup) = self.package_table(name, &path) {
+                    self.env.table(name, lookup.table.clone());
+                    self.lookup_tables.push((name.clone(), lookup));
+                } else {
+                    self.broken.insert(name.clone());
+                }
             } else {
                 self.report(invalid(&path, "not a catalog, inline or package table"));
                 self.broken.insert(name.clone());

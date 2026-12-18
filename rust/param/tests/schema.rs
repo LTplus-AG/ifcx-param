@@ -13,6 +13,10 @@ use ifcx_param::jcs::{canonical_string, parse, Value};
 #[test]
 fn the_embedded_schemas_are_the_specs() {
     assert_eq!(
+        include_str!("../src/schema/package-1.schema.json"),
+        include_str!("../../../spec/schemas/package-1.schema.json")
+    );
+    assert_eq!(
         include_str!("../src/schema/common-1.schema.json"),
         include_str!("../../../spec/schemas/common-1.schema.json")
     );

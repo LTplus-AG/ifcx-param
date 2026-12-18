@@ -41,14 +41,14 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
-    ("hashes.json", Hashes, 94, 62),
+    ("hashes.json", Hashes, 97, 73),
     ("identity.json", Identity, 22, 0),
     ("limits.json", Limits, 43, 40),
     ("load.json", Load, 14, 14),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 56, 0),
     ("numerics.json", Expressions, 170, 170),
-    ("records.json", Records, 7, 5),
+    ("records.json", Records, 7, 7),
     ("resolution.json", Resolution, 187, 184),
     ("transforms.json", Transforms, 19, 0),
 ];
@@ -173,7 +173,7 @@ fn an_unstated_handedness_fails_unless_generated() {
     ));
     assert_eq!(outcome(&handed(s("mirrored"), 0.12)), Wait(NotYet::Subset));
     assert!(fails(&handed(s("mirrored"), 0.5), "without handedness"));
-    // The handedness is checked before a case waits for its packages.
+    // Handedness is checked before comparing an invented package read.
     let waiting = |h: Option<Value>| {
         let text = handed(h, 0.12);
         edit_child(&text, |pre| {
@@ -186,10 +186,10 @@ fn an_unstated_handedness_fails_unless_generated() {
             );
         })
     };
-    assert_eq!(outcome(&waiting(s("normal"))), Wait(NotYet::Subset));
+    assert!(fails(&waiting(s("normal")), "preimage"));
     assert!(fails(&waiting(s("Mirrored")), "not normal or mirrored"));
     assert!(fails(&waiting(None), "no handedness"));
-    assert_eq!(outcome(&waiting(s("mirrored"))), Wait(NotYet::Subset));
+    assert!(fails(&waiting(s("mirrored")), "preimage"));
     let bare = edit_child(HASHES, |pre| {
         pre.remove("context");
     });
@@ -956,7 +956,10 @@ fn dependencies_are_computed_not_read() {
         .filter(|(_, o)| *o == Pass)
         .map(|(id, _)| id)
         .collect();
+    assert_eq!(passed.len(), 6, "{passed:?}");
     for name in [
+        "elbow (catalog-products.ifcx)",
+        "elbow nested at a use site",
         "basin B600 (catalog-products.ifcx)",
         "handle pair, 1.0.0 and 1.1.0 at two sites",
         "handle pair, 1.0.0 and 1.0.1 at two sites",

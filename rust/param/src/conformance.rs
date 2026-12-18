@@ -34,10 +34,11 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::definition::cell_literal;
 use crate::expr::{
-    cell_literal, duplicate_key, evaluate_metered, input_literal, is_id, lower, nfc, to_text,
-    typecheck, Column, ErrorCode, EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, Row,
-    Scope, Table, Type, TypeEnv, Val, Values,
+    evaluate_metered, input_literal, is_id, lower, nfc, to_text, typecheck, Column, ErrorCode,
+    EvalError, EvalErrorCode, Lit, LookupMeter, NameKind, Node, Row, Scope, Table, Type, TypeEnv,
+    Val, Values,
 };
 use crate::jcs::{canonical_string, parse, parse_document, Value, MAX_DOCUMENT_DEPTH};
 use crate::kernel::{Mesh, Outline};
@@ -98,9 +99,9 @@ pub enum NotYet {
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (a shared `use`, tables, booleans, `mesh` and the other ops it does not evaluate yet) or
+    /// (shared `use`, mixed-role tables, booleans and the other ops it does not evaluate yet) or
     /// evaluates as `Unsupported` (a slot candidate that loads as `Unsupported`), a
-    /// `sourceHash` preimage with packages, cuts or a base, or a generated child whose
+    /// `sourceHash` preimage with cuts or a base, or a generated child whose
     /// handedness the slice cannot state.
     Subset,
     /// A limit this crate does not bound yet, or reports under another code.
@@ -488,15 +489,13 @@ impl<'a> Bundle<'a> {
                         canonical_string(object).map_err(|e| format!("mesh {digest}: {e}"))?,
                     ),
                 };
-                // Brackets past the limit fail the file even in bytes that are not JSON, which
-                // `insert` leaves unresolved.
                 meshes
                     .insert(digest.as_str(), &bytes)
-                    .and_then(|()| match deeper_than(&bytes, MAX_DOCUMENT_DEPTH) {
-                        true => Err("limitJsonDepth"),
-                        false => Ok(()),
-                    })
                     .map_err(|code| format!("mesh {digest}: {code}"))?;
+                // Vector files count brackets even in malformed mesh strings.
+                if deeper_than(&bytes, MAX_DOCUMENT_DEPTH) {
+                    return Err(format!("mesh {digest}: limitJsonDepth"));
+                }
             }
         }
         Ok(Self {
@@ -1398,10 +1397,8 @@ mod expressions {
             }
             // Key tuples are unique among the rows whose key cells are all set (spec/builtins.md,
             // Rows); the loader checks it (spec/wire-schemas.md).
-            let keyed = matches!(get(t, "keys"), Some(Value::Array(_)));
-            if let Some(row) = duplicate_key(&keys, &rows).filter(|_| keyed) {
-                let tuple: Vec<_> = keys.iter().map(|k| &rows[row][k]).collect();
-                failed.reject(name, format!("two rows with the key tuple {tuple:?}"));
+            if let Some(index) = crate::definition::duplicate_key(&keys, &rows) {
+                failed.reject(name, format!("duplicate key tuple at row {index}"));
             }
             let table = Table::new(keys, columns);
             values.table(name, &table, rows);
@@ -1764,7 +1761,7 @@ mod hashes {
     /// The definition evaluated with the case's `given` values under the bake profile its
     /// preimage states must give its preimage, each `use` resolved by its digest; the
     /// evaluation, once preimage and digest match, or the outcome of a case that waits. A
-    /// preimage with packages, cuts or a base is outside the subset.
+    /// preimage with cuts or a base is outside the subset.
     fn source_evaluation(
         ctx: &Ctx,
         case: &Value,
@@ -1794,7 +1791,7 @@ mod hashes {
             Some(Value::Array(a)) => a.is_empty(),
             _ => false,
         };
-        if !["packages", "cuts"].iter().all(|k| empty(k)) || get(pre, "base").is_some() {
+        if !empty("cuts") || get(pre, "base").is_some() {
             return Ok(Err(Outcome::NotYet(NotYet::Subset)));
         }
         // A mirrored child that reads handedness, evaluated as `normal`, may fail where its
@@ -2231,7 +2228,7 @@ mod limits {
 }
 
 mod load {
-    //! `Kind::Load`: a case's canonical `document` must fail to load with exactly the `expect`
+    //! `Kind::Load`: a case's canonical `document` must fail to load against the file pins with exactly the `expect`
     //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
     //! root definition (`#` and a pointer). The case's `bundle` resolves the definitions its
     //! uses name. A document that also holds a member this crate does not evaluate waits, since

@@ -2,23 +2,33 @@
 
 ## Unreleased
 
+- A private watchdog leaves an evaluation pending before actual lookup scans exceed
+  1,000,000,000 units, including work in expanded uses and unread derived values.
+
+- Derived lookups and lists charge on first read. `EvalErrorCode` gains `LimitListBytes`.
+
+- A collapsed rectangle cap fails in step 6 with `capTriangulation` at `profile` (#57).
+  A full turn has no caps.
 - `Definition::evaluate_node_with` resolves slot candidates for composed occurrences.
   Struct literals of `NodeError` now require `pointer`, the optional location within a slot.
+- Inline lookup tables and pinned lookup packages share one lookup meter per instance.
+  Each package read contributes its evaluation digest to the source hash and its document
+  digest to the dependency record, prefixed by the use site when nested. Lookup columns
+  must name declared types and keys must name columns. Tables past the size limit still
+  report invalid cells without allocating evaluation rows.
 
-- `definition`: inline lookup tables load and `lookup` reads them (`spec/builtins.md`,
-  `lookup`). A table whose columns are all `lookup` columns takes quantity, integer,
-  boolean, string and enum columns; a duplicate key tuple among rows whose key cells are all
-  set is a load error at the row, and a table past 10,000 rows or 1,000,000 cells is
-  `limitTable`, its other load errors still reported. Each instance charges its lookups, those
-  of the uses it expands included, to one `limitLookup` meter of 10,000,000 units; the per-file
-  cap over all instances is not enforced yet. A derived value is evaluated on demand
-  (`spec/evaluation.md`, rule 3), so its lookups are charged where it is first read, and not at
-  all if nothing reads it. One nothing reads is still computed for the derived record, within
-  what the instance has left; only the per-file cap would bound that work over all of them. A `limitLookup` carries only its code, and one that reaches a check is the
-  failure in the check's place (`spec/evaluation.md`, Diagnostics). A key that names no column,
-  and a column of an undeclared enum, are load errors; with `keys` empty, only one row may
-  load, as in `docs/examples/tools/lower.mjs`. Package tables are still `Unsupported`.
-  `limits.json`: 40 of 43 pass.
+- `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
+  its new `source` member names: once that case passes, its evaluation's documents must be the
+  case's `dependencies`, else the case waits for what that case waits for. All six cases pass. `NotYet::Resolution` is gone.
+  A `dependencies` or `source` member outside `dependencies` fails, as does a `dependencies`
+  case with a member besides `name`, `source` and `dependencies`.
+- `spec/tools/hashes.mjs`: each `dependencies` case names its `sourceHash` case in `source`, and
+  the tool checks the case's `definition`, `uses`, `packages` and `meshes` against what that
+  case read. New `sourceHash` case `two supplied meshes, one placed twice`.
+- `definition`, fix: a flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex
+  cases). An optional material input it leaves out, with no default, is unset, and a solid that
+  reads it is `unsetInput`, as the reference tool gives. `Definition::evaluate`, which takes a
+  node's values, still reports `missingMaterial`.
 - `definition`: the `mesh` op places a supplied mesh (spec sketch, Supplied meshes; Annex C item
   51). `Resolve` has a new default method, `meshes`, giving `Meshes`: the pin list of mesh
   digests and the bytes of each, which the definitions of a load keep for evaluation. A slot
@@ -35,24 +45,10 @@
   record lists the placed digests under `dependencies.meshes`. Booleans stay unsupported.
 - `conformance`: `resolution.json` and `load.json` read the top-level `pins`, each a mesh
   digest, and `meshes`, an object whose values are mesh objects or strings of bytes; a value over
-  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file, the depth
-  counting brackets outside strings whether or not the bytes are JSON. A flex case
+  `limitEmbedded` or `limitJsonDepth`, pinned or not, fails every case of the file. The vector
+  reader counts brackets outside strings even in malformed mesh bytes. A flex case
   or node case with status `notEvaluable` compares its diagnostics as a set; a flex case is
-  `notEvaluable` only for `meshUnresolved`. A records or hashes case that places a supplied mesh
-  waits, `notPinned` or `meshUnresolved`, since those formats have no pin list or mesh bytes.
-- `conformance`: a `hashes.json` `dependencies` case is checked against the `sourceHash` case
-  its new `source` member names: once that case passes, its evaluation's documents must be the
-  case's `dependencies`, else the case waits for what that case waits for. 1 of 6 passes; the
-  rest read a lookup package, a slot input or a supplied mesh. `NotYet::Resolution` is gone.
-  A `dependencies` or `source` member outside `dependencies` fails, as does a `dependencies`
-  case with a member besides `name`, `source` and `dependencies`.
-- `spec/tools/hashes.mjs`: each `dependencies` case names its `sourceHash` case in `source`, and
-  the tool checks the case's `definition`, `uses`, `packages` and `meshes` against what that
-  case read. New `sourceHash` case `two supplied meshes, one placed twice`.
-- `definition`, fix: a flex case has no `missingMaterial` (`spec/value-resolution.md`, Flex
-  cases). An optional material input it leaves out, with no default, is unset, and a solid that
-  reads it is `unsetInput`, as the reference tool gives. `Definition::evaluate`, which takes a
-  node's values, still reports `missingMaterial`.
+  `notEvaluable` only for `meshUnresolved`. Hash vectors supply mesh bytes through their `meshes` cases.
 - `definition`: value tests apply (`spec/value-resolution.md`, Range, step and allowed). An
   input's `range` and `step`, `allowed` or `steps` load and are checked: only quantity and
   integer inputs take `range` and `step`, only `length` inputs `allowed` and `steps`; a step is
@@ -68,10 +64,7 @@
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
-  checks, the diagnostic, and a node case's diagnostics as a set, are compared. Cases with a shared
-  `use` wait for the subset; a
-  flex case whose slot candidate the vectors do not hold waits for its definition. 184 of 187
-  pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. 184 of 187 cases pass. Three await shared uses. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
   case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An
@@ -88,8 +81,7 @@
   occurrence's own keys, the type node's row, the type node's values against their value
   tests, every validation error reported as `NodeFailure::NotEvaluable`. A value an own key
   holds is tested at step 4, in input id order, and a failure names that key
-  (`NodeFailure::Value`). A list input's stored value and a catalog package's rows remain
-  unsupported. A definition, or version, other than the one the composition pins is
+  (`NodeFailure::Value`). List input values and catalog package rows remain unsupported. A definition, or version, other than the one the composition pins is
   `NodeFailure::OtherDefinition`.
 - `spec/tools/check-resolution.mjs`: a well-formed `ifcxparam::ref` takes the schema's pin and
   digest patterns, so a version that is not SemVer is malformed (vector `ref-not-semver`); a
@@ -111,7 +103,7 @@
 - `definition`: an inline table whose columns all have the role `input` or `article`, with no
   `keys`, loads: `mustMatchRow` is a boolean, an `input` column names a declared input and its
   cells are `null` or literals of that input's type. An expression that reads such a table,
-  and an `input` column of a material input, are unsupported. Other tables stay unsupported.
+  and an `input` column of a material input, are unsupported. Mixed-role tables stay unsupported.
   `Definition::evaluate_node` compares a type node with them (`rowUnknown`, `rowAmbiguous`,
   `rowMismatch`).
 - `definition`: slot inputs load. The `slot` type's `requires.inputs` take value types; a slot
@@ -157,7 +149,7 @@
   typed literals in stored form, SI for a quantity, an enum's member id), with every pin inside
   `values` reduced to its id at any depth (Ruling 2), `{}` for a slot value without `values`,
   and `null` when unset. A candidate that loads as unsupported is `Failure::Unsupported` under
-  the slot path (`s#/representations/0/ops/0/shared`).
+  the slot path (`s#/representations/0/ops/0/emit`).
 - `definition`: a non-shared `use` by `slot` expands the candidate in effect at its use site
   (`spec/evaluation.md`, step 6): its `at`, then the slot, `unsetInput` at the op's `slot` when
   it is unset, then the bindings, then the value tests of the nested inputs in input id order. A
@@ -208,8 +200,8 @@
   `ref`; a definition that fails to load is reported at `ref` with its own error's code, and a
   cycle through `ref` is a load error there, found before the depth bound however long it is.
   A cycle is found by `<id>@<version>`, whatever the digests. Each binding of `values` types as
-  the nested input it binds; a binding of a nested enum input is unsupported. `shared: true` is
-  unsupported, except that a shared use in a `repeat`'s body is 1.1, a load error in a 1.0
+  the nested input it binds; a binding of a nested enum input is unsupported. A shared
+  use in a `repeat`'s body requires 1.1 and fails to load in a 1.0
   document. A use with both `ref` and `slot` resolves no pin. Depth(d) past `limitUseDepth` (8)
   and Uses(d) past `limitUseCount` (4,096) fail to load at `#`. Uses(d) and Cost(d) count each
   use whose `ref` names a pin and that has no `slot`, and its definition, also when the pin
