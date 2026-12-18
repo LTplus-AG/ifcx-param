@@ -55,6 +55,9 @@ and boundary vectors cover the limits whose cases fit in a vector file
   values, context bindings such as `handedness`) is identical to the first site's; every site
   that places them counts towards the per-file instance and vertices-baked limits, reused or not; a flex case a per-file
   limit interrupts gives no result (item 64).
+  Amended 2026-12-18 (maintainer): a reused placement also charges the per-instance limits
+  (`limitLookup`, `limitRecords`, `limitOutput`) at every use site, so reuse is never visible in a
+  result (item 64).
 * Clarified 2026-12-11 (maintainer). Per-instance limits sum over the top-level instance
   and all expanded uses, including shared children. File-wide accounting belongs to whole-file
   evaluation.

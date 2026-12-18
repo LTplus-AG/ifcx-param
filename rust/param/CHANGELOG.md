@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
+  default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
+  of a file in node path order, each `Given` as a composed node or as values, and
+  `FileRun::flex` charges a flex case to the same budget. `FileRun::stopped` gives the diagnostic,
+  a `FileStop`, once a limit is exceeded. Single evaluations charge no file, as before.
+- `definition`: bake counts `limitOutput` bytes mesh by mesh, next to the vertices, so an instance
+  over 64 MiB fails at the mesh that exceeds it (provisional, Annex C item 64). The instances that
+  pass are the same.
+- `conformance`: new kind `FileLimits` for `file-limits.json`, 24/24. `identity.json` gains a
+  parent path in uppercase, 23/23.
 - `definition`: a profile op's own `at` evaluates and bakes. Its record keeps it as `frame` beside
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
   so a `Kernel` receives placed outlines and its interface is unchanged. A frame that leaves the
