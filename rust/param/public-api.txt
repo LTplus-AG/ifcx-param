@@ -150,6 +150,22 @@ pub fn ifcx_param::definition::Failure::fmt(&self, f: &mut core::fmt::Formatter<
 impl core::fmt::Display for ifcx_param::definition::Failure
 pub fn ifcx_param::definition::Failure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Failure
+pub enum ifcx_param::definition::Handedness
+pub ifcx_param::definition::Handedness::Mirrored
+pub ifcx_param::definition::Handedness::Normal
+impl ifcx_param::definition::Handedness
+pub fn ifcx_param::definition::Handedness::as_str(self) -> &'static str
+impl core::clone::Clone for ifcx_param::definition::Handedness
+pub fn ifcx_param::definition::Handedness::clone(&self) -> ifcx_param::definition::Handedness
+impl core::cmp::Eq for ifcx_param::definition::Handedness
+impl core::cmp::PartialEq for ifcx_param::definition::Handedness
+pub fn ifcx_param::definition::Handedness::eq(&self, other: &ifcx_param::definition::Handedness) -> bool
+impl core::default::Default for ifcx_param::definition::Handedness
+pub fn ifcx_param::definition::Handedness::default() -> ifcx_param::definition::Handedness
+impl core::fmt::Debug for ifcx_param::definition::Handedness
+pub fn ifcx_param::definition::Handedness::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for ifcx_param::definition::Handedness
+impl core::marker::StructuralPartialEq for ifcx_param::definition::Handedness
 #[non_exhaustive] pub enum ifcx_param::definition::LoadError
 pub ifcx_param::definition::LoadError::Invalid
 pub ifcx_param::definition::LoadError::Invalid::code: &'static str
@@ -196,9 +212,36 @@ pub fn ifcx_param::definition::BakedChild::eq(&self, other: &ifcx_param::definit
 impl core::fmt::Debug for ifcx_param::definition::BakedChild
 pub fn ifcx_param::definition::BakedChild::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::BakedChild
+pub struct ifcx_param::definition::Context
+pub ifcx_param::definition::Context::base: core::option::Option<alloc::string::String>
+pub ifcx_param::definition::Context::cuts: alloc::vec::Vec<ifcx_param::definition::Cut>
+pub ifcx_param::definition::Context::generated: bool
+pub ifcx_param::definition::Context::handedness: ifcx_param::definition::Handedness
+impl core::clone::Clone for ifcx_param::definition::Context
+pub fn ifcx_param::definition::Context::clone(&self) -> ifcx_param::definition::Context
+impl core::cmp::PartialEq for ifcx_param::definition::Context
+pub fn ifcx_param::definition::Context::eq(&self, other: &ifcx_param::definition::Context) -> bool
+impl core::default::Default for ifcx_param::definition::Context
+pub fn ifcx_param::definition::Context::default() -> ifcx_param::definition::Context
+impl core::fmt::Debug for ifcx_param::definition::Context
+pub fn ifcx_param::definition::Context::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::Context
+pub struct ifcx_param::definition::Cut
+pub ifcx_param::definition::Cut::child: alloc::string::String
+pub ifcx_param::definition::Cut::digest: alloc::string::String
+pub ifcx_param::definition::Cut::transform: [[f64; 4]; 4]
+pub ifcx_param::definition::Cut::void: alloc::string::String
+impl core::clone::Clone for ifcx_param::definition::Cut
+pub fn ifcx_param::definition::Cut::clone(&self) -> ifcx_param::definition::Cut
+impl core::cmp::PartialEq for ifcx_param::definition::Cut
+pub fn ifcx_param::definition::Cut::eq(&self, other: &ifcx_param::definition::Cut) -> bool
+impl core::fmt::Debug for ifcx_param::definition::Cut
+pub fn ifcx_param::definition::Cut::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::definition::Cut
 pub struct ifcx_param::definition::Definition
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
+pub fn ifcx_param::definition::Definition::evaluate_in(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String], context: &ifcx_param::definition::Context, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 pub fn ifcx_param::definition::Definition::evaluate_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::definition::Failure>
 impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate_node(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
@@ -215,6 +258,8 @@ impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::bake(&self, kernel: &mut dyn ifcx_param::kernel::Kernel) -> core::result::Result<ifcx_param::definition::Bake, ifcx_param::definition::BakeError>
 pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::definition::Bake, stamp: ifcx_param::definition::Stamp<'_>) -> ifcx_param::jcs::Value
 impl ifcx_param::definition::Evaluation
+pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
+pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (alloc::vec::Vec<ifcx_param::jcs::Value>, ifcx_param::definition::Evaluation)>

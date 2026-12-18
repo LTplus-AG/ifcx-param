@@ -132,6 +132,37 @@ impl Node {
         }
     }
 
+    /// Collects every declared name the node reads outside lambda variables that shadow it.
+    pub(crate) fn collect_reads(&self, out: &mut std::collections::BTreeSet<String>) {
+        self.collect_reads_where(out, &mut Vec::new());
+    }
+
+    fn collect_reads_where<'a>(
+        &'a self,
+        out: &mut std::collections::BTreeSet<String>,
+        shadowed: &mut Vec<&'a str>,
+    ) {
+        match &self.kind {
+            NodeKind::Lit(_) => {}
+            NodeKind::Ref(path) => {
+                if let Some(n) = path.first().filter(|n| !shadowed.contains(&n.as_str())) {
+                    out.insert(n.clone());
+                }
+            }
+            NodeKind::Lambda(var, body) => {
+                shadowed.push(var);
+                body.collect_reads_where(out, shadowed);
+                shadowed.pop();
+            }
+            NodeKind::Get(value, _) => value.collect_reads_where(out, shadowed),
+            NodeKind::List(args) | NodeKind::Call { args, .. } => {
+                for a in args {
+                    a.collect_reads_where(out, shadowed);
+                }
+            }
+        }
+    }
+
     /// The wire form. Its RFC 8785 bytes are the node's canonical bytes. It recurses once per
     /// level, so a node built by hand far past [`MAX_AST_DEPTH`] can exhaust the stack; nodes
     /// from [`super::lower`] and [`Node::from_json`] are within the limit.

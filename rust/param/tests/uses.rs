@@ -1504,3 +1504,325 @@ fn generated_type_outputs_follow_occurrence_outputs() {
         assert_eq!(path, format!("u#/ifc/{expected}"));
     }
 }
+
+#[test]
+fn handedness_mirrored_propagates_to_root_nested_and_shared_child_body_keys() {
+    use ifcx_param::definition::{Context, Handedness};
+
+    let mirrored_ops = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, if(handedness == \"mirrored\", 2 m, 1 m)]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+    let leaf_doc = definition("leaf", mirrored_ops);
+    let shared_doc = definition("sharedchild", mirrored_ops);
+    let root_ops = format!(
+        r#"[{{"op": "block", "material": "= mat", "x": "= [0 m, if(handedness == \"mirrored\", 3 m, 1 m)]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}}, {}, {}]"#,
+        use_op("inline", "leaf", r#", "values": {"mat": "= mat"}"#),
+        use_op(
+            "child",
+            "sharedchild",
+            r#", "shared": true, "values": {"mat": "= mat"}"#
+        )
+    );
+    let root_doc = definition("root", &root_ops);
+    let doc = load(
+        &root_doc,
+        &[("leaf", leaf_doc), ("sharedchild", shared_doc)],
+    )
+    .expect("loads");
+    let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+
+    let eval_with = |handedness| {
+        doc.definition()
+            .evaluate_in(
+                &given,
+                &[],
+                &Context {
+                    handedness,
+                    ..Context::default()
+                },
+                &|_: &str, _: &str| None,
+            )
+            .expect("evaluates")
+    };
+    let normal = eval_with(Handedness::Normal);
+    let mirrored = eval_with(Handedness::Mirrored);
+
+    assert_eq!(
+        get(
+            get(Some(mirrored.source_preimage()), "context"),
+            "handedness"
+        ),
+        Some(&Value::String("mirrored".into()))
+    );
+    assert_ne!(
+        normal.body_key("Body").unwrap(),
+        mirrored.body_key("Body").unwrap()
+    );
+    let normal_x: Vec<Value> = body(&normal)
+        .into_iter()
+        .map(|r| get(get(Some(&r), "block"), "x").unwrap().clone())
+        .collect();
+    let mirrored_x: Vec<Value> = body(&mirrored)
+        .into_iter()
+        .map(|r| get(get(Some(&r), "block"), "x").unwrap().clone())
+        .collect();
+    assert_eq!(
+        normal_x,
+        vec![parse("[0, 1]").unwrap(), parse("[0, 1]").unwrap()]
+    );
+    assert_eq!(
+        mirrored_x,
+        vec![parse("[0, 3]").unwrap(), parse("[0, 2]").unwrap()]
+    );
+
+    let (_, shared_normal) = &normal.shared_children()["child"];
+    let (_, shared_mirrored) = &mirrored.shared_children()["child"];
+    assert_eq!(
+        get(
+            get(Some(shared_mirrored.source_preimage()), "context"),
+            "handedness"
+        ),
+        Some(&Value::String("mirrored".into()))
+    );
+    assert_ne!(
+        shared_normal.body_key("Body").unwrap(),
+        shared_mirrored.body_key("Body").unwrap()
+    );
+    assert_eq!(
+        get(get(Some(&body(shared_mirrored)[0]), "block"), "x"),
+        Some(&parse("[0, 2]").unwrap())
+    );
+}
+
+#[test]
+fn cuts_sort_by_utf16_child_and_void_normalize_negative_zero_and_reject_non_finite() {
+    use ifcx_param::definition::{Context, Cut};
+
+    let doc = load(&definition("root", BLOCK), &[]).expect("loads");
+    let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+    let eye = |v: f64| {
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [v, 0.0, 0.0, 1.0],
+        ]
+    };
+
+    // In UTF-16 code units, U+10000 (surrogate 0xD800) sorts before U+FF00 (0xFF00),
+    // opposite to UTF-8 scalar order. Same child breaks ties by void.
+    let ctx = Context {
+        cuts: vec![
+            Cut {
+                child: "\u{FF00}".into(),
+                void: "b".into(),
+                digest: ZEROS.into(),
+                transform: eye(1.0),
+            },
+            Cut {
+                child: "\u{10000}".into(),
+                void: "\u{FF00}".into(),
+                digest: ZEROS.into(),
+                transform: eye(2.0),
+            },
+            Cut {
+                child: "\u{10000}".into(),
+                void: "\u{10000}".into(),
+                digest: ZEROS.into(),
+                transform: eye(-0.0),
+            },
+        ],
+        ..Context::default()
+    };
+    let eval = doc
+        .definition()
+        .evaluate_in(&given, &[], &ctx, &|_: &str, _: &str| None)
+        .expect("finite cuts evaluate");
+    let cuts = match get(Some(eval.source_preimage()), "cuts") {
+        Some(Value::Array(arr)) => arr,
+        other => panic!("expected cuts array: {other:?}"),
+    };
+    let order: Vec<(&str, &str)> = cuts
+        .iter()
+        .map(|c| {
+            (
+                match get(Some(c), "child") {
+                    Some(Value::String(s)) => s.as_str(),
+                    _ => panic!("child"),
+                },
+                match get(Some(c), "void") {
+                    Some(Value::String(s)) => s.as_str(),
+                    _ => panic!("void"),
+                },
+            )
+        })
+        .collect();
+    assert_eq!(
+        order,
+        vec![
+            ("\u{10000}", "\u{10000}"),
+            ("\u{10000}", "\u{FF00}"),
+            ("\u{FF00}", "b"),
+        ]
+    );
+    // `-0.0` normalizes to `+0.0` so preimage bytes equal an explicit `+0.0`.
+    let mut pos_ctx = ctx.clone();
+    pos_ctx.cuts[2].transform = eye(0.0);
+    let pos_eval = doc
+        .definition()
+        .evaluate_in(&given, &[], &pos_ctx, &|_: &str, _: &str| None)
+        .expect("positive zero evaluates");
+    assert_eq!(eval.source_hash(), pos_eval.source_hash());
+    assert_eq!(eval.body_key("Body"), pos_eval.body_key("Body"));
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let bad_ctx = Context {
+            cuts: vec![Cut {
+                child: "opening".into(),
+                void: "Void".into(),
+                digest: ZEROS.into(),
+                transform: eye(bad),
+            }],
+            ..Context::default()
+        };
+        let err = doc
+            .definition()
+            .evaluate_in(&given, &[], &bad_ctx, &|_: &str, _: &str| None)
+            .unwrap_err();
+        assert_eq!(
+            err,
+            Failure::Evaluation {
+                code: "nonFinite",
+                path: "#/inputs".into(),
+                at: None,
+                source: None,
+            }
+        );
+    }
+}
+
+#[test]
+fn cut_host_base_changes_source_hash_not_body_key() {
+    use ifcx_param::definition::Context;
+
+    let doc = load(&definition("root", BLOCK), &[]).expect("loads");
+    let given = BTreeMap::from([("mat".to_string(), parse(r#"{"ref": "steel"}"#).unwrap())]);
+    let base_a = format!("sha256-{}", "a".repeat(64));
+    let base_b = format!("sha256-{}", "b".repeat(64));
+
+    let eval_base = |base: Option<&str>| {
+        doc.definition()
+            .evaluate_in(
+                &given,
+                &[],
+                &Context {
+                    base: base.map(str::to_string),
+                    ..Context::default()
+                },
+                &|_: &str, _: &str| None,
+            )
+            .expect("evaluates")
+    };
+    let none = eval_base(None);
+    let a = eval_base(Some(&base_a));
+    let b = eval_base(Some(&base_b));
+
+    assert_eq!(get(Some(none.source_preimage()), "base"), None);
+    assert_eq!(
+        get(Some(a.source_preimage()), "base"),
+        Some(&Value::String(base_a))
+    );
+    assert_ne!(a.source_hash(), b.source_hash());
+    assert_ne!(none.source_hash(), a.source_hash());
+
+    let pre_a = a.body_key_preimage("Body").expect("Body key");
+    assert_eq!(get(Some(pre_a), "base"), None);
+    assert_eq!(none.body_key("Body"), a.body_key("Body"));
+    assert_eq!(a.body_key("Body"), b.body_key("Body"));
+}
+
+#[test]
+fn untaken_branch_slot_candidate_changes_body_key() {
+    use ifcx_param::definition::Context;
+    use ifcx_param::hash::value_digest;
+    use ifcx_param::jcs::canonical_string;
+
+    let canon_doc = |raw: &str| {
+        let mut doc = parse(raw).expect("parses");
+        if let Value::Object(m) = &mut doc {
+            m.insert("form".into(), Value::String("canonical".into()));
+        }
+        let canon = canonical_string(&doc).expect("canonical");
+        let digest = value_digest(&doc).expect("finite");
+        (canon, digest)
+    };
+
+    let make_bracket = |version: &str, size_q: &str| {
+        canon_doc(&format!(
+            r#"{{
+                "kind": "definition",
+                "id": "example.org/test/bracket",
+                "version": "{version}",
+                "language": "ifcx-param/1.0",
+                "class": "IfcDiscreteAccessory",
+                "inputs": {{"s": {{"type": "length", "default": {{"q": "{size_q}", "u": "m"}}}}}},
+                "representations": [{{"identifier": "Body", "ops": [{{"id": "b", "op": "block", "x": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "ref", "args": ["s"]}}]}}, "y": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "lit", "args": [1, {{"m": 1}}]}}]}}, "z": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "lit", "args": [1, {{"m": 1}}]}}]}}}}]}}]
+            }}"#
+        ))
+    };
+    let (b1_doc, b1_dig) = make_bracket("1.0.0", "0.1");
+    let (b2_doc, b2_dig) = make_bracket("2.0.0", "0.2");
+
+    let frame_raw = format!(
+        r#"{{
+            "kind": "definition",
+            "id": "example.org/test/frame",
+            "version": "1.0.0",
+            "language": "ifcx-param/1.0",
+            "class": "IfcBuildingElementProxy",
+            "inputs": {{"br": {{"type": {{"slot": {{"class": "IfcDiscreteAccessory", "requires": {{}}}}}}, "default": {{"definition": "example.org/test/bracket@1.0.0", "digest": "{b1_dig}"}}}}}},
+            "representations": [{{"identifier": "Body", "ops": [
+                {{"id": "ok", "op": "block", "x": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "lit", "args": [1, {{"m": 1}}]}}]}}, "y": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "lit", "args": [1, {{"m": 1}}]}}]}}, "z": {{"op": "list", "args": [{{"op": "lit", "args": [0, {{"m": 1}}]}}, {{"op": "lit", "args": [1, {{"m": 1}}]}}]}}}},
+                {{"id": "u", "op": "use", "when": {{"op": "lit", "args": [false]}}, "slot": "br", "values": {{}}}}
+            ]}}]
+        }}"#
+    );
+    let (frame_doc, frame_dig) = canon_doc(&frame_raw);
+
+    let root_raw = format!(
+        r#"{{
+            "kind": "definition",
+            "id": "example.org/test/holder",
+            "version": "1.0.0",
+            "language": "ifcx-param/1.0",
+            "class": "IfcBuildingElementProxy",
+            "inputs": {{"frame": {{"type": {{"slot": {{"class": "IfcBuildingElementProxy", "requires": {{}}}}}}, "default": {{"definition": "example.org/test/frame@1.0.0", "digest": "{frame_dig}"}}}}}},
+            "representations": [{{"identifier": "Body", "ops": [{{"id": "mount", "op": "use", "slot": "frame"}}]}}]
+        }}"#
+    );
+    let (root_doc, _) = canon_doc(&root_raw);
+    let resolve = |pin: &str, dig: &str| -> Option<String> {
+        match (pin, dig) {
+            ("example.org/test/frame@1.0.0", d) if d == frame_dig => Some(frame_doc.clone()),
+            ("example.org/test/bracket@1.0.0", d) if d == b1_dig => Some(b1_doc.clone()),
+            ("example.org/test/bracket@2.0.0", d) if d == b2_dig => Some(b2_doc.clone()),
+            _ => None,
+        }
+    };
+    let loaded = Document::load_with(&root_doc, &resolve).expect("root loads");
+
+    let eval_bracket = |ver: &str, b_dig: &str| {
+        let slot_val = parse(&format!(
+            r#"{{"definition": "example.org/test/frame@1.0.0", "digest": "{frame_dig}", "values": {{"br": {{"definition": "example.org/test/bracket@{ver}", "digest": "{b_dig}"}}}}}}"#
+        ))
+        .unwrap();
+        let given = BTreeMap::from([("frame".to_string(), slot_val)]);
+        loaded
+            .definition()
+            .evaluate_in(&given, &[], &Context::default(), &resolve)
+            .expect("evaluates")
+    };
+
+    let e1 = eval_bracket("1.0.0", &b1_dig);
+    let e2 = eval_bracket("2.0.0", &b2_dig);
+    assert_eq!(e1.source_hash(), e2.source_hash());
+    assert_ne!(e1.body_key("Body"), e2.body_key("Body"));
+}

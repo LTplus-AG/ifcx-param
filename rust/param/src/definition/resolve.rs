@@ -74,52 +74,59 @@ impl Definition {
         };
         // A step-4 failure at `#/inputs/<id>` is an own key's: the type node's values passed
         // their tests on the type node.
-        self.run(&values, None, profile, resolver, trace)
-            .map_err(|f| match f {
-                Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
-                    NodeFailure::Value(Box::new(NodeError {
-                        kind: "evaluation",
-                        code,
-                        path: Some(path.clone()),
-                        node: composition.instance.to_string(),
-                        attribute: own[path].clone(),
-                        pointer: None,
-                    }))
-                }
-                Failure::SlotMember {
+        self.run(
+            &values,
+            None,
+            profile,
+            &super::Context::default(),
+            resolver,
+            trace,
+        )
+        .map_err(|f| match f {
+            Failure::Evaluation { code, ref path, .. } if own.contains_key(path) => {
+                NodeFailure::Value(Box::new(NodeError {
+                    kind: "evaluation",
                     code,
-                    path,
-                    key,
-                    pointer,
-                } => {
-                    let (node, attribute) = slot_location(&key);
-                    NodeFailure::Value(Box::new(NodeError {
-                        kind: "evaluation",
-                        code,
-                        path: Some(path),
-                        node,
-                        attribute,
-                        pointer: Some(pointer),
-                    }))
-                }
-                Failure::Validation(errors) => NodeFailure::NotEvaluable(
-                    errors
-                        .into_iter()
-                        .map(|e| {
-                            let (node, attribute) = slot_location(&e.input);
-                            NodeError {
-                                kind: "validation",
-                                code: e.code,
-                                path: None,
-                                node,
-                                attribute,
-                                pointer: e.pointer,
-                            }
-                        })
-                        .collect(),
-                ),
-                f => NodeFailure::Evaluation(f),
-            })
+                    path: Some(path.clone()),
+                    node: composition.instance.to_string(),
+                    attribute: own[path].clone(),
+                    pointer: None,
+                }))
+            }
+            Failure::SlotMember {
+                code,
+                path,
+                key,
+                pointer,
+            } => {
+                let (node, attribute) = slot_location(&key);
+                NodeFailure::Value(Box::new(NodeError {
+                    kind: "evaluation",
+                    code,
+                    path: Some(path),
+                    node,
+                    attribute,
+                    pointer: Some(pointer),
+                }))
+            }
+            Failure::Validation(errors) => NodeFailure::NotEvaluable(
+                errors
+                    .into_iter()
+                    .map(|e| {
+                        let (node, attribute) = slot_location(&e.input);
+                        NodeError {
+                            kind: "validation",
+                            code: e.code,
+                            path: None,
+                            node,
+                            attribute,
+                            pointer: e.pointer,
+                        }
+                    })
+                    .collect(),
+            ),
+            f => NodeFailure::Evaluation(f),
+        })
     }
 }
 

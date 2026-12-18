@@ -5147,6 +5147,15 @@
     {
       "name": "basin B600 as a cut host with one opening",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "cuts": [
+        {
+          "child": "opening",
+          "void": "Void",
+          "digest": "sha256-4e7ba40328eee49c03ebf12bed83a10f42022b10601b9963ee299e50cbde0026",
+          "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0.1,0,0.2,1]]
+        }
+      ],
+      "base": "sha256-d602bfcbbc3daaeeb3720894c117b3797f59a3c6ce79591fd90404c80349b849",
       "given": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"
@@ -5711,6 +5720,9 @@
       "name": "generated child handle:sash1, handedness in context (casement-in-wall.ifcx)",
       "definition": "example.org/hardware/lever-handle@1.0.0",
       "useSite": "handle:sash1",
+      "context": {
+        "handedness": "normal"
+      },
       "given": {
         "projection": 0.065,
         "roseDiameter": 0.052,
@@ -5974,6 +5986,14 @@
       "name": "basin B600 Body",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
       "representation": "Body",
+      "given": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.09,
+        "width": 0.6
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -5999,6 +6019,14 @@
       "name": "basin B600 with tapHoleOffset 100 mm, Body",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
       "representation": "Body",
+      "given": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.1,
+        "width": 0.6
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6024,6 +6052,14 @@
       "name": "basin B600 Clearance",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
       "representation": "Clearance",
+      "given": {
+        "material": {
+          "ref": "a243b7a1-718b-572d-82be-88907b548174"
+        },
+        "depth": 0.45,
+        "tapHoleOffset": 0.09,
+        "width": 0.6
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6047,6 +6083,13 @@
       "name": "elbow Body",
       "definition": "example.org/pipe/copper-elbow@1.0.0",
       "representation": "Body",
+      "given": {
+        "dn": "dn25",
+        "angle": 1.5707963267948966,
+        "material": {
+          "ref": "8c8baaf4-b687-5882-a6e5-8df51bf56aa3"
+        }
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6071,6 +6114,19 @@
       "name": "holder Body, nested bracket 1.0.0",
       "definition": "example.org/test/holder@1.0.0",
       "representation": "Body",
+      "given": {
+        "frame": {
+          "definition": "example.org/test/frame@1.0.0",
+          "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279",
+          "values": {
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.0",
+              "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097",
+              "values": {}
+            }
+          }
+        }
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6105,6 +6161,19 @@
       "name": "holder Body, nested bracket 1.0.1, metadata only",
       "definition": "example.org/test/holder@1.0.0",
       "representation": "Body",
+      "given": {
+        "frame": {
+          "definition": "example.org/test/frame@1.0.0",
+          "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279",
+          "values": {
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.1",
+              "digest": "sha256-44bb891ddd464edc13c7779301eccd4210fa75b254c7c7103f7ff643743c347a",
+              "values": {}
+            }
+          }
+        }
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6139,6 +6208,19 @@
       "name": "holder Body, nested bracket 2.0.0, a default changed",
       "definition": "example.org/test/holder@1.0.0",
       "representation": "Body",
+      "given": {
+        "frame": {
+          "definition": "example.org/test/frame@1.0.0",
+          "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279",
+          "values": {
+            "bracket": {
+              "definition": "example.org/test/bracket@2.0.0",
+              "digest": "sha256-53660506e3ae73224cf988eae00646526759bd5a37f495bbb22cc292182408a7",
+              "values": {}
+            }
+          }
+        }
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",
@@ -6173,6 +6255,20 @@
       "name": "holder Body, braced frame, nested bracket 1.0.0 at mount/brace",
       "definition": "example.org/test/holder@1.0.0",
       "representation": "Body",
+      "given": {
+        "frame": {
+          "definition": "example.org/test/frame@1.0.0",
+          "digest": "sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279",
+          "values": {
+            "braced": true,
+            "bracket": {
+              "definition": "example.org/test/bracket@1.0.0",
+              "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097",
+              "values": {}
+            }
+          }
+        }
+      },
       "preimage": {
         "v": "ifcx-param-body/1",
         "language": "ifcx-param/1.0",

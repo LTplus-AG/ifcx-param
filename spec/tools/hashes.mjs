@@ -279,7 +279,17 @@ const E = storedValues(attrs(catalog, P.elbowType), ek);
 const profile = { representations: ['Body', 'Clearance'] };
 const dimsEval = digestOf(packageEvaluationProjection(dims));
 // `useSite` names the use that produced a generated child, whose context always states handedness.
-const sourceCase = (name, doc, opts) => ({ name, definition: pin(doc), ...([pairVersions, pairSame, pairRepin].includes(doc) ? { documentDigest: sha(jcs(doc)) } : {}), ...(opts.useSite ? { useSite: opts.useSite } : {}), given: opts.values, ...vec(sourcePreimage(doc, opts)) });
+const sourceCase = (name, doc, opts) => ({
+  name,
+  definition: pin(doc),
+  ...([pairVersions, pairSame, pairRepin].includes(doc) ? { documentDigest: sha(jcs(doc)) } : {}),
+  ...(opts.useSite ? { useSite: opts.useSite } : {}),
+  ...(opts.context ? { context: opts.context } : {}),
+  ...(opts.cuts ? { cuts: opts.cuts } : {}),
+  ...(opts.base !== undefined ? { base: opts.base } : {}),
+  given: opts.values,
+  ...vec(sourcePreimage(doc, opts)),
+});
 const handleOpts = (values) => ({ values, profile });
 const pairOpts = (d, uses, spare) => ({ values: spare ? { spare } : {}, profile, uses });
 const evalOf = (d) => digestOf(evaluationProjection(d));
@@ -377,7 +387,15 @@ const outputs = [
   outputCase('an opinion through a child path changes the digest at that use', childPathLayers, undefined, { marker: composedMarker(childPathLayers) }),
 ];
 
-const bodyCase = (name, doc, opts, rep) => ({ name, definition: pin(doc), representation: rep, ...vec(bodyKeyPreimage(doc, opts, rep)) });
+const bodyCase = (name, doc, opts, rep) => ({
+  name,
+  definition: pin(doc),
+  representation: rep,
+  ...(opts.context ? { context: opts.context } : {}),
+  ...(opts.cuts ? { cuts: opts.cuts } : {}),
+  given: opts.values,
+  ...vec(bodyKeyPreimage(doc, opts, rep)),
+});
 const bodyKey = [
   bodyCase('basin B600 Body', basin, { values: B6, profile }, 'Body'),
   bodyCase('basin B600 with tapHoleOffset 100 mm, Body', basin, { values: { ...B6, tapHoleOffset: 0.1 }, profile }, 'Body'),
@@ -503,7 +521,7 @@ const REQUIRED = {
   inputsHash: ['name', 'definition', 'type', 'occurrence', 'preimage', 'bytes', 'digest'],
   sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
-  bodyKey: ['name', 'definition', 'representation', 'preimage', 'bytes', 'digest'],
+  bodyKey: ['name', 'definition', 'representation', 'given', 'preimage', 'bytes', 'digest'],
   dependencies: ['name', 'source', 'dependencies'],
 };
 // Each document a vector reads, by document digest: its pin, its evaluation digest (a
@@ -575,6 +593,8 @@ function selfCheck(h, r) {
       // A generated child always states handedness, and a stated one is normal or mirrored (sourceHash `context`).
       const hand = c.preimage?.context?.handedness;
       if (s === 'sourceHash' && (c.useSite !== undefined || hand !== undefined)) ok(['normal', 'mirrored'].includes(hand), `${s} "${c.name}": ${hand === undefined ? 'a useSite case with no handedness' : `handedness ${JSON.stringify(hand)} not normal or mirrored`}`);
+      if (s === 'sourceHash' && c.cuts !== undefined) ok(isDeepStrictEqual(c.preimage?.cuts, c.cuts), `${s} "${c.name}": preimage cuts disagree with case cuts`);
+      if (s === 'sourceHash' && c.base !== undefined) ok(c.preimage?.base === c.base, `${s} "${c.name}": preimage base disagrees with case base`);
       // Every pin in a slot value, nested ones included, is reduced to its id (ruled 2026-12-07).
       if (s === 'sourceHash' || s === 'bodyKey') ok(pinsReduced(c.preimage?.values), `${s} "${c.name}": a slot value keeps a pin or a digest, or has no values`);
       // A slot path is the input id, `.` before each nested input id, after `<use site>/` (H6).
@@ -745,6 +765,9 @@ const MUTATIONS = [
   ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],
   ['a part whose records name two material nodes', (h, r) => { r.examples[0].records.representations.Body[1].material = { ref: 'material-other' }; }],
   ['a partition with an envelope child dropped', (h, r) => { delete r.examples[0].partition['Clearance.functional']; }],
+  ['a bodyKey case with given dropped', (h) => { delete h.bodyKey[0].given; }],
+  ['a cut host case whose cuts disagree with preimage', (h) => { const c = h.sourceHash.find((x) => x.cuts); c.cuts = []; }],
+  ['a cut host case whose base disagrees with preimage', (h) => { const c = h.sourceHash.find((x) => x.base); c.base = `sha256-${'0'.repeat(64)}`; }],
 ];
 function mutationCheck(h, r) {
   let caught = 0;
