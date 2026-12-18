@@ -131,6 +131,18 @@ test('a repair that silences the error without the product said is wrong', () =>
   assert.deepEqual(fails('repair-partMaterial', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'values']);
 });
 
+test('a repair may keep or add derived values the target does not declare', () => {
+  const t = task('repair-limitString');
+  const doc = structuredClone(t.target);
+  doc.derived.helper = { type: 'string', expr: '= "AB"' };
+  assert.ok(score(tools, t, { ...t.finding, doc }).pass);
+  doc.derived.code.expr = '= helper';
+  assert.deepEqual(failed(score(tools, t, { ...t.finding, doc })), ['values']);
+  delete doc.derived.code;
+  doc.properties = { ...t.target.properties, [Object.keys(t.target.properties)[0]]: t.target.derived.code.expr };
+  assert.deepEqual(failed(score(tools, t, { ...t.finding, doc })), ['values']);
+});
+
 test('an explanation is judged by code and path, or by the check', () => {
   for (const t of tasks.filter((x) => x.id.startsWith('explain-'))) {
     const [failing] = tools.param_cases({ doc: t.doc }).cases;

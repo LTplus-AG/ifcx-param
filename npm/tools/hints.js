@@ -32,6 +32,7 @@ const LOAD_AT = [
   ['/interface/*/**', `Only the members of its kind are allowed here. ${EXPRESSION}`],
   ['/properties/**', EXPRESSION],
   ['/ifc/**', 'Only the settable attributes of the definition\'s class are allowed here, each a value or expression of the attribute\'s type.'],
+  ['/flex/*/expect/**', 'The members of expect are derived, properties, ports, checks, error and geometry. geometry is only ever "none": leave it out when the case gives solids. Bounds are no member: compare them with param_preview.'],
   ['/flex/*/**', 'A flex case is {"values", "expect"}. An expected quantity is the decimal of the evaluated double in SI.'],
 ];
 

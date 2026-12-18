@@ -4,7 +4,7 @@
 
 // The seeded errors of the repair task: for each registry code that a release 1.0 definition can
 // raise in this evaluator, one small definition that raises it, the sentence that says what the
-// product is, and the repaired target. `test/seeds.test.mjs` runs each through the tools.
+// product is, and the repaired target. `test/score.test.mjs` runs each through the tools.
 const mm = (q) => ({ q: String(q), u: 'mm' });
 const length = (q, members) => ({ type: 'length', default: mm(q), ...members });
 const integer = (n, members) => ({ type: 'integer', default: n, ...members });

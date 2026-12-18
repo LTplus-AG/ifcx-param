@@ -50,7 +50,7 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | `check` | `param_check` is clean | author, feature, repair |
 | `bounds` | `param_preview` gives the target's bounds, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
-| `values` | derived values, checks, properties, ports and material parts are the target's at the same inputs | feature, repair |
+| `values` | checks, properties, ports, material parts and the derived values the target declares are the target's at the same inputs | feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass | feature, repair |
 | `finding` | the reply names the code and field path, or for a failed check its path | repair, explain |
 

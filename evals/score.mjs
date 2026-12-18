@@ -49,11 +49,13 @@ function bounds(tools, doc, values) {
   return { representations: of(r.representations, 'key'), envelopes: of(r.envelopes, 'id') };
 }
 
-/** The values a person reads off an instance, and the parts its solids belong to. */
-function values(tools, doc, given) {
+/** The values a person reads off an instance, and the parts its solids belong to. Of the derived
+ * values only those in `ids` count: a reply may keep or add helpers. */
+function values(tools, doc, given, ids) {
   const r = tools.param_flex({ doc, values: given });
   if (!r.ok) return { failed: failures(r) };
-  const { derived, checks, properties, ports = {} } = r;
+  const { checks, properties, ports = {} } = r;
+  const derived = Object.fromEntries(Object.entries(r.derived).filter(([id]) => ids.has(id)));
   const parts = tools.param_preview({ doc, values: given }).representations?.flatMap((e) => e.partition.map(({ name, material, records }) => ({ name, material, records })));
   return { derived, checks, properties, ports, parts };
 }
@@ -75,8 +77,8 @@ export function findingMatches(reply, expected) {
  * - `bounds`: `param_preview` gives the target's bounds at the defaults and at `task.inputs`, or
  *   fails with the same code where the target fails.
  * - `cases`: the hidden `task.cases` pass in place of the document's own.
- * - `values`, where `task.values` is set: derived values, checks, properties, ports and parts are
- *   the target's at the same inputs.
+ * - `values`, where `task.values` is set: checks, properties, ports, parts and the derived values
+ *   the target declares are the target's at the same inputs.
  *
  * - `own`, where `task.own` is a number: the document holds at least that many cases of its own,
  *   and they pass.
@@ -98,8 +100,9 @@ export function score(tools, task, reply) {
     parts.check = checked.ok;
     if (!checked.ok) return { pass: false, parts, notes: [`param_check: ${failures(checked).join(', ') || 'refused'}`] };
 
+    const ids = new Set(Object.keys(task.target.derived ?? {}));
     const compare = (read, near) => [{}, ...task.inputs].every((given) => {
-      const [want, got] = [read(tools, task.target, given), read(tools, doc, given)];
+      const [want, got] = [read(tools, task.target, given, ids), read(tools, doc, given, ids)];
       if (same(want, got, near)) return true;
       notes.push(`at ${JSON.stringify(given)}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`.slice(0, 1200));
       return false;
