@@ -240,8 +240,21 @@ fn every_turn_of_a_section_meshes() {
         [0.0, 2.1],
         [0.0, 2.05],
     ];
-    let sections: [&[[f64; 2]]; 6] = [
-        &i_section, &centred, &t_section, &l_section, &u_section, &frame,
+    // Points rounded off a slanted line, so that turned over and clipped again the outline would
+    // have no ear.
+    let wedges = [
+        [[0.0, 0.0], [0.5, 0.3], [1.0, 0.6], [1.5, 0.9], [-0.4, 0.0]],
+        [[0.0, 0.0], [0.5, 0.6], [1.0, 1.2], [1.5, 1.8], [-0.3, 0.0]],
+    ];
+    for wedge in wedges {
+        let cap = |o: Vec<[f64; 2]>| spec_mesh(&Outline::Polygon(o), [0.0, 1.0]);
+        assert!(cap(wedge.to_vec()).is_ok(), "{wedge:?}");
+        let mut reversed = wedge.map(|[u, v]| [u, -v]);
+        reversed[1..].reverse();
+        assert!(cap(reversed.to_vec()).is_err(), "{wedge:?}");
+    }
+    let sections: [&[[f64; 2]]; 8] = [
+        &i_section, &centred, &t_section, &l_section, &u_section, &frame, &wedges[0], &wedges[1],
     ];
     let sweep = FRAC_PI_4;
     for section in sections {

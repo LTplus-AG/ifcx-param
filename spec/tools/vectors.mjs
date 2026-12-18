@@ -148,6 +148,15 @@ const placedSections = [
 ].map(([name, op, how, points, u, deg]) => [`${op} of ${name} ${how} by ${deg} deg, whose placed points have no ear`,
   { op, ...(op === 'extrude' ? { depth: 1 } : { angle: DEG90 / 2 }),
     profile: { op: 'polygon', at: turnedBy(how === 'turned' ? turned : over, u, deg), points } }]);
+// Points on a slanted line, rounded off it so that the outline has ears as given and none once
+// mirrored and reversed: a tool that clips the outline turned over fails.
+const ONE_WAY = [[0, 0], [0.5, 0.3], [1, 0.6], [1.5, 0.9], [-0.4, 0]];
+const oneWayEars = [
+  ['extrude of a polygon turned over by its frame, with ears as given and none in the reversed order',
+    { op: 'extrude', depth: 1, profile: { op: 'polygon', at: over([0, 0, 0], [1, 0, 0]), points: ONE_WAY } }],
+  ['revolve of a polygon turned over by 30 deg, with ears as given and none in the reversed order',
+    { op: 'revolve', angle: DEG90 / 2, profile: { op: 'polygon', at: turnedBy(over, 2, 30), points: ONE_WAY } }],
+];
 // Three points on a slanted line, off it by rounding alone.
 const SLANTED = [[0, 0], [0.1, 0.3], [0.2, 0.6], [0.3, 0.9], [-0.4, 0.9]];
 const meshes = {
@@ -225,6 +234,7 @@ const meshes = {
       profile: { op: 'polygon', at: over([3, 0, 0], [-1, 0, 0]), points: [[0, 0], [2, 0], [2, 1]] } }),
     // The cap is clipped before the frame places the outline.
     ...placedSections.map(([name, op]) => mCase(name, op)),
+    ...oneWayEars.map(([name, op]) => mCase(name, op)),
     mCase('extrude of a polygon with points on a slanted line: its frame turns a triangle of no height over, which is kept',
       { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turnedBy(turned, 0, 38), points: SLANTED } }),
   ],
@@ -364,7 +374,7 @@ function closedAndOutward() {
     for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
-  for (const [name, op] of placedSections) check(name, solid(op));
+  for (const [name, op] of [...placedSections, ...oneWayEars]) check(name, solid(op));
   // Each in no frame of its own, one turned about z and one turned over, all at x > 0.
   for (const [how, at] of [['', undefined], [' turned', turned([5, 0, 0], [3, 4, 0])], [' turned over', over([5, 0, 0], [3, 4, 0])]]) {
     for (const profile of profiles.map((p) => ({ ...p, at }))) {

@@ -116,24 +116,23 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
     ears(o, steps).map(drop)
 }
 
-/// The cap of an outline its profile's own frame placed, tested. `given` is the outline the cap is
-/// clipped on, before that frame ([`Placement::clipped`]), and `placed` the one it meshes:
-/// `nonFinite` when the extent of `placed` overflows the bound of a `polygon`, since a turned
-/// rectangle's sides need not be parallel to the axes; then the ears of `given`; then `placed`
-/// must not touch itself and its area, summed over the triangles, must be positive, or the mesh
-/// would be collapsed or inverted.
-///
-/// [`Placement::clipped`]: crate::definition::Placement::clipped
+/// The cap of an outline its profile's own frame placed, tested: `placed` with the triangles `cap`,
+/// the [`ears`] found before that frame, or none when there was no ear. `nonFinite` when the
+/// extent overflows the bound of a `polygon`, since a turned rectangle's sides need not be
+/// parallel to the axes; then there must be ears, the outline must not touch itself and its area,
+/// summed over the triangles, must be positive, or the mesh would be collapsed or inverted.
 pub(crate) fn placed_cap(
-    given: &[[f64; 2]],
     placed: &[[f64; 2]],
+    cap: &[[u32; 3]],
     steps: &mut Steps,
 ) -> Result<(), Invalid> {
-    // A placed extent within the bound keeps the given one finite as well.
+    // First, since a given extent that is not finite, which can leave no ear, fails it too.
     if !extent_fits(placed) {
         return Err(Invalid::NonFinite("placed cap extent overflows"));
     }
-    let cap = ears(given, steps)?;
+    if cap.is_empty() {
+        return Err(Invalid::Polygon("no ear"));
+    }
     if self_intersects(placed, steps)? {
         return Err(Invalid::Polygon("placed outline touches itself"));
     }

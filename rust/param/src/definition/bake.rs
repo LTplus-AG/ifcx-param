@@ -4,6 +4,7 @@
 
 //! Baking an evaluation through a [`Kernel`] and writing its derived record.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -12,9 +13,7 @@ use super::eval::Evaluation;
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
-use crate::kernel::{
-    polygon, spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline, Steps,
-};
+use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -565,24 +564,14 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
         ));
     }
     let profile = record.get_member("profile")?;
+    let mut outline = profile_outline(profile)?;
+    if let Some(frame) = profile.get_member("frame") {
+        outline = Placement::of(frame).outline(outline);
+    }
     let sweep = match text(record.get_member("record")) {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
     };
-    let mut outline = profile_outline(profile)?;
-    if let Some(frame) = profile.get_member("frame") {
-        let frame = Placement::of(frame);
-        // A full turn has no caps. Evaluation found every other cap's ears; a list left empty is
-        // rejected by `spec_mesh`.
-        let full = matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
-        let cap = match frame.clipped(&outline) {
-            Some(given) if !full => {
-                polygon::ears(&given, &mut Steps::unmetered()).unwrap_or_default()
-            }
-            _ => Vec::new(),
-        };
-        outline = frame.outline(outline, cap);
-    }
     Some((outline, sweep))
 }
 
@@ -690,41 +679,35 @@ impl Placement {
         [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
 
-    /// An outline's points in the order a profile's own frame leaves them: p0, pn−1, …, p1 when
-    /// it turns the profile over, its local z along the plane's −z.
-    fn ordered(&self, mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-        if self.turns_over() {
-            points[1..].reverse();
-        }
-        points
-    }
-
-    fn turns_over(&self) -> bool {
-        self.axes[2][2] < 0.0
-    }
-
-    /// The outline the cap of a polygonal `outline` is clipped on when this is its profile's own
-    /// frame (`spec/ops.md`, Cap triangulation): `outline` itself, or mirrored in v when the
-    /// frame turns it over, point k being point k of the placed outline. None for another outline.
-    pub(super) fn clipped(&self, outline: &Outline) -> Option<Vec<[f64; 2]>> {
-        let Outline::Polygon(given) = outline else {
-            return None;
-        };
-        let side = if self.turns_over() { -1.0 } else { 1.0 };
-        Some(self.ordered(given.iter().map(|&[u, v]| [u, side * v]).collect()))
-    }
-
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
-    /// Placed outlines). Each is taken in the order that keeps it counter-clockwise. A polygonal one
-    /// takes `cap`, the ears of [`Self::clipped`].
-    pub(super) fn outline(&self, outline: Outline, cap: Vec<[u32; 3]>) -> Outline {
+    /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. A polygonal one
+    /// brings the ears it has as given (Cap triangulation), an empty `cap` when it has none, which
+    /// evaluation reports if the solid has caps.
+    pub(super) fn outline(&self, outline: Outline) -> Outline {
+        let mut cap = outline.cap().map(Cow::into_owned).unwrap_or_default();
+        let over = self.axes[2][2] < 0.0;
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);
             [u, v]
         };
-        let place = |points: Vec<[f64; 2]>| self.ordered(points.into_iter().map(point).collect());
+        let place = |points: Vec<[f64; 2]>| {
+            let mut points: Vec<_> = points.into_iter().map(point).collect();
+            if over {
+                points[1..].reverse();
+            }
+            points
+        };
         match outline {
             Outline::Polygon(points) | Outline::PlacedPolygon { points, .. } => {
+                if over {
+                    // Point k is now point (n − k) mod n, and the swap keeps each triangle
+                    // counter-clockwise. Point counts are bounded far below u32::MAX.
+                    let n = points.len() as u32;
+                    for t in &mut cap {
+                        *t = [t[0], t[2], t[1]].map(|k| (n - k) % n);
+                    }
+                }
                 Outline::PlacedPolygon {
                     points: place(points),
                     cap,

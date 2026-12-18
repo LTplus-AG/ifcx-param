@@ -29,8 +29,8 @@ pub(crate) const STEPS: u64 = 10_000_000;
 
 /// The steps left on the kernel-steps watchdog of one instance. What a step is, is the
 /// implementation's: a polygonal outline charges one per corner or point an ear test reads and
-/// one per pair of edges its self-intersection test compares, placed or not. Once a charge is
-/// refused the watchdog stays spent.
+/// one per pair of edges its self-intersection test compares, that of its placed outline too. Once
+/// a charge is refused the watchdog stays spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Steps {
     left: u64,
@@ -49,8 +49,8 @@ impl Steps {
         }
     }
 
-    /// No watchdog, for a mesh. Bake meshes only records evaluation made, whose clipping
-    /// evaluation already charged and which costs the same again, since it is deterministic; a
+    /// No watchdog, for the ears of a rectangle or ears clipped again. Evaluation charges a
+    /// `polygon`'s clipping once, and a repeat, to place or to mesh its cap, costs the same. A
     /// direct caller of [`spec_mesh`] gets no watchdog.
     pub(crate) const fn unmetered() -> Self {
         Self::new(u64::MAX)
@@ -90,8 +90,8 @@ pub enum Outline {
     PlacedPolygon {
         /// The placed outline, counter-clockwise.
         points: Vec<[f64; 2]>,
-        /// The triangle list T, as indices into `points`; empty for a full turn, which has no
-        /// caps.
+        /// The triangle list T, as indices into `points`. A full turn has no caps and does not read
+        /// it; only there can it be empty.
         cap: Vec<[u32; 3]>,
     },
     /// A `circle`: its ring of 16 points and its centre.
@@ -125,7 +125,7 @@ impl Outline {
     /// The triangle list T of a polygonal cap (`spec/ops.md`, Cap triangulation), or None when
     /// no ear is found, a placed outline's `cap` does not hold n - 2 triangles of its n points,
     /// or the outline is not a polygonal one.
-    fn cap(&self) -> Option<Cow<'_, [[u32; 3]]>> {
+    pub(crate) fn cap(&self) -> Option<Cow<'_, [[u32; 3]]>> {
         match self {
             Self::Polygon(o) => polygon::ears(o, &mut Steps::unmetered())
                 .ok()

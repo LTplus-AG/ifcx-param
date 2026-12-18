@@ -254,9 +254,7 @@ No test of a placed outline has a tolerance, so rounding can fail an outline tha
 given: one that a frame turns until it touches the axis can have an x just below 0
 (`revolveProfile`), and one that a frame moves so far that its parts meet in binary64 has no valid
 cap (`capTriangulation`). Points on one line that a turn rounds off it fail nothing, since the ears
-are found before F. Turning the profile over clips the points in the reverse order, though, so a
-`polygon` whose own coordinates round points off a slanted line can have ears as given and none turned
-over (`capTriangulation`).
+are found before F, and turning the profile over finds no new ones.
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an
@@ -266,10 +264,9 @@ angle, `axis` [0, sin t, cos t] with t = 180 deg, is `profileFrame`.
 
 A cap of a polygonal outline without a hole (`rectangle`, `polygon`, `block`) is triangulated by
 ear clipping on the outline before its profile's own `at` F, if any, places it (ruled 2026-12-18),
-so no rounding in F moves an ear. When F turns the profile over, the clipped outline is the one
-given with each v negated, its points taken as p0, pn−1, …, p1, as the
-[placed outline](#placed-outlines) takes them. So an index of T names the same point of the clipped and
-of the placed outline. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
+so no rounding in F moves an ear. The ears are found once, on that outline in its given order, and
+step 3 maps them when F turns the profile over. So an outline that has ears as given has them under
+every F. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
 of remaining point indices, initially 0 to n − 1:
 
 1. For s = 1, 2, …, |R|, with a, b, c the entries s − 1, s and s + 1 of R (positions mod |R|):
@@ -284,13 +281,18 @@ of remaining point indices, initially 0 to n − 1:
    would be ∞ × 0: if not, report `nonFinite` at the same path ([O7](#decisions); vectors
    `block-infinite-width` and `block-infinite-extent`). A full turn has no cap. A `polygon` still
    checks its ears as a profile condition and reports `polygon` at `points`.
-3. For a `rectangle` or `polygon` with its own `at`, in an `extrude` or a partial `revolve`, these
+3. The triangles, in the order found, are the list T. When F turns the profile over, point k as
+   given is point (n − k) mod n of the [placed outline](#placed-outlines), so each triangle
+   (a, b, c) is written ((n − a) mod n, (n − c) mod n, (n − b) mod n), in the same order of
+   triangles. Swapping the last two corners keeps it counter-clockwise in the placed outline, and
+   the faces point outward. Every index of T names a point of the placed outline.
+4. For a `rectangle` or `polygon` with its own `at`, in an `extrude` or a partial `revolve`, these
    are tested in order, all at `profile`:
    * The extent e of the placed outline, the larger of its width and height, gives a finite
      2 × (e × e), the bound of [O7](#decisions), or it is `nonFinite`. The sides of a placed
      `rectangle` need not be parallel to the axes.
-   * Every pass finds an ear, or it is `capTriangulation`, for a `polygon` too: turned over, it is
-     clipped in another order than its condition at `points` was.
+   * Every pass of step 2 finds an ear, or it is `capTriangulation`. Only a `rectangle` can fail
+     this: a `polygon` without an ear has failed at `points`.
    * The placed outline does not touch itself by the [self-intersection](#outlines) test, or it is
      `capTriangulation`. This finds an outline that rounding collapses, wholly or in part.
    * The sum of orient(a, b, c) over the triangles of T, with the placed points, accumulated from 0
@@ -308,7 +310,8 @@ cap would have no ear revolves. Its profile's own conditions still apply, a `pol
 clipping among them, as do the `revolve`'s other conditions in [O7](#decisions)'s order (ruled
 2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`).
 
-A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle list is T.
+A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …, or (0, n − 2, n − 1),
+(0, n − 3, n − 2), … when F turns it over. The cap's triangle list is T.
 
 ### Solids
 
@@ -392,7 +395,7 @@ cap's ear clipping reads those coordinates, in triangle order.
 
 [vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
 segment counts, `block`, `extrude` and `revolve` meshes of every profile kind, among them profiles with their own
-frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, and the failing cases with
+frames, turned and turned over, I, T and HEA 200 sections at angles where the placed points have no ear, a polygon turned over that has ears only in its given order, and the failing cases with
 their reason, profile frames that leave the plane, a section whose web a frame collapses, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
@@ -442,7 +445,7 @@ item 99).
   after the count and equality tests and before the zero-area test, then the self-intersection
   test (ruled 2026-12-11), then outline points, then ear clipping; its own `at` before all of these,
   and the placed outline's points after them; the tests of a placed cap,
-  [Cap triangulation](#cap-triangulation) step 3, follow the other tests of the solid), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
+  [Cap triangulation](#cap-triangulation) step 4, follow the other tests of the solid), and a `revolve`'s profile, then `angle`, then x < 0 (ruled 2026-12-11: these three follow every member of the `revolve`, so an unset `material` comes first); rounding comes last. An
   orientation or signed area that overflows while every point is finite is an evaluation error.
   Ruled 2026-12-11: the orientation case is caught by one test that does not depend on the order
   a tool takes pairs or corners in, `nonFinite` at `points`, right after the area overflow test
