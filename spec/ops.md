@@ -265,8 +265,9 @@ angle, `axis` [0, sin t, cos t] with t = 180 deg, is `profileFrame`.
 A cap of a polygonal outline without a hole (`rectangle`, `polygon`, `block`) is triangulated by
 ear clipping on the outline before its profile's own `at` F, if any, places it (ruled 2026-12-18),
 so no rounding in F moves an ear. The ears are found once, on that outline in its given order,
-also when F turns the profile over, so an outline that has ears as given has them under every F. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
-of remaining point indices, initially 0 to n − 1:
+also when F turns the profile over, so an outline that has ears as given has them under every F.
+With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R of remaining
+point indices, initially 0 to n − 1:
 
 1. For s = 1, 2, …, |R|, with a, b, c the entries s − 1, s and s + 1 of R (positions mod |R|):
    b is an ear when orient(a, b, c) > 0 and no other remaining point q has orient(a, b, q) ≥ 0,
