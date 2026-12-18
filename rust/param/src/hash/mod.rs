@@ -11,7 +11,7 @@ mod sha;
 use std::collections::BTreeMap;
 
 use crate::expr::Type;
-use crate::jcs::{canonical_bytes, JcsError, Value};
+use crate::jcs::{write_value, JcsError, Value};
 
 /// `sha256-` and the 64 lowercase hex digits of the SHA-256 of `bytes`.
 pub fn digest(bytes: &[u8]) -> String {
@@ -19,9 +19,12 @@ pub fn digest(bytes: &[u8]) -> String {
 }
 
 /// The digest of a value's RFC 8785 bytes: the document digest of a parsed canonical document,
-/// or the digest of any preimage. An error for a number that is not finite.
+/// or the digest of any preimage. An error for a number that is not finite. The bytes are hashed
+/// as they are written and never held whole: those of a baked mesh can be 64 MiB.
 pub fn value_digest(value: &Value) -> Result<String, JcsError> {
-    canonical_bytes(value).map(|b| digest(&b))
+    let mut sha = sha::Sha256::new();
+    write_value(&mut sha, value)?;
+    Ok(hex("sha256-", &sha.finish()))
 }
 
 /// The evaluation projection of a canonical definition (Evaluation digest): the definition with
@@ -434,6 +437,7 @@ fn project_ops(v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jcs::canonical_bytes;
 
     #[test]
     fn definition_keys() {
@@ -460,6 +464,23 @@ mod tests {
             hex("", &IDENTITY_NAMESPACE),
             "6694cf7f4e935e1ab6998a6a365d411b"
         );
+    }
+
+    /// A digest hashes the canonical text in the pieces the writer gives, none longer than a
+    /// number. One that built the whole text first would hash it as one piece.
+    #[test]
+    fn a_digest_never_holds_the_canonical_text() {
+        let point = || Value::Array([0.1, -1234.567891, 1e300].map(Value::Number).to_vec());
+        let points = Value::Array((0..10_000).map(|_| point()).collect());
+        let mut own = BTreeMap::from([("usd::usdgeom::mesh".to_string(), points)]);
+        let inherits = BTreeMap::new();
+        let text = canonical_bytes(&output_preimage(&own, &inherits)).expect("finite");
+        let want = digest(&text);
+        sha::LARGEST_PIECE.set(0);
+        assert_eq!(output_digest(&own, &inherits).as_ref(), Ok(&want));
+        assert_eq!(output_digest_in_place(&mut own, &inherits), Ok(want));
+        let largest = sha::LARGEST_PIECE.get();
+        assert!((1..=64).contains(&largest), "{largest} of {}", text.len());
     }
 
     /// The lent attributes come back as they were, with the digest of the copying form.
