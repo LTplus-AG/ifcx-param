@@ -39,18 +39,18 @@
       ]
     },
     "profile": {
-      "description": "A profile record: every member written, `origin` included; a polygon's outline in the order spec/ops.md Outlines gives.",
+      "description": "A profile record: every member written, `origin` included; a polygon's outline in the order spec/ops.md Outlines gives. `frame` is the profile op's own evaluated `at`, absent when the op has none; it keeps the profile plane, which is an evaluation check, and the other members are unplaced.",
       "oneOf": [
         { "type": "object", "required": ["profile", "origin", "x", "y"], "additionalProperties": false,
-          "properties": { "profile": { "const": "rectangle" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" } } },
+          "properties": { "profile": { "const": "rectangle" }, "frame": { "$ref": "#/$defs/frame" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" } } },
         { "type": "object", "required": ["profile", "origin", "x", "y", "wall"], "additionalProperties": false,
-          "properties": { "profile": { "const": "rectangleHollow" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
+          "properties": { "profile": { "const": "rectangleHollow" }, "frame": { "$ref": "#/$defs/frame" }, "origin": { "$ref": "#/$defs/vec2" }, "x": { "$ref": "#/$defs/number" }, "y": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
         { "type": "object", "required": ["profile", "origin", "radius"], "additionalProperties": false,
-          "properties": { "profile": { "const": "circle" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" } } },
+          "properties": { "profile": { "const": "circle" }, "frame": { "$ref": "#/$defs/frame" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" } } },
         { "type": "object", "required": ["profile", "origin", "radius", "wall"], "additionalProperties": false,
-          "properties": { "profile": { "const": "circleHollow" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
+          "properties": { "profile": { "const": "circleHollow" }, "frame": { "$ref": "#/$defs/frame" }, "origin": { "$ref": "#/$defs/vec2" }, "radius": { "$ref": "#/$defs/number" }, "wall": { "$ref": "#/$defs/number" } } },
         { "type": "object", "required": ["profile", "points"], "additionalProperties": false,
-          "properties": { "profile": { "const": "polygon" }, "points": { "type": "array", "items": { "$ref": "#/$defs/vec2" }, "minItems": 3 } } }
+          "properties": { "profile": { "const": "polygon" }, "frame": { "$ref": "#/$defs/frame" }, "points": { "type": "array", "items": { "$ref": "#/$defs/vec2" }, "minItems": 3 } } }
       ]
     },
     "record": {

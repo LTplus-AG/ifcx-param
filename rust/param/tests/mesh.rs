@@ -12,11 +12,9 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{canon, get};
+use common::{bundle, canon, get};
 
-use ifcx_param::definition::{
-    Bake, BakeError, Definition, Evaluation, Failure, LoadError, Meshes, Resolve, Stamp,
-};
+use ifcx_param::definition::{Bake, BakeError, Definition, Evaluation, Failure, LoadError, Stamp};
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
 use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
@@ -30,39 +28,8 @@ impl Kernel for NoKernel {
     }
 }
 
-/// Nested definitions by pin, and the supplied meshes.
-struct Bundle {
-    definitions: BTreeMap<String, String>,
-    meshes: Meshes,
-}
-
-impl Resolve for Bundle {
-    fn resolve(&self, definition: &str, _: &str) -> Option<String> {
-        self.definitions.get(definition).cloned()
-    }
-
-    fn meshes(&self) -> Option<&Meshes> {
-        Some(&self.meshes)
-    }
-}
-
 /// One triangle with a point on each axis, as canonical bytes.
 const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0.25,0,0],[0,0.5,0],[0,0,1]]}"#;
-
-/// The bundle that pins `pins` and holds `bytes` under each digest given.
-fn bundle(pins: &[&str], bytes: &[(&str, &str)]) -> Bundle {
-    let mut meshes = Meshes::new();
-    for p in pins {
-        meshes.pin(*p);
-    }
-    for (d, b) in bytes {
-        meshes.insert(*d, b).expect("within the intake limits");
-    }
-    Bundle {
-        definitions: BTreeMap::new(),
-        meshes,
-    }
-}
 
 fn triangle() -> String {
     digest(TRIANGLE.as_bytes())

@@ -46,6 +46,12 @@ export const apply = (F, p) =>
 // Frames listed innermost first.
 export const applyAll = (frames, p) => frames.reduce((q, F) => apply(F, q), p);
 
+// The member of a profile op's own frame that takes a point out of the profile plane, or undefined:
+// the origin's z, the axis' x and y and the refDirection's z are each 0 (Profile frames).
+const OUT_OF_PLANE = { axis: [0, 1], origin: [2], refDirection: [2] };
+export const leavesPlane = (f) =>
+  Object.keys(OUT_OF_PLANE).find((m) => f[m] !== undefined && OUT_OF_PLANE[m].some((k) => f[m][k] !== 0));
+
 // A direction through a frame: rotation only.
 const rotate = (F, v) => [0, 1, 2].map((i) => v[0] * F.x[i] + v[1] * F.y[i] + v[2] * F.z[i]);
 
@@ -102,7 +108,7 @@ export function selfIntersects(L) {
 }
 
 // Ear clipping: triangles as index triples into L, which is counter-clockwise.
-export function earClip(L) {
+export function earClip(L, none = 'no ear') {
   const rem = L.map((_, i) => i); const tris = [];
   while (rem.length >= 3) {
     const n = rem.length; let found = false;
@@ -114,7 +120,7 @@ export function earClip(L) {
       if (blocked) continue;
       tris.push([a, b, c]); rem.splice(s % n, 1); found = true;
     }
-    if (!found) fail('no ear');
+    if (!found) fail(none);
   }
   return tris;
 }
@@ -122,20 +128,50 @@ export function earClip(L) {
 // The cap of the rectangle L, corners in order: a `rectangle` profile's or a `block`'s. Its width
 // and height are finite, or an orient would be inf × 0 (O7, ruled 2026-12-11). With both finite
 // none is NaN: one product of each orient has a factor 0.
-export function finiteExtent(L) {
+function finiteExtent(L) {
   if (![L[1][0] - L[0][0], L[2][1] - L[1][1]].every(Number.isFinite)) fail('cap extent not finite');
 }
 const rectangleCap = (L) => { finiteExtent(L); return earClip(L); };
 
+// O7, ruled 2026-12-11: with e the larger of the width and height of P, 2 × (e × e) is finite, so
+// no orient or fold product over it overflows, whatever order a tool tests in.
+function boundedExtent(P, what) {
+  const span = (k) => P.reduce((m, q) => Math.max(m, q[k]), -Infinity) - P.reduce((m, q) => Math.min(m, q[k]), Infinity);
+  const e = Math.max(span(0), span(1));
+  if (!Number.isFinite((e * e) * 2)) fail(what);
+}
+
 const positive = (v, what) => { if (!(v > 0)) fail(`${what} not positive`); };
 
-// Outline loops of a profile op with evaluated members, in the profile plane, each point checked
-// finite. A polygon checks its own points and clips its cap inside outlines(), since ear clipping
-// is one of its conditions (O7); a rectangle profile's cap is clipped only by capOf, for a mesh with caps.
+// Outline loops of a profile op with evaluated members, in the profile plane and placed by its own
+// frame `at`, each point checked finite before and after. A polygon checks its own points and clips its cap inside outlines(), since ear clipping
+// is one of its conditions (O7); a rectangle profile's cap is clipped only by capOf, for a mesh with caps, and so is any placed outline's.
 export function profileOutlines(p, trig) {
+  const F = p.at === undefined ? null : profileFrame(p.at);
   const lp = outlines(p, trig);
-  for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v);
-  return lp;
+  finiteLoops(lp, 'point');
+  return F ? placeLoops(lp, F) : lp;
+}
+const finiteLoops = (lp, what) => { for (const v of [lp.outer, lp.inner ?? [], lp.centre ? [lp.centre] : []].flat(2)) finite(v, what); };
+
+// A profile op's own frame: a valid frame that keeps the profile plane.
+export function profileFrame(at) {
+  const F = frame(at); const m = leavesPlane(at);
+  if (m) fail(`profile ${m} out of the plane`);
+  return F;
+}
+
+// The loops placed by the profile's own frame (ops.md, Placed outlines). A frame whose local z is
+// the plane's -z turns the profile over, so each loop is then taken as p0, pn-1, ..., p1.
+function placeLoops(lp, F) {
+  const point = ([u, v]) => apply(F, [u, v, 0]).slice(0, 2);
+  const loop = (L) => { const [first, ...rest] = L.map(point); return [first, ...(F.z[2] < 0 ? rest.reverse() : rest)]; };
+  const placed = { placed: true, outer: loop(lp.outer) };
+  if (lp.capped) placed.capped = true;
+  if (lp.inner) placed.inner = loop(lp.inner);
+  if (lp.centre) placed.centre = point(lp.centre);
+  finiteLoops(placed, 'placed point');
+  return placed;
 }
 
 // As profileOutlines, polygonal outlines with their cap.
@@ -144,8 +180,16 @@ export function profileLoops(p, trig) {
   return lp.capped ? { outer: lp.outer, cap: capOf(lp) } : lp;
 }
 
-// A polygonal outline's cap: a polygon's, clipped in outlines(), or a rectangle's, clipped here.
-const capOf = (lp) => lp.cap ?? rectangleCap(lp.outer);
+// The test of a polygonal outline's extent before its cap is clipped. A placed outline's sides need
+// not be parallel to the axes, so it takes the bound of a polygon.
+export const capExtent = (lp) => (lp.placed ? boundedExtent(lp.outer, 'placed cap extent overflows') : finiteExtent(lp.outer));
+
+// A polygonal outline's cap: a polygon's without a frame, clipped in outlines(), or one clipped here.
+function capOf(lp) {
+  if (lp.cap) return lp.cap;
+  capExtent(lp);
+  return earClip(lp.outer, lp.placed ? 'placed cap has no ear' : undefined);
+}
 
 function outlines(p, trig) {
   const [ou, ov] = p.origin ?? [0, 0];
@@ -176,11 +220,7 @@ function outlines(p, trig) {
       const a = signedArea2(P);
       // Provisional (O7): an overflowing area would otherwise pick the winding.
       if (!Number.isFinite(a)) fail('signed area not finite');
-      // O7, ruled 2026-12-11: with e the larger of the width and height, 2 × (e × e) finite, so no
-      // orient or fold product below overflows, whatever order a tool tests in.
-      const span = (k) => P.reduce((m, q) => Math.max(m, q[k]), -Infinity) - P.reduce((m, q) => Math.min(m, q[k]), Infinity);
-      const e = Math.max(span(0), span(1));
-      if (!Number.isFinite((e * e) * 2)) fail('outline extent overflows');
+      boundedExtent(P, 'outline extent overflows');
       if (a === 0) fail('zero area');
       const L = a > 0 ? P : [P[0], ...P.slice(1).reverse()];
       if (selfIntersects(L)) fail('outline intersects itself'); // after the area, before ear clipping (O7)

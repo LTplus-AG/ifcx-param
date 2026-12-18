@@ -319,6 +319,9 @@ fn collect_profile(profile: &super::Profile, out: &mut BTreeSet<String>) {
     if let Some(when) = &profile.when {
         when.collect_reads(out);
     }
+    if let Some(frame) = &profile.at {
+        collect_frame(frame, out);
+    }
     if let Some(origin) = &profile.origin {
         origin.collect_reads(out);
     }

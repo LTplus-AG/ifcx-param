@@ -96,8 +96,10 @@ in parallel. Three rules fix what it observes:
    `meshDigest`; every `polygon` condition and its signed-area and extent overflow, at `points`) is tested when
    that member is evaluated. A `mesh` op's `digest` chosen by value is then checked against the pin
    list and resolved, at `digest`; failing either is `meshUnresolved` (Annex C item 51). A frame's `frameAxis` for orthogonality is tested after the frame's
-   last member, at `refDirection`. Any other condition between members (`hollowWall`,
-   `revolveProfile`) is tested after the op's last member, at the member it names: `wall` or
+   last member, at `refDirection`. A profile op's own `at` is its first member in name order; `profileFrame`
+   is tested on it after that, at the member that leaves the profile plane, so before any other
+   member of the profile ([Profile frames](transforms-identity.md#profile-frames)). Any other condition between members (`hollowWall`,
+   `revolveProfile`, which reads the [placed outline](ops.md#placed-outlines)) is tested after the op's last member, at the member it names: `wall` or
    `profile`. So is a `revolve`'s `angle` range (`revolveAngle`, at `angle`), which O7 places
    after the profile: every member of a `revolve`, `material` included, is evaluated first, then
    O7's tests (ruled 2026-12-11). Where an `extrude` or `revolve` and the profile it holds, or a profile op on its own,
@@ -117,7 +119,8 @@ in parallel. Three rules fix what it observes:
 5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
    work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
    order. Mesh the parent first, then its shared children in the order their use sites were
-   evaluated. Apply this order recursively to each child (Annex C item 53).
+   evaluated. Apply this order recursively to each child (Annex C item 53). Each mesh is counted
+   against `limitOutput` before the next is made ([Counting a mesh](limits.md#counting-a-mesh)).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under

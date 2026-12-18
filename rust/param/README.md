@@ -35,9 +35,9 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
-  entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, composed through
-  `group`, `switch` and `repeat`, block
-  envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
+  entries of `block`, `extrude`, `revolve` and `mesh` ops, `polygon` profiles among them, each profile with a
+  frame of its own in its plane if it has an `at`, composed through `group`, `switch` and
+  `repeat`, block envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
   packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
   of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
@@ -46,6 +46,13 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Evaluation::bake` meshes the parent first, then shared children in use-site order.
   `Bake::shared_children()` returns their separate bakes. All uses share the top-level
   resource limits. A derived value charges lookup and list work once, on first read.
+  `FileRun` adds the per-file limits of `spec/limits.md`: `FileRun::evaluate` takes the top-level
+  instances of a file, evaluates and bakes them in node path order and gives each result as it is
+  reached, and `FileRun::flex` charges a flex case to the same budget. Once a limit of `FileLimits`
+  is exceeded, the instance being evaluated and the rest give `InstanceFailure::Stopped`, and
+  `FileRun::stopped` names the limit and the instance. The per-file wall time is the host's: it
+  drops the iterator between instances, and within one its kernel returns
+  `KernelFailure::Pending`.
   A private watchdog counts actual lookup scans across the evaluation, including scans
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
   returns `Pending` before a scan would exceed that total. Each top-level evaluation starts
@@ -101,8 +108,9 @@ mesh rules: the handle's mesh, outputDigest and derived record (but `sourceHash`
 match the stored ones, the basin's envelopes, ports and dependencies match, and its `Body`
 digest, which predates the mesh rules, is pinned; it also checks kernel failures, limitOutput,
 rounding, ports and the kernel call order;
-`tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind revolves closed and outward, and pins the elbow's
-outputDigest under the pinned trig on every CI target;
+`tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
+revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
+the pinned trig on every CI target;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner
@@ -132,6 +140,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
+| `FileLimits` | `file-limits.json` | `spec/limits.md`, File vectors | every case: each instance's status, code and vertices in evaluation order, and the limit and instance that stopped the file |
 
 The runner relies on these members:
 
