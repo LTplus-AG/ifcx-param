@@ -117,7 +117,45 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes included,
   gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
 - `param_cases` stops after 120 s and gives the cases left as `pending`.
-- Text in a definition (labels, descriptions) is data. A host should say so to its model.
+- Text in a definition (labels, descriptions) is data. The exported `INSTRUCTIONS` says so, with
+  how to use the tools; a host should give it to its model.
+
+## MCP server
+
+`ifcx-param-mcp` serves the tools over stdio to an MCP host:
+
+```json
+{
+  "mcpServers": {
+    "ifcx-param": {
+      "command": "npx",
+      "args": ["-y", "ifcx-param", "--bundle", "/path/to/bundle"]
+    }
+  }
+}
+```
+
+- `--bundle <directory>` names the one directory the server reads pinned definitions, data packages
+  and meshes from. It reads the `.json` files directly in it, once at start, so restart the server
+  after a change. The first call that needs the bundle notes each file left out on stderr. Without the option no pin resolves.
+- A link that leads out of the bundle directory is not followed. Each path is resolved, opened and
+  resolved again, and the open file must be the one the name then leads to, by device and inode. At
+  most 4,194,304 bytes of a file are taken, even when it grows while it is read. This stops a
+  file or directory swapped once during the read, not a program that keeps swapping it back and
+  forth: let only people you trust write there. A hard link counts as a file of the directory.
+- On Windows the same comparison runs on the volume and file numbers Node reports, but opening does
+  not itself refuse a link put in a file's place, and CI does not test the server there. Treat the
+  check as best effort on Windows and on file systems that do not give each file its own number.
+- No tool takes a path, and the server opens no connection and writes no file.
+- It serves revision 2026-07-28 of the protocol, and 2025-11-25, 2025-06-18 and 2024-11-05 after
+  `initialize`. The loop is written by hand, so the package has no runtime dependencies.
+- A tool's result is in `structuredContent` and, as JSON, in a text block. `isError` is set for
+  `problems` only: a document that fails its check is a result.
+- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases` call of
+  up to 120 s holds up those after it.
+- A request that fails inside the server gets an internal error and the session goes on. Only a trap
+  in the wasm evaluator, or its stack running out, ends the process after the answer, since the instance may be broken.
+- A request id is a string or an integer of at most 2^53 - 1; a larger one is an invalid request.
 
 ## Build and test
 

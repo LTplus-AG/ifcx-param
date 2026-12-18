@@ -24,12 +24,16 @@
     },
     "./wasm": "./pkg/ifcx_param_wasm_bg.wasm"
   },
+  "bin": {
+    "ifcx-param-mcp": "server/cli.js"
+  },
   "files": [
     "index.js",
     "index.d.ts",
     "pkg/ifcx_param_wasm.js",
     "pkg/ifcx_param_wasm_bg.wasm",
     "pkg/tool-data.js",
+    "server",
     "tools",
     "NOTICE.md",
     "LICENSE-libm.txt"
