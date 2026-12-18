@@ -12,7 +12,7 @@
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
   so a `Kernel` receives placed outlines. A frame that leaves the
   profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
-- `conformance`: the profile frame cases run. `meshes.json` is at 107, `records.json` at 12,
+- `conformance`: the profile frame cases run. `meshes.json` is at 108, `records.json` at 12,
   `hashes.json` at 105 and `resolution.json` at 208, all passing. A mesh error case checks a
   `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`

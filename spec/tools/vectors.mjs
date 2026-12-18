@@ -285,6 +285,9 @@ const meshes = {
     // Its area stays positive; only its web has gone.
     ['section whose web collapses once its frame places it, so its outline touches itself', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', at: { origin: [1e14, 0, 0] }, points: HEA200 } }],
+    // Three equal points: no two edges fold back, so only the area tells.
+    ['triangle that collapses to one point once its frame places it', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', at: { origin: [1e17, 1e17, 0] }, points: [[0, 0], [1, 0], [0, 1]] } }],
     ['placed rectangle whose extent overflows the bound of a polygon', { op: 'extrude', depth: 1,
       profile: { op: 'rectangle', at: turned([0, 0, 0], [1, 1, 0]), x: 1e200, y: 1 } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => G.bake(solid(op), [])) })),

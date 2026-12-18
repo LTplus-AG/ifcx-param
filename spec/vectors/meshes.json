@@ -1410,6 +1410,21 @@
       "error": "placed cap has no ear"
     },
     {
+      "name": "triangle that collapses to one point once its frame places it",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "polygon",
+          "at": {
+            "origin": ["100000000000000000", "100000000000000000", "0"]
+          },
+          "points": [["0","0"], ["1","0"], ["0","1"]]
+        }
+      },
+      "error": "placed cap has no ear"
+    },
+    {
       "name": "placed rectangle whose extent overflows the bound of a polygon",
       "op": {
         "op": "extrude",
