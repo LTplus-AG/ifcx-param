@@ -63,7 +63,10 @@ function bounds(tools, doc, values, { each }) {
 /** The values a person reads off an instance, and the parts its solids belong to. Of the derived
  * values only those in `ids` count: a reply may keep or add helpers. */
 function values(tools, doc, given, { ids }) {
-  const r = tools.param_flex({ doc, values: given });
+  // The tools do not return the `ifc` attributes, so each is read as a property too.
+  const ifc = Object.entries(doc.ifc ?? {}).flatMap(([scope, attributes]) => (
+    Object.entries(attributes).map(([name, expr]) => [`org.example::prop::${scope}_${name}`, expr])));
+  const r = tools.param_flex({ doc: { ...doc, properties: { ...doc.properties, ...Object.fromEntries(ifc) } }, values: given });
   if (!r.ok) return { failed: failures(r) };
   const { checks, properties, ports = {} } = r;
   const derived = Object.fromEntries(Object.entries(r.derived).filter(([id]) => ids.has(id)));
@@ -96,7 +99,7 @@ export function findingMatches(reply, expected) {
  *   fails with the same code where the target fails. Where `task.each` is set, every op of the
  *   representations that gives a solid is compared on its own too, in order.
  * - `cases`: the hidden `task.cases` pass in place of the document's own.
- * - `values`, where `task.values` is set: checks, properties, ports, parts and the derived values
+ * - `values`, where `task.values` is set: checks, properties, IFC attributes, ports, parts and the derived values
  *   the target declares are the target's at the same inputs.
  * - `own`, where `task.own` is set: the document still holds the cases `own.given` and at least
  *   `own.more` others, and all of them pass.

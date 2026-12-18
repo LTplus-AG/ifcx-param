@@ -51,7 +51,7 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | `identity` | id, version, class and anchors are the target's | author, feature, repair |
 | `bounds` | `param_preview` gives the target's bounds, for authoring and the feature also of each op on its own, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
-| `values` | checks, properties, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
+| `values` | checks, properties, IFC attributes, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
 | `finding` | the reply names the code and field path, or for a failed check its path | repair, explain |
 

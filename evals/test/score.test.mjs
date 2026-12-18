@@ -139,6 +139,8 @@ test('a repair that silences the error without the product said is wrong', () =>
   const key = task('repair-undeclaredKey');
   assert.deepEqual(failed(score(tools, key, { ...key.finding, doc: { ...key.target, flex: [] } })), ['own']);
   assert.deepEqual(fails('repair-divisionByZero', (d) => { d.derived.pitch.expr = '= width / hooks'; }), ['values']);
+  assert.deepEqual(fails('repair-ifcBound', (d) => { d.ifc.occurrence.NominalLength = '= length'; }), ['values']);
+  assert.deepEqual(fails('repair-ifcEnumeration', (d) => { d.ifc.occurrence.PredefinedType = '= "FLOOR"'; }), ['values']);
   assert.deepEqual(fails('repair-nonPositiveSize', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'values']);
   assert.deepEqual(fails('repair-duplicateKey', (d) => { d.representations[0].ops[0].count = '= 1'; }), ['bounds', 'values']);
   assert.deepEqual(fails('repair-partMaterial', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'values']);

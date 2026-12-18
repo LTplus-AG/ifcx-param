@@ -97,6 +97,9 @@ const seeds = (b) => [
   ['ifcBound', '#/ifc/occurrence/NominalLength', 'A screw with a head of 10 mm. Its IFC nominal length is the length under the head: length less head.',
     { class: 'IfcMechanicalFastener', inputs: { length: length(40), head: length(10) }, ifc: { occurrence: { NominalLength: '= head - length' } } },
     { ifc: { occurrence: { NominalLength: '= length - head' } } }, [{ length: mm(60) }]],
+  ['ifcEnumeration', '#/ifc/occurrence/PredefinedType', 'A concrete slab that is a floor, or a base slab when onGround is set.',
+    { class: 'IfcSlab', inputs: { onGround: { type: 'boolean', default: true } }, ifc: { occurrence: { PredefinedType: '= if(onGround, "BASE", "FLOOR")' } } },
+    { ifc: { occurrence: { PredefinedType: '= if(onGround, "BASESLAB", "FLOOR")' } } }, [{ onGround: false }]],
   ['meshDigest', '#/representations/0/ops/0/digest', 'A foot whose body is the one supplied mesh of the bundle.',
     body({ id: 'part', op: 'mesh', digest: 'sha256-TODO' }), body({ id: 'part', op: 'mesh', digest: b.mesh.digest })],
   ['portPhases', '#/interface/ports/mains/phases', 'A motor with a three-phase mains connection.',
@@ -215,7 +218,6 @@ export const UNSEEDED = {
     'rowUnknown', 'rowAmbiguous', 'rowMismatch', 'slotCycle', 'slotClass', 'slotRequires', 'slotBound', 'childValue',
   ],
   'needs the difference op or a kernel, which this evaluator does not cover': ['meshDifference', 'kernelBoolean'],
-  'this evaluator does not raise it for a computed value, and a literal is `load`': ['ifcEnumeration'],
   'takes a document or a bundle too large to hand to an agent': ['limitJsonDepth', 'limitAstNodes', 'limitTable', 'limitPoints', 'limitLookup', 'limitListBytes', 'limitUseDepth', 'limitUseCount'],
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
