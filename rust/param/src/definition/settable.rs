@@ -116,3 +116,33 @@ pub(super) fn attribute(
     };
     Ok((ty, bound))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`attribute`] reads each row of the embedded list without a panic, and an enumeration rejects a
+    /// string that is no member.
+    #[test]
+    fn every_listed_attribute_has_a_type_and_a_bound() {
+        let Some(Value::Object(classes)) = list().get_member("classes") else {
+            panic!("the list has classes");
+        };
+        for (class, entry) in classes {
+            for node in ["type", "occurrence"] {
+                let Some(Value::Object(rows)) = entry.get_member(node) else {
+                    continue;
+                };
+                for name in rows.keys() {
+                    let (_, bound) = attribute(Some(class), node, name, "").expect("listed");
+                    if let Bound::Member { .. } = bound {
+                        let other = Val::String("NOTDEFINED".into());
+                        let none = Val::String("not a member".into());
+                        assert!(!bound.holds(&none), "{class} {name}");
+                        assert!(bound.holds(&other) || name != "PredefinedType", "{class}");
+                    }
+                }
+            }
+        }
+    }
+}
