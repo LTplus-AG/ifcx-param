@@ -92,7 +92,7 @@ not a literal of the input's type, a `range` that is not two bounds or whose fir
 than its second, a `default` outside its range or off its step, a `range` or `step` on an input
 that is neither a quantity nor an integer, an angle whose `range` and `step` mix `deg` with another
 unit, a schedulable input without `uri`, an enum member id outside the id grammar, a port without
-`size` outside `CABLE`, an envelope other than a `block`, a field read from a datum, a table, an
+`size` outside `CABLE` or with a `height`, an envelope other than a `block`, a field read from a datum, a table, an
 enum, a derived value, `handedness`, a `repeat` index in its repeat's `key` and `body`, or an input
 of any type but `layerSet` and `profileSet` (pending; a lambda variable is pending and shadows these
 names), a `lookup` on a catalog or undeclared table, a `pow` exponent above 16, a

@@ -176,6 +176,7 @@ pub ifcx_param::definition::Handedness::Mirrored
 pub ifcx_param::definition::Handedness::Normal
 impl ifcx_param::definition::Handedness
 pub fn ifcx_param::definition::Handedness::as_str(self) -> &'static str
+pub fn ifcx_param::definition::Handedness::parse(s: &str) -> core::option::Option<Self>
 impl core::clone::Clone for ifcx_param::definition::Handedness
 pub fn ifcx_param::definition::Handedness::clone(&self) -> ifcx_param::definition::Handedness
 impl core::cmp::Eq for ifcx_param::definition::Handedness
@@ -292,11 +293,14 @@ pub struct ifcx_param::definition::Evaluation
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::bake(&self, kernel: &mut dyn ifcx_param::kernel::Kernel) -> core::result::Result<ifcx_param::definition::Bake, ifcx_param::definition::BakeError>
 pub fn ifcx_param::definition::Evaluation::derived(&self, bake: &ifcx_param::definition::Bake, stamp: ifcx_param::definition::Stamp<'_>) -> ifcx_param::jcs::Value
+pub fn ifcx_param::definition::Evaluation::exceeds_output_vertices(&self) -> bool
 impl ifcx_param::definition::Evaluation
 pub fn ifcx_param::definition::Evaluation::body_key(&self, representation: &str) -> core::option::Option<&str>
 pub fn ifcx_param::definition::Evaluation::body_key_preimage(&self, representation: &str) -> core::option::Option<&ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::generated_children(&self, parent_path: &str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::identity::GeneratedChild>
 pub fn ifcx_param::definition::Evaluation::partition(&self) -> &ifcx_param::jcs::Value
+pub fn ifcx_param::definition::Evaluation::ports(&self) -> core::option::Option<&ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::Evaluation::properties(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub fn ifcx_param::definition::Evaluation::records(&self) -> &ifcx_param::jcs::Value
 pub fn ifcx_param::definition::Evaluation::shared_children(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, (alloc::vec::Vec<ifcx_param::jcs::Value>, ifcx_param::definition::Evaluation)>
 pub fn ifcx_param::definition::Evaluation::shared_transform(&self, site: &str) -> core::option::Option<ifcx_param::jcs::Value>
@@ -449,10 +453,15 @@ pub fn ifcx_param::document::Document::canonical(&self) -> &str
 pub fn ifcx_param::document::Document::definition(&self) -> &ifcx_param::definition::Definition
 pub fn ifcx_param::document::Document::describe(&self) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String]) -> ifcx_param::document::Flex
+pub fn ifcx_param::document::Document::flex_in(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], context: &ifcx_param::definition::Context, resolver: &dyn ifcx_param::definition::Resolve) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::flex_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
 pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+pub fn ifcx_param::document::Document::to_source(&self, resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::jcs::Value>
+impl ifcx_param::document::Document
+pub fn ifcx_param::document::Document::case_count(&self) -> usize
+pub fn ifcx_param::document::Document::run_case(&self, index: usize, resolver: &dyn ifcx_param::definition::Resolve, max: usize) -> core::option::Option<ifcx_param::jcs::Value>
 impl core::clone::Clone for ifcx_param::document::Document
 pub fn ifcx_param::document::Document::clone(&self) -> ifcx_param::document::Document
 impl core::fmt::Debug for ifcx_param::document::Document
@@ -463,12 +472,16 @@ pub fn ifcx_param::document::Flex::checks(&self) -> &alloc::collections::btree::
 pub fn ifcx_param::document::Flex::derived(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub fn ifcx_param::document::Flex::diagnostics(&self) -> alloc::vec::Vec<ifcx_param::document::Diagnostic>
 pub fn ifcx_param::document::Flex::evaluation(&self) -> core::option::Option<&ifcx_param::definition::Evaluation>
+pub fn ifcx_param::document::Flex::geometry_json(&self, max: usize) -> ifcx_param::jcs::Value
 pub fn ifcx_param::document::Flex::to_json(&self) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::Flex::values_json(&self, max: usize) -> ifcx_param::jcs::Value
 impl core::clone::Clone for ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::clone(&self) -> ifcx_param::document::Flex
 impl core::fmt::Debug for ifcx_param::document::Flex
 pub fn ifcx_param::document::Flex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn ifcx_param::document::digest(text: &str) -> core::result::Result<alloc::string::String, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::report(diagnostics: &[ifcx_param::document::Diagnostic]) -> ifcx_param::jcs::Value
+pub fn ifcx_param::document::report_within(diagnostics: &[ifcx_param::document::Diagnostic], max: usize) -> ifcx_param::jcs::Value
 pub mod ifcx_param::expr
 #[non_exhaustive] pub enum ifcx_param::expr::ErrorCode
 pub ifcx_param::expr::ErrorCode::Arity

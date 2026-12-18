@@ -575,7 +575,7 @@ of each port and that the derived record's port digest matches its stamp; the po
 defined yet ([Annex C](#annex-c-open-items) item 10).
 
 **Optionality.** A port without `frame`, `domain` or `flow`, or without `size` when `domain` is not
-`CABLE`, is a load error. The other fields are optional; an optional field the definition omits is
+`CABLE` or `height` is set, is a load error (code `load`) at the missing member. The other fields are optional; an optional field the definition omits is
 absent from the evaluated port.
 
 **Cable fields.** A port whose `domain` is `CABLE` may carry `voltage`, the nominal voltage, a
@@ -1386,7 +1386,7 @@ Each item names the section it belongs to.
 75. **Decided 2026-12-07 (maintainer).** The three table forms (inline `columns` and `rows`, a pinned lookup `package`, a `catalog`) exclude one another, and an inline table may take `mustMatchRow`, as the [wire schemas](../spec/wire-schemas.md#required-members) take them ([Tables and data packages](#tables-and-data-packages)).
 76. **Decided 2026-12-07 (maintainer).** The generated schema of an `ifcxparam::bind::` key (1.1), including the type of `anchor`, is specified in M2 with datums and context ([IFCX carrier](#ifcx-carrier), [Context](#context)).
 77. **Decided 2026-12-07 (maintainer).** A wire schema takes a new version only on a breaking change; additive releases stay on version 1, which covers `ifcx-param/1.0` to `ifcx-param/1.3` ([Wire schemas](../spec/wire-schemas.md#use)).
-78. **Decided 2026-12-07 (maintainer).** A port gains an optional `height`; when it is set, `size` is the width, which covers rectangular ducts ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)).
+78. **Decided 2026-12-07 (maintainer).** A port gains an optional `height`; when it is set, `size` is the width, which covers rectangular ducts ([Ports](#ports), [research note 10](research/10-iso-16757-comparison.md)). Ruled 2026-12-18 (maintainer): a port with `height` and no `size` is a load error (code `load`), on a `CABLE` port too, reported at the missing `size` as item 72's frame pair is.
 79. **Decided 2026-12-07 (maintainer).** Operating-point properties (pressure drop, flow noise, octave-band levels) are out of v1.0, to be revisited after the ISO 16757 comparison ([Values, types and units](#values-types-and-units), [Builtin catalogue](../spec/builtins.md#lookup), item 65, [research note 10](research/10-iso-16757-comparison.md)).
 80. **Decided 2026-12-07 (maintainer).** Only an `article` column reaches `ifcxparam::catalog` `articleNumber`; a computed article number is held in generated rows, not set by an expression ([Tables and data packages](#tables-and-data-packages), [research note 10](research/10-iso-16757-comparison.md)).
 81. **Decided 2026-12-07 (maintainer).** Each envelope kind takes the ISO 16757-2 clause 5.3 definition of the space type it maps to; the examples are fixed to match in M1b, among them the basin's `installation` envelope, which today holds the product's own extent, and its `functional` envelope, which holds the user's space in front and so is access space under those definitions ([Envelopes](#envelopes), [research note 10](research/10-iso-16757-comparison.md)).

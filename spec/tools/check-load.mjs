@@ -7,8 +7,10 @@
 // runner checks the outcomes.
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
-// 2. Every document passes the wire schemas as a canonical definition, and so does each
-//    definition of a case's `bundle`, keyed by its `id@version`: the definitions its uses name.
+// 2. Every document passes the wire schemas as a canonical definition, or fails them only where a
+//    required member is missing, which the case then expects as `load` at that member. Each
+//    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
+//    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice.
@@ -71,7 +73,12 @@ for (const c of bundle.cases) {
   ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect'].includes(k)), `case ${id}: only id, section, note, document, bundle and expect`);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
-  ok(c.document?.form === 'canonical' && validate(c.document), `case ${id}: a canonical document the schemas accept: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  // An `if` error only repeats that the branch under it failed.
+  ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
+  const missing = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
+  ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
+    && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
+  `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
     // One that does not load is the use's error, at its `ref`.

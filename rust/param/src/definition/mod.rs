@@ -19,7 +19,7 @@
 //! (`spec/evaluation.md`), each record carrying the frames of the ops that enclose it.
 //! `properties` and `ifc` are
 //! typed; the ports are evaluated after geometry and kept for the derived record, then the
-//! properties and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
+//! properties, kept for a tool, and `ifc.occurrence` attributes, their values not kept yet. Anchor points are
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
@@ -439,6 +439,8 @@ struct Scoped {
 /// A property or an `ifc` attribute.
 #[derive(Debug, Clone)]
 struct Output {
+    /// The key of a property; `None` for an attribute.
+    property: Option<String>,
     /// Its field path.
     path: String,
     /// The pointer of its expression, which for a property written as an object is its `expr`.
@@ -680,7 +682,7 @@ fn all_nfc(doc: &Value) -> bool {
 
 /// Whether an object is an expression node: exactly `op` and `args`, as the reference
 /// `isAstNode` reads it. Any other object is data, whatever its keys.
-fn is_expr(m: &BTreeMap<String, Value>) -> bool {
+pub(crate) fn is_expr(m: &BTreeMap<String, Value>) -> bool {
     m.len() == 2 && m.contains_key("op") && m.contains_key("args")
 }
 
@@ -1440,6 +1442,7 @@ impl Loader {
                 };
                 if let Some(node) = self.typed_at(expr, &path, &pointer, None, true) {
                     out.push(Output {
+                        property: Some(key.clone()),
                         path: format!("#{path}"),
                         pointer,
                         node,
@@ -1494,6 +1497,7 @@ impl Loader {
                     }
                 }
                 out.push(Output {
+                    property: None,
                     path: format!("#{path}"),
                     pointer: path,
                     node: typed,
@@ -2679,7 +2683,7 @@ impl Loader {
     }
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
-    /// the domain is `CABLE`, and the cable fields only on a `CABLE` port.
+    /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
@@ -2697,8 +2701,12 @@ impl Loader {
         if !m.contains_key("frame") {
             self.report(invalid(&p("frame"), "missing"));
         }
-        if !cable && !m.contains_key("size") {
-            self.report(invalid(&p("size"), "missing on a port that is not CABLE"));
+        if !m.contains_key("size") && (!cable || m.contains_key("height")) {
+            let message = match cable {
+                true => "missing on a port with a height",
+                false => "missing on a port that is not CABLE",
+            };
+            self.report(invalid(&p("size"), message));
         }
         let when = m
             .get("when")

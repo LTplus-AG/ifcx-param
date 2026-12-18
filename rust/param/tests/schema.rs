@@ -124,6 +124,13 @@ fn the_review_probes_are_load_errors() {
             r#"{"x::P": {"expr": {"op": "lit", "args": [1, {"m": 1}]}, "displayUnit": "furlong"}}"#,
             "/properties/x::P/displayUnit",
         ),
+        // A height states no width, on a CABLE port too, which may omit `size`.
+        (
+            vec!["interface".into()],
+            r#"{"ports": {"p": {"frame": {}, "domain": "CABLE", "flow": "SINK",
+                "height": {"op": "lit", "args": [1, {"m": 1}]}}}}"#,
+            "/interface/ports/p/size",
+        ),
         (vec!["label".into()], AST, "/label/args"),
     ];
     for (path, json, want) in probes {

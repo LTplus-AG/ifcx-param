@@ -13,7 +13,10 @@ use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
-use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
+use crate::kernel::{
+    spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, KernelFailure, Mesh,
+    Outline,
+};
 use crate::math;
 
 /// `limitOutput` (`spec/limits.md`): the points of every mesh of one instance.
@@ -272,6 +275,38 @@ impl Evaluation {
             shared.insert(site.clone(), bake);
         }
         Ok(Bake { children, shared })
+    }
+
+    /// Whether [`Evaluation::bake`] would make more points than `limitOutput` allows, placed
+    /// supplied meshes and shared children included, counted from the records without a kernel
+    /// and only until the limit is passed. The byte half of the limit needs the meshes.
+    pub fn exceeds_output_vertices(&self) -> bool {
+        self.vertices(0).is_none()
+    }
+
+    /// `total` and the points of this instance's meshes, or None past the limit.
+    fn vertices(&self, mut total: usize) -> Option<usize> {
+        let records = self.records();
+        let representations =
+            members(records.get_member("representations")).flat_map(|(_, list)| items(Some(list)));
+        let envelopes = members(records.get_member("envelopes")).map(|(_, record)| record);
+        for record in representations.chain(envelopes) {
+            total += match text(record.get_member("record")) {
+                "mesh" => self
+                    .meshes
+                    .get(text(record.get_member("digest")))
+                    .map_or(0, |mesh| mesh.points.len()),
+                _ => unplaced_outline(record).map_or(0, |(outline, sweep)| match sweep {
+                    Sweep::Levels(_) => spec_mesh_points(&outline),
+                    Sweep::Angle(angle) => spec_revolve_points(&outline, angle),
+                }),
+            };
+            if total > LIMIT_VERTICES {
+                return None;
+            }
+        }
+        let mut children = self.shared_children().values();
+        children.try_fold(total, |total, (_, child)| child.vertices(total))
     }
 
     /// The documents this evaluation read, the derived record's `dependencies`
@@ -584,9 +619,21 @@ enum Sweep {
 }
 
 /// A record's outline and sweep (`spec/ops.md`, Outlines and Solids): a block's corners from
-/// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`.
-/// None for any other record.
+/// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`, as the
+/// profile's own frame places it. None for any other record.
 fn outline(record: &Value) -> Option<(Outline, Sweep)> {
+    let (mut outline, sweep) = unplaced_outline(record)?;
+    let profile = record.get_member("profile");
+    if let Some(frame) = profile.and_then(|p| p.get_member("frame")) {
+        let capped = !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
+        let cap = if capped { outline.ears() } else { Vec::new() };
+        outline = Placement::of(frame).outline(outline, cap);
+    }
+    Some((outline, sweep))
+}
+
+/// [`outline`] before the profile's own frame places it, with as many points.
+fn unplaced_outline(record: &Value) -> Option<(Outline, Sweep)> {
     if let Some(block) = record.get_member("block") {
         let [x0, x1] = pair(block.get_member("x"))?;
         let [y0, y1] = pair(block.get_member("y"))?;
@@ -601,13 +648,7 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
     };
-    let mut outline = profile_outline(profile)?;
-    if let Some(frame) = profile.get_member("frame") {
-        let capped = !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
-        let cap = if capped { outline.ears() } else { Vec::new() };
-        outline = Placement::of(frame).outline(outline, cap);
-    }
-    Some((outline, sweep))
+    Some((profile_outline(profile)?, sweep))
 }
 
 /// The outlines of a profile record (`spec/ops.md`, Outlines) before its own frame places them,
