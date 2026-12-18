@@ -34,7 +34,8 @@ store meshes ([0006](0006-always-baked-geometry.md)). Ops address named anchors 
 outputs (from v1.1 also datums), never faces or edges. The record schema and worked records
 are in [Hashes and records](../../spec/hashes-records.md#procedural-records). Amended
 2026-12-07 (maintainer): its layout and boolean records are decided as that file states
-([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and 107); the profile member names are
+([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and 107). Ruled 2026-12-18 (maintainer): a
+profile op's own `at` is the member `frame` of its profile record (item 54). The profile member names are
 not yet compared with PR #93, and a later alignment bumps the versioned record schema
 (`record-1`). A "yes" from the IFCX group on procedural geometry reopens it.
 

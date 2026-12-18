@@ -367,6 +367,51 @@ fn baked_output_is_limited() {
     );
 }
 
+/// `limitOutput` stops the bake before the kernel runs: full turns of a `circleHollow`, 1,024
+/// points each, of which 976 fit the instance, so the kernel is never asked for the 977th.
+#[test]
+fn the_output_limit_comes_before_the_kernel() {
+    struct Counted(usize);
+    impl Kernel for Counted {
+        fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
+            unreachable!("only revolve records")
+        }
+        fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
+            self.0 += 1;
+            let mesh = Rules.revolve(outline, angle)?;
+            assert_eq!(mesh.points.len(), 1024);
+            Ok(mesh)
+        }
+    }
+    let (mut doc, given, profile) = accented_handle();
+    let ops: Vec<String> = (0..1000)
+        .map(|i| {
+            format!(
+                r#"{{"id": "r{i}", "op": "revolve",
+                    "angle": {{"op": "lit", "args": [{turn:?}, {{"rad": 1}}]}},
+                    "material": {{"op": "ref", "args": ["material"]}},
+                    "profile": {{"op": "circleHollow", "radius": {r}, "wall": {w},
+                    "origin": {{"op": "list", "args": [{x}, {y}]}}}}}}"#,
+                turn = std::f64::consts::TAU,
+                r = lit(1.0),
+                w = lit(0.5),
+                x = lit(2.0),
+                y = lit(0.0),
+            )
+        })
+        .collect();
+    *get_mut(&mut doc, &["representations"])
+        .and_then(|entries| match entries {
+            Value::Array(entries) => get_mut(&mut entries[0], &["ops"]),
+            _ => None,
+        })
+        .expect("the Body ops") = parse(&format!("[{}]", ops.join(","))).expect("parses");
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    let mut kernel = Counted(0);
+    assert_eq!(eval.bake(&mut kernel), Err(BakeError::LimitOutput));
+    assert_eq!(kernel.0, 1_000_000 / 1024);
+}
+
 /// A length literal of `v` metres.
 fn lit(v: f64) -> String {
     format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#)

@@ -41,15 +41,16 @@ macro_rules! vectors {
 /// Every vector file: its name, its kind, and its case and pass floors.
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
-    ("hashes.json", Hashes, 103, 103),
-    ("identity.json", Identity, 22, 22),
+    ("file-limits.json", FileLimits, 24, 24),
+    ("hashes.json", Hashes, 105, 105),
+    ("identity.json", Identity, 23, 23),
     ("limits.json", Limits, 43, 43),
     ("load.json", Load, 24, 24),
     ("lowering.json", Lowering, 244, 244),
-    ("meshes.json", Meshes, 70, 70),
-    ("numerics.json", Expressions, 170, 170),
-    ("records.json", Records, 9, 9),
-    ("resolution.json", Resolution, 200, 200),
+    ("meshes.json", Meshes, 93, 93),
+    ("numerics.json", Expressions, 171, 171),
+    ("records.json", Records, 12, 12),
+    ("resolution.json", Resolution, 210, 210),
     ("transforms.json", Transforms, 19, 19),
 ];
 
@@ -981,7 +982,7 @@ fn identity_is_computed_not_read() {
         }
         let report = run(Kind::Identity, &canonical_string(&file).unwrap()).unwrap();
         let tally = report.tally();
-        assert_eq!(tally.pass + tally.fail, 22);
+        assert_eq!(tally.pass + tally.fail, 23);
         tally.fail
     };
     assert_eq!(failing("cases", &|_| {}), 0);
@@ -993,13 +994,13 @@ fn identity_is_computed_not_read() {
         "path",
         "globalId",
     ] {
-        assert_eq!(failing("cases", &set(member, r#""x""#)), 10, "{member}");
+        assert_eq!(failing("cases", &set(member, r#""x""#)), 11, "{member}");
     }
     let steps = set("steps", r#"[{"op": "zz", "keys": []}]"#);
-    assert_eq!(failing("cases", &steps), 10);
+    assert_eq!(failing("cases", &steps), 11);
     let uuid = r#""00000000-0000-0000-0000-000000000000""#;
     for (member, v) in [("url", uuid), ("uuid", uuid), ("name", r#""x""#)] {
-        assert_eq!(failing("namespace", &set(member, v)), 10, "{member}");
+        assert_eq!(failing("namespace", &set(member, v)), 11, "{member}");
     }
     // A well-formed key gives a child whatever `error` states; another message is not the key's.
     assert_eq!(failing("errors", &steps), 7);
@@ -1201,14 +1202,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`103/103`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`105/105`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 103);
+    assert_eq!(base_report.cases.len(), 105);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

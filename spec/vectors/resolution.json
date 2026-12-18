@@ -1375,6 +1375,87 @@
         }
       ]
     },
+    "example.org/test/placed-profile@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/placed-profile",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "angle": {
+          "type": "angle",
+          "default": {
+            "q": "90",
+            "u": "deg"
+          }
+        },
+        "size": {
+          "type": "length",
+          "default": {
+            "q": "1",
+            "u": "m"
+          }
+        },
+        "shift": {
+          "type": "length",
+          "default": {
+            "q": "1",
+            "u": "m"
+          }
+        },
+        "lift": {
+          "type": "length",
+          "default": {
+            "q": "0",
+            "u": "m"
+          }
+        },
+        "lean": {
+          "type": "integer",
+          "default": 0
+        },
+        "show": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "ring",
+              "op": "revolve",
+              "angle": "= angle",
+              "profile": {
+                "op": "rectangle",
+                "when": "= show",
+                "at": {
+                  "origin": [
+                    "= shift",
+                    "= 0 m",
+                    "= lift"
+                  ],
+                  "axis": [
+                    "= 0",
+                    "= lean",
+                    "= 1"
+                  ],
+                  "refDirection": [
+                    "= 1",
+                    "= 0",
+                    "= 0"
+                  ]
+                },
+                "x": "= size",
+                "y": "= 1 m"
+              }
+            }
+          ]
+        }
+      ]
+    },
     "example.org/test/optmat@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -2737,6 +2818,16 @@
     {"id":"revolve-material-before-angle","section":"evaluation.md#canonical-order","note":"a revolve's members evaluate in name order before O7's tests, so a material input a use site leaves unset, with no default, comes before an angle outside (0, 360 deg] (ruled 2026-12-11)","definition":"example.org/test/bend-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"unsetInput","path":"elbow#/representations/0/ops/0/material"}}},
     {"id":"revolve-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn has no caps, so a rectangle whose sides collapse in binary64 (1e17 + 1 is 1e17) revolves: evaluation tests its outline points, not a cap","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"offset":{"real":"100000000000000000"}}}},
     {"id":"revolve-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/bend-rect@1.0.0","flex":{"values":{"angle":{"q":"90","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"profile-frame-tilted","section":"transforms-identity.md#profile-frames","note":"a profile op's own at keeps the profile plane: an axis with an x or y is profileFrame at axis (Annex C item 54)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"lean":1}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"profileFrame","path":"#/representations/0/ops/0/profile/at/axis"}}},
+    {"id":"profile-frame-lifted","section":"transforms-identity.md#profile-frames","note":"an origin off the plane is profileFrame at origin","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"lift":{"q":"0.1","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"profileFrame","path":"#/representations/0/ops/0/profile/at/origin"}}},
+    {"id":"profile-frame-before-members","section":"evaluation.md#canonical-order","note":"a profile's at comes first in name order, so its failure comes before a size's, and before the revolve's angle (O7)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"lift":{"q":"0.1","u":"m"},"size":{"q":"0","u":"m"},"angle":{"q":"400","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"profileFrame","path":"#/representations/0/ops/0/profile/at/origin"}}},
+    {"id":"profile-frame-false-when","section":"ops.md#decisions","note":"a profile whose when is false evaluates no frame (O1)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"lift":{"q":"0.1","u":"m"},"show":false}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"size":{"real":"1"},"shift":{"real":"1"},"lift":{"real":"0.1"},"lean":0,"show":false}}},
+    {"id":"profile-size-before-placed-x","section":"ops.md#decisions","note":"a profile's own conditions read its unplaced members, before the placed outline is tested (O7)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"-1","u":"m"},"size":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonPositiveSize","path":"#/representations/0/ops/0/profile/x"}}},
+    {"id":"placed-point-before-angle","section":"ops.md#decisions","note":"a placed outline point that is not finite is part of the profile's failure, before the angle (O7)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"},"size":{"q":"100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","u":"m"},"angle":{"q":"400","u":"deg"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonFinite","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"placed-x-negative","section":"ops.md#placed-outlines","note":"x < 0 reads the placed outline: the rectangle starts at x = 0 and its frame takes it across the axis","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"-0.5","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"revolveProfile","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"placed-on-axis","section":"ops.md#placed-outlines","note":"a placed outline that touches the axis revolves","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"0","u":"m"}}},"expect":{"status":"current","values":{"angle":{"real":"1.5707963267948966"},"size":{"real":"1"},"shift":{"real":"0"},"lift":{"real":"0"},"lean":0,"show":true}}},
+    {"id":"placed-collapsed-cap","section":"ops.md#cap-triangulation","note":"a cap is clipped on the placed outline, whose sides collapse in binary64 (1e17 + 1 is 1e17)","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"100000000000000000","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
+    {"id":"placed-full-turn-no-cap","section":"ops.md#cap-triangulation","note":"a full turn clips no cap, placed or not","definition":"example.org/test/placed-profile@1.0.0","flex":{"values":{"shift":{"q":"100000000000000000","u":"m"},"angle":{"q":"360","u":"deg"}}},"expect":{"status":"current","values":{"angle":{"real":"6.283185307179586"},"size":{"real":"1"},"shift":{"real":"100000000000000000"},"lift":{"real":"0"},"lean":0,"show":true}}},
     {"id":"extrude-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-extrude@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0/profile"}}},
     {"id":"block-collapsed-cap","section":"ops.md#cap-triangulation","definition":"example.org/test/flat-block@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"capTriangulation","path":"#/representations/0/ops/0"}}},
     {"id":"block-infinite-width","section":"ops.md#cap-triangulation","note":"finite bounds whose difference overflows, so an orient of the cap would be inf x 0; the code does not depend on a kernel (O7)","definition":"example.org/test/wide-block@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"nonFinite","path":"#/representations/0/ops/0"}}},
