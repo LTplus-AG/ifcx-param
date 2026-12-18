@@ -14,7 +14,7 @@
 //! document API the JavaScript bindings expose: load a definition in source or canonical form,
 //! describe it, flex it; and [`carrier`], an occurrence's composition, whose values
 //! [`definition::Definition::evaluate_node`] resolves.
-//! Shared `use` and the rest of the op catalogue land in later changes.
+//! Booleans and the ops of later releases are not evaluated yet.
 //!
 //! With the `conformance` feature, off by default, `conformance` runs the spec's vector files
 //! against this crate. It is unstable: outside the API snapshot and free to change in any

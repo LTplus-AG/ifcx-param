@@ -30,6 +30,16 @@ if (cli !== pinned) {
   process.exit(1);
 }
 
+// THIRD-PARTY.md names every Cargo dependency the wasm links; add a new one to it.
+const notices = readFileSync(join(root, 'npm', 'THIRD-PARTY.md'), 'utf8');
+const linked = run('cargo', ['tree', '-p', 'ifcx-param-wasm', '--locked', '--target', 'wasm32-unknown-unknown', '-e', 'normal,no-proc-macro', '--prefix', 'none', '--format', '{p}']);
+const unnamed = [...new Set(linked.trim().split(/\r?\n/).map((l) => l.split(' ')[0]))]
+  .filter((name) => !name.startsWith('ifcx-param') && !notices.includes(`\`${name}\``));
+if (unnamed.length) {
+  console.error(`npm/THIRD-PARTY.md does not name ${unnamed.join(', ')}`);
+  process.exit(1);
+}
+
 run('cargo', ['build', '-p', 'ifcx-param-wasm', '--release', '--locked', '--target', 'wasm32-unknown-unknown']);
 // Cargo's own answer, so CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR and build.target-dir all count.
 const target = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'])).target_directory;

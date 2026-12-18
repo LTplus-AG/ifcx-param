@@ -1,11 +1,11 @@
 {
   "name": "ifcx-param",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "ifcx-param document API and authoring tools for JavaScript: load, check, edit and flex parametric definitions (wasm, no geometry kernel)",
-  "license": "MPL-2.0 AND MIT",
+  "license": "MPL-2.0 AND MIT AND Unicode-3.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LTplus-AG/ifcx-param.git",
+    "url": "git+https://github.com/LTplus-AG/ifcx-param.git",
     "directory": "npm"
   },
   "homepage": "https://github.com/LTplus-AG/ifcx-param/tree/main/npm#readme",
@@ -37,6 +37,7 @@
     "skills",
     "tools",
     "NOTICE.md",
+    "THIRD-PARTY.md",
     "LICENSE-libm.txt"
   ],
   "scripts": {

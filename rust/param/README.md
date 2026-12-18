@@ -32,6 +32,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `Step`s under a parent path, and `global_id` the GlobalId of a path.
   `Evaluation::generated_children` gives those of an instance's shared children by use site; a
   child's own children take its path.
+- `carrier`, an occurrence's composition (`spec/value-resolution.md`): `Composition::new` composes an
+  occurrence with its type node and `Composition::pin` reads the definition it names.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance
@@ -138,7 +140,7 @@ a decided case cannot quietly fall back to not yet decidable). A new format need
 | `Identity` | `identity.json` | `spec/transforms-identity.md`, Generated identity | every case: use site, child name, path preimage, path and GlobalId from the parent path and steps; the key an error names; the GlobalId of a path |
 | `Transforms` | `transforms.json` | `spec/transforms-identity.md`, Frames | every case: axes, placed points and stored placements bit for bit, a frame's error code and path |
 | `Meshes` | `meshes.json` | `spec/ops.md`, Meshes | every case: rounding, segment counts, each op baked as a definition and its points and triangles compared bit for bit, an error's code and path |
-| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` for a definition in the slice subset whose preimage has `cuts` empty and no `base`, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. Body key preimages need stamps |
+| `Hashes` | `hashes.json` | `spec/hashes-records.md`, Vectors | canonical bytes, the `canonical` flag and every digest; the evaluation and package projections, embedded node names and paths, and outputDigest preimages, names, paths and markers; `inputsHash`, and `sourceHash` and `bodyKey` for a definition in the slice subset, each `use` resolved by its digest, from the documents given to `run_with` and the file's canonical documents. |
 | `Records` | `records.json` | `spec/hashes-records.md`, Vectors | the `trig` values; a worked example's records and partition, for a definition in the slice subset |
 | `Load` | `load.json` | `spec/evaluation.md`, Load vectors | every case whose document holds nothing outside the slice subset: the exact list of load errors, codes and paths, in order |
 | `Limits` | `limits.json` | `spec/limits.md`, Vectors | every expression case expected to pass, and the `limitString` and `limitLookup` cases expected to raise an evaluation error, evaluated in its `scope` with each `lookup` charged to one meter of the file's `limitLookup`; `limitAstDepth` and `limitPow` load cases; the raw `limitJsonDepth` case past the limit; document cases, a source document's nesting counted in canonical form too, each `bundle` resolving the pins of its uses. Other error cases wait once they lower and type |
@@ -163,15 +165,13 @@ The runner relies on these members:
   composed up to it, `marker` is the composed node's, and `pathName`, `path` and `filePath`
   follow from the digest; a case with `filePath`, a node from a carrier, states a `marker` equal
   to its digest. An `inputsHash` case's `type` and occurrence attributes compose, and their
-  `inputsHash` for the pinned definition must be its digest. A `sourceHash` case whose preimage
-  states `cuts` empty and no `base` is evaluated from its `given` values
+  `inputsHash` for the pinned definition must be its digest. A `sourceHash` case is evaluated from its `given` values
   under the preimage's `bakeProfile`, each `use` resolved to the vectors' document of its
   digest, and must give its preimage and digest. An optional `documentDigest` disambiguates
   documents sharing a pin. Mesh cases supply their own digests and canonical bytes. A case with `useSite`, a child
   a `use` produced, must have a preimage `context` object stating handedness; any stated
-  handedness must be `normal` or `mirrored`. Where the slice cannot state it, the preimage is
-  compared without it and the case waits; a mirrored child whose definition names `handedness`
-  and fails to evaluate, other than on invalid values, waits without a comparison. A `bodyKey` case is not yet decidable. A scenario, in
+  handedness must be `normal` or `mirrored`. A `bodyKey` case is evaluated from its `given` values, context and cuts for its
+  `representation`, and must give its preimage and digest. A scenario, in
   `scenarios` only (`compare`, rows of list, two case names and `same` or `differ`), passes when
   both cases of every row pass and their digests compare as stated. A failing case fails it; a
   row with a waiting case compares no digests, the other rows still do, and the scenario then
@@ -221,18 +221,15 @@ The runner relies on these members:
 
 Not yet decidable, by reason (a scenario waits for the reason of its first waiting case):
 
-- **needs stamps**: a `bodyKey` case once whatever bytes and digest it states check.
-- **needs a definition the vectors do not hold**: an `inputsHash` or `sourceHash` case whose pin
+- **needs a definition the vectors do not hold**: an `inputsHash`, `sourceHash` or `bodyKey` case whose pin
   names no document given to `run_with` nor a canonical `documents` or `evaluation` document of
   the file, or one two different documents claim, or whose definition has a `use` pinning a
   digest no such document has; a worked example whose digest names no document given to
   `run_with`.
-- **needs evaluation beyond the slice subset**: a `sourceHash` case or worked example whose
+- **needs evaluation beyond the slice subset**: a `sourceHash` or `bodyKey` case or worked example whose
   definition loads as `Unsupported`, a `Load` case whose document reports a member as
   `Unsupported`, a `Limits` document case whose document reports a member as `Unsupported`
-  and no error with the code its outcome names (else its own), a `sourceHash`
-  preimage whose `cuts` is not empty (or missing) or that has a `base`,
-  and a generated child whose handedness the slice cannot state. A `Resolution` flex case whose
+  and no error with the code its outcome names (else its own). A `Resolution` flex case whose
   definition loads or evaluates as `Unsupported`; a node case whose composition is unsupported,
   or whose nodes store a list input's value or name a
   catalog package's row.
