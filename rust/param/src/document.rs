@@ -254,10 +254,27 @@ impl Flex {
         out.insert("derived".into(), Value::Object(self.derived.clone()));
         out.insert("checks".into(), checks_json(&self.checks));
         if let Ok(e) = &self.result {
-            out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
-            out.insert("records".into(), e.records().clone());
+            evaluation_fields(&mut out, e);
         }
         Value::Object(out)
+    }
+}
+
+/// A shared child owns its record set. The instance walk already bounded nesting by limitUseDepth.
+fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation) {
+    out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+    out.insert("records".into(), e.records().clone());
+    if !e.shared_children().is_empty() {
+        let children = e
+            .shared_children()
+            .iter()
+            .map(|(site, (frames, child))| {
+                let mut fields = BTreeMap::from([("frames".into(), Value::Array(frames.clone()))]);
+                evaluation_fields(&mut fields, child);
+                (site.clone(), Value::Object(fields))
+            })
+            .collect();
+        out.insert("sharedChildren".into(), Value::Object(children));
     }
 }
 

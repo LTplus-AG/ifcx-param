@@ -8,21 +8,46 @@
 
 use std::collections::BTreeMap;
 
+use ifcx_param::definition::Resolve;
 use ifcx_param::document::{report, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
 /// A loaded definition document.
 #[wasm_bindgen]
-pub struct ParamDocument(Document);
+pub struct ParamDocument(Document, Documents);
+
+#[derive(Default)]
+struct Documents(BTreeMap<String, String>);
+
+impl Resolve for Documents {
+    fn resolve(&self, _: &str, digest: &str) -> Option<String> {
+        self.0.get(digest).cloned()
+    }
+}
 
 #[wasm_bindgen]
 impl ParamDocument {
     /// Loads a definition document from JSON text, in source or canonical form. Throws, as a
     /// string, the JSON report `{"diagnostics", "unsupported"}` when it does not load.
     pub fn load(text: &str) -> Result<ParamDocument, String> {
-        Document::load(text)
-            .map(Self)
+        Self::load_with(text, Vec::new())
+    }
+
+    /// Local canonical definitions and lookup packages, indexed by their computed digest.
+    /// Keep the same resolver for slot candidates when the document is flexed.
+    pub fn load_with(text: &str, documents: Vec<String>) -> Result<ParamDocument, String> {
+        let mut found = Documents::default();
+        for bytes in documents {
+            let value =
+                ifcx_param::jcs::parse_document(&bytes).map_err(|e| format!("documents: {e}"))?;
+            let canonical = json(&value)?;
+            found
+                .0
+                .insert(ifcx_param::hash::digest(canonical.as_bytes()), canonical);
+        }
+        Document::load_with(text, &found)
+            .map(|doc| Self(doc, found))
             .map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
     }
 
@@ -54,7 +79,12 @@ impl ParamDocument {
             Ok(_) => return Err("values: not a JSON object".into()),
             Err(e) => return Err(format!("values: {e}")),
         };
-        json(&self.0.flex(&values, &representations).to_json())
+        json(
+            &self
+                .0
+                .flex_with(&values, &representations, &self.1)
+                .to_json(),
+        )
     }
 }
 

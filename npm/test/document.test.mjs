@@ -5,6 +5,7 @@
 // The npm package under Node: the wasm build against the reference tools and the basin's own
 // flex cases, and diagnostic offsets that slice JavaScript strings.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -39,19 +40,13 @@ test('version and the package version are the crate version', () => {
   assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, crate);
 });
 
-test('source examples lower as expected or report missing packages or unsupported features', () => {
+test('every source example lowers as the reference tools lower it, or stops at unsupported', () => {
   for (const name of readdirSync(examples).filter((f) => f.endsWith('.json'))) {
     const text = read(name);
     const doc = JSON.parse(text);
     if (doc.form !== 'source') continue;
-    const r = load(text);
-    if (name === 'pipe-elbow.json') {
-      assert.equal(r.ok, false);
-      assert.deepEqual(r.diagnostics.map((e) => e.diagnostic), [
-        { kind: 'load', code: 'unresolved', path: '#/tables/dims' },
-      ]);
-      continue;
-    }
+    const r = load(text, [read('pipe-elbow-dims.json')]);
+    if (name === 'pipe-elbow.json') assert.ok(r.ok, JSON.stringify(r));
     if (r.ok) {
       assert.equal(r.document.form, 'source');
       assert.equal(r.document.canonical, jcs(lower(doc).doc), name);
@@ -137,4 +132,42 @@ test('a document that does not parse gives one load diagnostic', () => {
 test('flex values must be an object', () => {
   const doc = loaded(basin);
   assert.throws(() => doc.flex([]), { name: 'Error', message: /not a JSON object/ });
+});
+
+test('lookup packages resolve only at their canonical digest', () => {
+  const elbow = read('pipe-elbow.json');
+  const dims = read('pipe-elbow-dims.json');
+  const altered = JSON.stringify({ ...JSON.parse(dims), licence: 'changed' });
+  for (const documents of [[], [altered]]) {
+    const result = load(elbow, documents);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.diagnostics.map((e) => e.diagnostic), [
+      { kind: 'load', code: 'unresolved', path: '#/tables/dims' },
+    ]);
+  }
+  assert.throws(() => load(elbow, ['{']), TypeError);
+  const result = load(elbow, [dims]);
+  assert.equal(result.ok, true);
+  const flex = result.document.flex({});
+  assert.deepEqual(flex.diagnostics, []);
+  assert.ok(flex.sourceHash);
+});
+
+test('shared uses retain separate records and a child stamp', () => {
+  const child = loaded(basin).canonical;
+  const digest = 'sha256-' + createHash('sha256').update(child).digest('hex');
+  const { id, version } = JSON.parse(child);
+  const parent = source({
+    class: 'IfcBuildingElementProxy',
+    representations: [{ identifier: 'Body', ops: [{
+      op: 'use', id: 'sink', shared: true, ref: { definition: id + '@' + version, digest },
+    }] }],
+  });
+  const result = load(parent, [child]);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const flex = result.document.flex({});
+  assert.deepEqual(flex.diagnostics, []);
+  assert.deepEqual(flex.records.representations, {});
+  assert.ok(flex.sharedChildren.sink.records.representations.Body.length);
+  assert.notEqual(flex.sharedChildren.sink.sourceHash, flex.sourceHash);
 });

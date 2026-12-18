@@ -22,12 +22,16 @@ export function initSync(module) {
 }
 
 /** Loads a definition document, JSON text or a parsed object, in source or canonical form. */
-export function load(doc) {
+export function load(doc, documents = []) {
+  if (!Array.isArray(documents) || documents.some((d) => typeof d !== 'string')) {
+    throw new TypeError('documents must be an array of JSON strings');
+  }
   const text = typeof doc === 'string' ? doc : JSON.stringify(doc);
   let inner;
   try {
-    inner = ParamDocument.load(text);
+    inner = ParamDocument.load_with(text, documents.slice());
   } catch (e) {
+    if (typeof e === 'string' && e.startsWith('documents:')) throw new TypeError(e);
     if (typeof e === 'string') return { ok: false, ...JSON.parse(e) };
     throw e;
   }
