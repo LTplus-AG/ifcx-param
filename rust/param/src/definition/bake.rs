@@ -36,8 +36,8 @@ pub enum BakeError {
     },
     /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
     /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). Each mesh is
-    /// counted before the next is made, and a kernel's mesh before it is checked, so an oversized
-    /// broken mesh gives this.
+    /// counted before the next is made. A kernel's mesh that is not the rules' one gives this
+    /// instead of `Rejected` when its points, or a lower bound on its bytes, exceed what is left.
     LimitOutput,
     /// The kernel rejected a solid, or gave a mesh other than the one `spec/ops.md` (Solids)
     /// fixes, points and triangles in their order: an evaluation error of the instance with no
@@ -818,6 +818,15 @@ pub(crate) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
 mod tests {
     use super::*;
     use crate::jcs::canonical_string;
+
+    /// A limit of N allows N, over every mesh of the instance.
+    #[test]
+    fn the_byte_limit_allows_its_number() {
+        let mut budget = Budget::default();
+        assert_eq!(budget.bytes(LIMIT_BYTES - 1), Ok(()));
+        assert_eq!(budget.bytes(1), Ok(()));
+        assert_eq!(budget.bytes(1), Err(BakeError::LimitOutput));
+    }
 
     /// The bytes counted solid by solid sum to the bytes the baked node stores.
     #[test]

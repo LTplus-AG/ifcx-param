@@ -133,8 +133,8 @@ pub trait Kernel {
     /// any other mesh, even one with the same surface, bakes differently. Before it calls the
     /// kernel, the crate places the rules' mesh, reports a point that is not finite
     /// (`nonFinite`) and counts the mesh against `limitOutput` and the per-file vertices, so
-    /// none of these depends on the kernel. Then it rejects any mesh but the rules' one, one
-    /// over `limitOutput` with that error.
+    /// none of these depends on the kernel. Then it rejects any mesh but the rules' one
+    /// ([`BakeError`](crate::definition::BakeError) says which error it gives).
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 
     /// The solid of `outline` turned by `angle` radians about local y, by the right-hand rule,
