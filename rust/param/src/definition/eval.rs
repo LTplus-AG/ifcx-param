@@ -1562,10 +1562,10 @@ impl Run<'_> {
             }
         };
         if let Some(frame) = frame {
-            let cap = match ears {
-                _ if !capped => Vec::new(),
-                Some(ears) => ears,
-                None => outline.ears(),
+            let cap = if capped {
+                ears.unwrap_or_else(|| outline.ears())
+            } else {
+                Vec::new()
             };
             outline = Placement::of(&frame).outline(outline, cap);
             if !outline.is_finite() {

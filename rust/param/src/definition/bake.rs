@@ -13,6 +13,7 @@ use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
+use crate::kernel::polygon::Cap;
 use crate::kernel::{
     spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, KernelFailure, Mesh,
     Outline,
@@ -762,10 +763,9 @@ impl Placement {
 
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
     /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
-    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. `cap` is the ears a
-    /// polygonal one has as given (Cap triangulation), empty for a full turn, which has no caps,
-    /// and when it has none, which evaluation reports.
-    pub(super) fn outline(&self, outline: Outline, mut cap: Vec<[u32; 3]>) -> Outline {
+    /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. `cap` is the
+    /// polygonal outline's [`Outline::ears`] as given, or empty for a full turn.
+    pub(super) fn outline(&self, outline: Outline, mut cap: Cap) -> Outline {
         let over = self.turns_over();
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);
@@ -980,11 +980,11 @@ mod tests {
         let unit = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]];
         let frames = [1.0, -1.0].map(|z| {
             unit.map(|[x, y]| {
-                let triple = |v: [f64; 3]| Value::Array(v.map(Value::Number).to_vec());
+                let vector = |v: [f64; 3]| Value::Array(v.map(Value::Number).to_vec());
                 let frame = [
-                    ("origin".into(), triple([0.0; 3])),
-                    ("axis".into(), triple([0.0, 0.0, z])),
-                    ("refDirection".into(), triple([x, y, 0.0])),
+                    ("origin".into(), vector([0.0; 3])),
+                    ("axis".into(), vector([0.0, 0.0, z])),
+                    ("refDirection".into(), vector([x, y, 0.0])),
                 ];
                 Placement::of(&Value::Object(frame.into()))
             })

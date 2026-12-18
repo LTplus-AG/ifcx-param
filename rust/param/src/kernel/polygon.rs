@@ -128,9 +128,8 @@ pub(crate) fn rectangle_cap(o: &[[f64; 2]], steps: &mut Steps) -> Result<(), Inv
 /// summed over the triangles, must be positive, or the mesh would be collapsed or inverted.
 ///
 /// `over` says that the frame turned the profile over, so that `placed` is reversed. The
-/// self-intersection test reads the points in the order they had before: a frame that rounds
-/// nothing keeps or negates every orient of that order exactly, so it cannot change the verdict.
-/// The reversed order takes each orient from another corner, which rounds differently.
+/// self-intersection test reads the points in the order they had before, so that a frame that
+/// rounds nothing cannot change the verdict.
 pub(crate) fn placed_cap(
     placed: &[[f64; 2]],
     cap: &[[u32; 3]],

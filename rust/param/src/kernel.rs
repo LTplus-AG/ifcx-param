@@ -145,8 +145,8 @@ impl Outline {
         }
     }
 
-    /// [`Outline::cap`], or no triangles when there is none.
-    pub(crate) fn ears(&self) -> Vec<[u32; 3]> {
+    /// [`Outline::cap`], or no triangles when there is none, which evaluation reports.
+    pub(crate) fn ears(&self) -> polygon::Cap {
         self.cap().map(Cow::into_owned).unwrap_or_default()
     }
 
