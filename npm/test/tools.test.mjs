@@ -462,7 +462,10 @@ test('param_explain covers the registry, and its fragments fail and pass as they
 test('a hint depends on the place', () => {
   const general = hintFor('load');
   assert.notEqual(hintFor('load', '#/inputs/a/default'), general);
-  assert.notEqual(hintFor('load', '#/flex/0/expect/geometry'), hintFor('load', '#/flex/0/values/a'));
+  const schema = JSON.parse(readFileSync(new URL('../../spec/schemas/definition-source-1.schema.json', import.meta.url), 'utf8'));
+  const members = schema.$defs.flexCase.properties.expect.properties;
+  const [list] = hintFor('load', '#/flex/0/expect/geometry').split('. ');
+  assert.deepEqual(list.replace('The members of expect are ', '').split(/, | and /).sort(), Object.keys(members).sort());
   assert.equal(hintFor('load', 'handle:sash1#/inputs/a/default'), hintFor('load', '#/inputs/a/default'));
   for (const at of ['#/unknown', '#/representations/1/view']) assert.equal(hintFor('load', at), general);
   assert.equal(ok(t.param_explain({ code: 'load', location: '#/inputs/a/default' })).hint, hintFor('load', '#/inputs/a/default'));

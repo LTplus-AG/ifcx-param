@@ -5,6 +5,8 @@
 // The seeded errors of the repair task: for each registry code that a release 1.0 definition can
 // raise in this evaluator, one small definition that raises it, the sentence that says what the
 // product is, and the repaired target. `test/score.test.mjs` runs each through the tools.
+import { jcs } from '../docs/examples/tools/canon.mjs';
+
 const mm = (q) => ({ q: String(q), u: 'mm' });
 const length = (q, members) => ({ type: 'length', default: mm(q), ...members });
 const integer = (n, members) => ({ type: 'integer', default: n, ...members });
@@ -30,10 +32,6 @@ const CERAMIC = 'https://identifier.buildingsmart.org/uri/fish/midas-materials/2
 const STEEL = 'https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL';
 const material = (uri) => ({ type: 'material', default: { uri } });
 
-/** `doc`, which holds no number but integers, as canonical bytes: its keys in order. */
-const stored = (doc) => JSON.stringify(doc, (_, v) => (
-  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
-
 /** The bundle the pins of the seeds name, as `{name, text}`, with the digest of each. */
 function bundleOf(evaluator) {
   const canonical = (doc) => {
@@ -50,7 +48,7 @@ function bundleOf(evaluator) {
     mesh: entry('foot.json', JSON.stringify({
       faceVertexIndices: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3], points: [[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0], [0, 0, 0.1]],
     })),
-    dims: entry('dims.json', stored({
+    dims: entry('dims.json', jcs({
       form: 'canonical', kind: 'package', id: 'example.org/eval/pipe-dims', version: '1.0.0', language: 'ifcx-param/1.0',
       for: 'example.org/eval/product', licence: 'CC0-1.0', outputGrant: 'ifcx-param-output-1.0', ...pipes({ R15: 18, R20: 22 }),
     })),

@@ -52,7 +52,7 @@ async function worker() {
     const { task, attempt } = queue.shift();
     let session;
     try {
-      session = await run(task, { system: skill, bundle, model: options.model, effort: options.effort, seconds: Math.min(left, 600), api: api.url });
+      session = await run(task, { system: skill, tools: Object.keys(tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, 600), api: api.url });
     } catch (e) {
       stopped ??= `${task.id} could not be run: ${e.message}`;
       return;

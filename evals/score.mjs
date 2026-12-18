@@ -6,12 +6,12 @@
 // Messages and hints are never read: a verdict rests on codes, field paths and numbers.
 import { isDeepStrictEqual } from 'node:util';
 
+import { isObject } from '../npm/tools/document.js';
+
 /** Bounds in mm match within this; the same size written in another order differs by less. */
 const MM = 1e-6;
 /** Other numbers match within this share of the larger. */
 const RELATIVE = 1e-9;
-
-const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The JSON object a reply ends with: its last fenced block, or the whole text. */
 export function parseReply(text) {
@@ -79,7 +79,6 @@ export function findingMatches(reply, expected) {
  * - `cases`: the hidden `task.cases` pass in place of the document's own.
  * - `values`, where `task.values` is set: checks, properties, ports, parts and the derived values
  *   the target declares are the target's at the same inputs.
- *
  * - `own`, where `task.own` is a number: the document holds at least that many cases of its own,
  *   and they pass.
  *

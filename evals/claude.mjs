@@ -20,10 +20,11 @@ const PACKAGE = ['index.js', 'package.json', 'pkg', 'server', 'tools'];
 
 const API = 'api.anthropic.com';
 
-const which = (name) => realpathSync(execFileSync('which', [name]).toString().trim());
+const found = {};
+const which = (name) => (found[name] ??= realpathSync(execFileSync('which', [name]).toString().trim()));
 
 /** Writes the package to `dir`/package without the examples `heldOut`, and the bundle beside it. */
-export async function stage(dir, heldOut, bundle) {
+async function stage(dir, heldOut, bundle) {
   const to = join(dir, 'package');
   for (const name of PACKAGE) cpSync(join(NPM, name), join(to, name), { recursive: true });
   const data = join(to, 'pkg', 'tool-data.js');
@@ -84,10 +85,9 @@ function sandbox(dir, api) {
   ];
 }
 
-/** Throws unless the session has the tools of the server alone and no API key. */
-function checkSession({ tools, mcp_servers: servers, skills, apiKeySource }) {
-  const other = tools.filter((t) => !t.startsWith(PREFIX));
-  if (other.length || tools.length !== 9 || servers.length !== 1 || servers[0].status !== 'connected' || skills.length || apiKeySource !== 'none') {
+/** Throws unless the session has the tools `names` of the server alone and no API key. */
+function checkSession({ tools, mcp_servers: servers, skills, apiKeySource }, names) {
+  if (tools.toSorted().join() !== names.map((n) => PREFIX + n).sort().join() || servers.length !== 1 || servers[0].status !== 'connected' || skills.length || apiKeySource !== 'none') {
     throw new Error(`the session is not the one to test: ${JSON.stringify({ tools, servers, skills, apiKeySource })}`);
   }
 }
@@ -107,7 +107,9 @@ export function readSession(events) {
   const calls = {};
   for (const e of events) {
     for (const part of (e.type === 'assistant' && e.message.content) || []) {
-      if (part.type === 'tool_use') calls[part.name.replace(PREFIX, '')] = (calls[part.name.replace(PREFIX, '')] ?? 0) + 1;
+      if (part.type !== 'tool_use') continue;
+      const name = part.name.replace(PREFIX, '');
+      calls[name] = (calls[name] ?? 0) + 1;
     }
   }
   const end = events.findLast((e) => e.type === 'result');
@@ -130,9 +132,9 @@ export const isLimit = (error) => /usage limit|rate.?limit|limit reached|hit you
 /** The CLI's version. */
 export const cliVersion = () => execFileSync(which('claude'), ['--version']).toString().trim();
 
-/** Runs `prompt` with `system` as the system prompt and resolves to what `readSession` gives and
+/** Runs `prompt` with `system` as the system prompt and the server's `tools` by name, and resolves to what `readSession` gives and
  * the raw `events`. The process is stopped after `seconds`. */
-export async function run({ prompt, heldOut }, { system, bundle, model, effort, seconds, api }) {
+export async function run({ prompt, heldOut = [] }, { system, tools, bundle, model, effort, seconds, api }) {
   const dir = mkdtempSync(join(tmpdir(), 'ifcx-eval-'));
   try {
     await stage(dir, heldOut, bundle);
@@ -156,7 +158,7 @@ export async function run({ prompt, heldOut }, { system, bundle, model, effort, 
     const events = out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
     const init = events.find((e) => e.subtype === 'init');
     if (!init) throw new Error(`the CLI did not start: ${err.slice(0, 500)}`);
-    checkSession(init);
+    checkSession(init, tools);
     checkPrivate(join(dir, 'config'));
     return { ...readSession(events), events };
   } finally {

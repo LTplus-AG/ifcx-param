@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The tasks of the M1a eval (docs/authoring-plan.md, Corpus, skill and evals). Each is
-// `{id, prompt, attempts, heldOut, target?, inputs?, cases?, values?, own?, finding?}` as score.mjs reads
+// `{id, prompt, attempts, heldOut?, target?, inputs?, cases?, values?, own?, finding?}` as score.mjs reads
 // it; `heldOut` lists the examples `param_examples` must not serve while it runs.
 import { readFileSync } from 'node:fs';
 import { buildSeeds } from './seeds.mjs';
@@ -39,7 +39,7 @@ export function upstand() {
 }
 function feature() {
   return {
-    id: 'feature-basin-upstand', attempts: 1, heldOut: [],
+    id: 'feature-basin-upstand', attempts: 1,
     prompt: `Start from the example example.org/sanitary/wall-basin and add an upstand along the wall: a rectangular solid \`upstand\` in the Body, of the basin's material, as wide as the basin, 12 mm thick in front of the wall, and rising from the rim by a new length input \`upstandHeight\` (80 mm, from 50 mm to 200 mm). It is there only when the basin is wider than 700 mm, which a new boolean derived value \`hasUpstand\` says. Change nothing else, the envelopes included, but add flex cases for the upstand.\n\n${ONE_BLOCK} the complete edited definition.`,
     target: upstand(), values: true, own: 3,
     inputs: [{ width: mm(700) }, { width: mm(710) }, { width: mm(900), depth: mm(500), upstandHeight: mm(200) }, { upstandHeight: mm(210) }],
@@ -57,7 +57,7 @@ const WHERE = 'the diagnostic\'s "path", or its "attribute" when it has no path;
 
 /** Task c: each seeded error. */
 const repair = ({ code, path, intent, doc, target, inputs }) => ({
-  id: `repair-${code}`, attempts: 1, heldOut: [],
+  id: `repair-${code}`, attempts: 1,
   prompt: `This definition has one error, which shows when it is checked, evaluated or run through its flex cases. ${intent} Find the error and correct it with the smallest change that makes the definition say that. Keep every id, and keep the flex cases unless one is itself the error.\n\n${JSON.stringify(doc)}\n\n${ONE_BLOCK} {"code": the registry code of the error you found, "path": ${WHERE}, "doc": the complete corrected definition}.`,
   finding: { code, path }, target, values: true, inputs, cases: target.flex ?? [], own: target.flex?.length,
 });
@@ -76,7 +76,7 @@ function explain() {
     ['step', failing(elbow, { angle: { q: '50', u: 'deg' } }), { code: 'step', path: '#/inputs/angle' }],
     ['division', failing(open, { splitters: 0 }), { code: 'divisionByZero', path: '#/derived/pitch/expr' }],
   ].map(([name, doc, finding]) => ({
-    id: `explain-${name}`, attempts: 1, heldOut: [], doc, finding,
+    id: `explain-${name}`, attempts: 1, doc, finding,
     prompt: `The flex case of this definition should pass and fails. Why? Explain it in a few sentences, then give the cause.\n\n${JSON.stringify(doc)}\n\n${ONE_BLOCK} {"code": the registry code, "path": ${WHERE}} for an error, or {"check": the field path of the check} for a failed check.`,
   }));
 }

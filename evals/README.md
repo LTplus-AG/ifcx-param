@@ -33,7 +33,7 @@ the events of each session.
 Each attempt is a new session in a sandbox with its own file system. It holds the system's programs,
 the CLI with its sign-in, an empty folder to work in, and a copy of the npm package without the
 examples the task holds out. This repository is not in it. Every built-in tool is off, and the run
-stops if the session lists any tool but the nine of the server. The skill is the system prompt. The
+stops if the session lists any tool but those of the server. The skill is the system prompt. The
 CLI starts from an empty configuration and reaches the Messages API only, through a port of the
 harness, so it cannot fetch the account's profile and put its address into the context. The run stops if
 the session's record shows any account detail there.
