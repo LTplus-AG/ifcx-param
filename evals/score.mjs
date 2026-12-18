@@ -19,9 +19,11 @@ export function scorer(evaluator, bundle) {
   };
 }
 
-/** What a record is besides its place: every box alike, whether a `block` or a rectangle extruded. */
+/** What a record is besides its place: a box by its sizes in mm, whether a `block` or a rectangle
+ * extruded. */
 function shape({ block, record, depth, angle, profile, digest }) {
-  if (block || (record === 'extrude' && profile?.profile === 'rectangle')) return { record: 'box' };
+  const box = block ? Object.values(block).map(([a, b]) => b - a) : record === 'extrude' && profile.profile === 'rectangle' && [profile.x, profile.y, depth];
+  if (box) return { box: box.map((v) => v * 1000).sort((a, b) => a - b) };
   return JSON.parse(JSON.stringify({ record, depth, angle, profile, digest }));
 }
 
@@ -104,7 +106,10 @@ function values(tools, doc, given, ids) {
   return { derived, checks, properties, anchors, ports, parts };
 }
 
-const identity = (doc) => [doc.id, doc.version, doc.class];
+const identity = ({ id, version, class: ifcClass }, form) => [id, version, ifcClass, form];
+
+/** How many of `cases` differ from each other. */
+const distinct = (cases = []) => cases.filter((c, i) => cases.findIndex((d) => isDeepStrictEqual(c, d)) === i).length;
 
 /** Whether the finding names the expected code and place, or the failed check. */
 export function findingMatches(reply, expected) {
@@ -120,7 +125,7 @@ export function findingMatches(reply, expected) {
  *
  * - `finding`: the reply names `task.finding`.
  * - `check`: `param_check` is clean.
- * - `identity`: id, version and class are the target's.
+ * - `identity`: id, version and class are the target's, and the form is `task.form` where that is set.
  * - `bounds`: `param_preview` gives the target's bounds at the defaults and at `task.inputs`, or
  *   fails with the same code where the target fails.
  * - `solids`: at the same inputs, each solid has the op id, shape and bounds of one of the target's.
@@ -147,7 +152,7 @@ export function score({ tools, solids: solidsOf }, task, reply) {
     parts.check = checked.ok;
     if (!checked.ok) return { pass: false, parts, notes: [`param_check: ${failures(checked).join(', ') || 'refused'}`] };
 
-    parts.identity = isDeepStrictEqual(identity(task.target), identity(doc));
+    parts.identity = isDeepStrictEqual(identity(task.target, task.form), identity(doc, task.form && doc.form));
     const ids = new Set(Object.keys(task.target.derived ?? {}));
     const compare = (read, near) => [{}, ...task.inputs].every((given) => {
       const [want, got] = [read(task.target, given), read(doc, given)];
@@ -167,7 +172,7 @@ export function score({ tools, solids: solidsOf }, task, reply) {
     own = mine.summary;
     if (task.own) {
       const { given, more } = task.own;
-      parts.own = mine.ok && own.cases >= given.length + more
+      parts.own = mine.ok && distinct(doc.flex) >= given.length + more
         && given.every((c) => doc.flex.some((d) => isDeepStrictEqual(c, d)));
     }
   } catch (e) {

@@ -48,7 +48,7 @@ const failed = ({ pass, parts }) => {
 };
 
 test('a right definition passes, however it is written', () => {
-  for (const doc of [lever.target, handle(), JSON.stringify(handle())]) {
+  for (const doc of [handle(), JSON.stringify(handle())]) {
     const r = score(scoring, lever, doc);
     assert.deepEqual([r.pass, r.notes], [true, []]);
   }
@@ -159,6 +159,14 @@ test('solids are compared by op id, shape and place', () => {
   assert.deepEqual(fails('repair-interval', (d) => { op(d).id = 'other'; }), ['solids']);
 });
 
+test('a turned box, a canonical reply and a doubled case are wrong', () => {
+  const turned = edited((d) => { d.representations[0].ops[1] = { id: 'neck', op: 'extrude', material: '= material', depth: '= projection - 30 mm', at: { origin: ['= 0 mm', '= 0 mm', '= 10 mm'], axis: [0, 0, 1], refDirection: [1, 1, 0] }, profile: { op: 'rectangle', origin: ['= -8 mm / sqrt(2.0)', '= -8 mm / sqrt(2.0)'], x: '= 16 mm / sqrt(2.0)', y: '= 16 mm / sqrt(2.0)' } }; });
+  assert.deepEqual(failed(score(scoring, lever, turned)), ['solids']);
+  assert.deepEqual(failed(score(scoring, lever, lever.target)), ['identity']);
+  const feature = task('feature-basin-upstand');
+  assert.deepEqual(failed(score(scoring, feature, { ...feature.target, flex: [...feature.target.flex, feature.target.flex[0]] })), ['own']);
+});
+
 test('a right answer in other words passes', () => {
   // Another order, an anchor with a label and an expression, a box as an extruded rectangle.
   const doc = edited((d) => {
@@ -178,8 +186,8 @@ test('an error of the service is not an answer of the agent', () => {
   assert.equal(isOwn(end({ result: 'response exceeded the 32000 output token maximum' }), true), true);
   const silent = { ...readSession([]), timedOut: true };
   assert.equal(isOwn(silent, true), false);
-  assert.equal(isOwn({ ...silent, calls: { param_check: 1 } }, true), true);
-  assert.equal(isOwn({ ...silent, calls: { param_check: 1 } }, false), false);
+  assert.equal(isOwn({ ...silent, answered: true }, true), true);
+  assert.equal(isOwn({ ...silent, answered: true }, false), false);
 });
 
 test('a repair may keep or add derived values the target does not declare', () => {

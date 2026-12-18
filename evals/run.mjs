@@ -4,7 +4,7 @@
 
 // Runs the eval and writes its results as JSON; see README.md.
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,7 +21,8 @@ const { values: options } = parseArgs({
     minutes: { type: 'string', default: '40' }, parallel: { type: 'string', default: '4' },
   },
 });
-if (!options.out) {
+const positive = (text) => Number(text) > 0 && Number.isFinite(Number(text));
+if (!options.out || !positive(options.minutes) || !positive(options.parallel) || !Number.isInteger(Number(options.parallel))) {
   console.error('usage: node evals/run.mjs --out <file.json> [--tasks <prefix,...>] [--model <id>] [--effort <level>] [--minutes 40] [--parallel 4] [--raw <directory>]');
   process.exit(2);
 }
@@ -60,13 +61,15 @@ function save() {
     tokens: Object.fromEntries(['input', 'cacheWrite', 'cacheRead', 'output'].map((k) => [k, sum((r) => r.tokens[k])])),
     minutes: Math.round((Date.now() - started) / 6000) / 10,
   };
-  writeFileSync(options.out, `${JSON.stringify({
+  // Whole or not at all: a write that fails leaves the last one.
+  writeFileSync(`${options.out}.part`, `${JSON.stringify({
     date: new Date(started).toISOString().slice(0, 10), model: options.model, effort: options.effort, cli,
     package: version, skill: createHash('sha256').update(skill).digest('hex'), parallel: Number(options.parallel),
     ...(stopped && { stopped }),
     ...(left.length && { notRun: left }),
     total, results,
   }, null, 1)}\n`);
+  renameSync(`${options.out}.part`, options.out);
   return total;
 }
 
@@ -86,9 +89,9 @@ async function worker() {
       notRun.push({ task: task.id, attempt, error: e.message });
       return;
     }
-    const { reply, events, error, timedOut: _, ...measured } = session;
+    const { reply, events, error, timedOut: _, answered: __, ...measured } = session;
     if (options.raw) writeFileSync(join(options.raw, `${task.id}-${attempt}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-    if (error && !isOwn(session, left > ATTEMPT)) {
+    if (error && !isOwn(session, left >= ATTEMPT)) {
       notRun.push({ task: task.id, attempt, error });
       save();
       if (!isLimit(error)) continue;
@@ -106,8 +109,11 @@ async function worker() {
   }
 }
 
-await Promise.all(Array.from({ length: Number(options.parallel) }, worker));
-api.close();
-rmSync(socket, { recursive: true, force: true });
+try {
+  await Promise.all(Array.from({ length: Number(options.parallel) }, worker));
+} finally {
+  api.close();
+  rmSync(socket, { recursive: true, force: true });
+}
 const total = save();
 console.log(JSON.stringify(total), stopped ?? '');

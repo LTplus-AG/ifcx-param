@@ -117,7 +117,8 @@ function checkSession({ tools, mcp_servers: servers, skills, apiKeySource }, nam
 function checkPrivate(config) {
   const projects = join(config, 'projects');
   const logs = existsSync(projects) ? readdirSync(projects, { recursive: true }).filter((f) => f.endsWith('.jsonl')) : [];
-  const contexts = logs.flatMap((f) => readFileSync(join(projects, f), 'utf8').split('\n').filter((l) => l.includes('"session_context"')).map((l) => JSON.parse(l)));
+  const contexts = logs.flatMap((f) => readFileSync(join(projects, f), 'utf8').split('\n').filter((l) => l.includes('"session_context"')).map((l) => JSON.parse(l)))
+    .filter((c) => c.attachment?.type === 'session_context');
   const empty = (c) => isObject(c.attachment?.context) && !Object.keys(c.attachment.context).length;
   if (!contexts.length || !contexts.every(empty)) throw new Error('the session context is not known to be free of account details');
 }
@@ -125,6 +126,7 @@ function checkPrivate(config) {
 /** The reply, calls, tokens and time of the events of a `stream-json` session. */
 export function readSession(events) {
   const calls = {};
+  const answered = events.some((e) => e.type === 'assistant');
   for (const e of events) {
     for (const part of (e.type === 'assistant' && e.message.content) || []) {
       if (part.type !== 'tool_use') continue;
@@ -137,7 +139,7 @@ export function readSession(events) {
   return {
     reply: end && !end.is_error ? end.result : undefined,
     ...((!end || end.is_error) && { error: end?.result || end?.errors?.join('; ') || end?.subtype || 'no result' }),
-    calls, turns: end?.num_turns ?? 0,
+    answered, calls, turns: end?.num_turns ?? 0,
     tokens: {
       input: usage.input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0,
       cacheRead: usage.cache_read_input_tokens ?? 0, output: usage.output_tokens ?? 0,
@@ -148,8 +150,8 @@ export function readSession(events) {
 
 /** Whether the agent itself ended a session without a reply: its answer was too long, or its time ran
  * out after it had begun to answer. Any other error is the service's or the harness's. */
-export const isOwn = ({ error, timedOut, turns, calls }, full) => (
-  /output token maximum/i.test(error) || Boolean(timedOut && full && (turns || Object.keys(calls).length)));
+export const isOwn = ({ error, timedOut, answered }, full) => (
+  /output token maximum/i.test(error) || Boolean(timedOut && full && answered));
 
 /** Whether a failed session means that no more can be started. */
 export const isLimit = (error) => /usage limit|rate.?limit|limit reached|hit your .*limit|\b429\b|overloaded|credit/i.test(error ?? '');

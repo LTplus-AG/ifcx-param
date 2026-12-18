@@ -23,6 +23,10 @@ const shelf = blocks.find((b) => b.info === 'json document').value;
 const rows = (title) => skill.split(`## ${title}\n`)[1].split('\n## ')[0].split('\n')
   .filter((l) => l.startsWith('| `')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim().replace(/^`|`$/g, '')));
 
+/** The members and items of `value` that `like` names. */
+const only = (value, like) => (like && typeof like === 'object' && value && typeof value === 'object'
+  ? Object.assign(Array.isArray(value) ? [] : {}, Object.fromEntries(Object.keys(like).map((k) => [k, only(value[k], like[k])]))) : value);
+
 test('the worked examples run as written', () => {
   let doc;
   let result;
@@ -34,7 +38,7 @@ test('the worked examples run as written', () => {
         assert.ok(r.ok, `${name}: ${JSON.stringify(r)}`);
       }
     } else if (info === 'json result') {
-      assert.partialDeepStrictEqual(result, value);
+      assert.deepEqual(only(result, value), value);
     } else {
       const call = tools[/^json (param_\w+)$/.exec(info)?.[1]];
       assert.ok(call, `the block \`${info}\` is neither a document, a result nor a call`);

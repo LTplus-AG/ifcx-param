@@ -48,13 +48,13 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | Rule | Holds when | Tasks |
 |---|---|---|
 | `check` | `param_check` is clean | author, feature, repair |
-| `identity` | id, version and class are the target's | author, feature, repair |
+| `identity` | id, version and class are the target's, and the authoring reply is in source form | author, feature, repair |
 | `bounds` | `param_preview` gives the target's bounds, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
 | `solids` | each solid has the op id, shape and bounds of one of the target's at the same inputs; a box is a box, as a `block` or as a rectangle extruded | author, feature, repair |
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
 | `values` | checks, properties, IFC attributes, anchors, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
-| `finding` | the reply names the code and field path, or for a failed check its path | repair, explain |
+| `finding` | the reply names the code and field path, or for a failed check the check's path as `check` | repair, explain |
 
 `ownCases` in a result counts the document's own cases. For the authoring task it is reported and not
 scored.

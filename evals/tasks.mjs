@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The tasks of the M1a eval (docs/authoring-plan.md, Corpus, skill and evals). Each is
-// `{id, prompt, attempts, heldOut?, target?, inputs?, cases?, own?, finding?}` as score.mjs reads
+// `{id, prompt, attempts, heldOut?, target?, inputs?, cases?, form?, own?, finding?}` as score.mjs reads
 // it; `heldOut` lists the examples `param_examples` must not serve while it runs.
 import { readFileSync } from 'node:fs';
 import { buildSeeds } from './seeds.mjs';
@@ -20,7 +20,7 @@ function author() {
   return {
     id: 'author-lever-handle', attempts: 3, heldOut: ['example.org/hardware/lever-handle'],
     prompt: `Write the ifcx-param definition of this product, in source form, with flex cases of your own. Use the ids the sheet gives.\n\n${read('sheets/lever-handle.md')}\n${ONE_BLOCK} the complete definition.`,
-    target: JSON.parse(read('lever-handle.json')),
+    target: JSON.parse(read('lever-handle.json')), form: 'source',
     inputs: cases.map((c) => c.values), cases: cases.map(({ values, expect }) => ({ values, expect })),
   };
 }
@@ -48,6 +48,7 @@ function feature() {
       { values: { width: mm(700) }, expect: { derived: { hasUpstand: false } } },
       { values: { width: mm(710) }, expect: { derived: { hasUpstand: true } } },
       { values: { width: mm(900), upstandHeight: mm(200) }, expect: { derived: { hasUpstand: true }, checks: { wasteFits: 'pass', tapHoleOnRim: 'pass' } } },
+      { values: { width: mm(710), upstandHeight: mm(50) }, expect: { derived: { hasUpstand: true } } },
       { values: { upstandHeight: mm(40) }, expect: { error: 'range', geometry: 'none' } },
     ],
   };

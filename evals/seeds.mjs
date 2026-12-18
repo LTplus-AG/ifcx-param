@@ -164,7 +164,7 @@ const seeds = (b) => [
   ['undeclaredKey', 'widht', 'A panel 400 mm to 900 mm wide. Its flex case tests a width of 700 mm.',
     { inputs: { width: length(600, { range: [mm(400), mm(900)] }) }, flex: [pass({ widht: mm(700) })] }, { flex: [pass({ width: mm(700) })] }],
   ['valueType', 'width', 'A panel 400 mm to 900 mm wide. Its flex case tests a width of 700 mm.',
-    { inputs: { width: length(600) }, flex: [pass({ width: { q: '700', u: 'kg' } })] }, { flex: [pass({ width: mm(700) })] }],
+    { inputs: { width: length(600, { range: [mm(400), mm(900)] }) }, flex: [pass({ width: { q: '700', u: 'kg' } })] }, { flex: [pass({ width: mm(700) })] }],
   ['enumMember', 'hand', 'A door leaf with the hands left and right. Its flex case tests the right hand.',
     { enums: { Hand: ['left', 'right'] }, inputs: { hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'left' } } }, flex: [pass({ hand: { enum: 'Hand', member: 'rihgt' } })] },
     { flex: [pass({ hand: { enum: 'Hand', member: 'right' } })] }],
