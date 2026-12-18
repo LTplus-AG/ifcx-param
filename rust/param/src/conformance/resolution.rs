@@ -316,8 +316,9 @@ fn flex(file: &Value, case: &Value) -> Result<Outcome, String> {
             _,
         ) => return Ok(Outcome::NotYet(NotYet::Definition)),
         (Ok(_), "current") => current(expect, &values, &mut trace)?,
-        // A load error step 6 finds, `meshUnresolved`, leaves the instance not evaluable.
-        (Err(f @ Failure::Load { .. }), "notEvaluable") => {
+        // A value refused, or a load error step 6 finds, `meshUnresolved`, leaves the instance
+        // not evaluable.
+        (Err(f @ (Failure::Validation(_) | Failure::Load { .. })), "notEvaluable") => {
             same_diagnostics(&diagnostics(&f), get(expect, "diagnostics"))?;
         }
         (Err(f), "failed") => {

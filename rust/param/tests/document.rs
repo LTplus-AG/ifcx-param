@@ -547,6 +547,35 @@ fn a_flex_case_value_the_definition_rejects_never_passes() {
     assert_eq!(get(&r, "pass"), Some(&Value::Bool(false)), "{r:?}");
 }
 
+/// A case takes typed literals only; `flex` takes stored values too.
+#[test]
+fn a_flex_case_takes_no_stored_value() {
+    let doc = load(
+        r#"{"form": "source", "kind": "definition", "id": "example.org/test/stored",
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "enums": {"E": ["x", "y"]},
+        "inputs": {"w": {"type": "length", "default": {"q": "1", "u": "m"}},
+            "e": {"type": {"enum": "E"}, "default": {"enum": "E", "member": "x"}}},
+        "flex": [{"values": {"w": 2}, "expect": {}}, {"values": {"w": 0}, "expect": {}},
+            {"values": {"e": "y"}, "expect": {}},
+            {"values": {"w": {"q": "2", "u": "m"}, "e": {"enum": "E", "member": "y"}}, "expect": {}}]}"#,
+    );
+    for (i, pass) in [(0, false), (1, false), (2, false), (3, true)] {
+        let r = doc.run_case(i, &nowhere, usize::MAX).unwrap();
+        assert_eq!(get(&r, "pass"), Some(&Value::Bool(pass)), "{r:?}");
+        if !pass {
+            let error = get(&r, "actual").and_then(|a| get(a, "error"));
+            assert_eq!(error, Some(&Value::String("valueType".into())), "{r:?}");
+        }
+    }
+    for given in [r#"{"w": 2}"#, r#"{"w": 0}"#, r#"{"e": "y"}"#] {
+        assert!(
+            doc.flex(&values(given), &[]).evaluation().is_some(),
+            "{given}"
+        );
+    }
+}
+
 #[test]
 fn a_canonical_document_prints_to_source_that_loads_back() {
     for text in [BASIN, LEVER] {

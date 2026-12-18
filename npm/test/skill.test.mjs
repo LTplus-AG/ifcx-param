@@ -68,6 +68,15 @@ test('each row of the notation table holds: the first form is accepted, the seco
 
 test('a bare number for a length is metres', () => {
   assert.equal(tools.param_flex({ doc: { ...shelf, checks: {}, properties: { 'org.example::prop::Depth': '= depth' } }, values: { depth: 900 } }).properties['org.example::prop::Depth'], 900);
+  const { cases: [stored] } = tools.param_cases({ doc: { ...shelf, flex: [{ values: { depth: 900 }, expect: {} }] } });
+  assert.equal(stored.actual.error, 'valueType');
+});
+
+test('a material value is {uri} or the bare URI', () => {
+  const { uri } = shelf.inputs.material.default;
+  const hashes = [uri, { uri }].map((material) => tools.param_flex({ doc: shelf, values: { material } }).sourceHash);
+  assert.ok(hashes[0]);
+  assert.equal(hashes[0], hashes[1]);
 });
 
 test('a derived value that fails unread is left out of param_flex', () => {

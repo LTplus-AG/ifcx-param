@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `document`, fix: `Document::run_case` takes typed literals only, as the spec says
+  (`docs/spec-sketch.md`, Flex cases). A bare number for a quantity, 0 included, and a bare member
+  id for an enum are `valueType`; they were read as stored values, so `2` for a length passed as
+  2 m. The `values` of a slot value are literals too: `{"q": "700", "u": "mm"}` and an enum literal
+  were `valueType`. `Document::flex` and `FileRun::flex` take stored values as before.
+- `document`: a flex value of a material may be `{"uri": "..."}` as well as the bare URI, in
+  `Document::flex` too. Both give the same `sourceHash` and records.
+- `definition`, fix: a flex case whose `context` binds a name other than `handedness` or a declared
+  context is a load error at that name. It loaded before and failed when run.
 - `hash`: `value_digest` and `output_digest` hash the RFC 8785 bytes as they are written and no
   longer build the whole text first, which took up to 96 MiB for a mesh near `limitOutput`. Every
   digest is the same.
@@ -31,7 +40,7 @@
   computed, is a load error (`spec/settable-attributes.md`, decision 2). It loaded before.
 - `definition`, `schema`: a port with a `height` and no `size` is a load error at `size`, on a
   `CABLE` port too (Annex C item 78, ruled 2026-12-18). The definition and record schemas state it.
-- `conformance`: `load.json` runs 26/26 and `resolution.json` 222/222.
+- `conformance`: `load.json` runs 28/28 and `resolution.json` 233/233.
 - `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
   default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
   of a file in node path order, each `Given` as a composed node or as values, and
