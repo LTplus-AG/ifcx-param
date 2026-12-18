@@ -1560,7 +1560,7 @@ impl Loader {
             } else if all(&["columns", "rows"]) && !has(&["catalog", "package", "digest"]) {
                 match (t.get("columns"), t.get("rows")) {
                     (Some(Value::Object(columns)), Some(Value::Object(rows)))
-                        if table::is_lookup(columns) && !t.contains_key("mustMatchRow") =>
+                        if table::is_lookup_table(columns) && !t.contains_key("mustMatchRow") =>
                     {
                         match table::lookup_table(self, t.get("keys"), columns, rows, &path) {
                             Some(lookup) => {

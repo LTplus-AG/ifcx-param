@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Inline lookup tables (`docs/spec-sketch.md`, Tables and data packages; `spec/builtins.md`,
-//! `lookup`): a table whose columns all have the role `lookup` loads with its rows, which
-//! `lookup` reads. Each column has a value type, each cell is `null` or a literal of its
-//! column's type, and the key tuples of the rows whose key cells are all set are unique.
+//! Inline and packaged lookup tables (`docs/spec-sketch.md`, Tables and data packages;
+//! `spec/builtins.md`, `lookup`): a lookup table has at least one `lookup` column and no
+//! `input` column. Each `lookup` and `property` column has a declared value type; other schema
+//! column roles carry literal metadata checked per role, and key tuples of complete rows are
+//! unique.
 
 use std::collections::BTreeMap;
 
@@ -43,11 +44,119 @@ pub(super) fn within_limit(
     false
 }
 
-/// Whether every column of `columns` has the role `lookup`.
-pub(super) fn is_lookup(columns: &BTreeMap<String, Value>) -> bool {
-    !columns.is_empty()
-        && (columns.values())
-            .all(|c| matches!(c.get_member("role"), Some(Value::String(r)) if r == "lookup"))
+/// A column's `role` string, if present.
+fn role_of(column: &Value) -> Option<&str> {
+    match column.get_member("role") {
+        Some(Value::String(r)) => Some(r.as_str()),
+        _ => None,
+    }
+}
+
+/// Whether `columns` forms a lookup table: at least one `lookup` column and no `input` column.
+pub(super) fn is_lookup_table(columns: &BTreeMap<String, Value>) -> bool {
+    let mut has_lookup = false;
+    for column in columns.values() {
+        match role_of(column) {
+            Some("input") => return false,
+            Some("lookup") => has_lookup = true,
+            _ => {}
+        }
+    }
+    has_lookup
+}
+
+enum ColKind {
+    Typed { lookup: bool, ty: Type },
+    Text,
+    Localised,
+    Status,
+    Date,
+    Successor,
+}
+
+/// Whether `s` is a valid ISO 8601 `YYYY-MM-DD` calendar date.
+fn is_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b[..4].iter().all(u8::is_ascii_digit)
+        || !b[5..7].iter().all(u8::is_ascii_digit)
+        || !b[8..].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let year: u32 = s[..4].parse().unwrap_or(0);
+    let month: u32 = s[5..7].parse().unwrap_or(0);
+    let day: u32 = s[8..].parse().unwrap_or(0);
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return false,
+    };
+    (1..=max_day).contains(&day)
+}
+
+fn check_metadata_cell(
+    kind: &ColKind,
+    cell: &Value,
+    rows: &BTreeMap<String, Value>,
+    at: &str,
+    loader: &mut Loader,
+) {
+    match kind {
+        ColKind::Text => {
+            if !matches!(cell, Value::String(_)) {
+                loader.report(invalid(at, "expected a string"));
+            }
+        }
+        ColKind::Localised => {
+            let valid = matches!(
+                cell,
+                Value::Object(m)
+                    if !m.is_empty()
+                        && !m.contains_key("enum")
+                        && !m.contains_key("member")
+                        && m.iter().all(|(k, v)| {
+                            crate::schema::pattern::language_tag(k)
+                                && matches!(v, Value::String(_))
+                        })
+            );
+            if !valid {
+                loader.report(invalid(at, "expected localised text"));
+            }
+        }
+        ColKind::Status => {
+            if !matches!(cell, Value::String(s) if s == "active" || s == "discontinued") {
+                loader.report(invalid(at, "status must be active or discontinued"));
+            }
+        }
+        ColKind::Date => {
+            if !matches!(cell, Value::String(s) if is_iso_date(s)) {
+                loader.report(invalid(at, "expected ISO date YYYY-MM-DD"));
+            }
+        }
+        ColKind::Successor => match cell {
+            Value::String(s) => {
+                let valid = match s.split_once('#') {
+                    Some((pkg, row)) => !pkg.is_empty() && !row.is_empty() && !row.contains('#'),
+                    None => rows.contains_key(s),
+                };
+                if !valid {
+                    loader.report(invalid(at, "unknown successor row"));
+                }
+            }
+            _ => loader.report(invalid(at, "expected a successor string")),
+        },
+        ColKind::Typed { .. } => unreachable!("typed cells handled by caller"),
+    }
 }
 
 /// Loads the lookup table at `path`, reporting each load error: the table as typing sees it and
@@ -61,7 +170,7 @@ pub(super) fn lookup_table(
 ) -> Option<LookupTable> {
     let before = loader.errors.len();
     let within = within_limit(loader, columns, rows, path);
-    // An array of ids, as the schema checked, each naming a column (`spec/wire-schemas.md`,
+    // An array of ids, as the schema checked, each naming a lookup column (`spec/wire-schemas.md`,
     // What the schemas do not check).
     // Without `keys` no row is unique, as in docs/examples/tools/lower.mjs.
     let keyed = matches!(keys, Some(Value::Array(_)));
@@ -75,35 +184,70 @@ pub(super) fn lookup_table(
         _ => Vec::new(),
     };
     for (i, k) in keys.iter().enumerate() {
-        if !columns.contains_key(k) {
-            loader.report(invalid(&format!("{path}/keys/{i}"), "names no column"));
+        let at = format!("{path}/keys/{i}");
+        match columns.get(k) {
+            None => loader.report(invalid(&at, "names no column")),
+            Some(c) if role_of(c) != Some("lookup") => {
+                loader.report(invalid(&at, "not a lookup column"));
+            }
+            Some(_) => {}
         }
     }
-    let mut types = BTreeMap::new();
+    let mut kinds = BTreeMap::new();
     let mut broken_enum = false;
     for (id, c) in columns {
-        let at = format!("{path}/columns/{}/type", token(id));
-        let ty_json = c.get_member("type").unwrap_or(&Value::Null);
-        match Type::declared(ty_json) {
-            // As for an input of a broken enum, its error is already reported.
-            Some(Type::Enum(e)) if loader.broken.contains(&e) => broken_enum = true,
-            Some(Type::Enum(e)) if !loader.enums.contains_key(&e) => {
-                loader.report(invalid(&at, format!("no enum {e:?}")));
+        let role = role_of(c);
+        match role {
+            Some("lookup") | Some("property") => {
+                let at = format!("{path}/columns/{}/type", token(id));
+                let ty_json = c.get_member("type").unwrap_or(&Value::Null);
+                match Type::declared(ty_json) {
+                    // As for an input of a broken enum, its error is already reported.
+                    Some(Type::Enum(e)) if loader.broken.contains(&e) => broken_enum = true,
+                    Some(Type::Enum(e)) if !loader.enums.contains_key(&e) => {
+                        loader.report(invalid(&at, format!("no enum {e:?}")));
+                    }
+                    Some(
+                        ty @ (Type::Quantity(_)
+                        | Type::Integer
+                        | Type::Boolean
+                        | Type::String
+                        | Type::Enum(_)),
+                    ) => {
+                        kinds.insert(
+                            id.clone(),
+                            ColKind::Typed {
+                                lookup: role == Some("lookup"),
+                                ty,
+                            },
+                        );
+                    }
+                    None if later_type(ty_json) => {
+                        let e = loader.beyond("1.2", &at, "a column type");
+                        loader.report(e);
+                    }
+                    _ => loader.report(invalid(&at, "not a value type")),
+                }
             }
-            Some(
-                ty @ (Type::Quantity(_)
-                | Type::Integer
-                | Type::Boolean
-                | Type::String
-                | Type::Enum(_)),
-            ) => {
-                types.insert(id.clone(), ty);
+            Some("article") | Some("gtin") | Some("gln") => {
+                kinds.insert(id.clone(), ColKind::Text);
             }
-            None if later_type(ty_json) => {
-                let e = loader.beyond("1.2", &at, "a column type");
-                loader.report(e);
+            Some("text") => {
+                kinds.insert(id.clone(), ColKind::Localised);
             }
-            _ => loader.report(invalid(&at, "not a value type")),
+            Some("status") => {
+                kinds.insert(id.clone(), ColKind::Status);
+            }
+            Some("validFrom") | Some("validTo") => {
+                kinds.insert(id.clone(), ColKind::Date);
+            }
+            Some("successor") => {
+                kinds.insert(id.clone(), ColKind::Successor);
+            }
+            _ => {
+                let at = format!("{path}/columns/{}/role", token(id));
+                loader.report(invalid(&at, "unsupported lookup table column role"));
+            }
         }
     }
     // Validate the authored cells even when the table is too large. Only build rows and
@@ -117,7 +261,7 @@ pub(super) fn lookup_table(
         let mut out = Row::new();
         for (column, cell) in r {
             let at = format!("{at}/{}", token(column));
-            let Some(ty) = types.get(column) else {
+            let Some(kind) = kinds.get(column) else {
                 if !columns.contains_key(column) {
                     loader.report(invalid(&at, "a cell of no column"));
                 }
@@ -126,11 +270,16 @@ pub(super) fn lookup_table(
             if *cell == Value::Null {
                 continue;
             }
-            let lit = cell_literal(cell, ty, &loader.scope).map_err(|e| expr_error(&at, e));
-            if let Some(lit) = loader.keep(lit) {
-                if within {
-                    out.insert(column.clone(), Val::from_lit(&lit));
+            match kind {
+                ColKind::Typed { ty, .. } => {
+                    let lit = cell_literal(cell, ty, &loader.scope).map_err(|e| expr_error(&at, e));
+                    if let Some(lit) = loader.keep(lit) {
+                        if within {
+                            out.insert(column.clone(), Val::from_lit(&lit));
+                        }
+                    }
                 }
+                _ => check_metadata_cell(kind, cell, rows, &at, loader),
             }
         }
         if within {
@@ -154,9 +303,15 @@ pub(super) fn lookup_table(
         loader.report(invalid(&at, "a key tuple another row has"));
         return None;
     }
-    let columns = types
+    let columns = kinds
         .into_iter()
-        .map(|(id, ty)| (id, Column::new(true, Some(ty))))
+        .map(|(id, kind)| {
+            let col = match kind {
+                ColKind::Typed { lookup, ty } => Column::new(lookup, Some(ty)),
+                _ => Column::new(false, None),
+            };
+            (id, col)
+        })
         .collect();
     Some(LookupTable {
         table: Table::new(keys, columns),
@@ -221,7 +376,7 @@ impl Loader {
         else {
             return None;
         };
-        if !is_lookup(columns) {
+        if !is_lookup_table(columns) {
             self.report(invalid(path, "expected lookup columns"));
             return None;
         }
