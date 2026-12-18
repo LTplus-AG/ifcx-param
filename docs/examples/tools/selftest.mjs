@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
+import { jcs, sha, digestOf, uuidv5, ID_NS, evaluator, evalIfc, evalPort, evalPorts, lower as lowerChecked, runFlex, bakedNode, si, evaluationDigest, checkValues, RELEASES, EvaluationError } from './lib.mjs';
 import { verify, duplicateKey } from './verify.mjs';
 
 const EX = process.argv[2] || '.';
@@ -338,6 +338,10 @@ const direct = [
   ['a rectangular port loads with a height and writes it in metres', () => {
     const p = lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm' } } } }).interface.ports.p;
     return evalPort({ ...supply, size: p.size, height: p.height }, evaluator(basin, {}).ev).height === 0.2; }],
+  ['a port with a height and no size does not load, on a CABLE port too; a CABLE port may omit both', () => {
+    const d = (p) => ({ inputs: {}, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'CABLE', flow: 'SINK', ...p } } } });
+    return rejects(d({ height: '= 1 m' }), /has a height and no size/) && rejects(d({ domain: 'DUCT', height: '= 1 m' }), /needs size/)
+      && !throws(() => lower(d({}))) && !throws(() => lower(d({ height: '= 1 m', size: '= 2 m' }))); }],
   ['a cable port writes its phases, and phases outside 1 to 3 is portPhases', () => {
     const cable = (n) => evalPort({ ...supply, domain: 'CABLE', phases: { op: 'lit', args: [n] } }, evaluator(basin, {}).ev);
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
@@ -375,9 +379,9 @@ const direct = [
     const d = lower({ inputs: { n: { type: 'string', default: '=x' } }, tables: { t: { rows: { r: { a: '=y' } } } } }).doc;
     return d.inputs.n.default === '=x' && d.tables.t.rows.r.a === '=y'; }],
   ['label, description and message stay as written on a representation, the interface, an anchor, ifc and an op', () => {
-    const d = lowered({ checks: { c: { severity: 'error', expr: '= 1 < 2', message: 'm' } },
+    const d = lowered({ class: 'IfcBuildingElementProxy', checks: { c: { severity: 'error', expr: '= 1 < 2', message: 'm' } },
       representations: [{ identifier: 'Body', label: 'r', ops: [{ op: 'block', id: 'b', description: 'o' }] }],
-      interface: { label: 'i', anchors: { a: { label: 'a', point: '= p' } } }, ifc: { type: { label: 't', PredefinedType: 'X' } } });
+      interface: { label: 'i', anchors: { a: { label: 'a', point: '= p' } } }, ifc: { type: { label: 't', PredefinedType: 'ELEMENT' } } });
     return d.checks.c.message === 'm' && d.representations[0].label === 'r' && d.representations[0].ops[0].description === 'o'
       && d.interface.label === 'i' && d.interface.anchors.a.label === 'a' && d.interface.anchors.a.point.op === 'ref'
       && d.ifc.type.label === 't' && isLit(d.ifc.type.PredefinedType); }],
@@ -683,6 +687,12 @@ const direct = [
       && run({ values: { w: len('1') }, expect: { error: 'evaluation', geometry: 'none' } }) && !run({ values: { w: len('1') }, expect: { error: 'evaluation' } })
       && run({ values: { w: len('2') }, expect: { error: 'evaluation', geometry: 'none' } }) && !run({ values: { w: len('2') }, expect: { error: 'evaluation' } })
       && run({ values: { w: len('1.5') }, expect: {} }) && !run({ values: { w: len('1.5') }, expect: { geometry: 'none' } }); }],
+  ['a flex case evaluates ifc.occurrence: a value outside its bound, or one that fails, is the evaluation error it expects; ifc.type is not evaluated', () => {
+    const base = { class: 'IfcMechanicalFastener', inputs: { w: { type: 'length', default: len('1') } }, ifc: { occurrence: { NominalLength: '= w', Tag: '= format(1 / (w / 1 m - 2), "0.0")' }, type: { NominalDiameter: '= 0 m * 1' } } };
+    const problems = (w, expect) => runFlex(lowered({ ...base, flex: [{ values: { w: len(w) }, expect }] }))[0].problems.join('; ');
+    const code = (w) => { const d = lowered(base); try { evalIfc(d, 'occurrence', evaluator(d, { w }).ev); } catch (e) { return e.code; } };
+    return problems('1', {}) === '' && ['0', '-1', '2'].every((w) => problems(w, { error: 'evaluation', geometry: 'none' }) === '' && problems(w, {}) !== '')
+      && code(0) === 'ifcBound' && code(1) === undefined; }],
   ['after any evaluation error no port or property is written or compared; a case with a tool error reports only its tool errors, in any order', () => {
     const w = { w: { type: 'length', default: len('1'), range: [len('0'), len('3')] } };
     const n = { n: { type: 'string', default: 'ab' } };
@@ -895,6 +905,24 @@ const direct = [
       { inputs: { n: { type: 'integer', default: 4, range: [1, 9], step: 2 } } }].every((d) => throws(() => lowered(d)))
       && !throws(() => lowered(w({ default: len('2'), range: [len('0.5'), len('2')], step: { q: '100', u: 'mm' } })))
       && !throws(() => lowered(w({ default: len('0.5'), range: [len('0.5'), len('0.5')] }))); }],
+  ['an ifc value is settable on its class, of its attribute\'s value kind and within its bound, on the definition and an element op', () => {
+    const d = (cls, node, ifc) => ({ class: cls, inputs: { w: { type: 'length', default: len('1') } }, enums: { DOOR: ['DOOR'] }, ifc: { [node]: ifc } });
+    const loadsAs = (...a) => !throws(() => lowered(d(...a)));
+    const kind = (value, of) => (a) => rejects(d(...a), new RegExp(`of type ${of}, not of value kind ${value} \\(load\\)`));
+    const element = (NumberOfRisers) => ({ language: 'ifcx-param/1.3', inputs: {}, representations: [{ identifier: 'Body', ops: [{ op: 'repeat', index: 'i', count: 2, key: '= i',
+      body: [{ op: 'element', id: 'e', class: 'IfcStairFlight', ifc: { NumberOfRisers }, representations: [] }] }] }] });
+    return [['IfcDoor', 'occurrence', { OverallWidth: '= w', Description: '= if(w > 1 m, "a", "b")' }], ['IfcDoor', 'type', { PredefinedType: 'DOOR', ParameterTakesPrecedence: '= w > 1 m' }],
+      ['IfcStairFlight', 'occurrence', { NumberOfRisers: 12 }], ['IfcReinforcingBar', 'type', { CrossSectionArea: '= w * w' }]].every((a) => loadsAs(...a))
+      && [0, '"x"', 2.5, '= w * w'].every((v) => !loadsAs('IfcDoor', 'occurrence', { OverallWidth: v }))
+      && kind('length', '"integer"')(['IfcDoor', 'occurrence', { OverallWidth: 0 }]) && kind('length', '{"m":2}')(['IfcDoor', 'occurrence', { OverallWidth: '= 1 m * 1 m' }])
+      && kind('string', '"integer"')(['IfcDoor', 'occurrence', { Tag: 7 }]) && kind('enum', '{"enum":"DOOR"}')(['IfcDoor', 'type', { PredefinedType: '= DOOR.DOOR' }])
+      && kind('boolean', '"string"')(['IfcDoor', 'type', { ParameterTakesPrecedence: 'no' }]) && kind('integer', '{}')(['IfcStairFlight', 'occurrence', { NumberOfRisers: 12.5 }])
+      && kind('area', '{"m":1}')(['IfcReinforcingBar', 'type', { CrossSectionArea: '= w' }])
+      && rejects(d('IfcDoor', 'occurrence', { OverallWidth: len('0') }), /outside the bound of IfcPositiveLengthMeasure \(ifcBound\)/)
+      && rejects(d('IfcDoor', 'type', { PredefinedType: 'BANANA' }), /not an enumeration value of IfcDoorTypeEnum/)
+      && rejects(d('IfcWall', 'occurrence', { OverallWidth: '= w' }), /not settable on IfcWall/) && rejects(d(undefined, 'occurrence', { Tag: 'x' }), /not settable on undefined/)
+      && rejects({ ...d('IfcDoor', 'occurrence', { OverallWidth: '= e * e' }), datums: { e: { plane: 'x', at: '= w' } } }, /of type \{"m":2\}/) && rejects(element('= i * 1.5'), /of type \{\}, not/)
+      && !throws(() => lower(element('= i + 1'))) && rejects(element('12'), /not of value kind integer/); }],
   ['a window type takes PartitioningType but not Sizeable, ConstructionType or OperationType, which IfcWindowType lacks', () =>
     ['Sizeable', 'ConstructionType', 'OperationType'].every((k) => throws(() => lowered({ class: 'IfcWindow', ifc: { type: { [k]: '= "X"' } } })))
     && !throws(() => lowered({ class: 'IfcWindow', ifc: { type: { PartitioningType: '= "SINGLE_PANEL"' } } }))],
@@ -989,14 +1017,14 @@ const direct = [
       'https://a\\b/x', 'https://exa"mple/x', 'https://exa\u0000mple/x', 'https://example.org:99999/x', 'https://example.org/a\\b'].every(uri)
       && ['https://example.org:8080/x', 'https://example.org/x', 'https://[::1]:80/x', 'https://[2001:db8::1]/x', 'https://example.org?q=1'].every((u) => !throws(() => lower({ inputs: {}, uri: u }))); }],
   ['ifc.type reads no instance-scoped input through a datum, by its expression or through a datum its members name', () => {
-    const d = (datums) => ({ language: 'ifcx-param/1.3', inputs: { width: { type: 'length', scope: 'instance', default: len('1') } }, datums, ifc: { type: { ElementType: '= format(edge, "0.0")' } } });
+    const d = (datums) => ({ language: 'ifcx-param/1.3', class: 'IfcBuildingElementProxy', inputs: { width: { type: 'length', scope: 'instance', default: len('1') } }, datums, ifc: { type: { ElementType: '= format(edge / 1 m, "0.0")' } } });
     return rejects(d({ edge: { plane: 'x', at: '= width' } }), /ifc.type reads width/)
       && rejects(d({ base: { plane: 'x', at: '= width' }, edge: { offset: 'base', by: len('0') } }), /ifc.type reads width/)
       && rejects(d({ a: { plane: 'x', at: '= width' }, b: { plane: 'x', at: len('0') }, edge: { midpoint: ['a', 'b'] } }), /ifc.type reads width/)
       && rejects(d({ f: { frame: { origin: '= [width, 0 m, 0 m]' } }, edge: { plane: 'x', at: len('0'), in: 'f' } }), /ifc.type reads width/)
       && rejects(d({ a: { plane: 'x', at: '= width' }, p: { plane: 'x', at: len('0') }, edge: { mirror: 'a', about: 'p' } }), /ifc.type reads width/)
       && rejects(d({ root: { plane: 'x', at: '= width' }, base: { offset: 'root', by: len('0') }, edge: { offset: 'base', by: len('0') } }), /ifc.type reads width/)
-      && rejects({ ...d({ edge: { plane: 'x', at: '= width' } }), derived: { t: { type: 'length', expr: '= edge' } }, ifc: { type: { ElementType: '= format(t, "0.0")' } } }, /ifc.type reads width/)
+      && rejects({ ...d({ edge: { plane: 'x', at: '= width' } }), derived: { t: { type: 'length', expr: '= edge' } }, ifc: { type: { ElementType: '= format(t / 1 m, "0.0")' } } }, /ifc.type reads width/)
       && !throws(() => lower(d({ edge: { plane: 'x', at: len('0') } })))
       && !throws(() => lower(d({ x: { plane: 'x', at: '= width' }, edge: { plane: 'x', at: len('0'), label: { en: 'x' } } }))); }],
   ['a cycle among datums, or through a derived value, is a load error', () => {
@@ -1047,8 +1075,8 @@ const direct = [
       && !throws(() => lowered(body(block('p'), block('q'), { op: 'difference', id: 'd', of: ['p', 'q'] }))); }],
   ['ifc.type reads no instance-scoped input and no context, directly or through a derived value', () => {
     const inputs = { size: { type: 'integer', default: 1, scope: 'instance' }, n: { type: 'integer', default: 1 } };
-    const d = (ifc, derived = {}) => ({ inputs, derived, ifc });
-    return rejects(d({ type: { PredefinedType: '= a' } }, { a: { type: 'integer', expr: '= size' } }), /ifc.type reads size/)
+    const d = (ifc, derived = {}) => ({ class: 'IfcBuildingElementProxy', inputs, derived, ifc });
+    return rejects(d({ type: { PredefinedType: '= if(a > 1, "A", "B")' } }, { a: { type: 'integer', expr: '= size' } }), /ifc.type reads size/)
       && rejects(d({ type: { PredefinedType: '= if(handedness == "mirrored", "A", "B")' } }), /ifc.type reads handedness/)
       && !throws(() => lowered(d({ type: { PredefinedType: '= if(n > 1, "A", "B")' }, occurrence: { PredefinedType: '= if(size > 1, "A", "B")' } }))); }],
   ['an object key that is not NFC and an expression deeper than 256 nodes are load errors', () =>
@@ -1061,8 +1089,8 @@ const direct = [
   ['a lambda variable shadows a derived value or an instance-scoped input of the same name in its body', () => {
     const inputs = { n: { type: 'integer', default: 2 }, size: { type: 'integer', default: 1, scope: 'instance' } };
     return loads('1.2', { inputs, derived: { a: { type: 'integer', expr: '= sum(map(range(n), b => b * 2))' }, b: { type: 'integer', expr: '= a + 1' } } })
-      && loads('1.2', { inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), size => size)) > 1, "A", "B")' } } })
-      && rejects({ language: 'ifcx-param/1.2', inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), x => size)) > 1, "A", "B")' } } }, /ifc.type reads size/); }],
+      && loads('1.2', { class: 'IfcBuildingElementProxy', inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), size => size)) > 1, "A", "B")' } } })
+      && rejects({ language: 'ifcx-param/1.2', class: 'IfcBuildingElementProxy', inputs, ifc: { type: { PredefinedType: '= if(sum(map(range(n), x => size)) > 1, "A", "B")' } } }, /ifc.type reads size/); }],
   ['a chain of 6000 derived values declared last-first loads without overflowing the stack', () => {
     const derived = {};
     for (let i = 5999; i >= 0; i--) derived[`d${i}`] = { type: 'integer', expr: i ? `= d${i - 1} + 1` : '= 1' };

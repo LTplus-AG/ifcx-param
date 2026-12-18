@@ -52,7 +52,7 @@ impl Definition {
         composition: &Composition<'_>,
         profile: &[String],
         resolver: &dyn Resolve,
-        trace: &mut Trace,
+        trace: &mut Trace<'_>,
     ) -> Result<Evaluation, NodeFailure> {
         let pin = composition.pin().map_err(NodeFailure::NotEvaluable)?;
         if pin != self.pin {

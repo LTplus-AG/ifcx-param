@@ -10,7 +10,8 @@
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no
 //! expression reads), inline and pinned lookup tables, whose `lookup` calls charge one `limitLookup`
 //! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
-//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`) composed through `group`, `switch` and
+//! `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each with an
+//! `at` that keeps its plane) composed through `group`, `switch` and
 //! `repeat`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
 //! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
@@ -44,7 +45,7 @@
 //! An `ifc` attribute outside the definition `class`'s settable-attribute allowlist is a load
 //! error, and so is a literal enumeration value that is not a member in a schema that covers the
 //! class (`spec/settable-attributes.md`, rules 4 and 6; which schema is provisional, open item
-//! 7). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
+//! 7), and a value that is not of the attribute's value kind (decision 2). An `IfcPositiveLengthMeasure` of zero or below is `ifcBound`: a load error for a literal, an
 //! evaluation error for a computed value (decision 3).
 
 mod bake;
@@ -54,6 +55,7 @@ mod context;
 mod cost;
 mod eval;
 mod expand;
+mod file;
 mod mesh;
 mod nest;
 mod resolve;
@@ -77,6 +79,7 @@ pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
+pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure};
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
@@ -503,6 +506,8 @@ struct Profile {
     op: &'static str,
     /// False: the `extrude` or `revolve` that holds it yields an empty result (O1).
     when: Option<Node>,
+    /// Its own frame, which keeps the profile plane.
+    at: Option<Box<Frame>>,
     origin: Option<Node>,
     /// The members in name order.
     members: Vec<(&'static str, Node)>,
@@ -596,6 +601,9 @@ const OPS: &[(&str, &str)] = &[
 /// `limitAstNodes`, provisional in `spec/limits.md`: the expression nodes of one definition
 /// document, summed.
 const MAX_AST_NODES: usize = 100_000;
+
+/// Why an expression that typing leaves pending ([`typecheck`]) is unsupported.
+const UNTYPED: &str = "an expression typing does not cover yet";
 
 /// `limitRepeat`: the largest `max` of a `repeat`.
 const MAX_REPEAT: i64 = 10_000;
@@ -1458,10 +1466,12 @@ impl Loader {
                 }
                 let path = format!("/ifc/{node}/{}", token(name));
                 // A key the class does not allow is reported once, its value not typed.
-                let Some(bound) = self.keep(settable::check(class, node, name, v, &path)) else {
+                let Some((ty, bound)) = self.keep(settable::check(class, node, name, v, &path))
+                else {
                     continue;
                 };
-                let Some(typed) = self.typed(Some(v), &path, None, node == "occurrence") else {
+                let Some(typed) = self.typed(Some(v), &path, Some(&ty), node == "occurrence")
+                else {
                     continue;
                 };
                 if node == "type" {
@@ -1474,14 +1484,6 @@ impl Loader {
                         ));
                     }
                 }
-                // The bound is the value kind's: an expression of another type is no measure.
-                let bound = match bound {
-                    Bound::Positive => match typecheck(&typed, &self.env) {
-                        Ok(Some(t)) if t.ty.fits(&length()) => Bound::Positive,
-                        _ => Bound::None,
-                    },
-                    Bound::None => Bound::None,
-                };
                 // A literal outside its bound; a computed value is tested at evaluation.
                 if let NodeKind::Lit(lit) = &typed.kind {
                     if !bound.holds(&Val::from_lit(lit)) {
@@ -2014,7 +2016,7 @@ impl Loader {
             (Some(_), None) => {}
             (None, _) if !evaluated => {}
             (None, _) => {
-                self.report(unsupported(path, "an expression typing does not cover yet"));
+                self.report(unsupported(path, UNTYPED));
                 return None;
             }
             _ => {
@@ -2444,13 +2446,8 @@ impl Loader {
             ));
             return None;
         };
-        for k in ["at", "emit"] {
-            if m.contains_key(k) {
-                self.report(unsupported(
-                    &format!("{path}/{k}"),
-                    format!("{k} on a profile"),
-                ));
-            }
+        if m.contains_key("emit") {
+            self.report(unsupported(&format!("{path}/emit"), "emit on a profile"));
         }
         // A polygon has no `origin`: its points place it.
         let origin: &[&str] = if op == "polygon" { &[] } else { &["origin"] };
@@ -2468,6 +2465,7 @@ impl Loader {
         let when = m
             .get("when")
             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
+        let at = m.get("at").map(|at| self.frame(at, &format!("{path}/at")));
         let origin = m
             .get("origin")
             .map(|o| self.list(Some(o), &format!("{path}/origin"), 2, length()));
@@ -2490,6 +2488,7 @@ impl Loader {
         Some(Profile {
             op,
             when: present(when)?,
+            at: present(at)?.map(Box::new),
             origin: present(origin)?,
             members,
         })
@@ -2684,7 +2683,7 @@ impl Loader {
     }
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
-    /// the domain is `CABLE`, and the cable fields only on a `CABLE` port.
+    /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
@@ -2702,8 +2701,12 @@ impl Loader {
         if !m.contains_key("frame") {
             self.report(invalid(&p("frame"), "missing"));
         }
-        if !cable && !m.contains_key("size") {
-            self.report(invalid(&p("size"), "missing on a port that is not CABLE"));
+        if !m.contains_key("size") && (!cable || m.contains_key("height")) {
+            let message = match cable {
+                true => "missing on a port with a height",
+                false => "missing on a port that is not CABLE",
+            };
+            self.report(invalid(&p("size"), message));
         }
         let when = m
             .get("when")

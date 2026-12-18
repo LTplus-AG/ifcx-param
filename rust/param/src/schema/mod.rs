@@ -426,7 +426,9 @@ impl<'v> Walk<'v> {
                 }
             }
             Value::Object(m) => {
-                if let Some(r) = n.required.iter().find(|r| !m.contains_key(**r)) {
+                let dependent = n.dependent.iter().filter(|(k, _)| m.contains_key(*k));
+                let mut required = n.required.iter().chain(dependent.flat_map(|(_, r)| r));
+                if let Some(r) = required.find(|r| !m.contains_key(**r)) {
                     return Err(self.missed(at, Some(r), "missing"));
                 }
                 if n.min_properties.is_some_and(|l| m.len() < l) {

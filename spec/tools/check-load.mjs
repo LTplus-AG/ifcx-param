@@ -7,16 +7,19 @@
 // runner checks the outcomes.
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
-// 2. Every document passes the wire schemas as a canonical definition, and so does each
-//    definition of a case's `bundle`, keyed by its `id@version`: the definitions its uses name.
+// 2. Every document passes the wire schemas as a canonical definition, or fails them only where a
+//    required member is missing, which the case then expects as `load` at that member. Each
+//    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
+//    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
 //    sorted by the paths' UTF-16 code units with no path twice.
 // 4. `pins` is a list of mesh digests and `meshes` an object whose values pass the intake limits
 //    (evaluation.md, Vectors). `notPinned` is expected exactly at each representation `mesh` op's
 //    literal digest that is not in `pins`, wherever the op stands (spec-sketch.md, Supplied
-//    meshes); an envelope takes no mesh. `ifcBound` is expected exactly at each `ifc` attribute
-//    whose literal is outside its IFC bound (settable-attributes.md, decision 3).
+//    meshes); an envelope takes no mesh. Every `ifc` error of
+//    settable-attributes.md (decisions 2 and 3) is expected, and `ifcBound` nowhere else: `load` for an attribute that is not
+//    settable or whose value is not of its kind, `ifcBound` for a literal outside its IFC bound.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -24,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { literalsOutOfBound } from './ifc-bounds.mjs';
+import { ifcErrors } from '../../docs/examples/tools/types.mjs';
 
 const [VECTORS] = process.argv.slice(2);
 if (!VECTORS) { console.error('usage: node tools/check-load.mjs <vectors file>'); process.exit(2); }
@@ -70,9 +73,16 @@ for (const c of bundle.cases) {
   ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect'].includes(k)), `case ${id}: only id, section, note, document, bundle and expect`);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
-  ok(c.document?.form === 'canonical' && validate(c.document), `case ${id}: a canonical document the schemas accept: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+  // An `if` error only repeats that the branch under it failed.
+  ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
+  const missing = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
+  ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
+    && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
+  `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
+    // One that does not load is the use's error, at its `ref`.
+    if (ifcErrors(d).length) ok(c.expect?.some((e) => e.code === 'load' && /\/ref$/.test(e.path)), `case ${id} bundle ${pin}: does not load, so the use that names it is expected`);
   }
   if (!ok(Array.isArray(c.expect) && c.expect.length > 0, `case ${id}: expect is a non-empty list`)) continue;
   c.expect.forEach((d, i) => {
@@ -84,10 +94,12 @@ for (const c of bundle.cases) {
     // JavaScript compares strings by UTF-16 code units.
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
-  for (const [code, at] of [['notPinned', unpinned(c.document, pins)], ['ifcBound', literalsOutOfBound(c.document).sort()]]) {
-    const want = at.map((p) => `#${p}`);
-    ok(isDeepStrictEqual(c.expect.filter((d) => d.code === code).map((d) => d.path), want), `case ${id}: ${code} exactly at ${JSON.stringify(want)}`);
-  }
+  const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
+  const ifc = ifcErrors(c.document).map(({ code, path }) => `${code} #${path}`);
+  const expected = c.expect.map((d) => `${d.code} ${d.path}`);
+  ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);
+  ok(expected.every((e) => !e.startsWith('ifcBound ') || ifc.includes(e)), `case ${id}: ifcBound only at a literal outside its bound`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

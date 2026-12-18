@@ -133,6 +133,8 @@ These come before any language detail is frozen.
    width and height; ISO 16757-2 ports must let software decide "whether pairs of ports fit". A
    rectangular duct port cannot say its height except in the `nominalSize` text. Both the
    transcription and the synthetic example put B in `size` (Annex C item 78).
+   **Corrected 2026-12-18**: a port may now state a `height`, and `size` is then its width. A
+   `height` without a `size` is a load error ([Ports](../spec-sketch.md#ports)).
 2. **L2, operating-point properties.** Pressure drop, flow noise and octave-band levels depend on
    the airflow at the duty point, which is neither a product input nor context. Volume flow and
    pressure cannot be declared as value types (item 65), there is no logarithm, no list-valued

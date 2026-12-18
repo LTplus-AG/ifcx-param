@@ -665,6 +665,7 @@
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       },
       "if": { "properties": { "domain": { "const": "CABLE" } } },
+      "dependentRequired": { "height": ["size"] },
       "else": {
         "required": ["size"],
         "not": { "anyOf": [{ "required": ["voltage"] }, { "required": ["phases"] }, { "required": ["crossSection"] }] }

@@ -189,6 +189,28 @@ const holder = lower({
 const candidates = Object.fromEntries([frame, bracket, bracket101, bracket200].map((d) => [pin(d), d]));
 const BRACKETS = [['1.0.0', bracket], ['1.0.1, metadata only', bracket101], ['2.0.0, a default changed', bracket200]];
 
+// Profiles with their own frames (Annex C item 54), one op of each kind: a turned frame, one with an
+// origin only, one with axes only, one turned over. `turn` and `shift` are read only by such a frame.
+const at = (...v) => v.map((q) => (typeof q === 'number' ? { q: String(q), u: 'm' } : q));
+const placedProfiles = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/placed-profiles', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  inputs: {
+    turn: { type: 'angle', default: { q: '30', u: 'deg' } },
+    shift: { type: 'length', default: { q: '100', u: 'mm' } },
+    unread: { type: 'length', default: { q: '1', u: 'm' } },
+  },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'bar', op: 'extrude', depth: '= 1 m', at: { origin: at(1, 2, 3) },
+      profile: { op: 'rectangle', x: '= 2 m', y: '= 1 m', at: { origin: at('= shift', 0, 0), axis: [0, 0, 1], refDirection: ['= cos(turn)', '= sin(turn)', 0] } } },
+    { id: 'plate', op: 'extrude', depth: '= 1 m',
+      profile: { op: 'polygon', points: [at(0, 0), at(0, 2), at(1, 2), at(1, 0)], at: { origin: at(1, 0, 0), axis: [0, 0, -2], refDirection: [3, 4, 0] } } },
+    { id: 'frame', op: 'extrude', depth: '= 1 m',
+      profile: { op: 'rectangleHollow', x: '= 2 m', y: '= 1 m', wall: '= 0.1 m', at: { axis: [0, 0, 1], refDirection: [0, 1, 0] } } },
+    { id: 'rod', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', radius: '= 0.5 m', at: {} } },
+    { id: 'elbow', op: 'revolve', angle: '= 90 deg', profile: { op: 'circleHollow', radius: '= 20 mm', wall: '= 2 mm', at: { origin: at('= shift', 0, 0) } } },
+  ] }],
+}).doc;
+
 // ---- hashes.json ----
 
 const encodingCase = (name, src) => { const bytes = jcs(JSON.parse(src)); return { name, json: src, bytes, digest: sha(bytes) }; };
@@ -324,6 +346,7 @@ documents.push(
   docCase('bracket 2.0.0', jcs(bracket200)),
   docCase('frame', jcs(frame)),
   docCase('holder', jcs(holder)),
+  docCase('placed profiles', jcs(placedProfiles)),
 );
 meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
 const source = [
@@ -403,6 +426,7 @@ const bodyKey = [
   bodyCase('elbow Body', elbow, { values: E, profile, packages: { dims: dimsEval } }, 'Body'),
   ...BRACKETS.map(([tag, b]) => bodyCase(`holder Body, nested bracket ${tag}`, holder, holderOpts(b), 'Body')),
   bodyCase('holder Body, braced frame, nested bracket 1.0.0 at mount/brace', holder, holderOpts(bracket, true), 'Body'),
+  bodyCase('placed profiles Body, values only a profile frame reads', placedProfiles, { values: {}, profile }, 'Body'),
 ];
 
 // dependencies: not a hash; the record member, from what evaluation read.
@@ -509,12 +533,13 @@ try {
     recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
     recordExample(UNSPLIT, bracket, {}, profile),
     recordExample(URI_MATERIAL, handle, {}, profile, {}, { flex: true }),
+    recordExample('profiles with their own frames', placedProfiles, {}, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
   // The definitions of the examples that no example carrier embeds.
-  documents: [docCase('bracket', jcs(bracket))],
+  documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles))],
   trig: [...trigUsed.values()],
   examples,
 };

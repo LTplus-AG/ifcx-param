@@ -361,6 +361,12 @@ impl<'d> Run<'d> {
             }
         }
         if shared {
+            // Every placement counts, whatever the sites before it evaluated.
+            if !self.meter.child() {
+                return Err(Failure::Pending {
+                    path: op.path.clone(),
+                });
+            }
             let frames = frame
                 .into_iter()
                 .chain(self.frames.iter().rev().cloned())
@@ -380,7 +386,7 @@ impl<'d> Run<'d> {
                 frames: Vec::new(),
                 records: self.records,
                 steps: self.steps,
-                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
                 deferred: BTreeMap::new(),
                 keys: Vec::new(),
                 key: String::new(),
@@ -428,7 +434,7 @@ impl<'d> Run<'d> {
             frames,
             records: self.records,
             steps: self.steps,
-            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+            meter: std::mem::replace(&mut self.meter, super::eval::Meter::new(None)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: std::mem::take(&mut self.key),
