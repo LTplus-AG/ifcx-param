@@ -27,6 +27,11 @@
 
 - `Bake::shared_children` returns separate bakes in a map keyed by use site. Mesh failures
   follow the parent, then use-site order. Generated children evaluate `ifc.type` last.
+- `definition`: a port may have a `height`, a length, which the evaluated port repeats; `size` is
+  then the width (Annex C item 78). The wire schemas gain the member.
+- `conformance`: `records.json` holds an unsplit key without a part and a part with the default
+  URI material, neither with a `material` edge (Annex C items 47 and 117). All 9 cases pass.
+
 - Expanded uses share instance limits. Derived lookups and lists charge on first read.
   `EvalErrorCode` gains `LimitListBytes`.
 

@@ -914,6 +914,17 @@ fn load_rules_round_six() {
         ))),
         "/interface/ports/p/size"
     );
+    // The height of a rectangular port (Annex C item 78) is a length, and `size` stays required.
+    let height = |h: &str| format!(r#", "height": {h}"#);
+    assert!(Definition::load(&pipe(&height(&m(0.2)))).is_ok());
+    assert_eq!(
+        invalid_at(&pipe(&height(&lit("1")))),
+        "/interface/ports/p/height"
+    );
+    assert_eq!(
+        invalid_at(&port(&format!(r#", "domain": "DUCT"{}"#, height(&m(0.2))))),
+        "/interface/ports/p/size"
+    );
     let uri = lit(r#""urn:x""#);
     let types = |t: &str| pipe(&format!(r#", "connectionTypes": {t}"#));
     assert!(Definition::load(&types(&format!(

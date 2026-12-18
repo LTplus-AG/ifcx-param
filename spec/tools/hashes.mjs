@@ -475,9 +475,12 @@ const hashes = {
 
 // The trig arguments the records read, recorded while the examples are emitted.
 const trigUsed = new Map();
-const recordExample = (name, doc, values, prof, pkgs, carrier) => {
+// The diagnostics partition() reports while the examples are built, by example name (H7).
+const uriReports = {};
+const recordExample = (name, doc, values, prof, pkgs, more = {}) => {
   const set = emitRecords(doc, values, prof, pkgs);
-  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: partition(set), ...(carrier ? { carrier } : {}) };
+  const children = partition(set, (child, uri) => { (uriReports[name] ??= []).push([child, uri]); });
+  return { name, definition: pin(doc), digest: sha(jcs(doc)), values, bakeProfile: prof, records: set, partition: children, ...more };
 };
 const elbowValues = (dn, deg) => ({ dn, angle: si({ q: String(deg), u: 'deg' }), material: E.material });
 // The evaluator calls Math.sin, cos, tan and atan2 directly, so the generator records through them
@@ -493,18 +496,25 @@ for (const f of TRIG) {
     return r;
   };
 }
+const UNSPLIT = 'bracket, no material and no part';
+// On a node an unset material is missingMaterial; a flex case reads its default URI (V5).
+const URI_MATERIAL = 'lever handle as a flex case, the default URI material';
 let examples;
 try {
   examples = [
-    recordExample('basin B600 (catalog-products.ifcx)', basin, B6, profile, {}, { file: CATALOG, node: P.basin1 }),
-    recordExample('basin B500, no tap hole (catalog-products.ifcx)', basin, B5, profile, {}, { file: CATALOG, node: P.basin3 }),
+    recordExample('basin B600 (catalog-products.ifcx)', basin, B6, profile, {}, { carrier: { file: CATALOG, node: P.basin1 } }),
+    recordExample('basin B500, no tap hole (catalog-products.ifcx)', basin, B5, profile, {}, { carrier: { file: CATALOG, node: P.basin3 } }),
     recordExample('basin B600, project bake profile Body only', basin, B6, { representations: ['Body'] }, {}),
-    recordExample('elbow DN 25, 90 deg (catalog-products.ifcx)', elbow, E, profile, { dims }, { file: CATALOG, node: P.elbow1 }),
+    recordExample('elbow DN 25, 90 deg (catalog-products.ifcx)', elbow, E, profile, { dims }, { carrier: { file: CATALOG, node: P.elbow1 } }),
     recordExample('elbow DN 15, 45 deg', elbow, elbowValues('dn15', 45), profile, { dims }),
+    recordExample(UNSPLIT, bracket, {}, profile),
+    recordExample(URI_MATERIAL, handle, {}, profile, {}, { flex: true }),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
+  // The definitions of the examples that no example carrier embeds.
+  documents: [docCase('bracket', jcs(bracket))],
   trig: [...trigUsed.values()],
   examples,
 };
@@ -650,19 +660,22 @@ function selfCheck(h, r) {
   }
   const m = byName.outputDigest['an opinion through a child path changes the digest at that use'];
   ok(m && m.marker !== undefined && m.marker !== m.digest, 'outputDigest: the child-path opinion gives a digest that differs from the marker');
-  // The partition rebuilt from the rule, not with emit.mjs: a key with one part unsplit, else
-  // `<key>.<part>`, each with its part's record indices in order and the material they share; and
-  // `Clearance.<id>` for each envelope.
+  // The partition rebuilt from the rule, not with emit.mjs: a key with one part, or none, unsplit,
+  // else `<key>.<part>`, each with its part's record indices in order and the material node they
+  // share, if any; and `Clearance.<id>` for each envelope.
+  for (const d of r.documents) ok(sha(d.text) === d.digest && r.examples.some((e) => e.digest === d.digest), `records document "${d.name}": digest, and an example reads it`);
   for (const e of r.examples) {
     const want = {};
     for (const [key, list] of Object.entries(e.records.representations)) {
       const parts = [...new Set(list.map((rec) => rec.part))];
       for (const part of parts) {
         const records = list.flatMap((rec, i) => (rec.part === part ? [i] : []));
-        // Mixed materials and a part without a material node are open (Annex C 47, 56, H7).
         const material = list[records[0]].material;
-        ok(part !== undefined && material?.ref !== undefined && records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${e.name}": part ${part} of ${key} is named and has one material node`);
-        want[parts.length === 1 ? key : `${key}.${part}`] = { representation: key, part, records, inherits: { material: material?.ref } };
+        ok(records.every((i) => isDeepStrictEqual(list[i].material, material)), `records "${e.name}": part ${part} of ${key} has one material`);
+        ok(part !== undefined || (parts.length === 1 && material === undefined), `records "${e.name}": records of ${key} without a part are all of its records and name no material`);
+        want[parts.length === 1 ? key : `${key}.${part}`] = {
+          representation: key, ...(part === undefined ? {} : { part }), records, inherits: material?.ref === undefined ? {} : { material: material.ref },
+        };
       }
     }
     for (const id of Object.keys(e.records.envelopes ?? {})) want[`Clearance.${id}`] = { envelope: id, inherits: {} };
@@ -703,6 +716,8 @@ function carrierCheck() {
       ok(isDeepStrictEqual(p.inherits, baked?.inherits ?? {}), `records "${e.name}": ${child} inherits equal the carrier's`);
     }
   }
+  // One diagnostic per child whose material is a URI, and none for any other.
+  ok(isDeepStrictEqual(uriReports, { [URI_MATERIAL]: [['Body', handle.inputs.material.default.uri]] }), `the partition reports the default URI material: ${JSON.stringify(uriReports)}`);
   const { validate } = load();
   for (const d of [projection, projection101, pkg, pkgArticle, pairVersions, pairSame, pairRepin, bend, handle101, handle110, dims101, elbowDims101,
     bracket, bracket101, bracket200, frame, holder]) {
@@ -764,6 +779,9 @@ const MUTATIONS = [
   ['an envelope child whose envelope is missing', (h, r) => { delete r.examples[0].records.envelopes.functional; }],
   ['a partition child that lists one record twice and drops another', (h, r) => { r.examples[0].partition.Body.records = [0, 0]; }],
   ['a part whose records name two material nodes', (h, r) => { r.examples[0].records.representations.Body[1].material = { ref: 'material-other' }; }],
+  ['a record without a part beside one with a part', (h, r) => { const b = r.examples[0].records.representations.Body[1]; delete b.part; delete b.material; }],
+  ['an unsplit child with no part that names one', (h, r) => { r.examples.find((x) => x.name === UNSPLIT).partition.Body.part = 'material'; }],
+  ['a child of a URI material that inherits the URI', (h, r) => { const e = r.examples.find((x) => x.name === URI_MATERIAL); e.partition.Body.inherits.material = e.records.representations.Body[0].material.uri; }],
   ['a partition with an envelope child dropped', (h, r) => { delete r.examples[0].partition['Clearance.functional']; }],
   ['a bodyKey case with given dropped', (h) => { delete h.bodyKey[0].given; }],
   ['a cut host case whose cuts disagree with preimage', (h) => { const c = h.sourceHash.find((x) => x.cuts); c.cuts = []; }],

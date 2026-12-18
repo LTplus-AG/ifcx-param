@@ -105,23 +105,26 @@ export function emitRecords(doc, values, profile, packages = {}) {
   return set;
 }
 
-// The material partition: each representation's records grouped by part; one part is stored
-// under the representation's own key, several under <key>.<part>. Each envelope is a child
-// Clearance.<id> with no material edge.
-export function partition(set) {
+// The material partition: each representation's records grouped by part; one part, or records that
+// all lack one, is stored under the representation's own key, several under <key>.<part>. A child
+// inherits its part's material node; one with no material, or with a `{uri}`, which names no node,
+// has no material edge, and `report(child, uri)` is called for each `{uri}` (H7). Each envelope is
+// a child Clearance.<id> with no material edge.
+export function partition(set, report) {
   const children = {};
   for (const [key, list] of Object.entries(set.representations)) {
     const parts = new Map();
     list.forEach((r, i) => {
-      if (r.part === undefined) throw new Error('a record without a part (Annex C item 47)');
       if (!parts.has(r.part)) parts.set(r.part, { records: [], material: r.material });
       const p = parts.get(r.part);
       if (!isDeepStrictEqual(p.material, r.material)) throw new Error(`part ${r.part} holds two materials`);
       p.records.push(i);
     });
-    for (const [part, p] of parts) {
-      if (p.material?.ref === undefined) throw new Error(`part ${part} has no material node`);
-      children[parts.size === 1 ? key : `${key}.${part}`] = { representation: key, part, records: p.records, inherits: { material: p.material.ref } };
+    if (parts.size > 1 && parts.has(undefined)) throw new Error(`${key} mixes records with and without a part (mixedPartition)`);
+    for (const [part, { records, material }] of parts) {
+      const name = parts.size === 1 ? key : `${key}.${part}`;
+      children[name] = { representation: key, ...(part !== undefined && { part }), records, inherits: material?.ref === undefined ? {} : { material: material.ref } };
+      if (material?.uri !== undefined) report(name, material.uri);
     }
   }
   for (const id of Object.keys(set.envelopes || {})) children[`Clearance.${id}`] = { envelope: id, inherits: {} };

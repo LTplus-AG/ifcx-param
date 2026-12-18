@@ -2245,6 +2245,9 @@
         "size": {
           "$ref": "#/$defs/expr"
         },
+        "height": {
+          "$ref": "#/$defs/expr"
+        },
         "voltage": {
           "$ref": "#/$defs/expr"
         },

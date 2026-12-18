@@ -492,6 +492,8 @@ fn ports_follow_the_definition() {
         panic!("the waste port")
     };
     waste.insert("system".into(), Value::String(String::new()));
+    let height = parse(r#"{"op": "lit", "args": [0.2, {"m": 1}]}"#).expect("parses");
+    waste.insert("height".into(), height);
     let Some(Value::Object(frame)) = waste.get_mut("frame") else {
         panic!("the waste frame")
     };
@@ -514,6 +516,7 @@ fn ports_follow_the_definition() {
         "{frame}"
     );
     assert_eq!(get(waste, "system").map(canon).as_deref(), Some(r#""""#));
+    assert_eq!(get(waste, "height").map(canon).as_deref(), Some("0.2"));
 }
 
 /// The member of `v` at `path`.
