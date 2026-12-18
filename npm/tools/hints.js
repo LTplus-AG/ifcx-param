@@ -143,7 +143,7 @@ const HINTS = {
   undeclaredKey: ['Use the id of a declared input. param_check\'s document and param_examples show how inputs are named.',
     ...flex(width(), { widht: V('700') }, { width: V('700') })],
   nullValue: ['Leave the key out instead of setting it to null.', ...flex(width(), { width: null }, {})],
-  valueType: ['Give a value of the input\'s type: a quantity as {"q": "900", "u": "mm"} in a unit of its dimension.',
+  valueType: ['Give a value of the input\'s type: a quantity as {"q": "900", "u": "mm"} in a unit of its dimension. Inside a slot value that is the form in a flex case only: param_flex and param_preview take the number in SI there.',
     ...flex(width(), { width: V('2', 's') }, { width: V('2', 'm') })],
   enumMember: ['Use the id of a member the enum declares.',
     ...flex({ hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'left' } } },

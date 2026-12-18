@@ -68,8 +68,11 @@ test('each row of the notation table holds: the first form is accepted, the seco
 
 test('a bare number for a length is metres', () => {
   assert.equal(tools.param_flex({ doc: { ...shelf, checks: {}, properties: { 'org.example::prop::Depth': '= depth' } }, values: { depth: 900 } }).properties['org.example::prop::Depth'], 900);
+  assert.deepEqual(tools.param_flex({ doc: shelf, values: { depth: 900 } }).warnings.map((w) => w.path), ['/values/depth']);
   const { cases: [stored] } = tools.param_cases({ doc: { ...shelf, flex: [{ values: { depth: 900 }, expect: {} }] } });
   assert.equal(stored.actual.error, 'valueType');
+  const [{ diagnostic }] = tools.param_check({ doc: { ...shelf, flex: [{ values: { depth: 900 }, expect: {} }] } }).diagnostics;
+  assert.deepEqual([diagnostic.code, diagnostic.path], ['valueType', '#/flex/0/values/depth']);
 });
 
 test('a material value is {uri} or the bare URI', () => {

@@ -222,7 +222,10 @@ export const UNSEEDED = {
   'no failure of the document': ['unsupported', 'stale', 'checkFailed'],
 };
 
-/** The seeds as `{code, path, intent, doc, target, inputs}` and the bundle they pin. */
+/** The path `param_check` gives for a refused value of the first flex case of `doc`, which has one. */
+export const flexPath = ({ flex: [{ values }] }) => `#/flex/0/values/${Object.keys(values)[0]}`;
+
+/** The seeds as `{code, path, flexPath?, intent, doc, target, inputs}` and the bundle they pin. */
 export function buildSeeds(evaluator) {
   const entries = bundleOf(evaluator);
   const b = {
@@ -233,7 +236,7 @@ export function buildSeeds(evaluator) {
   return {
     bundle: Object.values(entries).map(({ name, text }) => ({ name, text })),
     seeds: seeds(b).map(([code, path, intent, broken, repair, inputs = []]) => ({
-      code, path, intent, inputs, doc: define('product', broken), target: define('product', { ...broken, ...repair }),
+      code, path, ...(broken.flex && { flexPath: flexPath(broken) }), intent, inputs, doc: define('product', broken), target: define('product', { ...broken, ...repair }),
     })),
   };
 }

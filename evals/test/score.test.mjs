@@ -156,20 +156,28 @@ test('every registry code is seeded or has a reason not to be', () => {
   assert.deepEqual(listed.toSorted(), Object.keys(registry).sort());
 });
 
-for (const { code, path, doc } of seeds) {
+for (const { code, path, flexPath, doc } of seeds) {
   test(`the seed of ${code} raises it, and its target is right`, () => {
     const seed = task(`repair-${code}`);
+    const places = (list) => list.map(({ diagnostic: d }) => [d.code, d.path ?? d.attribute]);
+    const checked = places(tools.param_check({ doc }).diagnostics ?? []);
     const entries = [
-      ...(tools.param_check({ doc }).diagnostics ?? []), ...(tools.param_preview({ doc }).diagnostics ?? []),
-      ...(tools.param_cases({ doc }).cases ?? []).flatMap((c) => c.diagnostics ?? []),
-    ].map((e) => e.diagnostic);
+      ...(flexPath ? [] : checked), ...places([...(tools.param_preview({ doc }).diagnostics ?? []),
+      ...(tools.param_cases({ doc }).cases ?? []).flatMap((c) => c.diagnostics ?? [])]),
+    ];
     assert.ok(entries.length);
     // One error, at one place.
-    for (const d of entries) assert.deepEqual([d.code, d.path ?? d.attribute], [code, path]);
+    for (const entry of entries) assert.deepEqual(entry, [code, path]);
+    if (flexPath) assert.deepEqual(checked, [[code, flexPath]]);
 
     const reply = { code, ...(path && { path }), doc: seed.target };
     const right = score(scoring, seed, reply);
     assert.deepEqual([right.pass, right.notes], [true, []]);
+    // The path either tool gives is right, another place in the flex cases or none is not.
+    if (flexPath) {
+      assert.equal(score(scoring, seed, { ...reply, path: flexPath }).pass, true);
+      for (const wrong of [flexPath.replace('0', '1'), `${flexPath}x`, '#/flex/0/values', '#/flex/0', undefined]) assert.deepEqual(failed(score(scoring, seed, { ...reply, path: wrong })), ['finding']);
+    }
     // Left as it was, and the finding alone wrong.
     assert.equal(score(scoring, seed, { ...reply, doc }).pass, false);
     assert.deepEqual(failed(score(scoring, seed, { ...reply, code: code === 'load' ? 'range' : 'load' })), ['finding']);
@@ -323,12 +331,17 @@ test('an explanation is judged by code and path, or by the check', () => {
     assert.ok(failing.diagnostics.some(({ diagnostic: d }) => (t.finding.check ? d.check === t.finding.check : d.code === t.finding.code && d.path === t.finding.path)), t.id);
     assert.equal(failing.diagnostics.length, 1, t.id);
     assert.equal(score(scoring, t, t.finding).pass, true);
+    if (t.finding.flexPath) {
+      assert.equal(tools.param_check({ doc: t.doc }).diagnostics[0].diagnostic.path, t.finding.flexPath);
+      assert.equal(findingMatches({ code: t.finding.code, path: t.finding.flexPath }, t.finding), true);
+    }
     for (const wrong of [undefined, {}, { ...t.finding, code: 'range' }, { ...t.finding, path: '#/x' }, { message: 'the width' }]) {
       if (!t.finding.check || wrong?.check === undefined) assert.equal(score(scoring, t, wrong).pass, false);
     }
   }
   assert.equal(findingMatches({ check: '#/checks/gapOpen' }, { check: '#/checks/widthListed' }), false);
   assert.equal(findingMatches({ code: 'limitRecords', path: null }, { code: 'limitRecords', path: undefined }), true);
+  assert.equal(findingMatches({ code: 'load' }, { code: 'load', path: '#/derived/half/expr' }), false);
   assert.equal(findingMatches({ code: 'limitRecords', path: '#' }, { code: 'limitRecords', path: undefined }), false);
 });
 

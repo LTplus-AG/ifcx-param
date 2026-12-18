@@ -136,6 +136,126 @@ test('param_check returns every diagnostic with path, offsets and a hint', () =>
   assert.equal(t.param_check({ doc: nested }).summary.ops, 2);
 });
 
+const width = { width: { type: 'length', default: mm(600), range: [mm(400), mm(900)], step: mm(50) } };
+const found = (r) => r.diagnostics.map((e) => [e.diagnostic.kind, e.diagnostic.code, e.diagnostic.path]);
+
+test('param_flex and param_preview warn of a bare number in values, and keep its value', () => {
+  const units = { len: 'length', turn: 'angle', size: 'area', room: 'volume', load: 'mass', heat: 'power', warm: 'temperatureDifference', n: 'integer' };
+  const inputs = Object.fromEntries(Object.entries(units).map(([id, type]) => [id, { type, optional: true }]));
+  const doc = source({ inputs, derived: Object.fromEntries(Object.entries(units).map(([id, type]) => [`${id}Read`, { type, expr: `= ${id}` }])), ...body(block()) });
+  /** The literals a warning gives, in order. */
+  const advice = (values) => (t.param_flex({ doc, values }).warnings ?? []).flatMap((w) => [...w.message.matchAll(/\{.*?\}/g)].map(([q]) => JSON.parse(q)));
+  for (const [id, si, smaller] of [['len', 'm', 'mm'], ['turn', 'rad', 'deg'], ['size', 'm2', 'mm2'], ['room', 'm3', 'mm3'], ['load', 'kg', 'g'], ['heat', 'W'], ['warm', 'K']]) {
+    assert.deepEqual(advice({ [id]: 0.7 }), [si, smaller].filter(Boolean).map((u) => ({ q: '0.7', u })), id);
+  }
+  const read = (len) => ok(t.param_flex({ doc, values: { len } })).derived.lenRead;
+  for (const [v, q] of [[700, '700'], [-0.7, '-0.7'], [1e21, '1000000000000000000000'], [-1.25e22, '-12500000000000000000000'], [1.5e-7, '0.00000015'], [5e-324], [2.2250738585072014e-308], [1.7976931348623157e308]]) {
+    const [si] = advice({ len: v });
+    assert.match(si.q, /^-?[0-9]+(\.[0-9]+)?$/);
+    if (q) assert.equal(si.q, q);
+    assert.equal(si.u, 'm');
+    assert.deepEqual(read(si), read(v), String(v));
+  }
+  for (const tool of [t.param_flex, t.param_preview]) {
+    assert.deepEqual(ok(tool({ doc, values: { len: 0.7, n: 3 } })).warnings.map((w) => w.path), ['/values/len']);
+    for (const values of [{}, { len: mm(700) }, { len: 0 }]) assert.equal(ok(tool({ doc, values })).warnings, undefined);
+  }
+  // Beside a refusal too, where the factor of 1000 may be the cause.
+  const row = { ...doc, tables: { one: { columns: { len: { role: 'input' } }, rows: { A: { len: mm(700) } }, mustMatchRow: true } } };
+  const r = t.param_flex({ doc: row, row: 'A', values: { len: 700 } });
+  assert.deepEqual([codes(r), r.warnings.length], [['rowMismatch'], 1]);
+});
+
+test('param_check reports the flex values an input refuses, where they are', () => {
+  const inputs = { ...width, long: { type: 'length', default: mm(1), allowed: [mm(1), mm(2)] }, hand: { type: { enum: 'Hand' }, default: { enum: 'Hand', member: 'left' } } };
+  const check = (...flex) => t.param_check({ doc: source({ enums: { Hand: ['left', 'right'] }, inputs, flex }) });
+  const given = (values, expect = {}) => ({ values, expect });
+  const cases = [
+    [{ 'wid/ht': mm(600) }, 'undeclaredKey', 'wid~1ht'], [{ width: { q: '600', u: 'kg' } }, 'valueType'], [{ width: '= 600 mm' }, 'valueType'],
+    [{ hand: { enum: 'Hand', member: 'up' } }, 'enumMember', 'hand'], [{ width: mm(950) }, 'range'], [{ width: mm(620) }, 'step'], [{ long: mm(3) }, 'allowed', 'long'],
+  ];
+  const r = check(given({}), ...cases.map(([values]) => given(values)));
+  assert.equal(r.ok, false);
+  assert.deepEqual(found(r), cases.map(([, code, id = 'width'], i) => [['range', 'step', 'allowed'].includes(code) ? 'evaluation' : 'validation', code, `#/flex/${i + 1}/values/${id}`]));
+  assert.ok(r.diagnostics.every((e) => e.message && e.hint));
+  assert.equal(r.summary.cases, cases.length + 1);
+
+  // The evaluation error a case expects is none. Another one is, and a code no case may expect.
+  for (const [values, error] of cases) {
+    const doc = source({ enums: { Hand: ['left', 'right'] }, inputs, flex: [given(values, { error, geometry: 'none' })] });
+    const expected = ['range', 'step', 'allowed'].includes(error);
+    assert.equal(t.param_cases({ doc }).ok, expected, error);
+    const c = t.param_check({ doc });
+    assert.deepEqual([c.ok, codes(c)], [expected, expected ? [] : [error]]);
+  }
+  assert.deepEqual(found(check(given({ width: mm(950) }, { error: 'step', geometry: 'none' }))), [['evaluation', 'range', '#/flex/0/values/width']]);
+  // A case that fails for another reason is param_cases's to report.
+  const other = given({ width: mm(650) }, { checks: { nope: 'pass' } });
+  ok(check(other));
+  // A bare number is no typed literal.
+  const bare = check(given({ width: 700 }));
+  assert.deepEqual([bare.ok, codes(bare), bare.warnings], [false, ['valueType'], undefined]);
+  // Evaluation stops at the first value out of range, and before it at what is no value.
+  assert.deepEqual(found(check(given({ width: mm(950), long: mm(3) }))), [['evaluation', 'allowed', '#/flex/0/values/long']]);
+  assert.deepEqual(codes(check(given({ width: mm(950), long: 3, nope: 1 }))), ['undeclaredKey', 'valueType']);
+});
+
+test('param_check points into a slot value of a flex case', () => {
+  const child = evaluator.load({ ...source({ inputs: width, ...body(block({ x: ['= 0 mm', '= width'] })) }), id: 'example.org/test/child', class: 'IfcDiscreteAccessory' });
+  const text = child.document.canonical;
+  const ref = { definition: 'example.org/test/child@1.0.0', digest: evaluator.digest(text).digest };
+  const doc = source({
+    inputs: { s: { type: { slot: { class: 'IfcDiscreteAccessory', requires: {} } }, optional: true } }, ...body({ op: 'use', id: 'part', slot: 's', when: '= isSet(s)' }),
+    flex: [{ values: { s: { ...ref, values: { width: mm(3) } } }, expect: {} }, { values: { s: { ...ref, values: { width: 3 } } }, expect: {} }, { values: { s: { ...ref, values: { nope: 1 } } }, expect: {} }, { values: { s: ref }, expect: {} }],
+  });
+  const own = toolsOver([text]);
+  assert.deepEqual(found(own.param_check({ doc })), [
+    ['evaluation', 'range', '#/flex/0/values/s/values/width'], ['validation', 'valueType', '#/flex/1/values/s/values/width'], ['validation', 'undeclaredKey', '#/flex/2/values/s/values/nope'],
+  ]);
+  // param_flex takes the stored form there, without a warning, and the hint says so.
+  const at = (width) => own.param_flex({ doc, values: { s: { ...ref, values: { width } } } });
+  assert.deepEqual([codes(at(0.6)), at(0.6).warnings], [[], undefined]);
+  const refused = at(mm(600));
+  assert.deepEqual(codes(refused), ['valueType']);
+  assert.match(refused.diagnostics[0].hint, /Inside a slot value .* param_flex and param_preview take the number in SI/);
+});
+
+test('the examples give no finding and no warning in their flex cases', () => {
+  for (const name of names) {
+    const c = t.param_check({ doc: read(name) });
+    assert.deepEqual([c.diagnostics, c.warnings], [[], undefined], name);
+  }
+});
+
+test('param_check counts what it leaves out of a long list', () => {
+  const doc = source({ inputs: { w: { type: 'length', default: mm(600), range: [mm(400), mm(900)] } }, flex: Array(20_000).fill({ values: { w: mm(950) }, expect: {} }) });
+  const r = t.param_check({ doc });
+  assert.equal(r.ok, false);
+  assert.ok(Buffer.byteLength(JSON.stringify(r)) <= MAX_RESULT);
+  assert.deepEqual(r.truncated, { '/diagnostics': 20_000 });
+  assert.ok(r.diagnostics.length > 1000);
+  // One case whose own list the evaluator cuts.
+  const one = t.param_check({ doc: source({ flex: [{ values: many(5000, (i) => [`k${i}`, 1]), expect: {} }] }) });
+  assert.deepEqual([one.ok, one.truncated], [false, { '/diagnostics': 5000 }]);
+  const expected = source({ flex: [{ values: many(5000, (i) => [`k${i}`, 1]), expect: { error: 'undeclaredKey' } }] });
+  assert.deepEqual(t.param_check({ doc: expected }).truncated, { '/diagnostics': 5000 });
+});
+
+test('a path that is cut is still a JSON Pointer', () => {
+  for (const before of ['', 'x']) {
+    const { path } = bounded({ ok: false, list: [{ path: `/${before}${'~0'.repeat(MAX_RESULT)}` }] }).list[0];
+    assert.match(path, /^\/x?(~0){1000,}$/);
+  }
+});
+
+test('param_check stops its cases at the time param_cases has', (c) => {
+  let now = 0;
+  c.mock.method(Date, 'now', () => { now += 50_000; return now; });
+  const r = ok(t.param_check({ doc: source({ inputs: width, flex: Array(9).fill({ values: { width: mm(650) }, expect: {} }) }) }));
+  assert.deepEqual(r.warnings.map((w) => w.path), ['#/flex/2']);
+  assert.match(r.warnings[0].message, /not checked/);
+});
+
 test('a document past the limits or malformed is refused before it is read', () => {
   assert.deepEqual(codes(t.param_check({ doc: `"${'x'.repeat(MAX_DOCUMENT)}"` })), ['limitEmbedded']);
   assert.deepEqual(codes(t.param_check({ doc: '[' .repeat(700) + ']'.repeat(700) })), ['limitJsonDepth']);
