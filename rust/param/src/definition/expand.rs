@@ -557,7 +557,7 @@ impl<'d> Run<'d> {
 /// Keeps in `failed` the failure of the first input in input id order, and no other: each holds
 /// the use site.
 fn first<'i, F>(failed: &mut Option<(&'i str, F)>, input: &'i str, failure: F) {
-    if failed.as_ref().map_or(true, |(held, _)| input < *held) {
+    if failed.as_ref().is_none_or(|(held, _)| input < *held) {
         *failed = Some((input, failure));
     }
 }

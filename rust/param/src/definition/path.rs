@@ -109,7 +109,7 @@ impl Eq for FieldPath {}
 
 impl PartialEq<str> for FieldPath {
     fn eq(&self, other: &str) -> bool {
-        self.len() == other.len() && self.to_string() == other
+        self.len() == other.len() && *self == Self::from(other)
     }
 }
 
