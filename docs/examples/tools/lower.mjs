@@ -342,7 +342,7 @@ const parsesAsHttps = (u) => { try { return new URL(u).protocol === 'https:'; } 
 const https = (u, where) => { if (typeof u !== 'string' || !HTTPS.test(u) || !parsesAsHttps(u)) throw new Error(`${where} is not an absolute https URI`); };
 const INPUT_MEMBERS = [...INPUT_STRUCTURAL, ...INPUT_LITERAL, 'ui'];
 // A port's members that are expressions, written to the evaluated port record when declared.
-export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'voltage', 'phases', 'crossSection'];
+export const PORT_VALUES = ['code', 'connectionTypes', 'nominalSize', 'size', 'height', 'voltage', 'phases', 'crossSection'];
 const PORT_MEMBERS = ['frame', 'domain', 'flow', 'system', ...PORT_VALUES, 'when', ...TEXT_MEMBERS];
 const ENVELOPE_KINDS = ['installation', 'operation', 'maintenance', 'functional'];
 // IFC attributes a definition may set through `ifc.type`, `ifc.occurrence` and an element op's
@@ -356,10 +356,12 @@ const IFC_ATTRIBUTES = {
     // The attributes IfcWindowType and IfcDoorType have in IFC4 and IFC4.3.
     IfcWindow: { PartitioningType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedPartitioningType: 'text' },
     IfcDoor: { OperationType: 'enum', ParameterTakesPrecedence: 'bool', UserDefinedOperationType: 'text' },
+    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
   },
   occurrence: {
     '*': { PredefinedType: 'enum', ObjectType: 'text', Description: 'text', Tag: 'text' },
     IfcWindow: { OverallWidth: 'length', OverallHeight: 'length' }, IfcDoor: { OverallWidth: 'length', OverallHeight: 'length' },
+    IfcMechanicalFastener: { NominalDiameter: 'length', NominalLength: 'length' },
   },
 };
 const ENUMERATION_NAME = /^[A-Z][A-Z0-9_]*$/;

@@ -11,7 +11,7 @@ import * as evaluator from '../index.js';
 import { registry } from '../pkg/tool-data.js';
 import { bounds } from '../tools/bounds.js';
 import { fragmentsFor, hintFor } from '../tools/hints.js';
-import { MAX_DOCUMENT, createTools } from '../tools/index.js';
+import { MAX_DOCUMENT, MAX_RESULT, createTools } from '../tools/index.js';
 
 evaluator.initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
 
@@ -415,15 +415,13 @@ test('param_print gives canonical bytes with their digest and source that loads 
 });
 
 test('param_explain covers the registry, and its fragments fail and pass as they say', () => {
-  // Others decide these two now, so a fragment of theirs may not raise its code yet.
-  const open = ['unsetCell', 'ifcBound'];
   let shown = 0;
   for (const code of Object.keys(registry)) {
     const r = ok(t.param_explain({ code }));
     for (const member of ['kind', 'condition', 'spec', 'hint']) assert.ok(r[member], `${code} ${member}`);
     const { failing, fixed } = fragmentsFor(code);
     const raised = ({ values, ...members }) => t.param_flex({ doc: source(members), values });
-    if (failing && !open.includes(code)) {
+    if (failing) {
       shown += 1;
       const entries = [...raised(failing).diagnostics, ...(raised(failing).unsupported ?? [])];
       assert.ok(entries.some((e) => e.diagnostic.code === code), `${code}: ${JSON.stringify(entries)}`);
@@ -448,4 +446,135 @@ test('text inside a definition comes back as data', () => {
   const doc = source({ inputs: { w: { type: 'length', default: mm(1), label } } });
   assert.deepEqual(JSON.parse(ok(t.param_print({ doc, form: 'source' })).doc).inputs.w.label, label);
   assert.doesNotMatch(JSON.stringify([t.param_check({ doc }), t.param_flex({ doc })]), /Ignore/);
+});
+
+const size = (v) => Buffer.byteLength(JSON.stringify(v));
+/** The numbers below `n`, as members `[key, value]` give. */
+const many = (n, member) => Object.fromEntries(Array.from({ length: n }, (_, i) => member(i)));
+/** A definition of 1,000 properties that each read one string of 4,000 characters. */
+const wide = (members) => source({
+  derived: { long: { type: 'string', expr: `= "${'x'.repeat(4000)}"` } },
+  properties: many(1000, (i) => [`org.example::prop::P${i}`, '= long']), ...members,
+});
+
+test('a long result is cut to one bound, with its totals', () => {
+  const r = ok(t.param_flex({ doc: wide() }));
+  assert.ok(size(r) <= MAX_RESULT, `${size(r)}`);
+  assert.deepEqual(r.truncated, { '/properties': 1000 });
+  assert.ok(Object.keys(r.properties).length > 100);
+
+  const bad = source({ derived: many(60_000, (i) => [`d${i}`, { type: 'length', expr: '= ?' }]) });
+  const c = t.param_check({ doc: bad });
+  assert.ok(size(c) <= MAX_RESULT);
+  assert.deepEqual([c.ok, c.truncated, c.summary.derived], [false, { '/diagnostics': 60_000 }, 60_000]);
+  assert.ok(c.diagnostics.length > 100 && c.diagnostics[0].diagnostic.code);
+
+  const e = ok(t.param_edit({ doc: bad, ops: [{ op: 'add', path: '/class', value: 'IfcDoor' }] }));
+  assert.ok(size(e.check) <= MAX_RESULT);
+  assert.deepEqual([e.check.ok, e.check.truncated, e.truncated], [false, { '/diagnostics': 60_000 }, undefined]);
+  // One huge message still comes with its code.
+  const name = 'n'.repeat(2_000_000);
+  const one = t.param_check({ doc: source({ derived: { a: { type: 'length', expr: `= ${name}` } } }) });
+  assert.ok(size(one) <= MAX_RESULT);
+  assert.equal(one.diagnostics[0].diagnostic.code, 'load');
+  // What a caller writes is cut too when it is echoed.
+  const echoed = t.param_explain({ code: name });
+  assert.deepEqual([echoed.ok, size(echoed) <= MAX_RESULT, echoed.problems[0].path], [false, true, '/code']);
+});
+
+test('param_cases counts every case and lists the ones that fail first', () => {
+  const value = 'x'.repeat(4000);
+  const expect = { properties: many(1000, (i) => [`org.example::prop::P${i}`, value]) };
+  const wrong = { properties: { ...expect.properties, 'org.example::prop::P999': 'y' } };
+  const one = t.param_cases({ doc: wide({ flex: [{ values: {}, expect: wrong }] }) });
+  assert.ok(size(one) <= MAX_RESULT);
+  assert.deepEqual([one.ok, one.summary], [false, { cases: 1, passed: 0, failed: 1, pending: 0 }]);
+  assert.deepEqual(one.cases[0].mismatches, ['/properties/org.example::prop::P999']);
+  assert.deepEqual(one.cases[0].truncated, { '/expected/properties': 1000, '/actual/properties': 1000 });
+
+  // Every case fails on every property: 160 MB of results when all are listed.
+  const none = { values: {}, expect: { properties: many(1000, (i) => [`org.example::prop::P${i}`, 'y']) } };
+  const all = t.param_cases({ doc: wide({ flex: Array(20).fill(none) }) });
+  assert.ok(size(all) <= MAX_RESULT);
+  assert.deepEqual([all.ok, all.summary.failed, all.truncated], [false, 20, { '/cases': 20 }]);
+  assert.ok(all.cases.length >= 10 && all.cases.every((c) => c.mismatches.length && c.truncated));
+
+  // The case that fails is the last of 30,000, long past the room.
+  const pass = { values: {}, expect: { derived: { n: 1 } } };
+  const last = { values: {}, expect: { derived: { n: 2 } } };
+  const r = t.param_cases({ doc: source({ derived: { n: { type: 'integer', expr: '= 1' } }, flex: [...Array(30_000).fill(pass), last] }) });
+  assert.ok(size(r) <= MAX_RESULT);
+  assert.deepEqual([r.ok, r.summary, r.truncated], [false, { cases: 30_001, passed: 30_000, failed: 1, pending: 0 }, { '/cases': 30_001 }]);
+  assert.deepEqual([r.cases.at(-1).index, r.cases.at(-1).pass], [30_000, false]);
+});
+
+test('a document the tools return is one they take', () => {
+  // Indented, its 3 MB would take 1.6 GB, more than a string holds.
+  const deep = `{"a":${'['.repeat(550)}${Array(1_500_000).fill(1).join()}${']'.repeat(550)}}`;
+  const r = ok(t.param_edit({ doc: deep, ops: [{ op: 'add', path: '/b', value: 'a "quoted" \\ [' }], check: false }));
+  assert.ok(r.doc.length < MAX_DOCUMENT);
+  // An AST is longer than its text.
+const long = 'a'.repeat(60);
+  const doc = source({ derived: { [long]: { type: 'integer', expr: '= 1' }, ...many(199, (i) => [`b${i}`, { type: 'integer', expr: `= ${`${long}+`.repeat(250)}1` }]) } });
+  ok(t.param_check({ doc }));
+  assert.deepEqual(codes(t.param_print({ doc, form: 'canonical' })), ['limitEmbedded']);
+});
+
+test('param_preview stops at the vertices of limitOutput', () => {
+  const points = Array.from({ length: 100_000 }, (_, i) => [i % 100, (i / 100) % 100, i / 1000]);
+  const text = JSON.stringify({ faceVertexIndices: [0, 1, 2], points });
+  const { digest } = evaluator.digest(text);
+  const tools = toolsOver([text]);
+  const place = (n) => tools.param_preview({ doc: source(body({ op: 'repeat', count: `= ${n}`, max: 5000, index: 'i', body: { op: 'mesh', digest } })) });
+  assert.equal(ok(place(10)).representations[0].records, 10);
+  const started = performance.now();
+  const over = place(11);
+  assert.deepEqual([over.ok, codes(over), over.representations], [false, ['limitOutput'], undefined]);
+  assert.equal(over.diagnostics[0].diagnostic.kind, 'evaluation');
+  assert.deepEqual(codes(place(5000)), ['limitOutput']);
+  assert.ok(performance.now() - started < 20_000);
+});
+
+test('each point of a supplied mesh is read once for each placement', () => {
+  let reads = 0;
+  const points = { * [Symbol.iterator]() { for (const p of [[0, 0, 0], [1, 2, 3]]) { reads += 1; yield p; } } };
+  bounds([1, 2].map((x) => ({ record: 'mesh', digest: 'd', frames: [{ origin: [x, 0, 0] }] })), [], () => ({ points }));
+  assert.equal(reads, 4);
+});
+
+test('param_pin finds the pin of a table named digest', () => {
+  const doc = JSON.parse(elbow);
+  doc.tables.digest = doc.tables.dims;
+  for (const path of ['#/tables/digest', '#/tables/digest/digest']) {
+    const r = ok(t.param_pin({ doc, path }));
+    assert.deepEqual([r.path, r.digest], ['#/tables/digest', doc.tables.dims.digest]);
+  }
+});
+
+test('a malformed bundle file is left out, whichever member is wrong', () => {
+  const doc = source({ inputs: { w: { type: 'length', default: mm(500) } }, tables: { c: { catalog: 'example.org/cat/a' } } });
+  const good = pack('example.org/cat/a', { A: { w: mm(700) } });
+  const wrong = [];
+  for (const kind of ['package', 'definition']) {
+    for (const member of ['id', 'version', ...(kind === 'package' ? ['columns', 'rows'] : [])]) {
+      for (const value of [5, null, [], 'x', { A: 5 }, undefined]) {
+        if (typeof value === 'string' && ['id', 'version'].includes(member)) continue;
+        wrong.push(JSON.stringify({ ...JSON.parse(good), kind, [member]: value }));
+      }
+    }
+  }
+  // Every other member the tools read of a package.
+  const odd = ['for', 'form', 'kind', 'language'].flatMap((k) => [5, null, {}].map((v) => JSON.stringify({ ...JSON.parse(good), [k]: v, version: '9.0.0' })));
+  for (const text of wrong) {
+    const tools = toolsOver([{ name: 'bad', text }, good]);
+    ok(tools.param_flex({ doc, row: 'A' }));
+    const r = tools.param_pin({ doc: { p: { package: 'none@1', digest: '' } }, path: '/p' });
+    assert.deepEqual(r.skipped.map((s) => s.name), ['bad'], text);
+  }
+  for (const text of odd) toolsOver([{ name: 'odd', text }, good]).param_flex({ doc, row: 'A' });
+  // A mesh whose canonical bytes pass the limit, which the evaluator throws on.
+  const big = `{"faceVertexIndices":[0,1,2],"points":[${Array(250_000).fill('[1e20,1e20,0]').join()}]}`;
+  const { digest } = evaluator.digest(big);
+  const mesh = toolsOver([{ name: 'big', text: big }]);
+  assert.deepEqual(codes(mesh.param_preview({ doc: source(body({ op: 'mesh', digest })) })), ['notPinned']);
 });

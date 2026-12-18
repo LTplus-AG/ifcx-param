@@ -28,6 +28,10 @@ export interface ToolResult {
   ok: boolean;
   /** An argument that is wrong in itself, where no registry code applies. */
   problems?: { path: string; message: string }[];
+  /** Present when the result was cut to `MAX_RESULT`: the JSON Pointer of each place cut, to its
+   * size in all: the entries of a list or an object, the UTF-16 code units of a string. `ok` is
+   * that of the whole. A flex case and the `check` of `param_edit` hold their own. */
+  truncated?: Record<string, number>;
   [member: string]: unknown;
 }
 
@@ -47,6 +51,8 @@ export const INSTRUCTIONS: string;
 /** `limitEmbedded`: UTF-8 bytes of one document, and of a bundle. */
 export const MAX_DOCUMENT: number;
 export const MAX_BUNDLE: number;
+/** The most bytes of JSON a result holds besides a document it returns. */
+export const MAX_RESULT: number;
 
 /** The read-only authoring tools over `evaluator`. A pin is found in `bundle` only, which is
  * read at the first call that needs it; that call throws a RangeError when it holds more than

@@ -20,6 +20,7 @@
 //! binds (at `<site>#/inputs/<id>`).
 
 mod cases;
+mod cut;
 
 use std::collections::BTreeMap;
 
@@ -28,6 +29,7 @@ use crate::definition::{
 };
 use crate::expr::{to_text, Node};
 use crate::jcs::{canonical_string, parse_document, Value};
+use cut::Cut;
 
 /// The form of a definition document (ADR 0020): `source` holds expression text, `canonical`
 /// the AST the digests are taken over.
@@ -304,20 +306,66 @@ impl Flex {
         out.insert("derived".into(), Value::Object(self.derived.clone()));
         out.insert("checks".into(), checks_json(&self.checks));
         if let Ok(e) = &self.result {
-            evaluation_fields(&mut out, e);
+            evaluation_fields(&mut out, e, true);
         }
         Value::Object(out)
+    }
+
+    /// As [`Flex::to_json`], without the records, the partition and the shared children, for a
+    /// caller that reads values only. `max` is about the most bytes of JSON one member takes: a
+    /// list or map past it keeps its first entries, at least one, and the rest are never
+    /// written. `truncated`, present when that happened, maps the JSON Pointer of each member
+    /// cut, `/properties`, to the number of entries it has in all.
+    pub fn values_json(&self, max: usize) -> Value {
+        let mut cut = Cut::new(max);
+        let mut out = cut.report(&self.diagnostics());
+        out.insert("derived".into(), cut.map("/derived", &self.derived));
+        let checks = checks_json(&self.checks);
+        out.insert("checks".into(), cut.value("/checks", &checks));
+        if let Ok(e) = &self.result {
+            out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
+            let properties = cut.map("/properties", e.properties());
+            out.insert("properties".into(), properties);
+            if let Some(ports) = e.ports() {
+                out.insert("ports".into(), cut.value("/ports", ports));
+            }
+        }
+        cut.finish(out)
+    }
+
+    /// The report of [`Flex::values_json`] with the records, the partition and the shared
+    /// children, each whole, and no values. An instance whose meshes would pass the vertices of
+    /// `limitOutput` ([`Evaluation::exceeds_output_vertices`]) has that diagnostic instead.
+    pub fn geometry_json(&self, max: usize) -> Value {
+        let mut cut = Cut::new(max);
+        let evaluation = self.evaluation();
+        let over = evaluation.is_some_and(Evaluation::exceeds_output_vertices);
+        let diagnostics = if over {
+            let message = "the instance's meshes hold more points than limitOutput allows";
+            let (kind, code) = (Some("evaluation"), Some("limitOutput"));
+            vec![Diagnostic::new(kind, code, message.into())]
+        } else {
+            self.diagnostics()
+        };
+        let mut out = cut.report(&diagnostics);
+        if let Some(e) = evaluation.filter(|_| !over) {
+            evaluation_fields(&mut out, e, false);
+        }
+        cut.finish(out)
     }
 }
 
 /// A shared child owns its record set. The instance walk already bounded nesting by limitUseDepth.
-fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation) {
+/// `values` adds the properties and the ports.
+fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation, values: bool) {
     out.insert("sourceHash".into(), Value::String(e.source_hash().into()));
     out.insert("records".into(), e.records().clone());
     out.insert("partition".into(), e.partition().clone());
-    out.insert("properties".into(), Value::Object(e.properties().clone()));
-    if let Some(ports) = e.ports() {
-        out.insert("ports".into(), ports.clone());
+    if values {
+        out.insert("properties".into(), Value::Object(e.properties().clone()));
+        if let Some(ports) = e.ports() {
+            out.insert("ports".into(), ports.clone());
+        }
     }
     if !e.shared_children().is_empty() {
         let children = e
@@ -325,7 +373,7 @@ fn evaluation_fields(out: &mut BTreeMap<String, Value>, e: &Evaluation) {
             .iter()
             .map(|(site, (frames, child))| {
                 let mut fields = BTreeMap::from([("frames".into(), Value::Array(frames.clone()))]);
-                evaluation_fields(&mut fields, child);
+                evaluation_fields(&mut fields, child, values);
                 (site.clone(), Value::Object(fields))
             })
             .collect();
@@ -348,20 +396,15 @@ pub(crate) fn checks_json(checks: &BTreeMap<String, bool>) -> Value {
 /// constructs not implemented yet, each as [`Diagnostic::to_json`] writes it, and `pending`
 /// when a watchdog left the instance pending, which is neither.
 pub fn report(diagnostics: &[Diagnostic]) -> Value {
-    let (pending, rest): (Vec<_>, Vec<_>) = diagnostics.iter().partition(|d| d.pending);
-    let (failures, unsupported): (Vec<_>, Vec<_>) =
-        rest.into_iter().partition(|d| d.kind.is_some());
-    let list =
-        |ds: Vec<&Diagnostic>| Value::Array(ds.into_iter().map(Diagnostic::to_json).collect());
-    let mut out = BTreeMap::from([
-        ("diagnostics".into(), list(failures)),
-        ("unsupported".into(), list(unsupported)),
-    ]);
-    // Only when present, so every other report keeps its shape.
-    if !pending.is_empty() {
-        out.insert("pending".into(), list(pending));
-    }
-    Value::Object(out)
+    report_within(diagnostics, usize::MAX)
+}
+
+/// As [`report`], with each list cut at about `max` bytes of JSON and `truncated` as
+/// [`Flex::values_json`] gives it.
+pub fn report_within(diagnostics: &[Diagnostic], max: usize) -> Value {
+    let mut cut = Cut::new(max);
+    let out = cut.report(diagnostics);
+    cut.finish(out)
 }
 
 impl Diagnostic {

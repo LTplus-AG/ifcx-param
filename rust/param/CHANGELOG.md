@@ -13,7 +13,25 @@
   flex cases and compare bit for bit; `Document::to_source`, the source form printed from the
   canonical one; `Document::flex_in` with an evaluation `Context`; and `digest` for a canonical
   document's text. `Flex::to_json` also gives `partition`, `properties` and `ports`.
+- `document`: add `Flex::values_json`, `Flex::geometry_json` and `report_within`, which cut each
+  list and map at a given size and name what they cut in `truncated`; `run_case` takes the same size.
 - `definition`: add `Evaluation::ports`, `Evaluation::properties` and `Handedness::parse`.
+- `definition`: add `Evaluation::exceeds_output_vertices`, the vertices of `limitOutput` counted
+  without a kernel.
+- `definition`: an `ifc` attribute of type `IfcPositiveLengthMeasure` that is zero or below is
+  `ifcBound` (`spec/settable-attributes.md`, decision 3): a load error for a literal, an
+  evaluation error for a computed value, a shared child's `ifc.type` included.
+- `expr`: a `lookup` that reads a `null` cell is the evaluation error `unsetCell` (Annex C item
+  60), not `unsupported`. `EvalErrorCode` gains `UnsetCell`.
+- `conformance`: every case of `meshes.json` (70) and `transforms.json` (19) runs through load,
+  evaluation and bake. `NotYet::Frames` and `NotYet::Geometry` are gone.
+- `definition`: add `Evaluation::shared_transform`, the stored `usd::xformop` placement of a
+  shared child.
+- A `rectangle` or `block` cap whose width or height is not finite fails in step 6 with
+  `nonFinite`, where its ears read NaN before (#34).
+- `Evaluation::bake` reports a placed point that is not finite before it calls the kernel, so
+  `nonFinite` no longer depends on the kernel's mesh.
+- `Evaluation::bake` hashes each baked child without copying its attribute tree.
 - `definition`: add `Handedness`, `Cut`, `Context` and `Definition::evaluate_in`; propagate
   handedness through root, non-shared `use` and shared child evaluations, record cut-host `cuts`
   and optional `base` on `sourceHash` preimages, and compute per-representation `bodyKey` and
@@ -27,6 +45,11 @@
 
 - `Bake::shared_children` returns separate bakes in a map keyed by use site. Mesh failures
   follow the parent, then use-site order. Generated children evaluate `ifc.type` last.
+- `definition`: a port may have a `height`, a length, which the evaluated port repeats; `size` is
+  then the width (Annex C item 78). The wire schemas gain the member.
+- `conformance`: `records.json` holds an unsplit key without a part and a part with the default
+  URI material, neither with a `material` edge (Annex C items 47 and 117). All 9 cases pass.
+
 - Expanded uses share instance limits. Derived lookups and lists charge on first read.
   `EvalErrorCode` gains `LimitListBytes`.
 
@@ -89,7 +112,7 @@
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
-  checks, the diagnostic, and a node case's diagnostics as a set, are compared. All 187 cases pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. All 198 cases pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
   case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An

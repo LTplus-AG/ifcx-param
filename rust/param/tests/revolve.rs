@@ -2,10 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `revolve` end to end: its record, its conditions in O7's order, the reference tool's
-//! segment counts and failing cases in `spec/vectors/meshes.json`, and its mesh. Revolve meshes
-//! need `sin` and `cos`, so the reference tool cannot give them as vectors yet; the mesh tests
-//! check the rules' structure, and a digest pinned here holds the pinned trig on every target.
+//! `revolve` end to end: its record, its conditions in O7's order, and its mesh. The
+//! conformance runner checks the reference tool's segment counts, meshes and failing cases; the
+//! mesh tests here check the rules' structure, and a digest pins the elbow on every target.
 
 mod common;
 
@@ -216,10 +215,10 @@ fn an_unset_material_comes_before_the_angle() {
     );
 }
 
-/// The reference tool's segment counts, its angle errors, and its revolve failures, which are
-/// trig-free.
+/// `spec_revolve` itself gives the rings of the reference tool's segment counts and rejects its
+/// bad angles; the runner checks the count and the evaluation error.
 #[test]
-fn reference_segments_and_errors() {
+fn spec_revolve_follows_the_reference_segments() {
     let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
     let square = Outline::Polygon(vec![[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]]);
     for case in items(get(&vectors, "segments")) {
@@ -233,27 +232,6 @@ fn reference_segments_and_errors() {
         let angle = number(get(case, "angle").expect("angle"));
         assert!(spec_revolve(&square, angle).is_err(), "{angle}");
     }
-    let mut seen = 0;
-    for case in items(get(&vectors, "errors")) {
-        let op = get(case, "op").expect("op");
-        if text(get(op, "op").expect("op")) != "revolve" {
-            continue;
-        }
-        seen += 1;
-        let name = text(get(case, "name").expect("name"));
-        assert_eq!(
-            text(get(case, "error").expect("error")),
-            "profile reaches x < 0"
-        );
-        let angle = number(get(op, "angle").expect("angle"));
-        let p = profile(get(op, "profile").expect("profile"), None);
-        assert_eq!(
-            failure(evaluate(&definition(&[revolve(angle, &p)]))),
-            ("revolveProfile", format!("{OP}/profile")),
-            "{name}"
-        );
-    }
-    assert!(seen >= 2);
 }
 
 /// Each directed edge once and its reverse once: the mesh is closed and consistently wound.

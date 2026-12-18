@@ -41,8 +41,24 @@ function profileRange(p, a, b) {
 const range = (values) => values.reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity]);
 const join = (a, b) => [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 
-/** Least and greatest of c·p over the solid of `record`, in the op's own frame. */
-function solidRange(record, c, mesh) {
+/** Least and greatest over a supplied mesh's points placed by `axes`, for each axis of the object.
+ * A mesh may hold a hundred thousand points: each is read once, with no array for it. */
+function meshRanges(points, axes) {
+  const [x, y, z] = axes;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const [u, v, w] of points) {
+    for (let i = 0; i < 3; i++) {
+      const at = u * x[i] + v * y[i] + w * z[i];
+      if (at < lo[i]) lo[i] = at;
+      if (at > hi[i]) hi[i] = at;
+    }
+  }
+  return lo.map((v, i) => [v, hi[i]]);
+}
+
+/** Least and greatest of c·p over the solid of `record`, no mesh, in the op's own frame. */
+function solidRange(record, c) {
   if (record.block) {
     return ['x', 'y', 'z'].reduce(([lo, hi], k, i) => {
       const [a, b] = range(record.block[k].map((v) => v * c[i]));
@@ -53,16 +69,6 @@ function solidRange(record, c, mesh) {
     const [lo, hi] = profileRange(record.profile, c[0], c[1]);
     const [a, b] = range([0, record.depth * c[2]]);
     return [lo + a, hi + b];
-  }
-  if (record.record === 'mesh') {
-    // A mesh may hold a hundred thousand points: no array for each.
-    let [lo, hi] = [Infinity, -Infinity];
-    for (const [x, y, z] of mesh(record.digest).points) {
-      const at = x * c[0] + y * c[1] + z * c[2];
-      if (at < lo) lo = at;
-      if (at > hi) hi = at;
-    }
-    return [lo, hi];
   }
   // A revolve takes (u, v) to (u cos t, v, -u sin t) with u >= 0 (spec/ops.md, Revolve
   // orientation), so over t the factor of u is r cos(t + phase), and its extremes are the solid's.
@@ -87,10 +93,10 @@ function recordBounds(record, outer, mesh) {
     };
   }
   const { axes, origin } = compose([...record.frames, ...outer]);
-  return {
-    axes: origin.map((o, i) => solidRange(record, axes.map((a) => a[i]), mesh).map((v) => o + v)),
-    upper: false,
-  };
+  const ranges = record.record === 'mesh'
+    ? meshRanges(mesh(record.digest).points, axes)
+    : origin.map((_, i) => solidRange(record, axes.map((a) => a[i])));
+  return { axes: ranges.map(([lo, hi], i) => [origin[i] + lo, origin[i] + hi]), upper: false };
 }
 
 /** Millimetres to a millionth, far below the 1 µm a baked point is rounded to. */

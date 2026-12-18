@@ -2,15 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `polygon` profiles end to end: load, evaluation and bake against the reference tool's
-//! vectors in `spec/vectors/meshes.json`, the load rules, and the kernel-steps watchdog.
+//! `polygon` profiles end to end: the record, the load rules, and the kernel-steps watchdog.
+//! The conformance runner bakes the reference tool's vectors.
 
 mod common;
 
-use common::{canon, get, items, number, pair, text};
+use common::{canon, get, items};
 
 use ifcx_param::definition::{Definition, Failure, LoadError};
-use ifcx_param::jcs::{parse, Value};
+use ifcx_param::jcs::parse;
 use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
 struct Rules;
@@ -57,107 +57,10 @@ fn extrude(id: &str, depth: f64, polygon: &str, at: Option<&str>) -> String {
     )
 }
 
-fn pairs(v: Option<&Value>) -> Vec<[f64; 2]> {
-    items(v).iter().map(|p| pair(Some(p))).collect()
-}
-
-/// A list of numbers or of lists of numbers, flattened.
-fn flat(v: Option<&Value>) -> Vec<f64> {
-    items(v)
-        .iter()
-        .flat_map(|p| match p {
-            Value::Array(a) => a.iter().map(number).collect(),
-            n => vec![number(n)],
-        })
-        .collect()
-}
-
-/// A vector frame as an `at`.
-fn at(frame: &Value) -> String {
-    let vector =
-        |k: &str, metres: bool| list(items(get(frame, k)).iter().map(|v| lit(number(v), metres)));
-    format!(
-        r#"{{"origin": {}, "axis": {}, "refDirection": {}}}"#,
-        vector("origin", true),
-        vector("axis", false),
-        vector("refDirection", false)
-    )
-}
-
-fn polygon_cases(list: &str) -> Vec<Value> {
-    let vectors = parse(include_str!("../../../spec/vectors/meshes.json")).expect("parses");
-    items(get(&vectors, list))
-        .iter()
-        .filter(|c| {
-            let op = get(c, "op").expect("op");
-            text(get(op, "op").expect("op")) == "extrude"
-                && get(op, "profile").and_then(|p| get(p, "op")).map(text) == Some("polygon")
-        })
-        .cloned()
-        .collect()
-}
-
 fn evaluate(text: &str) -> Result<ifcx_param::definition::Evaluation, Failure> {
     let def = Definition::load(text).expect("loads");
     let values = [("mat".to_string(), parse(r#"{"ref": "m"}"#).unwrap())].into();
     def.evaluate(&values, &[])
-}
-
-/// Every polygon mesh case of the reference tool, loaded, evaluated and baked: the same points,
-/// placed and rounded, and the same triangles.
-#[test]
-fn polygon_vectors_bake_as_the_reference_tool() {
-    let cases = polygon_cases("cases");
-    assert!(cases.len() >= 5);
-    for case in &cases {
-        let name = text(get(case, "name").expect("name"));
-        let op = get(case, "op").expect("op");
-        let frames = items(get(case, "frames"));
-        assert!(frames.len() <= 1, "{name}: one frame at most");
-        let polygon = points(&pairs(get(op, "profile").and_then(|p| get(p, "points"))));
-        let at = frames.first().map(at);
-        let depth = number(get(op, "depth").expect("depth"));
-        let doc = definition(&[extrude("e", depth, &polygon, at.as_deref())]);
-        let bake = evaluate(&doc)
-            .expect("evaluates")
-            .bake(&mut Rules)
-            .expect("bakes");
-        let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
-        for k in ["points", "faceVertexIndices"] {
-            assert_eq!(flat(get(mesh, k)), flat(get(case, k)), "{name}: {k}");
-        }
-    }
-}
-
-/// Every polygon error case of the reference tool raises its registry code at `points`.
-#[test]
-fn polygon_error_vectors_raise_their_codes() {
-    let cases = polygon_cases("errors");
-    assert!(cases.len() >= 8);
-    for case in &cases {
-        let name = text(get(case, "name").expect("name"));
-        let op = get(case, "op").expect("op");
-        let polygon = points(&pairs(get(op, "profile").and_then(|p| get(p, "points"))));
-        let doc = definition(&[extrude("e", 1.0, &polygon, None)]);
-        let want = match text(get(case, "error").expect("error")) {
-            "point not finite" | "signed area not finite" | "outline extent overflows" => {
-                "nonFinite"
-            }
-            "fewer than 3 points"
-            | "two points equal"
-            | "zero area"
-            | "outline intersects itself"
-            | "no ear" => "polygon",
-            other => panic!("{name}: no code for the reason {other:?}"),
-        };
-        match evaluate(&doc) {
-            Err(Failure::Evaluation { code, path, .. }) => {
-                assert_eq!(code, want, "{name}");
-                assert_eq!(path, "#/representations/0/ops/0/profile/points", "{name}");
-            }
-            other => panic!("{name}: {other:?}"),
-        }
-    }
 }
 
 /// The record holds the outline: the closing point dropped, a clockwise polygon reversed.

@@ -130,9 +130,10 @@ pub trait Kernel {
     ///
     /// `spec/ops.md` (Solids) fixes this mesh exactly: its points and its triangles, each list
     /// in the order the rules give. The outputDigest and baked node path hash both lists, so
-    /// any other mesh, even one with the same surface, bakes differently. The crate meters the
-    /// mesh against `limitOutput`, then rejects any mesh but the rules' one, then reports a
-    /// placed point that is not finite (`nonFinite`).
+    /// any other mesh, even one with the same surface, bakes differently. Before it calls the
+    /// kernel, the crate places the rules' mesh and reports a point that is not finite
+    /// (`nonFinite`), so that error does not depend on the kernel. Then it meters the kernel's
+    /// mesh against `limitOutput` and rejects any mesh but the rules' one.
     fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure>;
 
     /// The solid of `outline` turned by `angle` radians about local y, by the right-hand rule,
@@ -151,8 +152,9 @@ pub trait Kernel {
 /// `extrude` mesh of `spec/ops.md` (Solids), in the profile's local frame, points and triangles
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
 /// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
-/// assumes an outline that passed the polygon tests of O7, the extent bound among them: past
-/// it, an orientation can overflow and the cap is not the rules' one.
+/// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
+/// them, and a `rectangle` or `block` a finite width and height. Past them an orientation can
+/// overflow and the cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -262,6 +264,27 @@ pub fn spec_revolve(outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure
     })
 }
 
+/// The points [`spec_mesh`] gives `outline`.
+pub(crate) fn spec_mesh_points(outline: &Outline) -> usize {
+    match outline {
+        Outline::Polygon(o) => 2 * o.len(),
+        Outline::Circle { ring, .. } => 2 * ring.len() + 2,
+        Outline::Hollow { outer, inner } => 2 * (outer.len() + inner.len()),
+    }
+}
+
+/// The points [`spec_revolve`] gives `outline` at `angle`, which is in (0, 2π]: a full turn
+/// shares ring 0 as its last ring and has no caps.
+pub(crate) fn spec_revolve_points(outline: &Outline, angle: f64) -> usize {
+    let full = angle == std::f64::consts::TAU;
+    let rings = segments(angle).map_or(0, |m| m as usize) + usize::from(!full);
+    match outline {
+        Outline::Polygon(o) => rings * o.len(),
+        Outline::Circle { ring, .. } => rings * ring.len() + if full { 0 } else { 2 },
+        Outline::Hollow { outer, inner } => rings * (outer.len() + inner.len()),
+    }
+}
+
 /// The sweep segments of a `revolve` of `angle` (`spec/ops.md`, Tessellation):
 /// 8 × ceil(angle / (π / 2)), or None when `angle` is outside (0, 2π].
 pub(crate) fn segments(angle: f64) -> Option<u32> {
@@ -355,4 +378,33 @@ fn revolve_rules(outline: &Outline, angle: f64, m: u32) -> Option<Mesh> {
 /// An outline's points at local z.
 fn level(o: &[[f64; 2]], z: f64) -> impl Iterator<Item = [f64; 3]> + '_ {
     o.iter().map(move |&[u, v]| [u, v, z])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_counted_points_are_those_of_the_mesh() {
+        let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
+        let outlines = [
+            Outline::Polygon(square(1.0, 4.0)),
+            Outline::Circle {
+                ring: square(1.0, 4.0),
+                centre: [2.5, 2.5],
+            },
+            Outline::Hollow {
+                outer: square(1.0, 4.0),
+                inner: square(2.0, 3.0),
+            },
+        ];
+        for o in &outlines {
+            let mesh = spec_mesh(o, [0.0, 1.0]).unwrap();
+            assert_eq!(spec_mesh_points(o), mesh.points.len());
+            for angle in [0.1, 2.0, std::f64::consts::PI, std::f64::consts::TAU] {
+                let mesh = spec_revolve(o, angle).unwrap();
+                assert_eq!(spec_revolve_points(o, angle), mesh.points.len(), "{angle}");
+            }
+        }
+    }
 }

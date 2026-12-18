@@ -656,6 +656,7 @@
         "connectionTypes": { "$ref": "#/$defs/expr" },
         "nominalSize": { "$ref": "#/$defs/expr" },
         "size": { "$ref": "#/$defs/expr" },
+        "height": { "$ref": "#/$defs/expr" },
         "voltage": { "$ref": "#/$defs/expr" },
         "phases": { "$ref": "#/$defs/expr" },
         "crossSection": { "$ref": "#/$defs/expr" },
