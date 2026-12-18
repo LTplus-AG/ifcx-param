@@ -13,15 +13,17 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 |---|---|
 | `canon.mjs` | RFC 8785 canonical JSON, SHA-256, UUIDv5, `definitionKey`, IFC GlobalId. |
 | `units.mjs` | Named units and compound units, value-type table (dimension, IFCX dataType and quantity kind), exact decimal and quantity conversion. |
+| `types.mjs` | The static type of a lowered expression, and the load rules of `ifc` attributes: settable on the class, a literal enumeration value a member, the value of its attribute's kind, a literal within its IFC bound. |
+| `settable-attributes.json` | A copy of the [settable-attribute list](../../../spec/settable-attributes.json) for `types.mjs`; `check-settable.mjs` keeps it equal. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
-| `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port or property as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
+| `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports, `ifc` attributes. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port, a property or an `ifc.occurrence` attribute as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
-| `lib.mjs` | Re-exports the six files above; the scripts import from it. |
+| `lib.mjs` | Re-exports the seven files above; the scripts import from it. |
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
 | `check-lowering.mjs` | Checks `lower.mjs` against the [lowering vectors](../../../spec/vectors/lowering.json) and round-trips every expression in the examples, and the AST of every vector that lowers, through a printer and back. Exits 1 on any failure. |
-| `check-numerics.mjs` | Checks `lower.mjs` and `evaluate.mjs` against the [numeric and builtin vectors](../../../spec/types-numerics.md#vectors), checking only that the cases marked `typing`, which only a type checker rejects, lower. Exits 1 on any failure. |
+| `check-numerics.mjs` | Checks `lower.mjs`, `types.mjs` and `evaluate.mjs` against the [numeric and builtin vectors](../../../spec/types-numerics.md#vectors), each result's type included; a case marked `typing` must lower and then fail typing. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
@@ -94,9 +96,10 @@ unit, a schedulable input without `uri`, an enum member id outside the id gramma
 enum, a derived value, `handedness`, a `repeat` index in its repeat's `key` and `body`, or an input
 of any type but `layerSet` and `profileSet` (pending; a lambda variable is pending and shadows these
 names), a `lookup` on a catalog or undeclared table, a `pow` exponent above 16, a
-document nested deeper than 600, and an `ifc` attribute outside a small per-class allowlist or a
-literal enumeration value that is not an enumeration name. The allowlist covers the example classes
-only. It also rejects an input or op id outside the id grammar, a duplicate op id, a name declared
+document nested deeper than 600, and an `ifc` attribute that is not in the
+[settable-attribute list](../../../spec/settable-attributes.md) for its class, whose literal is no
+member of its IFC enumeration, whose value is not of its value kind, or whose literal is outside its
+IFC bound. An `ifc` expression whose typing is pending is not checked further. It also rejects an input or op id outside the id grammar, a duplicate op id, a name declared
 twice in the shared namespace or one named `handedness`, `true` or `false`, a `repeat` index equal
 to a shared name or `handedness`, an input without a default that is not optional, a `use` or
 `element` without `id`, a `use` without exactly one of `ref` and `slot`, a keyless `repeat` whose
@@ -214,12 +217,12 @@ A malformed file gives failed checks and exit 1, not a crash.
 - Flex cases of the v1.2 and v1.3 drafts, which are not embedded in either file and use
   functions the example evaluator lacks (`sum`, `map`, `length`).
 - That inline generated schemas match the definitions.
-- Typing: dimensions, enum types and boolean conditions. The example evaluator carries no
+- Typing outside `ifc` attributes: dimensions, enum types and boolean conditions. The example evaluator carries no
   dimensions, so `length < angle`, `A.x == B.x` and `if(1, …)` pass. An integer result is
   range-checked only where literals and declared input and derived types show it is one.
 - Load rules beyond those listed above: the arity of builtins whose signature is pending,
   typing, and the [geometry errors](../../../spec/ops.md#geometry-errors).
-- Enumeration membership of `ifc` values against the IFC schema.
+- Enumeration membership of a computed `ifc` value against the IFC schema.
 - Value rules on stored values: enum membership of value keys and instance overrides of type-scoped inputs (composition lets the occurrence
   win). Ranges and steps are checked on instances and in flex cases; a value an occurrence inherits
   is reported on the occurrence, not on its type node.

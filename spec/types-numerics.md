@@ -304,9 +304,9 @@ are strict JSON. Each holds a `scope` and `cases`:
 An implementation conforms on a case when it lowers, typechecks and evaluates the expression with
 the scope's values and gives the result's type and the exact bits of its value, or fails with the
 error kind. The CI job "Docs and examples" runs `docs/examples/tools/check-numerics.mjs`, which
-places each case in a check's `expr`, since the example tools do not typecheck, and checks the
-example lowering and evaluator against both files. It does not check `type`, and it
-only checks that the cases marked `typing` lower, since the example tools have no type checker.
+places each case in a check's `expr` and checks the example lowering, typing and evaluator against
+both files, `type` included. The example lowering typechecks `ifc` attributes only, so a case
+marked `typing` must lower and then fail typing.
 
 ## Decisions
 

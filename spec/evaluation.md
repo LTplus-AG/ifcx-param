@@ -316,6 +316,7 @@ failures does not enter a case.
 documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
 that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
-representation, and `ifcBound` exactly at each `ifc` attribute whose literal is outside its
-[IFC bound](settable-attributes.md#decisions). The JavaScript tools have no full loader; the crate's conformance
+representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
+`load` at an attribute that is not settable or whose value is not of its kind, and `ifcBound` at a
+literal outside its IFC bound and nowhere else. The JavaScript tools have no full loader; the crate's conformance
 runner checks each case's outcome.

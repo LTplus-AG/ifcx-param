@@ -3,12 +3,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Checks lower.mjs and evaluate.mjs against the evaluation vectors of spec/types-numerics.md and
-// spec/builtins.md (format in types-numerics.md, Vectors). The example tools do not typecheck, so
-// the cases marked `typing` are only checked to lower, not run, and a result's type is checked for
-// form only, never against the value's type. Exits 1 on any failure.
+// spec/builtins.md (format in types-numerics.md, Vectors), and the types of types.mjs against each
+// result's type. Lowering does not typecheck, so a case marked `typing` must lower and then fail
+// typing; it is not run. Exits 1 on any failure.
 // Usage: node check-numerics.mjs <vectors.json>...
 import { readFileSync } from 'node:fs';
-import { EvaluationError, evaluator, isPlainObject, jcs, lower } from './lib.mjs';
+import { EvaluationError, IllTyped, evaluator, isPlainObject, jcs, lower, typeOf } from './lib.mjs';
 
 
 const files = process.argv.slice(2);
@@ -76,9 +76,16 @@ for (const file of files) {
       else if (c.error !== 'load') fail(`${where}: load error ${e.message}`);
       continue;
     }
-    if (typing) continue;
     const ast = lowered.checks.vector.expr;
+    let type; let illTyped;
+    try { type = typeOf(ast, lowered); } catch (e) {
+      if (!(e instanceof IllTyped)) { fail(`${where}: tool error ${e.message}`); continue; }
+      illTyped = e.message;
+    }
+    if (typing) { if (!illTyped) fail(`${where}: marked typing, but is typed ${jcs(type)}`); continue; }
     if (c.error === 'load') { fail(`${where}: lowers to ${jcs(ast)}, expected a load error`); continue; }
+    if (illTyped) fail(`${where}: ${illTyped}`);
+    else if (c.result && jcs(type) !== jcs(c.result.type)) fail(`${where}: is typed ${jcs(type)}, expected ${jcs(c.result.type)}`);
     let got;
     // The evaluator reads the lowered document, as a conforming one does.
     try { got = evaluator({ ...lowered, checks: {} }, scope.values || {}).ev(ast); } catch (e) {
@@ -91,5 +98,5 @@ for (const file of files) {
   }
 }
 for (const f of failures) console.log('FAIL ' + f);
-console.log(`${run} cases run, ${typingOnly} typing cases lowered and not run, ${failures.length} failures`);
+console.log(`${run} cases run, ${typingOnly} typing cases rejected by typing, ${failures.length} failures`);
 process.exit(failures.length ? 1 : 0);

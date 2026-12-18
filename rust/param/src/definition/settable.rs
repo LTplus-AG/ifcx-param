@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 use super::{invalid, LoadError, Member};
-use crate::expr::Val;
+use crate::expr::{Type, Val};
 use crate::jcs::{parse, Value};
 
 const LIST: &str = include_str!("settable-attributes.json");
@@ -53,16 +53,17 @@ fn text(v: &Value) -> Option<&str> {
 /// Checks the attribute `name` of `ifc.<node>` (`type` or `occurrence`), whose expression is
 /// `expr`, against the definition's `class` (rules 4 and 6): a key the class does not allow in
 /// either schema is a load error, as is a literal enumeration value that is not a member in a
-/// schema that covers the class (provisional, open item 7). Gives the bound of the attribute's IFC
-/// type, which the caller tests on the typed expression and on its value. `label` and
-/// `description` are member metadata and are not checked here.
+/// schema that covers the class (provisional, open item 7). Gives the type of the attribute's
+/// value kind, which the caller holds the expression to, and the bound of its IFC type, which the
+/// caller tests on a literal and on the value. `label` and `description` are member metadata and
+/// are not checked here.
 pub(super) fn check(
     class: Option<&str>,
     node: &str,
     name: &str,
     expr: &Value,
     path: &str,
-) -> Result<Bound, LoadError> {
+) -> Result<(Type, Bound), LoadError> {
     let list = list();
     let entry = class.and_then(|c| get(list, &["classes", c]));
     let Some(attribute) = entry.and_then(|e| get(e, &[node, name])) else {
@@ -76,36 +77,44 @@ pub(super) fn check(
         .get_member("ifc")
         .and_then(text)
         .unwrap_or_default();
-    if attribute.get_member("value").and_then(text) != Some("enum") {
-        return Ok(match ifc {
-            "IfcPositiveLengthMeasure" => Bound::Positive,
-            _ => Bound::None,
-        });
-    }
-    let (Some("lit"), Some(Value::Array(args))) = (
+    let kind = attribute
+        .get_member("value")
+        .and_then(text)
+        .unwrap_or_default();
+    // Every kind but an enumeration, whose values are strings, is the declared type of its name.
+    let ty = match kind {
+        "enum" => Type::String,
+        _ => Type::declared(&Value::String(kind.into())).expect("the list's kinds are types"),
+    };
+    let literal = match (
         expr.get_member("op").and_then(text),
         expr.get_member("args"),
-    ) else {
-        return Ok(Bound::None);
+    ) {
+        (Some("lit"), Some(Value::Array(args))) if kind == "enum" => match args.as_slice() {
+            [Value::String(literal)] => Some(literal),
+            _ => None,
+        },
+        _ => None,
     };
-    let [Value::String(literal)] = args.as_slice() else {
-        return Ok(Bound::None);
-    };
-    let covering = match entry.and_then(|e| e.get_member("schemas")) {
-        Some(Value::Array(s)) => s.as_slice(),
-        _ => &[],
-    };
-    let member = covering.iter().filter_map(text).any(|schema| {
-        matches!(
-            get(list, &["enumerations", ifc, schema]),
-            Some(Value::Array(members)) if members.iter().any(|m| text(m) == Some(literal))
-        )
-    });
-    match member {
-        true => Ok(Bound::None),
-        false => Err(invalid(
-            path,
-            format!("{literal:?} is not a member of {ifc}"),
-        )),
+    if let Some(literal) = literal {
+        let covering = match entry.and_then(|e| e.get_member("schemas")) {
+            Some(Value::Array(s)) => s.as_slice(),
+            _ => &[],
+        };
+        let member = covering.iter().filter_map(text).any(|schema| {
+            matches!(
+                get(list, &["enumerations", ifc, schema]),
+                Some(Value::Array(members)) if members.iter().any(|m| text(m) == Some(literal))
+            )
+        });
+        if !member {
+            let message = format!("{literal:?} is not a member of {ifc}");
+            return Err(invalid(path, message));
+        }
     }
+    let bound = match ifc {
+        "IfcPositiveLengthMeasure" => Bound::Positive,
+        _ => Bound::None,
+    };
+    Ok((ty, bound))
 }
