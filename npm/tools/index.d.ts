@@ -28,7 +28,7 @@ export interface ToolResult {
   ok: boolean;
   /** An argument that is wrong in itself, where no registry code applies. */
   problems?: { path: string; message: string }[];
-  /** What may be a mistake though it is valid, such as a number without a unit. `ok` ignores them. */
+  /** What to look at though `ok` ignores it: a number without a unit, or flex cases not checked in time. */
   warnings?: { path: string; message: string }[];
   /** Present when the result was cut to `MAX_RESULT`: the JSON Pointer of each place cut, to its
    * size in all: the entries of a list or an object, the UTF-16 code units of a string. `ok` is

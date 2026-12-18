@@ -2,55 +2,39 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// What the check says of the values given to inputs, in flex cases and to an evaluation.
-import { size } from './bounded.js';
-import { MAX_RESULT, hinted, own, token } from './document.js';
+// What the tools say of the values given to inputs, in flex cases and to an evaluation.
+import { hinted, own, token } from './document.js';
 
-/** The unit a bare number of each quantity type is read in, and the one the warning writes. */
+/** The unit a bare number of each quantity type is read in, and the smaller one often meant. */
 const UNITS = {
   length: ['m', 'mm'], angle: ['rad', 'deg'], area: ['m2', 'mm2'], volume: ['m3', 'mm3'],
-  mass: ['kg', 'kg'], power: ['W', 'W'], temperatureDifference: ['K', 'K'],
+  mass: ['kg', 'g'], power: ['W'], temperatureDifference: ['K'],
 };
 
-/** A list that holds entries up to half a result and counts them all. */
-export class Tally {
-  entries = [];
-  total = 0;
-  #left = MAX_RESULT / 2 - 1024;
+/** The most rejected values listed, more than a result holds. The rest are counted. */
+const MOST = 10_000;
 
-  add(entry) {
-    this.total += 1;
-    if (this.#left <= 0) return;
-    this.#left -= size(entry) + 1;
-    // The first stays however long it is, for `bounded` to cut.
-    if (this.#left > 0 || !this.entries.length) this.entries.push(entry);
-  }
-
-  /** The total by the list's place, when entries were left out. */
-  cut(at) {
-    return this.total > this.entries.length ? { [at]: this.total } : {};
-  }
+/** The shortest decimal of `v`, written without an exponent, as the `q` of a quantity. */
+function decimal(v) {
+  const [, sign, whole, part = '', e] = /^(-?)(\d+)(?:\.(\d+))?(?:e(.+))?$/.exec(String(v));
+  if (!e) return String(v);
+  const at = whole.length + Number(e);
+  const digits = whole + part;
+  return sign + (at > 0 ? digits.padEnd(at, '0') : `0.${'0'.repeat(-at)}${digits}`);
 }
 
-/** `result` with `warnings`, a tally, when it holds any. */
-export function warned(result, warnings) {
-  if (!warnings.total) return result;
-  const truncated = { ...result.truncated, ...warnings.cut('/warnings') };
-  return { ...result, warnings: warnings.entries, ...(Object.keys(truncated).length && { truncated }) };
-}
-
-/** Adds to `warnings` each bare number in `values` for a quantity input of `doc`, at `at`. Zero is
- * the same in every unit. A slot value's own `values` are stored ones, in SI, so they are right. */
-export function bareNumbers(doc, values, at, warnings) {
-  for (const [id, v] of Object.entries(values)) {
+/** A warning for each bare number in `values` for a quantity input of `doc`. Zero is the same in
+ * every unit. A slot value's own `values` are stored ones, in SI, so they are right. */
+export function bareNumbers(doc, values) {
+  return Object.entries(values).flatMap(([id, v]) => {
     const type = own(own(own(doc, 'inputs'), id), 'type');
     const units = typeof v === 'number' && v !== 0 && typeof type === 'string' && own(UNITS, type);
-    if (!units) continue;
-    const [si, unit] = units;
-    // A quantity takes no exponent, which the text of a very large or small number has.
-    const q = /e/.test(v) ? '700' : String(v);
-    warnings.add({ path: `${at}/${token(id)}`, message: `a bare number for type ${type} is read in ${si}: this is ${v} ${si}. Write the unit, as in {"q": "${q}", "u": "${unit}"}` });
-  }
+    if (!units) return [];
+    const [si, smaller] = units;
+    const literal = (u) => `{"q": "${decimal(v)}", "u": "${u}"}`;
+    const meant = smaller ? `, or ${literal(smaller)} if ${smaller} was meant` : '';
+    return [{ path: `/values/${token(id)}`, message: `a bare number for type ${type} is read in ${si}: this is ${v} ${si}. Write the unit: ${literal(si)}${meant}` }];
+  });
 }
 
 /** The field path below `values` of the flex value that `diagnostic` rejects, or undefined when it
@@ -62,23 +46,27 @@ function rejected({ attribute, pointer = '', path = '' }, values) {
 }
 
 /**
- * Runs the flex cases of `loaded`, whose JSON is `doc`, that give values, and adds to
- * `diagnostics` each value evaluation rejects, at its field path, but those with the code the
- * case expects. Returns the index of the first case not run by the time `until`, or undefined.
+ * Runs the flex cases of `loaded`, whose JSON is `doc`, that give values, until the time `until`.
+ * Returns `diagnostics`, the values evaluation rejects, each at its field path, but the one an
+ * evaluation error the case expects is about; `total`, their number; and `left`, the index of the
+ * first case not run, if any.
  */
-export function rejectedValues(loaded, doc, until, diagnostics, maxBytes) {
+export function rejectedValues(loaded, doc, until, maxBytes) {
+  const diagnostics = [];
+  let total = 0;
   for (const [i, { values, expect }] of (own(doc, 'flex') ?? []).entries()) {
     if (!Object.keys(values).length) continue;
-    if (Date.now() > until) return i;
+    if (Date.now() > until) return { diagnostics, total, left: i };
     const { diagnostics: raised, truncated } = loaded.runCase(i, { maxBytes });
-    const before = diagnostics.total;
-    for (const { diagnostic, message } of raised) {
+    const found = raised.flatMap(({ diagnostic, message }) => {
       const { kind, code } = diagnostic;
-      const at = code === own(expect, 'error') ? undefined : rejected(diagnostic, values);
-      if (at !== undefined) diagnostics.add(hinted([{ diagnostic: { kind, code, path: `#/flex/${i}/values/${at}` }, message }])[0]);
-    }
+      // A case can expect an evaluation error only (spec/error-codes.md, Rules).
+      const at = kind === 'evaluation' && code === own(expect, 'error') ? undefined : rejected(diagnostic, values);
+      return at === undefined ? [] : hinted([{ diagnostic: { kind, code, path: `#/flex/${i}/values/${at}` }, message }]);
+    });
     // Only rejected values come in so many that the evaluator cuts the list.
-    if (diagnostics.total > before) diagnostics.total += (own(truncated, '/diagnostics') ?? raised.length) - raised.length;
+    if (found.length) total += found.length + (own(truncated, '/diagnostics') ?? raised.length) - raised.length;
+    diagnostics.push(...found.slice(0, MOST - diagnostics.length));
   }
-  return undefined;
+  return { diagnostics, total };
 }

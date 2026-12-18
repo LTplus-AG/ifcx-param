@@ -62,10 +62,10 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
 | `values` | checks, properties, IFC attributes, anchors, ports, material parts, the repeat keys a prompt states and the derived values the target declares are the target's at the same inputs; for the feature also at a width between two steps | author, feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
-| `finding` | the reply names the code and field path, or for a failed check the check's path as `check` | repair, explain |
+| `finding` | the reply names the code and field path, for a refused flex value the one evaluation gives (`#/inputs/width`, `width`) or the one `param_check` gives (`#/flex/0/values/width`), or for a failed check the check's path as `check` | repair, explain |
 
 An answer that adds what neither the prompt nor the sheet names, such as a property, an anchor or an
 envelope, fails. Derived values of its own are allowed.
 
 `ownCases` in a result counts the document's own cases. For the authoring task it is reported and not
-scored.
+scored, but a flex value that its input refuses fails `check`.
