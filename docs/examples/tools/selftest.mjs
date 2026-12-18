@@ -587,6 +587,7 @@ const direct = [
     const part = (n) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'block', part: n }] }] });
     return at.every((d) => !past(d(long(256)))) && at.every((d) => past(d(long(257))))
       && past(part('\u0958'.repeat(129))) && !past(part('e\u0301'.repeat(200)))
+      && past({ ['\u0958'.repeat(129)]: 1, 'e\u0301': 1 }) && throws(() => lower({ 'e\u0301': 1 }))
       && !past({ label: { en: long(300) }, enums: { E: [{ id: 'a', code: long(300) }] }, inputs: { id: { type: 'string', default: long(300) } } }); }],
   ['a context declaration is structural', () =>
     [{ host: { from: '= x' } }, { host: { from: 'parent', provides: { t: { type: ref('x') } } } }].every((context) => throws(() => lowered({ context })))

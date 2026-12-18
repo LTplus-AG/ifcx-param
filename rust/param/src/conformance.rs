@@ -2617,9 +2617,9 @@ mod file_limits {
 mod load {
     //! `Kind::Load`: a case's canonical `document` must fail to load against the file pins with exactly the `expect`
     //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
-    //! root definition (`#` and a pointer), `total` of them in all where the report is cut. The case's `bundle` resolves the definitions its
-    //! uses name. A document that also holds a member this crate does not evaluate waits, since
-    //! load errors inside that member go unreported.
+    //! root definition (`#` and a pointer), `total` of them in all where the report is cut. The
+    //! case's `bundle` resolves the definitions its uses name. A document that also holds a member
+    //! this crate does not evaluate waits, since load errors inside that member go unreported.
 
     use super::*;
     use crate::definition::{Definition, LoadError};
@@ -2671,6 +2671,15 @@ mod load {
         {
             return Outcome::Fail(format!("{d:?}: a load case expects load diagnostics only"));
         }
+        let total = match get(case, "total") {
+            None => want.len(),
+            Some(Value::Number(n))
+                if n.fract() == 0.0 && (1_001.0..=9_007_199_254_740_991.0).contains(n) =>
+            {
+                *n as usize
+            }
+            Some(v) => return Outcome::Fail(format!("{v:?}: total is an integer above 1,000")),
+        };
         let text = match document_text(case) {
             Ok(t) => t,
             Err(fail) => return fail,
@@ -2692,11 +2701,6 @@ mod load {
                 }
             }
         }
-        let total = match get(case, "total") {
-            Some(Value::Number(n)) => *n as usize,
-            Some(v) => return Outcome::Fail(format!("{v:?}: total is a number")),
-            None => want.len(),
-        };
         if got != want {
             Outcome::Fail(format!("got {got:?}, expected {want:?}"))
         } else if errors.total() != total {

@@ -283,7 +283,7 @@ function closed(x, members, where) {
   return x;
 }
 // JSON nesting depth, measured without recursion so a hostile document cannot overflow the stack.
-// The same walk rejects an object key that is not NFC or holds a lone surrogate.
+// The same walk rejects an object key that holds a lone surrogate.
 function jsonDepth(x) {
   let max = 0; const stack = [[x, 1]];
   while (stack.length) {
@@ -292,7 +292,7 @@ function jsonDepth(x) {
     if (d > max) max = d;
     if (max > DOCUMENT_DEPTH) return max;
     for (const [k, c] of Object.entries(v)) {
-      if (!Array.isArray(v) && (!k.isWellFormed() || k !== k.normalize('NFC'))) throw new Error(`key ${JSON.stringify(k)} is not NFC`);
+      if (!Array.isArray(v) && !k.isWellFormed()) throw new Error(`key ${JSON.stringify(k)} holds a lone surrogate`);
       stack.push([c, d + 1]);
     }
   }
@@ -301,7 +301,8 @@ function jsonDepth(x) {
 // limitName (spec/limits.md): a name holds at most 256 characters, counted as code points after NFC. Each
 // member name of any object is one, and each id a string holds: the document's `id` and `version`,
 // an enum member's `id`, a representation's `targetView`, and the `id`, `part` and `index` of an
-// op. Runs before any other rule but the nesting depth, and throws at the first name past it.
+// op. Runs before any other rule but the nesting depth, and throws at the first name past it, else
+// at an object key that is not NFC.
 const MAX_NAME = 256;
 function boundNames(doc) {
   const fits = (name, where) => {
@@ -320,6 +321,7 @@ function boundNames(doc) {
     return op ? ['id', 'part', 'index'] : [];
   };
   const stack = [[doc, undefined, 0, '', false]];
+  let notNfc;
   while (stack.length) {
     const [v, section, depth, at, map] = stack.pop();
     let op = false;
@@ -327,13 +329,17 @@ function boundNames(doc) {
     // An enum member written as its id alone.
     if (section === 'enums' && depth === 2 && Array.isArray(v)) for (const m of v) if (typeof m === 'string') fits(m, 'id');
     if (!Array.isArray(v)) {
-      for (const k of Object.keys(v)) fits(k, k);
+      for (const k of Object.keys(v)) {
+        fits(k, k);
+        if (k !== k.normalize('NFC')) notNfc = k;
+      }
       const named = ids(v, section, depth, at, map);
       op = named.includes('part');
       for (const k of named) if (typeof v[k] === 'string') fits(v[k], k);
     }
     for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at)]);
   }
+  if (notNfc !== undefined) throw new Error(`key ${JSON.stringify(notNfc)} is not NFC`);
 }
 // AST depth: the nodes on the longest root-to-leaf path, a lit's arguments adding none; visitAst checks it.
 const AST_DEPTH = 256;

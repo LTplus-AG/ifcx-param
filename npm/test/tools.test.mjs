@@ -12,6 +12,7 @@ import { registry } from '../pkg/tool-data.js';
 import { bounded } from '../tools/bounded.js';
 import { bounds } from '../tools/bounds.js';
 import { fragmentsFor, hintFor } from '../tools/hints.js';
+import { Bundle } from '../tools/document.js';
 import { MAX_DOCUMENT, MAX_RESULT, createTools } from '../tools/index.js';
 
 evaluator.initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
@@ -547,6 +548,12 @@ test('param_pin never guesses', () => {
 test('param_pin says why a bundle file is left out', () => {
   const r = toolsOver([{ name: 'broken.json', text: '{' }, '[]']).param_pin({ doc: elbow, path: '#/tables/dims' });
   assert.deepEqual([codes(r), r.skipped.map((s) => s.name)], [['unresolved'], ['broken.json', undefined]]);
+
+  // The reason is that of the last round: `a` is pending until `b` is loaded, then fails.
+  const given = ['a', 'b'].map((name) => ({ name, text: JSON.stringify(source({ id: `example.org/${name}` })) }));
+  const answers = [() => ({ ok: false, pending: [] }), evaluator.load, () => ({ ok: false })];
+  const { skipped } = new Bundle({ digest: evaluator.digest, load: (...a) => answers.shift()(...a) }, given);
+  assert.deepEqual(skipped, [{ name: 'a', message: 'a source document that does not load has no digest' }]);
 });
 
 test('param_print gives canonical bytes with their digest and source that loads back', () => {
@@ -663,8 +670,8 @@ test('a call gives one answer whatever ran before it and whatever is held open',
     const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
     return evaluator.load(doc).document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
   };
-  // The second needs about 350 MiB and completes, which leaves the linear memory larger.
-  assert.deepEqual([45_000, 35_000, 45_000, 45_000].map(flex), ['pending', 'ok', 'pending', 'pending']);
+  // About 1,000 and 100 MiB; the first leaves the linear memory past the limit.
+  assert.deepEqual([100_000, 10_000, 100_000, 10_000].map(flex), ['pending', 'ok', 'pending', 'ok']);
   const large = source({ derived: many(80_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
   const held = Array.from({ length: 3 }, () => evaluator.load(large));
   assert.deepEqual(held.map((r) => r.ok), [true, true, true]);

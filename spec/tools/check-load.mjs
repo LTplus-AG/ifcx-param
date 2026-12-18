@@ -69,7 +69,7 @@ ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vec
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
 ok(['notPinned', 'unresolved', 'pinMismatch', 'ifcBound'].every((c) => LOAD_CODES.has(c)), 'error-codes.md: the Resolution codes a loader raises and ifcBound are read as kind load');
-// What a load report holds (evaluation.md, Diagnostics).
+// What a load report holds (evaluation.md, Load report).
 const REPORTED = 1000;
 const PATH = 4096;
 const ids = new Set();

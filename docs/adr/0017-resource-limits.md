@@ -80,11 +80,8 @@ are bounded where they enter. A name in a definition or data package has at most
 else the document has the load error `limitName`, and a load report holds at most 1,000 errors, with
 the total, each path at most 4,096 characters
 ([L6 and L7](../../spec/limits.md#decisions), items 122 and 123). Charging path text at each place
-that copies a name was tried and dropped: every new copy needed its own charge. Names of 256
-characters still allow about 11 GB of op paths within the other limits (150,000 ops under 285
-nested ones), and literals and URIs, which are no names, can be copied as often. The memory watchdog
-covers both: it is asked at each step that can grow, at load as in evaluation, and the document or
-instance is pending when it fires.
+that copies a name was tried and dropped: every new copy needed its own charge. The memory
+[watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked

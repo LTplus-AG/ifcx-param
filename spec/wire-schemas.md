@@ -249,12 +249,8 @@ rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7
 value kind and bound of each `ifc` value; cell values
 against their column types (the localised-text key pattern also admits objects such as
 `{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
-within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit but
-[`limitName`](limits.md#names). The schemas state that one as a `maxLength` of 256, which counts code
-points, on each id and on the member names of each map an author keys. `maxLength` counts the text
-as written and the limit counts after NFC, so the schemas bound only names that must be in NFC as
-written, where the two agree. A `part` and a `targetView`, which lowering normalises, and a name
-inside free JSON, such as a `context` or a migration, stay with the loader.
+within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit,
+[`limitName`](limits.md#names) included, which a loader counts after NFC.
 
 ## Checking
 

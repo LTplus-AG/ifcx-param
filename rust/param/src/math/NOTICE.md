@@ -37,3 +37,9 @@ is preserved.
 libc copyright and the musl notice for the math code, is kept unchanged in
 [LICENSE-libm.txt](LICENSE-libm.txt). `floor` and `scalbn` in `mod.rs` follow musl through
 `libm`.
+
+## cap
+
+The wasm of the npm package also holds the [`cap`](https://crates.io/crates/cap) crate, version
+0.1.2, by Alec Mocatta, under the MIT licence, whose text is the one in
+[LICENSE-libm.txt](LICENSE-libm.txt). It is no part of the crate `ifcx-param`.

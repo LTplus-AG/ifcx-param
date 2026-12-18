@@ -36,8 +36,9 @@ pub trait Resolve {
 
     /// Whether the host has run out of what it can spend on this load or evaluation, such as
     /// memory: a watchdog (`spec/limits.md`, Watchdogs). Once true, the document or the instance
-    /// is pending, so it stays true until the load or evaluation ends. Asked before each op, expression, table row and nested document, so it must
-    /// be fast. `false`, the default, sets no watchdog.
+    /// is pending, so it stays true until the load or evaluation ends. Asked before each op,
+    /// expression, table row and nested document, so it must be fast. `false`, the default, sets
+    /// no watchdog.
     fn exhausted(&self) -> bool {
         false
     }

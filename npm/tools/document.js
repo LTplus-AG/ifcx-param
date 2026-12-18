@@ -131,6 +131,7 @@ export class Bundle {
         const loaded = s.kind === 'definition' ? this.load(s.text) : { ok: false };
         if (!loaded.ok) {
           if (loaded.pending) pending.add(s);
+          else pending.delete(s);
           return true;
         }
         const text = loaded.document.canonical;

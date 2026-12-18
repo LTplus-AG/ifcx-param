@@ -28,7 +28,6 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
 
 use crate::definition::{declaration, token};
-use crate::expr::chars_past;
 use crate::jcs::{parse, Value};
 use compile::{Compiled, Node, Pick, Shape};
 
@@ -425,9 +424,6 @@ impl<'v> Walk<'v> {
         }
         match v {
             Value::String(text) => {
-                if n.max_length.is_some_and(|l| chars_past(text, l).is_some()) {
-                    return Err(self.miss(at, "too long"));
-                }
                 if let Some(matches) = n.pattern {
                     if !matches(text) {
                         return Err(self.miss(at, "does not match its pattern"));

@@ -248,8 +248,6 @@ const ENFORCED = {
   limitDigits: (e) => e.code === 'limitDigits', limitName: (e) => e.code === 'limitName',
 };
 const { validate } = load();
-// 400 characters as written and 200 after NFC, which is what limitName counts.
-check(validate(doc('name-nfc', body({ ...block, part: 'e\u0301'.repeat(200) }))), 'the source schema refuses a part within limitName after NFC');
 const ids = new Set();
 for (const c of cases) {
   const where = `case ${c.id}`;
@@ -258,8 +256,8 @@ for (const c of cases) {
   // Within the limit a case passes or breaks another rule; past it, it breaks this one.
   check(c.count <= limit ? c.outcome === 'ok' || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
   const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
-  // The wire schemas state limitName too, but for a `part`, and refuse any unknown member.
-  const refused = c.code === 'limitName' && c.outcome !== 'ok' && !c.id.startsWith('name-part-');
+  // The wire schemas state no limit, and refuse any unknown member.
+  const refused = c.id.startsWith('name-unknown-');
   for (const d of docs) check(validate(d) !== refused, `${where}: ${d.id} against the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;

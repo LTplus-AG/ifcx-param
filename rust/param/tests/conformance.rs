@@ -473,6 +473,12 @@ fn a_load_case_expects_load_diagnostics_only() {
     assert!(outcome(&case).starts_with("NotYet"), "{}", outcome(&case));
     let wrong = case.replace(r#""kind":"load""#, r#""kind":"evaluation""#);
     assert!(outcome(&wrong).starts_with("Fail"), "{}", outcome(&wrong));
+    for total in ["1001.5", "1000", "9007199254740992", r#""1001""#] {
+        let wrong = case.replacen('{', &format!(r#"{{"total": {total}, "#), 1);
+        assert!(outcome(&wrong).contains("total"), "{}", outcome(&wrong));
+    }
+    let sound = case.replacen('{', r#"{"total": 1001, "#, 1);
+    assert!(outcome(&sound).starts_with("NotYet"), "{}", outcome(&sound));
 }
 
 #[test]

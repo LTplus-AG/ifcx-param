@@ -41,7 +41,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
   in canonical form is found once it is lowered. [Names](#names) are checked next, on the document
   as parsed, and one past `limitName` stops the load too: it reports each such name and nothing
   else, so no rule builds a path from one. A loader reports every other load error
-  ([Diagnostics](evaluation.md#diagnostics)).
+  ([Load report](evaluation.md#load-report)).
 * Each code is in the [registry](error-codes.md#resource-limits). An evaluation or step 4 limit
   found while a type node is expanded is a validation error of that node with the same code; an
   intake or load limit stays an error of the file or document.
@@ -83,7 +83,9 @@ it emits no record of its own where it stands, only within its boolean's `operan
 ## Watchdogs and per-file limits
 
 These have no code and are not errors. A watchdog on memory may also stop a load: the document is
-then pending, neither loaded nor refused, and its report holds no error. The npm package measures
+then pending, neither loaded nor refused, and its report holds no error. The limits alone do not
+bound memory: names of 256 characters still allow about 11 GB of op paths (150,000 ops under 285
+nested ones), and literals and URIs, which are no names, can be copied as often. The npm package measures
 the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
 the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
 address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
@@ -260,9 +262,8 @@ name is counted after NFC. A name is:
   the `index` of an op.
 
 A string that only refers to a name, such as a `ref` argument, a `slot`, an `of` or a `keys` entry,
-is not counted: it names something declared, or is a load error of its own. A pin `<id>@<version>` is
-not counted either, though the wire schemas give it 513 characters: one with a longer part names a
-document that does not load. Labels, descriptions, messages, enum codes, URIs and every other string
+is not counted: it names something declared, or is an error of its own. Nor is a pin
+`<id>@<version>`: one with a longer part names a document that does not load. Labels, descriptions, messages, enum codes, URIs and every other string
 value take any length the other limits allow. A flex case has no name of its own in v1.0.
 
 The error is at the member the name stands for: the member itself for a member name, the string for
@@ -326,9 +327,8 @@ whose canonical forms reach the limit and pass it. `typing: true` marks a load e
 7 × 16^7 and 8 × 16^7 = 2^31, the limit plus one.
 
 The `name-*` cases hold a name of 256 and of 257 characters. Those whose name need not be an
-identifier start it with `😀`, so that a count of UTF-16 code units refuses the first. The wire schemas state `limitName`, so
-they refuse each case past it. `name-unknown-256` is an unknown member, which breaks another rule: its
-outcome is `{kind}` alone.
+identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
+`name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
 No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
 
@@ -392,4 +392,4 @@ provisional until calibrated (Annex C item 16).
 | L4 | 114 | The shape of the static recurrence, a bound on `repeat` `max`, and a bound on the use sites the walks reach and, in step 4, the nodes they expand | the [recurrence](#the-static-recurrence) above, a string `lit` charged by its length; `limitRepeat`; a use-site and node bound follows with calibration in M1a, and until then one that fires before the cycle check finishes can hide a `slotCycle` behind a limit error |
 | L5 | 115 | Rows of the sketch's table whose scope or number this file sets | the rows of [the table](#the-table) for `limitPoints` (down from the sketch's 100,000 points in one literal, which could not load under `limitAstNodes` since a 2D point is three nodes), `limitListLength`, `limitString` (results and strings read from inputs, slot values and `lookup`), `limitLookup`, `limitListBytes`, `limitStructure` depth, `limitMesh` per file and `limitOutput` bytes; `limitMesh` counting points only. The sketch's "nesting depth of the IFCX structure" is read as the file's JSON nesting, which intake can count before parsing; no v1.0 limit bounds the depth of composed `children` and `inherits` chains. `limitJsonDepth` counts a source definition in canonical form, where each AST level is two JSON levels, so an expression at `limitAstDepth` nests up to 2 × 256 + 1 = 513 deep; this gives one verdict whatever form a loader receives, where counting the form received would let a definition load as text and fail once embedded; `limitEmbedded` covers embedded supplied meshes |
 | L6 | 122 | A bound on the length of a name | `limitName`, 256 characters, a load error with a code of its own, since every limit of a document has one; what counts as a name, as [above](#names). Names past it are reported alone |
-| L7 | 123 | A bound on the report of a failed load, and on the memory that names within `limitName` can still take | at most 1,000 errors, each path at most 4,096 characters, with the total ([Diagnostics](evaluation.md#diagnostics)). Names of 256 characters do not bound memory by themselves: 100,000 records, each with a path through 285 nested ops, hold about 7 GB of path text within every other limit. The peak-memory watchdog covers that, on a load as on an evaluation, and leaves the document or the instance pending |
+| L7 | 123 | A bound on the report of a failed load, and on the memory that names within `limitName` can still take | at most 1,000 errors, each path at most 4,096 characters, with the total ([Load report](evaluation.md#load-report)). The peak-memory [watchdog](#watchdogs-and-per-file-limits) covers the rest, on a load as on an evaluation |

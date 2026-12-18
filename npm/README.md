@@ -58,9 +58,9 @@ UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists 
 evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
 present, names the member whose work tripped a kernel, lookup scan or memory watchdog: the instance is
 pending, which is no failure. `load` gives it too, with `ok: false` and no diagnostics, for a document
-that would take too much memory. A load or an evaluation may add 384 MiB of live data. What ran before
-does not count, nor do the documents you hold open, until they take about 2.6 GiB of the 4 GiB a wasm
-module can address; past that a call may be pending sooner. Call `free` on a document you are done with.
+that would take too much memory ([Watchdogs](../spec/limits.md#watchdogs-and-per-file-limits)). Call
+`free` on a document you are done with. Parsing is not covered: a caller of `load` must bound the text
+itself, as the tools do at 4 MiB.
 
 A load that fails lists the first 1,000 errors in path order. When it found more, `truncated` gives
 the total: `{"/diagnostics": 2500}`. A `path` past 4,096 characters is cut and ends in `…` and its

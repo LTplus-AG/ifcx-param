@@ -173,6 +173,20 @@ fn a_long_value_key_is_undeclared() {
     assert_eq!(found[0].code, Some("undeclaredKey"));
 }
 
+/// A reference is no name: an undeclared enum member fails the flex case that gives it, not the load.
+#[test]
+fn a_long_reference_does_not_fail_the_load() {
+    let members = format!(
+        r#""enums": {{"E": ["a"]}}, "inputs": {{"e": {{"type": {{"enum": "E"}}, "default": {{"enum": "E", "member": "a"}}}}}}, "flex": [{{"values": {{"e": {{"enum": "E", "member": "{}"}}}}, "expect": {{}}}}],"#,
+        "m".repeat(257)
+    );
+    let text = source("ref", &members, BLOCK);
+    let host = Host::of(&[]);
+    let doc = Document::load(&canonical(&text, &[])).unwrap();
+    let case = canonical_string(&doc.run_case(0, &host, usize::MAX).unwrap()).unwrap();
+    assert!(case.contains("enumMember"), "{case}");
+}
+
 /// Members whose paths share their first 4,096 characters, their length and their code are reported
 /// alike, and each still counts.
 #[test]
