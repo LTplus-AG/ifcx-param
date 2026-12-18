@@ -6,10 +6,10 @@
   (`spec/ops.md`, Cap triangulation), so a turned section no longer fails with `capTriangulation`
   by rounding alone. A frame that turns the profile over keeps the triangles, with their indices
   mapped to the reversed points, so a flip cannot lose the cap either. `Outline` gains the variant
-  `PlacedPolygon`, the placed points and the cap's
-  triangles, for a `rectangle` or `polygon` with its own `at`. The methods of `Kernel` keep their
-  signatures; a kernel that matches on `Outline` needs an arm for it. An outline that its frame
-  collapses, so that it touches itself or loses its area, is still `capTriangulation`.
+  `PlacedPolygon`, the placed points and the cap's triangles, for a `rectangle` or `polygon` with
+  its own `at`. The methods of `Kernel` keep their signatures; a kernel that matches on `Outline`
+  needs an arm for it. An outline that its frame collapses, so that it touches itself or loses its
+  area, is still `capTriangulation`.
 - `definition`: the per-file limits (`spec/limits.md`). `FileRun::new` takes `FileLimits`, whose
   default is the spec's numbers. `FileRun::evaluate` evaluates and bakes the top-level `Instance`s
   of a file in node path order, each `Given` as a composed node or as values, and

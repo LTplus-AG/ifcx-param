@@ -224,7 +224,8 @@ fn touch(o: &[[f64; 2]], i: usize, j: usize) -> bool {
 /// the first ear among them is the pass's first ear. Each corner or point a test reads is a
 /// step.
 ///
-/// No orient may be NaN: [`outline`], [`rectangle_cap`] and [`placed_cap`] test the extent first.
+/// No orient may be NaN in a list that is used: [`outline`] and [`rectangle_cap`] test the extent
+/// first, and [`placed_cap`] rejects a `rectangle` clipped before its frame with no finite extent.
 pub(crate) fn ears(o: &[[f64; 2]], steps: &mut Steps) -> Result<Vec<[u32; 3]>, Invalid> {
     let n = o.len();
     let mut next: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();

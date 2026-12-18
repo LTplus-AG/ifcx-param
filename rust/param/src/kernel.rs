@@ -90,8 +90,8 @@ pub enum Outline {
     PlacedPolygon {
         /// The placed outline, counter-clockwise.
         points: Vec<[f64; 2]>,
-        /// The triangle list T, as indices into `points`. A full turn has no caps and does not read
-        /// it; only there can it be empty.
+        /// The triangle list T, as indices into `points`; empty for a full turn, which has no
+        /// caps.
         cap: Vec<[u32; 3]>,
     },
     /// A `circle`: its ring of 16 points and its centre.

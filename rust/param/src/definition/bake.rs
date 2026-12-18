@@ -598,14 +598,15 @@ fn outline(record: &Value) -> Option<(Outline, Sweep)> {
         ));
     }
     let profile = record.get_member("profile")?;
-    let mut outline = profile_outline(profile)?;
-    if let Some(frame) = profile.get_member("frame") {
-        outline = Placement::of(frame).outline(outline);
-    }
     let sweep = match text(record.get_member("record")) {
         "revolve" => Sweep::Angle(num(record.get_member("angle"))?),
         _ => Sweep::Levels([0.0, num(record.get_member("depth"))?]),
     };
+    let mut outline = profile_outline(profile)?;
+    if let Some(frame) = profile.get_member("frame") {
+        let capped = !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
+        outline = Placement::of(frame).outline(outline, capped);
+    }
     Some((outline, sweep))
 }
 
@@ -716,10 +717,11 @@ impl Placement {
     /// The outlines of a profile whose own frame this is, in the plane it keeps (`spec/ops.md`,
     /// Placed outlines). Local z along the plane's −z turns the profile over, so each outline
     /// is then taken as p0, pn−1, …, p1, which keeps it counter-clockwise. A polygonal one
-    /// brings the ears it has as given (Cap triangulation), an empty `cap` when it has none, which
-    /// evaluation reports if the solid has caps.
-    pub(super) fn outline(&self, outline: Outline) -> Outline {
-        let mut cap = outline.cap().map(Cow::into_owned).unwrap_or_default();
+    /// brings the ears it has as given (Cap triangulation) when the solid is `capped`, as any but a
+    /// full turn is; its `cap` is empty when it has none, which evaluation reports.
+    pub(super) fn outline(&self, outline: Outline, capped: bool) -> Outline {
+        let ears = if capped { outline.cap() } else { None };
+        let mut cap = ears.map(Cow::into_owned).unwrap_or_default();
         let over = self.axes[2][2] < 0.0;
         let point = |[u, v]: [f64; 2]| {
             let [u, v, _] = self.apply([u, v, 0.0]);

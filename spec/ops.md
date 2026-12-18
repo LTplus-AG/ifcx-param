@@ -254,7 +254,7 @@ No test of a placed outline has a tolerance, so rounding can fail an outline tha
 given: one that a frame turns until it touches the axis can have an x just below 0
 (`revolveProfile`), and one that a frame moves so far that its parts meet in binary64 has no valid
 cap (`capTriangulation`). Points on one line that a turn rounds off it fail nothing, since the ears
-are found before F, and turning the profile over finds no new ones.
+are found before F.
 
 A flip is written with an exact −1, as `axis` [0, 0, −1]: the plane test of
 [Profile frames](transforms-identity.md#profile-frames) is exact, so a half turn computed from an
@@ -264,9 +264,8 @@ angle, `axis` [0, sin t, cos t] with t = 180 deg, is `profileFrame`.
 
 A cap of a polygonal outline without a hole (`rectangle`, `polygon`, `block`) is triangulated by
 ear clipping on the outline before its profile's own `at` F, if any, places it (ruled 2026-12-18),
-so no rounding in F moves an ear. The ears are found once, on that outline in its given order, and
-step 3 maps them when F turns the profile over. So an outline that has ears as given has them under
-every F. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
+so no rounding in F moves an ear. The ears are found once, on that outline in its given order,
+also when F turns the profile over, so an outline that has ears as given has them under every F. With orient(a, b, c) = (bu − au) × (cv − av) − (bv − av) × (cu − au) and the list R
 of remaining point indices, initially 0 to n − 1:
 
 1. For s = 1, 2, …, |R|, with a, b, c the entries s − 1, s and s + 1 of R (positions mod |R|):
@@ -285,7 +284,7 @@ of remaining point indices, initially 0 to n − 1:
    given is point (n − k) mod n of the [placed outline](#placed-outlines), so each triangle
    (a, b, c) is written ((n − a) mod n, (n − c) mod n, (n − b) mod n), in the same order of
    triangles. Swapping the last two corners keeps it counter-clockwise in the placed outline, and
-   the faces point outward. Every index of T names a point of the placed outline.
+   the faces point outward.
 4. For a `rectangle` or `polygon` with its own `at`, in an `extrude` or a partial `revolve`, these
    are tested in order, all at `profile`:
    * The extent e of the placed outline, the larger of its width and height, gives a finite
@@ -310,8 +309,8 @@ cap would have no ear revolves. Its profile's own conditions still apply, a `pol
 clipping among them, as do the `revolve`'s other conditions in [O7](#decisions)'s order (ruled
 2026-12-11, Annex C item 99; vector `revolve-full-turn-no-cap`).
 
-A strictly convex outline gives the fan (0, 1, 2), (0, 2, 3), …, or (0, n − 2, n − 1),
-(0, n − 3, n − 2), … when F turns it over. The cap's triangle list is T.
+Steps 1 and 2 give a strictly convex outline the fan (0, 1, 2), (0, 2, 3), …. The cap's triangle
+list is T.
 
 ### Solids
 

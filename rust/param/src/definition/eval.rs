@@ -1411,7 +1411,7 @@ impl Run<'_> {
                 }
                 r.insert("depth".into(), json(&d));
                 self.material(op, material, &mut r)?;
-                let Some((prof, outline)) = self.profile(profile, &op.path)? else {
+                let Some((prof, outline)) = self.profile(profile, true, &op.path)? else {
                     return Ok(None);
                 };
                 self.profile_cap(&prof, &outline, &p("profile"))?;
@@ -1421,7 +1421,8 @@ impl Run<'_> {
                 let a = self.eval(angle, &p("angle"))?;
                 r.insert("angle".into(), json(&a));
                 self.material(op, material, &mut r)?;
-                let prof = self.profile(profile, &op.path)?;
+                let capped = !matches!(a, Val::Number(x) if x == std::f64::consts::TAU);
+                let prof = self.profile(profile, capped, &op.path)?;
                 // O7: the profile, then the angle, then x < 0; the angle even when the
                 // profile's `when` is false (O1).
                 if !matches!(a, Val::Number(a) if segments(a).is_some()) {
@@ -1433,7 +1434,7 @@ impl Run<'_> {
                 if outline.points().any(|&[u, _]| u < 0.0) {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
-                if !matches!(a, Val::Number(x) if x == std::f64::consts::TAU) {
+                if capped {
                     self.profile_cap(&prof, &outline, &p("profile"))?;
                 }
                 r.insert("profile".into(), prof);
@@ -1472,10 +1473,11 @@ impl Run<'_> {
     /// is false: its own frame, which comes first in name order, its other members, then its
     /// outline as the frame places it (`spec/ops.md`, Placed outlines). The record's other
     /// members are the unplaced ones, with the frame as its `frame` when the op has an `at`
-    /// (`spec/hashes-records.md`, H1).
+    /// (`spec/hashes-records.md`, H1). The solid is `capped` unless it is a full turn.
     fn profile(
         &mut self,
         profile: &Profile,
+        capped: bool,
         path: &str,
     ) -> Result<Option<(Value, Outline)>, Failure> {
         let pp = |m: &str| format!("{path}/profile/{m}");
@@ -1492,7 +1494,7 @@ impl Run<'_> {
             _ => self.sized_profile(profile, path)?,
         };
         if let Some(frame) = frame {
-            outline = Placement::of(&frame).outline(outline);
+            outline = Placement::of(&frame).outline(outline, capped);
             if !outline.is_finite() {
                 return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
             }
