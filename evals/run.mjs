@@ -4,8 +4,9 @@
 
 // Runs the eval and writes its results as JSON; see README.md.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import * as evaluator from '../npm/index.js';
@@ -37,10 +38,38 @@ const queue = tasks.filter((t) => prefixes.some((p) => t.id.startsWith(p)))
   .flatMap((task) => Array.from({ length: task.attempts }, (_, i) => ({ task, attempt: i + 1 })));
 const started = Date.now();
 const deadline = started + Number(options.minutes) * 60_000;
+/** The longest one attempt may take, in seconds. */
+const ATTEMPT = 600;
 const results = [];
+const notRun = [];
 let stopped;
 
-const api = await messagesOnly();
+const cli = cliVersion();
+mkdirSync(dirname(options.out), { recursive: true });
+if (options.raw) mkdirSync(options.raw, { recursive: true });
+const socket = mkdtempSync(join(tmpdir(), 'ifcx-eval-api-'));
+const api = await messagesOnly(join(socket, 'api.sock'));
+
+/** Writes what there is so far to `--out`, so that a run that breaks off keeps it; returns the totals. */
+function save() {
+  const order = new Map(tasks.map((t, i) => [t.id, i]));
+  results.sort((a, b) => order.get(a.task) - order.get(b.task) || a.attempt - b.attempt);
+  const left = [...notRun, ...queue.map(({ task, attempt }) => ({ task: task.id, attempt }))];
+  const sum = (f) => results.reduce((n, r) => n + f(r), 0);
+  const total = {
+    attempts: results.length, passed: sum((r) => Number(r.pass)), calls: sum((r) => Object.values(r.calls).reduce((a, b) => a + b, 0)),
+    tokens: Object.fromEntries(['input', 'cacheWrite', 'cacheRead', 'output'].map((k) => [k, sum((r) => r.tokens[k])])),
+    minutes: Math.round((Date.now() - started) / 6000) / 10,
+  };
+  writeFileSync(options.out, `${JSON.stringify({
+    date: new Date(started).toISOString().slice(0, 10), model: options.model, effort: options.effort, cli,
+    package: version, skill: createHash('sha256').update(skill).digest('hex'), parallel: Number(options.parallel),
+    ...(stopped && { stopped }),
+    ...(left.length && { notRun: left }),
+    total, results,
+  }, null, 1)}\n`);
+  return total;
+}
 
 async function worker() {
   while (queue.length && !stopped) {
@@ -52,14 +81,19 @@ async function worker() {
     const { task, attempt } = queue.shift();
     let session;
     try {
-      session = await run(task, { system: skill, tools: Object.keys(tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, 600), api: api.url });
+      session = await run(task, { system: skill, tools: Object.keys(tools), bundle, model: options.model, effort: options.effort, seconds: Math.min(left, ATTEMPT), api: api.path });
     } catch (e) {
       stopped ??= `${task.id} could not be run: ${e.message}`;
+      notRun.push({ task: task.id, attempt, error: e.message });
       return;
     }
-    const { reply, events, error, ...measured } = session;
+    const { reply, events, error, timedOut, ...measured } = session;
     if (options.raw) writeFileSync(join(options.raw, `${task.id}-${attempt}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-    if (isLimit(error)) {
+    // Only an answer, or the full time used up without one, says something about the agent.
+    if (error && !(timedOut && left > ATTEMPT)) {
+      notRun.push({ task: task.id, attempt, error });
+      save();
+      if (!isLimit(error)) continue;
       stopped ??= `the CLI reported a limit: ${error}`;
       return;
     }
@@ -69,26 +103,13 @@ async function worker() {
       task: task.id, attempt, pass, parts, ...(notes.length && { notes }), ...(own && { ownCases: own }), ...measured,
       ...(error && { error }), ...(!pass && reply !== undefined && { reply }),
     });
+    save();
     console.log(`${pass ? 'pass' : 'FAIL'} ${task.id} ${attempt} ${measured.seconds} s ${JSON.stringify(parts)}`);
   }
 }
 
-if (options.raw) mkdirSync(options.raw, { recursive: true });
 await Promise.all(Array.from({ length: Number(options.parallel) }, worker));
 api.close();
-
-const order = new Map(tasks.map((t, i) => [t.id, i]));
-results.sort((a, b) => order.get(a.task) - order.get(b.task) || a.attempt - b.attempt);
-const sum = (f) => results.reduce((n, r) => n + f(r), 0);
-const total = {
-  attempts: results.length, passed: sum((r) => Number(r.pass)), calls: sum((r) => Object.values(r.calls).reduce((a, b) => a + b, 0)),
-  tokens: Object.fromEntries(['input', 'cacheWrite', 'cacheRead', 'output'].map((k) => [k, sum((r) => r.tokens[k])])),
-  minutes: Math.round((Date.now() - started) / 6000) / 10,
-};
-writeFileSync(options.out, `${JSON.stringify({
-  date: new Date(started).toISOString().slice(0, 10), model: options.model, effort: options.effort, cli: cliVersion(),
-  package: version, skill: createHash('sha256').update(skill).digest('hex'), parallel: Number(options.parallel),
-  ...(stopped && { stopped, notRun: queue.map(({ task, attempt }) => `${task.id} ${attempt}`) }),
-  total, results,
-}, null, 1)}\n`);
+rmSync(socket, { recursive: true, force: true });
+const total = save();
 console.log(JSON.stringify(total), stopped ?? '');

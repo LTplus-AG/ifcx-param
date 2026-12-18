@@ -33,6 +33,7 @@ const handle = () => ({
     material: { type: 'material', default: { uri: 'https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL' } },
   },
   derived: { half: { type: 'length', expr: '= 0.5 * roseDiameter' } },
+  interface: { anchors: { spindle: { point: ['= 0 mm', '= 0 m', '= 0 cm'] } } },
   representations: [{ identifier: 'Body', ops: [
     { id: 'rose', op: 'block', material: '= material', x: ['= -half', '= half'], y: ['= -half', '= half'], z: ['= 0 mm', '= 1 cm'] },
     { id: 'neck', op: 'block', material: '= material', x: ['= -8 mm', '= 8 mm'], y: ['= -8 mm', '= 8 mm'], z: ['= 1 cm', '= projection - 2 cm'] },
@@ -62,17 +63,25 @@ test('a wrong definition fails by the rule it breaks', () => {
   assert.deepEqual(fails((d) => { ops(d)[2].y[1] = '= 120 mm'; }), ['bounds']);
   assert.deepEqual(fails((d) => { ops(d)[0].x = ['= -26 mm', '= 26 mm']; }), ['bounds']);
   // No range, and one a little too wide: the bounds and the cases both see it.
-  assert.deepEqual(fails((d) => { delete d.inputs.projection.range; }), ['bounds', 'cases']);
-  assert.deepEqual(fails((d) => { d.inputs.projection.range[1] = mm(101); }), ['bounds', 'cases']);
+  assert.deepEqual(fails((d) => { delete d.inputs.projection.range; }), ['bounds', 'cases', 'values']);
+  assert.deepEqual(fails((d) => { d.inputs.projection.range[1] = mm(101); }), ['bounds', 'cases', 'values']);
   // Another id for an input.
-  assert.deepEqual(fails((d) => { d.inputs.steel = d.inputs.material; delete d.inputs.material; for (const op of ops(d)) op.material = '= steel'; }), ['bounds', 'cases']);
+  assert.deepEqual(fails((d) => { d.inputs.steel = d.inputs.material; delete d.inputs.material; for (const op of ops(d)) op.material = '= steel'; }), ['bounds', 'cases', 'values']);
   // A millimetre lost to a unit.
   assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 1 mm'; ops(d)[2].z[1] = '= projection + 0.001 mm'; }), ['bounds']);
+  // What the outer bounds hide: a missing neck, a thinner rose.
+  assert.deepEqual(fails((d) => { ops(d).splice(1, 1); }), ['bounds', 'values']);
+  assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 9 mm'; }), ['bounds']);
+  assert.deepEqual(fails((d) => { for (const op of ops(d)) delete op.material; }), ['values']);
+  // Another product.
+  for (const change of [(d) => { d.id = 'example.org/x/y'; }, (d) => { d.version = '9.9.9'; }, (d) => { d.class = 'IfcWall'; }, (d) => { delete d.interface; }]) {
+    assert.deepEqual(fails(change), ['identity']);
+  }
   // Not clean, not covered, no document.
   for (const change of [(d) => { ops(d)[0].x[0] = '= -haf'; }, (d) => { ops(d)[0].op = 'loft'; }, (d) => { ops(d).push({ id: 'cut', op: 'difference', of: ['rose', 'neck'] }); }]) {
     assert.ok(fails(change).includes('check'));
   }
-  for (const reply of [undefined, [], {}, 7, '']) assert.deepEqual(failed(score(tools, lever, reply)), ['check', 'bounds', 'cases']);
+  for (const reply of [undefined, [], {}, 7, '']) assert.deepEqual(failed(score(tools, lever, reply)), ['check', 'identity', 'bounds', 'cases', 'values']);
 });
 
 test('the cases an agent writes are reported and do not count', () => {
@@ -80,10 +89,14 @@ test('the cases an agent writes are reported and do not count', () => {
   assert.deepEqual([r.pass, r.own], [true, { cases: 1, passed: 0, failed: 1, pending: 0 }]);
 });
 
+const withCase = (doc) => ({ ...structuredClone(doc), flex: [...doc.flex, { values: { width: mm(710) }, expect: {} }] });
+
 test('the basin feature: the target passes and near misses fail', () => {
   const feature = task('feature-basin-upstand');
-  assert.equal(score(tools, feature, feature.target).pass, true);
-  const fails = (change) => { const doc = structuredClone(feature.target); change(doc); return failed(score(tools, feature, doc)); };
+  assert.equal(score(tools, feature, withCase(feature.target)).pass, true);
+  assert.deepEqual(failed(score(tools, feature, feature.target)), ['own']);
+  assert.deepEqual(failed(score(tools, feature, { ...feature.target, flex: Array(4).fill({ values: {}, expect: {} }) })), ['own']);
+  const fails = (change) => { const doc = withCase(feature.target); change(doc); return failed(score(tools, feature, doc)); };
   assert.deepEqual(fails((d) => { d.derived.hasUpstand.expr = '= width >= 700 mm'; }), ['bounds', 'cases', 'values']);
   assert.deepEqual(fails((d) => { delete d.representations[0].ops[2].when; }), ['bounds', 'values']);
   assert.deepEqual(fails((d) => { d.interface.envelopes.installation.z[1] = '= upstandHeight'; }), ['bounds']);

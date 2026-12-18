@@ -34,8 +34,8 @@ Each attempt is a new session in a sandbox with its own file system. It holds th
 the CLI with its sign-in, an empty folder to work in, and a copy of the npm package without the
 examples the task holds out. This repository is not in it. Every built-in tool is off, and the run
 stops if the session lists any tool but those of the server. The skill is the system prompt. The
-CLI starts from an empty configuration and reaches the Messages API only, through a port of the
-harness, so it cannot fetch the account's profile and put its address into the context. The run stops if
+CLI starts from an empty configuration. The sandbox has no network: a socket of the harness passes
+Messages requests on and nothing else, so the CLI cann fetch the account's profile and put its address into the context. The run stops if
 the session's record shows any account detail there.
 
 The basin and the silencer stay in `param_examples`, since the other tasks start from them. The window
@@ -48,10 +48,11 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | Rule | Holds when | Tasks |
 |---|---|---|
 | `check` | `param_check` is clean | author, feature, repair |
-| `bounds` | `param_preview` gives the target's bounds, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
+| `identity` | id, version, class and anchors are the target's | author, feature, repair |
+| `bounds` | `param_preview` gives the target's bounds, for authoring and the feature also of each op on its own, within 1e-6 mm, at the defaults and at hidden other inputs, or fails with the same code where the target does | author, feature, repair |
 | `cases` | the hidden flex cases pass in place of the document's own | author, feature, repair |
-| `values` | checks, properties, ports, material parts and the derived values the target declares are the target's at the same inputs | feature, repair |
-| `own` | the document still holds the flex cases it was given, and they pass | feature, repair |
+| `values` | checks, properties, ports, material parts and the derived values the target declares are the target's at the same inputs | author, feature, repair |
+| `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
 | `finding` | the reply names the code and field path, or for a failed check its path | repair, explain |
 
 `ownCases` in a result counts the document's own cases. For the authoring task it is reported and not
