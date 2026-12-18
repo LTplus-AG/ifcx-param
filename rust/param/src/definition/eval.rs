@@ -25,6 +25,7 @@ use crate::expr::{
     Node, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
+use crate::identity::GeneratedChild;
 use crate::jcs::Value;
 use crate::kernel::polygon::{self, Invalid};
 use crate::kernel::{segments, Mesh, Outline, Steps, STEPS};
@@ -337,6 +338,17 @@ impl Evaluation {
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
         &self.children
+    }
+
+    /// The identity of each of [`Evaluation::shared_children`], by use site, under the node at
+    /// `parent_path`: this instance's own path, as the file writes it. A child's own children
+    /// take its [`GeneratedChild::path`], so two sites of one definition share no identity
+    /// below them (`spec/limits.md`, Watchdogs and per-file limits).
+    pub fn generated_children(&self, parent_path: &str) -> BTreeMap<String, GeneratedChild> {
+        self.children
+            .keys()
+            .map(|site| (site.clone(), GeneratedChild::at(parent_path, site)))
+            .collect()
     }
 
     /// The record set, `{"representations": {...}, "envelopes"?: {...}}`.

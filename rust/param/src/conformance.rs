@@ -87,8 +87,6 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum NotYet {
-    /// Generated identity: UUIDv5 paths and IFC GlobalIds.
-    Identity,
     /// Frames and placements.
     Frames,
     /// Mesh generation.
@@ -107,7 +105,6 @@ pub enum NotYet {
 impl fmt::Display for NotYet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Identity => "needs generated identity",
             Self::Frames => "needs frames",
             Self::Geometry => "needs geometry",
             Self::Definition => "needs a definition the vectors do not hold",
@@ -395,7 +392,7 @@ fn layout(kind: Kind) -> Layout {
         Kind::Identity => (
             &["cases", "errors", "globalIds"],
             &["spec", "namespace"],
-            Cases::NotYet(NotYet::Identity),
+            Cases::Run(identity::run),
         ),
         Kind::Transforms => (
             &["cases", "placements", "errors"],
@@ -2058,6 +2055,141 @@ mod records {
     }
 }
 
+mod identity {
+    //! `Kind::Identity`: a `cases` case's `parentPath` and `steps` must give its use site, child
+    //! name, path preimage, path and GlobalId, its path taken in the file's `namespace`; an
+    //! `errors` case's address must be refused for the key its `error` names; a `globalIds`
+    //! case's `path` must give its GlobalId.
+
+    use super::*;
+    use crate::hash::uuid_v5;
+    use crate::identity::{global_id, path_name, uuid_bits, GeneratedChild, IdentityError, Step};
+
+    const STEPS: Shape = Shape::List(&Shape::Object(
+        &[("op", Shape::Str), ("keys", NAMES)],
+        &["op", "keys"],
+    ));
+    const CASE: Shape = Shape::Object(
+        &[
+            ("name", Shape::Str),
+            ("parentPath", Shape::Str),
+            ("steps", STEPS),
+            ("useSite", Shape::Str),
+            ("childName", Shape::Str),
+            ("preimage", Shape::Str),
+            ("path", Shape::Str),
+            ("globalId", Shape::Str),
+        ],
+        &[
+            "name",
+            "parentPath",
+            "steps",
+            "useSite",
+            "childName",
+            "preimage",
+            "path",
+            "globalId",
+        ],
+    );
+    const ERROR: Shape = Shape::Object(
+        &[
+            ("name", Shape::Str),
+            ("parentPath", Shape::Str),
+            ("steps", STEPS),
+            ("error", Shape::Str),
+        ],
+        &["name", "parentPath", "steps", "error"],
+    );
+    const GLOBAL_ID: Shape = Shape::Object(
+        &[("path", Shape::Str), ("globalId", Shape::Str)],
+        &["path", "globalId"],
+    );
+    const NAMESPACE: Shape = Shape::Object(
+        &[
+            ("url", Shape::Str),
+            ("name", Shape::Str),
+            ("uuid", Shape::Str),
+        ],
+        &["url", "name", "uuid"],
+    );
+
+    pub(super) fn run(x: &Ctx, list: &str, case: &Value) -> Outcome {
+        let checked = match list {
+            "cases" => address(x.file, case),
+            "errors" => refused(case),
+            _ => check(case, GLOBAL_ID, "case").and_then(|()| {
+                let got = global_id(text(case, "path"));
+                same("globalId", got.as_deref().unwrap_or("none"), case)
+            }),
+        };
+        checked.map_or_else(Outcome::Fail, |()| Outcome::Pass)
+    }
+
+    /// A member [`check`] found to be a string.
+    fn text<'a>(v: &'a Value, member: &str) -> &'a str {
+        string(get(v, member)).unwrap_or_default()
+    }
+
+    fn same(member: &str, got: &str, case: &Value) -> Result<(), String> {
+        match text(case, member) {
+            want if want == got => Ok(()),
+            want => Err(format!("{member}: got {got:?}, expected {want:?}")),
+        }
+    }
+
+    fn child(case: &Value) -> Result<GeneratedChild, IdentityError> {
+        let steps: Vec<Step> = items(get(case, "steps"))
+            .iter()
+            .map(|s| Step {
+                op: text(s, "op").to_string(),
+                keys: items(get(s, "keys"))
+                    .iter()
+                    .filter_map(|k| string(Some(k)).map(str::to_string))
+                    .collect(),
+            })
+            .collect();
+        GeneratedChild::new(text(case, "parentPath"), &steps)
+    }
+
+    fn address(file: &Value, case: &Value) -> Result<(), String> {
+        let namespace = get(file, "namespace").unwrap_or(&Value::Null);
+        check(namespace, NAMESPACE, "namespace")?;
+        check(case, CASE, "case")?;
+        let uuid = |member| {
+            uuid_bits(text(namespace, member))
+                .map(u128::to_be_bytes)
+                .ok_or_else(|| format!("namespace.{member}: not a UUID"))
+        };
+        same(
+            "uuid",
+            &uuid_v5(&uuid("url")?, text(namespace, "name")),
+            namespace,
+        )?;
+        let got = child(case).map_err(|e| e.to_string())?;
+        let name = path_name(text(case, "parentPath"), &got.use_site);
+        same("useSite", &got.use_site, case)?;
+        same("childName", &got.child_name, case)?;
+        same("preimage", &name, case)?;
+        same("path", &got.path, case)?;
+        same("globalId", &got.global_id, case)?;
+        // The crate's namespace is the one the file states.
+        same("path", &uuid_v5(&uuid("uuid")?, &name), case)
+    }
+
+    fn refused(case: &Value) -> Result<(), String> {
+        check(case, ERROR, "case")?;
+        match child(case) {
+            Ok(got) => Err(format!("gives {}, expected an error", got.use_site)),
+            Err(IdentityError::MalformedKey(key)) => same(
+                "error",
+                &format!("key {}", canon(&Value::String(key))),
+                case,
+            ),
+            Err(e) => Err(format!("{e}, expected a malformed key")),
+        }
+    }
+}
+
 mod limits {
     //! `Kind::Limits`: a case runs where this crate decides it, every expression in the case's
     //! `scope`. An expression case expected to pass lowers, types and evaluates, with every
@@ -2068,9 +2200,9 @@ mod limits {
     //! since this crate gives other codes or none; an evaluation or validation case must still
     //! lower and type, and a `typing` case that does not lower or a type left pending fails.
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
-    //! since it can never evaluate. A document case loads, at load only (see `document`); one
-    //! that names other definitions in a `bundle`, expects an evaluation error, or counts the
-    //! canonical depth of a source document (`canonical`) waits.
+    //! since it can never evaluate. A document case loads, at load only (see `document`), a
+    //! source document counted again in canonical form; one that expects an evaluation error
+    //! waits.
 
     use super::*;
 
@@ -2161,11 +2293,6 @@ mod limits {
             // A document case is checked at load only; one that expects an evaluation or
             // validation error needs an instance to evaluate.
             (_, None, Want::Error(..)) => return Outcome::NotYet(NotYet::Limit),
-            // This crate counts the depth of the form it parses, not of the canonical form a
-            // source document lowers to (`spec/limits.md`, L5).
-            ("limitJsonDepth", None, _) if get(case, "canonical").is_some() => {
-                return Outcome::NotYet(NotYet::Limit)
-            }
             (_, None, want) => match document(case, own, want.load_code().unwrap_or(own)) {
                 Ok(v) => v,
                 Err(waits) => return waits,

@@ -42,8 +42,8 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 101, 101),
     ("hashes.json", Hashes, 103, 103),
-    ("identity.json", Identity, 22, 0),
-    ("limits.json", Limits, 43, 40),
+    ("identity.json", Identity, 22, 22),
+    ("limits.json", Limits, 43, 43),
     ("load.json", Load, 14, 14),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 56, 0),
@@ -944,6 +944,72 @@ fn hash_preimages_are_computed_not_read() {
     }
 }
 
+/// Every identity member is computed from the address: changing any stated member, or the
+/// address or namespace it follows from, fails the case.
+#[test]
+fn identity_is_computed_not_read() {
+    type Edit<'a> = &'a dyn Fn(&mut BTreeMap<String, Value>);
+    let source = VECTORS
+        .iter()
+        .find(|v| v.file == "identity.json")
+        .unwrap()
+        .source;
+    // How many cases of `list` fail once `edit` has changed each, or the namespace for
+    // "namespace"; no other case may fail.
+    let failing = |list: &str, edit: Edit| {
+        let mut file = parse(source).unwrap();
+        let Value::Object(top) = &mut file else {
+            panic!("not an object")
+        };
+        match top.get_mut(list) {
+            Some(Value::Array(cases)) => {
+                for case in cases {
+                    let Value::Object(case) = case else {
+                        panic!("{list}: not an object")
+                    };
+                    edit(case);
+                }
+            }
+            Some(Value::Object(namespace)) => edit(namespace),
+            _ => panic!("no {list}"),
+        }
+        let report = run(Kind::Identity, &canonical_string(&file).unwrap()).unwrap();
+        let tally = report.tally();
+        assert_eq!(tally.pass + tally.fail, 22);
+        tally.fail
+    };
+    let set = |member: &'static str, v: &str| {
+        let v = parse(v).unwrap();
+        move |m: &mut BTreeMap<String, Value>| {
+            assert!(m.insert(member.into(), v.clone()).is_some(), "{member}");
+        }
+    };
+    assert_eq!(failing("cases", &|_| {}), 0);
+    for member in [
+        "parentPath",
+        "useSite",
+        "childName",
+        "preimage",
+        "path",
+        "globalId",
+    ] {
+        assert_eq!(failing("cases", &set(member, r#""x""#)), 10, "{member}");
+    }
+    let steps = set("steps", r#"[{"op": "zz", "keys": []}]"#);
+    assert_eq!(failing("cases", &steps), 10);
+    let uuid = r#""00000000-0000-0000-0000-000000000000""#;
+    for (member, v) in [("url", uuid), ("uuid", uuid), ("name", r#""x""#)] {
+        assert_eq!(failing("namespace", &set(member, v)), 10, "{member}");
+    }
+    // A well-formed key gives a child whatever `error` states; another message is not the key's.
+    assert_eq!(failing("errors", &steps), 7);
+    assert_eq!(failing("errors", &set("error", r#""key \"x\"""#)), 7);
+    assert_eq!(failing("globalIds", &set("globalId", r#""x""#)), 5);
+    let other = r#""00000000-0000-0000-0000-000000000001""#;
+    assert_eq!(failing("globalIds", &set("path", other)), 5);
+    assert_eq!(failing("globalIds", &set("path", r#""x""#)), 5);
+}
+
 /// A `dependencies` case's documents are read from its sourceHash case's evaluation: a member
 /// added to them, `meshes` included, fails every case that passes, and so does naming another
 /// sourceHash case that passes with another definition.
@@ -1463,14 +1529,11 @@ fn limit_cases_check_what_they_pin() {
     );
     assert_eq!(outcome(&deep(1, typed)), Outcome::Pass);
     assert!(failed(&deep(300, typed)));
-    // The canonical depth of a source document waits: this crate counts the form it parses.
-    assert_eq!(
-        outcome(&case(
-            "limitJsonDepth",
-            r#""document": {}, "canonical": true, "outcome": "ok""#
-        )),
-        Outcome::NotYet(NotYet::Limit)
-    );
+    // A `canonical` case loads like any other document.
+    assert!(failed(&case(
+        "limitJsonDepth",
+        r#""document": {}, "canonical": true, "outcome": "ok""#
+    )));
     let using = |pin: &str| {
         format!(
             r#"{{"form": "source", "kind": "definition", "id": "example.org/u", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy", "representations": [{{"identifier": "Body", "ops": [{{"op": "use", "id": "u", "ref": {{"definition": "{pin}", "digest": "sha256-{}"}}}}]}}]}}"#,

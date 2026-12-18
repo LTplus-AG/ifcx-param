@@ -17,6 +17,7 @@ use super::step4::Origin;
 use super::token;
 use super::{Definition, Op, OpKind, Target};
 use crate::expr::{Node, NodeKind, Type, Val, Values};
+use crate::identity::{is_key, step_site};
 use crate::jcs::Value;
 
 /// `limitRecords`: the procedural records one instance emits.
@@ -166,11 +167,7 @@ impl<'d> Run<'d> {
             let Val::String(key) = self.eval(key, &path)? else {
                 unreachable!("key is typed a string at load")
             };
-            let well_formed = (1..=64).contains(&key.len())
-                && key
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
-            if !well_formed {
+            if !is_key(&key) {
                 return Err(Self::fail(path, "malformedKey"));
             }
             if !keys.insert(key.clone()) {
@@ -226,10 +223,7 @@ impl<'d> Run<'d> {
         let mut values = Values::over(&def.defaults);
         values.value("handedness", Val::String(self.handedness.as_str().into()));
         let mut materials = BTreeMap::new();
-        let site: String = std::iter::once(id)
-            .chain(self.keys.iter().map(String::as_str))
-            .collect::<Vec<_>>()
-            .join(":");
+        let site = step_site(id, &self.keys);
         let nested = |input: &str| under(&site, &format!("#/inputs/{}", token(input)));
         let default = |input: &str| format!("#/inputs/{}/default", token(input));
         // The nested value tests that fail, by input, the first in input id order reported once

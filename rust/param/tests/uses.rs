@@ -7,10 +7,11 @@
 //! static recurrence (`spec/limits.md`) bounds the uses.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ifcx_param::definition::{Evaluation, Failure};
 use ifcx_param::document::Document;
+use ifcx_param::identity::{global_id, GeneratedChild, IdentityError, Step};
 use ifcx_param::jcs::{parse, Value};
 
 mod common;
@@ -1481,6 +1482,111 @@ fn shared_mesh_failures_follow_parent_then_use_site_order() {
     assert_eq!(bake.children().len(), 1);
     assert_eq!(bake.shared_children().len(), 2);
     assert_eq!(bake.shared_children()["z"].children().len(), 1);
+}
+
+/// A shared use reached through a keyed non-shared use, and one below it: each child's identity
+/// follows from its parent node, and its evaluation from what it reads alone.
+#[test]
+fn generated_children_take_identity_from_their_parent_node() {
+    const PARENT: &str = "0b9e3c52-7f0a-4d4e-9a51-3c1f8e2d6a70";
+    let shared = |id, name, w| {
+        let extra = format!(r#", "shared": true, "values": {{"w": "= {w}"}}"#);
+        use_op(id, name, &extra)
+    };
+    let handle = definition("handle", &format!("[{}]", shared("screw", "leaf", "w")));
+    let sash = definition("sash", &format!("[{}]", shared("handle", "handle", "w")));
+    let root = definition(
+        "root",
+        &format!(
+            "[{}, {}, {}]",
+            keyed("r", "i", 2, &use_op("leaf", "sash", ""))
+                .replace(r#""count": 1"#, r#""count": 2"#),
+            shared("handle", "handle", "1 m"),
+            shared("other", "handle", "2 m"),
+        ),
+    );
+    let bundle = [leaf(), ("handle", handle), ("sash", sash)];
+    let eval = evaluate(&root, &bundle).expect("evaluates");
+    let children = eval.generated_children(PARENT);
+    let sites: Vec<&str> = children.keys().map(String::as_str).collect();
+    let keyed: Vec<&str> = sites.iter().copied().filter(|s| s.contains('/')).collect();
+    assert_eq!(sites.len(), 4);
+    assert_eq!(keyed.len(), 2);
+    for (site, child) in &children {
+        // As the same address spelled out.
+        let steps: Vec<Step> = site
+            .split('/')
+            .map(|step| {
+                let mut parts = step.split(':').map(str::to_string);
+                Step {
+                    op: parts.next().unwrap(),
+                    keys: parts.collect(),
+                }
+            })
+            .collect();
+        assert_eq!(&GeneratedChild::new(PARENT, &steps).unwrap(), child);
+        assert_eq!(child.use_site, *site);
+    }
+    // The pinned vector "shared use outside a repeat".
+    assert_eq!(
+        children["handle"].path,
+        "689e3cfc-25c2-54fe-9c29-fd1fe410af8d"
+    );
+    assert_eq!(children["handle"].global_id, "1edZpy9S9K$fmf$H$a4A_D");
+    // Sites whose child reads the same values give one evaluation, another value another, and
+    // every site its own identity, its children's included.
+    let child = |site: &str| &eval.shared_children()[site].1;
+    assert_eq!(child(keyed[0]), child(keyed[1]));
+    assert_eq!(child(keyed[0]), child("handle"));
+    assert_ne!(child("other"), child("handle"));
+    let screws: BTreeSet<String> = children
+        .iter()
+        .map(|(site, c)| {
+            let below = child(site).generated_children(&c.path);
+            assert_eq!(below.keys().collect::<Vec<_>>(), ["screw"]);
+            below["screw"].path.clone()
+        })
+        .collect();
+    assert_eq!(screws.len(), 4);
+}
+
+#[test]
+fn an_address_needs_steps_of_well_formed_ids_and_keys() {
+    let child = |steps: &[(&str, &[&str])]| {
+        let steps: Vec<Step> = steps
+            .iter()
+            .map(|(op, keys)| Step {
+                op: op.to_string(),
+                keys: keys.iter().map(|k| k.to_string()).collect(),
+            })
+            .collect();
+        GeneratedChild::new("p", &steps).map(|c| c.use_site)
+    };
+    assert_eq!(child(&[]), Err(IdentityError::NoSteps));
+    assert_eq!(
+        child(&[("a", &[]), ("b/c", &[])]),
+        Err(IdentityError::OpId("b/c".into()))
+    );
+    assert_eq!(
+        child(&[("a", &["k", "x~y"]), ("b", &[])]),
+        Err(IdentityError::MalformedKey("x~y".into()))
+    );
+    assert_eq!(child(&[("a", &["k"]), ("b", &[])]), Ok("a:k/b".into()));
+    // Not a UUID in the RFC 9562 form: no digit, a sign, misplaced hyphens, another length.
+    for path in [
+        "",
+        "p",
+        "0000000000000000000000000000000000000",
+        "+0000000-0000-0000-0000-000000000000",
+        "00000000-0000-0000-00000-00000000000",
+        "é000000-0000-0000-0000-000000000000",
+    ] {
+        assert_eq!(global_id(path), None, "{path}");
+    }
+    assert_eq!(
+        global_id("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF").as_deref(),
+        Some("3$$$$$$$$$$$$$$$$$$$$$")
+    );
 }
 
 #[test]
