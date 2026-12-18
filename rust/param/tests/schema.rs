@@ -240,6 +240,49 @@ fn literal_enumeration_values_are_members() {
     assert!(load(&computed).is_ok());
 }
 
+/// A literal `IfcPositiveLengthMeasure` of zero or below is the load error `ifcBound`, on either
+/// node; a positive one loads, and a computed one is tested at evaluation.
+#[test]
+fn literal_positive_measures_are_above_zero() {
+    let set = |class: &str, node: &str, name: &str, v: &str| {
+        let mut doc = door(&format!(r#"{{"{node}": {{"{name}": {v}}}}}"#));
+        let Value::Object(top) = &mut doc else {
+            panic!()
+        };
+        top.insert("class".into(), Value::String(class.into()));
+        doc
+    };
+    let length = |v: &str| format!(r#"{{"op": "lit", "args": [{v}, {{"m": 1}}]}}"#);
+    let code = |doc: &Value| {
+        let e = load(doc).unwrap_err();
+        (e.registry_code(), e.path().to_string())
+    };
+    for v in ["0", "-0.9"] {
+        assert_eq!(
+            code(&set("IfcDoor", "occurrence", "OverallWidth", &length(v))),
+            ("ifcBound", "/ifc/occurrence/OverallWidth".into())
+        );
+        assert_eq!(
+            code(&set(
+                "IfcMechanicalFastener",
+                "type",
+                "NominalLength",
+                &length(v)
+            )),
+            ("ifcBound", "/ifc/type/NominalLength".into())
+        );
+    }
+    assert!(load(&set(
+        "IfcDoor",
+        "occurrence",
+        "OverallWidth",
+        &length("5e-324")
+    ))
+    .is_ok());
+    let negated = format!(r#"{{"op": "neg", "args": [{}]}}"#, length("1"));
+    assert!(load(&set("IfcDoor", "occurrence", "OverallWidth", &negated)).is_ok());
+}
+
 /// Alternatives nested near the document depth limit, a `switch` in each case of the one above,
 /// open a probe scope per level and still fit the stack on every target, passing or failing.
 /// Loading and evaluating them walk the op graph without recursion.

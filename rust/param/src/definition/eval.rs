@@ -11,7 +11,7 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::bake::{marker, profile_outline};
+use super::bake::{marker, normal_length, orthogonal, profile_outline, Placement};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
@@ -65,9 +65,10 @@ pub enum Failure {
     /// error in a derived value, the field path where it took effect.
     Evaluation {
         /// The registry code: `interval`, `nonPositiveSize`, `hollowWall`, `polygon`,
-        /// `nonFinite` (an outline point, at the profile, a polygon's point, signed area or
+        /// `nonFinite` (an outline point or a cap's width or height, at the profile or the
+        /// `block`, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `portPhases`, or the registry code an expression raises.
+        /// `frameAxis`, `portPhases`, `ifcBound`, or the registry code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -350,6 +351,14 @@ impl Evaluation {
             .keys()
             .map(|site| (site.clone(), GeneratedChild::at(parent_path, site)))
             .collect()
+    }
+
+    /// The stored placement of the generated child at use site `site`, relative to this
+    /// instance's node (`spec/transforms-identity.md`, Stored placement): the `usd::xformop`
+    /// value `{"transform": T}` of its composed frame. None when no shared child is there, or
+    /// when the composed frame is not finite, a case the spec gives no code yet.
+    pub fn shared_transform(&self, site: &str) -> Option<Value> {
+        Placement::composed(&self.children.get(site)?.0).transform()
     }
 
     /// The record set, `{"representations": {...}, "envelopes"?: {...}}`.
@@ -800,11 +809,14 @@ impl Definition {
             }
         }
         let mut properties = BTreeMap::new();
-        for output in &self.outputs {
-            if context.generated || !output.pointer.starts_with("/ifc/type/") {
-                let value = run.eval_at(&output.node, &output.path, &output.pointer)?;
-                if let Some(key) = &output.property {
-                    properties.insert(key.clone(), json(&value));
+        for out in &self.outputs {
+            if context.generated || !out.pointer.starts_with("/ifc/type/") {
+                let v = run.eval_at(&out.node, &out.path, &out.pointer)?;
+                if !out.bound.holds(&v) {
+                    return Err(Run::fail(out.path.clone(), "ifcBound"));
+                }
+                if let Some(key) = &out.property {
+                    properties.insert(key.clone(), json(&v));
                 }
             }
         }
@@ -1533,12 +1545,11 @@ impl Run<'_> {
     }
 
     fn check_cap(&mut self, points: &[[f64; 2]], path: &str) -> Result<(), Failure> {
-        polygon::ears(points, &mut self.steps).map_err(|e| match e {
+        polygon::rectangle_cap(points, &mut self.steps).map_err(|e| match e {
             Invalid::Tripped => Failure::Pending { path: path.into() },
-            Invalid::NonFinite => Self::fail(path.into(), "nonFinite"),
+            Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
             Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),
-        })?;
-        Ok(())
+        })
     }
 
     /// A `polygon` profile's record: its outline (`spec/ops.md`, Outlines), its conditions
@@ -1561,7 +1572,7 @@ impl Run<'_> {
         let outline = polygon::outline(given, &mut self.steps).map_err(|e| {
             let code = match e {
                 Invalid::Polygon(_) => "polygon",
-                Invalid::NonFinite => "nonFinite",
+                Invalid::NonFinite(_) => "nonFinite",
                 Invalid::Tripped => {
                     let path = path.to_string();
                     return Failure::Pending { path };
@@ -1673,7 +1684,7 @@ impl Run<'_> {
             let p = format!("{path}/{m}");
             let v = run.eval(node, &p)?;
             let n = numbers(&v);
-            if !((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).is_normal() {
+            if !normal_length(&n) {
                 return Err(Self::fail(p, "frameAxis"));
             }
             Ok((v, n))
@@ -1690,7 +1701,7 @@ impl Run<'_> {
         f.insert("origin".to_string(), origin);
         if let (Some((a, av)), Some((_, ref_direction))) = (axis, &at.axes) {
             let (r, rv) = direction(self, ref_direction, "refDirection")?;
-            if (av[0] * rv[0] + av[1] * rv[1]) + av[2] * rv[2] != 0.0 {
+            if !orthogonal(&av, &rv) {
                 return Err(Self::fail(format!("{path}/refDirection"), "frameAxis"));
             }
             f.insert("axis".to_string(), json(&a));

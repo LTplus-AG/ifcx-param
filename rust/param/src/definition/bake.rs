@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::eval::Evaluation;
 use super::{utf16_order, Member};
-use crate::hash::{baked_node_path, output_digest};
+use crate::hash::{baked_node_path, output_digest_in_place};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::{spec_mesh, spec_revolve, Kernel, KernelFailure, Mesh, Outline};
 use crate::math;
@@ -324,7 +324,7 @@ impl Evaluation {
 }
 
 /// What one instance has baked so far, against `limitOutput`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Budget {
     bytes: usize,
     vertices: usize,
@@ -369,23 +369,20 @@ fn solid(
             budget.charge(local)?;
             place(local, record, &path, mesh)
         }
-        _ => place(
-            &kernel_solid(record, kernel, &path, budget)?,
-            record,
-            &path,
-            mesh,
-        ),
+        _ => kernel_solid(record, kernel, &path, mesh, budget),
     }
 }
 
-/// A block, extrude or revolve record's mesh through the kernel, in its local frame, charged to `budget`
-/// and checked against the rules' mesh.
+/// Appends a block, extrude or revolve record's solid to `mesh`: the rules' mesh, placed, which
+/// the kernel's must equal. A rules' mesh over `limitOutput` or with a placed point that is not
+/// finite fails before the kernel runs, so neither error depends on the kernel.
 fn kernel_solid(
     record: &Value,
     kernel: &mut dyn Kernel,
     path: &str,
+    mesh: &mut Mesh,
     budget: &mut Budget,
-) -> Result<Mesh, BakeError> {
+) -> Result<(), BakeError> {
     let rejected = |reason: &str| BakeError::Rejected {
         path: path.to_string(),
         reason: reason.to_string(),
@@ -400,16 +397,19 @@ fn kernel_solid(
         },
     };
     // A cap with no ear fails the record whatever the kernel would do.
-    let (want, local) = match sweep {
-        Sweep::Levels(levels) => (
-            spec_mesh(&outline, levels).map_err(failed)?,
-            kernel.extrude(&outline, levels).map_err(failed)?,
-        ),
-        Sweep::Angle(angle) => (
-            spec_revolve(&outline, angle).map_err(failed)?,
-            kernel.revolve(&outline, angle).map_err(failed)?,
-        ),
-    };
+    let want = match sweep {
+        Sweep::Levels(levels) => spec_mesh(&outline, levels),
+        Sweep::Angle(angle) => spec_revolve(&outline, angle),
+    }
+    .map_err(failed)?;
+    // A trial: the instance is charged for the kernel's mesh, metered before it is compared.
+    budget.clone().charge(&want)?;
+    place(&want, record, path, mesh)?;
+    let local = match sweep {
+        Sweep::Levels(levels) => kernel.extrude(&outline, levels),
+        Sweep::Angle(angle) => kernel.revolve(&outline, angle),
+    }
+    .map_err(failed)?;
     budget.charge(&local)?;
     // The outputDigest hashes the points and triangles in order, so a kernel that permutes
     // either would bake another child (`spec/ops.md`, Solids).
@@ -418,7 +418,7 @@ fn kernel_solid(
             "not the mesh of spec/ops.md, Solids, in its order",
         ));
     }
-    Ok(local)
+    Ok(())
 }
 
 /// Appends `local`, a record's mesh in its local frame, to `mesh`: each point placed through the
@@ -456,12 +456,14 @@ fn baked(
     name: &str,
 ) -> Result<BakedChild, BakeError> {
     let mut attributes = BTreeMap::from([("usd::usdgeom::mesh".to_string(), geometry(&mesh))]);
+    // The tree holds it now; hashing needs the memory.
+    drop(mesh);
     if envelope {
         let invisible =
             BTreeMap::from([("visibility".to_string(), Value::String("invisible".into()))]);
         attributes.insert("usd::usdgeom::visibility".into(), Value::Object(invisible));
     }
-    let digest = output_digest(&attributes, &inherits)
+    let digest = output_digest_in_place(&mut attributes, &inherits)
         .map_err(|e| BakeError::Internal(format!("{name}: {e}")))?;
     let marker = BTreeMap::from([("outputDigest".to_string(), Value::String(digest.clone()))]);
     attributes.insert("ifcxparam::baked".into(), Value::Object(marker));
@@ -627,14 +629,21 @@ fn rect(ou: f64, ov: f64, x: f64, y: f64) -> Vec<[f64; 2]> {
 }
 
 /// One frame of a record as a placement (`spec/transforms-identity.md`, Frames): the origin
-/// and the unit axes x̂ = r̂, ẑ = â, ŷ = ẑ × x̂; an `at` with only `origin` keeps the object axes.
-struct Placement {
-    origin: [f64; 3],
-    axes: Option<[[f64; 3]; 3]>,
+/// and the unit axes x̂ = r̂, ŷ = ẑ × x̂ and ẑ = â; an `at` with only `origin` keeps the object
+/// axes.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Placement {
+    pub(crate) origin: [f64; 3],
+    pub(crate) axes: [[f64; 3]; 3],
 }
 
 impl Placement {
-    fn of(frame: &Value) -> Self {
+    const OBJECT: Self = Self {
+        origin: [0.0; 3],
+        axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    };
+
+    pub(crate) fn of(frame: &Value) -> Self {
         let origin = triple(frame.get_member("origin")).unwrap_or([0.0; 3]);
         let unit = |v: [f64; 3]| {
             let n = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
@@ -651,28 +660,67 @@ impl Placement {
                     z[2] * x[0] - z[0] * x[2],
                     z[0] * x[1] - z[1] * x[0],
                 ];
-                Some([x, y, z])
+                [x, y, z]
             }
-            _ => None,
+            _ => Self::OBJECT.axes,
         };
         Placement { origin, axes }
     }
 
     /// p′i = ((oi + p0 × x̂i) + p1 × ŷi) + p2 × ẑi, coordinate by coordinate.
-    fn apply(&self, p: [f64; 3]) -> [f64; 3] {
-        let o = self.origin;
-        match &self.axes {
-            Some([x, y, z]) => {
-                [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
-            }
-            None => [0, 1, 2].map(|i| o[i] + p[i]),
-        }
+    pub(crate) fn apply(&self, p: [f64; 3]) -> [f64; 3] {
+        let (o, [x, y, z]) = (self.origin, &self.axes);
+        [0, 1, 2].map(|i| ((o[i] + p[0] * x[i]) + p[1] * y[i]) + p[2] * z[i])
     }
+
+    /// R(v)i = (v0 × x̂i + v1 × ŷi) + v2 × ẑi: a direction, without the origin.
+    fn turn(&self, v: [f64; 3]) -> [f64; 3] {
+        let [x, y, z] = &self.axes;
+        [0, 1, 2].map(|i| (v[0] * x[i] + v[1] * y[i]) + v[2] * z[i])
+    }
+
+    /// The composed frame of `frames`, innermost first: the first taken through each other in
+    /// turn, its origin as a point and its axes as directions, with no renormalisation.
+    pub(crate) fn composed(frames: &[Value]) -> Self {
+        let mut frames = frames.iter().map(Self::of);
+        let inner = frames.next().unwrap_or(Self::OBJECT);
+        frames.fold(inner, |f, outer| Self {
+            origin: outer.apply(f.origin),
+            axes: f.axes.map(|v| outer.turn(v)),
+        })
+    }
+
+    /// The `usd::xformop` value of this frame (`spec/transforms-identity.md`, Stored placement):
+    /// rows x̂, ŷ, ẑ and the origin, `-0` as `0`. None when a number is not finite.
+    pub(crate) fn transform(&self) -> Option<Value> {
+        let [x, y, z] = self.axes;
+        let rows = [(x, 0.0), (y, 0.0), (z, 0.0), (self.origin, 1.0)];
+        let finite = rows.iter().all(|(v, _)| v.iter().all(|c| c.is_finite()));
+        finite.then(|| {
+            let row = |([a, b, c], w): ([f64; 3], f64)| {
+                // `+ 0.0` turns `-0` into `0`.
+                Value::Array([a, b, c, w].map(|n| Value::Number(n + 0.0)).to_vec())
+            };
+            let transform = Value::Array(rows.map(row).to_vec());
+            Value::Object(BTreeMap::from([("transform".to_string(), transform)]))
+        })
+    }
+}
+
+/// Whether |v|², summed left to right, is a normal binary64, as a frame's `axis` and
+/// `refDirection` need (`spec/transforms-identity.md`, Validity).
+pub(crate) fn normal_length(v: &[f64]) -> bool {
+    ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).is_normal()
+}
+
+/// Whether a · r is 0 in binary64, the exact test until Annex C item 35 sets a bound.
+pub(crate) fn orthogonal(a: &[f64], r: &[f64]) -> bool {
+    (a[0] * r[0] + a[1] * r[1]) + a[2] * r[2] == 0.0
 }
 
 /// `round(v × 10^6) / 10^6`, halves towards +∞, `-0` as `0`; None when v is not finite before
 /// or after the scaling.
-fn round(v: f64) -> Option<f64> {
+pub(crate) fn round(v: f64) -> Option<f64> {
     let scaled = v * 1e6;
     if !v.is_finite() || !scaled.is_finite() {
         return None;
@@ -725,7 +773,7 @@ fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
     }
 }
 
-pub(super) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
+pub(crate) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
     match items(v) {
         [a, b, c] => Some([num(Some(a))?, num(Some(b))?, num(Some(c))?]),
         _ => None,

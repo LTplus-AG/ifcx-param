@@ -202,7 +202,7 @@ fn values_that_do_not_match_the_types_are_unsupported() {
 }
 
 #[test]
-fn a_null_result_cell_is_left_open() {
+fn a_null_result_cell_is_unset_cell() {
     let (scope, env, mut values) = setup();
     let row = Row::from([("w".to_string(), Val::Number(1.0))]);
     values.table(
@@ -210,8 +210,17 @@ fn a_null_result_cell_is_left_open() {
         &Table::new(vec!["w".into()], BTreeMap::new()),
         vec![row],
     );
-    let e = eval_in(r#"= lookup(t, [1 m], "k", "exact")"#, &scope, &env, &values).unwrap_err();
-    assert_eq!(e.code, EvalErrorCode::Unsupported);
+    for mode in ["exact", "nearest", "range"] {
+        let text = format!(r#"= lookup(t, [1 m], "k", "{mode}")"#);
+        let e = eval_in(&text, &scope, &env, &values).unwrap_err();
+        assert_eq!(e.code, EvalErrorCode::UnsetCell, "{mode}");
+    }
+    // A branch not taken does not use the cell; a row that is not selected does not either.
+    let untaken = r#"= if(false, lookup(t, [1 m], "k", "exact"), 3)"#;
+    assert_eq!(eval_in(untaken, &scope, &env, &values), Ok(Val::Integer(3)));
+    let miss = r#"= lookup(t, [2 m], "k", "exact")"#;
+    let e = eval_in(miss, &scope, &env, &values).unwrap_err();
+    assert_eq!(e.code, EvalErrorCode::LookupMiss);
 }
 
 #[test]

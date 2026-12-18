@@ -90,6 +90,28 @@ fn a_lookup_that_selects_no_row_fails() {
     assert_eq!(d[0].path.as_deref(), Some("#/derived/x/expr"));
 }
 
+/// Using a `null` cell is `unsetCell` (Annex C item 60): at the member that holds the lookup, and
+/// a check that reaches it fails. A derived value nothing reads raises nothing.
+#[test]
+fn a_lookup_that_reads_a_null_cell_fails() {
+    let opened = SIZES.replace(r#""v": 20"#, r#""v": null"#);
+    let width = r#"[{"op": "block", "material": "= mat", "x": "= [0 m, lookup(sizes, [2 m], \"v\", \"exact\") * 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}]"#;
+    let Err(d) = derived_values(&definition("t", &opened, "{}", width)) else {
+        panic!("evaluates")
+    };
+    assert_eq!(d[0].kind, Some("evaluation"));
+    assert_eq!(d[0].code, Some("unsetCell"));
+    assert_eq!(d[0].path.as_deref(), Some("#/representations/0/ops/0/x"));
+    let derived =
+        r#"{"v": {"type": "integer", "expr": "= lookup(sizes, [2 m], \"v\", \"exact\")"}}"#;
+    let unread = derived_values(&definition("t", &opened, derived, BLOCK)).unwrap();
+    assert!(!unread.contains_key("v"), "{unread:?}");
+    let Err(d) = derived_values(&definition("t", &opened, derived, &reading(&["v"]))) else {
+        panic!("evaluates")
+    };
+    assert_eq!(d[0].code, Some("unsetCell"));
+}
+
 #[test]
 fn a_lookup_table_that_breaks_a_rule_does_not_load() {
     let bad_type =

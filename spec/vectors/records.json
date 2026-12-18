@@ -1,5 +1,13 @@
 {
   "spec": "spec/hashes-records.md#worked-examples",
+  "documents": [
+    {
+      "name": "bracket",
+      "text": "{\"class\":\"IfcDiscreteAccessory\",\"form\":\"canonical\",\"id\":\"example.org/test/bracket\",\"inputs\":{\"depth\":{\"default\":{\"q\":\"20\",\"u\":\"mm\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"plate\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"list\"}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097"
+    }
+  ],
   "trig": [
     {
       "fn": "tan",
@@ -390,6 +398,104 @@
           }
         }
       }
+    },
+    {
+      "name": "bracket, no material and no part",
+      "definition": "example.org/test/bracket@1.0.0",
+      "digest": "sha256-92bc6d3d5e7e7915116c2d4451ff56fc5bf85d240a69ce18df2d980878acd097",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [0, 1],
+                "y": [0, 1],
+                "z": [0, 0.02]
+              }
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "records": [0],
+          "inherits": {}
+        }
+      }
+    },
+    {
+      "name": "lever handle as a flex case, the default URI material",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "digest": "sha256-304c23bed51decaec839fa4f6ed093d25c0988d8c412128d5155bf3a2bf9321b",
+      "values": {},
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "records": {
+        "representations": {
+          "Body": [
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/0",
+              "frames": [],
+              "block": {
+                "x": [-0.026, 0.026],
+                "y": [-0.026, 0.026],
+                "z": [0, 0.01]
+              },
+              "material": {
+                "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"
+              },
+              "part": "material"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/1",
+              "frames": [],
+              "block": {
+                "x": [-0.008, 0.008],
+                "y": [-0.008, 0.008],
+                "z": [0.01, 0.045]
+              },
+              "material": {
+                "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"
+              },
+              "part": "material"
+            },
+            {
+              "record": "extrude",
+              "path": "#/representations/0/ops/2",
+              "frames": [],
+              "block": {
+                "x": [-0.01, 0.01],
+                "y": [-0.008, 0.12],
+                "z": [0.045, 0.065]
+              },
+              "material": {
+                "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL"
+              },
+              "part": "material"
+            }
+          ]
+        }
+      },
+      "partition": {
+        "Body": {
+          "representation": "Body",
+          "part": "material",
+          "records": [0, 1, 2],
+          "inherits": {}
+        }
+      },
+      "flex": true
     }
   ]
 }

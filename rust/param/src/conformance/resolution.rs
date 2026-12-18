@@ -380,35 +380,6 @@ fn same(what: &str, got: &Value, want: Option<&Value>) -> Result<(), String> {
     }
 }
 
-/// Where `a` and `b` first differ, each number compared bit for bit (`-0` is not `0`): the JSON
-/// Pointer and both sides, a number as its `f64` debug form; `None` when equal.
-fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
-    let here = || Some(format!("at {at:?}, {} against {}", show(a), show(b)));
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) if x.to_bits() != y.to_bits() => here(),
-        (Value::Number(_), Value::Number(_)) => None,
-        (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => x
-            .iter()
-            .zip(y.values())
-            .find_map(|((k, v), w)| differ(v, w, &format!("{at}/{k}"))),
-        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
-            .iter()
-            .zip(y)
-            .enumerate()
-            .find_map(|(i, (v, w))| differ(v, w, &format!("{at}/{i}"))),
-        _ if a == b => None,
-        _ => here(),
-    }
-}
-
-/// A value for a message: a number as its `f64` debug form, which keeps `-0.0`.
-fn show(v: &Value) -> String {
-    match v {
-        Value::Number(x) => format!("{x:?}"),
-        other => canon(other),
-    }
-}
-
 /// `v` with every `{"real": "<decimal>"}` replaced by the double it rounds to.
 fn real(v: &Value) -> Result<Value, String> {
     Ok(match v {

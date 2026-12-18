@@ -312,6 +312,7 @@ failures does not enter a case.
 `spec/tools/check-load.mjs` checks the file's shape: unique ids, sections that name a heading,
 documents and bundle definitions the schemas accept, codes of kind `load` in the registry, paths whose parent member is in
 the document, and the order. It also checks `pins` and `meshes` as [Vectors](#vectors) states them,
-and that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
-representation. The JavaScript tools have no full loader; the crate's conformance
+that a case expects `notPinned` exactly at each literal digest off `pins` of a `mesh` op in a
+representation, and `ifcBound` exactly at each `ifc` attribute whose literal is outside its
+[IFC bound](settable-attributes.md#decisions). The JavaScript tools have no full loader; the crate's conformance
 runner checks each case's outcome.
