@@ -39,7 +39,7 @@ expression.
 
 | Code | Kind | Step | Condition | Defined at |
 |---|---|---|---|---|
-| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, a polygon's signed area or extent that overflows ([O7](ops.md#decisions)), and a `rectangle` or `block` cap whose width or height overflows ([Cap triangulation](ops.md#cap-triangulation)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
+| `nonFinite` | evaluation | any; for a mesh coordinate, [E1](evaluation.md#decisions) | a result that is not finite; a mesh coordinate that is not finite before or after the scaling for rounding, or an outline point that is not finite, a polygon's signed area or extent that overflows ([O7](ops.md#decisions)), a point or a cap's extent that overflows once a profile's own `at` places the outline, and a `rectangle` or `block` cap whose width or height overflows ([Cap triangulation](ops.md#cap-triangulation)) | [Types and numerics](types-numerics.md#binary64-arithmetic), [Op catalogue](ops.md#geometry-calls) |
 | `divisionByZero` | evaluation | any | `/`, `div` or `mod` by zero | [Types and numerics](types-numerics.md#operators) |
 | `sqrtNegative` | evaluation | any | `sqrt` of a negative | [Builtin catalogue](builtins.md#catalogue) |
 | `integerOverflow` | evaluation | any | an integer result past ±(2^53 − 1) | [Types and numerics](types-numerics.md#integers) |
@@ -65,9 +65,10 @@ expression.
 | `nonPositiveSize` | evaluation | 6 | a size, `radius` or `depth` that is not positive | same |
 | `hollowWall` | evaluation | 6 | a hollow profile's `wall` of zero or below, or not below its `radius` or half its smaller side | same |
 | `frameAxis` | evaluation | 6 | an `axis` or `refDirection` whose sum of squares is not a normal finite binary64, or the two not orthogonal | [Frames](transforms-identity.md#frames) |
+| `profileFrame` | evaluation | 6 | a profile op's own `at` that leaves the profile plane: an `origin` with a z, an `axis` with an x or y, or a `refDirection` with a z, at that member | [Profile frames](transforms-identity.md#profile-frames) |
 | `revolveAngle` | evaluation | 6 | a revolve `angle` outside (0, 360 deg] | [Op catalogue](ops.md#ops) |
-| `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0 | same |
-| `capTriangulation` | evaluation | 6 | a required rectangle cap has no ear after the outline is rounded to binary64, at `profile` or at the op for a `block` | [Cap triangulation](ops.md#cap-triangulation) |
+| `revolveProfile` | evaluation | 6 | a revolve profile reaching x < 0, as its own `at` places it | same |
+| `capTriangulation` | evaluation | 6 | a required rectangle cap, or the cap of a `polygon` placed by its own `at`, has no ear after the outline is rounded to binary64, at `profile` or at the op for a `block` | [Cap triangulation](ops.md#cap-triangulation) |
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |

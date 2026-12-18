@@ -163,6 +163,12 @@
       "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/holder\",\"inputs\":{\"frame\":{\"default\":{\"definition\":\"example.org/test/frame@1.0.0\",\"digest\":\"sha256-9bf8f71d6df4a11e7fa1af2b7dee9e2150f3b8cb3952e7ad9e1f800439311279\",\"values\":{}},\"type\":{\"slot\":{\"class\":\"IfcBuildingElementProxy\",\"requires\":{}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"mount\",\"op\":\"use\",\"slot\":\"frame\"}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
       "digest": "sha256-cdfd78ffbadff09120431491f1edeffb0528b927ff9bf647acbafded1aec68bb"
+    },
+    {
+      "name": "placed profiles",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/placed-profiles\",\"inputs\":{\"shift\":{\"default\":{\"q\":\"100\",\"u\":\"mm\"},\"type\":\"length\"},\"turn\":{\"default\":{\"q\":\"30\",\"u\":\"deg\"},\"type\":\"angle\"},\"unread\":{\"default\":{\"q\":\"1\",\"u\":\"m\"},\"type\":\"length\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"at\":{\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},{\"args\":[3,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"bar\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"cos\"},{\"args\":[{\"args\":[\"turn\"],\"op\":\"ref\"}],\"op\":\"sin\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangle\",\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"plate\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-2],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[3],\"op\":\"lit\"},{\"args\":[4],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"polygon\",\"points\":{\"args\":[{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[2,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},{\"args\":[{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}],\"op\":\"list\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"frame\",\"op\":\"extrude\",\"profile\":{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"rectangleHollow\",\"wall\":{\"args\":[0.1,{\"m\":1}],\"op\":\"lit\"},\"x\":{\"args\":[2,{\"m\":1}],\"op\":\"lit\"},\"y\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}}},{\"depth\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"id\":\"rod\",\"op\":\"extrude\",\"profile\":{\"at\":{},\"op\":\"circle\",\"radius\":{\"args\":[0.5,{\"m\":1}],\"op\":\"lit\"}}},{\"angle\":{\"args\":[1.5707963267948966,{\"rad\":1}],\"op\":\"lit\"},\"id\":\"elbow\",\"op\":\"revolve\",\"profile\":{\"at\":{\"origin\":{\"args\":[{\"args\":[\"shift\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"op\":\"circleHollow\",\"radius\":{\"args\":[0.02,{\"m\":1}],\"op\":\"lit\"},\"wall\":{\"args\":[0.002,{\"m\":1}],\"op\":\"lit\"}}}]}],\"version\":\"1.0.0\"}",
+      "canonical": true,
+      "digest": "sha256-bc400332bae46f603db1eae81183b099f7d044f872405fbfc5f789ddeacc4a25"
     }
   ],
   "evaluation": [
@@ -6300,6 +6306,28 @@
       },
       "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-ec5b20248acbc149501e9ecdbc0c46a442c23660f7ce3df98c85c73271dfd40f\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"slots\":{\"frame\":\"sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39\",\"frame.bracket\":\"sha256-f03534aded2a1fe3094b0fb53ec99a6bc24378c99dc781b33ace6731c29507da\"},\"uses\":{\"mount\":\"sha256-3772e28d0afbae5316786189d209f172754067fde38a912a87f5802d7eafff39\",\"mount/brace\":\"sha256-f03534aded2a1fe3094b0fb53ec99a6bc24378c99dc781b33ace6731c29507da\"},\"v\":\"ifcx-param-body/1\",\"values\":{\"frame\":{\"definition\":\"example.org/test/frame\",\"values\":{\"braced\":true,\"bracket\":{\"definition\":\"example.org/test/bracket\",\"values\":{}}}}}}",
       "digest": "sha256-407d3f748fdeab61c5da151d5fa2f41a01c64df9e67f98457f486fd724d43376"
+    },
+    {
+      "name": "placed profiles Body, values only a profile frame reads",
+      "definition": "example.org/test/placed-profiles@1.0.0",
+      "representation": "Body",
+      "given": {},
+      "preimage": {
+        "v": "ifcx-param-body/1",
+        "language": "ifcx-param/1.0",
+        "definition": "sha256-e1310c6dd9ef8fc9b58d9386635006ec915d6e7627be3f70232e2d0e95897f29",
+        "uses": {},
+        "packages": {},
+        "representation": "Body",
+        "values": {
+          "turn": 0.5235987755982988,
+          "shift": 0.1
+        },
+        "context": {},
+        "cuts": []
+      },
+      "bytes": "{\"context\":{},\"cuts\":[],\"definition\":\"sha256-e1310c6dd9ef8fc9b58d9386635006ec915d6e7627be3f70232e2d0e95897f29\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"representation\":\"Body\",\"uses\":{},\"v\":\"ifcx-param-body/1\",\"values\":{\"shift\":0.1,\"turn\":0.5235987755982988}}",
+      "digest": "sha256-bfb007c213efc6dd5d489b1b526d182b52e86477d963b7d5825da3f5fa6d7265"
     }
   ],
   "dependencies": [

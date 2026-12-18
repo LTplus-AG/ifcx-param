@@ -11,7 +11,7 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::bake::{marker, normal_length, orthogonal, profile_outline, Placement};
+use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
@@ -69,7 +69,8 @@ pub enum Failure {
         /// `nonFinite` (an outline point or a cap's width or height, at the profile or the
         /// `block`, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `portPhases`, `ifcBound`, or the registry code an expression raises.
+        /// `frameAxis`, `profileFrame`, `portPhases`, `ifcBound`, or the registry code an
+        /// expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
         path: String,
@@ -1398,7 +1399,11 @@ impl Run<'_> {
                 }
                 // Even strictly increasing intervals can have a zero orientation after rounding.
                 let [[x0, x1], [y0, y1], _] = bounds;
-                self.check_cap(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], &op.path)?;
+                self.check_cap(
+                    polygon::rectangle_cap,
+                    &[[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+                    &op.path,
+                )?;
                 r.insert("block".into(), Value::Object(block));
             }
             Solid::Extrude { profile, depth } => {
@@ -1411,7 +1416,7 @@ impl Run<'_> {
                 let Some((prof, outline)) = self.profile(profile, &op.path)? else {
                     return Ok(None);
                 };
-                self.rectangle_cap(&prof, &outline, &p("profile"))?;
+                self.profile_cap(&prof, &outline, &p("profile"))?;
                 r.insert("profile".into(), prof);
             }
             Solid::Revolve { profile, angle } => {
@@ -1431,7 +1436,7 @@ impl Run<'_> {
                     return Err(Self::fail(p("profile"), "revolveProfile"));
                 }
                 if !matches!(a, Val::Number(x) if x == std::f64::consts::TAU) {
-                    self.rectangle_cap(&prof, &outline, &p("profile"))?;
+                    self.profile_cap(&prof, &outline, &p("profile"))?;
                 }
                 r.insert("profile".into(), prof);
             }
@@ -1466,8 +1471,10 @@ impl Run<'_> {
     }
 
     /// The record and outlines of the profile an op at `path` holds, or None when its `when`
-    /// is false: its members in name order, then the conditions between them and its outline
-    /// points (O7).
+    /// is false: its own frame, which comes first in name order, its other members, then its
+    /// outline as the frame places it (`spec/ops.md`, Placed outlines). The record's other
+    /// members are the unplaced ones, with the frame as its `frame` when the op has an `at`
+    /// (`spec/hashes-records.md`, H1).
     fn profile(
         &mut self,
         profile: &Profile,
@@ -1479,10 +1486,43 @@ impl Run<'_> {
                 return Ok(None);
             }
         }
-        if profile.op == "polygon" {
+        let at = profile.at.as_ref();
+        let frame = at.map(|at| self.profile_frame(at, &pp("at"))).transpose()?;
+        let (mut record, mut outline) = match profile.op {
             // Its one member, `points` (`PROFILES`).
-            return self.polygon(&profile.members[0].1, &pp("points")).map(Some);
+            "polygon" => self.polygon(&profile.members[0].1, &pp("points"))?,
+            _ => self.sized_profile(profile, path)?,
+        };
+        if let Some(frame) = frame {
+            outline = Placement::of(&frame).outline(outline);
+            if !outline.is_finite() {
+                return Err(Self::fail(format!("{path}/profile"), "nonFinite"));
+            }
+            if let Value::Object(members) = &mut record {
+                members.insert("frame".into(), frame);
+            }
         }
+        Ok(Some((record, outline)))
+    }
+
+    /// A profile op's own `at`, evaluated and valid, then tested to keep the profile plane:
+    /// `profileFrame` at the first member that leaves it.
+    fn profile_frame(&mut self, at: &Frame, path: &str) -> Result<Value, Failure> {
+        let frame = self.frame(at, path)?;
+        match leaves_plane(&frame) {
+            Some(m) => Err(Self::fail(format!("{path}/{m}"), "profileFrame")),
+            None => Ok(frame),
+        }
+    }
+
+    /// The record members and unplaced outlines of any profile but a `polygon`: its members in
+    /// name order, then the conditions between them and its outline points (O7).
+    fn sized_profile(
+        &mut self,
+        profile: &Profile,
+        path: &str,
+    ) -> Result<(Value, Outline), Failure> {
+        let pp = |m: &str| format!("{path}/profile/{m}");
         let mut prof = BTreeMap::from([("profile".to_string(), Value::String(profile.op.into()))]);
         let origin = match &profile.origin {
             Some(o) => json(&self.eval(o, &pp("origin"))?),
@@ -1516,29 +1556,38 @@ impl Run<'_> {
         // tool tests them (O7).
         let prof = Value::Object(prof);
         let outline = profile_outline(&prof)
-            .filter(|o| o.points().flatten().all(|v| v.is_finite()))
+            .filter(Outline::is_finite)
             .ok_or_else(|| Self::fail(format!("{path}/profile"), "nonFinite"))?;
-        Ok(Some((prof, outline)))
+        Ok((prof, outline))
     }
 
-    // A rectangle can collapse when its origin is added in binary64 (#57).
-    // Polygons have already passed ear clipping as a profile condition.
-    fn rectangle_cap(
+    // A rectangle can collapse when its origin is added in binary64 (#57), and any outline when
+    // its profile's own frame places it.
+    // Other polygons have already passed ear clipping as a profile condition.
+    fn profile_cap(
         &mut self,
         profile: &Value,
         outline: &Outline,
         path: &str,
     ) -> Result<(), Failure> {
         if let Outline::Polygon(points) = outline {
-            if matches!(profile.get_member("profile"), Some(Value::String(k)) if k == "rectangle") {
-                self.check_cap(points, path)?;
+            let kind = profile.get_member("profile");
+            if profile.get_member("frame").is_some() {
+                self.check_cap(polygon::placed_cap, points, path)?;
+            } else if matches!(kind, Some(Value::String(k)) if k == "rectangle") {
+                self.check_cap(polygon::rectangle_cap, points, path)?;
             }
         }
         Ok(())
     }
 
-    fn check_cap(&mut self, points: &[[f64; 2]], path: &str) -> Result<(), Failure> {
-        polygon::rectangle_cap(points, &mut self.steps).map_err(|e| match e {
+    fn check_cap(
+        &mut self,
+        cap: fn(&[[f64; 2]], &mut Steps) -> Result<(), Invalid>,
+        points: &[[f64; 2]],
+        path: &str,
+    ) -> Result<(), Failure> {
+        cap(points, &mut self.steps).map_err(|e| match e {
             Invalid::Tripped => Failure::Pending { path: path.into() },
             Invalid::NonFinite(_) => Self::fail(path.into(), "nonFinite"),
             Invalid::Polygon(_) => Self::fail(path.into(), "capTriangulation"),

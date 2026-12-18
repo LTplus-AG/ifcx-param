@@ -67,18 +67,19 @@ impl Steps {
     }
 }
 
-/// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them.
+/// One profile's outlines in the profile plane, as `spec/ops.md` Outlines gives them, placed by
+/// the profile's own frame when it has one (Placed outlines): a kernel never sees that frame.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Outline {
-    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, a `polygon` or a
-    /// `block`.
+    /// A polygonal outline without a hole, counter-clockwise: a `rectangle`, whose sides its own
+    /// frame may turn off the axes, a `polygon` or a `block`.
     Polygon(Vec<[f64; 2]>),
     /// A `circle`: its ring of 16 points and its centre.
     Circle {
-        /// The ring, point k at angle (2π × k) / 16.
+        /// The ring, point k at angle (2π × k) / 16 before the profile's own frame places it.
         ring: Vec<[f64; 2]>,
-        /// The centre, the profile's `origin`.
+        /// The centre, the profile's `origin`, placed as the ring is.
         centre: [f64; 2],
     },
     /// A `rectangleHollow` or `circleHollow`: the outer and the inner outline, with as many
@@ -100,6 +101,15 @@ impl Outline {
             Self::Hollow { outer, inner } => (outer, inner),
         };
         outer.iter().chain(inner)
+    }
+
+    /// Whether every point is finite, a circle's centre included.
+    pub(crate) fn is_finite(&self) -> bool {
+        let centre = match self {
+            Self::Circle { centre, .. } => Some(centre),
+            _ => None,
+        };
+        self.points().chain(centre).flatten().all(|v| v.is_finite())
     }
 }
 
@@ -154,8 +164,9 @@ pub trait Kernel {
 /// in the rules' order. A polygonal cap with no ear (Cap triangulation) gives
 /// [`KernelFailure::Rejected`]; bake finds that case before it calls the kernel. The cap
 /// assumes an outline that passed its tests: a `polygon` those of O7, the extent bound among
-/// them, and a `rectangle` or `block` a finite width and height. Past them an orientation can
-/// overflow and the cap is not the rules' one.
+/// them, a `rectangle` or `block` a finite width and height, and any outline its profile's own
+/// frame placed the extent bound of a `polygon`. Past them an orientation can overflow and the
+/// cap is not the rules' one.
 ///
 /// [`Evaluation::bake`](crate::definition::Evaluation::bake) checks every kernel mesh against
 /// exactly this result with exact `f64` equality, so a kernel may return it unchanged.
@@ -245,8 +256,8 @@ fn rules(outline: &Outline, [z0, z1]: [f64; 2]) -> Option<Mesh> {
 /// Tessellation and the pinned `sin` and `cos`. An `angle` outside (0, 2π] and a partial turn's
 /// polygonal cap with no ear give [`KernelFailure::Rejected`]. Evaluation finds a bad angle and a `polygon`
 /// with no ear (O7). A full turn builds no caps, so no cap is clipped (Cap triangulation, ruled
-/// 2026-12-11). A partial turn's `rectangle` cap with no ear fails evaluation with
-/// `capTriangulation` at the profile (#57).
+/// 2026-12-11). A partial turn's cap with no ear, of a `rectangle` or of a `polygon` its own
+/// frame placed, fails evaluation with `capTriangulation` at the profile (#57).
 ///
 /// ```
 /// use ifcx_param::kernel::{spec_revolve, Outline};

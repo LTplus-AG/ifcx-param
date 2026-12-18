@@ -26,7 +26,7 @@ const errorOf = (f) => {
 const mapVals = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 const strFrame = (f) => mapVals(f, S);
 const numFrame = (f) => mapVals(f, N);
-const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : S(v)));
+const strOp = (o) => mapVals(o, (v, k) => (k === 'op' ? v : k === 'profile' ? strOp(v) : k === 'at' ? strFrame(v) : S(v)));
 const SOLIDS = { block: G.block, extrude: G.extrude, revolve: G.revolve };
 const solid = (op) => {
   if (!Object.hasOwn(SOLIDS, op.op)) throw new Error(`no solid op ${op.op}`);
@@ -125,6 +125,9 @@ const mCase = (name, op, frames = []) => {
 // The largest extent e with 2 × (e × e) finite, and the next double (O7, ruled 2026-12-11).
 const EXTENT = 9.480751908109176e153; const EXTENT_OVER = 9.480751908109177e153;
 const DEG90 = Math.PI / 2;
+// Frames that keep the profile plane: turned about z, and turned over (local z along the plane's -z).
+const turned = (origin, refDirection) => ({ origin, axis: [0, 0, 1], refDirection });
+const over = (origin, refDirection) => ({ origin, axis: [0, 0, -1], refDirection });
 const door = [[0, 0], [0.05, 0], [0.05, 2.05], [0.95, 2.05], [0.95, 0], [1, 0], [1, 2.1], [0, 2.1]];
 const meshes = {
   spec: 'spec/ops.md#meshes',
@@ -174,6 +177,31 @@ const meshes = {
     mCase('revolve of a hollow circle by 45 deg in the frame of a group (pipe elbow)', { op: 'revolve', angle: DEG90 / 2,
       profile: { op: 'circleHollow', radius: 0.014, wall: 0.0012, origin: [0.042, 0] } },
       [{ origin: [-0.042, 0, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] }, { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }]),
+    // Ring 10 is at x -382683432.365089; (a x j) / m and a x (j / m) differ there after rounding.
+    mCase('revolve of a triangle by 270 deg at radius 1e9, 24 segments: the sweep angle is (a x j) / m',
+      { op: 'revolve', angle: 270 * 0.017453292519943295, profile: { op: 'polygon', points: [[1e9, 0], [1000000001, 0], [1e9, 1]] } }),
+    // A profile op's own `at` (Annex C item 54).
+    mCase('extrude of a rectangle in its own frame, inside the frame of the extrude', { op: 'extrude', depth: 0.5,
+      profile: { op: 'rectangle', at: turned([0.5, 0.25, 0], [3, 4, 0]), x: 2, y: 1, origin: [-1, -0.5] } },
+      [{ origin: [1, 2, 3], axis: [0, -1, 0], refDirection: [1, 0, 0] }]),
+    mCase('extrude of a polygon whose cap differs once its frame has placed it: the ears read the placed outline',
+      { op: 'extrude', depth: 1, profile: { op: 'polygon', at: turned([0.1, 0.2, 0], [2, 1, 0]), points: [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]] } }),
+    mCase('extrude of a concave polygon turned over by its frame: the placed outline is reversed', { op: 'extrude', depth: 0.1,
+      profile: { op: 'polygon', at: over([0.25, 0, 0], [1, 0, 0]), points: door } }),
+    mCase('extrude of a hollow rectangle offset by its frame, which has an origin only', { op: 'extrude', depth: 1,
+      profile: { op: 'rectangleHollow', at: { origin: [0.1, -0.2, 0] }, x: 2, y: 1, wall: 0.2 } }),
+    mCase('extrude of a circle turned over by its frame', { op: 'extrude', depth: 1,
+      profile: { op: 'circle', at: over([1, 2, 0], [0, 2, 0]), radius: 0.5, origin: [0.25, 0] } }),
+    mCase('revolve of a rectangle that only its frame brings to x >= 0', { op: 'revolve', angle: DEG90,
+      profile: { op: 'rectangle', at: turned([1, 0, 0], [0, 1, 0]), x: 1, y: 0.5, origin: [0, -0.5] } }),
+    mCase('revolve of a circle offset by its frame, a centre point for each cap', { op: 'revolve', angle: DEG90,
+      profile: { op: 'circle', at: { origin: [0.2, 0.1, 0] }, radius: 0.05 } }),
+    mCase('revolve of a hollow circle turned over by its frame', { op: 'revolve', angle: DEG90 / 2,
+      profile: { op: 'circleHollow', at: over([0.1, 0, 0], [3, 4, 0]), radius: 0.05, wall: 0.01 } }),
+    mCase('revolve of a hollow rectangle turned over by its frame, by 360 deg', { op: 'revolve', angle: 2 * Math.PI,
+      profile: { op: 'rectangleHollow', at: over([1, 1, 0], [1, 0, 0]), x: 0.2, y: 0.1, wall: 0.02 } }),
+    mCase('revolve of a polygon turned over by its frame', { op: 'revolve', angle: DEG90,
+      profile: { op: 'polygon', at: over([3, 0, 0], [-1, 0, 0]), points: [[0, 0], [2, 0], [2, 1]] } }),
   ],
   errors: [
     ['block interval not increasing', { op: 'block', x: [0, 0], y: [0, 1], z: [0, 1] }],
@@ -207,6 +235,29 @@ const meshes = {
     ['block whose width and height are not finite', { op: 'block', x: [-1e308, 1e308], y: [-1e308, 1e308], z: [0, 1] }],
     ['revolve polygon with one point at x < 0', { op: 'revolve', angle: 1.5707963267948966,
       profile: { op: 'polygon', points: [[1, 0], [2, 0], [2, 1], [-0.1, 1]] } }],
+    ['extrude depth zero with a polygon whose edges cross: the depth comes first (O7)', { op: 'extrude', depth: 0,
+      profile: { op: 'polygon', points: [[0, 0], [1, 1], [1, 0], [0, 1]] } }],
+    // A profile op's own `at` (Annex C item 54): it keeps the profile plane.
+    ['profile frame whose axis leaves the plane', { op: 'extrude', depth: 1, profile: { op: 'rectangle', at: { axis: [0, 1, 0], refDirection: [1, 0, 0] }, x: 1, y: 1 } }],
+    ['profile frame whose origin leaves the plane', { op: 'extrude', depth: 1, profile: { op: 'circle', at: { origin: [0, 0, 0.1] }, radius: 1 } }],
+    // The exact a . r test passes: 1e-150 x 1e-200 is 0 in binary64.
+    ['profile frame whose refDirection leaves the plane by less than the orthogonality test sees', { op: 'extrude', depth: 1,
+      profile: { op: 'rectangle', at: { axis: [0, 0, 1e-150], refDirection: [1, 0, 1e-200] }, x: 1, y: 1 } }],
+    ['profile frame out of the plane before the conditions of the polygon it places', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', at: { origin: [0, 0, 1] }, points: [[0, 0], [1, 1], [1, 0], [0, 1]] } }],
+    // The conditions of a polygon read its points as given; the tests after them the placed outline.
+    ['polygon of zero area in a frame that would collapse it', { op: 'extrude', depth: 1,
+      profile: { op: 'polygon', at: { origin: [1e17, 0, 0] }, points: [[0, 0], [1, 1], [1, 0], [0, 1]] } }],
+    ['profile frame that takes an outline point past the largest number', { op: 'extrude', depth: 1,
+      profile: { op: 'rectangle', at: { origin: [1e308, 0, 0] }, x: 1, y: 1, origin: [1e308, 0] } }],
+    ['rectangle at x >= 0 that its frame takes to x < 0', { op: 'revolve', angle: DEG90, profile: { op: 'rectangle', at: { origin: [-0.5, 0, 0] }, x: 1, y: 1 } }],
+    ['rectangle at x >= 0 that its frame turns over to x < 0', { op: 'revolve', angle: DEG90,
+      profile: { op: 'rectangle', at: over([0, 0, 0], [-1, 0, 0]), x: 1, y: 1 } }],
+    ['rectangle that collapses once its frame places it', { op: 'extrude', depth: 1, profile: { op: 'rectangle', at: { origin: [1e17, 0, 0] }, x: 1, y: 1 } }],
+    ['polygon that collapses once its frame places it', { op: 'revolve', angle: DEG90,
+      profile: { op: 'polygon', at: { origin: [1e17, 0, 0] }, points: [[0, 0], [1, 0], [0, 1]] } }],
+    ['placed rectangle whose extent overflows the bound of a polygon', { op: 'extrude', depth: 1,
+      profile: { op: 'rectangle', at: turned([0, 0, 0], [1, 1, 0]), x: 1e200, y: 1 } }],
   ].map(([name, op]) => ({ name, op: strOp(op), error: errorOf(() => G.bake(solid(op), [])) })),
 };
 
@@ -266,7 +317,7 @@ function blockKeepsBounds() {
   if (isDeepStrictEqual(S(r.points), kept.points)) throw new Error('block bounds vector does not tell a block from a rectangle');
 }
 
-// Every profile kind, extruded and revolved, must give a closed mesh (each directed edge once, its
+// Every profile kind, extruded and revolved, in its own frame or none, must give a closed mesh (each directed edge once, its
 // reverse once) with positive volume.
 function closedAndOutward() {
   const profiles = [
@@ -282,9 +333,12 @@ function closedAndOutward() {
     for (const [k, c] of E) if (c !== 1 || E.get((k % n) * n + Math.floor(k / n)) !== 1) throw new Error(`${name}: not closed`);
     if (!(stats(usdMesh(m)).volume > 0)) throw new Error(`${name}: not outward`);
   };
-  for (const p of profiles) {
-    check(`extrude ${p.op}`, G.extrude({ profile: p, depth: 2 }, pinned));
-    for (const deg of [30, 90, 200, 360]) check(`revolve ${p.op} ${deg} deg`, G.revolve({ profile: p, angle: deg * 0.017453292519943295 }, pinned));
+  // Each in no frame of its own, one turned about z and one turned over, all at x > 0.
+  for (const [how, at] of [['', undefined], [' turned', turned([5, 0, 0], [3, 4, 0])], [' turned over', over([5, 0, 0], [3, 4, 0])]]) {
+    for (const profile of profiles.map((p) => ({ ...p, at }))) {
+      check(`extrude ${profile.op}${how}`, G.extrude({ profile, depth: 2 }, pinned));
+      for (const deg of [30, 90, 200, 360]) check(`revolve ${profile.op}${how} ${deg} deg`, G.revolve({ profile, angle: deg * 0.017453292519943295 }, pinned));
+    }
   }
 }
 
