@@ -408,7 +408,11 @@ fn layout(kind: Kind) -> Layout {
             Cases::NotYet(NotYet::Geometry),
         ),
         Kind::Hashes => (HASHES, &["spec"], Cases::Run(hashes::run)),
-        Kind::Records => (&["trig", "examples"], &["spec"], Cases::Run(records::run)),
+        Kind::Records => (
+            &["trig", "examples"],
+            &["spec", "documents"],
+            Cases::Run(records::run),
+        ),
         Kind::Limits => (
             &["cases"],
             &["format", "description", "limits"],
@@ -566,13 +570,13 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
 /// they do not hold, or one outside the slice subset, waits; so does a failed evaluation of a
 /// definition that names `handedness`, when `mirrored`, since the slice evaluates it as
-/// `normal`. Invalid values fail regardless.
+/// `normal`. Invalid values fail regardless. Without a `context`, `values` are a flex case's.
 fn evaluate_case(
     ctx: &Ctx,
     key: &str,
     values: Option<&Value>,
     bake: Option<&Value>,
-    context: &crate::definition::Context,
+    context: Option<&crate::definition::Context>,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
     use crate::definition::{Definition, Failure, LoadError};
     // Absent values are none given; anything else but an object, `null` included, is a bad vector.
@@ -609,7 +613,11 @@ fn evaluate_case(
         .iter()
         .filter_map(|r| string(Some(r)).map(str::to_string))
         .collect();
-    match def.evaluate_in(&owned(values), &profile, context, resolve) {
+    let result = match context {
+        Some(context) => def.evaluate_in(&owned(values), &profile, context, resolve),
+        None => def.flex(&owned(values), &profile, resolve).result,
+    };
+    match result {
         Ok(eval) => Ok(Ok(eval)),
         Err(Failure::Unsupported { .. }) => Ok(Err(NotYet::Subset)),
         // A watchdog is not conformance-tested (`spec/limits.md`): a trip decides nothing.
@@ -1862,7 +1870,7 @@ mod hashes {
             Value::Array(vec![Value::String(rep.to_string())]),
         );
         let bake = Value::Object(profile);
-        let eval = match evaluate_case(ctx, key, Some(given), Some(&bake), &eval_ctx)? {
+        let eval = match evaluate_case(ctx, key, Some(given), Some(&bake), Some(&eval_ctx))? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),
         };
@@ -1907,7 +1915,7 @@ mod hashes {
         let eval_ctx = case_context(case)?;
         let bake = get(pre, "bakeProfile");
         let key = document_key(ctx, case, pin)?;
-        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, &eval_ctx)? {
+        let eval = match evaluate_case(ctx, key, get(case, "given"), bake, Some(&eval_ctx))? {
             Ok(eval) => eval,
             Err(why) => return Ok(Err(Outcome::NotYet(why))),
         };
@@ -1975,7 +1983,8 @@ mod records {
     //! `Kind::Records`: a `trig` entry must be the reference math library's value, bit for bit.
     //! A worked example's definition, found by its digest, evaluated with its `values` under its
     //! `bakeProfile`, must give its `records` and `partition`; a definition outside the slice
-    //! subset waits.
+    //! subset waits. With `flex` the values are a flex case's, so an unset material reads its
+    //! default URI.
 
     use super::*;
     use crate::math;
@@ -1996,6 +2005,7 @@ mod records {
             ("records", Shape::Any),
             ("partition", Shape::Any),
             ("carrier", Shape::Any),
+            ("flex", Shape::Bool),
         ],
         &[],
     );
@@ -2038,12 +2048,14 @@ mod records {
 
     fn example(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
         let digest = string(get(case, "digest")).ok_or("no digest")?;
+        let root = crate::definition::Context::default();
+        let flex = get(case, "flex") == Some(&Value::Bool(true));
         let eval = match evaluate_case(
             ctx,
             digest,
             get(case, "values"),
             get(case, "bakeProfile"),
-            &crate::definition::Context::default(),
+            (!flex).then_some(&root),
         )? {
             Ok(eval) => eval,
             Err(why) => return Ok(Outcome::NotYet(why)),

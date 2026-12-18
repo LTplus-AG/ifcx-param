@@ -167,7 +167,9 @@ The runner relies on these members:
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
-  `values` under its `bakeProfile`, must give its `records` and `partition`.
+  `values` under its `bakeProfile`, must give its `records` and `partition`. With `flex: true`
+  the `values` are a flex case's, so an unset material reads its default URI. `documents` holds
+  definitions that no example carrier embeds, as in `hashes.json`.
 - `Lowering`: a file `scope` (`inputs` as name to type name; `derived`, `tables`, `datums` and
   `contexts` as lists of names; `enums` as name to member ids) and `hosts` (name to ops holding
   `"$value"`). A case has exactly one of `text`, `value` and `valueJson`, an optional `scope` whose
