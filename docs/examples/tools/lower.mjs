@@ -309,24 +309,28 @@ function boundNames(doc) {
     if (n > MAX_NAME) throw Object.assign(new Error(`a name of ${n} characters, past limitName (${MAX_NAME}): ${where.slice(0, 80)}`), { code: 'limitName' });
   };
   // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its
-  // depth below the root, `k` its own name.
-  const ids = (v, section, depth, k) => {
+  // depth below the root, `k` its own name, and `map` whether the object around it is a map of ops
+  // the author keys, where `values` and `label` are names of ops like any other.
+  const ids = (v, section, depth, k, map) => {
     if (depth === 0) return ['id', 'version'];
     if (section === 'enums') return depth === 3 ? ['id'] : [];
     if (section === 'representations' && depth === 2) return ['targetView'];
-    const op = ['representations', 'interface'].includes(section) && !['values', 'label', 'description'].includes(k)
+    const op = ['representations', 'interface'].includes(section) && (map || !['values', 'label', 'description'].includes(k))
       && typeof v.op === 'string' && Object.hasOwn(OPS, v.op);
     return op ? ['id', 'part', 'index'] : [];
   };
-  const stack = [[doc, undefined, 0, '']];
+  const stack = [[doc, undefined, 0, '', false]];
   while (stack.length) {
-    const [v, section, depth, at] = stack.pop();
+    const [v, section, depth, at, map] = stack.pop();
+    let op = false;
     if (v === null || typeof v !== 'object') continue;
     if (!Array.isArray(v)) {
       for (const k of Object.keys(v)) fits(k, k);
-      for (const k of ids(v, section, depth, at)) if (typeof v[k] === 'string') fits(v[k], k);
+      const named = ids(v, section, depth, at, map);
+      op = named.includes('part');
+      for (const k of named) if (typeof v[k] === 'string') fits(v[k], k);
     }
-    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k]);
+    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k, !op && ['cases', 'envelopes', 'voids'].includes(at)]);
   }
 }
 // AST depth: the nodes on the longest root-to-leaf path, a lit's arguments adding none; visitAst checks it.

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use super::ast::{Lit, Node, NodeKind};
 use super::types::{Table, Type, Typed};
 use super::units::{norm, Big, MAX_INTEGER};
-use super::{nfc, Span};
+use super::{chars_past, nfc, Span};
 use crate::math;
 
 /// The string cap of the spec sketch's Resource limits, in code points.
@@ -1023,14 +1023,7 @@ fn over_cap(len: usize) -> EvalError {
 }
 
 fn capped_ref(s: &str) -> Result<(), EvalError> {
-    // A string has no more code points than bytes.
-    if s.len() > MAX_STRING {
-        let len = s.chars().count();
-        if len > MAX_STRING {
-            return Err(over_cap(len));
-        }
-    }
-    Ok(())
+    chars_past(s, MAX_STRING).map_or(Ok(()), |len| Err(over_cap(len)))
 }
 
 fn capped(s: String) -> Result<Val, EvalError> {

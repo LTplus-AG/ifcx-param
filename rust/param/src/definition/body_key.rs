@@ -43,7 +43,7 @@ fn preimage_for(
     root_node: Option<(&Nodes<'_>, usize)>,
     meter: &Meter<'_>,
 ) -> Result<Value, Failure> {
-    meter.exhausted("#")?;
+    meter.exhausted(|| "#".into())?;
     let mut seen = BTreeSet::new();
     let mut read_sites = BTreeSet::new();
     let mut slots = BTreeMap::new();
@@ -274,7 +274,7 @@ fn collect_slot_tree(
     meter: &Meter<'_>,
 ) -> Result<(), Failure> {
     // A definition expands at each of its sites, so the slot paths can outgrow the documents.
-    meter.exhausted("#")?;
+    meter.exhausted(|| "#".into())?;
     let cand_def = nodes.def(cand_idx);
     if cand_def.reads_handedness {
         root_reads.insert("handedness".into());

@@ -11,9 +11,10 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 
 use super::{LoadError, SourceSpan};
+use crate::expr::chars_past;
 
 /// The load errors one report holds.
-pub(super) const MAX_ERRORS: usize = 1_000;
+pub(crate) const MAX_ERRORS: usize = 1_000;
 
 /// The characters (code points) of a field path, its `#` included, that a report keeps.
 pub(super) const MAX_PATH: usize = 4_096;
@@ -39,7 +40,7 @@ impl<E> LoadErrors<E> {
 
     /// The members found that the crate does not support yet, counted as [`LoadErrors::total`]
     /// counts load errors. They are no load errors.
-    pub fn unsupported(&self) -> usize {
+    pub(crate) fn unsupported(&self) -> usize {
         self.unsupported
     }
 
@@ -103,6 +104,13 @@ struct First {
 
 impl First {
     fn push(&mut self, e: LoadError) {
+        if self.kept.len() == MAX_ERRORS {
+            let last = self.kept.last_key_value().map(|((path, ..), _)| path);
+            if last.is_some_and(|last| e.path().encode_utf16().gt(last.iter().copied())) {
+                self.total += 1;
+                return;
+            }
+        }
         let code = e.registry_code();
         let rank = CHARGES.iter().position(|c| *c == code);
         let path = e.path().encode_utf16().collect();
@@ -137,20 +145,20 @@ impl Found {
                 source,
                 ..
             } => {
-                cut(path, MAX_PATH - 1);
-                cut(message, MAX_PATH);
+                cut(path, 1);
+                cut(message, 0);
                 if let Some(SourceSpan { pointer, .. }) = source {
-                    cut(pointer, MAX_PATH - 1);
+                    cut(pointer, 1);
                 }
                 self.invalid.push(e);
             }
             LoadError::Unsupported { path, what } => {
-                cut(path, MAX_PATH - 1);
-                cut(what, MAX_PATH);
+                cut(path, 1);
+                cut(what, 0);
                 self.unsupported.push(e);
             }
             LoadError::Pending { path } => {
-                cut(path, MAX_PATH - 1);
+                cut(path, 1);
                 self.pending.get_or_insert(e);
             }
         }
@@ -211,20 +219,16 @@ impl Found {
     }
 }
 
-/// Cuts `s` to its first `max` characters, with `…` and the characters it had in parentheses after
-/// them; leaves it alone when it has no more than `max`. A field path's `#`, which `s` leaves out,
-/// counts in both numbers when `max` is below [`MAX_PATH`].
-fn cut(s: &mut String, max: usize) {
-    // No character takes less than a byte.
-    if s.len() <= max {
-        return;
-    }
-    let Some((at, _)) = s.char_indices().nth(max) else {
+/// Cuts `s` to [`MAX_PATH`] characters, with `…` and the characters it had in parentheses after
+/// them. `hidden` characters more count in both: 1 for a field path, whose `#` `s` leaves out.
+fn cut(s: &mut String, hidden: usize) {
+    let max = MAX_PATH - hidden;
+    let Some(length) = chars_past(s, max) else {
         return;
     };
-    let length = s.chars().count() + (MAX_PATH - max);
+    let at = s.char_indices().nth(max).map_or(s.len(), |(at, _)| at);
     s.truncate(at);
-    s.push_str(&format!("…({length})"));
+    s.push_str(&format!("…({})", length + hidden));
     s.shrink_to_fit();
 }
 

@@ -365,7 +365,6 @@ impl ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>
 pub fn ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>::report_within(&self, max: usize) -> ifcx_param::jcs::Value
 impl<E> ifcx_param::definition::LoadErrors<E>
 pub fn ifcx_param::definition::LoadErrors<E>::total(&self) -> usize
-pub fn ifcx_param::definition::LoadErrors<E>::unsupported(&self) -> usize
 impl core::convert::From<ifcx_param::definition::LoadError> for ifcx_param::definition::LoadErrors
 pub fn ifcx_param::definition::LoadErrors::from(e: ifcx_param::definition::LoadError) -> Self
 impl<'a, E> core::iter::traits::collect::IntoIterator for &'a ifcx_param::definition::LoadErrors<E>

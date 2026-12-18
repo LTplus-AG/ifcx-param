@@ -10,11 +10,22 @@ use std::iter::Enumerate;
 use std::slice;
 
 use super::report::{Found, LoadErrors};
-use super::{coded, token, OPS};
+use super::{coded, token, Member as _, OPS};
+use crate::expr::chars_past;
 use crate::jcs::Value;
 
 /// `limitName`: the characters (code points) of a name.
 const MAX_NAME: usize = 256;
+
+/// The members of an op whose strings are ids.
+const OP_IDS: &[&str] = &["id", "part", "index"];
+
+/// A step of a field path.
+#[derive(Clone, Copy)]
+enum Step<'a> {
+    Item(usize),
+    Member(&'a str),
+}
 
 /// An array or object being walked.
 enum Items<'a> {
@@ -22,10 +33,10 @@ enum Items<'a> {
     Object(btree_map::Iter<'a, String, Value>),
 }
 
-/// One open array or object: its own token in the path, what is left of it, and which of its
-/// string members are ids.
+/// One open array or object: the step to it, what is left of it, and which of its string
+/// members are ids.
 struct Open<'a> {
-    token: String,
+    step: Step<'a>,
     items: Items<'a>,
     ids: &'static [&'static str],
 }
@@ -36,40 +47,35 @@ struct Open<'a> {
 pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
     let mut found = Found::default();
     let mut stack: Vec<Open<'_>> = Vec::new();
-    stack.extend(open(doc, String::new(), &["id", "version"]));
+    stack.extend(open(doc, Step::Item(0), &["id", "version"]));
     while let Some(top) = stack.last_mut() {
-        let (name, v, named) = match &mut top.items {
-            Items::Array(items) => match items.next() {
-                Some((i, v)) => (i.to_string(), v, false),
-                None => {
-                    stack.pop();
-                    continue;
-                }
-            },
-            Items::Object(members) => match members.next() {
-                Some((k, v)) => (k.clone(), v, true),
-                None => {
-                    stack.pop();
-                    continue;
-                }
-            },
+        let next = match &mut top.items {
+            Items::Array(items) => items.next().map(|(i, v)| (Step::Item(i), v)),
+            Items::Object(members) => members.next().map(|(k, v)| (Step::Member(k), v)),
         };
-        let held = match v {
-            Value::String(s) if top.ids.contains(&name.as_str()) => length(s),
-            _ => None,
+        let Some((step, v)) = next else {
+            stack.pop();
+            continue;
         };
-        let long = if named { length(&name) } else { None }.or(held);
+        let long = match (step, v) {
+            (Step::Member(k), Value::String(s)) if top.ids.contains(&k) => {
+                chars_past(k, MAX_NAME).or(chars_past(s, MAX_NAME))
+            }
+            (Step::Member(k), _) => chars_past(k, MAX_NAME),
+            (Step::Item(_), _) => None,
+        };
         if let Some(n) = long {
-            let parents = stack.iter().skip(1).map(|o| &*o.token);
-            let path = parents
-                .chain([&*token(&name)])
-                .fold(String::new(), |p, t| p + "/" + t);
+            let steps = stack.iter().skip(1).map(|o| o.step).chain([step]);
+            let path = steps.fold(String::new(), |p, s| match s {
+                Step::Item(i) => format!("{p}/{i}"),
+                Step::Member(k) => p + "/" + &token(k),
+            });
             let message = format!("a name of {n} characters, past limitName ({MAX_NAME})");
             found.push(coded("limitName", &path, message));
             continue;
         }
-        let ids = ids(&stack, &name, v);
-        stack.extend(open(v, token(&name), ids));
+        let ids = ids(&stack, step, v);
+        stack.extend(open(v, step, ids));
     }
     match found.is_empty() {
         true => Ok(()),
@@ -77,48 +83,44 @@ pub(super) fn check(doc: &Value) -> Result<(), LoadErrors> {
     }
 }
 
-/// The characters of `s` when they pass `limitName`.
-fn length(s: &str) -> Option<usize> {
-    // No character takes less than a byte.
-    let n = if s.len() > MAX_NAME {
-        s.chars().count()
-    } else {
-        0
-    };
-    (n > MAX_NAME).then_some(n)
-}
-
-fn open<'a>(v: &'a Value, token: String, ids: &'static [&'static str]) -> Option<Open<'a>> {
+fn open<'a>(v: &'a Value, step: Step<'a>, ids: &'static [&'static str]) -> Option<Open<'a>> {
     let items = match v {
         Value::Array(a) => Items::Array(a.iter().enumerate()),
         Value::Object(m) => Items::Object(m.iter()),
         _ => return None,
     };
-    Some(Open { token, items, ids })
+    Some(Open { step, items, ids })
 }
 
-/// The members of `v`, the member or item `name` of the value on top of `stack`, whose strings
-/// are ids: an enum member's `id`, a representation entry's `targetView`, and an op's `id`,
-/// `part` and `index`. The root's are its `id` and `version`.
-fn ids(stack: &[Open<'_>], name: &str, v: &Value) -> &'static [&'static str] {
-    let at = |i: usize| stack.get(i).map_or(name, |o| &*o.token);
-    match at(1) {
+/// The members of `v`, at `step` of the value on top of `stack`, whose strings are ids: an enum
+/// member's `id`, a representation entry's `targetView`, and an op's `id`, `part` and `index`.
+/// The root's are its `id` and `version`.
+fn ids(stack: &[Open<'_>], step: Step<'_>, v: &Value) -> &'static [&'static str] {
+    let section = match stack.get(1).map_or(step, |o| o.step) {
+        Step::Member(k) => k,
+        Step::Item(_) => return &[],
+    };
+    match section {
         "enums" if stack.len() == 3 => &["id"],
         "representations" if stack.len() == 2 => &["targetView"],
-        // The members of `values` and of a text are keyed by the author.
-        "representations" | "interface" if !["values", "label", "description"].contains(&name) => {
-            match v {
-                Value::Object(m) => match m.get("op") {
-                    Some(Value::String(op)) if OPS.iter().any(|(o, _)| o == op) => {
-                        &["id", "part", "index"]
-                    }
-                    _ => &[],
-                },
-                _ => &[],
-            }
-        }
+        "representations" | "interface" if !free(stack, step) => match v.get_member("op") {
+            Some(Value::String(op)) if OPS.iter().any(|(o, _)| *o == op) => OP_IDS,
+            _ => &[],
+        },
         _ => &[],
     }
+}
+
+/// Whether the member at `step` holds no op whatever its members are: the `values` of a use and
+/// a text, whose keys the author chooses. In a map of ops that an author keys, the same names
+/// are an op's.
+fn free(stack: &[Open<'_>], step: Step<'_>) -> bool {
+    let map = |o: &Open<'_>| {
+        let ops = matches!(o.step, Step::Member("cases" | "envelopes" | "voids"));
+        ops && o.ids.is_empty()
+    };
+    matches!(step, Step::Member("values" | "label" | "description"))
+        && !stack.last().is_some_and(map)
 }
 
 #[cfg(test)]
@@ -160,6 +162,15 @@ mod tests {
             (
                 r#"{"representations": [{"ops": [{"op": "switch", "cases": {"a/b": {"op": "repeat", "index": "N"}}}]}]}"#,
                 "/representations/0/ops/0/cases/a~1b/index",
+            ),
+            // A case and an envelope with the name of a member that holds no op.
+            (
+                r#"{"representations": [{"ops": [{"op": "switch", "cases": {"values": {"op": "block", "id": "N"}}}]}]}"#,
+                "/representations/0/ops/0/cases/values/id",
+            ),
+            (
+                r#"{"interface": {"envelopes": {"label": {"op": "block", "id": "N"}}}}"#,
+                "/interface/envelopes/label/id",
             ),
             (
                 r#"{"interface": {"envelopes": {"e": {"op": "block", "id": "N"}}}}"#,

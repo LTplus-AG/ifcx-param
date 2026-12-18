@@ -162,10 +162,10 @@ impl ParamDocument {
 
     /// The source form as JSON text, or nothing when an expression has no text form.
     pub fn source(&self) -> Result<Option<String>, String> {
-        self.0
-            .to_source(self.1.start())
-            .map(|v| json(&v))
-            .transpose()
+        // Nothing for a pending reload would read as no text form; the document loaded within
+        // the limit before.
+        self.1 .2.set(usize::MAX);
+        self.0.to_source(&self.1).map(|v| json(&v)).transpose()
     }
 
     /// The number of flex cases the definition holds.

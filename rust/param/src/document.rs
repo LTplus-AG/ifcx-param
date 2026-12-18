@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use crate::definition::{
     is_expr, Context, Definition, Evaluation, Failure, LoadError, LoadErrors, Member, Nest,
-    Resolve, SourceSpan,
+    Resolve, SourceSpan, MAX_ERRORS,
 };
 use crate::expr::{to_text, Node};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -410,7 +410,16 @@ impl LoadErrors<Diagnostic> {
     /// `/diagnostics` when the load found more than the list holds.
     pub fn report_within(&self, max: usize) -> Value {
         let mut cut = Cut::new(max);
-        let out = cut.report_of(self, self.total(), self.unsupported());
+        let out = cut.report(self);
+        // The load cut its own lists to MAX_ERRORS.
+        for (at, total) in [
+            ("/diagnostics", self.total()),
+            ("/unsupported", self.unsupported()),
+        ] {
+            if total > MAX_ERRORS {
+                cut.total(at, total);
+            }
+        }
         cut.finish(out)
     }
 }

@@ -13,7 +13,7 @@ use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
-    LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT, PENDING,
+    LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
@@ -348,16 +348,17 @@ impl Loader<'_> {
                 let e = at("load", format!("{pin} is on a cycle of refs"));
                 (Bounds::default(), vec![e])
             }
+            Some(Nested::Pending) => {
+                let path = path.to_string();
+                (Bounds::default(), vec![LoadError::Pending { path }])
+            }
             // Past `limitUseDepth`, Depth(d) passes it too, at `#`.
             Some(Nested::Failed(codes, bounds)) => {
                 let errors = codes
                     .into_iter()
                     .filter(|c| *c != "limitUseDepth")
                     .map(|code| {
-                        if code == PENDING {
-                            let path = path.to_string();
-                            LoadError::Pending { path }
-                        } else if code == "unsupported" {
+                        if code == "unsupported" {
                             let what = format!("{pin}, which uses what this evaluator does not");
                             unsupported(path, what)
                         } else {

@@ -81,7 +81,7 @@ impl<'d> Run<'d> {
         let def: &'d Definition = self.def;
         let op = &def.graph[slot];
         let p = |m: &str| format!("{}/{m}", op.path);
-        self.meter.exhausted(&op.path)?;
+        self.meter.exhausted(|| op.path.clone())?;
         if let Some(when) = &op.when {
             if !self.boolean(when, &p("when"))? {
                 return Ok(());
@@ -480,14 +480,14 @@ impl<'d> Run<'d> {
         // A site can be long and each of these holds it, so the watchdog is asked at each.
         let meter = &self.meter;
         let rooted = |s: &str| {
-            meter.exhausted(&op.path)?;
+            meter.exhausted(|| op.path.clone())?;
             Ok(format!("{site}/{s}"))
         };
         for (name, pair) in nested.packages {
             self.packages.insert(rooted(&name)?, pair);
         }
         for mut record in records {
-            meter.exhausted(&op.path)?;
+            meter.exhausted(|| op.path.clone())?;
             if let Value::Object(m) = &mut record {
                 if let Some(Value::String(path)) = m.get_mut("path") {
                     *path = under(&site, path);

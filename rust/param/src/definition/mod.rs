@@ -89,6 +89,7 @@ pub(crate) use nest::Nest;
 pub use nest::Resolve;
 use report::Found;
 pub use report::LoadErrors;
+pub(crate) use report::MAX_ERRORS;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
@@ -133,9 +134,6 @@ pub enum LoadError {
         path: String,
     },
 }
-
-/// What [`LoadError::registry_code`] gives a pending document, which has no registry code.
-const PENDING: &str = "pending";
 
 /// Where an error sits in the expression text of a source-form document (ADR 0020 D5, D12).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,7 +220,7 @@ impl LoadError {
         match self {
             Self::Invalid { code, .. } => code,
             Self::Unsupported { .. } => "unsupported",
-            Self::Pending { .. } => PENDING,
+            Self::Pending { .. } => "pending",
         }
     }
 }

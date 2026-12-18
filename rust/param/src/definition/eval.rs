@@ -907,7 +907,7 @@ impl Definition {
         }
         let source_preimage = Value::Object(source_map);
         // Hashing writes the preimage out, and each body key copies what it reads of it.
-        run.meter.exhausted("#")?;
+        run.meter.exhausted(|| "#".into())?;
         let source_hash = value_digest(&source_preimage)
             .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
         let body_keys =
@@ -1135,9 +1135,9 @@ impl<'f> Meter<'f> {
     }
 
     /// Pending at field path `path` when the caller's watchdog stops the evaluation.
-    pub(super) fn exhausted(&self, path: &str) -> Result<(), Failure> {
+    pub(super) fn exhausted(&self, path: impl FnOnce() -> String) -> Result<(), Failure> {
         match self.host.is_some_and(Resolve::exhausted) {
-            true => Err(Failure::Pending { path: path.into() }),
+            true => Err(Failure::Pending { path: path() }),
             false => Ok(()),
         }
     }
@@ -1280,7 +1280,7 @@ impl Run<'_> {
     pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) -> Result<(), Failure> {
         for name in &self.def.derived_order {
             self.meter
-                .exhausted(&format!("#/derived/{}/expr", token(name)))?;
+                .exhausted(|| format!("#/derived/{}/expr", token(name)))?;
             let typed = typecheck(&self.def.derived[name], &self.def.env)
                 .ok()
                 .flatten()
@@ -1325,7 +1325,7 @@ impl Run<'_> {
     /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
     /// field path for a property written as an object.
     fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
-        self.meter.exhausted(path)?;
+        self.meter.exhausted(|| path.into())?;
         // Load lets one expression through untyped: an `ifc.type` attribute, which only a shared
         // child evaluates.
         let typed = typecheck(node, &self.def.env).expect("load reports a type error");
