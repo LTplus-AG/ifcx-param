@@ -451,6 +451,7 @@ PR adds it to `CRATES` ahead of `ifc-lite-wasm` and raises both `CRATE_FLOOR` co
 | 0.2.0 | m0f: the expression evaluator; M0.5: the slice evaluator on it, hashes, the `Kernel` trait (b0) | nothing; PR b0-i takes 0.2.1 |
 | 0.2.1 | `kernel::spec_mesh`, the `block` and `extrude` mesh bake checks, made stable for the adapter | ifc-lite PRs b0-i and b |
 | 0.3.0 | M1a: the wasm document API module (D16) with JavaScript bindings, the loader and `flex` (D1), compound units in expression text and the `unsupported` registry code (D15), and expression-text offsets through type checking and evaluation (D5) ([ADR 0020](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)) | An M1a ifc-lite integration PR |
+| 0.4.0 | M1a: the rest of its evaluator (`use`, slots, `group`, `switch`, `repeat`, `polygon`, `revolve`, `mesh`, lookup tables, shared children, value resolution, per-file limits), and the first release of the npm package, with the authoring tools, the MCP server and the agent skill | The M1a ifc-lite integration PRs |
 | one minor version per later milestone | that milestone's evaluator scope | that milestone's integration PRs |
 
 The npm package (0.x from M1a) and the Python wheel (M1d) are built from this repository and carry

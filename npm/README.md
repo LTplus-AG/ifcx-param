@@ -203,7 +203,7 @@ hand on such a tag.
 the crate bumps it too. To release, tag the merged commit on `main` and push the tag:
 
 ```sh
-git tag ifcx-param-npm-v0.3.0 && git push origin ifcx-param-npm-v0.3.0
+git tag ifcx-param-npm-v0.4.0 && git push origin ifcx-param-npm-v0.4.0
 ```
 
 To retry a failed release, re-run the tag's run. If the fix is in the repository, move the tag to
@@ -223,9 +223,9 @@ the workflow.
 
    ```sh
    mkdir ifcx-param-placeholder && cd ifcx-param-placeholder
-   printf '{"name":"ifcx-param","version":"0.0.0","description":"Placeholder that reserves the name; use 0.3.0 or later","license":"MPL-2.0","repository":{"type":"git","url":"git+https://github.com/LTplus-AG/ifcx-param.git"}}\n' > package.json
+   printf '{"name":"ifcx-param","version":"0.0.0","description":"Placeholder that reserves the name; use 0.4.0 or later","license":"MPL-2.0","repository":{"type":"git","url":"git+https://github.com/LTplus-AG/ifcx-param.git"}}\n' > package.json
    npm publish --access public
-   npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.3.0 or later"
+   npm deprecate ifcx-param@0.0.0 "Placeholder that reserved the name; use 0.4.0 or later"
    npm trust github ifcx-param --file release-npm.yml --repo LTplus-AG/ifcx-param --env npm-publish --allow-publish
    ```
 
