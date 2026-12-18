@@ -233,7 +233,8 @@ curl -fsSL -o "$EXT/express/IFC4X3_ADD2.exp" \
 node tools/settable-attributes.mjs "$EXT/express/IFC4_ADD2_TC1.exp" "$EXT/express/IFC4X3_ADD2.exp" --check
 ```
 
-Without `--check` it rewrites `settable-attributes.json`. CI does not run it: the EXPRESS files are
+Without `--check` it rewrites `settable-attributes.json`; copy the result over
+`rust/param/src/definition/settable-attributes.json` and `docs/examples/tools/settable-attributes.json`. CI does not run it: the EXPRESS files are
 buildingSMART's copyright, their notice permits use in software development but grants no
 redistribution, so they are not committed, and CI fetches nothing. The tables in this file are
 written by hand; the generator does not produce them.
