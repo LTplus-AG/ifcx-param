@@ -90,6 +90,13 @@ Chosen option: "`use`, `element` and keyed `repeat`". Detail is in the spec sket
   its own layer, which reports the removed keys. A key computed from the index alone gets a
   lint warning unless the repeat says `keyKind: ordinal` (stair steps, railing posts).
 
+### Shared children (2026-12-11)
+
+A shared child evaluates its outputs at the use site. After ports and properties it evaluates
+`ifc.occurrence` and then `ifc.type`, each in name order. Step 7 meshes the parent first and
+then shared children in use-site order. All expanded uses share the top-level instance's limits.
+See [canonical order](../../spec/evaluation.md#canonical-order).
+
 ### Consequences
 
 * Manufacturers publish hardware once and many doors and windows use it;

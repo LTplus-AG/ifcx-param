@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::eval::{json, under, Failure, Run};
+use super::eval::{json, under, Failure, Run, Trace};
 use super::slot;
 use super::step4::Origin;
 use super::token;
@@ -110,7 +110,9 @@ impl<'d> Run<'d> {
                     }
                 }
             }
-            OpKind::Use { id, target, values } => {
+            OpKind::Use {
+                id, target, values, ..
+            } => {
                 self.expand(op, slot, id, target, values, out)?;
             }
             OpKind::Repeat {
@@ -186,10 +188,10 @@ impl<'d> Run<'d> {
         Ok(())
     }
 
-    /// Expands a non-shared `use` where it stands (`spec/evaluation.md`, step 6): its `at`, then
+    /// Expands a `use` where it stands (`spec/evaluation.md`, step 6): its `at`, then
     /// for a use through a slot the slot, `unsetInput` at `slot` when it is unset, then its
     /// bindings in input id order, then the value tests of the nested inputs in input id order,
-    /// then, at its use site, the nested definition's checks and the records of its entries with
+    /// then the full evaluation of a shared child, or the nested checks and records of entries with
     /// the key of the entry being expanded, each one's `when` first (`spec/hashes-records.md`,
     /// Procedural records, ruled 2026-12-11). A nested input takes its binding, else the slot
     /// value's `values` member, else its default (`spec/value-resolution.md`, Resolution table,
@@ -204,6 +206,7 @@ impl<'d> Run<'d> {
         bindings: &'d BTreeMap<String, Node>,
         out: &mut Vec<Value>,
     ) -> Result<(), Failure> {
+        let shared = matches!(op.kind, OpKind::Use { shared: true, .. });
         let frame = self.at(op)?;
         // The node the use reaches, and through a slot the slot value in effect with the slot
         // input that holds it.
@@ -242,7 +245,7 @@ impl<'d> Run<'d> {
             let v = self.eval(node, &path)?;
             let declared = &def.inputs[input];
             // A slot's `sourceHash` form is its slot value's, from the node below.
-            if self.sites.is_some() && declared.ty != Type::Slot {
+            if (shared || self.sites.is_some()) && declared.ty != Type::Slot {
                 bound.insert(input.as_str(), json(&v));
             }
             if let Some(code) = declared.test.as_ref().and_then(|t| t.test_val(&v)) {
@@ -337,7 +340,7 @@ impl<'d> Run<'d> {
                     };
                     failed.insert(input.as_str(), failure);
                 }
-                if self.sites.is_some() && declared.ty != Type::Slot {
+                if (shared || self.sites.is_some()) && declared.ty != Type::Slot {
                     bound.insert(input.as_str(), json(&v));
                 }
                 if declared.ty == Type::Material {
@@ -351,18 +354,72 @@ impl<'d> Run<'d> {
             self.lifted = lifted;
             return Err(failure);
         }
-        if let Some(sites) = &mut self.sites {
+        let mut stored = BTreeMap::new();
+        if shared || self.sites.is_some() {
             // Each slot input with a slot value in effect, stored as its candidate declares.
             if let Some((nodes, n)) = reached {
                 bound.extend(nodes.source_forms(n));
             }
-            sites.insert(site.clone(), def.site_values(bound, &materials));
+            stored = def.site_values(bound, &materials);
+            if let Some(sites) = &mut self.sites {
+                sites.insert(site.clone(), stored.clone());
+            }
+        }
+        if shared {
+            let frames = frame
+                .into_iter()
+                .chain(self.frames.iter().rev().cloned())
+                .collect();
+            let mut trace = Trace::default();
+            let mut child = Run {
+                def,
+                values,
+                stored,
+                materials,
+                node: reached,
+                passed,
+                requested: self.requested.clone(),
+                child_order: Vec::new(),
+                children: BTreeMap::new(),
+                frames: Vec::new(),
+                records: self.records,
+                steps: self.steps,
+                meter: std::mem::replace(&mut self.meter, super::eval::Meter::new()),
+                deferred: BTreeMap::new(),
+                keys: Vec::new(),
+                key: String::new(),
+                reads: BTreeSet::new(),
+                packages: BTreeMap::new(),
+                uses: BTreeMap::new(),
+                parts: BTreeMap::new(),
+                sites: self.sites.as_ref().map(|_| BTreeMap::new()),
+                lifted: None,
+                meshes: BTreeMap::new(),
+            };
+            let evaluation = def
+                .finish(&mut child, &mut trace, true)
+                .map_err(|e| e.under(&site))?;
+            // Generated geometry has its own records and stamps, but draws from the
+            // same instance limits as the use site and its following siblings.
+            self.records = child.records;
+            self.steps = child.steps;
+            self.meter = child.meter;
+            if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
+                sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
+            }
+            self.child_order.push(site.clone());
+            self.children.insert(site.clone(), (frames, evaluation));
+            self.uses.insert(site, def);
+            return Ok(());
         }
         let placed = frame.is_some();
         let mut frames = std::mem::take(&mut self.frames);
         frames.extend(frame);
         let mut nested = Run {
             def,
+            requested: self.requested.clone(),
+            child_order: Vec::new(),
+            children: BTreeMap::new(),
             values,
             stored: BTreeMap::new(),
             frames,
@@ -424,6 +481,18 @@ impl<'d> Run<'d> {
             }
             out.push(record);
         }
+        self.child_order.extend(
+            nested
+                .child_order
+                .into_iter()
+                .map(|s| format!("{site}/{s}")),
+        );
+        self.children.extend(
+            nested
+                .children
+                .into_iter()
+                .map(|(s, c)| (format!("{site}/{s}"), c)),
+        );
         for (inner, d) in nested.uses {
             self.uses.insert(format!("{site}/{inner}"), d);
         }

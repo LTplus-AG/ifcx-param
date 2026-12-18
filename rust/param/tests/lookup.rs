@@ -236,8 +236,10 @@ fn a_use_charges_the_meter_of_the_instance_that_expands_it() {
     let read = reading(&["l0"]);
     let read = &read[1..read.len() - 1];
     let bundle = [("child", child)];
-    {
-        let ops = use_op;
+    for ops in [
+        use_op.clone(),
+        use_op.replace(r#""id": "u""#, r#""id": "u", "shared": true"#),
+    ] {
         let op = &ops[1..ops.len() - 1];
         for (body, fails) in [
             (ops.clone(), false),
@@ -417,8 +419,8 @@ fn scan_watchdog_counts_unread_values_and_expanded_uses() {
         )
     };
     let bundle = [("child", child)];
-    {
-        let ops = format!("[{},{}]", site("a", false), site("b", false));
+    for shared in [false, true] {
+        let ops = format!("[{},{}]", site("a", shared), site("b", !shared));
         let root = definition("root", "{}", "{}", &ops);
         let doc = load(&root, &bundle).unwrap();
         let flex = doc.flex(&BTreeMap::new(), &[]);

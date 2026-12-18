@@ -336,7 +336,10 @@ impl<'d> Walker<'d, '_> {
         }
         let mut uses = BTreeMap::new();
         for (graph_slot, op) in def.graph.iter().enumerate() {
-            let OpKind::Use { id, target, values } = &op.kind else {
+            let OpKind::Use {
+                id, target, values, ..
+            } = &op.kind
+            else {
                 continue;
             };
             let reached = match target {

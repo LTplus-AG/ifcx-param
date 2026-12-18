@@ -35,7 +35,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   envelopes, ports, anchors). `Definition::load_with` takes a `Resolve` for pinned definitions and lookup
   packages. Inline and pinned lookup tables share a per-instance lookup budget. Only reads
   taken during evaluation appear in the dependency record. A non-shared `use` merges entries
-  of the enclosing key. Shared uses remain unsupported. All expanded uses share the top-level
+  of the enclosing key. `Evaluation::shared_children()` returns each shared use site's
+  placement frames and separate evaluation, including its outputs and nested children.
+  `Evaluation::bake` meshes the parent first, then shared children in use-site order.
+  `Bake::shared_children()` returns their separate bakes. All uses share the top-level
   resource limits. A derived value charges lookup and list work once, on first read.
   A private watchdog counts actual lookup scans across the evaluation, including scans
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and

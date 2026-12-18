@@ -33,7 +33,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
     ([canonical order](evaluation.md#canonical-order) item 1);
   * **evaluation**: while the instance evaluates; an evaluation error of the instance. A meter
     "per instance" sums over everything the instance evaluates, its checks and expanded nested
-    uses included. Which failure an instance reports when a meter trips is as
+    uses included, whether shared or non-shared. Which failure an instance reports when a meter trips is as
     [E1](evaluation.md#decisions) decides.
 * JSON nesting is found while parsing, before any other rule; the nesting a source document gains
   in canonical form is found once it is lowered. A loader reports every other load error, sorted
