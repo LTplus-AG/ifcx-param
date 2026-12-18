@@ -51,13 +51,7 @@ impl FieldPath {
             .zip(&b)
             .take_while(|(a, b)| Arc::ptr_eq(a, b))
             .count();
-        let units = |s: &[&Arc<Segment>]| -> Vec<u16> {
-            s[shared..]
-                .iter()
-                .flat_map(|s| once(u16::from(b'/')).chain(s.text.encode_utf16()))
-                .collect()
-        };
-        units(&a).cmp(&units(&b))
+        units(&a[shared..]).cmp(units(&b[shared..]))
     }
 
     /// The address of each of its beginnings that end at a `/`, the whole path first. Two paths
@@ -66,6 +60,12 @@ impl FieldPath {
         std::iter::successors(Some(self), |p| p.0.parent.as_ref())
             .map(|p| Arc::as_ptr(&p.0) as usize)
     }
+}
+
+/// The UTF-16 code units of `segments`, a `/` before each.
+fn units<'s>(segments: &'s [&Arc<Segment>]) -> impl Iterator<Item = u16> + 's {
+    let of = |s: &'s &Arc<Segment>| once(u16::from(b'/')).chain(s.text.encode_utf16());
+    segments.iter().flat_map(of)
 }
 
 impl From<&str> for FieldPath {
@@ -109,7 +109,15 @@ impl Eq for FieldPath {}
 
 impl PartialEq<str> for FieldPath {
     fn eq(&self, other: &str) -> bool {
-        self.len() == other.len() && *self == Self::from(other)
+        let mut rest = Some(other);
+        for (i, s) in self.segments().into_iter().enumerate() {
+            rest = match i {
+                0 => rest,
+                _ => rest.and_then(|r| r.strip_prefix('/')),
+            }
+            .and_then(|r| r.strip_prefix(&*s.text));
+        }
+        rest == Some("")
     }
 }
 

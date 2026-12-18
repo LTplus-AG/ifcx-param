@@ -979,7 +979,13 @@ struct Loader {
 impl Loader {
     /// Keeps `e`, its paths shared with those before it and its message cut to
     /// [`MAX_MESSAGE`]: a document can hold as many errors as members, each under one long name.
-    fn report(&mut self, mut e: LoadError) {
+    fn report(&mut self, e: LoadError) {
+        let e = self.shared(e);
+        self.errors.push(e);
+    }
+
+    /// `e` as [`Loader::report`] keeps it, for an error that waits to be reported.
+    fn shared(&mut self, mut e: LoadError) -> LoadError {
         let (path, message) = match &mut e {
             LoadError::Invalid {
                 path,
@@ -998,7 +1004,7 @@ impl Loader {
         if let Some((end, _)) = message.char_indices().nth(MAX_MESSAGE) {
             *message = format!("{}...", &message[..end]);
         }
-        self.errors.push(e);
+        e
     }
 
     /// The value of `r`, or None with its error reported.
@@ -1015,10 +1021,11 @@ impl Loader {
         for e in &self.errors {
             if let LoadError::Invalid { path, .. } = e {
                 // What is above an address already there is there too.
-                let _ = path.addresses().try_for_each(|a| match invalid.insert(a) {
-                    true => Ok(()),
-                    false => Err(()),
-                });
+                for a in path.addresses() {
+                    if !invalid.insert(a) {
+                        break;
+                    }
+                }
             }
         }
         self.errors.retain(|e| match e {

@@ -95,6 +95,12 @@ pub(super) struct SlotValue {
 }
 
 impl SlotValue {
+    /// The bytes of text it holds.
+    pub(super) fn text_bytes(&self) -> usize {
+        let values = self.values.iter().map(|(k, v)| k.len() + v.text_bytes());
+        self.pin.0.len() + self.pin.1.len() + values.sum::<usize>()
+    }
+
     /// The slot value `v` holds, its `values` in `form`, or None when it is not one.
     pub(super) fn parse(v: &Value, form: Form) -> Option<Self> {
         let Value::Object(m) = v else { return None };

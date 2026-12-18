@@ -52,6 +52,42 @@ fn evaluate(def: &Definition) -> Result<(), Failure> {
     def.evaluate(&none, &["Body".into()]).map(|_| ())
 }
 
+/// The canonical text of a source definition, its pins resolved from `docs`.
+fn canonical(id: &str, members: &str, ops: &str, docs: &[String]) -> String {
+    let text = format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/{id}", "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy", {members} "representations": [{{"identifier": "Body", "ops": [{ops}]}}]}}"#
+    );
+    let loaded = Document::load_with(&text, &resolver(docs));
+    loaded.unwrap().canonical().to_string()
+}
+
+fn resolver(docs: &[String]) -> impl Fn(&str, &str) -> Option<String> + '_ {
+    |_, d| docs.iter().find(|t| digest(t.as_bytes()) == d).cloned()
+}
+
+fn pinned(id: &str, text: &str) -> String {
+    let digest = digest(text.as_bytes());
+    format!(r#"{{"definition": "example.org/{id}@1.0.0", "digest": "{digest}"}}"#)
+}
+
+/// `n` items of a list, each the text `f` gives for its index.
+fn list(n: usize, f: impl Fn(usize) -> String) -> String {
+    (0..n).map(f).collect::<Vec<_>>().join(", ")
+}
+
+/// Asserts that the instance of `root` is pending.
+fn assert_pending(what: &str, root: &str, docs: &[String]) {
+    let def = Definition::load_with(root, &resolver(docs)).unwrap();
+    let none: BTreeMap<String, Value> = BTreeMap::new();
+    let result = def.evaluate_with(&none, &["Body".into()], &resolver(docs));
+    assert!(
+        matches!(result, Err(Failure::Pending { .. })),
+        "{what}: not pending"
+    );
+    let after = peak();
+    assert!(after < 500, "{what}: {after} MiB");
+}
+
 /// One test, since the peak is the whole process's.
 #[test]
 fn a_long_name_is_not_held_once_per_path() {
@@ -76,8 +112,28 @@ fn a_long_name_is_not_held_once_per_path() {
     assert!(after < 150, "load errors: {after} MiB");
     drop(errors);
 
-    // Op paths: a `switch` case over many ops. Its records pass the watchdog's text.
     let member = "k".repeat(LONG);
+    // The load errors of a use that names no definition, under the long case.
+    let zero = "0".repeat(64);
+    let missing = list(MANY, |i| {
+        format!(
+            r#"{{"op": "use", "id": "u{i}", "ref": {{"definition": "example.org/x@1.0.0", "digest": "sha256-{zero}"}}}}"#
+        )
+    });
+    let missing = definition(
+        "m",
+        &format!(
+            r#""enums": {{"E": [{{"id": "{member}"}}]}}, "inputs": {{"e": {{"type": {{"enum": "E"}}, "default": {{"enum": "E", "member": "{member}"}}}}}},"#
+        ),
+        &format!(
+            r#"{{"op": "switch", "id": "s", "on": {{"op": "ref", "args": ["e"]}}, "cases": {{"{member}": [{missing}]}}}}"#
+        ),
+    );
+    assert_eq!(Definition::load(&missing).unwrap_err().len(), MANY);
+    let after = peak();
+    assert!(after < 150, "use errors: {after} MiB");
+
+    // Op paths: a `switch` case over many ops. Its records pass the watchdog's text.
     let switched = definition(
         "s",
         &format!(
@@ -121,4 +177,59 @@ fn a_long_name_is_not_held_once_per_path() {
     );
     let after = peak();
     assert!(after < 500, "records: {after} MiB");
+
+    // A long name in what each generated instance holds: a port of a shared child.
+    let block = r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+    let port = format!(
+        r#""interface": {{"ports": {{"p": {{"frame": {{"origin": "= [0 m, 0 m, 0 m]"}}, "domain": "{name}", "flow": "X", "size": "= 1 m"}}}}}},"#
+    );
+    let child = canonical("c", &port, block, &[]);
+    let uses = |pin: &str, shared: &str| {
+        list(MANY, |i| {
+            format!(r#"{{"op": "use", "id": "u{i}", {shared} "ref": {pin}}}"#)
+        })
+    };
+    let ops = uses(&pinned("c", &child), r#""shared": true,"#);
+    let docs = [child];
+    assert_pending("ports", &canonical("r", "", &ops, &docs), &docs);
+
+    // A table's name, under each use of its definition.
+    let package = canonical_string(&parse(r#"{"form": "canonical", "kind": "package", "id": "example.org/w", "version": "1.0.0", "language": "ifcx-param/1.0", "for": "example.org/c", "licence": "CC0-1.0", "outputGrant": "ifcx-param-output-1.0", "keys": ["w"], "columns": {"w": {"role": "lookup", "type": "integer"}}, "rows": {"a": {"w": 1}}}"#).unwrap()).unwrap();
+    let tables = format!(
+        r#""tables": {{"{name}": {{"package": "example.org/w@1.0.0", "digest": "{}"}}}}, "derived": {{"v": {{"type": "integer", "expr": "= lookup({name}, [1], \"w\", \"exact\")"}}}},"#,
+        digest(package.as_bytes())
+    );
+    let looked_up = block.replacen("1 m]", "1 m * v]", 1);
+    let mut docs = vec![package];
+    docs.push(canonical("c", &tables, &looked_up, &docs));
+    let ops = uses(&pinned("c", &docs[1]), "");
+    assert_pending("tables", &canonical("r", "", &ops, &docs), &docs);
+
+    // Slot paths: the long id of a use above many slots, each handed on to a nested one.
+    let slot = r#"{"slot": {"class": "IfcBuildingElementProxy", "requires": {}}}"#;
+    let mut docs = vec![canonical(
+        "leaf",
+        r#""inputs": {"n": {"type": "integer", "default": 1}},"#,
+        block,
+        &[],
+    )];
+    let leaf = pinned("leaf", &docs[0]);
+    let inner = format!(r#""inputs": {{"inner": {{"type": {slot}, "default": {leaf}}}}},"#);
+    let relay = r#"{"op": "use", "id": "k", "slot": "inner"}"#;
+    docs.push(canonical("relay", &inner, relay, &docs));
+    let relay = pinned("relay", &docs[1]);
+    let values = leaf.trim_end_matches('}');
+    let inputs = list(MANY / 2, |i| {
+        format!(r#""s{i}": {{"type": {slot}, "default": {values}, "values": {{"n": {i}}}}}}}"#)
+    });
+    let ops = list(MANY / 2, |i| {
+        format!(r#"{{"op": "use", "id": "u{i}", "ref": {relay}, "values": {{"inner": "= s{i}"}}}}"#)
+    });
+    let inputs = format!(r#""inputs": {{{inputs}}},"#);
+    docs.push(canonical("m", &inputs, &ops, &docs));
+    let long = format!(
+        r#"{{"op": "use", "id": "{name}", "ref": {}}}"#,
+        pinned("m", &docs[2])
+    );
+    assert_pending("slot paths", &canonical("r", "", &long, &docs), &docs);
 }

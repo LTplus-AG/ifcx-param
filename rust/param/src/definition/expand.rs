@@ -360,9 +360,8 @@ impl<'d> Run<'d> {
             }
         }
         if shared {
-            // The site, held three times, and the values the child's `sourceHash` preimage holds.
-            let held: usize = stored.iter().map(|(k, v)| k.len() + v.text_bytes()).sum();
-            self.meter.text(3 * site.len() + held, &op.path)?;
+            // The site, held three times.
+            self.meter.text(3 * site.len(), &op.path)?;
             let frames = frame
                 .into_iter()
                 .chain(self.frames.iter().rev().cloned())
@@ -408,6 +407,7 @@ impl<'d> Run<'d> {
             self.records = child.records;
             self.steps = child.steps;
             self.meter = child.meter;
+            self.meter.text(evaluation.text_bytes(), &op.path)?;
             if let (Some(sites), Some(inner)) = (&mut self.sites, trace.uses) {
                 sites.extend(inner.into_iter().map(|(s, v)| (format!("{site}/{s}"), v)));
             }
@@ -478,7 +478,8 @@ impl<'d> Run<'d> {
             + nested.child_order.len()
             + nested.children.len()
             + nested.uses.len();
-        let text = (held + 1).saturating_mul(site.len() + 1);
+        let tables: usize = nested.packages.keys().map(String::len).sum();
+        let text = (held + 1).saturating_mul(site.len() + 1) + tables;
         self.meter.text(text, &op.path)?;
         self.packages.extend(
             nested

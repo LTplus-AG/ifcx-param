@@ -8,10 +8,10 @@
   and `Diagnostic::path` are a `FieldPath`, which prints and compares as its text
   (`to_string()` gives the string). Every load error is still reported, with the same path. A
   message is cut at 400 characters, and quotes a path of at most 400 bytes.
-- `definition`, fix: the text of an instance's records, use sites and shared children's values is
+- `definition`, fix: the text of an instance's records, use sites, shared children and slot values is
   charged to the peak-memory watchdog (`spec/limits.md`), 128 MiB per instance. Past it the
   instance is `Failure::Pending`, where a `use` with a very long id ran out of memory.
-- JavaScript bindings: a load report over 256 MiB of text is a plain message, not a trap.
+- JavaScript bindings: a load report over 256 MiB of JSON throws an `Error`, not a trap.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.

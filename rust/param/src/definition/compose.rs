@@ -164,11 +164,11 @@ impl Loader {
             self.env.value(i, Type::Integer);
             Some(scope)
         });
+        let repeat = self.paths.share(&format!("#{path}"));
         let keyless = match m.contains_key("key") {
             true => self.keyless().cloned(),
-            false => Some(self.paths.share(&format!("#{path}"))),
+            false => Some(repeat.clone()),
         };
-        let repeat = self.paths.share(&format!("#{path}"));
         let outer = self.scope_id;
         let scope = inner.unwrap_or_else(|| self.scope.clone());
         let scope = self.new_scope(Scoped {
@@ -367,6 +367,7 @@ impl Loader {
         };
         // The errors wait for this definition's bounds, to which the use still adds one use
         // and its definition's bounds as far as they are known.
+        let errors = errors.into_iter().map(|e| self.shared(e)).collect();
         self.use_past = Some(Past { bounds, errors });
         None
     }

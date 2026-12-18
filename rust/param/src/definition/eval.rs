@@ -337,6 +337,18 @@ pub struct Evaluation {
 }
 
 impl Evaluation {
+    /// The text it holds beside its records, which are charged one by one: an approximation
+    /// that leaves out digests.
+    pub(super) fn text_bytes(&self) -> usize {
+        let keys = self.body_keys.values().map(|(preimage, _)| preimage);
+        [&self.partition, &self.source_preimage]
+            .into_iter()
+            .chain(&self.ports)
+            .chain(keys)
+            .map(Value::text_bytes)
+            .sum()
+    }
+
     /// Generated instances by use site, each with its placement frames (innermost first)
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
