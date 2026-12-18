@@ -7,9 +7,17 @@
   by rounding alone. A frame that turns the profile over keeps the triangles, with their indices
   mapped to the reversed points, so a flip cannot lose the cap either. `Outline` gains the variant
   `PlacedPolygon`, the placed points and the cap's triangles, for a `rectangle` or `polygon` with
-  its own `at`. The methods of `Kernel` keep their signatures; a kernel that matches on `Outline`
-  needs an arm for it. An outline that its frame collapses, so that it touches itself or loses its
-  area, is still `capTriangulation`.
+  its own `at`. The methods of `Kernel` keep their signatures, and since `Outline` is
+  `non_exhaustive`, a `Kernel` with a wildcard arm compiles unchanged. If that arm rejects the
+  outlines it does not know, every `rectangle` or `polygon` with its own `at` then fails at bake.
+  Add an arm for `PlacedPolygon`: take `points` as the outer ring and `cap` as it is, never
+  triangulate again, and accept an empty `cap` for a full turn. Or return `spec_mesh` and
+  `spec_revolve`.
+- `definition`: new test of a placed outline that needs a cap: one that touches itself, or whose
+  area is not positive, is `capTriangulation` at `profile`. It fails an outline that its frame
+  collapses, and it can fail one with points that nearly touch another edge, which baked before,
+  when a turn rounds them onto it. A frame that rounds nothing, such as an exact flip or quarter
+  turn about the origin, fails no outline that is valid as given.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.
@@ -30,7 +38,7 @@
   the unplaced members (`spec/hashes-records.md`, H1); bake places the outline before the sweep,
   so a `Kernel` receives placed outlines. A frame that leaves the
   profile plane is the evaluation error `profileFrame`. `emit` on a profile stays unsupported.
-- `conformance`: the profile frame cases run. `meshes.json` is at 110, `records.json` at 12,
+- `conformance`: the profile frame cases run. `meshes.json` is at 111, `records.json` at 12,
   `hashes.json` at 105 and `resolution.json` at 208 before the two cases above, all passing. A mesh error case checks a
   `polygon`'s own outline only when its reason is the polygon's.
 - `identity`: new module for generated identity (`spec/transforms-identity.md`). `GeneratedChild`
