@@ -14,6 +14,14 @@
   evaluation error for a computed value, a shared child's `ifc.type` included.
 - `expr`: a `lookup` that reads a `null` cell is the evaluation error `unsetCell` (Annex C item
   60), not `unsupported`. `EvalErrorCode` gains `UnsetCell`.
+- `conformance`: every case of `meshes.json` (70) and `transforms.json` (19) runs through load,
+  evaluation and bake. `NotYet::Frames` and `NotYet::Geometry` are gone.
+- `definition`: add `Evaluation::shared_transform`, the stored `usd::xformop` placement of a
+  shared child.
+- A `rectangle` or `block` cap whose width or height is not finite fails in step 6 with
+  `nonFinite`, where its ears read NaN before (#34).
+- `Evaluation::bake` reports a placed point that is not finite before it calls the kernel, so
+  `nonFinite` no longer depends on the kernel's mesh.
 - `definition`: add `Handedness`, `Cut`, `Context` and `Definition::evaluate_in`; propagate
   handedness through root, non-shared `use` and shared child evaluations, record cut-host `cuts`
   and optional `base` on `sourceHash` preimages, and compute per-representation `bodyKey` and
@@ -94,7 +102,7 @@
   and rounded once (Annex C item 38); a midpoint quotient, or a difference or quotient that
   is not finite, is off the step.
 - `conformance`: `resolution.json` runs its flex and node cases: status, values, `uses`,
-  checks, the diagnostic, and a node case's diagnostics as a set, are compared. All 196 cases pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
+  checks, the diagnostic, and a node case's diagnostics as a set, are compared. All 198 cases pass. A node case whose edge targets a node it does not hold, that holds no `ref`, that has
   no `instance`, or that writes a bare real or a real that is not a finite decimal fails, as
   does a case without the `expect` member its status needs, even one that waits, and a failed
   case, flex or node, that expects `checks` when it failed at its inputs, before its checks. An

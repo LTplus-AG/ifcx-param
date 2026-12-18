@@ -46,11 +46,11 @@ const VECTORS: &[Vectors] = vectors![
     ("limits.json", Limits, 43, 43),
     ("load.json", Load, 16, 16),
     ("lowering.json", Lowering, 244, 244),
-    ("meshes.json", Meshes, 56, 0),
+    ("meshes.json", Meshes, 70, 70),
     ("numerics.json", Expressions, 170, 170),
     ("records.json", Records, 9, 9),
-    ("resolution.json", Resolution, 196, 196),
-    ("transforms.json", Transforms, 19, 0),
+    ("resolution.json", Resolution, 198, 198),
+    ("transforms.json", Transforms, 19, 19),
 ];
 
 /// The example carriers, read at compile time like the vectors.
@@ -1008,6 +1008,120 @@ fn identity_is_computed_not_read() {
     let other = r#""00000000-0000-0000-0000-000000000001""#;
     assert_eq!(failing("globalIds", &set("path", other)), 5);
     assert_eq!(failing("globalIds", &set("path", r#""x""#)), 5);
+}
+
+/// Every value of the mesh and frame vectors is computed: each case fails once a value it expects
+/// changes, and once an input it computes from does.
+#[test]
+fn meshes_and_frames_are_computed_not_read() {
+    /// Changes the first number of `v`, at any depth.
+    fn nudge(v: &mut Value) {
+        match v {
+            Value::Array(a) => nudge(&mut a[0]),
+            Value::Object(m) => nudge(m.values_mut().next().expect("a member")),
+            Value::Number(n) => *n += 1.0,
+            Value::String(s) => {
+                let x: f64 = s.parse().expect("a number");
+                *s = canonical_string(&Value::Number(x + 1.0)).expect("finite");
+            }
+            other => panic!("no number: {other:?}"),
+        }
+    }
+    let reason = |v: &mut Value| *v = Value::String("no such reason".into());
+    // The reason of another error of the same list, whose code or path differs.
+    let other = |v: &mut Value| {
+        let is = |s: &str| *v == Value::String(s.into());
+        let swapped = match () {
+            _ if is("length not normal") => "not orthogonal",
+            _ if is("not orthogonal") => "length not normal",
+            _ if is("two points equal") => "zero area",
+            _ => "two points equal",
+        };
+        *v = Value::String(swapped.into());
+    };
+    // Inputs: an op's first number, the first frame's origin, and replacements for the inputs of
+    // error cases that give no error, or of segment counts that give another.
+    let op = |v: &mut Value| {
+        let Value::Object(op) = v else {
+            panic!("an op")
+        };
+        let k = ["depth", "angle", "x"]
+            .into_iter()
+            .find(|k| op.contains_key(*k));
+        nudge(op.get_mut(k.expect("a number")).expect("the member"));
+    };
+    let frames = |v: &mut Value| {
+        let Value::Array(frames) = v else {
+            panic!("frames")
+        };
+        if frames.is_empty() {
+            frames.push(parse(r#"{"origin": ["0", "0", "0"]}"#).unwrap());
+        }
+        let Value::Object(frame) = &mut frames[0] else {
+            panic!("a frame")
+        };
+        nudge(frame.get_mut("origin").expect("an origin"));
+    };
+    let valid = |text: &'static str| move |v: &mut Value| *v = parse(text).unwrap();
+    let (turn, tenth) = (valid(r#""7""#), valid(r#""0.1""#));
+    let block = valid(r#"{"op": "block", "x": ["0", "1"], "y": ["0", "1"], "z": ["0", "1"]}"#);
+    let frame = valid(r#"{"axis": ["0", "0", "1"], "refDirection": ["1", "0", "0"]}"#);
+    type Edit<'a> = &'a dyn Fn(&mut Value);
+    let edits: &[(&str, &str, &str, Edit)] = &[
+        ("meshes.json", "round6", "rounded", &nudge),
+        ("meshes.json", "round6", "v", &nudge),
+        ("meshes.json", "segments", "segments", &nudge),
+        ("meshes.json", "segments", "angle", &turn),
+        ("meshes.json", "segmentErrors", "angle", &tenth),
+        ("meshes.json", "segmentErrors", "error", &reason),
+        ("meshes.json", "segmentErrors", "error", &other),
+        ("meshes.json", "cases", "op", &op),
+        ("meshes.json", "cases", "frames", &frames),
+        ("meshes.json", "errors", "op", &block),
+        ("transforms.json", "cases", "frames", &frames),
+        ("transforms.json", "placements", "frames", &frames),
+        ("transforms.json", "errors", "frame", &frame),
+        ("meshes.json", "cases", "points", &nudge),
+        ("meshes.json", "cases", "faceVertexIndices", &nudge),
+        ("meshes.json", "errors", "error", &reason),
+        ("meshes.json", "errors", "error", &other),
+        ("transforms.json", "cases", "axes", &nudge),
+        ("transforms.json", "cases", "point", &nudge),
+        ("transforms.json", "cases", "result", &nudge),
+        ("transforms.json", "placements", "transform", &nudge),
+        ("transforms.json", "errors", "error", &reason),
+        ("transforms.json", "errors", "error", &other),
+    ];
+    for &(name, list, member, edit) in edits {
+        let vectors = VECTORS.iter().find(|v| v.file == name).unwrap();
+        let Value::Object(mut file) = parse(vectors.source).unwrap() else {
+            panic!("an object")
+        };
+        // Only the edited list runs.
+        for (k, v) in file.iter_mut() {
+            if let (Value::Array(cases), true) = (v, k != list) {
+                cases.clear();
+            }
+        }
+        let Some(Value::Array(cases)) = file.get_mut(list) else {
+            panic!("no {list}")
+        };
+        assert!(!cases.is_empty());
+        for case in cases.iter_mut() {
+            let Value::Object(case) = case else {
+                panic!("a case")
+            };
+            edit(case.get_mut(member).expect("the member"));
+        }
+        let report = run(
+            vectors.kind,
+            &canonical_string(&Value::Object(file)).unwrap(),
+        )
+        .unwrap();
+        for case in report.cases {
+            assert!(matches!(case.outcome, Fail(_)), "{member}: {case:?}");
+        }
+    }
 }
 
 /// A `dependencies` case's documents are read from its sourceHash case's evaluation: a member

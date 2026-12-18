@@ -239,7 +239,10 @@ of remaining point indices, initially 0 to n − 1:
 2. Repeat while R holds three or more indices. A pass that finds no ear is an evaluation error.
    For a rectangle in an `extrude` or a partial `revolve`, report `capTriangulation` at
    `profile` in step 6 after the other O7 tests. For a `block`, check the cap after all
-   three interval checks and report the same code at the op. A full turn has no cap. A `polygon` still
+   three interval checks and report the same code at the op. Before these ears, a `rectangle`'s or
+   `block`'s width umax − umin and height vmax − vmin must be finite in binary64, or an orient
+   would be ∞ × 0: if not, report `nonFinite` at the same path ([O7](#decisions); vectors
+   `block-infinite-width` and `block-infinite-extent`). A full turn has no cap. A `polygon` still
    checks its ears as a profile condition and reports `polygon` at `points`.
 
 A full-turn `revolve` (a = 2π) builds no caps, so it clips no cap, and a `rectangle` profile whose
@@ -314,12 +317,11 @@ The rules make each mesh but a boolean's a function of its records. Coordinates 
 or `cos` take the pinned functions ([top of this file](#op-catalogue)). The meshes of a representation without a
 boolean are conformance values, as records are ([O4](#decisions)); this amends
 [ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md), which says mesh comparison
-decides no pass. A mesh with a boolean in it stays kernel-specific. Vectors for meshes that need
-`sin` or `cos` follow in M0.5.
+decides no pass. A mesh with a boolean in it stays kernel-specific.
 
 The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
-that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks them against the
-example tools. The basin's tail does not: it was baked under the earlier placeholder, which read the
+that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks the rules, with
+V8's trig, against the example tools. The basin's tail does not: it was baked under the earlier placeholder, which read the
 ring direction and the first level in the object frame, so its ring runs towards object +y from the
 lower end, where these rules start at the profile plane and run towards local +y (object −y). The
 window and wall meshes in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are
@@ -330,14 +332,16 @@ cap's ear clipping reads those coordinates, in triangle order.
 
 ## Vectors
 
-[vectors/meshes.json](vectors/meshes.json) holds the trig-free cases: the rounding rule, sweep
-segment counts, `block` and `extrude` meshes of rectangles and polygons, and the failing cases with
-their reason, `revolve` profiles reaching x < 0, polygons whose edges touch and polygons over the extent bound among them. Where a case trips more than one
+[vectors/meshes.json](vectors/meshes.json) holds the rounding rule, sweep
+segment counts, `block`, `extrude` and `revolve` meshes of every profile kind but a revolved
+`rectangleHollow` or `polygon`, and the failing cases with
+their reason, `revolve` profiles reaching x < 0, polygons whose edges touch, polygons over the extent bound and blocks whose width is not finite among them. Where a case trips more than one
 condition, its reason follows the reference tool's order ([O7](#decisions)) for an `extrude` or
 `revolve` with its profile, and the [canonical order](evaluation.md#canonical-order) for `block` (a
 mesh coordinate that is not finite is reported at its op, in step 7, [E1](evaluation.md#decisions)). Meshes that need `sin` or
-`cos` are not vectors yet; `tools/vectors.mjs` checks them with V8's trig instead: every profile,
-extruded and revolved, must give a closed mesh with positive volume. Numbers whose binary64 value
+`cos` take the pinned ones from `tools/trig.mjs`, a JavaScript port checked bit for bit against the
+reference library's vectors. `tools/vectors.mjs` also checks that every profile,
+extruded and revolved, gives a closed mesh with positive volume. Numbers whose binary64 value
 matters are strings in shortest round-trip form. `spec/tools/vectors.mjs` regenerates and checks
 them; [README.md](README.md#checks) says how.
 
@@ -390,5 +394,8 @@ item 99).
   is e ≤ 9.480751908109176e153 m; [meshes.json](vectors/meshes.json) holds a polygon at it, one
   just over it, and a triangle whose area is finite but whose orient at its first corner is
   inf − inf. A stricter rule can be relaxed later without failing a document that passes it.
+  A `rectangle` or `block` cap has sides parallel to the axes, so one product of each orient has a
+  factor 0 and no orient is NaN once its width and height are finite; it needs that test only
+  ([Cap triangulation](#cap-triangulation)).
   Ruled 2026-12-11: a full-turn `revolve` builds no caps, so it clips no cap
   ([Cap triangulation](#cap-triangulation)); the rest of this order still applies to it.

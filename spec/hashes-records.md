@@ -355,9 +355,9 @@ the numbers are strings in JavaScript's `String(number)` form, the shortest that
 `"-0"` for negative zero. The Rust conformance runner checks each against the reference library
 ([Types and numerics](types-numerics.md#elementary-functions)) bit for bit, so the elbow records
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
-in the derived record, not in a record set. No mesh is a vector here yet: a circle's ring and a revolve's
-sweep need `sin` and `cos`. Meshes of representations without a boolean are conformance values
-([O4](ops.md#decisions), Annex C item 96), and their vectors follow in M0.5. The basin `Body` mesh in the carrier predates the mesh rules
+in the derived record, not in a record set. No mesh is a vector in these files. Meshes of
+representations without a boolean are conformance values ([O4](ops.md#decisions), Annex C item 96);
+their vectors are in [meshes.json](vectors/meshes.json). The basin `Body` mesh in the carrier predates the mesh rules
 ([Status of the meshes](ops.md#status-of-the-meshes)); its `outputDigest` in `hashes.json` is a byte
 vector of the stored node, not a claim about the mesh.
 
