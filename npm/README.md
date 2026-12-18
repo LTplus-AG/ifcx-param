@@ -25,22 +25,30 @@ const r = load(readFileSync('wall-basin.json', 'utf8'));
 if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
 const doc = r.document;
 doc.describe().inputs.width; // { type: 'length', default: { q: '600', u: 'mm' }, range: [...], ... }
-doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, pending?, sourceHash?, records?, sharedChildren? }
+doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, unsupported, pending?, sourceHash?, records?, partition?, properties?, ports?, sharedChildren? }
 ```
 
-- `load(doc, documents?)` takes JSON text or an object, in source form (`=` expression text) or canonical
+- `load(doc, documents?, { meshes }?)` takes JSON text or an object, in source form (`=` expression text) or canonical
   form. Supply pinned definitions and lookup packages as an optional array of canonical
   document JSON strings, for example `load(elbow, [dimensionsJson])`. The loader computes
   each digest locally and retains the documents for slot evaluation. Missing pins report
-  `unresolved`. Malformed JSON in the optional array throws a `TypeError`. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
+  `unresolved`. `meshes` holds the supplied meshes a `mesh` op may place, as JSON strings. Malformed JSON in the optional array throws a `TypeError`. It returns `{ ok: true, document }`, or `{ ok: false, diagnostics, unsupported }` with
   every diagnostic.
 - `document.describe()` gives the inputs with their types, defaults, ranges and steps, the
   derived values and checks without their expressions, and the representation identifiers.
-- `document.flex(values, { representations })` evaluates with values over the defaults, as a
+- `document.flex(values, { representations, handedness })` evaluates with values over the defaults, as a
   flex case writes them: `{ q, u }` quantities, integers, booleans, strings, `{ enum, member }`,
   a material's URI. It returns each derived value (a quantity in SI), each check as `pass` or
-  `fail`, and, when the instance evaluated, `sourceHash` and the record set.
-- `document.canonical` is the canonical form in stored bytes.
+  `fail`, and, when the instance evaluated, `sourceHash`, the record set with its
+  material partition, the properties and the ports.
+- `flex` with `part: 'values'` or `part: 'geometry'` returns that part only, and `maxBytes` there, in
+  `runCase` and in `load` cuts each list and map at about that many bytes, with `truncated` as the
+  [tools](#tools) give it.
+- `document.caseCount` and `document.runCase(i)` run the definition's own flex cases and compare
+  each bit for bit with what it expects.
+- `document.canonical` is the canonical form in stored bytes, and `document.source()` the source
+  form with its quantities in SI. `digest(doc)` is the document digest of a canonical definition,
+  a data package or a supplied mesh.
 
 A diagnostic is `{ diagnostic, message, pointer?, start?, end? }`. `diagnostic` holds the members
 of the spec's [Diagnostics](../spec/evaluation.md#diagnostics). For an error inside expression
@@ -56,6 +64,98 @@ outside them is a load error at `#/inputs/<id>/default`; a flex value outside th
 `range`, `step` or `allowed` at `#/inputs/<id>`, and a value a `use` by `ref` binds at
 `<site>#/inputs/<id>`, where `<site>` is the use's id joined with its repeat keys by `:`, and
 the sites of nested uses are joined by `/`, outermost first.
+
+## Tools
+
+`ifcx-param/tools` has the read-only authoring tools of the
+[authoring plan](../docs/authoring-plan.md#mcp-tools) for an MCP host. They take the evaluator as a
+parameter, so a host with another build of the same functions passes that one.
+
+```js
+import * as evaluator from 'ifcx-param'; // after init or initSync
+import { createTools } from 'ifcx-param/tools';
+
+const tools = createTools(evaluator, { bundle: [{ name: 'dims.json', text: dimsJson }] });
+for (const { name, scope, description, inputSchema, call } of tools) { /* register */ }
+tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics, summary }
+```
+
+| Tool | Result, besides `ok` |
+|---|---|
+| `param_examples` | `examples`; with `id`, that row and its `doc` as stored |
+| `param_check` | `diagnostics`, `summary` |
+| `param_edit` | `doc` in the type it was given, `applied`, `check`. `ok` says the patch applied, `check.ok` that the edited document is clean |
+| `param_flex` | `derived`, `checks`, `properties`, `ports`, `outputs`, `diagnostics`, `sourceHash` |
+| `param_cases` | `summary`: the number of `cases`, `passed`, `failed` and `pending`; `cases`: `index`, `pass`, `expected`, `actual`, `mismatches` |
+| `param_preview` | `representations`: `ops`, `records`, `bounds`, `partition`; `envelopes`, `sharedChildren` |
+| `param_explain` | `kind`, `condition`, `spec`, `hint`, `failing`, `fixed` |
+| `param_print` | `doc` as text; `digest` for the canonical form |
+| `param_pin` | `digest`, `current`, `matches`; `candidates` when several documents fit |
+
+- The tools write nothing and open no file or connection. A pin is found in `bundle` only: JSON
+  texts of definitions (source or canonical), data packages and supplied meshes.
+- A member this evaluator does not cover gives `ok: false` and `unsupported` in place of the result.
+  A wrong argument or a patch that does not apply gives `problems`, each with a path.
+- Give `doc` as text to have a member name written twice refused: an object has lost the first one
+  before a tool sees it.
+- A document is at most 4,194,304 bytes of JSON and a bundle 67,108,864 (`limitEmbedded`); a
+  document nests at most 600 deep, and a batch holds at most 1,000 operations.
+- A result holds at most 1,048,576 bytes of JSON (`MAX_RESULT`) besides its `doc`, which has the
+  limit of a document. `check` in a `param_edit` result has the same bound of its own. A longer
+  result is cut and says so in `truncated`, which maps the JSON Pointer of each place cut to its size
+  in all: `{"/diagnostics": 60000}`. A list keeps its first entries and an object its smallest
+  members. When the places are too many to list, the outermost stay, with their number under `""`.
+  `ok` is always that of the whole. A flex case takes at most 65,536 bytes, with its own
+  `truncated` and the values that differ kept first, cases that pass leave half the room to those that do not, and `summary` counts them all.
+- `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
+  `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
+- A row is found in the inline tables, or in a catalog package of the bundle written `for` the
+  definition whose id starts with the `catalog` id. Where two packages hold it, two versions of one
+  included, the result is `rowAmbiguous` with the `candidates`.
+- `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
+  `difference` removes material. No kernel runs, so a code only a kernel raises is not raised.
+  An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes included,
+  gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
+- `param_cases` stops after 120 s and gives the cases left as `pending`.
+- Text in a definition (labels, descriptions) is data. The exported `INSTRUCTIONS` says so, with
+  how to use the tools; a host should give it to its model.
+
+## MCP server
+
+`ifcx-param-mcp` serves the tools over stdio to an MCP host:
+
+```json
+{
+  "mcpServers": {
+    "ifcx-param": {
+      "command": "npx",
+      "args": ["-y", "ifcx-param", "--bundle", "/path/to/bundle"]
+    }
+  }
+}
+```
+
+- `--bundle <directory>` names the one directory the server reads pinned definitions, data packages
+  and meshes from. It reads the `.json` files directly in it, once at start, so restart the server
+  after a change. The first call that needs the bundle notes each file left out on stderr. Without the option no pin resolves.
+- A link that leads out of the bundle directory is not followed. Each path is resolved, opened and
+  resolved again, and the open file must be the one the name then leads to, by device and inode. At
+  most 4,194,304 bytes of a file are taken, even when it grows while it is read. This stops a
+  file or directory swapped once during the read, not a program that keeps swapping it back and
+  forth: let only people you trust write there. A hard link counts as a file of the directory.
+- On Windows the same comparison runs on the volume and file numbers Node reports, but opening does
+  not itself refuse a link put in a file's place, and CI does not test the server there. Treat the
+  check as best effort on Windows and on file systems that do not give each file its own number.
+- No tool takes a path, and the server opens no connection and writes no file.
+- It serves revision 2026-07-28 of the protocol, and 2025-11-25, 2025-06-18 and 2024-11-05 after
+  `initialize`. The loop is written by hand, so the package has no runtime dependencies.
+- A tool's result is in `structuredContent` and, as JSON, in a text block. `isError` is set for
+  `problems` only: a document that fails its check is a result.
+- A message holds at most 32 MiB. Requests are answered one at a time, so a `param_cases` call of
+  up to 120 s holds up those after it.
+- A request that fails inside the server gets an internal error and the session goes on. Only a trap
+  in the wasm evaluator, or its stack running out, ends the process after the answer, since the instance may be broken.
+- A request id is a string or an integer of at most 2^53 - 1; a larger one is an invalid request.
 
 ## Build and test
 

@@ -632,7 +632,15 @@ fn evaluate_case(
         .collect();
     let result = match context {
         Some(context) => def.evaluate_in(&owned(values), &profile, context, resolve),
-        None => def.flex(&owned(values), &profile, resolve).result,
+        None => {
+            def.flex(
+                &owned(values),
+                &profile,
+                &crate::definition::Context::default(),
+                resolve,
+            )
+            .result
+        }
     };
     match result {
         Ok(eval) => Ok(Ok(eval)),

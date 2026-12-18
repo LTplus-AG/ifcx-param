@@ -29,6 +29,13 @@ impl Handedness {
             Self::Mirrored => "mirrored",
         }
     }
+
+    /// The side [`Handedness::as_str`] writes as `s`, or `None` for another string.
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Normal, Self::Mirrored]
+            .into_iter()
+            .find(|side| side.as_str() == s)
+    }
 }
 
 /// An opening cut recorded in a cut host's stamp (`spec/hashes-records.md`, `sourceHash` `cuts`).
