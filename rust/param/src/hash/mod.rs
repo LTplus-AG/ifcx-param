@@ -116,6 +116,23 @@ pub fn output_digest(
     value_digest(&output_preimage(attributes, inherits))
 }
 
+/// [`output_digest`] of attributes the caller owns, which have no `ifcxparam::baked` marker yet.
+/// They are lent to the preimage and put back, not copied: a baked mesh is large.
+pub(crate) fn output_digest_in_place(
+    attributes: &mut BTreeMap<String, Value>,
+    inherits: &BTreeMap<String, String>,
+) -> Result<String, JcsError> {
+    debug_assert!(!attributes.contains_key("ifcxparam::baked"));
+    let mut preimage = preimage_of(std::mem::take(attributes), inherits);
+    let digest = value_digest(&preimage);
+    if let Value::Object(members) = &mut preimage {
+        if let Some(Value::Object(own)) = members.remove("attributes") {
+            *attributes = own;
+        }
+    }
+    digest
+}
+
 /// The preimage [`output_digest`] hashes.
 pub fn output_preimage(
     attributes: &BTreeMap<String, Value>,
@@ -123,6 +140,11 @@ pub fn output_preimage(
 ) -> Value {
     let mut own = attributes.clone();
     own.remove("ifcxparam::baked");
+    preimage_of(own, inherits)
+}
+
+/// `{"attributes": own, "inherits": inherits}`.
+fn preimage_of(own: BTreeMap<String, Value>, inherits: &BTreeMap<String, String>) -> Value {
     let inherits = inherits
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
@@ -438,5 +460,16 @@ mod tests {
             hex("", &IDENTITY_NAMESPACE),
             "6694cf7f4e935e1ab6998a6a365d411b"
         );
+    }
+
+    /// The lent attributes come back as they were, with the digest of the copying form.
+    #[test]
+    fn the_in_place_output_digest_puts_the_attributes_back() {
+        let mut own = BTreeMap::from([("a::b".to_string(), Value::Number(1.5))]);
+        let inherits = BTreeMap::from([("material".to_string(), "m".to_string())]);
+        let (before, want) = (own.clone(), output_digest(&own, &inherits));
+        assert!(want.is_ok());
+        assert_eq!(output_digest_in_place(&mut own, &inherits), want);
+        assert_eq!(own, before);
     }
 }
