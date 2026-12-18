@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `hash`: `value_digest` and `output_digest` hash the RFC 8785 bytes as they are written and no
+  longer build the whole text first, which took up to 96 MiB for a mesh near `limitOutput`. Every
+  digest is the same.
 - `kernel`: a polygonal cap is triangulated before its profile's own `at` places the outline
   (`spec/ops.md`, Cap triangulation), so a turned section no longer fails with `capTriangulation`
   by rounding alone. A frame that turns the profile over keeps the triangles, with their indices
