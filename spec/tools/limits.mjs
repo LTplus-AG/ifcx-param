@@ -248,6 +248,8 @@ const ENFORCED = {
   limitDigits: (e) => e.code === 'limitDigits', limitName: (e) => e.code === 'limitName',
 };
 const { validate } = load();
+// 400 characters as written and 200 after NFC, which is what limitName counts.
+check(validate(doc('name-nfc', body({ ...block, part: 'e\u0301'.repeat(200) }))), 'the source schema refuses a part within limitName after NFC');
 const ids = new Set();
 for (const c of cases) {
   const where = `case ${c.id}`;

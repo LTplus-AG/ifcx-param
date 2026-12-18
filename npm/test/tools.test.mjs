@@ -538,15 +538,17 @@ test('a document that would take too much memory is pending, and the module stil
 });
 
 test('a call gives one answer whatever ran before it and whatever is held open', () => {
-  const large = source({ derived: many(30_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
-  // About 100 MB each.
-  const held = Array.from({ length: 5 }, () => evaluator.load(large));
-  assert.deepEqual(held.map((r) => r.ok), [true, true, true, true, true]);
-  const uri = `https://example.org/${'u'.repeat(45_000)}`;
-  const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
-  const flex = () => evaluator.load(doc).document.flex({}, { representations: ['Body'] });
-  for (let i = 0; i < 3; i++) assert.equal(flex().pending?.length, 1, `call ${i}`);
-  assert.equal(evaluator.load(large).ok, true);
+  const flex = (characters) => {
+    const uri = `https://example.org/${'u'.repeat(characters)}`;
+    const doc = source({ inputs: { mat: { type: 'material', default: { uri } } }, ...body({ op: 'repeat', count: 10_000, max: 10_000, index: 'i', body: block({ material: '= mat' }) }) });
+    return evaluator.load(doc).document.flex({}, { representations: ['Body'], part: 'geometry', maxBytes: 1_000 }).pending ? 'pending' : 'ok';
+  };
+  // The second needs about 350 MiB and completes, which leaves the linear memory larger.
+  assert.deepEqual([45_000, 35_000, 45_000, 45_000].map(flex), ['pending', 'ok', 'pending', 'pending']);
+  const large = source({ derived: many(80_000, (i) => [`d${i}`, { type: 'length', expr: '= 1 m' }]) });
+  const held = Array.from({ length: 3 }, () => evaluator.load(large));
+  assert.deepEqual(held.map((r) => r.ok), [true, true, true]);
+  for (const { document } of held) document.free();
 });
 
 test('what a cut leaves out hides no small value, and the bound holds', () => {
