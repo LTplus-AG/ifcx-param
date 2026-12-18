@@ -32,11 +32,11 @@
 //! [`Definition::evaluate_node`] resolves an occurrence's values through its type node
 //! (`spec/value-resolution.md`, Resolution table) before evaluating them.
 //!
-//! Every document is first checked against `spec/schemas/definition-canonical-1.schema.json`
-//! (`spec/wire-schemas.md`, Use): a document the schema rejects is a load error, whatever else
-//! it holds. A document the schema accepts is checked in full, and the loader reports every load
-//! error it finds, sorted by field path (E2, Annex C item 92): a failure in one member does not
-//! stop the members beside it. An expression that reads a name whose declaration failed is not
+//! The names of a document are checked first (`limitName`), and a longer one stops the load. Then
+//! it is checked against `spec/schemas/definition-canonical-1.schema.json`
+//! (`spec/wire-schemas.md`, Use), whose first failure is one load error, and by the loader in
+//! full: a failure in one member does not stop the members beside it. [`LoadErrors`] holds the
+//! first 1,000 load errors by field path and the total (`spec/evaluation.md`, Load report). An expression that reads a name whose declaration failed is not
 //! checked further, so one mistake is reported once. [`LoadError::Unsupported`] marks a member
 //! the slice cannot evaluate; the load rules inside that member are not checked, so the list
 //! makes no claim about them. A frame with `rotate` (1.3) is a load error in an earlier document
@@ -57,7 +57,9 @@ mod eval;
 mod expand;
 mod file;
 mod mesh;
+mod names;
 mod nest;
+mod report;
 mod resolve;
 mod settable;
 mod slot;
@@ -83,6 +85,8 @@ pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, Instan
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
+use report::Found;
+pub use report::LoadErrors;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
@@ -120,7 +124,16 @@ pub enum LoadError {
         /// What it is.
         what: String,
     },
+    /// A watchdog stopped the load ([`Resolve::exhausted`]): the document is pending, neither
+    /// loaded nor wrong. Always reported alone.
+    Pending {
+        /// The JSON Pointer of the member whose load it stopped.
+        path: String,
+    },
 }
+
+/// What [`LoadError::registry_code`] gives a pending document, which has no registry code.
+const PENDING: &str = "pending";
 
 /// Where an error sits in the expression text of a source-form document (ADR 0020 D5, D12).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +185,7 @@ impl fmt::Display for LoadError {
                 ..
             } => write!(f, "{code} at {path}: {message}"),
             Self::Unsupported { path, what } => write!(f, "not supported yet at {path}: {what}"),
+            Self::Pending { path } => write!(f, "pending: a watchdog stopped the load at {path}"),
         }
     }
 }
@@ -192,18 +206,21 @@ impl LoadError {
     /// The JSON Pointer of the member.
     pub fn path(&self) -> &str {
         match self {
-            Self::Invalid { path, .. } | Self::Unsupported { path, .. } => path,
+            Self::Invalid { path, .. }
+            | Self::Unsupported { path, .. }
+            | Self::Pending { path } => path,
         }
     }
 
     /// The registry code: the code of an [`LoadError::Invalid`], or `unsupported` for an
     /// [`LoadError::Unsupported`]. `Unsupported` is not a failure of the document, and the load
     /// rules inside the member it names are not all checked, so a tool reports it apart from the
-    /// document's diagnostics.
+    /// document's diagnostics. A [`LoadError::Pending`] gives `pending`, which is no code either.
     pub fn registry_code(&self) -> &'static str {
         match self {
             Self::Invalid { code, .. } => code,
             Self::Unsupported { .. } => "unsupported",
+            Self::Pending { .. } => PENDING,
         }
     }
 }
@@ -212,10 +229,10 @@ fn invalid(path: &str, message: impl Into<String>) -> LoadError {
     coded("load", path, message)
 }
 
-/// The definition schema check (`spec/wire-schemas.md`, Use): a failure stops loading and is
-/// reported alone.
-fn schema(document: &Value) -> Result<(), Vec<LoadError>> {
-    check_definition(document).map_err(|f| vec![invalid(&f.path, f.message)])
+/// The definition schema check (`spec/wire-schemas.md`, Use): the first failure.
+fn schema(document: &Value) -> Option<LoadError> {
+    let failed = check_definition(document).err()?;
+    Some(invalid(&failed.path, failed.message))
 }
 
 /// A load error with registry code `code`.
@@ -789,18 +806,18 @@ pub(crate) fn token(s: &str) -> String {
 impl Definition {
     /// Loads a canonical definition document from its stored bytes: parsed with the document
     /// depth cap, rejected unless the bytes are canonical, checked against the definition schema
-    /// (`spec/wire-schemas.md`, Use), then typed. Fails with every load error found, sorted by
-    /// field path (E2); never an empty list. A failure to parse, non-canonical bytes and a schema
-    /// failure each stop loading and are reported alone.
+    /// (`spec/wire-schemas.md`, Use), then typed. Fails with the load errors found, sorted by
+    /// field path (E2). A failure to parse and non-canonical bytes each stop loading and are
+    /// reported alone, as are the names past `limitName`.
     ///
     /// A `use` by `ref` is `unresolved`: [`Definition::load_with`] resolves it.
-    pub fn load(bytes: &str) -> Result<Self, Vec<LoadError>> {
+    pub fn load(bytes: &str) -> Result<Self, LoadErrors> {
         Self::load_with(bytes, &|_: &str, _: &str| None)
     }
 
     /// As [`Definition::load`], with each definition a `use` pins by `ref` found through
     /// `resolver` and loaded first, in either form, each pin once.
-    pub fn load_with(bytes: &str, resolver: &dyn Resolve) -> Result<Self, Vec<LoadError>> {
+    pub fn load_with(bytes: &str, resolver: &dyn Resolve) -> Result<Self, LoadErrors> {
         Self::load_in(bytes, &mut nest::Nest::new(resolver))
     }
 
@@ -812,34 +829,37 @@ impl Definition {
         nest: &mut nest::Nest<'_>,
     ) -> Result<(Self, String, Value), LoadFailure> {
         if parsed.get_member("form") == Some(&Value::String("source".into())) {
-            return Self::load_source_in(&parsed, nest);
+            return Self::load_source_in(parsed, nest);
         }
-        let bytes = canonical_string(&parsed).map_err(|e| vec![LoadError::from_json(e)])?;
-        schema(&parsed)?;
+        let bytes = canonical_string(&parsed).map_err(LoadError::from_json)?;
+        names::check(&parsed)?;
         let nested = nest.prepare(&parsed);
-        let def = Self::load_prepared(&bytes, &parsed, nested)?;
+        let def = Self::load_prepared(&bytes, &parsed, nested, nest)?;
         Ok((def, bytes, parsed))
     }
 
-    fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, Vec<LoadError>> {
-        let document = parse_document(bytes).map_err(|e| vec![LoadError::from_json(e)])?;
+    fn load_in(bytes: &str, nest: &mut nest::Nest<'_>) -> Result<Self, LoadErrors> {
+        let document = parse_document(bytes).map_err(LoadError::from_json)?;
         if canonical_string(&document).ok().as_deref() != Some(bytes) {
-            return Err(vec![invalid("", "the bytes are not in canonical form")]);
+            return Err(invalid("", "the bytes are not in canonical form").into());
         }
-        schema(&document)?;
+        names::check(&document)?;
         let nested = nest.prepare(&document);
-        Self::load_prepared(bytes, &document, nested).map_err(|f| f.errors)
+        Self::load_prepared(bytes, &document, nested, nest).map_err(|f| f.errors)
     }
 
-    /// Loads `document`, whose canonical bytes are `bytes`, once it has passed the schema
-    /// check and its nested definitions are resolved.
+    /// Loads `document`, whose canonical bytes are `bytes`, once its names are checked and its
+    /// nested definitions are resolved.
     fn load_prepared(
         bytes: &str,
         document: &Value,
         nested: nest::Prepared,
+        nest: &nest::Nest<'_>,
     ) -> Result<Self, LoadFailure> {
         let loader = Loader {
             nested,
+            host: Some(nest.resolver),
+            schema: schema(document),
             ..Loader::default()
         };
         loader.load(document, digest(bytes.as_bytes()))
@@ -855,38 +875,43 @@ impl Definition {
     /// the same resolver, since [`Definition::load`] leaves a `use` unresolved.
     /// Errors inside an expression carry a [`SourceSpan`].
     fn load_source_in(
-        document: &Value,
+        document: Value,
         nest: &mut nest::Nest<'_>,
     ) -> Result<(Self, String, Value), LoadFailure> {
-        let source = normalise_source(document);
+        // Each form is dropped once the next is made: a document can take 100 times its bytes.
+        let source = normalise_source(&document);
+        drop(document);
+        names::check(&source)?;
         // Both loads below read the nested definitions resolved here.
         let nested = nest.prepare(&source);
         let loader = Loader {
             source: true,
             nested: nested.clone(),
+            host: Some(nest.resolver),
             ..Loader::default()
         };
         // The digests are taken from the canonical form below.
-        let lowered = loader.load_lowered(&source)?;
-        let mut canonical = canonical_form(&source, &lowered.1);
+        let (def, lowered) = loader.load_lowered(&source)?;
+        let mut canonical = canonical_form(&source, &lowered);
+        drop((source, lowered));
         if let Value::Object(m) = &mut canonical {
             m.insert("form".into(), Value::String("canonical".into()));
         }
-        let bytes = canonical_string(&canonical).map_err(|e| vec![LoadError::from_json(e)])?;
+        let bytes = canonical_string(&canonical).map_err(LoadError::from_json)?;
+        drop(canonical);
         // The canonical form loads in full: its schema check is the only one the lowered
         // document gets, and its digests are the definition's.
-        let parsed = parse_document(&bytes).map_err(|e| vec![LoadError::from_json(e)])?;
-        schema(&parsed)?;
-        let stored = Self::load_prepared(&bytes, &parsed, nested)?;
+        let parsed = parse_document(&bytes).map_err(LoadError::from_json)?;
+        let stored = Self::load_prepared(&bytes, &parsed, nested, nest)?;
         Ok((
             Self {
                 evaluation_digest: stored.evaluation_digest,
                 document_digest: stored.document_digest,
                 reads_handedness: stored.reads_handedness,
-                ..lowered.0
+                ..def
             },
             bytes,
-            canonical,
+            parsed,
         ))
     }
 
@@ -906,12 +931,12 @@ impl Definition {
 /// A definition that fails to load: its errors, and the Uses(d) and Cost(d) its load reached,
 /// lower bounds that a use of it adds to its parent's (`spec/limits.md`). None reached is 0.
 pub(crate) struct LoadFailure {
-    pub(crate) errors: Vec<LoadError>,
+    pub(crate) errors: LoadErrors,
     bounds: cost::Bounds,
 }
 
-impl From<Vec<LoadError>> for LoadFailure {
-    fn from(errors: Vec<LoadError>) -> Self {
+impl From<LoadErrors> for LoadFailure {
+    fn from(errors: LoadErrors) -> Self {
         Self {
             errors,
             bounds: cost::Bounds::default(),
@@ -919,8 +944,16 @@ impl From<Vec<LoadError>> for LoadFailure {
     }
 }
 
+impl From<LoadError> for LoadFailure {
+    fn from(e: LoadError) -> Self {
+        LoadErrors::from(e).into()
+    }
+}
+
 #[derive(Default)]
-struct Loader {
+struct Loader<'r> {
+    /// The caller, asked whether a watchdog stops the load.
+    host: Option<&'r dyn Resolve>,
     /// Whether the document is in source form: expression positions hold text or JSON values,
     /// lowered by position, rather than AST nodes.
     source: bool,
@@ -934,9 +967,12 @@ struct Loader {
     nodes: usize,
     /// The release the document's `language` names, such as `"1.0"`.
     release: &'static str,
-    /// Every load error found so far (E2). Each method reports into it and goes on with the
+    /// The load errors found so far (E2). Each method reports into it and goes on with the
     /// members beside the failing one; the document loads only when it stays empty.
-    errors: Vec<LoadError>,
+    errors: Found,
+    /// The first schema failure of a canonical document, reported unless a load error
+    /// covers it ([`Found::covers`]).
+    schema: Option<LoadError>,
     /// Names whose declaration failed or is unsupported: enums, inputs, derived values and
     /// tables. An expression that reads one is not checked further, so a failed declaration is
     /// reported once and not again at every reader.
@@ -968,9 +1004,20 @@ struct Loader {
     own_weight: BTreeMap<usize, u64>,
 }
 
-impl Loader {
+impl Loader<'_> {
     fn report(&mut self, e: LoadError) {
         self.errors.push(e);
+    }
+
+    /// Whether a watchdog stops the load, reported at `path`.
+    fn stopped(&mut self, path: &str) -> bool {
+        let stopped = self.host.is_some_and(Resolve::exhausted);
+        if stopped {
+            self.report(LoadError::Pending {
+                path: path.to_string(),
+            });
+        }
+        stopped
     }
 
     /// The value of `r`, or None with its error reported.
@@ -978,30 +1025,19 @@ impl Loader {
         r.map_err(|e| self.report(e)).ok()
     }
 
-    /// Every error reported, sorted by field path: by the pointer's UTF-16 code units, the
-    /// order the spec gives ids and keys. Errors at one path keep the order they were found in.
-    fn finish(mut self) -> Vec<LoadError> {
-        // An unsupported member that already holds a load error is not reported as unsupported.
-        // Every path starting with `{path}/` sorts at or after it, so the first one there decides.
-        let invalid: BTreeSet<String> = self
-            .errors
-            .iter()
-            .filter(|e| matches!(e, LoadError::Invalid { .. }))
-            .map(|e| format!("{}/", e.path()))
-            .collect();
-        self.errors.retain(|e| match e {
-            LoadError::Unsupported { path, .. } => {
-                let inside = format!("{path}/");
-                !invalid
-                    .range(inside.clone()..)
-                    .next()
-                    .is_some_and(|i| i.starts_with(&inside))
+    /// Reports the schema failure, unless a load error already covers it.
+    fn report_schema(&mut self) {
+        if let Some(e) = self.schema.take() {
+            if !self.errors.covers(e.path()) {
+                self.report(e);
             }
-            _ => true,
-        });
-        self.errors
-            .sort_by(|a, b| a.path().encode_utf16().cmp(b.path().encode_utf16()));
-        self.errors
+        }
+    }
+
+    /// What the load reports.
+    fn finish(mut self) -> LoadErrors {
+        self.report_schema();
+        self.errors.finish()
     }
 
     /// Whether `node` reads a broken name, an enum's through its literals included.
@@ -1052,7 +1088,7 @@ impl Loader {
         mut self,
         doc: &Value,
     ) -> Result<(Definition, BTreeMap<usize, Value>), LoadFailure> {
-        let top = obj(doc, "").map_err(|e| vec![e])?;
+        let top = obj(doc, "")?;
         // Source form is normalised before it loads; its expression text keeps the author's.
         if !self.source && !all_nfc(doc) {
             self.report(invalid("", "a string or member name not in NFC"));
@@ -1216,6 +1252,7 @@ impl Loader {
         if let Some(e) = mixed_solids(&self.graph, &entries) {
             self.report(e);
         }
+        self.report_schema();
         // A slot stays empty only when its op reported an error.
         let graph = std::mem::take(&mut self.graph)
             .into_iter()
@@ -1570,6 +1607,9 @@ impl Loader {
         };
         for (name, t) in tables {
             let path = format!("/tables/{}", token(name));
+            if self.stopped(&path) {
+                break;
+            }
             let declared = self.scope.declare(name, NameKind::Table);
             if self
                 .keep(declared.map_err(|e| expr_error(&path, e)))
@@ -1691,6 +1731,9 @@ impl Loader {
                     continue;
                 }
                 for (row, cells) in table.rows {
+                    if self.stopped(&path) {
+                        return out;
+                    }
                     let cell = cells.get_member(column).unwrap_or(&Value::Null);
                     let stored = match cell {
                         Value::Null => None,
@@ -1739,6 +1782,9 @@ impl Loader {
         }
         for (name, decl) in inputs {
             let path = format!("/inputs/{}", token(name));
+            if self.stopped(&path) {
+                break;
+            }
             match self.input(decl, &path) {
                 Some(input) if !self.broken.contains(name) => {
                     self.env.input(name, Some(input.ty.clone()));
@@ -1947,6 +1993,9 @@ impl Loader {
             self.report(invalid(path, "missing"));
             return None;
         };
+        if self.stopped(path) {
+            return None;
+        }
         let node = if self.source {
             match lower_item(v, &self.scope) {
                 Ok(node) => {
@@ -2149,6 +2198,9 @@ impl Loader {
         let mut work = Vec::new();
         let slots = self.reserve(list, path, 0, &mut work);
         while let Some((slot, v, path, scope)) = work.pop() {
+            if self.stopped(&path) {
+                break;
+            }
             self.use_scope(scope);
             let weight = self.weight;
             self.graph[slot] = self.op(v, &path, inputs, &mut work);
@@ -2227,8 +2279,13 @@ impl Loader {
     ) -> Vec<usize> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
-        let queued = list.iter().enumerate().rev();
-        work.extend(queued.map(|(i, v)| (first + i, v, format!("{path}/{i}"), scope)));
+        for (i, v) in list.iter().enumerate().rev() {
+            // The watchdog is asked here too, since each path repeats the names above it.
+            if self.stopped(path) {
+                break;
+            }
+            work.push((first + i, v, format!("{path}/{i}"), scope));
+        }
         (first..self.graph.len()).collect()
     }
 
@@ -2892,7 +2949,7 @@ fn names_handedness(doc: &Value) -> bool {
 /// derived values, each after those it reads, are returned.
 /// An iterative depth-first walk with a visited set: it visits each derived value once, so it
 /// ends on any input.
-fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Vec<LoadError>) -> Vec<String> {
+fn acyclic(derived: &BTreeMap<String, Derived>, errors: &mut Found) -> Vec<String> {
     let mut done = BTreeSet::new();
     let mut order = Vec::new();
     for start in derived.keys() {

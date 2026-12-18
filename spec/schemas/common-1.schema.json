@@ -8,16 +8,19 @@
     "docId": {
       "description": "<dns-name>/<path>: lowercase DNS labels, then one or more path segments.",
       "type": "string",
+      "maxLength": 256,
       "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+$"
     },
     "semver": {
       "description": "Semantic Versioning 2.0.0.",
       "type": "string",
+      "maxLength": 256,
       "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
     },
     "pin": {
       "description": "<id>@<version>.",
       "type": "string",
+      "maxLength": 513,
       "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$"
     },
     "digest": { "type": "string", "pattern": "^sha256-[0-9a-f]{64}$" },
@@ -29,11 +32,13 @@
     "id": {
       "description": "An id: inputs, enum members, ops and every other id (Annex C item 46).",
       "type": "string",
+      "maxLength": 256,
       "pattern": "^(?!(?:true|false)$)[A-Za-z][A-Za-z0-9_]*$"
     },
     "name": {
       "description": "A name in expression text: a ref argument, a repeat index.",
       "type": "string",
+      "maxLength": 256,
       "pattern": "^(?!(?:true|false)$)[A-Za-z_][A-Za-z0-9_]*$"
     },
     "structuralString": {
@@ -55,7 +60,7 @@
       "description": "An object keyed by BCP 47 language tags.",
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" },
+      "propertyNames": { "maxLength": 256, "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" },
       "additionalProperties": { "type": "string" }
     },
     "text": {
@@ -194,12 +199,15 @@
     },
     "columns": {
       "type": "object",
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": { "$ref": "#/$defs/column" }
     },
     "rows": {
       "type": "object",
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": {
         "type": "object",
+        "propertyNames": { "maxLength": 256 },
         "additionalProperties": { "$ref": "#/$defs/cell" }
       }
     },

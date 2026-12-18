@@ -208,6 +208,8 @@ pub ifcx_param::definition::LoadError::Invalid::code: &'static str
 pub ifcx_param::definition::LoadError::Invalid::message: alloc::string::String
 pub ifcx_param::definition::LoadError::Invalid::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Invalid::source: core::option::Option<ifcx_param::definition::SourceSpan>
+pub ifcx_param::definition::LoadError::Pending
+pub ifcx_param::definition::LoadError::Pending::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported
 pub ifcx_param::definition::LoadError::Unsupported::path: alloc::string::String
 pub ifcx_param::definition::LoadError::Unsupported::what: alloc::string::String
@@ -283,8 +285,8 @@ impl ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::evaluate_node(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String]) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
 pub fn ifcx_param::definition::Definition::evaluate_node_with(&self, composition: &ifcx_param::carrier::Composition<'_>, profile: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<ifcx_param::definition::Evaluation, ifcx_param::carrier::NodeFailure>
 impl ifcx_param::definition::Definition
-pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
-pub fn ifcx_param::definition::Definition::load_with(bytes: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::definition::LoadError>>
+pub fn ifcx_param::definition::Definition::load(bytes: &str) -> core::result::Result<Self, ifcx_param::definition::LoadErrors>
+pub fn ifcx_param::definition::Definition::load_with(bytes: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, ifcx_param::definition::LoadErrors>
 impl core::clone::Clone for ifcx_param::definition::Definition
 pub fn ifcx_param::definition::Definition::clone(&self) -> ifcx_param::definition::Definition
 impl core::fmt::Debug for ifcx_param::definition::Definition
@@ -358,6 +360,33 @@ impl<'a> core::clone::Clone for ifcx_param::definition::Instance<'a>
 pub fn ifcx_param::definition::Instance<'a>::clone(&self) -> ifcx_param::definition::Instance<'a>
 impl<'a> core::fmt::Debug for ifcx_param::definition::Instance<'a>
 pub fn ifcx_param::definition::Instance<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ifcx_param::definition::LoadErrors<E>
+impl ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>
+pub fn ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>::report_within(&self, max: usize) -> ifcx_param::jcs::Value
+impl<E> ifcx_param::definition::LoadErrors<E>
+pub fn ifcx_param::definition::LoadErrors<E>::total(&self) -> usize
+pub fn ifcx_param::definition::LoadErrors<E>::unsupported(&self) -> usize
+impl core::convert::From<ifcx_param::definition::LoadError> for ifcx_param::definition::LoadErrors
+pub fn ifcx_param::definition::LoadErrors::from(e: ifcx_param::definition::LoadError) -> Self
+impl<'a, E> core::iter::traits::collect::IntoIterator for &'a ifcx_param::definition::LoadErrors<E>
+pub type &'a ifcx_param::definition::LoadErrors<E>::IntoIter = core::slice::iter::Iter<'a, E>
+pub type &'a ifcx_param::definition::LoadErrors<E>::Item = &'a E
+pub fn &'a ifcx_param::definition::LoadErrors<E>::into_iter(self) -> Self::IntoIter
+impl<E: core::clone::Clone> core::clone::Clone for ifcx_param::definition::LoadErrors<E>
+pub fn ifcx_param::definition::LoadErrors<E>::clone(&self) -> ifcx_param::definition::LoadErrors<E>
+impl<E: core::cmp::Eq> core::cmp::Eq for ifcx_param::definition::LoadErrors<E>
+impl<E: core::cmp::PartialEq> core::cmp::PartialEq for ifcx_param::definition::LoadErrors<E>
+pub fn ifcx_param::definition::LoadErrors<E>::eq(&self, other: &ifcx_param::definition::LoadErrors<E>) -> bool
+impl<E: core::fmt::Debug> core::fmt::Debug for ifcx_param::definition::LoadErrors<E>
+pub fn ifcx_param::definition::LoadErrors<E>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<E> core::iter::traits::collect::IntoIterator for ifcx_param::definition::LoadErrors<E>
+pub type ifcx_param::definition::LoadErrors<E>::IntoIter = alloc::vec::into_iter::IntoIter<E>
+pub type ifcx_param::definition::LoadErrors<E>::Item = E
+pub fn ifcx_param::definition::LoadErrors<E>::into_iter(self) -> Self::IntoIter
+impl<E> core::marker::StructuralPartialEq for ifcx_param::definition::LoadErrors<E>
+impl<E> core::ops::deref::Deref for ifcx_param::definition::LoadErrors<E>
+pub type ifcx_param::definition::LoadErrors<E>::Target = [E]
+pub fn ifcx_param::definition::LoadErrors<E>::deref(&self) -> &[E]
 pub struct ifcx_param::definition::Meshes(_)
 impl ifcx_param::definition::Meshes
 pub fn ifcx_param::definition::Meshes::insert(&mut self, digest: impl core::convert::Into<alloc::string::String>, bytes: &str) -> core::result::Result<(), &'static str>
@@ -407,9 +436,11 @@ impl core::fmt::Debug for ifcx_param::definition::ValidationError
 pub fn ifcx_param::definition::ValidationError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::ValidationError
 pub trait ifcx_param::definition::Resolve
+pub fn ifcx_param::definition::Resolve::exhausted(&self) -> bool
 pub fn ifcx_param::definition::Resolve::meshes(&self) -> core::option::Option<&ifcx_param::definition::Meshes>
 pub fn ifcx_param::definition::Resolve::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
 impl<F: core::ops::function::Fn(&str, &str) -> core::option::Option<alloc::string::String>> ifcx_param::definition::Resolve for F
+pub fn F::exhausted(&self) -> bool
 pub fn F::meshes(&self) -> core::option::Option<&ifcx_param::definition::Meshes>
 pub fn F::resolve(&self, definition: &str, digest: &str) -> core::option::Option<alloc::string::String>
 pub fn ifcx_param::definition::stale_marker() -> ifcx_param::jcs::Value
@@ -456,8 +487,8 @@ pub fn ifcx_param::document::Document::flex(&self, values: &alloc::collections::
 pub fn ifcx_param::document::Document::flex_in(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], context: &ifcx_param::definition::Context, resolver: &dyn ifcx_param::definition::Resolve) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::flex_with(&self, values: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>, representations: &[alloc::string::String], resolver: &dyn ifcx_param::definition::Resolve) -> ifcx_param::document::Flex
 pub fn ifcx_param::document::Document::form(&self) -> ifcx_param::document::Form
-pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
-pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, alloc::vec::Vec<ifcx_param::document::Diagnostic>>
+pub fn ifcx_param::document::Document::load(text: &str) -> core::result::Result<Self, ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>>
+pub fn ifcx_param::document::Document::load_with(text: &str, resolver: &dyn ifcx_param::definition::Resolve) -> core::result::Result<Self, ifcx_param::definition::LoadErrors<ifcx_param::document::Diagnostic>>
 pub fn ifcx_param::document::Document::to_source(&self, resolver: &dyn ifcx_param::definition::Resolve) -> core::option::Option<ifcx_param::jcs::Value>
 impl ifcx_param::document::Document
 pub fn ifcx_param::document::Document::case_count(&self) -> usize

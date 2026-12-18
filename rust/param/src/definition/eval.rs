@@ -742,7 +742,7 @@ impl Definition {
             frames: Vec::new(),
             records: 0,
             steps: Steps::new(STEPS),
-            meter: Meter::new(trace.file),
+            meter: Meter::new(trace.file, Some(resolver)),
             deferred: BTreeMap::new(),
             keys: Vec::new(),
             key: String::new(),
@@ -906,9 +906,12 @@ impl Definition {
             source_map.insert("base".to_string(), Value::String(base.clone()));
         }
         let source_preimage = Value::Object(source_map);
+        // Hashing writes the preimage out, and each body key copies what it reads of it.
+        run.meter.exhausted("#")?;
         let source_hash = value_digest(&source_preimage)
             .map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
-        let body_keys = super::body_key::compute(self, &source_preimage, &profile, run.node)?;
+        let body_keys =
+            super::body_key::compute(self, &source_preimage, &profile, run.node, &run.meter)?;
         trace.uses = run.sites.take();
         Ok(Evaluation {
             child_order: std::mem::take(&mut run.child_order),
@@ -1112,6 +1115,8 @@ pub(super) fn stored(v: &Value, ty: &Type) -> Option<Val> {
 
 /// A single budget moves through all uses, including generated children.
 pub(super) struct Meter<'f> {
+    /// The caller, asked whether a watchdog stops the evaluation.
+    host: Option<&'f dyn Resolve>,
     file: Option<&'f FileMeter>,
     scans: LookupMeter,
     lookups: LookupMeter,
@@ -1119,12 +1124,21 @@ pub(super) struct Meter<'f> {
 }
 
 impl<'f> Meter<'f> {
-    pub(super) fn new(file: Option<&'f FileMeter>) -> Self {
+    pub(super) fn new(file: Option<&'f FileMeter>, host: Option<&'f dyn Resolve>) -> Self {
         Self {
+            host,
             file,
             scans: LookupMeter::new(1_000_000_000),
             lookups: LookupMeter::new(10_000_000),
             list_bytes: 16_777_216,
+        }
+    }
+
+    /// Pending at field path `path` when the caller's watchdog stops the evaluation.
+    pub(super) fn exhausted(&self, path: &str) -> Result<(), Failure> {
+        match self.host.is_some_and(Resolve::exhausted) {
+            true => Err(Failure::Pending { path: path.into() }),
+            false => Ok(()),
         }
     }
 
@@ -1265,6 +1279,8 @@ impl Run<'_> {
     /// its field path, and raises only where an evaluated expression reads it.
     pub(super) fn derive(&mut self, out: &mut BTreeMap<String, Value>) -> Result<(), Failure> {
         for name in &self.def.derived_order {
+            self.meter
+                .exhausted(&format!("#/derived/{}/expr", token(name)))?;
             let typed = typecheck(&self.def.derived[name], &self.def.env)
                 .ok()
                 .flatten()
@@ -1309,6 +1325,7 @@ impl Run<'_> {
     /// As [`Run::eval`], for an expression at `pointer` in the document, which differs from its
     /// field path for a property written as an object.
     fn eval_at(&mut self, node: &Node, path: &str, pointer: &str) -> Result<Val, Failure> {
+        self.meter.exhausted(path)?;
         // Load lets one expression through untyped: an `ifc.type` attribute, which only a shared
         // child evaluates.
         let typed = typecheck(node, &self.def.env).expect("load reports a type error");
@@ -1888,7 +1905,7 @@ mod meter_tests {
 
     #[test]
     fn at_the_list_byte_limit_a_diamond_charges_the_dependency_once() {
-        let mut meter = Meter::new(None);
+        let mut meter = Meter::new(None, None);
         let mut deferred = BTreeMap::from([
             ("left".into(), vec![Charge::Read("common".into())]),
             ("right".into(), vec![Charge::Read("common".into())]),

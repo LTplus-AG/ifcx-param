@@ -12,6 +12,7 @@
 //! since a chain of candidates can be as long as the resolver makes it.
 
 use std::borrow::Cow;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 use std::rc::Rc;
@@ -147,15 +148,15 @@ pub(super) fn walk<'d>(
         index: BTreeMap::new(),
         candidates: BTreeMap::new(),
         errors: Vec::new(),
+        found: BTreeMap::new(),
     };
-    w.node(Held::Root(root), String::new(), None, given);
+    w.node(Held::Root(root), String::new(), None, given)?;
     let mut next = 0;
     while next < w.nodes.len() {
         w.expand(next)?;
         next += 1;
     }
-    let errors = w.errors.into_iter().map(|(_, e)| e).collect();
-    Ok((Nodes { nodes: w.nodes }, errors))
+    Ok((Nodes { nodes: w.nodes }, w.errors))
 }
 
 /// A loaded candidate and the facts its carrier checks read.
@@ -172,8 +173,11 @@ struct Walker<'d, 'r> {
     /// Each candidate loaded so far, with the facts its carrier checks read, or why it does not
     /// load.
     candidates: BTreeMap<Pin, Result<Candidate, NotLoaded>>,
-    /// The validation errors, each with the pointer to the given value whose check found it.
-    errors: Vec<(String, ValidationError)>,
+    /// The validation errors, in the order found.
+    errors: Vec<ValidationError>,
+    /// The place in `errors` of each, by its input, its pointer and the length of the part of
+    /// the pointer that names the given value whose check found it.
+    found: BTreeMap<(String, Option<String>, usize), usize>,
 }
 
 impl<'d> Walker<'d, '_> {
@@ -184,7 +188,8 @@ impl<'d> Walker<'d, '_> {
         prefix: String,
         key: Option<String>,
         given: BTreeMap<String, Given>,
-    ) -> usize {
+    ) -> Result<usize, Failure> {
+        self.stopped(&prefix)?;
         let address = &*def as *const Definition as usize;
         // Origins are part of the index, so each diagnostic finds its own holder. A slot value
         // too deep to write is never merged with another.
@@ -206,7 +211,7 @@ impl<'d> Walker<'d, '_> {
             .and_then(|index| canonical_string(&index).ok())
             .map(|index| (address, index));
         if let Some(&i) = index.as_ref().and_then(|index| self.index.get(index)) {
-            return i;
+            return Ok(i);
         }
         let i = self.nodes.len();
         if let Some(index) = index {
@@ -220,7 +225,17 @@ impl<'d> Walker<'d, '_> {
             uses: BTreeMap::new(),
             slots: BTreeMap::new(),
         });
-        i
+        Ok(i)
+    }
+
+    /// Pending, at the slot path or use site `prefix`, when a watchdog stops the evaluation.
+    fn stopped(&self, prefix: &str) -> Result<(), Failure> {
+        match self.resolver.exhausted() {
+            true => Err(Failure::Pending {
+                path: format!("{}#", prefix.trim_end_matches(['/', '.'])),
+            }),
+            false => Ok(()),
+        }
     }
 
     /// The candidate `pin` names, loaded on first use.
@@ -284,6 +299,9 @@ impl<'d> Walker<'d, '_> {
             // nested definition is, its member under the slot path.
             let (candidate, facts) = self.candidate(&value.pin).map_err(|e| match e {
                 NotLoaded::Code(code) => at(code, None),
+                NotLoaded::Pending => Failure::Pending {
+                    path: format!("{slot}#"),
+                },
                 NotLoaded::Unsupported { path, what } => Failure::Unsupported {
                     path: under(&slot, &format!("#{path}")),
                     what: format!("the slot candidate {}: {what}", value.pin.0),
@@ -292,6 +310,7 @@ impl<'d> Walker<'d, '_> {
                 },
             })?;
             for (code, _, pointer) in slot::check(spec, &value, &facts, def.slot_bound.get(id)) {
+                self.stopped(&slot)?;
                 match &origin {
                     // A value the instance gives: a validation error on the input holding it. A
                     // `use` by `ref` that passes the value on checks it against another slot too;
@@ -300,20 +319,22 @@ impl<'d> Walker<'d, '_> {
                     Some(Origin::Given { input, pointer: to }) => {
                         let pointer = Some(format!("{to}{}", pointer.unwrap_or_default()))
                             .filter(|p| !p.is_empty());
-                        let again = |(from, e): &&mut (String, ValidationError)| {
-                            from == to && e.input == *input && e.pointer == pointer
-                        };
-                        match self.errors.iter_mut().find(again) {
-                            Some((_, e)) if slot::rank(code) < slot::rank(e.code) => e.code = code,
-                            Some(_) => {}
-                            None => self.errors.push((
-                                to.clone(),
-                                ValidationError {
+                        match self.found.entry((input.clone(), pointer, to.len())) {
+                            Entry::Occupied(at) => {
+                                let e = &mut self.errors[*at.get()];
+                                if slot::rank(code) < slot::rank(e.code) {
+                                    e.code = code;
+                                }
+                            }
+                            Entry::Vacant(at) => {
+                                let (input, pointer, _) = at.key().clone();
+                                at.insert(self.errors.len());
+                                self.errors.push(ValidationError {
                                     code,
-                                    input: input.clone(),
+                                    input,
                                     pointer,
-                                },
-                            )),
+                                });
+                            }
                         }
                     }
                     // A `default`, or a slot value inside one: a load check of the definition
@@ -332,7 +353,7 @@ impl<'d> Walker<'d, '_> {
                 })
                 .collect();
             let key = origin.as_ref().and_then(Origin::key).map(str::to_string);
-            let child = self.node(Held::Shared(candidate), format!("{slot}."), key, nested);
+            let child = self.node(Held::Shared(candidate), format!("{slot}."), key, nested)?;
             in_effect.insert(id.clone(), (value.into_owned(), origin, child));
         }
         let mut uses = BTreeMap::new();
@@ -364,7 +385,7 @@ impl<'d> Walker<'d, '_> {
                         })
                         .collect();
                     let def = Held::Shared(Arc::clone(d));
-                    Some(self.node(def, prefix, None, passed))
+                    Some(self.node(def, prefix, None, passed)?)
                 }
                 Target::Slot(s) => in_effect.get(s).map(|&(_, _, child)| child),
             };

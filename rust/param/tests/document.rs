@@ -56,7 +56,7 @@ fn load(text: &str) -> Document {
 
 fn errors(text: &str) -> Vec<Diagnostic> {
     match Document::load(text) {
-        Err(d) => d,
+        Err(d) => d.into_iter().collect(),
         Ok(_) => panic!("loads"),
     }
 }

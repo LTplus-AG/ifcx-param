@@ -49,7 +49,7 @@ const SIZES: &str = r#"{"sizes": {"keys": ["k"],
         "d": {"k": null, "v": 99}}}}"#;
 
 fn derived_values(text: &str) -> Result<BTreeMap<String, Value>, Vec<Diagnostic>> {
-    let doc = Document::load(text)?;
+    let doc = Document::load(text).map_err(|e| e.to_vec())?;
     let flex = doc.flex(&BTreeMap::new(), &[]);
     match flex.evaluation() {
         Some(_) => Ok(flex.derived().clone()),

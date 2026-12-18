@@ -13,7 +13,9 @@
 //    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
 //    error-codes.md, a root field path (`#` and a pointer) whose parent member is in the document,
-//    sorted by the paths' UTF-16 code units with no path twice.
+//    sorted by the paths' UTF-16 code units with no path twice. A path past 4,096 characters is
+//    cut: its first 4,096, then `…` and its length in parentheses. At most 1,000 are listed, with
+//    `total`, the number in all, exactly when there are more.
 // 4. `pins` is a list of mesh digests and `meshes` an object whose values pass the intake limits
 //    (evaluation.md, Vectors). `notPinned` is expected exactly at each representation `mesh` op's
 //    literal digest that is not in `pins`, wherever the op stands (spec-sketch.md, Supplied
@@ -66,11 +68,14 @@ ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vec
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
 ok(['notPinned', 'unresolved', 'pinMismatch', 'ifcBound'].every((c) => LOAD_CODES.has(c)), 'error-codes.md: the Resolution codes a loader raises and ifcBound are read as kind load');
+// What a load report holds (evaluation.md, Diagnostics).
+const REPORTED = 1000;
+const PATH = 4096;
 const ids = new Set();
 for (const c of bundle.cases) {
   const id = c.id;
   ok(typeof id === 'string' && !ids.has(id), `case ${id}: a unique string id`); ids.add(id);
-  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect'].includes(k)), `case ${id}: only id, section, note, document, bundle and expect`);
+  ok(Object.keys(c).every((k) => ['id', 'section', 'note', 'document', 'bundle', 'expect', 'total'].includes(k)), `case ${id}: only id, section, note, document, bundle, expect and total`);
   const [file, anchor] = String(c.section).split('#');
   ok(anchors(file).has(anchor), `case ${id}: section ${c.section} names a heading`);
   // An `if` error only repeats that the branch under it failed.
@@ -85,10 +90,14 @@ for (const c of bundle.cases) {
     if (ifcErrors(d).length) ok(c.expect?.some((e) => e.code === 'load' && /\/ref$/.test(e.path)), `case ${id} bundle ${pin}: does not load, so the use that names it is expected`);
   }
   if (!ok(Array.isArray(c.expect) && c.expect.length > 0, `case ${id}: expect is a non-empty list`)) continue;
+  ok(c.total === undefined ? c.expect.length <= REPORTED : c.expect.length === REPORTED && Number.isSafeInteger(c.total) && c.total > REPORTED,
+    `case ${id}: at most ${REPORTED} expected, and a total exactly when there are more`);
   c.expect.forEach((d, i) => {
     ok(isDeepStrictEqual(Object.keys(d).sort(), ['code', 'kind', 'path']) && d.kind === 'load', `case ${id} expect[${i}]: {kind: "load", code, path}`);
     ok(LOAD_CODES.has(d.code), `case ${id} expect[${i}]: ${d.code} is a registry code of kind load`);
-    const pointer = typeof d.path === 'string' && d.path.startsWith('#/') ? d.path.slice(1) : null;
+    const [, whole, length] = /^(.*)…\((\d+)\)$/su.exec(d.path) ?? [null, d.path];
+    ok(length === undefined ? [...String(whole)].length <= PATH : [...whole].length === PATH && Number(length) > PATH, `case ${id} expect[${i}]: a path is cut at ${PATH} characters`);
+    const pointer = typeof whole === 'string' && whole.startsWith('#/') ? whole.slice(1) : null;
     ok(pointer !== null && member(c.document, pointer.slice(0, pointer.lastIndexOf('/'))) !== undefined,
       `case ${id} expect[${i}]: ${d.path} is a root field path whose parent is in the document`);
     // JavaScript compares strings by UTF-16 code units.

@@ -69,6 +69,23 @@ const canonicalDepth = (name, groups, repeats) => {
 };
 pair('limitJsonDepth', (n) => [['json-depth-canonical', canonicalDepth(`json-depth-canonical-${n}`, (n - BASE) >> 1, (n - BASE) & 1)]]);
 add('limitJsonDepth', 'json-depth-canonical-42-groups', BASE + 2 * 42, canonicalDepth('json-depth-canonical-42-groups', 42, 0), err('limitJsonDepth'));
+// Names: characters are code points, so a name holding one outside the BMP is a UTF-16 code unit
+// longer than its count. An input id, a document id, an op id, a property key, a row id and a part;
+// then an unknown member, which breaks another rule at the limit and only its own past it.
+{
+  const long = (n) => 'n'.repeat(n);
+  const wide = (n) => '\u{1f600}' + long(n - 1);
+  const named = (what, n, members) => [`name-${what}`, { document: doc(`name-${what}-${n}`, members) }];
+  pair('limitName', (n) => [
+    named('input', n, { inputs: { [long(n)]: { type: 'integer', default: 1 } } }),
+    ['name-document', { document: doc('d'.repeat(n - 'example.org/limits/'.length), {}) }],
+    named('op', n, body({ ...block, id: long(n) })),
+    named('property', n, { properties: { [wide(n)]: '= 1' } }),
+    named('row', n, { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: { [wide(n)]: { k: 1 } } } } }),
+    named('part', n, { inputs: { mat: { type: 'material', default: { uri: 'https://example.org/steel' } } }, ...body({ ...block, material: '= mat', part: wide(n) }) }),
+  ]);
+  pair('limitName', (n) => [named('unknown', n, { [wide(n)]: 1 })], { kind: 'load' });
+}
 // AST depth: n − 1 nested abs around a literal, as text and as AST nodes.
 pair('limitAstDepth', (n) => [
   ['ast-depth-text', { text: `= ${'abs('.repeat(n - 1)}1${')'.repeat(n - 1)}` }],
@@ -193,6 +210,12 @@ const recount = {
     }
     return d + 2 * (op.x.split('abs(').length - 1);
   },
+  // The longest member name or id string.
+  limitName: (c) => maxOf([c.document], function longest(v) {
+    if (v === null || typeof v !== 'object') return 0;
+    const ids = Array.isArray(v) ? [] : [...Object.keys(v), ...['id', 'part'].map((k) => v[k]).filter((x) => typeof x === 'string')];
+    return Math.max(maxOf(ids, (x) => [...x].length), maxOf(Object.values(v), longest));
+  }),
   limitAstDepth: (c) => (c.value ? astDepth(c.value) : c.text.split('abs(').length),
   limitPow: (c) => Number(/pow\(2, (\d+)\)$/.exec(c.text)[1]),
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
@@ -222,7 +245,7 @@ const recount = {
 const ENFORCED = {
   limitJsonDepth: (e) => /document nesting deeper than/.test(e.message), limitAstDepth: (e) => /an expression deeper than/.test(e.message),
   limitPow: (e) => /pow takes an integer literal exponent/.test(e.message), limitString: (e) => e.code === 'limitString',
-  limitDigits: (e) => e.code === 'limitDigits',
+  limitDigits: (e) => e.code === 'limitDigits', limitName: (e) => e.code === 'limitName',
 };
 const { validate } = load();
 const ids = new Set();
@@ -233,7 +256,9 @@ for (const c of cases) {
   // Within the limit a case passes or breaks another rule; past it, it breaks this one.
   check(c.count <= limit ? c.outcome === 'ok' || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
   const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
-  for (const d of docs) check(validate(d), `${where}: ${d.id} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
+  // The wire schemas state limitName too, and refuse any unknown member.
+  const refused = c.code === 'limitName' && c.outcome !== 'ok';
+  for (const d of docs) check(validate(d) !== refused, `${where}: ${d.id} against the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
   // The example tools: lowering, then for an expression case, evaluation.
   let got = null;
   try {

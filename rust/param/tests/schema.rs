@@ -36,11 +36,11 @@ const BASE: &str = r#"{"form": "canonical", "kind": "definition", "id": "example
         "y": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]},
         "z": {"op": "list", "args": [{"op": "lit", "args": [0, {"m": 1}]}, {"op": "ref", "args": ["w"]}]}}]}]}"#;
 
-/// Loads a document; a failure is its one load error, since a schema failure stops loading.
+/// Loads a document; a failure is its one load error, found by the schema, the loader or both.
 fn load(doc: &Value) -> Result<Definition, LoadError> {
-    Definition::load(&canonical_string(doc).expect("canonical")).map_err(|mut errors| {
+    Definition::load(&canonical_string(doc).expect("canonical")).map_err(|errors| {
         assert_eq!(errors.len(), 1, "{errors:?}");
-        errors.remove(0)
+        errors[0].clone()
     })
 }
 
@@ -394,10 +394,10 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
             }
             other => panic!("{other:?}"),
         }
-        let failing = rejected_at(&nested("5"));
-        assert!(
-            failing.contains("/requires/inputs/a/slot/requires/inputs/a"),
-            "{failing}"
+        // The schema fails at the innermost type, inside the slot type the loader rejects.
+        assert_eq!(
+            rejected_at(&nested("5")),
+            "/inputs/s/type/slot/requires/inputs/a"
         );
     });
 }
@@ -408,7 +408,7 @@ fn slot_inputs_nested_to_the_depth_limit_walk() {
 #[test]
 fn a_failure_deep_in_alternatives_is_found_once() {
     let on = r#"{"op": "lit", "args": ["a"]}"#;
-    let group = r#"{"op": "group", "id": "g", "ops": []}"#;
+    let group = r#"{"op": "group", "ops": []}"#;
     let many = vec![group; 4000].join(", ");
     let mut op = format!(
         r#"{{"op": "group", "id": "x", "ops": [{many}, {{"op": "group", "id": "bad", "ops": 5}}]}}"#
@@ -421,8 +421,10 @@ fn a_failure_deep_in_alternatives_is_found_once() {
         &format!(r#"[{{"identifier": "Body", "ops": [{op}]}}]"#),
     );
     let started = std::time::Instant::now();
-    let path = rejected_at(&doc);
-    assert!(path.ends_with("/ops/4000/ops"), "{path}");
+    // The loader reports each `on` beside it.
+    let errors = Definition::load(&canonical_string(&doc).expect("canonical")).unwrap_err();
+    let found = |e: &&LoadError| e.path().ends_with("/ops/4000/ops");
+    assert_eq!(errors.iter().filter(found).count(), 1, "{errors:?}");
     // About 0.2 s unoptimised once; the walk that re-probed each level took 17 s.
     let took = started.elapsed();
     assert!(took.as_secs() < 4, "{took:?}");

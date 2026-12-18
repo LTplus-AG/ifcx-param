@@ -13,12 +13,12 @@ use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
     coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
-    Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
+    LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT, PENDING,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
 use crate::jcs::Value;
 
-impl Loader {
+impl Loader<'_> {
     /// A `group` or a `switch`: its own members, then those every op takes. The ops it holds
     /// are queued in `work`.
     pub(super) fn structure<'v>(
@@ -354,7 +354,10 @@ impl Loader {
                     .into_iter()
                     .filter(|c| *c != "limitUseDepth")
                     .map(|code| {
-                        if code == "unsupported" {
+                        if code == PENDING {
+                            let path = path.to_string();
+                            LoadError::Pending { path }
+                        } else if code == "unsupported" {
                             let what = format!("{pin}, which uses what this evaluator does not");
                             unsupported(path, what)
                         } else {

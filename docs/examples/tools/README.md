@@ -67,7 +67,8 @@ node tools/check-settable.mjs ../../spec/settable-attributes.json .
 
 Lowering rejects, besides the expression rules of [Text grammar and lowering](../../../spec/grammar-and-lowering.md)
 (a name that is not declared or bound included; `selftest.mjs` turns that check off, since its fixtures
-name undeclared inputs freely): an id outside the id grammar, a `version` that is
+name undeclared inputs freely): a name of more than 256 characters, with the code `limitName`
+([Limits](../../../spec/limits.md#names)), before any other rule but the nesting depth; an id outside the id grammar, a `version` that is
 not Semantic Versioning 2.0.0, a URI member that is not an absolute `https` URI, an unknown member
 of an input, port, envelope, check, derived value, anchor, interface output, enum member, inline
 table, flex case or classification entry (`label` and `description` are allowed on each but a

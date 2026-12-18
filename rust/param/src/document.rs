@@ -25,7 +25,8 @@ mod cut;
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    is_expr, Context, Definition, Evaluation, Failure, LoadError, Member, Nest, Resolve, SourceSpan,
+    is_expr, Context, Definition, Evaluation, Failure, LoadError, LoadErrors, Member, Nest,
+    Resolve, SourceSpan,
 };
 use crate::expr::{to_text, Node};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -103,14 +104,15 @@ impl Document {
     /// error remains.
     ///
     /// A `use` by `ref` is `unresolved`: [`Document::load_with`] resolves it.
-    pub fn load(text: &str) -> Result<Self, Vec<Diagnostic>> {
+    pub fn load(text: &str) -> Result<Self, LoadErrors<Diagnostic>> {
         Self::load_with(text, &|_: &str, _: &str| None)
     }
 
     /// As [`Document::load`], with each definition a `use` pins by `ref` found through
     /// `resolver` ([`Definition::load_with`]).
-    pub fn load_with(text: &str, resolver: &dyn Resolve) -> Result<Self, Vec<Diagnostic>> {
-        let parsed = parse_document(text).map_err(|e| vec![json_error(e)])?;
+    pub fn load_with(text: &str, resolver: &dyn Resolve) -> Result<Self, LoadErrors<Diagnostic>> {
+        let parsed = parse_document(text)
+            .map_err(|e| LoadErrors::from(LoadError::from_json(e)).map(Diagnostic::load))?;
         let form = match &parsed {
             Value::Object(m) if m.get("form") == Some(&Value::String("source".into())) => {
                 Form::Source
@@ -118,12 +120,8 @@ impl Document {
             _ => Form::Canonical,
         };
         let loaded = Definition::load_any(parsed, &mut Nest::new(resolver));
-        let (definition, canonical, document) = loaded.map_err(|f| {
-            f.errors
-                .into_iter()
-                .map(Diagnostic::load)
-                .collect::<Vec<_>>()
-        })?;
+        let (definition, canonical, document) =
+            loaded.map_err(|f| f.errors.map(Diagnostic::load))?;
         Ok(Self {
             form,
             definition,
@@ -407,6 +405,16 @@ pub fn report_within(diagnostics: &[Diagnostic], max: usize) -> Value {
     cut.finish(out)
 }
 
+impl LoadErrors<Diagnostic> {
+    /// As [`report_within`]: `truncated` gives [`LoadErrors::total`] as the total of
+    /// `/diagnostics` when the load found more than the list holds.
+    pub fn report_within(&self, max: usize) -> Value {
+        let mut cut = Cut::new(max);
+        let out = cut.report_of(self, self.total(), self.unsupported());
+        cut.finish(out)
+    }
+}
+
 impl Diagnostic {
     fn new(kind: Option<&'static str>, code: Option<&'static str>, message: String) -> Self {
         Self {
@@ -431,6 +439,11 @@ impl Diagnostic {
                 path,
                 source,
                 ..Self::new(Some("load"), Some(code), message)
+            },
+            LoadError::Pending { .. } => Self {
+                path,
+                pending: true,
+                ..Self::new(None, None, message)
             },
             _ => Self {
                 path,

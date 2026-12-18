@@ -120,6 +120,7 @@ const HINTS = {
   limitUseDepth: ['Nest uses at most 8 deep.'],
   limitUseCount: ['Place fewer uses: lower the max of the repeats around them.'],
   limitJsonDepth: ['Flatten the document: shorten long chains of operators with derived values.'],
+  limitName: ['Shorten the id or member name to at most 256 characters; put long text in a label or a description.'],
   limitAstDepth: ['Split the expression over derived values.'],
   limitAstNodes: ['Move repeated expressions to derived values, and data to tables.'],
   limitPow: ['Use an exponent from 0 to 16.', property('= pow(2.0, 17)'), property('= pow(2.0, 16)')],

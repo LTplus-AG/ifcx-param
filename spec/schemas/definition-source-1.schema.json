@@ -22,6 +22,7 @@
     "disclaimer": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/localisedText" },
     "enums": {
       "type": "object",
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/enumMember" } }
     },
     "inputs": {
@@ -29,11 +30,11 @@
       "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
       "additionalProperties": { "$ref": "#/$defs/input" }
     },
-    "tables": { "type": "object", "additionalProperties": { "$ref": "#/$defs/table" } },
-    "context": { "type": "object", "additionalProperties": { "$ref": "#/$defs/contextDeclaration" } },
-    "derived": { "type": "object", "additionalProperties": { "$ref": "#/$defs/typedExpression" } },
-    "checks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/check" } },
-    "datums": { "type": "object", "additionalProperties": { "$ref": "#/$defs/datum" } },
+    "tables": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/table" } },
+    "context": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/contextDeclaration" } },
+    "derived": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/typedExpression" } },
+    "checks": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/check" } },
+    "datums": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/datum" } },
     "representations": { "$ref": "#/$defs/representations" },
     "interface": { "$ref": "#/$defs/interface" },
     "properties": { "$ref": "#/$defs/properties" },
@@ -153,6 +154,7 @@
         "ui": {
           "type": "object",
           "properties": { "enabled": { "$ref": "#/$defs/expr" }, "visible": { "$ref": "#/$defs/expr" } },
+          "propertyNames": { "maxLength": 256 },
           "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" }
         },
         "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" },
@@ -298,6 +300,7 @@
         "required": { "type": "boolean" },
         "provides": {
           "type": "object",
+          "propertyNames": { "maxLength": 256 },
           "additionalProperties": {
             "type": "object",
             "required": ["type"],
@@ -370,7 +373,7 @@
       "additionalProperties": false,
       "properties": {
         "identifier": { "enum": ["Body", "Clearance", "FootPrint", "Annotation", "Axis"] },
-        "targetView": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+        "targetView": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 },
         "when": { "$ref": "#/$defs/expr" },
         "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
@@ -437,7 +440,7 @@
       "description": "Members of solids. clips is 1.2.",
       "properties": {
         "material": { "$ref": "#/$defs/expr" },
-        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" },
+        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 },
         "clips": { "$ref": "#/$defs/expr" }
       }
     },
@@ -501,7 +504,7 @@
       "properties": {
         "digest": { "$ref": "#/$defs/expr" },
         "material": { "$ref": "#/$defs/expr" },
-        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString" }
+        "part": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString", "maxLength": 256 }
       },
       "unevaluatedProperties": false
     },
@@ -624,6 +627,7 @@
       "properties": {
         "anchors": {
           "type": "object",
+          "propertyNames": { "maxLength": 256 },
           "additionalProperties": {
             "type": "object",
             "required": ["point"],
@@ -635,10 +639,10 @@
             }
           }
         },
-        "ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/port" } },
-        "envelopes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/envelope" } },
-        "outputs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/typedExpression" } },
-        "voids": { "type": "object", "additionalProperties": { "$ref": "#/$defs/opOrList" } },
+        "ports": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/port" } },
+        "envelopes": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/envelope" } },
+        "outputs": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/typedExpression" } },
+        "voids": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "$ref": "#/$defs/opOrList" } },
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       }
@@ -705,6 +709,7 @@
     "properties": {
       "description": "A property key to an expression, or to {expr, displayUnit}.",
       "type": "object",
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": {
         "anyOf": [
           {
@@ -727,6 +732,7 @@
         "label": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" },
         "description": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/text" }
       },
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": { "$ref": "#/$defs/expr" }
     },
     "flexCase": {
@@ -737,10 +743,12 @@
       "properties": {
         "values": {
           "type": "object",
+          "propertyNames": { "maxLength": 256 },
           "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/typedLiteral" }
         },
         "context": {
           "type": "object",
+          "propertyNames": { "maxLength": 256 },
           "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" }
         },
         "expect": {
@@ -749,9 +757,10 @@
           "properties": {
             "derived": {
               "type": "object",
+              "propertyNames": { "maxLength": 256 },
               "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/scalarLiteral" }
             },
-            "checks": { "type": "object", "additionalProperties": { "enum": ["pass", "fail"] } },
+            "checks": { "type": "object", "propertyNames": { "maxLength": 256 }, "additionalProperties": { "enum": ["pass", "fail"] } },
             "ports": { "type": "object", "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" },
             "properties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/notAst" },
             "error": { "type": "string" },

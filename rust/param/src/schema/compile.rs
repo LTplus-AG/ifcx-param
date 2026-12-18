@@ -20,6 +20,7 @@ pub(super) struct Node {
     pub(super) types: Vec<&'static str>,
     pub(super) constant: Option<&'static Value>,
     pub(super) allowed: Option<&'static [Value]>,
+    pub(super) max_length: Option<usize>,
     pub(super) pattern: Option<fn(&str) -> bool>,
     pub(super) minimum: Option<f64>,
     pub(super) exclusive_minimum: Option<f64>,
@@ -206,6 +207,7 @@ impl Compiler {
                 }
                 "const" => n.constant = Some(v),
                 "enum" => n.allowed = Some(list(v)),
+                "maxLength" => n.max_length = count(v),
                 "pattern" => {
                     let Value::String(p) = v else {
                         panic!("pattern is a string")

@@ -208,7 +208,24 @@ impl std::error::Error for JcsError {}
 
 /// The RFC 8785 canonical form of a value, as a string.
 pub fn canonical_string(value: &Value) -> Result<String, JcsError> {
-    let mut out = String::new();
+    // Room for about all of it at once, so that a large text is not held twice as it grows.
+    let mut size = 0;
+    let mut rest = vec![value];
+    while let Some(v) = rest.pop() {
+        size += match v {
+            Value::Null | Value::Bool(_) | Value::Number(_) => 8,
+            Value::String(s) => s.len() + 3,
+            Value::Array(items) => {
+                rest.extend(items);
+                3
+            }
+            Value::Object(members) => {
+                rest.extend(members.values());
+                members.keys().map(|k| k.len() + 3).sum::<usize>() + 3
+            }
+        };
+    }
+    let mut out = String::with_capacity(size);
     write_value(&mut out, value)?;
     Ok(out)
 }

@@ -298,6 +298,37 @@ function jsonDepth(x) {
   }
   return max;
 }
+// limitName (spec/limits.md): a name holds at most 256 characters, counted as code points. Each
+// member name of any object is one, and each id a string holds: the document's `id` and `version`,
+// an enum member's `id`, a representation's `targetView`, and the `id`, `part` and `index` of an
+// op. Runs before any other rule but the nesting depth, and throws at the first name past it.
+const MAX_NAME = 256;
+function boundNames(doc) {
+  const fits = (name, where) => {
+    const n = name.length > MAX_NAME ? [...name.normalize('NFC')].length : 0;
+    if (n > MAX_NAME) throw Object.assign(new Error(`a name of ${n} characters, past limitName (${MAX_NAME}): ${where.slice(0, 80)}`), { code: 'limitName' });
+  };
+  // The members of `v` whose strings are ids: `section` is the root member `v` is in, `depth` its
+  // depth below the root, `k` its own name.
+  const ids = (v, section, depth, k) => {
+    if (depth === 0) return ['id', 'version'];
+    if (section === 'enums') return depth === 3 ? ['id'] : [];
+    if (section === 'representations' && depth === 2) return ['targetView'];
+    const op = ['representations', 'interface'].includes(section) && !['values', 'label', 'description'].includes(k)
+      && typeof v.op === 'string' && Object.hasOwn(OPS, v.op);
+    return op ? ['id', 'part', 'index'] : [];
+  };
+  const stack = [[doc, undefined, 0, '']];
+  while (stack.length) {
+    const [v, section, depth, at] = stack.pop();
+    if (v === null || typeof v !== 'object') continue;
+    if (!Array.isArray(v)) {
+      for (const k of Object.keys(v)) fits(k, k);
+      for (const k of ids(v, section, depth, at)) if (typeof v[k] === 'string') fits(v[k], k);
+    }
+    for (const [k, c] of Object.entries(v)) stack.push([c, section ?? k, depth + 1, k]);
+  }
+}
 // AST depth: the nodes on the longest root-to-leaf path, a lit's arguments adding none; visitAst checks it.
 const AST_DEPTH = 256;
 // Throws on a cycle in a graph of name -> names it reads. Walked with an explicit stack, like
@@ -720,6 +751,7 @@ function loadChecks(d, checkNames) {
 // self-test, whose fixtures name undeclared inputs freely, turns it off.
 export function lower(doc, { checkNames = true } = {}) {
   if (jsonDepth(doc) > DOCUMENT_DEPTH) throw new Error(`document nesting deeper than ${DOCUMENT_DEPTH}`);
+  boundNames(doc);
   const enums = doc.enums || {};
   let count = 0;
   // A typed enum literal names a member the document declares, as the expression text `Name.member` must.

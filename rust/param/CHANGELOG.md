@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Breaking:** `Definition::load` and `load_with` fail with `LoadErrors`, and `Document::load` and
+  `load_with` with `LoadErrors<Diagnostic>`, in place of a `Vec`. It reads as a slice and iterates
+  as the `Vec` did. It holds the first 1,000 load errors in field path order, `total()` counts them
+  all, and a path past 4,096 characters is cut (`spec/evaluation.md`, Load report).
+  `LoadErrors::<Diagnostic>::report_within` writes the total in `truncated`.
+- `definition`: a name of more than 256 characters in a definition or data package is the load
+  error `limitName` (`spec/limits.md`, Names), checked before any other rule.
+- `definition`, fix: a canonical document that fails its wire schema reports every load error, not
+  the schema's first failure alone.
+- `definition`: add `Resolve::exhausted`, a watchdog the host sets, `false` by default. Once it is
+  true a load fails with the new `LoadError::Pending` and an evaluation with `Failure::Pending`. The
+  npm package sets it on wasm memory.
+- `conformance`: `load.json` runs 28/28 and `limits.json` 57/57.
 - `definition`, fix: evaluating a shared child whose `ifc.type` holds an expression typing does
   not cover yet (`len`, `sum`, `switch`) panicked. It is `unsupported` at the attribute, such as
   `u#/ifc/type/ElementType`. The child as a root still loads.

@@ -92,20 +92,43 @@ impl Cut {
 
     /// The members of [`super::report`].
     pub(super) fn report(&mut self, diagnostics: &[Diagnostic]) -> BTreeMap<String, Value> {
+        self.report_of(diagnostics, 0, 0)
+    }
+
+    /// As [`Cut::report`], for diagnostics already cut: `failures` and `unsupported` is how many
+    /// there were of each, when more than `diagnostics` holds.
+    pub(super) fn report_of(
+        &mut self,
+        diagnostics: &[Diagnostic],
+        failures: usize,
+        unsupported: usize,
+    ) -> BTreeMap<String, Value> {
+        let totals = (failures, unsupported);
         let (pending, rest): (Vec<_>, Vec<_>) = diagnostics.iter().partition(|d| d.pending);
         let (failures, unsupported): (Vec<_>, Vec<_>) =
             rest.into_iter().partition(|d| d.kind.is_some());
-        let mut list = |at: &str, ds: Vec<&Diagnostic>| {
+        let mut list = |at: &str, ds: Vec<&Diagnostic>, total: usize| {
+            let held = ds.len();
             let entries = ds.into_iter().map(Diagnostic::to_json);
-            Value::Array(self.take(at, entries, |v| 1 + size(v)))
+            let list = Value::Array(self.take(at, entries, |v| 1 + size(v)));
+            if total > held {
+                self.totals.insert(at.into(), Value::Number(total as f64));
+            }
+            list
         };
         let mut out = BTreeMap::from([
-            ("diagnostics".into(), list("/diagnostics", failures)),
-            ("unsupported".into(), list("/unsupported", unsupported)),
+            (
+                "diagnostics".into(),
+                list("/diagnostics", failures, totals.0),
+            ),
+            (
+                "unsupported".into(),
+                list("/unsupported", unsupported, totals.1),
+            ),
         ]);
         // Only when present, so every other report keeps its shape.
         if !pending.is_empty() {
-            out.insert("pending".into(), list("/pending", pending));
+            out.insert("pending".into(), list("/pending", pending, 0));
         }
         out
     }

@@ -56,8 +56,14 @@ text, `pointer` is the JSON Pointer of that string in the document (an item of a
 `/representations/0/ops/0/x/1`, or a property's `expr`) and `start` and `end` are offsets in it in
 UTF-16 code units, so `text.slice(start, end)` is the span. `unsupported` lists the members this
 evaluator does not implement yet: the document is valid as far as it checked. `pending`, when
-present, names the member whose work tripped a kernel or lookup scan watchdog: the instance is pending,
-which is no failure.
+present, names the member whose work tripped a kernel, lookup scan or memory watchdog: the instance is
+pending, which is no failure. `load` gives it too, with `ok: false` and no diagnostics, for a document
+that would take more than 512 MiB of wasm memory; an evaluation may take 384 MiB.
+
+A load that fails lists the first 1,000 errors in path order. When it found more, `truncated` gives
+the total: `{"/diagnostics": 2500}`. A `path` past 4,096 characters is cut and ends in `…` and its
+length in parentheses. A name, such as an id or a property key, holds at most 256 characters
+(`limitName`).
 
 Value tests (`range`, `step`, `allowed`, `steps`) apply at load and in `flex`. A `default`
 outside them is a load error at `#/inputs/<id>/default`; a flex value outside them fails with

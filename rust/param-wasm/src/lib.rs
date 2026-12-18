@@ -6,10 +6,11 @@
 //! Every value crosses as JSON text, which the npm package's wrapper parses: the crate's JSON
 //! is RFC 8785, so numbers read back as the same doubles. No kernel: flex returns records.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::{Context, Handedness, Meshes, Resolve};
-use ifcx_param::document::{report_within, Diagnostic, Document, Form};
+use ifcx_param::document::{report, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
@@ -17,9 +18,35 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct ParamDocument(Document, Documents);
 
-/// Documents and supplied meshes by digest. Every mesh given is on the pin list.
+/// Documents and supplied meshes by digest, every mesh given on the pin list, and the bytes of
+/// linear memory past which the call in progress is pending.
 #[derive(Default)]
-struct Documents(BTreeMap<String, String>, Meshes);
+struct Documents(BTreeMap<String, String>, Meshes, Cell<usize>);
+
+/// The bytes of linear memory a load may grow to, within the watchdog's 1 GiB (`spec/limits.md`,
+/// Watchdogs).
+const LOAD: usize = 536_870_912;
+
+/// Those an evaluation may grow to: less, since writing its result as JSON copies it twice.
+const EVALUATION: usize = 402_653_184;
+
+/// The bytes of linear memory, which grows and never shrinks; 0 off wasm, where the module is
+/// only type-checked.
+fn memory() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    return core::arch::wasm32::memory_size::<0>() * 65_536;
+    #[cfg(not(target_arch = "wasm32"))]
+    0
+}
+
+impl Documents {
+    /// Starts a call that may grow the memory to `max` bytes, or use what an earlier call grew
+    /// and freed.
+    fn within(&self, max: usize) -> &Self {
+        self.2.set(max.max(memory()));
+        self
+    }
+}
 
 impl Resolve for Documents {
     fn resolve(&self, _: &str, digest: &str) -> Option<String> {
@@ -28,6 +55,10 @@ impl Resolve for Documents {
 
     fn meshes(&self) -> Option<&Meshes> {
         Some(&self.1)
+    }
+
+    fn exhausted(&self) -> bool {
+        memory() > self.2.get()
     }
 }
 
@@ -65,9 +96,11 @@ impl ParamDocument {
             found.1.pin(digest.clone());
             (found.1.insert(digest, &canonical)).map_err(|code| format!("meshes: {code}"))?;
         }
-        Document::load_with(text, &found)
+        Document::load_with(text, found.within(LOAD))
             .map(|doc| Self(doc, found))
-            .map_err(|d| failures(d, max_bytes))
+            .map_err(|e| {
+                json(&e.report_within(max_bytes.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
+            })
     }
 
     /// `source` or `canonical`: the form the document was written in.
@@ -118,18 +151,29 @@ impl ParamDocument {
             ..Context::default()
         };
         let max = max_bytes.unwrap_or(usize::MAX);
-        let flex = (self.0).flex_in(&values, &representations, &context, &self.1);
-        json(&match part.as_deref() {
+        let flex = (self.0).flex_in(
+            &values,
+            &representations,
+            &context,
+            self.1.within(EVALUATION),
+        );
+        let result = match part.as_deref() {
             None => flex.to_json(),
             Some("values") => flex.values_json(max),
             Some("geometry") => flex.geometry_json(max),
             Some(_) => return Err("part: not values or geometry".into()),
-        })
+        };
+        // Freed first: its JSON takes about as much again.
+        drop(flex);
+        json(&result)
     }
 
     /// The source form as JSON text, or nothing when an expression has no text form.
     pub fn source(&self) -> Result<Option<String>, String> {
-        self.0.to_source(&self.1).map(|v| json(&v)).transpose()
+        self.0
+            .to_source(self.1.within(LOAD))
+            .map(|v| json(&v))
+            .transpose()
     }
 
     /// The number of flex cases the definition holds.
@@ -145,7 +189,11 @@ impl ParamDocument {
         max_bytes: Option<usize>,
     ) -> Result<Option<String>, String> {
         let max = max_bytes.unwrap_or(usize::MAX);
-        (self.0.run_case(index, &self.1, max).map(|v| json(&v))).transpose()
+        (self
+            .0
+            .run_case(index, self.1.within(EVALUATION), max)
+            .map(|v| json(&v)))
+        .transpose()
     }
 }
 
@@ -153,18 +201,13 @@ impl ParamDocument {
 /// report when the text does not parse.
 #[wasm_bindgen]
 pub fn digest(text: &str) -> Result<String, String> {
-    ifcx_param::document::digest(text).map_err(|d| failures(d, None))
+    ifcx_param::document::digest(text).map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
 }
 
 /// The version of `ifcx-param` these bindings carry.
 #[wasm_bindgen]
 pub fn version() -> String {
     ifcx_param::VERSION.into()
-}
-
-/// The JSON report of the diagnostics `d`, each list at about `max` bytes at most.
-fn failures(d: Vec<Diagnostic>, max: Option<usize>) -> String {
-    json(&report_within(&d, max.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
 }
 
 /// `v` as RFC 8785 text; an error message when it holds a number JSON cannot write.

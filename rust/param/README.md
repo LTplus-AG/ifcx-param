@@ -64,8 +64,10 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   a `mesh` op places (`notPinned` at load, `meshDigest` and `meshUnresolved` at step 6). A construct of a
   later release than the document's `language` is a load error, and anything else is
   `LoadError::Unsupported`, which makes no claim about the member it names;
-  `LoadError::registry_code` maps both to the registry. It reports every load error of a
-  document that passes the schema, sorted by field path.
+  `LoadError::registry_code` maps both to the registry. A failed load
+  gives `LoadErrors`: the first 1,000 load errors sorted by field path, and `total()`. A name of
+  more than 256 characters is `limitName`. `Resolve::exhausted` is the host's watchdog, for
+  memory or time: once true, a load is `LoadError::Pending` and an evaluation `Failure::Pending`.
   `Definition::evaluate` resolves stored values, runs the checks and gives an `Evaluation`: the
   procedural records, the material partition and the `sourceHash` preimage and digest, or a
   `Failure` (`Failure::Unsupported` for a construct it does not evaluate yet, not a document

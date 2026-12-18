@@ -403,6 +403,9 @@ impl<'v> Walk<'v> {
         }
         match v {
             Value::String(text) => {
+                if n.max_length.is_some_and(|l| text.chars().count() > l) {
+                    return Err(self.miss(at, "too long"));
+                }
                 if let Some(matches) = n.pattern {
                     if !matches(text) {
                         return Err(self.miss(at, "does not match its pattern"));

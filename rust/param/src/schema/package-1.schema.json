@@ -21,6 +21,7 @@
     "migrations": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/migrations" },
     "accessories": {
       "type": "object",
+      "propertyNames": { "maxLength": 256 },
       "additionalProperties": {
         "type": "object",
         "required": ["input", "article"],

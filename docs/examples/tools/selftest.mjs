@@ -576,6 +576,14 @@ const direct = [
     return !jcs(d).includes('́') && jcs(d).includes('é')
       && [{ inputs: { n: { type: 'string', label: { en: '\ud800' } } } }, { inputs: {}, tables: { t: { rows: { r: { a: '\ud800' } } } } },
         { inputs: {}, derived: { x: { type: 'string', expr: lit('\ud800') } } }, { inputs: {}, label: '\ud800' }].every((x) => throws(() => lower(x))); }],
+  ['a name holds at most 256 code points, wherever it stands; other strings take any length', () => {
+    const long = (n) => '\u{1f600}' + 'n'.repeat(n - 1);
+    const past = (d) => { try { lower(d); return false; } catch (e) { return e.code === 'limitName'; } };
+    const at = [(n) => ({ properties: { [n]: '= 1' } }), (n) => ({ enums: { E: [n] } }), (n) => ({ enums: { E: [{ id: n }] } }), (n) => ({ version: n }),
+      (n) => ({ representations: [{ identifier: 'Body', targetView: n, ops: [] }] }),
+      (n) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'block', id: n }] }] })];
+    return at.every((d) => !past(d(long(256)))) && at.slice(0, 1).concat(at.slice(2)).every((d) => past(d(long(257))))
+      && !past({ label: { en: long(300) }, enums: { E: [{ id: 'a', code: long(300) }] }, inputs: { id: { type: 'string', default: long(300) } } }); }],
   ['a context declaration is structural', () =>
     [{ host: { from: '= x' } }, { host: { from: 'parent', provides: { t: { type: ref('x') } } } }].every((context) => throws(() => lowered({ context })))
     && lowered({ context: { cut: { kind: 'viewCut', required: false } } }).context.cut.kind === 'viewCut'],

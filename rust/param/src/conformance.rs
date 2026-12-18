@@ -2617,7 +2617,7 @@ mod file_limits {
 mod load {
     //! `Kind::Load`: a case's canonical `document` must fail to load against the file pins with exactly the `expect`
     //! diagnostics, in order: each `{kind: "load", code, path}`, the path a field path of the
-    //! root definition (`#` and a pointer). The case's `bundle` resolves the definitions its
+    //! root definition (`#` and a pointer), `total` of them in all where the report is cut. The case's `bundle` resolves the definitions its
     //! uses name. A document that also holds a member this crate does not evaluate waits, since
     //! load errors inside that member go unreported.
 
@@ -2640,6 +2640,7 @@ mod load {
             ("document", Shape::Any),
             ("bundle", Shape::Any),
             ("expect", Shape::List(&DIAGNOSTIC)),
+            ("total", Shape::Any),
         ],
         &["id", "section", "document", "expect"],
     );
@@ -2686,13 +2687,23 @@ mod load {
         for e in &errors {
             match e {
                 LoadError::Invalid { code, path, .. } => got.push(format!("load {code} #{path}")),
-                LoadError::Unsupported { .. } => return Outcome::NotYet(NotYet::Subset),
+                LoadError::Unsupported { .. } | LoadError::Pending { .. } => {
+                    return Outcome::NotYet(NotYet::Subset)
+                }
             }
         }
-        if got == want {
-            Outcome::Pass
-        } else {
+        let total = match get(case, "total") {
+            Some(Value::Number(n)) => *n as usize,
+            Some(v) => return Outcome::Fail(format!("{v:?}: total is a number")),
+            None => want.len(),
+        };
+        if got != want {
             Outcome::Fail(format!("got {got:?}, expected {want:?}"))
+        } else if errors.total() != total {
+            let got = errors.total();
+            Outcome::Fail(format!("{got} errors in all, expected {total}"))
+        } else {
+            Outcome::Pass
         }
     }
 }
