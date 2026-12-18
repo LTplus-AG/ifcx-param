@@ -229,7 +229,8 @@ ifc-lite kernel adapter and comes later.
   [ADR 0011](adr/0011-versioning-distribution-and-resolution.md)).
 - No network: `param_pin` and `use` resolution read a local bundle only (the data packages and
   used definitions a document pins). The standalone server is given the bundle as one directory
-  named at start (`--bundle`). It reads the JSON files directly in it and follows no link out of it.
+  named at start (`--bundle`). It reads the JSON files directly in it and follows no link out of it; the
+  [package readme](../npm/README.md#mcp-server) says what that covers, on Windows too.
 - Resource limits of [ADR 0017](adr/0017-resource-limits.md) apply to every evaluation a tool runs.
   `param_preview` bakes nothing, so it counts the vertices of `limitOutput` from the records. A
   result has its own bound ([above](#mcp-tools)).

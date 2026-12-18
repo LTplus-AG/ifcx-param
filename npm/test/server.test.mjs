@@ -5,7 +5,8 @@
 // The standalone MCP server as a process, over its real streams, and its parts.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -101,6 +102,9 @@ test('a malformed message gets an error and the session goes on', async () => {
     ['3', -32600],
     ['{"jsonrpc":"2.0","id":null,"method":"ping"}', -32600],
     ['{"jsonrpc":"2.0","id":{},"method":"ping"}', -32600],
+    // Read as 9007199254740992, another id.
+    ['{"jsonrpc":"2.0","id":9007199254740993,"method":"ping"}', -32600],
+    ['{"jsonrpc":"2.0","id":-1e300,"method":"ping"}', -32600],
     ['{"id":7,"method":"ping"}', -32600, 7],
     ['{"jsonrpc":"2.0","id":8}', -32600, 8],
     ['{"jsonrpc":"2.0","id":9,"method":"ping","params":[]}', -32602, 9],
@@ -165,6 +169,38 @@ test('an exception is an internal error without its text, and a trap stops the s
   assert.equal(run(new Error('secret path')), false);
   assert.equal(run(new WebAssembly.RuntimeError('unreachable')), true);
   assert.match(logged[0], /secret path/);
+  // A RangeError is one request's, unless the stack ran out inside wasm: `(func $f call $f)`.
+  assert.equal(run(new RangeError('Invalid string length')), false);
+  const recurse = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 5, 1, 1, 102, 0, 0, 10, 6, 1, 4, 0, 16, 0, 11]);
+  const { f } = new WebAssembly.Instance(new WebAssembly.Module(recurse)).exports;
+  let overflow;
+  try { f(); } catch (e) { overflow = e; }
+  assert.ok(overflow instanceof RangeError);
+  assert.equal(run(overflow), true);
+});
+
+test('a response that cannot be written is an error of its request only', () => {
+  // Written once for the text block, it fails when the response is.
+  const once = () => { let n = 0; return { ok: true, toJSON() { n += 1; if (n > 1) throw new RangeError('Invalid string length'); return {}; } }; };
+  const server = new Server([{ name: 't', call: once }], {});
+  const ask = (id, method, params) => JSON.parse(server.answer({ text: JSON.stringify({ jsonrpc: '2.0', id, method, params }) }));
+  assert.deepEqual(ask(1, 'tools/call', modern({ name: 't' })), { jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'Internal error' } });
+  assert.equal(server.broken, false);
+  assert.deepEqual(ask(2, 'ping').result, {});
+});
+
+test('a long result is cut and the session goes on', async () => {
+  const server = start();
+  const properties = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`org.example::prop::P${i}`, '= long']));
+  const doc = {
+    form: 'source', kind: 'definition', id: 'example.org/test/wide', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+    representations: [], derived: { long: { type: 'string', expr: `= "${'x'.repeat(4000)}"` } }, properties,
+  };
+  const { result } = await server.ask('tools/call', modern({ name: 'param_flex', arguments: { doc } }));
+  assert.deepEqual(result.structuredContent.truncated, { '/properties': 1000 });
+  assert.ok(result.content[0].text.length <= 1_048_576);
+  assert.deepEqual((await server.ask('ping')).result, {});
+  assert.equal((await server.stop()).code, 0);
 });
 
 test('the bundle is the directory given at start, and pins resolve in it', async () => {
@@ -212,6 +248,51 @@ test('nothing outside the bundle directory is read', { skip: process.platform ==
   const { stderr } = await server.stop();
   assert.match(stderr, /left out "absolute.json" of the bundle: "it leads out/);
   assert.doesNotMatch(stderr + JSON.stringify(call), new RegExp(outside));
+});
+
+/** The bundle in `dir`, with `before` and `after` run around the first call of `fs[name]`. */
+function readWith(dir, name, before, after = () => {}) {
+  const real = fs[name];
+  let first = true;
+  fs[name] = (...args) => {
+    if (!first) return real(...args);
+    first = false;
+    before();
+    const result = real(...args);
+    after();
+    return result;
+  };
+  syncBuiltinESMExports();
+  try {
+    return readBundle(dir);
+  } finally {
+    fs[name] = real;
+    syncBuiltinESMExports();
+  }
+}
+
+test('a directory swapped while a file is opened lets nothing outside in', { skip: process.platform === 'win32' }, () => {
+  const outside = directory('swap-outside');
+  writeFileSync(join(outside, 'a.json'), '"outside"');
+  for (const back of [false, true]) {
+    const dir = directory(`swap-${back}`);
+    const sub = join(dir, 'sub');
+    mkdirSync(sub);
+    writeFileSync(join(sub, 'a.json'), '"inside"');
+    symlinkSync('sub/a.json', join(dir, 'a.json'));
+    assert.deepEqual(readBundle(dir), [{ name: 'a.json', text: '"inside"' }]);
+    const swap = () => { renameSync(sub, `${sub}-moved`); symlinkSync(outside, sub); };
+    const undo = () => { rmSync(sub); renameSync(`${sub}-moved`, sub); };
+    const [file] = readWith(dir, 'openSync', swap, back ? undo : undefined);
+    assert.deepEqual(file, { name: 'a.json', problem: back ? 'it changed while it was opened' : 'it leads out of the bundle directory' });
+  }
+});
+
+test('a file that grows while it is read is read to the limit only', () => {
+  const dir = directory('grows');
+  writeFileSync(join(dir, 'a.json'), '1');
+  const [file] = readWith(dir, 'fstatSync', () => {}, () => appendFileSync(join(dir, 'a.json'), Buffer.alloc(6_000_000, 32)));
+  assert.deepEqual(file, { name: 'a.json', problem: 'it is larger than 4194304 bytes' });
 });
 
 test('a bundle directory that cannot be read and an unknown option stop the start', async () => {

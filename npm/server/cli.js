@@ -72,8 +72,8 @@ async function main() {
   // The client is gone.
   process.stdout.on('error', () => process.exit(0));
   for await (const line of lines(process.stdin)) {
-    const response = server.handle(line);
-    if (response && !process.stdout.write(`${JSON.stringify(response)}\n`)) await once(process.stdout, 'drain');
+    const response = server.answer(line);
+    if (response && !process.stdout.write(`${response}\n`)) await once(process.stdout, 'drain');
     if (server.broken) {
       log('stopping: the evaluator may be left in a broken state');
       process.stdout.write('', () => process.exit(1));

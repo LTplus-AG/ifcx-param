@@ -27,8 +27,11 @@ const invalidParams = (message) => new RpcError(-32602, message);
 const failure = (id, code, message, data) => (
   { jsonrpc: '2.0', ...(id !== undefined && { id }), error: { code, message, ...(data && { data }) } });
 
-/** Whether an exception may have left the wasm instance in a broken state. */
-const isFatal = (e) => e instanceof WebAssembly.RuntimeError || e instanceof RangeError;
+/** Whether an exception may have left the wasm instance in a broken state: a trap, or the stack
+ * running out inside the module, which V8 throws as a RangeError with a wasm frame. Any other
+ * RangeError, such as a string too long, is one request's. */
+const isFatal = (e) => e instanceof WebAssembly.RuntimeError
+  || (e instanceof RangeError && /wasm-function\[/.test(e.stack));
 
 export class Server {
   #tools;
@@ -50,6 +53,19 @@ export class Server {
     this.#log = log;
   }
 
+  /** As `handle`, the response as JSON text. One that cannot be written is an error of its own
+   * request only. */
+  answer(line) {
+    const response = this.handle(line);
+    if (!response) return undefined;
+    try {
+      return JSON.stringify(response);
+    } catch (e) {
+      this.#log(`a response could not be written: ${e?.stack ?? e}`);
+      return JSON.stringify(failure(response.id, -32603, 'Internal error'));
+    }
+  }
+
   /** The response to one message as `lines` gives it, or undefined where none is due. */
   handle({ text, problem }) {
     if (problem) {
@@ -67,7 +83,8 @@ export class Server {
     const { id, method } = message;
     // This server sends no requests, so a response answers nothing.
     if (method === undefined && ('result' in message || 'error' in message)) return undefined;
-    const known = typeof id === 'string' || Number.isInteger(id);
+    // An integer past 2^53 - 1 is already another number here, and its answer would match nothing.
+    const known = typeof id === 'string' || Number.isSafeInteger(id);
     if (message.jsonrpc !== '2.0' || typeof method !== 'string' || ('id' in message && !known)) {
       return failure(known ? id : undefined, -32600, 'Invalid Request');
     }
