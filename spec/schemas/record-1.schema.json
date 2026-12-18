@@ -113,6 +113,7 @@
         "connectionTypes": { "type": "array", "items": { "type": "string" } },
         "nominalSize": { "type": "string" },
         "size": { "type": "number" },
+        "height": { "type": "number" },
         "voltage": { "type": "number" },
         "phases": { "type": "integer" },
         "crossSection": { "type": "number" }

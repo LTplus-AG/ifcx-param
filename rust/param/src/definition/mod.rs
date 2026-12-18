@@ -469,6 +469,7 @@ const PORT_MEMBERS: &[&str] = &[
     "domain",
     "flow",
     "frame",
+    "height",
     "label",
     "nominalSize",
     "phases",
@@ -2715,7 +2716,7 @@ impl Loader {
                     continue;
                 }
                 "code" | "nominalSize" => Some(Type::String),
-                "size" => Some(length()),
+                "size" | "height" => Some(length()),
                 "voltage" => Some(Type::Quantity(dimension(VOLTAGE))),
                 "phases" => Some(Type::Integer),
                 "crossSection" => Some(Type::Quantity(dimension(AREA))),

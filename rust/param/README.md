@@ -172,7 +172,9 @@ The runner relies on these members:
 - `Records`: a `trig` entry (`fn`, `x`, `y` for `atan2`, `result`, as number strings) must equal
   the reference library's value bit for bit, and only `atan2` takes `y`. A worked example, in
   `examples`, has none of those members: the definition its `digest` names, evaluated from its
-  `values` under its `bakeProfile`, must give its `records` and `partition`.
+  `values` under its `bakeProfile`, must give its `records` and `partition`. With `flex: true`
+  the `values` are a flex case's, so an unset material reads its default URI. `documents` holds
+  definitions that no example carrier embeds, as in `hashes.json`.
 - `Identity`: each case has exactly the members of its list's shape in `src/conformance.rs`. The
   file's `namespace` (`url`, `name`, `uuid`) is checked by every `cases` case; `errors` and
   `globalIds` cases do not depend on it.

@@ -316,10 +316,13 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of five evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of seven evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
-under the project profile `["Body"]`; and the elbow DN 15 at 45 deg.
+under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
+`material` nor `part`; and the lever handle evaluated as a flex case (`flex`), so that its
+unset material is the default URI. The last two store `Body` unsplit with no `material` edge.
+`documents` holds the definitions no example carrier embeds.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part
 `material`, so the partition stores one child, `Body`, inheriting the ceramic material node:
@@ -411,7 +414,7 @@ The maintainer decided each item on 2026-12-07; H6 has a later ruling, dated in 
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
 | H6 | 116 | A slot that a non-shared `use` reads through `slot`, which no expression names | the body key takes the slot value: its candidate pin and stored `values`, in the `sourceHash` `values` form, and, in the `slots` member, the evaluation digest of every candidate in the slot value, nested ones included, keyed by slot path (ruled 2026-12-07, maintainer). A slot a candidate reads and the slot value sets is keyed by its nested path (`frame.bracket`), not under the use site that expands the candidate; the use site prefix is for a definition a non-shared `use` pins by `ref` (`leaf:left/frame.bracket`) (ruled 2026-12-11). The reference emitter computes the key for a non-shared `use` through `slot`; it does not follow a `ref`, and it throws for a candidate's slot the slot value does not set (Annex C item 120) |
-| H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default. The reference emitter throws for it today, so vectors follow in M1a |
+| H7 | 117 | A part whose `material` is the default URI | its baked child inherits no `material` node, and the writer reports it, as the export mapping does for a `{uri}` default |
 
 H2 sets aside three alternatives. Operand chains measured from the boolean, with the kernel
 applying the boolean's chain to the result, fail when `of` names an operand that the frames

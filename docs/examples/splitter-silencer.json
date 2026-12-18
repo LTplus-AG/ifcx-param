@@ -99,10 +99,10 @@
     "ports": {
       "inlet": { "frame": { "origin": [{"q": "0", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}],
                             "axis": [-1, 0, 0], "refDirection": [0, 1, 0] },
-                 "domain": "DUCT", "flow": "SOURCEANDSINK", "code": "1", "nominalSize": "= sizeLabel", "size": "= width" },
+                 "domain": "DUCT", "flow": "SOURCEANDSINK", "code": "1", "nominalSize": "= sizeLabel", "size": "= width", "height": "= height" },
       "outlet": { "frame": { "origin": ["= length", {"q": "0", "u": "m"}, {"q": "0", "u": "m"}],
                              "axis": [1, 0, 0], "refDirection": [0, 1, 0] },
-                  "domain": "DUCT", "flow": "SOURCEANDSINK", "code": "2", "nominalSize": "= sizeLabel", "size": "= width" }
+                  "domain": "DUCT", "flow": "SOURCEANDSINK", "code": "2", "nominalSize": "= sizeLabel", "size": "= width", "height": "= height" }
     }
   },
 

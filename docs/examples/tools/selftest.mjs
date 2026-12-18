@@ -335,6 +335,9 @@ const direct = [
   ['isSet is false for an unset input', () => evaluator(basin, {}).ev({ op: 'isSet', args: [ref('tapHoleOffset')] }) === false],
   ['a null value reads the declared default', () => evaluator(basin, { width: null }).ev(ref('width')) === 0.6],
   ['a port without nominalSize evaluates and omits the field', () => !('nominalSize' in evalPort(supply, evaluator(basin, {}).ev))],
+  ['a rectangular port loads with a height and writes it in metres', () => {
+    const p = lowered({ interface: { ports: { p: { domain: 'DUCT', flow: 'SINK', frame: {}, size: '= 400 mm', height: '= 200 mm' } } } }).interface.ports.p;
+    return evalPort({ ...supply, size: p.size, height: p.height }, evaluator(basin, {}).ev).height === 0.2; }],
   ['a cable port writes its phases, and phases outside 1 to 3 is portPhases', () => {
     const cable = (n) => evalPort({ ...supply, domain: 'CABLE', phases: { op: 'lit', args: [n] } }, evaluator(basin, {}).ev);
     const code = (f) => { try { f(); } catch (e) { return e.code; } };
