@@ -5,7 +5,7 @@
 // A small evaluator over canonical ASTs for the scalar parts of the examples, flex cases and ports.
 import { jcs, own } from './canon.mjs';
 import { VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
-import { combineDims, ifcAttributes, inBound, scaleDim } from './types.mjs';
+import { combineDims, ifcAttributes, ifcValueError, scaleDim } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 
 // Unset rule: a missing value key or null cell leaves an input unset. Reading it gives its declared
@@ -177,6 +177,9 @@ export function evaluator(doc, given, packages = {}, context = {}) {
       case 'tan': return finite(Math.tan(ev(a[0])));
       case 'isSet': {
         const name = a[0].op === 'ref' ? a[0].args[0] : null;
+        // A material has no value an expression reads, so `values` leaves it out; only its presence counts.
+        const inp = own(doc.inputs, name);
+        if (inp?.type === 'material') return (own(given, name) ?? inp.default ?? null) !== null;
         if (!name || !has(values, name)) throw new Error('isSet takes an input name');
         return values[name] !== null;
       }
@@ -400,10 +403,11 @@ export const evalPorts = (doc, ev, each = (id, fn) => fn()) => Object.fromEntrie
   .map(([id, p]) => [id, each(id, () => (p.when === undefined || ev(p.when) ? evalPort(p, ev) : undefined))]).filter(([, r]) => r !== undefined));
 // The value of ifcxparam::ifc for `member` (`type` on a type node, `occurrence` on an
 // instance): the evaluated attributes without the `label` and `description` metadata. Undefined
-// when the definition declares no such member. A value outside its IFC bound is ifcBound. `each`
-// runs each attribute's evaluation.
+// when the definition declares no such member. A value its IFC type does not allow is an
+// evaluation error (types.mjs, `ifcValueError`). `each` runs each attribute's evaluation.
 export const evalIfc = (doc, member, ev, each = (path, fn) => fn()) => (doc.ifc?.[member] === undefined ? undefined
   : { [member]: Object.fromEntries(ifcAttributes(doc.ifc[member]).map(([k, x]) => [k, each(`ifc.${member}.${k}`, () => {
     const v = ev(x);
-    return inBound(doc.class, member, k, v) ? v : fail(`ifc.${member}.${k} ${v} is outside its IFC bound`, 'ifcBound');
+    const code = ifcValueError(doc.class, member, k, v);
+    return code ? fail(`ifc.${member}.${k} ${v} is not a value of its IFC type`, code) : v;
   })])) });
