@@ -296,8 +296,9 @@ export function score({ tools, solids: solidsOf, canonical }, task, reply) {
     own = mine.summary;
     if (task.own) {
       const { given, more } = task.own;
-      parts.own = mine.ok && distinct(doc.flex) >= given.length + more
-        && given.every((c) => doc.flex.some((d) => isDeepStrictEqual(c, d)));
+      const lost = given.filter((c) => !doc.flex?.some((d) => same(inSi(c), inSi(d), nearValue)));
+      parts.own = mine.ok && !lost.length && distinct(doc.flex) >= given.length + more;
+      for (const c of lost) notes.push(`flex case not kept: ${JSON.stringify(c)}`);
     }
   } catch (e) {
     notes.push(`the tools stopped: ${e.message}`);

@@ -158,6 +158,11 @@ export const isOwn = ({ error, timedOut, answered }, full) => (
 /** Whether a failed session means that no more can be started. */
 export const isLimit = (error) => /usage limit|rate.?limit|limit reached|hit your .*limit|\b429\b|overloaded|credit/i.test(error ?? '');
 
+/** The kind of `error` a session ended with. The text itself comes from the service and may name the
+ * account, so it goes to the console and never into a file. */
+export const errorKind = ({ error, timedOut }) => (
+  timedOut ? 'its time ran out' : /output token maximum/i.test(error) ? 'the answer was too long' : isLimit(error) ? 'a usage limit' : 'a service error');
+
 /** The CLI's version. */
 export const cliVersion = () => execFileSync(which('claude'), ['--version']).toString().trim();
 

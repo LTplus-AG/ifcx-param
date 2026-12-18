@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import * as evaluator from '../npm/index.js';
-import { cliVersion, isLimit, isOwn, messagesOnly, run } from './claude.mjs';
+import { cliVersion, errorKind, isLimit, isOwn, messagesOnly, run } from './claude.mjs';
 import { parseReply, score, scorer } from './score.mjs';
 import { buildTasks } from './tasks.mjs';
 
@@ -93,18 +93,20 @@ async function worker() {
     }
     const { reply, events, error, timedOut: _, answered: __, ...measured } = session;
     if (options.raw) writeFileSync(join(options.raw, `${task.id}-${attempt}.jsonl`), events.map((e) => `${JSON.stringify(e)}\n`).join(''));
+    const kind = error && errorKind(session);
+    if (error) console.error(`${task.id} ${attempt}: ${error}`);
     if (error && !isOwn(session, left >= ATTEMPT)) {
-      notRun.push({ task: task.id, attempt, error });
+      notRun.push({ task: task.id, attempt, error: kind });
       save();
       if (!isLimit(error)) continue;
-      stopped ??= `the CLI reported a limit: ${error}`;
+      stopped ??= 'the CLI reported a usage limit';
       return;
     }
     const parsed = parseReply(reply ?? '');
     const { pass, parts, notes, own } = score(scoring, task, parsed);
     results.push({
       task: task.id, attempt, pass, parts, ...(notes.length && { notes }), ...(own && { ownCases: own }), ...measured,
-      ...(error && { error }), ...(!pass && reply !== undefined && { reply }),
+      ...(error && { error: kind }), ...(!pass && reply !== undefined && { reply }),
     });
     save();
     console.log(`${pass ? 'pass' : 'FAIL'} ${task.id} ${attempt} ${measured.seconds} s ${JSON.stringify(parts)}`);

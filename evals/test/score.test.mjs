@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as evaluator from '../../npm/index.js';
 import { registry } from '../../npm/pkg/tool-data.js';
-import { isLimit, isOwn, readSession } from '../claude.mjs';
+import { errorKind, isLimit, isOwn, readSession } from '../claude.mjs';
 import { findingMatches, parseReply, score, scorer } from '../score.mjs';
 import { UNSEEDED, buildSeeds } from '../seeds.mjs';
 import { buildTasks } from '../tasks.mjs';
@@ -279,12 +279,25 @@ test('a right answer in other words passes', () => {
   assert.deepEqual([r.pass, r.notes], [true, []]);
 });
 
+test('a kept flex case may write its values in another unit, but not other values', () => {
+  const t = task('repair-valueType');
+  const reply = (width) => { const doc = structuredClone(t.target); doc.flex[0].values.width = width; return score(scoring, t, { ...t.finding, doc }); };
+  for (const width of [{ q: '70', u: 'cm' }, { q: '0.7', u: 'm' }, { q: '700.0', u: 'mm' }]) assert.equal(reply(width).pass, true, JSON.stringify(width));
+  const other = reply({ q: '710', u: 'mm' });
+  assert.deepEqual(failed(other), ['own']);
+  assert.match(other.notes.join(), /flex case not kept/);
+});
+
 test('an error of the service is not an answer of the agent', () => {
   const end = (e) => readSession([{ type: 'result', is_error: true, usage: {}, ...e }]);
   assert.equal(end({ result: '', subtype: 'error_during_execution' }).error, 'error_during_execution');
   assert.ok(isLimit(end({ errors: ['429 rate limit'] }).error));
   assert.equal(isOwn(end({ result: '401 sign-in expired' }), true), false);
   assert.equal(isOwn(end({ result: 'response exceeded the 32000 output token maximum' }), true), true);
+  // A file holds the kind of an error: its text may name the account or a local path.
+  const kind = (result, more) => errorKind({ ...end({ result }), ...more });
+  assert.deepEqual([kind('429 rate limit of person@example.com'), kind('401 for /home/someone'), kind('over the output token maximum'), kind('', { timedOut: true })],
+    ['a usage limit', 'a service error', 'the answer was too long', 'its time ran out']);
   const silent = { ...readSession([]), timedOut: true };
   assert.equal(isOwn(silent, true), false);
   assert.equal(isOwn({ ...silent, answered: true }, true), true);

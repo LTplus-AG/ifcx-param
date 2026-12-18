@@ -11,4 +11,5 @@ three rectangular solids: `rose`, a square plate with sides of `roseDiameter`, c
 on the spindle, from the leaf to 10 mm in front of it; `neck`, a bar of 16 mm by 16 mm centred on the
 spindle, from the rose to the back of the lever; and `lever`, 20 mm wide in x and centred on the
 spindle, 20 mm thick in z with its front face at `projection`, running in y from 8 mm behind the
-spindle to `leverLength`. The definition has no derived values and no checks.
+spindle to `leverLength`. The definition has no derived values,
+checks, properties, ports or envelopes.

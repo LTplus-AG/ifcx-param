@@ -27,7 +27,8 @@ node evals/run.mjs --out /tmp/one.json --tasks repair-load,explain
 A run needs Linux, [bubblewrap](https://github.com/containers/bubblewrap) and a Claude Code CLI that
 is signed in. It uses that sign-in and refuses a session with an API key. `--raw <directory>` keeps
 the events of each session. A run that leaves an attempt without a verdict saves what it has and exits
-with 1. Why a session could not be run is on the console only, since it may name local paths.
+with 1. The file names the kind of an error only. Its text is on the console, since it may name local
+paths or the account.
 
 ## What the agent sees
 
@@ -62,6 +63,9 @@ A task passes when every rule it has holds. No rule reads a message or a hint.
 | `values` | checks, properties, IFC attributes, anchors, ports, material parts, the repeat keys a prompt states and the derived values the target declares are the target's at the same inputs; for the feature also at a width between two steps | author, feature, repair |
 | `own` | the document still holds the flex cases it was given, and they pass; the feature needs at least one more | feature, repair |
 | `finding` | the reply names the code and field path, or for a failed check the check's path as `check` | repair, explain |
+
+An answer that adds what neither the prompt nor the sheet names, such as a property, an anchor or an
+envelope, fails. Derived values of its own are allowed.
 
 `ownCases` in a result counts the document's own cases. For the authoring task it is reported and not
 scored.
