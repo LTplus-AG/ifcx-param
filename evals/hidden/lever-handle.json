@@ -1,0 +1,15 @@
+{
+  "sheet": "docs/examples/sheets/lever-handle.md",
+  "author": "Written on 2026-12-18 by an agent given only the spec sheet, before its answers were compared with the definition. One literal was then corrected to the notation of a flex case: the material of the last case is its URI, not {\"uri\": ...}.",
+  "confirmedBy": null,
+  "cases": [
+    {"values": {}, "expect": {}, "bounds": [[-26, -26, 0], [26, 120, 65]]},
+    {"values": {"projection": {"q": "40", "u": "mm"}}, "expect": {}, "bounds": [[-26, -26, 0], [26, 120, 40]]},
+    {"values": {"projection": {"q": "100", "u": "mm"}, "leverLength": {"q": "200", "u": "mm"}, "roseDiameter": {"q": "60", "u": "mm"}}, "expect": {}, "bounds": [[-30, -30, 0], [30, 200, 100]]},
+    {"values": {"projection": {"q": "39.9", "u": "mm"}}, "expect": {"error": "range", "geometry": "none"}, "bounds": null},
+    {"values": {"projection": {"q": "100.1", "u": "mm"}}, "expect": {"error": "range", "geometry": "none"}, "bounds": null},
+    {"values": {"leverLength": {"q": "150", "u": "mm"}}, "expect": {}, "bounds": [[-26, -26, 0], [26, 150, 65]]},
+    {"values": {"roseDiameter": {"q": "12", "u": "mm"}}, "expect": {}, "bounds": [[-10, -8, 0], [10, 120, 65]]},
+    {"values": {"material": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/ALUMINIUM"}, "expect": {}, "bounds": [[-26, -26, 0], [26, 120, 65]]}
+  ]
+}

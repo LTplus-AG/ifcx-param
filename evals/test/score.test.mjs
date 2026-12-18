@@ -1,0 +1,165 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The scorer on right answers and on wrong ones, and the seeds and hidden cases it uses. No model.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import * as evaluator from '../../npm/index.js';
+import { registry } from '../../npm/pkg/tool-data.js';
+import { createTools } from '../../npm/tools/index.js';
+import { findingMatches, parseReply, score } from '../score.mjs';
+import { UNSEEDED, buildSeeds } from '../seeds.mjs';
+import { buildTasks } from '../tasks.mjs';
+
+evaluator.initSync(readFileSync(new URL('../../npm/pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
+const { tasks, bundle } = buildTasks(evaluator);
+const tools = Object.fromEntries(createTools(evaluator, { bundle }).map((t) => [t.name, t.call]));
+const task = (id) => tasks.find((t) => t.id === id);
+const { seeds } = buildSeeds(evaluator);
+const mm = (q) => ({ q: String(q), u: 'mm' });
+
+const lever = task('author-lever-handle');
+/** The lever handle as another author would write it, not the stored target. */
+const handle = () => ({
+  form: 'source', kind: 'definition', language: 'ifcx-param/1.0', id: 'example.org/hardware/lever-handle', version: '1.0.0',
+  class: 'IfcDiscreteAccessory',
+  inputs: {
+    projection: { type: 'length', default: mm(65), range: [mm(40), mm(100)] },
+    leverLength: { type: 'length', default: mm(120) },
+    roseDiameter: { type: 'length', default: mm(52) },
+    material: { type: 'material', default: { uri: 'https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL' } },
+  },
+  derived: { half: { type: 'length', expr: '= 0.5 * roseDiameter' } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'rose', op: 'block', material: '= material', x: ['= -half', '= half'], y: ['= -half', '= half'], z: ['= 0 mm', '= 1 cm'] },
+    { id: 'neck', op: 'block', material: '= material', x: ['= -8 mm', '= 8 mm'], y: ['= -8 mm', '= 8 mm'], z: ['= 1 cm', '= projection - 2 cm'] },
+    { id: 'lever', op: 'block', material: '= material', x: ['= -10 mm', '= 10 mm'], y: ['= -8 mm', '= leverLength'], z: ['= projection - 2 cm', '= projection'] },
+  ] }],
+});
+const edited = (change) => { const doc = handle(); change(doc); return doc; };
+const failed = ({ pass, parts }) => {
+  assert.equal(pass, false);
+  return Object.keys(parts).filter((k) => !parts[k]);
+};
+
+test('a right definition passes, however it is written', () => {
+  for (const doc of [lever.target, handle(), JSON.stringify(handle())]) {
+    const r = score(tools, lever, doc);
+    assert.deepEqual([r.pass, r.notes], [true, []]);
+  }
+});
+
+test('a wrong definition fails by the rule it breaks', () => {
+  const fails = (change) => failed(score(tools, lever, edited(change)));
+  const ops = (d) => d.representations[0].ops;
+  // Wrong at the defaults.
+  assert.deepEqual(fails((d) => { ops(d)[2].y[0] = '= -8 mm'; ops(d)[0].y = ['= -half', '= 200 mm']; }), ['bounds']);
+  assert.deepEqual(fails((d) => { d.inputs.projection.default = mm(66); }), ['bounds']);
+  // Right at the defaults only.
+  assert.deepEqual(fails((d) => { ops(d)[2].y[1] = '= 120 mm'; }), ['bounds']);
+  assert.deepEqual(fails((d) => { ops(d)[0].x = ['= -26 mm', '= 26 mm']; }), ['bounds']);
+  // No range, and one a little too wide: the bounds and the cases both see it.
+  assert.deepEqual(fails((d) => { delete d.inputs.projection.range; }), ['bounds', 'cases']);
+  assert.deepEqual(fails((d) => { d.inputs.projection.range[1] = mm(101); }), ['bounds', 'cases']);
+  // Another id for an input.
+  assert.deepEqual(fails((d) => { d.inputs.steel = d.inputs.material; delete d.inputs.material; for (const op of ops(d)) op.material = '= steel'; }), ['bounds', 'cases']);
+  // A millimetre lost to a unit.
+  assert.deepEqual(fails((d) => { ops(d)[0].z[1] = '= 1 mm'; ops(d)[2].z[1] = '= projection + 0.001 mm'; }), ['bounds']);
+  // Not clean, not covered, no document.
+  for (const change of [(d) => { ops(d)[0].x[0] = '= -haf'; }, (d) => { ops(d)[0].op = 'loft'; }, (d) => { ops(d).push({ id: 'cut', op: 'difference', of: ['rose', 'neck'] }); }]) {
+    assert.ok(fails(change).includes('check'));
+  }
+  for (const reply of [undefined, [], {}, 7, '']) assert.deepEqual(failed(score(tools, lever, reply)), ['check', 'bounds', 'cases']);
+});
+
+test('the cases an agent writes are reported and do not count', () => {
+  const r = score(tools, lever, edited((d) => { d.flex = [{ values: {}, expect: { derived: { half: mm(1) } } }]; }));
+  assert.deepEqual([r.pass, r.own], [true, { cases: 1, passed: 0, failed: 1, pending: 0 }]);
+});
+
+test('the basin feature: the target passes and near misses fail', () => {
+  const feature = task('feature-basin-upstand');
+  assert.equal(score(tools, feature, feature.target).pass, true);
+  const fails = (change) => { const doc = structuredClone(feature.target); change(doc); return failed(score(tools, feature, doc)); };
+  assert.deepEqual(fails((d) => { d.derived.hasUpstand.expr = '= width >= 700 mm'; }), ['bounds', 'cases', 'values']);
+  assert.deepEqual(fails((d) => { delete d.representations[0].ops[2].when; }), ['bounds', 'values']);
+  assert.deepEqual(fails((d) => { d.interface.envelopes.installation.z[1] = '= upstandHeight'; }), ['bounds']);
+  assert.deepEqual(fails((d) => { delete d.checks.wasteFits; }), ['cases', 'values', 'own']);
+  assert.ok(fails((d) => { d.representations[0].ops[2].x = ['= 0 mm', '= width']; }).includes('bounds'));
+});
+
+test('every registry code is seeded or has a reason not to be', () => {
+  const listed = [...seeds.map((s) => s.code), ...Object.values(UNSEEDED).flat()];
+  assert.deepEqual(listed.toSorted(), Object.keys(registry).sort());
+});
+
+for (const { code, path, doc } of seeds) {
+  test(`the seed of ${code} raises it, and its target is right`, () => {
+    const seed = task(`repair-${code}`);
+    const entries = [
+      ...(tools.param_check({ doc }).diagnostics ?? []), ...(tools.param_preview({ doc }).diagnostics ?? []),
+      ...(tools.param_cases({ doc }).cases ?? []).flatMap((c) => c.diagnostics ?? []),
+    ].map((e) => e.diagnostic);
+    assert.ok(entries.length);
+    // One error, at one place.
+    for (const d of entries) assert.deepEqual([d.code, d.path ?? d.attribute], [code, path]);
+
+    const reply = { code, ...(path && { path }), doc: seed.target };
+    const right = score(tools, seed, reply);
+    assert.deepEqual([right.pass, right.notes], [true, []]);
+    // Left as it was, and the finding alone wrong.
+    assert.equal(score(tools, seed, { ...reply, doc }).pass, false);
+    assert.deepEqual(failed(score(tools, seed, { ...reply, code: code === 'load' ? 'range' : 'load' })), ['finding']);
+    assert.deepEqual(failed(score(tools, seed, { ...reply, path: '#/elsewhere' })), ['finding']);
+  });
+}
+
+test('a repair that silences the error without the product said is wrong', () => {
+  const fails = (id, change) => { const t = task(id); const doc = structuredClone(t.target); change(doc); return failed(score(tools, t, { ...t.finding, doc })); };
+  // The failing case deleted instead of the range widened.
+  const range = task('repair-range');
+  const { doc } = seeds.find((s) => s.code === 'range');
+  assert.deepEqual(failed(score(tools, range, { ...range.finding, doc: { ...doc, flex: [] } })), ['bounds', 'cases', 'values', 'own']);
+  const key = task('repair-undeclaredKey');
+  assert.deepEqual(failed(score(tools, key, { ...key.finding, doc: { ...key.target, flex: [] } })), ['own']);
+  assert.deepEqual(fails('repair-divisionByZero', (d) => { d.derived.pitch.expr = '= width / hooks'; }), ['values']);
+  assert.deepEqual(fails('repair-nonPositiveSize', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'values']);
+  assert.deepEqual(fails('repair-duplicateKey', (d) => { d.representations[0].ops[0].count = '= 1'; }), ['bounds', 'values']);
+  assert.deepEqual(fails('repair-partMaterial', (d) => { d.representations[0].ops.pop(); }), ['bounds', 'values']);
+});
+
+test('an explanation is judged by code and path, or by the check', () => {
+  for (const t of tasks.filter((x) => x.id.startsWith('explain-'))) {
+    const [failing] = tools.param_cases({ doc: t.doc }).cases;
+    assert.equal(failing.pass, false);
+    assert.ok(failing.diagnostics.some(({ diagnostic: d }) => (t.finding.check ? d.check === t.finding.check : d.code === t.finding.code && d.path === t.finding.path)), t.id);
+    assert.equal(failing.diagnostics.length, 1, t.id);
+    assert.equal(score(tools, t, t.finding).pass, true);
+    for (const wrong of [undefined, {}, { ...t.finding, code: 'range' }, { ...t.finding, path: '#/x' }, { message: 'the width' }]) {
+      if (!t.finding.check || wrong?.check === undefined) assert.equal(score(tools, t, wrong).pass, false);
+    }
+  }
+  assert.equal(findingMatches({ check: '#/checks/gapOpen' }, { check: '#/checks/widthListed' }), false);
+  assert.equal(findingMatches({ code: 'limitRecords', path: null }, { code: 'limitRecords', path: undefined }), true);
+  assert.equal(findingMatches({ code: 'limitRecords', path: '#' }, { code: 'limitRecords', path: undefined }), false);
+});
+
+test('a reply is its last fenced block, or all of it', () => {
+  assert.deepEqual(parseReply('a\n```json\n{"a": 1}\n```\nb\n```json\n{"a": 2}\n```\n'), { a: 2 });
+  assert.deepEqual(parseReply('{"a": 3}'), { a: 3 });
+  for (const text of ['', 'none', '```json\n{"a": \n```', '```json\n[1]\n```']) assert.equal(parseReply(text), undefined);
+});
+
+test('the hidden cases agree with the target, and their bounds by hand with the preview', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('../hidden/lever-handle.json', import.meta.url), 'utf8'));
+  for (const { values, bounds } of cases) {
+    const r = tools.param_preview({ doc: lever.target, values });
+    assert.equal(r.ok, bounds !== null);
+    if (!bounds) continue;
+    const { min, max } = r.representations[0].bounds;
+    for (const [got, want] of [[min, bounds[0]], [max, bounds[1]]]) got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-9));
+  }
+});
