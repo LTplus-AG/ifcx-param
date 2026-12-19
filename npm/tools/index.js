@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The read-only authoring tools of M1a (docs/authoring-plan.md, MCP tools; ADR 0020, D2). They
-// take the evaluator as a parameter, so ifc-lite registers the same functions over its own wasm
-// export. They write nothing and open no file or connection: a pin is found in the bundle the
+// take the evaluator as a parameter, so a host such as ifc-lite's MCP server decides when its wasm
+// loads. They write nothing and open no file or connection: a pin is found in the bundle the
 // caller gives. Strings of a definition come back as data.
 import { examples, registry } from '../pkg/tool-data.js';
 import { bounded, size } from './bounded.js';
