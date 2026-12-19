@@ -33,8 +33,8 @@ editor and publish stay in M5.
 - ifc-lite links the crate into `@ifc-lite/wasm` at M0.5; this repository's kernel-free npm
   package follows at M1a ([publishing](implementation.md#publishing-the-crate)). The tools here
   need the npm package, since this repository must not depend on ifc-lite. The document API is
-  one Rust module in `ifcx-param` that both packages expose at M1a ([D16][decided]); the bindings crate
-  only wraps it.
+  one Rust module in `ifcx-param` that the npm package exposes at M1a ([D16][decided]); the bindings
+  crate only wraps it. The definition editor in ifc-lite uses the npm package too.
 - [Error codes](../spec/error-codes.md) is the stable code registry;
   [Evaluation order and diagnostics](../spec/evaluation.md#diagnostics) gives the diagnostic shape
   and field paths such as `#/representations/0/ops/1/depth`. A field path names a member, never a
@@ -142,8 +142,7 @@ example, read into the graph and written out, gives the same canonical digest.
 ### MCP tools
 
 The tool functions and a standalone server are in this repository's npm package, and ifc-lite
-`packages/mcp` registers the same functions, which there call the `ifcx-param` export of
-`@ifc-lite/wasm`, the build the viewer uses ([D2][decided]). Pattern from the IDS authoring tools
+`packages/mcp` registers the same functions from that package ([D2][decided]). Pattern from the IDS authoring tools
 in `packages/mcp/src/tools/ids-authoring.ts`: the document travels in the call ([D14][decided]), a
 batch of edits applies all or nothing, a refusal returns each problem with a path, and no tool is
 `mutate`. Tools that return a pass or fail verdict (`param_check`,

@@ -5,7 +5,7 @@ D1 and D16) for browsers and Node: the `document` module of the Rust crate
 ([`rust/param`](https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param)) built to wasm through the bindings in
 [`rust/param-wasm`](https://github.com/LTplus-AG/ifcx-param/tree/main/rust/param-wasm). It loads, describes and flexes definitions; it holds no
 geometry kernel, so flex returns procedural records, not meshes. `@ifc-lite/wasm` links the same
-crate module, so both expose the same functions.
+crate to evaluate and bake geometry.
 
 Released to npm as `ifcx-param` at the crate's version ([Releasing](#releasing)).
 
