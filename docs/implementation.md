@@ -459,7 +459,8 @@ the kernel-free evaluator, and from M1d the suite. The wheel adds a baked layer 
 kernel returning `kernel::spec_mesh` while `Evaluation::bake` takes one
 ([ADR 0022](adr/implementation/0022-python-exposure.md)). ifc-lite's wasm links `ifcx-param` from
 crates.io and the adapter from its own workspace. Its `packages/mcp` registers the tool functions
-of the npm package, which call that wasm export, the build the viewer uses.
+of the npm package, which run on that package's own wasm, as the viewer's definition editor does
+([D2](adr/implementation/0020-authoring-surfaces.md#decisions-d1-to-d17)).
 
 ## M0.5 pull requests
 
