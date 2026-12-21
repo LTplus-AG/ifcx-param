@@ -24,6 +24,9 @@ as `-0.45999999999999996`, the double that `-(0.16 + 0.3)` gives.
 | [railing.json](railing.json) | v1.3 draft | source | Path functions, nested `repeat` over `element`. |
 | [stair.json](stair.json) | v1.3 draft | source | Derived pitch frame, nested elements. |
 
+[host-exchange/](host-exchange/from-host.json) holds one example of each message of the draft
+[host exchange contract](../host-exchange.md), which is not part of v1.0.
+
 [sheets/](sheets/lever-handle.md) holds spec sheets for the [authoring evals](../../evals/README.md): a
 paragraph that fixes a product's ids, sizes and frame without its definition. The lever handle has one.
 

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ifcx-param:schema:host-exchange:0",
+  "title": "ifcx-param host exchange contract, draft 0",
+  "description": "DRAFT, not part of v1.0: it may change without a new version until the final contract (ADR 0014). One message between an authoring tool (the host) and ifcx-param, from the host or to the host. See docs/host-exchange.md.",
+  "oneOf": [{ "$ref": "#/$defs/fromHost" }, { "$ref": "#/$defs/toHost" }],
+  "$defs": {
+    "fromHost": {
+      "description": "What a host sends: a definition in source form, its types as the rows of a catalog package, the mesh the host showed for each type, and what did not fit.",
+      "type": "object",
+      "required": ["definition", "package", "meshes", "types", "losses"],
+      "additionalProperties": false,
+      "properties": {
+        "definition": { "$ref": "urn:ifcx-param:schema:definition-source:1" },
+        "package": { "$ref": "urn:ifcx-param:schema:package:1" },
+        "meshes": {
+          "description": "Mesh digest to mesh object.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
+          "additionalProperties": { "$ref": "#/$defs/mesh" }
+        },
+        "types": {
+          "description": "Row id of the package to the digest of that type's mesh.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
+          "additionalProperties": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" }
+        },
+        "losses": {
+          "description": "What the host holds and the message does not. Empty states that nothing was lost.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/loss" }
+        }
+      }
+    },
+    "toHost": {
+      "description": "What a host receives: a canonical definition, the documents it pins and one set of input values.",
+      "type": "object",
+      "required": ["definition", "documents", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "definition": { "$ref": "urn:ifcx-param:schema:definition-canonical:1" },
+        "documents": {
+          "description": "Document digest to canonical definition or data package.",
+          "type": "object",
+          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
+          "additionalProperties": {
+            "$ref": "urn:ifcx-param:schema:document:1",
+            "properties": { "form": { "const": "canonical" } }
+          }
+        },
+        "values": { "$ref": "#/$defs/values" }
+      }
+    },
+    "mesh": {
+      "description": "A supplied mesh (docs/spec-sketch.md, Supplied meshes): points in metres in the object frame, three indices per triangle.",
+      "type": "object",
+      "required": ["points", "faceVertexIndices"],
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        },
+        "faceVertexIndices": { "type": "array", "minItems": 3, "items": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "loss": {
+      "type": "object",
+      "required": ["subject", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "enum": ["constraint", "hosting", "identity", "logic", "material", "nesting", "parameter", "port", "representation", "type"]
+        },
+        "path": {
+          "description": "A JSON Pointer into this message, as a URI fragment: the part the loss is about.",
+          "type": "string",
+          "pattern": "^#(?:/(?:[^~/]|~[01])*)+$"
+        },
+        "message": { "description": "Text for a person. Never parsed.", "type": "string", "minLength": 1 }
+      }
+    },
+    "values": {
+      "description": "Input id to value, in the form a node stores it (docs/spec-sketch.md, Stored values): a quantity is a number in SI, an enum member its id. A material is its dictionary URI, since a message has no material nodes.",
+      "type": "object",
+      "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/$defs/scalar" },
+          { "$ref": "urn:ifcx-param:schema:common:1#/$defs/materialLiteral" },
+          { "$ref": "#/$defs/slotValue" }
+        ]
+      }
+    },
+    "scalar": { "type": ["number", "boolean", "string"] },
+    "slotValue": {
+      "$ref": "urn:ifcx-param:schema:common:1#/$defs/pinRef",
+      "unevaluatedProperties": false,
+      "properties": {
+        "values": {
+          "type": "object",
+          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        }
+      }
+    }
+  }
+}

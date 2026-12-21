@@ -37,8 +37,8 @@ Non-goals: exchanging construction history or constraints between kernels; a con
 solver in evaluation ([ADR 0002](adr/0002-declarative-core-and-datums.md)); executable code;
 confidential definition logic; project-wide design options; exact-CAD maths; telemetry;
 parsing or writing proprietary files such as `.rfa` or `.gsm`; native objects of any
-authoring tool. [ADR 0014](adr/0014-importers.md) plans an open host exchange contract; no
-contract exists yet, and host integrations are out of scope of this work.
+authoring tool. [ADR 0014](adr/0014-importers.md) plans an open host exchange contract; a
+[draft](host-exchange.md) exists, and host integrations are out of scope of this work.
 
 ## The design on one page
 
@@ -212,7 +212,7 @@ Five trade-offs listed in earlier drafts are decided for v1.0:
 | 1 | Scope exceeds capacity: four releases with no calendar. | v1.0 first and alone; later releases stay direction. |
 | 2 | ifcx-param becomes a competing standard to ISO 16757 in ISO/TC 59/SC 13, which also publishes ISO 16739 (IFC); VDI 3805 and ETIM MC tooling already serve building services. | Contact WG 11 before any submission (not done, no date); the comparison study first; first classes weighed for less-covered domains. |
 | 3 | No adopter beyond ifc-lite. | Standalone packages; items 2 and 3 of [Before a formal submission](#before-a-formal-submission). |
-| 4 | Manufacturers keep maintaining native content for each authoring tool. | None in this work. A host exchange contract is planned ([ADR 0014](adr/0014-importers.md)); it does not remove native content. |
+| 4 | Manufacturers keep maintaining native content for each authoring tool. | None in this work. A host exchange contract is a [draft](host-exchange.md) ([ADR 0014](adr/0014-importers.md)); it does not remove native content. |
 | 5 | IFC5 adopts a different procedural vocabulary. | Versioned record schema behind one mapping; re-check at each IFC5 release. |
 | 6 | Authors used to constraint-based content editors reject the no-solver model. | Datums to be tested in v1.1 on existing door, window and casework products; none chosen, no one assigned. |
 | 7 | The standard is seen as ifc-lite's format. | Namespace and migration decided with buildingSMART; external implementer before any submission. |

@@ -14,6 +14,9 @@
 //    record set in ../vectors/records.json.
 // 7. Mutation cases: each edits a valid document or record and must be rejected (or, where stated,
 //    accepted).
+// 8. The two messages in <examples dir>/host-exchange validate against the draft host exchange
+//    contract and keep the rules its schema cannot state (docs/host-exchange.md); mutation cases
+//    of both.
 // Exits 1 on any failure.
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,8 +26,8 @@ import { load } from './schemas.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { validate, validateDerived, validateRecordSet, canonicalCurrent, core, generated, common } = load();
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
 
 let checks = 0; let failures = 0;
 const ok = (cond, what) => { checks++; if (!cond) { failures++; console.log('FAIL ' + what); } };
@@ -268,5 +271,98 @@ for (const [what, base, edit, accept = false] of cases) {
   ok(v === accept, `case "${what}": expected ${accept ? 'accepted' : 'rejected'}, got ${v ? 'accepted' : 'rejected'}`);
 }
 
-console.log(`${checks} checks, ${failures} failures (${cases.length + recordCases.length} mutation cases)`);
+// The draft host exchange contract. `exchangeProblem` gives why a message is refused, or null: the
+// schema first, then the rules under "What the schema does not check" in docs/host-exchange.md.
+const pointed = (msg, path) => path.slice(2).split('/').map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
+  .reduce((v, k) => (v !== null && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), msg);
+const pinsIn = (x) => (x === null || typeof x !== 'object' ? []
+  : [...(typeof x.digest === 'string' && (x.definition ?? x.package) !== undefined ? [[x.definition ?? x.package, x.digest]] : []), ...Object.values(x).flatMap(pinsIn)]);
+function exchangeProblem(msg) {
+  if (!validateHostExchange(msg)) return 'schema';
+  const keyed = (map) => Object.entries(map).every(([d, v]) => digestOf(v) === d);
+  if (msg.package === undefined) {
+    if (!keyed(msg.documents)) return 'digest';
+    const pinned = ([pin, d]) => Object.hasOwn(msg.documents, d) && pin === `${msg.documents[d].id}@${msg.documents[d].version}`;
+    if (!pinsIn(msg).every(pinned)) return 'pin';
+    return Object.keys(msg.values).every((id) => Object.hasOwn(msg.definition.inputs ?? {}, id)) ? null : 'input';
+  }
+  if (msg.package.for !== msg.definition.id) return 'for';
+  if (!keyed(msg.meshes)) return 'digest';
+  if (Object.values(msg.meshes).some((m) => m.faceVertexIndices.length % 3 || m.faceVertexIndices.some((i) => i >= m.points.length))) return 'mesh';
+  if (!isDeepStrictEqual(Object.keys(msg.types).sort(), Object.keys(msg.package.rows).sort())) return 'row';
+  if (!Object.values(msg.types).every((d) => Object.hasOwn(msg.meshes, d))) return 'type';
+  return msg.losses.every((l) => l.path === undefined || pointed(msg, l.path) !== undefined) ? null : 'path';
+}
+const [fromHost, toHost] = ['from-host.json', 'to-host.json'].map((f) => read(`host-exchange/${f}`));
+for (const [f, msg, definition, packages] of [
+  ['from-host.json', fromHost, () => lower(fromHost.definition).doc, {}],
+  ['to-host.json', toHost, () => toHost.definition,
+    Object.fromEntries(Object.entries(toHost.definition.tables ?? {}).filter(([, t]) => t.package).map(([id, t]) => [id, toHost.documents[t.digest]]))],
+]) {
+  const why = exchangeProblem(msg);
+  ok(why === null, `host-exchange/${f}: ${why}: ${errors(validateHostExchange)}`);
+  try {
+    const flex = runFlex(definition(), packages);
+    ok(flex.length > 0 && flex.every((r) => !r.problems.length), `host-exchange/${f}: flex cases: ${flex.flatMap((r) => r.problems).join('; ')}`);
+  } catch (e) { ok(false, `host-exchange/${f} lowers and evaluates: ${e.message}`); }
+}
+const mesh0 = (m) => Object.values(m.meshes)[0];
+const NO_DIGEST = 'sha256-' + '0'.repeat(64);
+// Puts an edited mesh back under its own digest, so that only the edit is wrong.
+const remesh = (edit) => (m) => {
+  const [[old, mesh]] = Object.entries(m.meshes); edit(mesh);
+  const now = digestOf(mesh); delete m.meshes[old]; m.meshes[now] = mesh;
+  for (const [row, d] of Object.entries(m.types)) if (d === old) m.types[row] = now;
+};
+const slot = (extra) => ({ definition: 'example.org/a/b@1.0.0', digest: NO_DIGEST, ...extra });
+// [what, base, edit, the problem expected or null].
+const exchangeCases = [
+  ...['definition', 'package', 'meshes', 'types', 'losses'].map((k) => [`a message from the host without ${k}`, fromHost, (m) => { delete m[k]; }, 'schema']),
+  ...['definition', 'documents', 'values'].map((k) => [`a message to the host without ${k}`, toHost, (m) => { delete m[k]; }, 'schema']),
+  ['a message from the host with an unknown member', fromHost, (m) => { m.host = 'x'; }, 'schema'],
+  ['a message with the members of both', fromHost, (m) => { m.documents = {}; m.values = {}; }, 'schema'],
+  ['a canonical definition from the host', fromHost, (m) => { m.definition = lower(m.definition).doc; }, 'schema'],
+  ['a source definition to the host', toHost, (m) => { m.definition = structuredClone(fromHost.definition); }, 'schema'],
+  ['a definition from the host that breaks the definition schema', fromHost, (m) => { m.definition.inputs.width.unit = 'mm'; }, 'schema'],
+  ['a package from the host that breaks the package schema', fromHost, (m) => { m.package.columns.width.role = 'size'; }, 'schema'],
+  ['expression text in a definition to the host', toHost, (m) => { m.definition.derived.side.expr = '= depth'; }, 'schema'],
+  ['a source document among the documents', toHost, (m) => { m.documents[NO_DIGEST] = structuredClone(fromHost.definition); }, 'schema'],
+  ['no meshes', fromHost, (m) => { m.meshes = {}; }, 'schema'],
+  ['a mesh key that is not a digest', fromHost, (m) => { m.meshes.box = mesh0(m); }, 'schema'],
+  ['a mesh with normals', fromHost, (m) => { mesh0(m).normals = []; }, 'schema'],
+  ['a point of two numbers', fromHost, (m) => { mesh0(m).points[0].pop(); }, 'schema'],
+  ['a negative index', fromHost, (m) => { mesh0(m).faceVertexIndices[0] = -1; }, 'schema'],
+  ['a type that names no digest', fromHost, (m) => { m.types.P300 = 'box'; }, 'schema'],
+  ['no losses found', fromHost, (m) => { m.losses = []; }, null],
+  ['a loss without a message', fromHost, (m) => { delete m.losses[0].message; }, 'schema'],
+  ['a loss with an unknown subject', fromHost, (m) => { m.losses[0].subject = 'other'; }, 'schema'],
+  ['a loss path that is not a pointer', fromHost, (m) => { m.losses[0].path = 'inputs.width'; }, 'schema'],
+  ['a quantity value with a unit', toHost, (m) => { m.values.depth = { q: '90', u: 'mm' }; }, 'schema'],
+  ['a null value', toHost, (m) => { m.values.depth = null; }, 'schema'],
+  ['a material value as a node path', toHost, (m) => { m.values.material = { ref: 'a' }; }, 'schema'],
+  ['a slot value with a unit inside', toHost, (m) => { m.values.size = slot({ values: { w: { q: '1', u: 'm' } } }); }, 'schema'],
+  ['a slot value with an extra member', toHost, (m) => { m.values.size = slot({ extra: 1 }); }, 'schema'],
+  ['a package for another definition', fromHost, (m) => { m.package.for = 'example.org/air/other'; }, 'for'],
+  ['a mesh under another digest', fromHost, (m) => { m.meshes[NO_DIGEST] = mesh0(m); }, 'digest'],
+  ['an index past the last point', fromHost, remesh((mesh) => { mesh.faceVertexIndices[0] = 8; }), 'mesh'],
+  ['an index count that is not a multiple of 3', fromHost, remesh((mesh) => { mesh.faceVertexIndices.pop(); }), 'mesh'],
+  ['a type that names no row', fromHost, (m) => { m.types.P500 = m.types.P400; }, 'row'],
+  ['a row without a type', fromHost, (m) => { delete m.types.P400; }, 'row'],
+  ['a type whose mesh is not in the message', fromHost, (m) => { m.types.P300 = NO_DIGEST; }, 'type'],
+  ['two types with one mesh', fromHost, (m) => { m.types.P300 = m.types.P400; }, null],
+  ['a loss path that leads nowhere', fromHost, (m) => { m.losses[0].path = '#/definition/inputs/length'; }, 'path'],
+  ['a document under another digest', toHost, (m) => { m.documents[NO_DIGEST] = Object.values(m.documents)[0]; }, 'digest'],
+  ['a pinned package that is not in the message', toHost, (m) => { m.documents = {}; }, 'pin'],
+  ['a pin whose version is not the document\'s', toHost, (m) => { m.definition.tables.sizes.package = 'example.org/electrical/floor-box-sizes@1.0.1'; }, 'pin'],
+  ['a slot value whose document is not in the message', toHost, (m) => { m.values.size = slot({ values: { w: 0.1 } }); }, 'pin'],
+  ['a value for no input', toHost, (m) => { m.values.width = 0.1; }, 'input'],
+  ['no values, so every default', toHost, (m) => { m.values = {}; }, null],
+];
+for (const [what, base, edit, want] of exchangeCases) {
+  const m = structuredClone(base); edit(m);
+  const got = exchangeProblem(m);
+  ok(got === want, `exchange case "${what}": expected ${want ?? 'accepted'}, got ${got ?? 'accepted'}`);
+}
+
+console.log(`${checks} checks, ${failures} failures (${cases.length + recordCases.length + exchangeCases.length} mutation cases)`);
 process.exit(failures ? 1 : 0);

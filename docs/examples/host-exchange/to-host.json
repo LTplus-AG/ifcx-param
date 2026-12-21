@@ -1,0 +1,201 @@
+{
+  "definition": {
+    "form": "canonical",
+    "kind": "definition",
+    "id": "example.org/electrical/floor-box",
+    "version": "1.0.0",
+    "language": "ifcx-param/1.0",
+    "class": "IfcJunctionBox",
+    "manufacturer": "Example Electrical Ltd",
+    "licence": "Apache-2.0",
+    "outputGrant": "ifcx-param-output-1.0",
+    "description": { "en": "Synthetic. A square floor box with an optional lid." },
+    "enums": { "Size": [{ "id": "s2" }, { "id": "s3" }] },
+    "inputs": {
+      "size": {
+        "type": { "enum": "Size" },
+        "default": { "enum": "Size", "member": "s2" },
+        "label": { "en": "Size" }
+      },
+      "depth": {
+        "type": "length",
+        "default": { "q": "80", "u": "mm" },
+        "range": [{ "q": "60", "u": "mm" }, { "q": "120", "u": "mm" }],
+        "step": { "q": "10", "u": "mm" },
+        "displayUnit": "mm",
+        "label": { "en": "Depth" }
+      },
+      "lid": { "type": "boolean", "default": true, "label": { "en": "With lid" } },
+      "material": {
+        "type": "material",
+        "default": { "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL" }
+      }
+    },
+    "tables": {
+      "sizes": {
+        "package": "example.org/electrical/floor-box-sizes@1.0.0",
+        "digest": "sha256-4f7d39e5e1a5d8a1a9c4136790b4e2f85b49de959f81354d188d55676d22b06a"
+      }
+    },
+    "derived": {
+      "side": {
+        "type": "length",
+        "expr": {
+          "op": "lookup",
+          "args": [
+            { "op": "ref", "args": ["sizes"] },
+            { "op": "list", "args": [{ "op": "ref", "args": ["size"] }] },
+            { "op": "lit", "args": ["side"] },
+            { "op": "lit", "args": ["exact"] }
+          ]
+        }
+      }
+    },
+    "representations": [
+      {
+        "identifier": "Body",
+        "ops": [
+          {
+            "id": "box",
+            "op": "block",
+            "material": { "op": "ref", "args": ["material"] },
+            "x": {
+              "op": "list",
+              "args": [
+                {
+                  "op": "/",
+                  "args": [
+                    { "op": "neg", "args": [{ "op": "ref", "args": ["side"] }] },
+                    { "op": "lit", "args": [2] }
+                  ]
+                },
+                { "op": "/", "args": [{ "op": "ref", "args": ["side"] }, { "op": "lit", "args": [2] }] }
+              ]
+            },
+            "y": {
+              "op": "list",
+              "args": [
+                {
+                  "op": "/",
+                  "args": [
+                    { "op": "neg", "args": [{ "op": "ref", "args": ["side"] }] },
+                    { "op": "lit", "args": [2] }
+                  ]
+                },
+                { "op": "/", "args": [{ "op": "ref", "args": ["side"] }, { "op": "lit", "args": [2] }] }
+              ]
+            },
+            "z": {
+              "op": "list",
+              "args": [
+                { "op": "neg", "args": [{ "op": "ref", "args": ["depth"] }] },
+                { "op": "lit", "args": [0, { "m": 1 }] }
+              ]
+            }
+          },
+          {
+            "id": "cover",
+            "op": "block",
+            "when": { "op": "ref", "args": ["lid"] },
+            "material": { "op": "ref", "args": ["material"] },
+            "x": {
+              "op": "list",
+              "args": [
+                {
+                  "op": "/",
+                  "args": [
+                    { "op": "neg", "args": [{ "op": "ref", "args": ["side"] }] },
+                    { "op": "lit", "args": [2] }
+                  ]
+                },
+                { "op": "/", "args": [{ "op": "ref", "args": ["side"] }, { "op": "lit", "args": [2] }] }
+              ]
+            },
+            "y": {
+              "op": "list",
+              "args": [
+                {
+                  "op": "/",
+                  "args": [
+                    { "op": "neg", "args": [{ "op": "ref", "args": ["side"] }] },
+                    { "op": "lit", "args": [2] }
+                  ]
+                },
+                { "op": "/", "args": [{ "op": "ref", "args": ["side"] }, { "op": "lit", "args": [2] }] }
+              ]
+            },
+            "z": {
+              "op": "list",
+              "args": [{ "op": "lit", "args": [0, { "m": 1 }] }, { "op": "lit", "args": [0.004, { "m": 1 }] }]
+            }
+          }
+        ]
+      }
+    ],
+    "interface": {
+      "ports": {
+        "supply": {
+          "frame": {
+            "origin": {
+              "op": "list",
+              "args": [
+                { "op": "lit", "args": [0, { "m": 1 }] },
+                { "op": "/", "args": [{ "op": "ref", "args": ["side"] }, { "op": "lit", "args": [2] }] },
+                {
+                  "op": "/",
+                  "args": [
+                    { "op": "neg", "args": [{ "op": "ref", "args": ["depth"] }] },
+                    { "op": "lit", "args": [2] }
+                  ]
+                }
+              ]
+            },
+            "axis": {
+              "op": "list",
+              "args": [{ "op": "lit", "args": [0] }, { "op": "lit", "args": [1] }, { "op": "lit", "args": [0] }]
+            },
+            "refDirection": {
+              "op": "list",
+              "args": [{ "op": "lit", "args": [1] }, { "op": "lit", "args": [0] }, { "op": "lit", "args": [0] }]
+            }
+          },
+          "domain": "CABLE",
+          "flow": "SINK"
+        }
+      }
+    },
+    "flex": [
+      {
+        "values": { "size": { "enum": "Size", "member": "s3" } },
+        "expect": { "derived": { "side": { "q": "0.26", "u": "m" } } }
+      }
+    ]
+  },
+  "documents": {
+    "sha256-4f7d39e5e1a5d8a1a9c4136790b4e2f85b49de959f81354d188d55676d22b06a": {
+      "form": "canonical",
+      "kind": "package",
+      "id": "example.org/electrical/floor-box-sizes",
+      "version": "1.0.0",
+      "for": "example.org/electrical/floor-box",
+      "language": "ifcx-param/1.0",
+      "licence": "CC0-1.0",
+      "outputGrant": "ifcx-param-output-1.0",
+      "keys": ["size"],
+      "columns": {
+        "size": { "role": "lookup", "type": { "enum": "Size" } },
+        "side": { "role": "lookup", "type": "length" }
+      },
+      "rows": {
+        "S2": { "size": { "enum": "Size", "member": "s2" }, "side": { "q": "180", "u": "mm" } },
+        "S3": { "size": { "enum": "Size", "member": "s3" }, "side": { "q": "260", "u": "mm" } }
+      }
+    }
+  },
+  "values": {
+    "size": "s3",
+    "depth": 0.09,
+    "lid": true,
+    "material": { "uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/STEEL" }
+  }
+}
