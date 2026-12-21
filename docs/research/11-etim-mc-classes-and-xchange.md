@@ -1,0 +1,313 @@
+# 11: ETIM MC reference classes and the xChange format
+
+Research date and source access: 2026-12-21, for every link below. Public pages only: no sign-up,
+no member material. This note picks the three classes for the
+[ETIM MC reference definitions](../adr/0014-importers.md) (M1b) and checks whether the importer can
+be built from public material. It writes no definition and changes no spec text. Items marked
+**unconfirmed** have no public source that settles them.
+
+## Bottom line
+
+- **Classes.** Heating: MC000037, expansion vessel with legs. Ventilation: MC000092, non-return
+  valve for round duct. Electrical: MC000481, charging device. All three are published, have the
+  same version in bSDD and in the ETIM Viewer, and give a pipe, a duct and a cable connection.
+- **Importer: yes, it can be written and tested from public material alone.** ETIM xChange V2.0 has
+  a public JSON schema with members for MC class, ports and features. It stays untested on a real
+  manufacturer's file; none was found in public.
+- **An MC row gives values, not a shape.** The class drawing carries the geometry rules, and it
+  leaves some out (dome height, leg section). Only a class with a reference definition can be
+  imported, as ADR 0014 says.
+- **ETIM's sources disagree on the sign of Y.** This affects every coordinate feature, so also the
+  charger's cable point. Ask ETIM before the importer maps coordinates.
+- **Codes and names are open data (ODC-By 1.0).** What notice we owe, and whether a definition is a
+  "derivative", are questions for a lawyer, listed below.
+
+## Sources
+
+| Source | What it shows | What could not be seen |
+|---|---|---|
+| [bSDD ETIM MC 2025][bsdd] | 485 MC classes, 46 connection types (CT), 55 groups; features per PortCode, units, values, EC and IFC relations. Status Preview, licence ODC-By | Which features are optional (all say required), imperial units, feature type "coordinate" (shown as `Real`), links from MC to CT |
+| [ETIM Viewer][viewer] | "free, no account needed"; class status, version, feature types, CT links, drawings | Older class versions; MC pages list only the "Dynamic" release |
+| [ETIM MC Guidelines 2.0][mcg] | Rules for ports, axes, units, optional features, connection types | |
+| [xChange V2.0 package][x20] and [V1.1 package][x11] | JSON schema, guideline, code lists, sample files | |
+| [ETIM 11.0 CSV][e11] | Product classes (EC), feature types, units, values | No MC data |
+| [Licence page][lic], [ODC-By 1.0][odc] | Terms | |
+| Modelling tool, xChange validator, ETIM API | | Behind a login or client credentials; not opened |
+
+The Viewer pages of 313 HVAC, hydronic, electrical and fire protection classes were read: 189 are
+"Published", 115 "Under construction", and 9 gave no clear status. 26 link a CT. ETIM
+[expects the next MC release in early 2027][news], so the versions below may change then.
+
+## Reference products
+
+Feature types: N number, A code from a value list, L yes/no, C coordinate. Lengths are in mm and
+angles in degrees. bSDD class URIs are `https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/<code>`,
+Viewer pages `https://viewer.etim-international.com/class/<code>`.
+
+| Trade | | Class and version | Product class (version in bSDD 10.1 / ETIM 11.0) | IFC class and type |
+|---|---|---|---|---|
+| Heating | first | [MC000037][v37] v2, Membrane pressure expansion vessel vertical with legs - top connection ([bSDD][b37], [drawing][d37]) | EC010958 Membrane pressure expansion vessel (6 / 7) | `IfcTank` `EXPANSION` |
+| | fallback | [MC000429][v429] v2, Column radiator ([bSDD][b429], [drawing][d429]) | EC003539 Column radiator (4 / 5) | `IfcSpaceHeater` `RADIATOR` |
+| Ventilation | first | [MC000092][v92] v3, Non-return valve round air duct ([bSDD][b92], [drawing][d92]) | EC011281 Non-return valve round air duct (single-walled) (4 / 4) | `IfcDamper` `BACKDRAFTDAMPER` |
+| | fallback | [MC000362][v362] v2, Volume-/pressure controller round air duct ([bSDD][b362], [drawing][d362]) | EC010208 Air volume and pressure controller, round (4 / 4); EC010787 Mechanical constant volume controller, round (3 / 3) | `IfcAirTerminalBox`, type depends on the product |
+| Electrical | first | [MC000481][v481] v1, Charging device E-Mobility ([bSDD][b481], [drawing][d481]) | EC002883 Charging device for electric vehicles (4 / 5) | `IfcElectricFlowStorageDevice`, see below |
+| | fallback | [MC000139][v139] v3, Socket outlet (single) ([bSDD][b139], [drawing][d139]) | EC000125 Socket outlet (10 / 11) | `IfcOutlet` `POWEROUTLET` |
+
+The IFC classes are bSDD's own relations. The predefined types are this note's choice, checked
+against [settable-attributes.json](../../spec/settable-attributes.json): each is in both IFC4 and
+IFC4X3_ADD2.
+
+Two IFC points need care:
+
+- **Damper.** The IFC4 and IFC4.3 pages describe `BACKDRAFTDAMPER` as manual balancing and
+  `BALANCINGDAMPER` as one-way flow ([IFC4][i4damper], [IFC4.3][i43damper]). The two descriptions
+  look swapped. The names say the opposite, and this note follows the names.
+- **Charger.** [IFC4.3][i43store] has `RECHARGER`, "a device used to put energy into a secondary
+  cell or rechargeable battery". [IFC4][i4store] does not, and an enumeration value the target
+  schema lacks is an export error ([decision 7](../../spec/settable-attributes.md#decisions)).
+  Recommendation: `USERDEFINED` with an `ElementType`, which exports to both. The IFC4.3 page is
+  buildingSMART's development copy; the release address redirects to it.
+
+### MC000037, expansion vessel
+
+Chosen because it exercises one pipe port with three connection shapes (external thread, internal
+thread, flange), and has its origin on the floor.
+
+- **PortCode 0:** EF000040 Height H; EF000551 Diameter D; EF010707 Diameter expansion vessel seamed
+  joint Dc; EF010709 Distance to flanged rim Hc; EF010706 Outer radius support C (all N, mm);
+  EF021399 Vertical positioning, EF022185 With legs (L).
+- **PortCode 1, any connection:** EF000443 Connection (A, 11 values, such as EV020238 external
+  thread conical BSPT-R, EV020235 internal thread cylindrical BSPP-G, EV000106 Flange); EF022359
+  Nominal diameter expansion connection DN1 (A, 43 values in bSDD, such as EV005373 DN 20);
+  EF022360 Outer pipe diameter Do1, EF022519 Connection length L1, EF010546 Wall thickness
+  connection s1, EF010521 Length gusset/thread Q1, EF010520 Sleeve length P1 (N, mm).
+- **PortCode 1, flange:** EF021531 Outer diameter D1, EF021643 Pitch circle k1, EF021780 Diameter
+  bolt hole d2-1, EF010525 Thickness b1, EF010527 Diameter sealing edge d4-1, EF010528 Thickness
+  sealing edge f1 (N, mm); EF021779 Number of bolt holes n1 (N, no unit); EF010524 Angle to first
+  bolt hole a1 (N, degrees).
+- **Connection type:** none linked in bSDD or the Viewer.
+- **Build:** `revolve` for body, rim and stub; `extrude` for legs and flange; `difference` for bolt
+  holes; `union`.
+- **Limits:** the drawing gives no dome height, rim thickness or leg section, and H is not marked
+  on it. L1 is drawn open-ended; reading it as the height of the connection's end above the origin
+  is an inference. For an internal thread the port point sits P1 below that end, but the Viewer
+  marks EF010520 "no longer used".
+
+**Fallback, MC000429:** four pipe ports (PortCodes 2, 3, 6, 7), each with EF000443, EF023191
+Nominal diameter (EV004591 1/2 inch, EV003502 3/4 inch), EF020208, EF022519, EF010721, EF010819
+and EF016476. The body is a `repeat` of blocks from EF001449 Number of elements and EF022510 Length
+per element, with EF000040, EF000049 and EF001438 for the whole. Also on PortCode 0: EF009197,
+EF010820, EF010822, EF010951, EF021554, EF021555 and EF021750 for feet and brackets. The title
+block of its drawing reads MC000428. The panel radiator (MC000176) was passed over: its current
+version is under construction.
+
+### MC000092, non-return valve for round duct
+
+Chosen because it gives two duct ports on one axis and every size the shape needs, wall thickness
+included.
+
+- **PortCode 0:** EF000015 Outer diameter D, EF006112 Plate thickness s (N, mm).
+- **PortCodes 1 and 2:** EF000443 Connection (A, one value: EV020338 Insert end); EF020311 Nominal
+  duct diameter DN, EF020279 Insert length IL, EF010038 Rim thickness k (N, mm).
+- **PortCode 1 only:** EF020151 Length of connection 1 L1, EF020153 Working length connection 1 Z1.
+  **PortCode 2 only:** EF020152 L2, EF020154 Z2 (N, mm).
+- **Connection type:** none linked. CT000033 "Duct insert end round" is the nearest by name; no
+  public page links it to this class.
+- **Build:** one hollow `revolve`, or `extrude` with `difference`. Origin at the centre, ports on X
+  at Z1 and Z2, pointing outward.
+- **Limits:** the drawing suggests L1 = Z1 + IL1, a useful check in the definition. No feature says
+  which port is the inlet, so the definition must fix the flow direction.
+
+**Fallback, MC000362:** the same two duct ports plus an operator box, and EF002147 Operation
+(EV008252 Hand, EV020675 Electromotor 24 V, EV020676 Electromotor 230 V). PortCode 0: EF000551,
+EF001438, EF006112, EF022273, EF010005, EF010006, EF023087, EF023088. Ports: EF000321 or EF000322,
+EF020311, EF020279, EF010038, EF020153 or EF020154. It is electrically driven but has no cable
+point. The round silencer (MC000088) was passed over: its current version is under construction.
+
+### MC000481, charging device
+
+Chosen because it is a published electrical class with a real position for a fixed cable, which
+most electrical classes lack.
+
+- **PortCode 0:** EF000008 Width W, EF000040 Height H, EF000049 Depth D (N, mm); EF010979 Position
+  electrical connection CA1 (C, mm; `Real` in bSDD).
+- **Other ports:** none. The Guidelines say electrical connections "do not use Connection Type
+  Classes" and are "defined by PortCode, Coordinate, Feature and drawing code" (6.9). Here the
+  coordinate itself is filed under PortCode 0, so the cable port's `code` is **unconfirmed**.
+- **Cable data sits on the product class**, not on the MC: EF003840 Input voltage (range, V),
+  EF002991 Voltage type (EV000460 AC, EV000461 DC, EV000509 AC/DC), EF025053 Installation side
+  connection model (EV008524 Single phase, EV007010 3-phase, EV000154 Other), EF008200 Connectable
+  conductor cross section (range, mm²), EF002136 Nominal connection power (kW).
+- **Build:** one `block`, origin at the centre of the base. It is the simplest shape of the three.
+
+**Fallback, MC000139:** `block`, `extrude` and `difference`, and a flush variant that needs a
+`cutOut` envelope. All features are on PortCode 0: EF000003 Mounting method (EV000383 Flush-mounted,
+EV000384 Surface mounted), EF000010, EF000055, EF000074, EF000218, EF000551, EF008808, EF008809,
+EF010886.
+EC000125 has EF000002 Nominal voltage and EF000351 Number of phases. It has **no connection point**,
+so its cable port would be authored, not read from ETIM. Use it only if the charger's IFC mapping or
+its Y sign cannot be settled.
+
+## Exchange format
+
+**Version and place.** ETIM xChange V2.0: `ETIM xChange_Schema_V2.0-2025-11-27.json`, JSON Schema
+draft 2020-12, in a [public ZIP][x20] linked from the [downloads page][dl]. The [format page][fmt]
+still calls 1.1 the applicable version. `EtimClassification`, the part that holds MC data, is
+identical in 1.1 and 2.0 (compared member by member), so one importer reads both.
+
+**Terms.** The schema's own `$license` is Apache-2.0, "2025 ETIM International"; the licence page
+says "Copyright 2024 ETIM International. Licensed under the Apache License, Version 2.0". Apache-2.0
+permits redistribution under its conditions. This note copies nothing and recommends that the
+importer reference the schema by version and hash (ZIP SHA-256
+`002d047aba9d03c645d94e144e421a7a937666ce85c16f97c402dc16d67e27c2`) until the lawyer has answered.
+
+**Members**, under `Supplier[].Product[]`:
+
+| Holds | Member | ifcx-param target |
+|---|---|---|
+| MC class, version | `EtimClassification[].EtimModellingClassCode`, `.EtimModellingClassVersion` | `classification` |
+| Product class | `.EtimClassCode`, `.EtimClassVersion`, `.EtimReleaseVersion` | `classification` |
+| Port | `.EtimModellingPorts[].EtimModellingPortcode` (0 = no port) | port `code`, input `portCode` |
+| Connection type | `.EtimModellingConnectionTypeCode`, `.EtimModellingConnectionTypeVersion` | port `connectionTypes` |
+| Feature | `.EtimModellingFeatures[].EtimFeatureCode` | input or column `uri` |
+| Value | `EtimValueNumeric`, `EtimValueCode`, `EtimValueLogical`, `EtimValueRangeLower`/`Upper`, `EtimValueCoordinateX`/`Y`/`Z`, `EtimValueMatrix[]` | `input` cells |
+| Article | `ProductIdentification`: `ManufacturerProductNumber`, `ProductGtin[]`, `ManufacturerIdGln`, `ProductValidityDate`, `ProductObsolescenceDate` | roles `article`, `gtin`, `gln`, `validFrom`, `validTo` |
+| Text, status, successor | `ProductDetails.ProductDescriptions[]`, `ProductDetails.ProductStatus`, `ProductRelations[].RelationType` = `SUCCESSOR` | roles `text`, `status`, `successor` |
+
+What an importer must handle:
+
+- Numbers are decimal strings with at most four decimals. The file carries **no units**; they come
+  from the classification. Imperial values use separate `EFI` codes, sent beside the `EF` ones.
+- `ProductStatus` has five values (`PRE-LAUNCH`, `ACTIVE`, `ON HOLD`, `PLANNED WITHDRAWAL`,
+  `OBSOLETE`); our `status` has two. A mapping rule is needed.
+- An optional MC feature may be "left undefined or set to zero" (Guidelines 5.7.2). Zero must then
+  become unset, but only for optional features. The Guidelines mark those by parentheses on the
+  drawing code; the three first-choice drawings show none, and bSDD calls every feature required.
+  Which of their features are optional is **unconfirmed**.
+- One CT fits in a port entry. How to send several CTs for one port is **unconfirmed**.
+- MC data names no MC release, only the class version.
+
+**What was tried.** The four V1.1 sample files validate with Ajv 8.17.1. The V2.0 sample fails one
+`uri` format check in its environmental data, outside the MC part. It holds one MC example
+(MC000023 v5, two ports, CT000001 v4). Invented rows for MC000037, MC000092 and MC000481, placed in
+that sample, gave no error in `EtimClassification`; a number sent as a JSON number was rejected.
+The rows covered a subset of each class's features. The schema checks form only: whether a code
+belongs to a class must be checked against bSDD.
+
+**Verdict.** The schema, the samples, bSDD or Viewer class data and the ETIM CSV are enough to write
+the importer and test it with invented rows. Still missing is evidence that real files look like
+this: which releases they name, whether MC data is filled in, and how optional features are sent.
+
+## Rights
+
+Short quotes; no legal opinion.
+
+- **Model.** The ETIM model and ETIM MC "are made available under the Open Data Commons Attribution
+  Licence". Attribution is paid "simply by mentioning the word 'ETIM'"; "even nicer" is a text that
+  starts "This application uses the ETIM Classification model" ([licence page][lic]).
+- **Derivatives.** ETIM wants "only one copy of the model" worldwide, which "prevents unwanted
+  derivative models, deviations or dialects" (same page).
+- **Translations.** National organisations may "restrict access to their translation files to
+  supporting members"; ETIM English is "Open to all" (same page).
+- **Licence limits.** ODC-By "does not cover any trademarks associated with the Database" (2.3) and
+  "does not cover any rights (other than Database Rights or in contract) in individual Contents"
+  (2.4). Its sample notice for public use of a produced work is "Contains information from DATABASE
+  NAME which is made available under the ODC Attribution License" (4.3) ([ODC-By 1.0][odc]).
+
+Questions for a lawyer:
+
+1. Are a few class, feature and value codes with their names a substantial part of the database, a
+   produced work, or neither? Which notice does each need: a definition, the npm package, the
+   published standard?
+2. Where does the notice go, and does it sit well with our Apache-2.0 files and with output files
+   that carry ETIM URIs?
+3. Is a reference definition for an MC class a "derivative" in the licence's sense, or in the sense
+   of ETIM's page?
+4. The drawings carry ETIM's logo. Does ODC-By cover them, and may a definition's geometry follow
+   one?
+5. May we use the names "ETIM" and "ETIM MC", the value `etim-mc` for `frameConvention`, and the term
+   "ETIM MC reference definition" without implying endorsement?
+6. May examples show German or French ETIM names, or only our own translations?
+7. May the importer's repository hold the xChange schema or a cut-down copy under Apache-2.0, and
+   which notices go with it, given the two copyright years?
+
+## Gaps in the spec
+
+Checked against the [spec sketch](../spec-sketch.md) and [spec/](../../spec/). Geometry for all
+three first choices builds with v1.0 operators and length, angle, integer, boolean and enum inputs.
+
+| Need | Classes | Today | Recommendation |
+|---|---|---|---|
+| Pressure (bar) | EC010958 EF020016 Pre-pressure, EF020449 Max. operating pressure | No declarable type; planned (item 65) | Item 65 is enough |
+| Voltage (V) | EC002883, EC000125 | A port takes a voltage literal; no voltage input or column until item 65 | Item 65 is enough |
+| Pascal, volume flow, dimensionless | EC011281 EF022436 Overpressure (Pa); fans (m³/h) | Item 65 | Item 65 is enough |
+| Current (A), frequency, °C, %, dB | EC000125 EF000001 (A); EC010958 EF023182 (°C), EF015709 (%) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
+| AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | Item 70 adds a field for "AC or DC" | Give the field a third value for AC/DC before it is fixed |
+| Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range; the definition picks the port value |
+| Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" |
+| Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs. They would share one `uri`, and `(uri, portCode?)` is the schedule identity, so make none of them `schedulable`, or rule how a component is named |
+| Sign of Y | MC000481 | `etim-mc`: Y away from the viewer | See below |
+| Enum codes | EF000443, EF022359 | Members hold a `code`, so EV codes fit; expressions cannot read it | None needed |
+| Long value lists | EF022359 (43 values in bSDD) | Works | Declare the subset a definition supports; other values are an import error |
+| Optional inputs | Flange features, unused for threads | `optional` and `isSet`; a `null` input cell reads its default, or is unset without one | No spec change. Declare them without a default, and test them with `isSet`, not through `lookup` (item 60) |
+| Same feature on two ports | MC000092 EF020311 | `portCode` on the input | None needed |
+| Domes | MC000037 | `revolve` of a polygon, no arcs | Accept facets |
+| Closed sets for `domain`, `flow`, `system` | all | To be listed (item 42) | Check the list against pipe, duct and cable before M1b |
+
+**The sign of Y.** Guidelines 5.4.2 says Y's "positive direction points away from the viewer",
+which with X right and Z up is right-handed and is what `etim-mc` takes. Guidelines 6.4.1, on
+coordinates, says "Negative (back) to Positive (front)", and its direction table calls [0, 1, 0]
+"towards the front". The drawings split too. MC000429 puts the wall on +Y, as 5.4.2 says. MC000481,
+read by its view arrow, puts the front on +Y, as 6.4.1 says. Recommendation: keep `etim-mc` as it
+is, treat the axis mapping as a property of each reference definition, and ask ETIM which rule
+coordinate values follow. Until then the importer should refuse to guess: a non-zero Y in a
+coordinate needs a stated mapping.
+
+**An existing example to check.** [wall-basin.json](../examples/wall-basin.json) gives
+`tapHoleOffset` the URI of EF011468 "Distance to first tap hole" and checks it against the depth. On
+the [MC000287 drawing][d287] that size (W1) runs along the width; the depth offset is EF011467
+"Length to centre tap hole" (Le2). The example also names CT000001 on its port, which neither bSDD
+nor the Viewer links to MC000287. Not changed here.
+
+## What would complete this
+
+- An answer from ETIM on the sign of Y, on several CTs per port, and on the PortCode of an
+  electrical connection.
+- One real manufacturer's xChange file with MC data.
+- The next MC release (expected early 2027), to see whether the three class versions stand.
+- The lawyer's answers above, before a definition with ETIM codes is published.
+
+[bsdd]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025
+[viewer]: https://viewer.etim-international.com/
+[mcg]: https://www.etim-international.com/wp-content/uploads/2026/01/ETIM-Modelling-Class-Guidelines-2.0.pdf
+[news]: https://www.etim-international.com/etim-mc-guidelines-version-2-0-officially-released/
+[x20]: https://www.etim-international.com/wp-content/uploads/2025/11/ETIM-xChange_V2.0-2026-04-30.zip
+[x11]: https://www.etim-international.com/wp-content/uploads/2025/05/ETIM-xChange_V1.1-2025-05-07.zip
+[e11]: https://www.etim-international.com/wp-content/uploads/2026/11/ETIM-11.0-ALL-SECTORS-CSV-METRIC-EI-2026-12-02.zip
+[dl]: https://www.etim-international.com/downloads/?_sft_downloadcategory=standardisation-guidelines
+[fmt]: https://www.etim-international.com/classification/exchange-format/
+[lic]: https://www.etim-international.com/classification/license-info/
+[odc]: https://opendatacommons.org/licenses/by/1-0/
+[i4damper]: https://standards.buildingsmart.org/IFC/RELEASE/IFC4/ADD2_TC1/HTML/schema/ifchvacdomain/lexical/ifcdampertypeenum.htm
+[i43damper]: https://standards.buildingsmart.org/IFC/DEV/IFC4_3/HTML/lexical/IfcDamperTypeEnum.html
+[i4store]: https://standards.buildingsmart.org/IFC/RELEASE/IFC4/ADD2_TC1/HTML/schema/ifcelectricaldomain/lexical/ifcelectricflowstoragedevicetypeenum.htm
+[i43store]: https://standards.buildingsmart.org/IFC/DEV/IFC4_3/HTML/lexical/IfcElectricFlowStorageDeviceTypeEnum.html
+[d287]: https://cdn.etim-international.com/drawings/MC000287_3.svg
+[v37]: https://viewer.etim-international.com/class/MC000037
+[b37]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000037
+[d37]: https://cdn.etim-international.com/drawings/MC000037_2.svg
+[v429]: https://viewer.etim-international.com/class/MC000429
+[b429]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000429
+[d429]: https://cdn.etim-international.com/drawings/MC000429_2.svg
+[v92]: https://viewer.etim-international.com/class/MC000092
+[b92]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000092
+[d92]: https://cdn.etim-international.com/drawings/MC000092_3.svg
+[v362]: https://viewer.etim-international.com/class/MC000362
+[b362]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000362
+[d362]: https://cdn.etim-international.com/drawings/MC000362_2.svg
+[v481]: https://viewer.etim-international.com/class/MC000481
+[b481]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000481
+[d481]: https://cdn.etim-international.com/drawings/MC000481_1.svg
+[v139]: https://viewer.etim-international.com/class/MC000139
+[b139]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000139
+[d139]: https://cdn.etim-international.com/drawings/MC000139_3.svg

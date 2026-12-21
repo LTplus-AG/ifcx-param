@@ -72,8 +72,9 @@ research on [Revit](research/01-revit-families.md), [GDL](research/02-gdl-python
 [BricsCAD](research/03-bricscad-autocad.md), [CATIA](research/04-catia-mcad-codecad.md),
 [IFC5](research/05-ifcx-ifc-parametrics.md), [ifc-lite](research/06-ifclite-seams.md),
 [content ecosystems](research/07-ecosystem-runtime.md), [ISO 16757](research/08-iso-16757-vdi-3805.md),
-the [maths library experiment](research/09-maths-library-experiment.md) and the
-[ISO 16757 comparison](research/10-iso-16757-comparison.md) (partial).
+the [maths library experiment](research/09-maths-library-experiment.md), the
+[ISO 16757 comparison](research/10-iso-16757-comparison.md) (partial) and
+[ETIM MC classes and xChange](research/11-etim-mc-classes-and-xchange.md).
 
 ## Releases
 
