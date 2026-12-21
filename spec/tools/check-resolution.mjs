@@ -11,7 +11,7 @@
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
 // It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, mesh,
-// group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
+// difference or union of ops that stand before it, group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
 // unsupported. A supplied mesh resolves from the file's `pins` and `meshes` only. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -26,7 +26,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, jcs, sha } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, jcs, sha } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -250,9 +250,22 @@ function notePart(ctx, { part, material }, ptr) {
   if (!ctx.parts.has(k)) ctx.parts.set(k, material);
   else if (!isDeepStrictEqual(ctx.parts.get(k), material)) fail(ctx, 'partMaterial', ptr);
 }
+// An `of` names ops of its own scope: an entry's, one `switch` case's or one iteration's (ops.md, O2).
+// `ctx.scope` maps the id of each solid evaluated there to whether it is not empty.
+const consumedBy = new Map();
+const consumed = (doc, id) => {
+  if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
+  return consumedBy.get(doc).has(id);
+};
+// The ids of the ops of `doc` in document order.
+const orderOf = (x, out = []) => {
+  if (Array.isArray(x)) x.forEach((v) => orderOf(v, out));
+  else if (isPlainObject(x)) { if (typeof x.op === 'string' && x.id !== undefined) out.push(x.id); Object.values(x).forEach((v) => orderOf(v, out)); }
+  return out;
+};
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
-const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh']);
+const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
 const PROFILES = new Set(['rectangle', 'rectangleHollow', 'circle', 'circleHollow']);
 // The result of `f`, a geometry error in it being the failure `code` at `path`.
 function geometryTest(ctx, code, path, f) {
@@ -276,7 +289,7 @@ function walkOp(ctx, op, ptr) {
     if (count < 0 || count > op.max) fail(ctx, 'repeatCount', `${ptr}/count`);
     const keys = new Set();
     for (let i = 0; i < count; i++) {
-      const sub = { ...ctx, locals: new Map(ctx.locals).set(op.index, i) };
+      const sub = { ...ctx, scope: new Map(), locals: new Map(ctx.locals).set(op.index, i) };
       if (op.key !== undefined) {
         const k = evalAt(sub, op.key, `${ptr}/key`);
         if (typeof k !== 'string') loadError(ctx, `${ptr}/key`);
@@ -290,13 +303,15 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'switch') {
     const on = evalAt(ctx, op.on, `${ptr}/on`);
-    if (Object.hasOwn(op.cases, on)) walkBody(ctx, op.cases[on], `${ptr}/cases/${on}`);
+    if (Object.hasOwn(op.cases, on)) walkBody({ ...ctx, scope: new Map() }, op.cases[on], `${ptr}/cases/${on}`);
     return;
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
   if (op.op !== 'group' && !SOLIDS.has(op.op) && !PROFILES.has(op.op)) unsupported(`op ${op.op}`);
-  // A solid emits a record unless `emit` is false or its profile's `when` is.
-  const v = {}; let part = null; let emits = op.emit !== false; let profile = null;
+  // A solid is empty when its profile's `when` is false, a `difference` when its first operand is,
+  // and a `union` when all are (O6). One that is not emits a record where it stands unless `emit`
+  // is false or an `of` names it (Annex C item 4).
+  const v = {}; let part = null; let emits = true; let profile = null;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
     if (m === 'material') part = materialOf(ctx, op.material, p);
@@ -338,6 +353,14 @@ function walkOp(ctx, op, ptr) {
     }
     if (lp?.capped && v.angle !== 2 * Math.PI) testCap(ctx, lp, `${ptr}/profile`);
   }
+  if (op.of !== undefined) {
+    const order = orderOf(ctx.doc.representations);
+    if (op.id === undefined || op.of.some((id) => order.indexOf(id) > order.indexOf(op.id))) unsupported('a boolean without an id, or that names a later op');
+    const full = op.of.map((id) => ctx.scope.get(id) === true);
+    emits = op.op === 'difference' ? full[0] : full.includes(true);
+  }
+  if (SOLIDS.has(op.op) && op.id !== undefined) ctx.scope.set(op.id, emits);
+  emits &&= op.emit !== false && !consumed(ctx.doc, op.id);
   if (part && emits) notePart(ctx, part, ptr);
   // Only a solid emits a record: a profile and a `group` hold no material and emit none.
   if (emits && SOLIDS.has(op.op)) noteMix(ctx, part !== null);
@@ -369,7 +392,7 @@ function geometry(ctx, only) {
   const reps = ctx.doc.representations.map((rep, ri) => ({ rep, ri, key: keyOf(rep) }))
     .filter(({ rep, key }) => PROFILE.includes(rep.identifier) && (only === undefined || key === only));
   reps.forEach(({ rep, ri, key }, i) => {
-    const sub = { ...ctx, key };
+    const sub = { ...ctx, key, scope: new Map() };
     const base = `/representations/${ri}`;
     const holds = rep.when === undefined || evalAt(sub, rep.when, `${base}/when`);
     if (holds) rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));

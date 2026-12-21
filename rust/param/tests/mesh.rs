@@ -301,18 +301,3 @@ fn a_mesh_in_a_slot_candidate() {
         "{err:?}"
     );
 }
-
-/// Booleans stay unsupported, a supplied mesh among their operands too.
-#[test]
-fn a_mesh_in_a_union_is_unsupported() {
-    let d = triangle();
-    let union = format!(
-        r#"{{"op": "union", "id": "u", "of": ["m"]}}, {}"#,
-        mesh(&lit(&d), "")
-    );
-    let text = definition("union", &[union]);
-    let errors = Definition::load_with(&text, &bundle(&[&d], &[])).expect_err("unsupported");
-    assert!(errors
-        .iter()
-        .any(|e| matches!(e, LoadError::Unsupported { .. })));
-}

@@ -133,6 +133,19 @@ pair('limitCost', (n) => {
     ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
   }) }]];
 });
+// A union of three blocks in two nested repeats: each block costs 10 where it stands, its weight
+// and the 9 nodes of its members, and the union 1, not its operands again. Cost
+// 2 + 32 × (2 + 10,000 × 31), and a derived value makes up the rest.
+pair('limitCost', (n) => {
+  const [a, b] = [32, 10_000];
+  const k = n - (2 + a * (2 + b * 31));
+  const parts = ['p', 'q', 's'].map((id) => ({ ...block, id }));
+  const inner = { op: 'repeat', id: 'c', index: 'j', count: 1, max: b, body: [{ op: 'union', id: 'u', of: ['p', 'q', 's'] }, ...parts] };
+  return [['cost-union', { document: doc(`cost-union-${n}`, {
+    derived: { a: { type: 'integer', expr: `= max(${list(k - 1, () => '0').join(', ')})` } },
+    ...body({ op: 'repeat', id: 'r', index: 'i', count: 1, max: a, body: inner }),
+  }) }]];
+});
 pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
 } } }) }]]);
@@ -221,10 +234,13 @@ const recount = {
   limitExponent: (c) => (c.value ? c.value.args[1].m : 16 ** (c.text.split('pow(').length - 2) * Number(/, (\d+)\)$/.exec(c.text)[1])),
   limitRepeat: (c) => c.document.representations[0].ops[0].max,
   // The derived max call and its arguments, then each repeat's weight, count and max times its
-  // body, the group weighing 1.
+  // body: the group weighing 1, or a list of a union, which weighs 1 whatever it names, and
+  // blocks, each 1 and per member a list and the numbers in it.
   limitCost: (c) => {
     const r = c.document.representations[0].ops[0];
-    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max);
+    const interval = (t) => 1 + t.split(',').length;
+    const each = [].concat(r.body.body).reduce((s, o) => s + 1 + (o.op === 'block' ? interval(o.x) + interval(o.y) + interval(o.z) : 0), 0);
+    return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max * each);
   },
   limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
   // Uses: max × (1 + Uses of the leaf, which holds no use).

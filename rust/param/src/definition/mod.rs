@@ -12,7 +12,8 @@
 //! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each with an
 //! `at` that keeps its plane) composed through `group`, `switch` and
-//! `repeat`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
+//! `repeat`, `difference` and `union` of solids and of each other, whose records hold those of
+//! the ops their `of` names, `emit: false` on a solid, `when` on every op and profile, `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
 //! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
 //! op graph and evaluation expands it into flat records in the canonical order
@@ -23,8 +24,9 @@
 //! typed and not evaluated. Members that never reach the records or stamps (metadata, catalog
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
-//! ([`Resolve::meshes`]). Anything else (
-//! booleans, mixed-role tables) is [`LoadError::Unsupported`], and a
+//! ([`Resolve::meshes`]). A boolean's record does not bake yet ([`BakeError::Unsupported`]).
+//! Anything else (a `group`, `switch`, `repeat` or `use` as an operand, mixed-role tables) is
+//! [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
 //! evaluation is given and to each value a `use` by `ref` binds (`spec/value-resolution.md`,
@@ -53,6 +55,7 @@
 
 mod bake;
 mod body_key;
+mod boolean;
 mod compose;
 mod context;
 mod cost;
@@ -379,7 +382,21 @@ struct Op {
     path: String,
     when: Option<Node>,
     at: Option<Frame>,
+    fate: Fate,
     kind: OpKind,
+}
+
+/// Where the record of a solid op goes (`spec/ops.md`, Common members, `emit`; Annex C item 4).
+/// An op that expands others has no record and is always drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Fate {
+    /// Where the op stands.
+    #[default]
+    Drawn,
+    /// Nowhere: `emit: false` on an op that no `of` names.
+    Hidden,
+    /// Into the `operands` of the boolean whose `of` names it, whatever its `emit`.
+    Consumed,
 }
 
 #[derive(Debug, Clone)]
@@ -512,6 +529,8 @@ enum Solid {
     },
     /// A supplied mesh, by its `digest`, a string.
     Mesh(Node),
+    /// A `difference` or `union`.
+    Boolean(boolean::Boolean),
 }
 
 #[derive(Debug, Clone)]
@@ -583,7 +602,7 @@ const LANGUAGES: &[&str] = &[
 ];
 
 /// Every op a representation entry may hold in some release, with that release
-/// (`spec/ops.md`); the subset evaluates `block`, `extrude` and `revolve`.
+/// (`spec/ops.md`).
 const OPS: &[(&str, &str)] = &[
     ("rectangle", "1.0"),
     ("rectangleHollow", "1.0"),
@@ -969,6 +988,12 @@ struct Loader<'r> {
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
+    /// Where the op of each graph slot stands, for `of`.
+    places: Vec<boolean::Place>,
+    /// Where the ops being queued stand.
+    place: boolean::Place,
+    /// The `of` scopes given out so far.
+    of_scopes: usize,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
     /// The entry in use is held in `scope` and its place here is empty.
     scopes: Vec<Scoped>,
@@ -2195,12 +2220,29 @@ impl Loader<'_> {
         inputs: &BTreeMap<String, Input>,
     ) -> Vec<usize> {
         let mut work = Vec::new();
+        let base = self.graph.len();
+        self.place = self.of_scope(None);
         let slots = self.reserve(list, path, 0, &mut work);
+        // Every op in document order, for the booleans once all have loaded.
+        let mut written = Vec::new();
+        let mut stopped = false;
         while let Some((slot, v, path, scope)) = work.pop() {
             if self.stopped(&path) {
+                stopped = true;
                 break;
             }
             self.use_scope(scope);
+            let op = v.get_member("op");
+            let boolean = matches!(op, Some(Value::String(op)) if boolean::is_boolean(op));
+            written.push(boolean::Written {
+                slot,
+                value: v,
+                path: boolean.then(|| path.clone()),
+            });
+            self.place = boolean::Place {
+                holder: Some(slot),
+                ..self.places[slot]
+            };
             let weight = self.weight;
             self.graph[slot] = self.op(v, &path, inputs, &mut work);
             self.own_weight.insert(slot, self.weight - weight);
@@ -2209,7 +2251,20 @@ impl Loader<'_> {
             }
         }
         self.use_scope(0);
+        self.place = boolean::Place::default();
+        if !stopped {
+            self.booleans(base, &written);
+        }
         slots
+    }
+
+    /// A new `of` scope, for ops that the op in slot `holder` holds.
+    fn of_scope(&mut self, holder: Option<usize>) -> boolean::Place {
+        self.of_scopes += 1;
+        boolean::Place {
+            holder,
+            scope: self.of_scopes,
+        }
     }
 
     /// Makes entry `id` of [`Loader::scopes`] the scope expressions lower and resolve in.
@@ -2244,12 +2299,13 @@ impl Loader<'_> {
     /// A slot in the graph for `op`, or for an op still to load.
     fn slot(&mut self, op: Option<Op>) -> usize {
         self.graph.push(op);
+        self.places.push(self.place);
         self.graph.len() - 1
     }
 
     /// The slots of a member holding one op or a list (a `switch` case, a `repeat` body),
     /// queued in `work` to lower in scope `scope`: a list's ops at `path/<i>`, a single op at
-    /// `path` itself.
+    /// `path` itself. Each is an `of` scope of its own.
     fn body<'v>(
         &mut self,
         v: &'v Value,
@@ -2257,14 +2313,18 @@ impl Loader<'_> {
         scope: usize,
         work: &mut Work<'v>,
     ) -> Vec<usize> {
-        match v {
+        let around = self.place;
+        self.place = self.of_scope(around.holder);
+        let slots = match v {
             Value::Array(ops) => self.reserve(ops, &path, scope, work),
             op => {
                 let slot = self.slot(None);
                 work.push((slot, op, path, scope));
                 vec![slot]
             }
-        }
+        };
+        self.place = around;
+        slots
     }
 
     /// A graph slot for each op of `list`, at `<path>/<i>`, queued to load in list order in
@@ -2278,6 +2338,7 @@ impl Loader<'_> {
     ) -> Vec<usize> {
         let first = self.graph.len();
         self.graph.extend(list.iter().map(|_| None));
+        self.places.resize(self.graph.len(), self.place);
         for (i, v) in list.iter().enumerate().rev() {
             // The watchdog is asked here too, since each path repeats the names above it.
             if self.stopped(path) {
@@ -2367,6 +2428,10 @@ impl Loader<'_> {
                 return None;
             }
             "mesh" if !envelope => (self.mesh_digest(m, &p("digest")), &["digest"]),
+            "difference" | "union" if !envelope => {
+                let boolean = self.boolean(name, m.get("of"), &p("of"));
+                (boolean.map(Solid::Boolean), &["of", "clips"])
+            }
             _ if !envelope && PROFILES.iter().any(|(n, _)| *n == name) => {
                 // Its id still takes part in the uniqueness check.
                 self.op_id(m, path);
@@ -2433,6 +2498,11 @@ impl Loader<'_> {
             path: format!("#{path}"),
             when,
             at,
+            // An op that an `of` names is marked consumed once the entry has loaded.
+            fate: match get("emit") {
+                Some(Value::Bool(false)) => Fate::Hidden,
+                _ => Fate::Drawn,
+            },
             kind: OpKind::Solid {
                 material: material?,
                 solid: solid?,
@@ -2478,7 +2548,17 @@ impl Loader<'_> {
         self.only(m, &[common, members].concat(), path);
         match m.get("emit").filter(|_| !envelope) {
             None | Some(Value::Bool(true)) => {}
-            Some(Value::Bool(false)) => self.report(unsupported(&p("emit"), "emit: false")),
+            // An op that expands others has no record of its own to withhold, and whether its
+            // ops' records are is not said.
+            Some(Value::Bool(false)) => match m.get("op") {
+                Some(Value::String(op))
+                    if matches!(op.as_str(), "group" | "switch" | "repeat" | "use") =>
+                {
+                    let e = unsupported(&p("emit"), format!("emit: false on a {op}"));
+                    self.report(e);
+                }
+                _ => {}
+            },
             Some(_) => self.report(invalid(&p("emit"), "not a boolean")),
         }
         let when = m
@@ -2880,8 +2960,9 @@ fn instance_read(
 /// as a load error at that solid (`spec/hashes-records.md`, Material partition; Annex C item 47).
 /// A key's own solids are those of its entries, in `representations` order and depth first in
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
-/// mix it merges in is the evaluation error `mixedPartition`. An op that failed to load, and
-/// what it holds, is skipped.
+/// mix it merges in is the evaluation error `mixedPartition`. A solid whose record is not in the
+/// key's list, an operand of a boolean or one with `emit: false`, is none of its own (provisional:
+/// the spec does not say). An op that failed to load, and what it holds, is skipped.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
@@ -2889,6 +2970,7 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
         while let Some(slot) = stack.pop() {
             let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
+                OpKind::Solid { .. } if op.fate != Fate::Drawn => &[],
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {

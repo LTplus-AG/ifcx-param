@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use super::cost::{Bounds, Past};
 use super::nest::Nested;
 use super::{
-    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Input,
+    coded, expr_error, invalid, present, str_member, token, unsupported, utf16_order, Fate, Input,
     LoadError, Loader, Op, OpKind, Scoped, Target, Work, MAX_REPEAT,
 };
 use crate::expr::{typecheck, Error, ErrorCode, Type};
@@ -41,6 +41,7 @@ impl Loader<'_> {
             path: format!("#{path}"),
             when,
             at,
+            fate: Fate::Drawn,
             kind: kind?,
         })
     }
@@ -304,6 +305,7 @@ impl Loader<'_> {
                 path: format!("#{path}"),
                 when,
                 at,
+                fate: Fate::Drawn,
                 kind: OpKind::Use {
                     id,
                     target,

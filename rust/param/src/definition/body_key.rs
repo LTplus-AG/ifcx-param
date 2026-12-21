@@ -325,6 +325,8 @@ fn collect_solid(solid: &Solid, out: &mut BTreeSet<String>) {
             angle.collect_reads(out);
         }
         Solid::Mesh(digest) => digest.collect_reads(out),
+        // Its operands are read where they stand, in the same entry.
+        Solid::Boolean(_) => {}
     }
 }
 

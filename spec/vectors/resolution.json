@@ -2830,6 +2830,247 @@
           ]
         }
       ]
+    },
+    "example.org/test/cutter@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/cutter",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "inputs": {
+        "mat": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/brass"
+          }
+        },
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "0.5",
+            "u": "m"
+          }
+        },
+        "lean": {
+          "type": "length",
+          "default": {
+            "q": "1",
+            "u": "m"
+          }
+        },
+        "show": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "plate",
+              "op": "block",
+              "material": "= mat",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]",
+              "when": "= show"
+            },
+            {
+              "id": "notch",
+              "op": "block",
+              "material": "= mat",
+              "x": "= [0 m, width]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]",
+              "emit": false
+            },
+            {
+              "id": "cut",
+              "op": "difference",
+              "of": [
+                "plate",
+                "notch"
+              ],
+              "material": "= mat",
+              "at": {
+                "origin": "= [2 m, 0 m, 0 m]",
+                "axis": "= [0, 0, lean / 1 m]",
+                "refDirection": "= [1, 0, 0]"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/cutter-pair@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/cutter-pair",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "core": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/oak"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "a",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/cutter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "mat": "= core"
+              }
+            },
+            {
+              "id": "b",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/cutter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "show": "= false"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/joined@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/joined",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcDiscreteAccessory",
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "left",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "right",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "both",
+              "op": "union",
+              "of": [
+                "left",
+                "right"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/joined-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/joined-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "core": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/oak"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "carcass",
+              "op": "block",
+              "material": "= core",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "trim",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/joined@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/basin-union@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/basin-union",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {
+        "ceramic": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/ceramic"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "mesh",
+              "id": "bowl",
+              "digest": "sha256-f57b173783c66b2bd4e80d4859ec65669b463557e1748dd9bc3601b92df01178",
+              "material": "= ceramic"
+            },
+            {
+              "id": "shelf",
+              "op": "block",
+              "material": "= ceramic",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "basin",
+              "op": "union",
+              "of": [
+                "bowl",
+                "shelf"
+              ],
+              "material": "= ceramic"
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -3092,6 +3333,12 @@
     {"id":"flex-stored-enum","section":"value-resolution.md#flex-cases","note":"a bare member id for an enum is no typed literal","definition":"example.org/test/panel@1.0.0","flex":{"values":{"finish":"oak"}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","attribute":"finish"}]}},
     {"id":"flex-material-uri","section":"value-resolution.md#flex-cases","note":"a material as {uri}","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"mat":{"uri":"https://example.org/oak"}}},"expect":{"status":"current","values":{"mat":"https://example.org/oak","read":true}}},
     {"id":"flex-material-bare-uri","section":"value-resolution.md#flex-cases","note":"the bare URI is the same value as {uri}","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"mat":"https://example.org/oak"}},"expect":{"status":"current","values":{"mat":"https://example.org/oak","read":true}}},
-    {"id":"flex-material-ref","section":"value-resolution.md#flex-cases","note":"a node path is a stored material, and a flex case has no node","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"mat":{"ref":"oak"}}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","attribute":"mat"}]}}
+    {"id":"flex-material-ref","section":"value-resolution.md#flex-cases","note":"a node path is a stored material, and a flex case has no node","definition":"example.org/test/optmat@1.0.0","flex":{"values":{"mat":{"ref":"oak"}}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","attribute":"mat"}]}},
+    {"id":"boolean-defaults","section":"ops.md#solids","note":"a difference of two blocks, one with emit false","definition":"example.org/test/cutter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true}}},
+    {"id":"boolean-operand-error","section":"ops.md#common-members","note":"an operand with emit false still takes part, so its error is the instance's, at its own member","definition":"example.org/test/cutter@1.0.0","flex":{"values":{"width":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/1/x"}}},
+    {"id":"boolean-frame-axis","section":"hashes-records.md#decisions","note":"the at of a boolean places nothing and is still validated (H2)","definition":"example.org/test/cutter@1.0.0","flex":{"values":{"lean":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/2/at/axis"}}},
+    {"id":"boolean-empty-part","section":"hashes-records.md#material-partition","note":"a difference whose first operand is empty emits no record (O6), so its material joins no part","definition":"example.org/test/cutter-pair@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://example.org/oak"},"uses":{"a":{"mat":"https://example.org/oak","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"b":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":false}}}},
+    {"id":"boolean-mixed-through-use","section":"hashes-records.md#material-partition","note":"a union without a material, merged in by a non-shared use beside a split block, makes the key mixed","definition":"example.org/test/joined-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"}}},
+    {"id":"union-mesh","section":"../docs/spec-sketch.md#supplied-meshes","note":"a union may name a supplied mesh","definition":"example.org/test/basin-union@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic"}}}
   ]
 }

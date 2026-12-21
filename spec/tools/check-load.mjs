@@ -23,6 +23,8 @@
 //    settable-attributes.md (decisions 2, 3 and 7) is expected, and `ifcBound` nowhere else:
 //    `load` for an attribute that is not settable, a literal that is not a member of its
 //    enumeration or a value not of its kind, `ifcBound` for a literal outside its IFC bound.
+// 5. A `load` error at an `of` is expected exactly where the rules on a boolean's operands fail
+//    (ops.md, Solids; spec-sketch.md, Union only), found by docs/examples/tools/booleans.mjs.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -30,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
+import { ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors } from '../../docs/examples/tools/types.mjs';
 
 const [VECTORS] = process.argv.slice(2);
@@ -106,6 +109,8 @@ for (const c of bundle.cases) {
   });
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
+  const ofAt = ofErrors(c.document).map(({ path }) => `#${path}`);
+  ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
   // The schemas already reject these attributes, so their expressions are not typed.
   const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
   const ifc = ifcErrors(c.document, malformed).map(({ code, path }) => `${code} #${path}`);

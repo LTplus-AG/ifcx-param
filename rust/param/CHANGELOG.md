@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
+  the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
+  `LoadError::Unsupported`. `emit: false` on a solid keeps its record out of the record set. An `of`
+  that is empty, names no op of its scope or forms a cycle, and a supplied mesh in an operand of a
+  `difference`, are load errors (`load`) at the `of`. A `group`, `switch`, `repeat` or `use` as an
+  operand, an op named more than once, and booleans nested more than 256 deep stay `unsupported`.
+- `definition`: add `BakeError::Unsupported`, which baking a boolean gives. It has no marker.
+
 ## 0.4.0 (2026-12-18)
 
 The evaluator of M1a (`docs/implementation.md`). Changes to make when moving from 0.3.0:

@@ -94,7 +94,7 @@ pub enum NotYet {
     /// claim, or a mesh whose pin or bytes the vectors do not supply.
     Definition,
     /// Evaluation beyond the slice evaluator's subset: a definition that loads as `Unsupported`
-    /// (booleans and the other ops it does not evaluate yet) or evaluates as `Unsupported`
+    /// (an op or a member it does not evaluate yet) or evaluates as `Unsupported`
     /// (a slot candidate that loads as `Unsupported`).
     Subset,
     /// A limit this crate does not bound yet, or reports under another code.

@@ -1184,6 +1184,17 @@ const direct = [
     const docs = [body(b, { op: 'place', id: 'p', of: ['b'] }), body(b, { op: 'mirror', id: 'm', of: ['b'], plane: { x: '= 0 m' } }), body({ op: 'element', id: 'e', class: 'IfcMember' }),
       ...['switch(w)', 'len([w])', 'at([w], 0)', 'sum([w])', 'flatten([[w]])'].map((x) => ({ inputs: w, derived: { n: { type: 'integer', expr: '= ' + x } } }))];
     return docs.every((d) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...d }, /(op|builtin) \w+ needs ifcx-param\/1\.1/) && loads('1.1', d)); }],
+  ['an of names an op of its own scope, forms no cycle, and holds no supplied mesh in a difference', () => {
+    const b = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
+    const of = (op, id, ...ids) => ({ op, id, of: ids });
+    const m = { op: 'mesh', id: 'm', digest: 'sha256-' + '0'.repeat(64) };
+    const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
+    const inGroup = { op: 'group', id: 'g', ops: [b('a')] };
+    const inRepeat = { op: 'repeat', id: 'r', count: 1, max: 1, index: 'i', body: b('a') };
+    return !throws(() => lowered(body(of('union', 'u', 'a', 'c'), inGroup, b('c')))) && !throws(() => lowered(body(m, b('a'), of('union', 'u', 'm', 'a'))))
+      && rejects(body(b('a'), of('union', 'u', 'a', 'zz')), /names no op/) && rejects(body(inRepeat, of('union', 'u', 'a')), /names no op/)
+      && rejects(body(of('union', 'u')), /empty of/) && rejects(body(b('a'), of('union', 'u', 'u', 'a')), /cycle/)
+      && rejects(body(m, b('a'), of('union', 'v', 'm'), of('difference', 'd', 'a', 'v')), /supplied mesh/); }],
   ['a lambda variable shadows an enum name in its body; outside it a bare enum name is still a load error', () => {
     const d = (expr) => ({ enums: { DN: ['a'] }, derived: { r: { type: 'integer', expr } } });
     return loads('1.2', d('= sum(map([1], DN => DN))')) && !loads('1.2', d('= sum(map([1], x => DN))')); }],

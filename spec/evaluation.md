@@ -359,5 +359,5 @@ that a case expects `notPinned` exactly at each literal digest off `pins` of a `
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
+else, and every error at the `of` of a `difference` or `union`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.

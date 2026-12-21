@@ -42,15 +42,15 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
     ("file-limits.json", FileLimits, 24, 24),
-    ("hashes.json", Hashes, 105, 105),
+    ("hashes.json", Hashes, 107, 107),
     ("identity.json", Identity, 23, 23),
-    ("limits.json", Limits, 57, 57),
-    ("load.json", Load, 31, 31),
+    ("limits.json", Limits, 59, 59),
+    ("load.json", Load, 44, 44),
     ("lowering.json", Lowering, 244, 244),
     ("meshes.json", Meshes, 111, 111),
     ("numerics.json", Expressions, 171, 171),
-    ("records.json", Records, 12, 12),
-    ("resolution.json", Resolution, 233, 233),
+    ("records.json", Records, 16, 16),
+    ("resolution.json", Resolution, 239, 239),
     ("transforms.json", Transforms, 19, 19),
 ];
 
@@ -1208,7 +1208,7 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`105/105`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`107/107`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {

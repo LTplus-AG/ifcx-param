@@ -67,6 +67,14 @@ pub enum BakeError {
         /// Which of the cases it is.
         reason: &'static str,
     },
+    /// A record this crate does not bake yet: a boolean. Not a failure of the document or the
+    /// instance (registry code `unsupported`).
+    Unsupported {
+        /// The field path of the record.
+        path: String,
+        /// What it is.
+        what: &'static str,
+    },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
     Internal(String),
@@ -80,6 +88,7 @@ impl fmt::Display for BakeError {
             Self::Rejected { path, reason } => write!(f, "{path} did not mesh: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
             Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
+            Self::Unsupported { path, what } => write!(f, "unsupported at {path}: {what}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -149,8 +158,8 @@ pub(super) fn marker(status: &str, reason: &str) -> Value {
 impl BakeError {
     /// The `ifcxparam::stale` marker a writer sets after this failure, as
     /// [`Failure::marker`](super::Failure::marker):
-    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, and for
-    /// a failure with no registry code yet.
+    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, for
+    /// [`BakeError::Unsupported`], and for a failure with no registry code yet.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Evaluation { code, .. } => Some(marker("failed", code)),
@@ -268,6 +277,7 @@ impl Evaluation {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
+                    | BakeError::Unsupported { path, .. }
                     | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
                     _ => {}
                 }
@@ -432,6 +442,10 @@ fn solid(
                 .ok_or_else(|| BakeError::Internal(format!("{path}: a mesh not placed")))?;
             place(local, record, &path, mesh, budget)
         }
+        "boolean" => Err(BakeError::Unsupported {
+            path,
+            what: "baking a boolean",
+        }),
         _ => kernel_solid(record, kernel, &path, mesh, budget),
     }
 }

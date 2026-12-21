@@ -327,12 +327,15 @@ part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47
 
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of eight evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of twelve evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
 under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
 `material` nor `part`; the lever handle evaluated as a flex case (`flex`), so that its
-unset material is the default URI; and profiles of every kind with their own frames. The last three store `Body` unsplit with no `material` edge.
+unset material is the default URI; and profiles of every kind with their own frames. These last three store `Body` unsplit with no `material` edge.
+Four more hold booleans: nested ones under frames, with a hidden operand and a later op named by an
+earlier `of`; one whose operands `when` leaves out; and one in a `repeat` body and in each case of a
+`switch`.
 `documents` holds the definitions no example carrier embeds.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part
@@ -420,7 +423,7 @@ The maintainer decided each item on 2026-12-07; H6 has a later ruling, dated in 
 | Id | Annex C | Point | Decision |
 |---|---|---|---|
 | H1 | 106 | The procedural record layout: member names, frames carried as evaluated `at` values innermost first rather than one composed matrix, defaults written out, the polygon outline normalised in the record, `path` as the locator, `material` in its stored form, the record set's keys, and a shared `use` emitting nothing into its parent | as [Procedural records](#procedural-records) says. Ruled 2026-12-18 (maintainer): a profile op's own `at` is the member `frame` of its profile record, not resolved into the outline and not added to `frames` (Annex C item 54); it is absent when the op has no `at`. ADR 0005 says profile records reuse the 2D profile shapes of IFC5 draft PR #93; the member names here have not been compared with it, and an alignment takes a new record schema version |
-| H2 | 107 | Boolean records: which frames place each operand, and whether a `difference` or `union`'s own `at` and enclosing frames apply to its result | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result. An `of` names only ops in the boolean's own entry and scope ([O2](ops.md#decisions)). No vector holds a boolean yet |
+| H2 | 107 | Boolean records: which frames place each operand, and whether a `difference` or `union`'s own `at` and enclosing frames apply to its result | each operand record carries its own op's full chain to the object frame, as for any record; the kernel combines the operands in the object frame and applies no further frame, so a frame the boolean shares with an operand applies once. The boolean record's `frames` is written as for any record but places nothing: neither a boolean's own `at` nor a frame that encloses the boolean but no operand moves the result. An `of` names only ops in the boolean's own entry and scope ([O2](ops.md#decisions)) |
 | H3 | 108 | Which use sites `sourceHash` `uses` and `dependencies.uses` list | every expanded `use`, shared or not, whose generated-identity address runs from this instance through non-shared uses only, keyed by its use site; none inside a shared child, whose own stamp lists those; as the window in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) lists `handle:sash1` and `handle:sash2` |
 | H4 | 109 | What the body key restricts to | names the representation's expressions hold in every branch, closed over derived values, envelopes for `Clearance`, checks left out |
 | H5 | 110 | The layer-composed form when a later layer removes an attribute of a baked node, since the IFCX alpha's removal encoding is unsettled (Annex C item 12) | the removed attribute is absent from `<own>`; no vector holds one |
