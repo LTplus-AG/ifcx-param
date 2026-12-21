@@ -116,10 +116,10 @@ pattern on the ids they constrain; a loader checks every id.
 | Digest | `sha256-` and 64 lowercase hex digits |
 | URI members | absolute `https`, no user information |
 | `language` | `ifcx-param/1.0` to `ifcx-param/1.3` |
-| Quantity | `{q, u}`; `q` an exact decimal, `u` a named or compound [unit](types-numerics.md#units); in an input's `default`, `range`, `step`, `allowed` and `steps`, a named unit of the input's dimension; a `step` positive |
+| Quantity | `{q, u}`; `q` an exact decimal, `u` a named or compound [unit](types-numerics.md#units), or `1` for a dimensionless value; in an input's `default`, `range`, `step`, `allowed` and `steps`, a [unit its type lists](types-numerics.md#units-of-an-inputs-literals); a `step` positive |
 | Integer | within ±(2^53 − 1); an integer `step` positive |
 | Localised text | an object keyed by BCP 47 language tags, each value a string; `label`, `description`, `message` and `disclaimer` are localised texts everywhere (item 74, decided) |
-| `displayUnit` | a named or compound unit |
+| `displayUnit` | a named or compound unit, or `1` |
 
 The unit pattern, the units of each declared type and the base units of a dimension follow
 [Types and numerics](types-numerics.md#units); `tools/check.mjs` checks them against the example
@@ -224,7 +224,8 @@ on the input's type, as [generated-1.json](schemas/generated-1.json) lists:
 
 | Input type | Descriptor `value` |
 |---|---|
-| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference` | `{"dataType": "Real", "quantityKind": <kind>}`, kinds `Length`, `Plane angle`, `Area`, `Volume`, `Mass`, `Power`, `Thermodynamic temperature` |
+| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time` | `{"dataType": "Real", "quantityKind": <kind>}`, kinds `Length`, `Plane angle`, `Area`, `Volume`, `Mass`, `Power`, `Thermodynamic temperature`, `Pressure`, `Time` |
+| `dimensionless`, `volumetricFlow`, `voltage` | `{"dataType": "Real"}`: IFCX's `QuantityKind` has no kind for them |
 | `integer`, `boolean`, `string` | `{"dataType": "Integer"}`, `{"dataType": "Boolean"}`, `{"dataType": "String"}` |
 | `{"enum": <name>}` | `{"dataType": "String"}` |
 | `material` | `{"dataType": "Object", "objectRestrictions": {"values": {"ref": {"dataType": "String"}}}}` |

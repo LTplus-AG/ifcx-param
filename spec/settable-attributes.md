@@ -67,11 +67,13 @@ declares them, their types and the enumeration members are as written in those s
    | `IfcInteger` | `integer` | JSON integer |
    | `IfcPositiveLengthMeasure` | `length` | JSON number, metres |
    | `IfcAreaMeasure` | `area` | JSON number, square metres |
+   | `IfcPressureMeasure` | `pressure` | JSON number, pascals |
+   | `IfcNormalisedRatioMeasure` | `dimensionless` | JSON number from 0 to 1 |
 
    The members of each enumeration, per schema, are in the JSON's `enumerations`. A value is a
    member when it is one in a schema that covers the class ([decision 7](#decisions)); the
-   consequence of a non-member is the sketch's. What a value of the wrong kind, or a
-   non-positive `IfcPositiveLengthMeasure`, is: [decisions](#decisions) 2 and 3.
+   consequence of a non-member is the sketch's. What a value of the wrong kind, a
+   non-positive `IfcPositiveLengthMeasure` or a ratio outside 0..1 is: [decisions](#decisions) 2 to 4.
 
 ## Classes
 
@@ -173,6 +175,8 @@ the rows of their base class.
 | `IfcTendon` | type entity and occurrence | `CrossSectionArea` | `IfcAreaMeasure` | `area` |
 | `IfcTendon` | `IfcTendonType` | `SheathDiameter` | `IfcPositiveLengthMeasure` | `length` |
 | `IfcTendon` | occurrence | `AnchorageSlip`, `MinCurvatureRadius` | `IfcPositiveLengthMeasure` | `length` |
+| `IfcTendon` | occurrence | `PreStress` | `IfcPressureMeasure` | `pressure` |
+| `IfcTendon` | occurrence | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | `dimensionless` |
 | `IfcTendon` | occurrence | `SteelGrade` | `IfcLabel` | `string` |
 | `IfcTendonAnchor`, `IfcTendonConduit` (IFC4.3) | occurrence | `SteelGrade` | `IfcLabel` | `string` |
 
@@ -194,8 +198,6 @@ no value kind for them.
 | occurrence | `ObjectPlacement` | `IfcObjectPlacement` | placement: `usd::xformop` |
 | occurrence | `Representation` | `IfcProductRepresentation` | representation: baked geometry |
 | `IfcReinforcingBarType`, `IfcReinforcingMeshType` | `BendingParameters` | `LIST [1:?] OF IfcBendingParameterSelect` | no list value kind for an attribute in v1.0 ([decision 4](#decisions)) |
-| `IfcTendon` | `FrictionCoefficient` | `IfcNormalisedRatioMeasure` | no dimensionless value type ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 65, [decision 4](#decisions)) |
-| `IfcTendon` | `PreStress` | `IfcPressureMeasure` | pressure is not a declarable value type (item 65, [decision 4](#decisions)) |
 | `IfcTendon` | `TensionForce` | `IfcForceMeasure` | force is not a value type ([decision 4](#decisions)) |
 
 Inverse and derived attributes are not explicit, so they are never settable; relationships such as
@@ -268,8 +270,8 @@ evaluate expressions, so it does not see those.
   current. It reproduces the rows the first version of this list got from IfcOpenShell 0.8.2 byte
   for byte, and its enumerations match IfcOpenShell's for both schemas.
 - `node tools/check-settable.mjs ../../spec/settable-attributes.json .` from `docs/examples/`:
-  35 checks, 0 failures; then its 29 fixed cases (valid values of each kind and form, and owned,
-  inherited, wrong-kind, wrong-dimension, non-positive, non-member and malformed values that must
+  35 checks, 0 failures; then its 36 fixed cases (valid values of each kind and form, and owned,
+  inherited, wrong-kind, wrong-dimension, out-of-bound, non-member and malformed values that must
   fail): 0 disagreements.
 
 The published IFC4.3 ADD2 EXPRESS and HTML documentation on standards.buildingsmart.org refused
@@ -290,15 +292,16 @@ The maintainer decided items 1 to 3 and 5 to 7 on 2026-12-07 and ruled on item 4
 3. **Positive measures.** An `IfcPositiveLengthMeasure` value of zero or below is an evaluation
    error when computed and a load error when a literal, as for an enumeration value. The evaluation and
    the load error both carry the code `ifcBound` (ruled 2026-12-07, maintainer).
-4. **No value kind.** `BendingParameters`, `FrictionCoefficient`, `PreStress` and `TensionForce`
-   are excluded until v1.0 has list attributes and value types for dimensionless numbers, pressure
-   and force. Adding them later relaxes the list; no definition that loads today stops loading.
-   Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and `PreStress` become
-   settable in M1b, once the dimensionless and pressure types exist (Annex C item 65); they then move
-   from `excluded` to `classes` in [settable-attributes.json](settable-attributes.json).
-   `FrictionCoefficient` keeps the 0..1 bound of `IfcNormalisedRatioMeasure`, checked on the value
-   as decision 3 checks a positive measure: outside 0..1 is an evaluation error when computed and a
-   load error when a literal, both `ifcBound` (ruled 2026-12-07, maintainer).
+4. **No value kind.** `BendingParameters` and `TensionForce` are excluded until v1.0 has list
+   attributes and a value type for force. Adding them later relaxes the list; no definition that
+   loads today stops loading. Ruled 2026-12-07 (maintainer): `IfcTendon` `FrictionCoefficient` and
+   `PreStress` become settable in M1b with the dimensionless and pressure types (Annex C item 65).
+   Done 2026-12-21: they moved from `excluded` to `classes` in
+   [settable-attributes.json](settable-attributes.json).
+   `FrictionCoefficient` keeps the 0..1 bound of `IfcNormalisedRatioMeasure`, 0 and 1 included,
+   checked on the value as decision 3 checks a positive measure: outside 0..1 is an evaluation error
+   when computed and a load error when a literal, both `ifcBound` (ruled 2026-12-07, maintainer).
+   `IfcPressureMeasure` has no bound, so a `PreStress` may be negative.
 5. **`ApplicableOccurrence`.** Excluded, since the exporter knows the occurrence class.
 6. **Class set.** Spatial elements with a type (`IfcSpace` and `IfcSpaceType`, `IfcSpatialZone`
    and `IfcSpatialZoneType`) are not covered. IFC4 `IfcWallElementedCase` and

@@ -63,9 +63,9 @@
       "$ref": "#/$defs/localisedText"
     },
     "unit": {
-      "description": "A named unit, or a compound unit of named units other than deg (spec/types-numerics.md, Units).",
+      "description": "1 for a dimensionless quantity, a named unit, or a compound unit of named units other than deg (spec/types-numerics.md, Units).",
       "type": "string",
-      "pattern": "^(?:deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$"
+      "pattern": "^(?:1|deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$"
     },
     "decimal": {
       "description": "An exact decimal string: no exponent, no plus sign.",
@@ -89,6 +89,11 @@
     "quantity-mass": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["kg", "g", "t"] } } },
     "quantity-power": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["W", "kW"] } } },
     "quantity-temperatureDifference": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["K"] } } },
+    "quantity-dimensionless": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["1"] } } },
+    "quantity-pressure": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["Pa", "kPa", "mbar", "bar"] } } },
+    "quantity-time": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["s", "min", "h"] } } },
+    "quantity-volumetricFlow": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["m3/s", "m3/h", "l/s"] } } },
+    "quantity-voltage": { "$ref": "#/$defs/quantity", "properties": { "u": { "enum": ["V"] } } },
     "enumLiteral": {
       "type": "object",
       "required": ["enum", "member"],
@@ -148,7 +153,7 @@
       ]
     },
     "valueTypeName": {
-      "enum": ["length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "integer", "boolean", "string"]
+      "enum": ["length", "angle", "area", "volume", "mass", "power", "temperatureDifference", "dimensionless", "pressure", "time", "volumetricFlow", "voltage", "integer", "boolean", "string"]
     },
     "enumType": {
       "type": "object",

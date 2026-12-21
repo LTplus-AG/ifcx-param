@@ -173,6 +173,11 @@
         { "if": { "properties": { "type": { "const": "mass" } } }, "then": { "$ref": "#/$defs/literals-mass" } },
         { "if": { "properties": { "type": { "const": "power" } } }, "then": { "$ref": "#/$defs/literals-power" } },
         { "if": { "properties": { "type": { "const": "temperatureDifference" } } }, "then": { "$ref": "#/$defs/literals-temperatureDifference" } },
+        { "if": { "properties": { "type": { "const": "dimensionless" } } }, "then": { "$ref": "#/$defs/literals-dimensionless" } },
+        { "if": { "properties": { "type": { "const": "pressure" } } }, "then": { "$ref": "#/$defs/literals-pressure" } },
+        { "if": { "properties": { "type": { "const": "time" } } }, "then": { "$ref": "#/$defs/literals-time" } },
+        { "if": { "properties": { "type": { "const": "volumetricFlow" } } }, "then": { "$ref": "#/$defs/literals-volumetricFlow" } },
+        { "if": { "properties": { "type": { "const": "voltage" } } }, "then": { "$ref": "#/$defs/literals-voltage" } },
         { "if": { "properties": { "type": { "const": "integer" } } }, "then": { "$ref": "#/$defs/literals-integer" } },
         { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "$ref": "#/$defs/literals-other", "properties": { "default": { "type": "boolean" } } } },
         { "if": { "properties": { "type": { "const": "string" } } }, "then": { "$ref": "#/$defs/literals-other", "properties": { "default": { "type": "string" } } } },
@@ -248,6 +253,46 @@
         "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference" },
         "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference" } },
         "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-temperatureDifference", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-dimensionless": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-dimensionless" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-dimensionless" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-dimensionless", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-pressure": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-pressure" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-pressure" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-pressure", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-time": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-time" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-time" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-time", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-volumetricFlow": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volumetricFlow" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volumetricFlow" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-volumetricFlow", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
+      }
+    },
+    "literals-voltage": {
+      "$ref": "#/$defs/noAllowed",
+      "properties": {
+        "default": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage" },
+        "range": { "items": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage" } },
+        "step": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/quantity-voltage", "properties": { "q": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/positiveDecimal" } } }
       }
     },
     "literals-integer": {

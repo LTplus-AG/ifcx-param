@@ -54,18 +54,19 @@ as a JSON object ([Canonical AST](grammar-and-lowering.md#canonical-ast)).
 
 A **declared type** (of an input, a derived value or a table column) is a row of the
 [value-type table](../docs/spec-sketch.md#values-types-and-units): `length` is `Q({m: 1})`,
-`angle` is `Q({rad: 1})`, `area`, `volume`, `mass`, `power` and `temperatureDifference` are the
-quantities of the dimensions that table gives, and `integer`, `boolean`, `string` and
-`{"enum": E}` are the types of the same names. M1b adds declarable types for a dimensionless
-number, pressure, time, volumetric flow and voltage, each with a typed literal (Annex C item 65). A derived value whose expression type does not
+`angle` is `Q({rad: 1})`, `dimensionless` is `Q({})`, `area`, `volume`, `mass`, `power`,
+`temperatureDifference`, `pressure`, `time`, `volumetricFlow` and `voltage` are the quantities of
+the dimensions that table gives, and `integer`, `boolean`, `string` and `{"enum": E}` are the types
+of the same names. A derived value whose expression type does not
 unify with its declared type, or unifies to another type, is a load error; so a derived
-`integer` rejects a dimensionless expression ([T4](#decisions)).
+`integer` rejects a dimensionless expression ([T4](#decisions)). A derived `dimensionless` takes an
+integer expression, which is [promoted](#promotion-and-unification).
 
 ## Units
 
 A unit converts an exact decimal to an SI double and gives it a dimension
-([lowering rules 1 and 2](grammar-and-lowering.md#lowering)). There are named units and compound
-units.
+([lowering rules 1 and 2](grammar-and-lowering.md#lowering)). There are named units, compound
+units and the unit `1`.
 
 ### Named units
 
@@ -116,9 +117,49 @@ using it is a load error (`kg/furlong`, `m/s/s`, `W/m2.K`, `deg/s`, `kg / m3`).
 A compound unit is written where a JSON string names a unit: the `u` of a quantity literal
 `{q, u}` and a `displayUnit`, and in expression text after a numeral, with no whitespace inside
 it ([lowering rule 6](grammar-and-lowering.md#lowering), amended 2026-12-11): `7850 kg/m3` is
-one quantity, and `7850 kg / m3` divides `7850 kg` by the name `m3`. In an input's `default`,
-`range`, `step`, `allowed` and `steps`, `u` is a named unit of the input's dimension; a compound
-unit there is a load error ([T1](#decisions)).
+one quantity, and `7850 kg / m3` divides `7850 kg` by the name `m3`. An input's own literals take
+[fewer units](#units-of-an-inputs-literals).
+
+### The unit `1`
+
+`1` is the unit of a dimensionless literal: factor 1, dimension `{}`. It is written only as the
+whole `u` of a quantity literal or as a whole `displayUnit`. It is no named unit: `1` in a compound
+(`1/h`, `m/1`) or after a numeral in expression text (`0.35 1`) is a load error. In text, `0.35`
+alone is dimensionless.
+
+`%` is not a unit, and neither is `ppm`. 35 % is written 0.35, and a tool that shows a percentage
+multiplies by 100 itself.
+
+### Units of an input's literals
+
+In an input's `default`, `range`, `step`, `allowed` and `steps`, and in a flex case's `values`, `u`
+is one of the units its type lists; any other unit is a load error there and `valueType` in `values`
+([T1 and T5](#decisions)):
+
+| Type | Units |
+|---|---|
+| `length`, `angle`, `area`, `volume`, `mass`, `power`, `temperatureDifference`, `pressure`, `time`, `voltage` | the [named units](#named-units) of its dimension |
+| `volumetricFlow` | `m3/s`, `m3/h`, `l/s` |
+| `dimensionless` | `1` |
+
+A table cell, an `ifc` value, a property and any other expression position take every unit of the
+dimension, compounds included: `{"q": "1200", "u": "N/mm2"}` is a pressure there.
+
+A bare JSON number is an integer, never a quantity, in these members and in a table cell. So for a
+`dimensionless` input:
+
+| Written | Result |
+|---|---|
+| `{"q": "0.35", "u": "1"}` | 0.35 |
+| `{"q": "1", "u": "1"}` | 1, a dimensionless number; it does not fit an `integer` input |
+| `0.35`, `1` | load error: no typed literal |
+| `{"q": "0.35"}`, `{"q": "35", "u": "%"}`, `{"q": "1", "u": "m/m"}` | load error: no unit, or not the unit `1` |
+
+An expression position takes `0.35` as a JSON number or in text (`= 0.35`), and `1` there is an
+integer that is promoted. A count is an `integer`; a ratio, a factor or a share is `dimensionless`,
+and [`round`](builtins.md#rounding) or `floor` makes an integer of it. Values stored on a node are
+SI numbers for these types as for every quantity
+([Stored values](../docs/spec-sketch.md#stored-values)), so 0.35 is stored as `0.35`.
 
 ### Temperatures
 
@@ -318,7 +359,7 @@ follow each decision.
   [Named units](#named-units), `min` included although it is also a builtin name; compounds with at most one `/`, a parenthesised denominator of
   several units, no exponents, and no `deg`; named units only in an input's `default`, `range`,
   `step`, `allowed` and `steps`, where the [wire schemas](wire-schemas.md#identifiers-and-literals)
-  list the units of each declared type.
+  list the units of each declared type. T5 adds to the units of those literals.
 * **T2.** List types. Decided: a list's type is the sequence of its element types, so two lists
   unify only when they have the same length; `lookup`'s keys argument is a `list` node. An empty
   list literal has no element type; an empty list takes one from its declaration (an input, derived
@@ -328,3 +369,10 @@ follow each decision.
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Decided: it reads as `+0`.
 * **T4.** A derived value whose expression type unifies to a type other than its declared type,
   as a dimensionless expression for a derived `integer` does. Decided: a load error.
+* **T5.** Units for the types of Annex C item 65, written 2026-12-21 and for the maintainer to
+  confirm. T1 leaves two of them without a unit an input's literal can take: no named unit has the
+  dimension of `dimensionless` or `volumetricFlow`. A dimensionless literal has the unit
+  [`1`](#the-unit-1), so every quantity literal keeps the shape `{q, u}` and a bare number stays an
+  integer. A volumetric flow literal takes `m3/s`, `m3/h` or `l/s`, the SI unit and the two that
+  product data uses; the list is closed, so a schema and an editor can offer it. `l/min` stays a
+  compound unit for table cells and expressions. No percent.

@@ -16,14 +16,15 @@ use std::sync::Arc;
 
 use super::ast::{dimension_json, members, Lit, Node, NodeKind};
 use super::units::{
-    add_exponent, bounded, dimension, dimension_text, named, si_unit, Dimension, ANGLE, AREA,
-    LENGTH, MASS, POWER, TEMPERATURE, VOLUME,
+    add_exponent, bounded, dimension, dimension_text, literal_units, named, si_unit, Dimension,
+    ANGLE, AREA, DIMENSIONLESS, LENGTH, MASS, POWER, PRESSURE, TEMPERATURE, TIME, VOLTAGE, VOLUME,
+    VOLUMETRIC_FLOW,
 };
 use super::{excerpt, nfc, Error, ErrorCode, Scope};
 use crate::jcs::Value;
 
 /// The declared quantity types and their dimensions (the spec sketch's value-type table).
-const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 7] = [
+const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 12] = [
     ("length", LENGTH),
     ("angle", ANGLE),
     ("area", AREA),
@@ -31,6 +32,11 @@ const QUANTITY_TYPES: [(&str, &[(&str, i32)]); 7] = [
     ("mass", MASS),
     ("power", POWER),
     ("temperatureDifference", TEMPERATURE),
+    ("dimensionless", DIMENSIONLESS),
+    ("pressure", PRESSURE),
+    ("time", TIME),
+    ("volumetricFlow", VOLUMETRIC_FLOW),
+    ("voltage", VOLTAGE),
 ];
 
 /// The length past which [`Type::name`] stops listing a list's elements.
@@ -815,8 +821,9 @@ fn lookup<'n>(node: &'n Node, args: &'n [Node], env: &TypeEnv) -> Result<Typed<'
 
 /// A literal of an input's declared type, as its `default`, a `range` bound, a `step`, or an
 /// `allowed` or `steps` member holds one: a JSON integer for `integer`, a boolean, a string, an
-/// enum member the scope declares, or for a quantity type a `{q, u}` whose `u` is a named unit
-/// (not a compound one) of the type's dimension (open item T1). Range, step and default rules
+/// enum member the scope declares, or for a quantity type a `{q, u}` whose `u` is a unit the type
+/// takes: a named unit of its dimension, `1` for `dimensionless`, and `m3/s`, `m3/h` or `l/s` for
+/// `volumetricFlow` (`spec/types-numerics.md`, T1 and T5). Range, step and default rules
 /// beyond the literal's type are not checked here. A material or slot input has no literal
 /// form (its default is a `{uri}` or a slot value) and gives [`ErrorCode::InvalidValue`]; the
 /// loader checks those shapes.
@@ -827,7 +834,14 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
             format!("{} input has no literal form", ty.name()),
         ));
     }
-    let not_literal = || type_error(format!("not a literal of type {}", ty.name()));
+    let not_literal = || {
+        let mut message = format!("not a literal of type {}", ty.name());
+        // The type authors write a bare number for: say what stands in its place.
+        if *ty == Type::dimensionless() {
+            message.push_str(r#", such as {"q": "0.35", "u": "1"}"#);
+        }
+        type_error(message)
+    };
     // A literal-only member: a string beginning with `=` is a string, and an AST node or a list
     // is no literal (`spec/wire-schemas.md`, Member kinds).
     let lit = match value {
@@ -845,18 +859,22 @@ pub fn input_literal(value: &Value, ty: &Type, scope: &Scope) -> Result<Lit, Err
         | (Lit::String(_), Type::String) => true,
         (Lit::Enum { name, .. }, Type::Enum(e)) => name == e,
         (Lit::Quantity { .. }, Type::Quantity(dim)) => match members(value, ["q", "u"]) {
-            Some([_, Value::String(u)]) => match named(u) {
-                Some(unit) => unit.has_dimension(dim),
-                None => {
+            Some([_, Value::String(u)]) => {
+                let units = literal_units(dim);
+                let ok = units.contains(&u.as_str());
+                if !ok && named(u).is_none() {
                     return Err(Error::new(
                         ErrorCode::InvalidValue,
                         format!(
-                            "{} is not a named unit, as an input's literal needs",
-                            excerpt(u)
+                            "{} is not a unit of an input's literal of type {}: {}",
+                            excerpt(u),
+                            ty.name(),
+                            units.join(", ")
                         ),
-                    ))
+                    ));
                 }
-            },
+                ok
+            }
             _ => false,
         },
         _ => false,

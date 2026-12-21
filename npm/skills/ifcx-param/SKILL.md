@@ -54,6 +54,11 @@ of a flex case, `param_flex` and `param_preview`.
   too. Sizes, conditions and derived values are expression text.
 - **Units are checked.** Both sides of `+`, `-` and a comparison need one dimension. `1` is an
   integer and `1.0` a number without a unit; `round(width / 1 mm)` makes an integer of a length.
+- **A ratio is `dimensionless`**, and its literal has the unit `1`: `{"q": "0.35", "u": "1"}`, `0.35`
+  in expression text. There is no `%`. The other types are `length`, `angle`, `area`, `volume`,
+  `mass`, `power`, `temperatureDifference`, `pressure` (`Pa`, `kPa`, `mbar`, `bar`), `time` (`s`,
+  `min`, `h`), `volumetricFlow` (`m3/s`, `m3/h`, `l/s`), `voltage` (`V`), `integer`, `boolean`,
+  `string`, `material` and `{"enum": "<name>"}`.
 - **A bare number for a length is metres** in `param_flex` and `param_preview`: `"width": 900` is
   900 m, and only `warnings` says so when the input has no range. In a flex case it is `valueType`.
 - **Ids** are letters, digits and `_`, starting with a letter. A misspelt member is an error.

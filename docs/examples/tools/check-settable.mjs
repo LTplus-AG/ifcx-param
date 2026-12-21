@@ -26,6 +26,9 @@ if (stale) console.log(`FAIL docs/examples/tools/settable-attributes.json differ
 const sameDim = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 const quantityOf = (dim) => (v, row) => v !== null && typeof v === 'object' && Number.isFinite(v.value)
   && (v.dim === null || sameDim(v.dim, dim)) && (!row.ifc.startsWith('IfcPositive') || v.value > 0);
+// A dimensionless value: a quantity of no dimension, or a bare number, in a normalised ratio's 0..1.
+const ratio = (v, row) => [v, v?.value].some(Number.isFinite) && (typeof v === 'number' || v.dim === null || sameDim(v.dim, {}))
+  && (row.ifc !== 'IfcNormalisedRatioMeasure' || ((x) => x >= 0 && x <= 1)(v.value ?? v));
 // `FITS[kind](value, row, schemas)`: an enumeration value must be a member in a schema that covers the class.
 const FITS = {
   string: (v) => typeof v === 'string',
@@ -34,6 +37,8 @@ const FITS = {
   integer: Number.isInteger,
   length: quantityOf(VALUE_TYPES.length.dim),
   area: quantityOf(VALUE_TYPES.area.dim),
+  pressure: quantityOf(VALUE_TYPES.pressure.dim),
+  dimensionless: ratio,
 };
 const KINDS = ['type', 'occurrence'];
 const MALFORMED = { value: NaN, dim: {} };
@@ -56,8 +61,8 @@ const sourceLiteral = (v) => {
   if (!isPlain(v) || !('q' in v)) return v;
   try { return quantity(v); } catch { return MALFORMED; }
 };
-// A stored IFCX number for a length or area is SI.
-const storedLiteral = (v, row) => (typeof v === 'number' && (row.value === 'length' || row.value === 'area') ? { value: v, dim: null } : v);
+// A stored IFCX number for a quantity is SI.
+const storedLiteral = (v, row) => (typeof v === 'number' && VALUE_TYPES[row.value]?.dim ? { value: v, dim: null } : v);
 
 // Returns the failures of one attribute map.
 function check(where, cls, kind, attrs, literalOf) {
@@ -152,6 +157,13 @@ const CASES = [
   ['a length for a string, canonical', can('IfcDoor', { occurrence: { Description: lit(0.9, { m: 1 }) } }), 'does not fit value kind'],
   ['a document enum member for an enumeration, canonical', can('IfcDoor', { type: { OperationType: lit({ enum: 'E', member: 'm' }) } }), 'does not fit value kind'],
   ['a source lit node of the wrong kind', src('IfcDoor', { type: { ParameterTakesPrecedence: lit('X') } }), 'does not fit value kind'],
+  ['a tendon ratio and prestress, source', src('IfcTendon', { occurrence: { FrictionCoefficient: { q: '0.35', u: '1' }, PreStress: { q: '1200', u: 'N/mm2' } } }), false],
+  ['a tendon ratio at its bounds, canonical', [...can('IfcTendon', { occurrence: { FrictionCoefficient: lit(0) } }), ...can('IfcTendon', { occurrence: { FrictionCoefficient: lit(1, {}) } })], false],
+  ['a stored tendon ratio and prestress', node('IfcTendon', { occurrence: { FrictionCoefficient: 0.2, PreStress: 1.2e9 } }), false],
+  ['a ratio above 1', src('IfcTendon', { occurrence: { FrictionCoefficient: { q: '1.01', u: '1' } } }), 'does not fit value kind'],
+  ['a negative stored ratio', node('IfcTendon', { occurrence: { FrictionCoefficient: -0.1 } }), 'does not fit value kind'],
+  ['a pressure for a ratio', src('IfcTendon', { occurrence: { FrictionCoefficient: { q: '0.2', u: 'bar' } } }), 'does not fit value kind'],
+  ['a force for a pressure', src('IfcTendon', { occurrence: { PreStress: { q: '200', u: 'kN' } } }), 'does not fit value kind'],
   ['a fraction for an integer', node('IfcStairFlight', { occurrence: { NumberOfRisers: 12.5 } }), 'does not fit value kind'],
 ];
 let caseFails = 0;

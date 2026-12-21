@@ -141,13 +141,13 @@ const width = { width: { type: 'length', default: mm(600), range: [mm(400), mm(9
 const found = (r) => r.diagnostics.map((e) => [e.diagnostic.kind, e.diagnostic.code, e.diagnostic.path]);
 
 test('param_flex and param_preview warn of a bare number in values, and keep its value', () => {
-  const units = { len: 'length', turn: 'angle', size: 'area', room: 'volume', load: 'mass', heat: 'power', warm: 'temperatureDifference', n: 'integer' };
+  const units = { len: 'length', turn: 'angle', size: 'area', room: 'volume', load: 'mass', heat: 'power', warm: 'temperatureDifference', drop: 'pressure', wait: 'time', flow: 'volumetricFlow', volts: 'voltage', ratio: 'dimensionless', n: 'integer' };
   const inputs = Object.fromEntries(Object.entries(units).map(([id, type]) => [id, { type, optional: true }]));
   const doc = source({ inputs, derived: Object.fromEntries(Object.entries(units).map(([id, type]) => [`${id}Read`, { type, expr: `= ${id}` }])), ...body(block()) });
   /** The literals a warning gives, in order. */
   const advice = (values) => (t.param_flex({ doc, values }).warnings ?? []).flatMap((w) => [...w.message.matchAll(/\{.*?\}/g)].map(([q]) => JSON.parse(q)));
-  for (const [id, si, smaller] of [['len', 'm', 'mm'], ['turn', 'rad', 'deg'], ['size', 'm2', 'mm2'], ['room', 'm3', 'mm3'], ['load', 'kg', 'g'], ['heat', 'W'], ['warm', 'K']]) {
-    assert.deepEqual(advice({ [id]: 0.7 }), [si, smaller].filter(Boolean).map((u) => ({ q: '0.7', u })), id);
+  for (const [id, si, other] of [['len', 'm', 'mm'], ['turn', 'rad', 'deg'], ['size', 'm2', 'mm2'], ['room', 'm3', 'mm3'], ['load', 'kg', 'g'], ['heat', 'W'], ['warm', 'K'], ['drop', 'Pa', 'bar'], ['wait', 's', 'min'], ['flow', 'm3/s', 'm3/h'], ['volts', 'V'], ['ratio']]) {
+    assert.deepEqual(advice({ [id]: 0.7 }), [si, other].filter(Boolean).map((u) => ({ q: '0.7', u })), id);
   }
   const read = (len) => ok(t.param_flex({ doc, values: { len } })).derived.lenRead;
   for (const [v, q] of [[700, '700'], [-0.7, '-0.7'], [1e21, '1000000000000000000000'], [-1.25e22, '-12500000000000000000000'], [1.5e-7, '0.00000015'], [5e-324], [2.2250738585072014e-308], [1.7976931348623157e308]]) {
@@ -158,7 +158,7 @@ test('param_flex and param_preview warn of a bare number in values, and keep its
     assert.deepEqual(read(si), read(v), String(v));
   }
   for (const tool of [t.param_flex, t.param_preview]) {
-    assert.deepEqual(ok(tool({ doc, values: { len: 0.7, n: 3 } })).warnings.map((w) => w.path), ['/values/len']);
+    assert.deepEqual(ok(tool({ doc, values: { len: 0.7, ratio: 0.35, n: 3 } })).warnings.map((w) => w.path), ['/values/len']);
     for (const values of [{}, { len: mm(700) }, { len: 0 }]) assert.equal(ok(tool({ doc, values })).warnings, undefined);
   }
   // Beside a refusal too, where the factor of 1000 may be the cause.

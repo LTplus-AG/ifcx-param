@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `expr`, `definition`: five more value types for inputs, derived values and table columns:
+  `dimensionless`, `pressure`, `time`, `volumetricFlow` and `voltage`
+  (`spec/types-numerics.md`, Units of an input's literals). No digest of an existing definition
+  changes.
+- `expr`: the unit `1` of a dimensionless literal, `{"q": "0.35", "u": "1"}`, as a whole `u` or
+  `displayUnit` only. A bare number for a dimensionless input's literal is a load error.
+- `expr`: an input's literals of volumetric flow take `m3/s`, `m3/h` or `l/s`. The step test adds
+  bases and steps in these units exactly.
+- `definition`: `IfcTendon` `FrictionCoefficient` and `PreStress` are settable. A
+  `FrictionCoefficient` outside 0..1 is `ifcBound`, a load error as a literal and an evaluation
+  error when computed (`spec/settable-attributes.md`, decision 4).
+
 ## 0.4.0 (2026-12-18)
 
 The evaluator of M1a (`docs/implementation.md`). Changes to make when moving from 0.3.0:

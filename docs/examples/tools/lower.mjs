@@ -599,14 +599,14 @@ function loadChecks(d, checkNames) {
     if (!known) throw new Error(`inputs.${id}: unknown input type ${JSON.stringify(t)}`);
     // Default, range and step literals have the input's type. Only quantity and integer inputs
     // take a range (two bounds) or a step; an angle's range and step all use `deg` or none does.
-    // These literals take a named unit, never a compound one (open item types-numerics.md T1).
+    // These literals take a unit their type lists (types-numerics.md, Units of an input's literals).
     const dim = typeof t === 'string' ? VALUE_TYPES[t]?.dim : undefined;
     const stepped = ordered(t);
     if (!stepped && (Object.hasOwn(inp, 'range') || Object.hasOwn(inp, 'step'))) throw new Error(`inputs.${id}: range and step need a quantity or integer input`);
     if (Object.hasOwn(inp, 'range') && !(Array.isArray(inp.range) && inp.range.length === 2)) throw new Error(`inputs.${id}: range is a list of two bounds`);
     const bounds = [...(inp.range || []), ...(Object.hasOwn(inp, 'step') ? [inp.step] : [])];
     const fits = (b) => {
-      if (dim) return isTypedLiteral(b) && 'q' in b && UNITS.has(b.u) && jcs(UNITS.get(b.u)[2]) === jcs(dim);
+      if (dim) return isTypedLiteral(b) && 'q' in b && VALUE_TYPES[t].units.includes(b.u);
       if (t === 'integer') return Number.isSafeInteger(b);
       if (t === 'boolean' || t === 'string') return typeof b === t;
       return !t.enum || (isTypedLiteral(b) && b.enum === t.enum && memberIds(enums[t.enum]).includes(b.member));

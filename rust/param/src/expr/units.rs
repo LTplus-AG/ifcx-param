@@ -43,13 +43,15 @@ pub(crate) const LENGTH: &[(&str, i32)] = &[("m", 1)];
 pub(crate) const AREA: &[(&str, i32)] = &[("m", 2)];
 pub(crate) const VOLUME: &[(&str, i32)] = &[("m", 3)];
 pub(crate) const MASS: &[(&str, i32)] = &[("kg", 1)];
-const TIME: &[(&str, i32)] = &[("s", 1)];
+pub(crate) const TIME: &[(&str, i32)] = &[("s", 1)];
 const FORCE: &[(&str, i32)] = &[("kg", 1), ("m", 1), ("s", -2)];
-const PRESSURE: &[(&str, i32)] = &[("kg", 1), ("m", -1), ("s", -2)];
+pub(crate) const PRESSURE: &[(&str, i32)] = &[("kg", 1), ("m", -1), ("s", -2)];
 const ENERGY: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -2)];
 pub(crate) const POWER: &[(&str, i32)] = &[("kg", 1), ("m", 2), ("s", -3)];
 pub(crate) const VOLTAGE: &[(&str, i32)] = &[("A", -1), ("kg", 1), ("m", 2), ("s", -3)];
 pub(crate) const TEMPERATURE: &[(&str, i32)] = &[("K", 1)];
+pub(crate) const VOLUMETRIC_FLOW: &[(&str, i32)] = &[("m", 3), ("s", -1)];
+pub(crate) const DIMENSIONLESS: &[(&str, i32)] = &[];
 pub(crate) const ANGLE: &[(&str, i32)] = &[("rad", 1)];
 
 const fn unit(name: &'static str, n: u32, exp: i64, dim: &'static [(&'static str, i32)]) -> Named {
@@ -154,6 +156,27 @@ impl Named {
     }
 }
 
+/// The unit of a dimensionless literal: a whole `u` or `displayUnit` only, never after a numeral
+/// or in a compound unit, so it is no named unit.
+pub(crate) const ONE: &str = "1";
+
+/// The units an input literal of volumetric flow takes. The dimension has no named unit.
+const FLOW_UNITS: [&str; 3] = ["m3/s", "m3/h", "l/s"];
+
+/// The units an input's literals of dimension `dim` take (`spec/types-numerics.md`, Units of an
+/// input's literals): the named units of that dimension, `1` for the empty one, and a fixed list
+/// for volumetric flow.
+pub(crate) fn literal_units(dim: &Dimension) -> Vec<&'static str> {
+    if dim.is_empty() {
+        vec![ONE]
+    } else if *dim == dimension(VOLUMETRIC_FLOW) {
+        FLOW_UNITS.to_vec()
+    } else {
+        let of_dim = NAMED.iter().filter(|u| u.has_dimension(dim));
+        of_dim.map(|u| u.name).collect()
+    }
+}
+
 /// The named unit of that name.
 pub(crate) fn named(name: &str) -> Option<&'static Named> {
     NAMED.iter().find(|u| u.name == name)
@@ -226,6 +249,16 @@ struct Factor {
     exp: i64,
 }
 
+impl Factor {
+    fn one() -> Self {
+        Self {
+            num: Big::from(1),
+            den: Big::from(1),
+            exp: 0,
+        }
+    }
+}
+
 /// The most unit names in one unit string, on both sides of its `/` together, `limitUnitNames`
 /// (provisional in spec/limits.md). It also bounds the exact factor, which only the names whose
 /// factor is not a power of ten grow, and keeps every exponent of a unit's dimension far inside
@@ -258,7 +291,7 @@ pub(crate) enum UnitError {
     TooManyNames,
 }
 
-/// A named or compound unit: its exact factor and its dimension.
+/// A named or compound unit, or `1`: its exact factor and its dimension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unit {
     /// `None` for `deg` (lowering rule 2).
@@ -268,7 +301,7 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
-    /// A named unit, or a compound unit:
+    /// A named unit, `1`, or a compound unit:
     ///
     /// ```text
     /// CompoundUnit ::= Product ("/" (UnitName | "(" Product ")"))?
@@ -293,6 +326,12 @@ impl Unit {
                     dim: dimension(ANGLE),
                 })
             }
+            None if s == ONE => {
+                return Ok(Unit {
+                    factor: Some(Factor::one()),
+                    dim: Dimension::new(),
+                })
+            }
             None => (s, None),
         };
         // Every name must be a unit name before the limit is checked, so a string of non-names
@@ -306,11 +345,7 @@ impl Unit {
             return Err(UnitError::TooManyNames);
         }
         let mut unit = Unit {
-            factor: Some(Factor {
-                num: Big::from(1),
-                den: Big::from(1),
-                exp: 0,
-            }),
+            factor: Some(Factor::one()),
             dim: Dimension::new(),
         };
         unit.product(above, 1);
@@ -476,10 +511,10 @@ pub(crate) struct ExactQuantity {
 }
 
 impl ExactQuantity {
-    /// `q` in the named unit `u`; `None` when `q` is not a decimal, `u` is not a named unit, or
-    /// the value rounds past the largest finite binary64.
+    /// `q` in the unit `u`; `None` when `q` is not a decimal, `u` is not a unit, or the value
+    /// rounds past the largest finite binary64.
     pub fn parse(q: &str, u: &str) -> Option<Self> {
-        let exact = Exact::of(Decimal::parse(q)?, named(u)?);
+        let exact = Exact::of(Decimal::parse(q)?, Unit::parse(u).ok()?);
         Some(Self {
             si: exact.si()?,
             exact,
@@ -508,6 +543,7 @@ pub(crate) fn on_step(v: f64, base: Option<&ExactQuantity>, step: &ExactQuantity
     let k = Exact {
         negative: k < 0.0,
         num: Big::from_decimal(&format!("{:.0}", k.abs())),
+        den: Big::from(1),
         exp: 0,
         deg: false,
     };
@@ -519,29 +555,28 @@ pub(crate) fn on_step(v: f64, base: Option<&ExactQuantity>, step: &ExactQuantity
     sum.si() == Some(v)
 }
 
-/// An exact signed decimal `±num × 10^exp`, in SI, or in degrees when `deg`.
+/// An exact signed rational `±num / den × 10^exp`, in SI, or in degrees when `deg`.
 #[derive(Debug, Clone)]
 struct Exact {
     negative: bool,
     num: Big,
+    den: Big,
     exp: i64,
     deg: bool,
 }
 
 impl Exact {
-    /// A decimal in a named unit: its digits times the unit's factor `n × 10^exp`.
-    fn of(d: Decimal<'_>, unit: &Named) -> Self {
-        let mut num = Big::from_decimal(&format!("{}{}", d.int, d.frac));
-        let mut exp = -(d.frac.len() as i64);
-        if let Some((n, e)) = unit.factor {
-            num.mul_add(n, 0);
-            exp += e;
-        }
+    /// A decimal in a unit: its digits times the unit's factor.
+    fn of(d: Decimal<'_>, unit: Unit) -> Self {
+        let deg = unit.factor.is_none();
+        let factor = unit.factor.unwrap_or_else(Factor::one);
+        let num = Big::from_decimal(&format!("{}{}", d.int, d.frac)).mul(&factor.num);
         Exact {
             negative: d.negative && !num.is_zero(),
             num,
-            exp,
-            deg: unit.factor.is_none(),
+            den: factor.den,
+            exp: factor.exp - d.frac.len() as i64,
+            deg,
         }
     }
 
@@ -550,6 +585,7 @@ impl Exact {
         Exact {
             negative: self.negative != other.negative && !num.is_zero(),
             num,
+            den: self.den.mul(&other.den),
             exp: self.exp + other.exp,
             deg: self.deg || other.deg,
         }
@@ -559,6 +595,12 @@ impl Exact {
         let exp = self.exp.min(other.exp);
         let mut a = self.num.shifted(self.exp - exp);
         let mut b = other.num.shifted(other.exp - exp);
+        let mut den = self.den.clone();
+        if self.den != other.den {
+            a = a.mul(&other.den);
+            b = b.mul(&self.den);
+            den = den.mul(&other.den);
+        }
         let (negative, num) = match (self.negative == other.negative, a.cmp(&b)) {
             (true, _) => (self.negative, a.add(&b)),
             (false, Ordering::Less) => {
@@ -573,6 +615,7 @@ impl Exact {
         Exact {
             negative: negative && !num.is_zero(),
             num,
+            den,
             exp,
             deg: self.deg || other.deg,
         }
@@ -587,7 +630,7 @@ impl Exact {
             int: &digits,
             frac: "",
         };
-        let v = whole.scaled(&Big::from(1), None, self.exp)?;
+        let v = whole.scaled(&Big::from(1), Some(&self.den), self.exp)?;
         Some(if self.deg { norm(v * DEG) } else { v })
     }
 }
@@ -785,6 +828,55 @@ mod tests {
         let tripled = "3.00000000000000033306690738754696212709950160980224609375";
         assert_eq!(si(tripled, "s/(min)"), Some(0.05));
         assert_eq!(si(tripled, "min/min"), Some(3.0000000000000004));
+    }
+
+    #[test]
+    fn a_step_compares_exact_sums_across_flow_units() {
+        let of = |q, u| ExactQuantity::parse(q, u).unwrap();
+        let on = |v, base, step| on_step(si(v, "m3/h").unwrap(), Some(base), step);
+        // 3 m3/h is 1/1200 m3/s, and 1 l/s is 3.6 m3/h.
+        let (base, step) = (of("3", "m3/h"), of("1", "l/s"));
+        for (v, want) in [("3", true), ("6.6", true), ("363", true), ("6.7", false)] {
+            assert_eq!(on(v, &base, &step), want, "{v}");
+        }
+        // Thirds of a litre per hour have no finite decimal in SI; the sum is still exact.
+        let (base, step) = (of("-1", "m3/h"), of("0.1", "m3/h"));
+        for (v, want) in [
+            ("-0.7", true),
+            ("0", true),
+            ("1234567.8", true),
+            ("0.05", false),
+        ] {
+            assert_eq!(on(v, &base, &step), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn the_unit_one_stands_alone() {
+        assert_eq!(si("0.35", "1"), Some(0.35));
+        assert_eq!(si("-0", "1").map(f64::to_bits), Some(0));
+        for u in ["1.m", "m/1", "1/h", "1.1", "11", "1.0", "%", ""] {
+            assert_eq!(Unit::parse(u), Err(UnitError::NotAUnit), "{u}");
+        }
+    }
+
+    #[test]
+    fn the_units_of_an_inputs_literals_have_its_dimension() {
+        for dim in [
+            DIMENSIONLESS,
+            VOLUMETRIC_FLOW,
+            PRESSURE,
+            TIME,
+            VOLTAGE,
+            LENGTH,
+        ] {
+            let dim = dimension(dim);
+            let units = literal_units(&dim);
+            assert!(!units.is_empty(), "{dim:?}");
+            for u in units {
+                assert_eq!(Unit::parse(u).unwrap().dim, dim, "{u}");
+            }
+        }
     }
 
     #[test]

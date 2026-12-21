@@ -15,13 +15,15 @@ use crate::jcs::{parse, Value};
 const LIST: &str = include_str!("settable-attributes.json");
 
 /// What an attribute's IFC type asks of a value beyond its kind (`spec/settable-attributes.md`,
-/// decisions 3 and 7).
+/// decisions 3, 4 and 7).
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Bound {
     /// Nothing.
     None,
     /// `IfcPositiveLengthMeasure`: above zero.
     Positive,
+    /// `IfcNormalisedRatioMeasure`: from 0 to 1, both included.
+    Ratio,
     /// An enumeration: a member in a schema that covers the class.
     Member {
         /// The enumeration's name.
@@ -36,6 +38,9 @@ impl Bound {
     pub(super) fn holds(self, v: &Val) -> bool {
         match (self, v) {
             (Self::Positive, Val::Number(x)) => *x > 0.0,
+            (Self::Ratio, Val::Number(x)) => (0.0..=1.0).contains(x),
+            // An integer expression is promoted, so a literal `1` is within the bound.
+            (Self::Ratio, Val::Integer(n)) => (0..=1).contains(n),
             (Self::Member { ifc, schemas }, Val::String(s)) => {
                 schemas.iter().filter_map(text).any(|schema| {
                     matches!(get(list(), &["enumerations", ifc, schema]), Some(Value::Array(m))
@@ -50,7 +55,7 @@ impl Bound {
     pub(super) fn code(self) -> &'static str {
         match self {
             Self::Member { .. } => "ifcEnumeration",
-            Self::None | Self::Positive => "ifcBound",
+            Self::None | Self::Positive | Self::Ratio => "ifcBound",
         }
     }
 
@@ -58,6 +63,7 @@ impl Bound {
     pub(super) fn load_error(self) -> (&'static str, String) {
         match self {
             Self::Member { ifc, .. } => ("load", format!("not a member of {ifc}")),
+            Self::Ratio => ("ifcBound", "not from 0 to 1".into()),
             Self::None | Self::Positive => ("ifcBound", "not above zero".into()),
         }
     }
@@ -112,6 +118,7 @@ pub(super) fn attribute(
     let ty = Type::declared(&Value::String(kind.into())).expect("the list's kinds are types");
     let bound = match ifc {
         "IfcPositiveLengthMeasure" => Bound::Positive,
+        "IfcNormalisedRatioMeasure" => Bound::Ratio,
         _ => Bound::None,
     };
     Ok((ty, bound))

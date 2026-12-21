@@ -124,12 +124,15 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 | `angle` | `IfcPlaneAngleMeasure`, radians | same | draft |
 | `area`, `volume`, `mass` | `IfcAreaMeasure`, `IfcVolumeMeasure`, `IfcMassMeasure` | same | draft |
 | `power`, `temperatureDifference` | `IfcPowerMeasure`, `IfcThermodynamicTemperatureMeasure` (kelvin); a reader sees an absolute temperature, since neither schema has a difference measure | same | draft |
+| `pressure`, `time`, `voltage` | `IfcPressureMeasure` (pascal), `IfcTimeMeasure` (second), `IfcElectricVoltageMeasure` (volt) | same | draft |
+| `volumetricFlow` | `IfcVolumetricFlowRateMeasure` (an `IfcDerivedUnit` of m3/s, unconfirmed) | same | draft |
+| `dimensionless` | `IfcReal` | same | draft |
 | `integer`, `boolean` | `IfcInteger`, `IfcBoolean` | same | draft |
 | `string` | `IfcLabel`; `IfcText` over 255 code points | same | draft |
 | `{"enum"}` | `IfcLabel` holding the member id | same | draft |
 | `material` | `IfcPropertyReferenceValue` to the material node's `IfcMaterial`; a `{uri}` default with no material node is omitted and reported | same | draft |
 | slot | `IfcLabel` holding `<id>@<version>` of the slot value | same | draft |
-| expression of another dimension: pressure, volumetric flow, time, dimensionless | `IfcPressureMeasure` (pascal), `IfcVolumetricFlowRateMeasure` (an `IfcDerivedUnit` of m3/s, unconfirmed), `IfcTimeMeasure` (second), `IfcReal`; any other dimension is an export error | same | draft |
+| expression of a dimension no value type has | an export error | same | draft |
 | quantities | no `IfcElementQuantity` and no `Qto_` set; `area`, `volume`, `mass` go to the values set | same | draft |
 
 ADR 0012 settles IFC measure types in SI units; the type names above are draft.
