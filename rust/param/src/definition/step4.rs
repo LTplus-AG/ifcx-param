@@ -458,7 +458,7 @@ impl Nodes<'_> {
                     let reached = node.uses.get(&slot).filter(|&&c| kept(c));
                     reached.map_or(0, |&c| booleans[c])
                 };
-                let nested = boolean::depth(&node.def.graph, &node.def.ranked, reach);
+                let nested = boolean::depth(&node.def.graph, &node.def.ranked, |_| None, reach);
                 booleans[n] = nested;
             }
             (depth[0], bounds[0], booleans[0])
@@ -516,6 +516,7 @@ impl Nodes<'_> {
                 Some(c) => Bounds {
                     uses: bounds[c].uses.saturating_add(1),
                     cost: bounds[c].cost,
+                    booleans: 0,
                 },
                 None => Bounds::default(),
             },

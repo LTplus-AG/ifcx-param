@@ -959,8 +959,8 @@ impl Definition {
     }
 }
 
-/// A definition that fails to load: its errors, and the Uses(d) and Cost(d) its load reached,
-/// lower bounds that a use of it adds to its parent's (`spec/limits.md`). None reached is 0.
+/// A definition that fails to load: its errors, and the Uses(d), Cost(d) and Booleans(d) its load
+/// reached, lower bounds that a use of it adds to its parent's (`spec/limits.md`). None reached is 0.
 pub(crate) struct LoadFailure {
     pub(crate) errors: LoadErrors,
     bounds: cost::Bounds,
@@ -1224,7 +1224,7 @@ impl Loader<'_> {
         }
         let envelope_ops: Vec<usize> = envelopes.iter().map(|(_, slot)| *slot).collect();
         let entry_ops: Vec<usize> = entries.iter().flat_map(|e| e.ops.iter().copied()).collect();
-        let bounds = cost::bounds(
+        let mut bounds = cost::bounds(
             &self.graph,
             &self.own_weight,
             &self.past,
@@ -1252,15 +1252,18 @@ impl Loader<'_> {
             );
             self.report(coded("limitCost", "", message));
         }
-        let boolean_depth = boolean::depth(&self.graph, &self.ranked, |_, t| boolean::at_load(t));
-        if boolean_depth > boolean::MAX_BOOLEAN_DEPTH {
+        let failed = |slot: usize| self.past.get(&slot).map(|p| p.bounds.booleans);
+        let at_load = |_: usize, target: &Target| boolean::at_load(target);
+        bounds.booleans = boolean::depth(&self.graph, &self.ranked, failed, at_load);
+        if bounds.booleans > boolean::MAX_BOOLEAN_DEPTH {
             let max = boolean::MAX_BOOLEAN_DEPTH;
             let message = format!("booleans nest deeper than limitBooleanDepth ({max})");
             self.report(coded("limitBooleanDepth", "", message));
         }
         // A failed use reports its definition's errors at its `ref`, but one whose definition
-        // passes `limitUseCount` or `limitCost` by its own bounds, where the bounds count it,
-        // has made this one pass it too, reported at `#` above.
+        // passes `limitUseCount`, `limitCost` or `limitBooleanDepth` by its own bounds, where the
+        // bounds count it, has made this one pass it too, reported at `#` above. Booleans(d)
+        // counts every op, the others those `cost::counted` gives.
         let past = std::mem::take(&mut self.past);
         let counted = if past.is_empty() {
             Vec::new()
@@ -1269,12 +1272,13 @@ impl Loader<'_> {
         };
         for (slot, past) in past {
             let covered = |code| match code {
-                "limitUseCount" => past.bounds.uses > nest::MAX_USE_COUNT,
-                "limitCost" => past.bounds.cost > cost::MAX_COST,
+                "limitUseCount" => counted[slot] && past.bounds.uses > nest::MAX_USE_COUNT,
+                "limitCost" => counted[slot] && past.bounds.cost > cost::MAX_COST,
+                "limitBooleanDepth" => past.bounds.booleans > boolean::MAX_BOOLEAN_DEPTH,
                 _ => false,
             };
             for e in past.errors {
-                if !(counted[slot] && covered(e.registry_code())) {
+                if !covered(e.registry_code()) {
                     self.report(e);
                 }
             }
@@ -1366,7 +1370,7 @@ impl Loader<'_> {
                 }),
             uses: bounds.uses,
             cost: bounds.cost,
-            boolean_depth,
+            boolean_depth: bounds.booleans,
             ranked: self.ranked,
             holds: self.holds,
             key: match top.get("id") {

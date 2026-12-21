@@ -52,17 +52,21 @@ impl Holds {
 /// Booleans(d) of the definition whose ops are `graph` (`spec/limits.md`, The static recurrence):
 /// the most booleans one record nests, a composed operand counting as the `union` it stands for.
 /// `order` lists the slots of each entry with a boolean, each op after those it holds and names,
-/// and `reach` gives what the `use` in a slot reaches.
+/// `past` gives what a `use` that failed to load reached in the slot it left empty, and `reach`
+/// what the `use` in a slot reaches.
 pub(super) fn depth(
     graph: &[impl GraphSlot],
     order: &[usize],
+    past: impl Fn(usize) -> Option<u32>,
     reach: impl Fn(usize, &Target) -> u32,
 ) -> u32 {
     let mut depth = vec![0u32; graph.len()];
     for (slot, op) in graph.iter().enumerate() {
-        if let Some(OpKind::Use { target, .. }) = op.op().map(|op| &op.kind) {
-            depth[slot] = reach(slot, target);
-        }
+        depth[slot] = match op.op().map(|op| &op.kind) {
+            Some(OpKind::Use { target, .. }) => reach(slot, target),
+            Some(_) => 0,
+            None => past(slot).unwrap_or(0),
+        };
     }
     for &slot in order {
         let Some(op) = graph[slot].op() else { continue };
@@ -73,7 +77,10 @@ pub(super) fn depth(
                 ..
             } => {
                 let operand = |&o: &usize| {
-                    let composed = graph[o].op().is_some_and(|op| op.kind.expands());
+                    let composed = match graph[o].op() {
+                        Some(op) => op.kind.expands(),
+                        None => past(o).is_some(),
+                    };
                     depth[o].saturating_add(composed.into())
                 };
                 let most = boolean.of.iter().map(operand).max();

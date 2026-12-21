@@ -85,7 +85,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   `BakeError::Unsupported`, so nothing calls the `kernel::Kernel` a bake takes. An operand that is a
   `group`, `switch`, `repeat` or non-shared `use` enters as the `union` of its records, or as the
   one record it has. Booleans nest at most 256 deep (`limitBooleanDepth`). A shared `use` in an
-  operand is a load error, and `Failure::Unsupported` when only a slot value brings it. These rules
+  operand is a load error, and `sharedOperand` in evaluation when only a slot value brings it. These rules
   are provisional (Annex C items 124 to 131). `Evaluation::derived` writes the derived record, with
   the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
@@ -125,6 +125,8 @@ the pinned trig on every CI target;
 `tests/boolean.rs` checks the records of a `difference` or `union` whose operands expand other ops
 or stand under a use site, booleans nested to the limit, what `limitRecords` counts, and that a
 boolean does not bake;
+`tests/live_records.rs` reads the process's peak memory, on Linux only, to check that booleans hold
+no copy of an operand that `limitRecords` does not count;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 
 ## Conformance runner

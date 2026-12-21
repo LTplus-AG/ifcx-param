@@ -203,7 +203,8 @@ impl Loader<'_> {
     /// slot input `slot` names requires, since its candidate is known only at evaluation.
     /// A pin that did not resolve to a definition that
     /// loads is reported at `ref`, but where a nested definition passes `limitUseDepth`,
-    /// `limitUseCount` or `limitCost` and this one passes it too, that is reported at `#`.
+    /// `limitUseCount`, `limitCost` or `limitBooleanDepth` and this one passes it too, that is
+    /// reported at `#`.
     pub(super) fn use_op(
         &mut self,
         m: &BTreeMap<String, Value>,
@@ -318,8 +319,11 @@ impl Loader<'_> {
             (_, target, _, _) => {
                 // The empty slot still counts a definition that loaded.
                 if let Some(Target::Ref(d)) = target {
-                    let (uses, cost) = (d.uses, d.cost);
-                    let bounds = Bounds { uses, cost };
+                    let bounds = Bounds {
+                        uses: d.uses,
+                        cost: d.cost,
+                        booleans: d.boolean_depth,
+                    };
                     self.use_past = Some(Past {
                         bounds,
                         errors: Vec::new(),

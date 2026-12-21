@@ -138,9 +138,12 @@ The plain host's `sourceHash` is a different preimage, in the sketch's
 digest; `uses`, each use site of `sourceHash` `uses` to the document digest pinned there; and
 `packages`, each key of `sourceHash` `packages` to that package's document digest. `uses` and
 `packages` are always present, `{}` when empty. `meshes`, the list of distinct mesh digests
-evaluation placed, sorted by code units, is present only when evaluation placed a supplied mesh. A
-mesh is placed when the record set holds its record, in `operands` too, so one that is hidden or
-stands in an empty boolean is not listed (provisional, Annex C item 131).
+step 6 resolved, sorted by code units, is present only when it resolved one. A mesh that is hidden
+or stands in an empty boolean is resolved, so it is listed: a bundle packed from the list evaluates
+again. One behind a false `when` or in a case that is not selected is not resolved and not listed.
+A shared child lists its own meshes in its own record; a hidden one has no record, so its meshes, and
+those of the shared children below it, are listed in the record of the instance that holds its `use`
+(provisional, Annex C item 131).
 `dependencies` is a record member, not a hash; a catalog package, which evaluation never reads, is
 not in it.
 

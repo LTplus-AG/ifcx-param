@@ -12,7 +12,6 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
-use super::expand::placed_digests;
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
@@ -334,7 +333,7 @@ pub struct Evaluation {
     pub(super) entries: Vec<(String, Range<usize>)>,
     /// The first baked child name two partition entries share, and why (provisional).
     pub(super) collision: Option<String>,
-    /// Each supplied mesh placed, by its digest.
+    /// Each supplied mesh step 6 resolved, by its digest, whether or not a record places it.
     pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
@@ -343,6 +342,16 @@ impl Evaluation {
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Vec<Value>, Evaluation)> {
         &self.children
+    }
+
+    /// Adds to `into` every supplied mesh this evaluation resolved, those of its shared children
+    /// included.
+    pub(super) fn resolved(&self, into: &mut BTreeMap<String, Arc<Mesh>>) {
+        let meshes = self.meshes.iter();
+        into.extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
+        for (_, child) in self.children.values() {
+            child.resolved(into);
+        }
     }
 
     /// The identity of each of [`Evaluation::shared_children`], by use site, under the node at
@@ -782,6 +791,8 @@ impl Definition {
             passed: BTreeMap::new(),
             lifted: None,
             fate: Fate::Drawn,
+            unplaced: false,
+            meshes: BTreeMap::new(),
         };
         self.finish(&mut run, trace, context)
     }
@@ -867,14 +878,6 @@ impl Definition {
                 }
             }
         }
-        // The supplied meshes the records place, for bake and `dependencies`: one that is hidden,
-        // or an operand of a boolean that is, is evaluated and not placed.
-        let placed = placed_digests(representations.values().flatten());
-        let meshes = placed.into_iter().filter_map(|d| {
-            let mesh = self.meshes.placed(d)?;
-            Some((d.to_string(), Arc::clone(mesh)))
-        });
-        let meshes = meshes.collect();
         let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
@@ -969,7 +972,7 @@ impl Definition {
                 .collect(),
             entries,
             collision,
-            meshes,
+            meshes: std::mem::take(&mut run.meshes),
         })
     }
 
@@ -1324,6 +1327,12 @@ pub(super) struct Run<'d> {
     /// Where the records of this run go: a non-shared `use` that a boolean names, or that is
     /// hidden, passes that on to the definition it expands.
     pub(super) fate: Fate,
+    /// Whether the failure being returned is a `sharedOperand` whose boolean a run further up
+    /// holds, which gives it its path.
+    pub(super) unplaced: bool,
+    /// Each supplied mesh resolved so far, by its digest, over every non-shared use the instance
+    /// expands, whether or not a record in the record set places it.
+    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
 }
 
 impl Run<'_> {
@@ -1599,7 +1608,7 @@ impl Run<'_> {
 
     /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
     /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
-    /// the pin list at load. Bake takes it from the records.
+    /// the pin list at load. The mesh is kept for bake and `dependencies`.
     fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
         let Val::String(d) = self.eval(digest, path)? else {
             return Err(Self::fail(path.to_string(), "meshDigest"));
@@ -1607,12 +1616,13 @@ impl Run<'_> {
         if !pattern::digest(&d) {
             return Err(Self::fail(path.to_string(), "meshDigest"));
         }
-        if self.def.meshes.placed(&d).is_none() {
+        let Some(mesh) = self.def.meshes.placed(&d) else {
             return Err(Failure::Load {
                 code: "meshUnresolved",
                 path: path.to_string(),
             });
-        }
+        };
+        self.meshes.insert(d.clone(), Arc::clone(mesh));
         Ok(d)
     }
 

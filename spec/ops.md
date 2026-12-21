@@ -89,8 +89,11 @@ Provisional, until the maintainer rules on them:
   there is one, and for an empty operand when there is none (Annex C item 124).
 * Several booleans may name one op, and each takes its own copy of it; an `of` that names one op
   twice is a load error (Annex C item 125).
-* A shared `use` in an operand, at any depth of the ops the operand holds or names, is a load error
-  (Annex C item 128).
+* A shared `use` in an operand, at any depth of the ops the operand holds or names, is a load error.
+  One that only a slot value brings there is the evaluation error `sharedOperand`, at the `of` that
+  names the innermost operand around it, the first in document order when several do. It is raised
+  in step 6 where the shared `use` stands, after its `at`, whatever becomes of the boolean. One that
+  is hidden there or whose `when` is false is no error (Annex C item 128).
 
 #### Revolve orientation
 
@@ -142,7 +145,7 @@ Each geometry call ends in one of these outcomes. "Pending" and "not evaluable" 
 |---|---|---|---|
 | any op whose `when` is false | | yes | |
 | a profile, `block`, `extrude`, `revolve` | a mesh by the [mesh rules](#meshes) | no | a condition in its Fails column (step 6); a point coordinate, outline points included, that is not finite ([Numbers](#numbers)); a polygon whose doubled signed area or extent overflows ([O7](#decisions), an evaluation error); baked output over its limit ([Limits](limits.md#the-table), an evaluation error); a watchdog: pending |
-| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
+| `difference`, `union` | the kernel's mesh, then, in a `union`, its supplied mesh operands, those of nested unions included ([Assembly](#assembly)) | when the kernel returns no triangles, without a rejection or a budget trip, and a `union` has no supplied mesh operand: the call succeeds with none | the kernel rejects the boolean, a work-budget trip aside: an evaluation error at step 7; the kernel's work budget trips: pending ([ADR 0017](../docs/adr/0017-resource-limits.md)); a supplied mesh in a `difference` operand: a load error at step 3, or an evaluation error at step 7 when a `use` brings it |
 | `mesh` | the supplied mesh, placed | no | a malformed digest (step 6); a placed point coordinate that is not finite ([Numbers](#numbers)); an unresolved mesh, or a digest chosen by value that is not on the pin list: `meshUnresolved` at step 6, not evaluable |
 | `group`, `switch`, `repeat` | the results of what they expand | when nothing is expanded | the Fails column, or a failure of what they expand |
 | `use` | the nested geometry, or a generated child | when the nested definition yields none | a nested evaluation error is one of the top-level instance; a nested budget trip leaves it pending |
@@ -383,7 +386,10 @@ basin `Body` is the block's 8 points then the tail's 34: 42 points and 76 triang
 
 A `difference` or `union` contributes the kernel's mesh at its position. Its points and triangles
 are kernel-specific, and a boolean decides no conformance pass (Annex C item 57). In a `union`, a supplied mesh operand skips the boolean: its
-triangles follow the kernel's result of the other operands, in `of` order.
+triangles follow the kernel's result of the other operands, in `of` order. That holds at any depth
+of nested unions, the `union` an operand stands for included: every supplied mesh below a `union`
+skips the kernel, and their triangles follow in the order of the records (provisional, Annex C
+item 124).
 
 For every valid record but a boolean's, these rules give a closed mesh with each triangle
 counter-clockwise seen from outside, before rounding. Rounding can collapse a triangle to zero

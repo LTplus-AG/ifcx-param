@@ -32,11 +32,14 @@ pub(super) fn nodes(node: &Node) -> u64 {
     }
 }
 
-/// Uses(d) and Cost(d) of one definition; Depth(d) is read off its pins ([`super::nest`]).
+/// Uses(d), Cost(d) and Booleans(d) of one definition; Depth(d) is read off its pins
+/// ([`super::nest`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Bounds {
     pub(super) uses: u64,
     pub(super) cost: u64,
+    /// Set where a definition loads, from [`super::boolean::depth`]; [`bounds`] leaves it at 0.
+    pub(super) booleans: u32,
 }
 
 /// A use that failed to load: an empty slot that still adds one use and the bounds of its
@@ -107,6 +110,7 @@ pub(super) fn at_load(target: &Target) -> Bounds {
         Target::Ref(d) => Bounds {
             uses: d.uses.saturating_add(1),
             cost: d.cost,
+            booleans: d.boolean_depth,
         },
         // Counted as its own nodes until step 4 knows its candidate (`spec/limits.md`).
         Target::Slot(_) => Bounds::default(),
@@ -171,5 +175,6 @@ pub(super) fn bounds(
         cost: sum(&cost, envelopes)
             .saturating_add(sum(&cost, entries))
             .saturating_add(outside),
+        booleans: 0,
     }
 }

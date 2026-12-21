@@ -113,12 +113,13 @@ own. Reuse covers the evaluation result only: at each use site the shared child 
 its own parent node, and its generated children take theirs from it
 ([Generated identity](transforms-identity.md#generated-identity)), so two use sites get distinct
 identities. Reuse never crosses top-level instances. Generated children count towards the per-file
-instances-evaluated and vertices-baked limits at every use site that places them, reused or not, and a flex
+instances-evaluated limit at every use site that evaluates them and towards the vertices-baked limit at
+every one that places them, reused or not, and a flex
 case that a per-file limit interrupts gives no result
 ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). When one
 charge exceeds both an instance limit and a per-file limit, the per-file limit applies.
 
-Each placement of a shared child, reused or not, also charges the per-instance limits
+Each use site of a shared child, reused or not, also charges the per-instance limits
 (`limitLookup`, `limitRecords`, `limitOutput`) at its use site, as if it were evaluated there, so
 reuse never shows in a result (ruled 2026-12-18, maintainer). `limitListBytes` does the same, since
 all expanded uses draw from the same per-instance limits
@@ -127,8 +128,10 @@ all expanded uses draw from the same per-instance limits
 The per-file rows count as follows:
 
 * **Instances evaluated**: one for each top-level instance when its evaluation starts, even if it
-  turns out not evaluable, and one for each placement of a generated child, after the bindings and
-  value tests of its `use` and before its own evaluation. A flex case counts none, nor do the
+  turns out not evaluable, and one for each generated child at each use site that evaluates it,
+  reused or not, after the bindings and value tests of its `use` and before its own evaluation. A
+  shared `use` that `emit: false` hides evaluates its child and counts it, though it places none
+  (provisional, Annex C item 126). A flex case counts none, nor do the
   children it generates.
 * **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
 * **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
@@ -165,9 +168,11 @@ A record counts towards `limitRecords` when evaluation makes it, before it is ke
 one an op named in an `of` gives, once each. When the ops of a scope have evaluated, its booleans
 are put together, each after those its operands hold or name. Then each of these counts too, before
 it is made: the `union` a composed operand stands for, 1; a copy of an operand that an earlier
-boolean of the scope has taken, every record in it; and a boolean that is not empty, 1. A hidden
-record counts nothing, nor does a hidden boolean, which takes no operands, and an empty `difference`
-takes none (provisional, Annex C item 125).
+boolean of the scope has taken, every record in it; and a boolean that is not empty, 1. All of a
+scope's are counted before the first is made, so no more records are held than are counted. A
+hidden record counts nothing, nor does a hidden boolean, which takes no operands, and an empty
+`difference` takes none (provisional, Annex C item 125). A hidden shared `use` still evaluates its
+child, whose records count as if it were placed (provisional, Annex C item 126).
 
 ### Counting a mesh
 
