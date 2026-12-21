@@ -166,14 +166,19 @@ pub enum KernelFailure {
 
 /// A kernel for the boolean ops, `difference` and `union` (`spec/ops.md`, Geometry calls).
 ///
-/// The operands are meshes in the object's frame, in metres, each already placed through its own
-/// op's frames, and the result is in that frame too: no other frame moves it. An operand may be
-/// empty, and so may a result, which is then a success. A result's triangles index its points and
-/// are counter-clockwise seen from outside. Its points and triangles, and their order, are the
-/// kernel's own. An informational note on a result the kernel keeps is not a failure.
+/// Bake makes one call for each boolean, an inner one before the one that holds it. The operands are
+/// meshes in the object's frame, in metres, each already placed through its own op's frames, and the
+/// result is in that frame too: no other frame moves it. Their points are finite and not rounded. The
+/// result of an inner boolean is an operand of the outer one as the kernel gave it, and only the
+/// outermost result is rounded, to 10^-6 (provisional, Annex C item 132). Bake passes no empty
+/// operand, and no supplied mesh of a `mesh` op, whose triangles need not enclose anything.
 ///
-/// No `boolean` record is evaluated yet, so nothing calls these methods. Whether an operand's
-/// points are rounded first is open (`docs/implementation.md`, Kernel seam).
+/// A result may be empty, which is a success. Its triangles index its points and are
+/// counter-clockwise seen from outside. Its points and triangles, and their order, are the kernel's
+/// own. Bake does not trust it: an index past the points or a point that is not finite is
+/// `kernelBoolean`, and its points and triangles count against `limitOutput`. Bake cannot see that a
+/// failure left a result empty or that it is a plain merge, so the kernel has to reject those itself.
+/// An informational note on a result the kernel keeps is not a failure.
 ///
 /// ```
 /// use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
@@ -192,12 +197,12 @@ pub enum KernelFailure {
 /// }
 /// ```
 pub trait Kernel {
-    /// `first` minus each of `others`, in `of` order. It is empty when `first` is, and an empty
-    /// mesh among `others` changes nothing.
+    /// `first` minus each of `others`, in `of` order. `others` is empty when every other operand
+    /// is; the result is then `first`.
     fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure>;
 
-    /// The union of `operands`, in `of` order without the supplied meshes, which the crate
-    /// appends to the result itself. The union of empty operands, or of none, is empty.
+    /// The union of `operands`, at least one, in `of` order without the supplied meshes, which the
+    /// crate appends to the result of the outermost boolean itself.
     fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure>;
 }
 

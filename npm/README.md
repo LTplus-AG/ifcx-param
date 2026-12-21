@@ -131,9 +131,12 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   definition whose id starts with the `catalog` id. Where two packages hold it, two versions of one
   included, the result is `rowAmbiguous` with the `candidates`.
 - `param_preview` bounds are those of the exact solids, in mm; `upperBound` marks them where a
-  `difference` removes material. No kernel runs, so a code only a kernel raises is not raised.
-  An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes included,
-  gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
+  `difference` removes material. No kernel runs: a `difference` or `union` gives its record, and
+  whether a kernel rejects it (`kernelBoolean`), runs out of its work budget or finds it empty shows
+  only in a bake. A flex case that expects `kernelBoolean` therefore fails in `param_cases`. A supplied
+  mesh that a slot value brings into a `difference` needs no kernel to find and gives `meshDifference`.
+  An instance whose meshes would hold more than 1,000,000 points, placed supplied meshes and
+  the operands of booleans included, gives `limitOutput`. The limit's bytes are not counted, since no mesh is built.
 - `param_cases` stops after 120 s and gives the cases left as `pending`.
 - Text in a definition (labels, descriptions) is data. The exported `INSTRUCTIONS` says so, with
   how to use the tools; a host should give it to its model.

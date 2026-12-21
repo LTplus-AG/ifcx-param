@@ -3482,6 +3482,126 @@
           ]
         }
       ]
+    },
+    "example.org/test/tray@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/tray",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcSanitaryTerminal",
+      "inputs": {},
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/counter@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "cut",
+              "op": "difference",
+              "of": [
+                "top",
+                "hole"
+              ]
+            },
+            {
+              "id": "top",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "hole",
+              "op": "union",
+              "of": [
+                "basin"
+              ]
+            },
+            {
+              "id": "basin",
+              "op": "use",
+              "slot": "bowl"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/counter-host@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/counter-host",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "bowl": {
+          "type": {
+            "slot": {
+              "class": "IfcSanitaryTerminal",
+              "requires": {}
+            }
+          },
+          "default": {
+            "definition": "example.org/test/tray@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "counter",
+              "op": "use",
+              "shared": true,
+              "ref": {
+                "definition": "example.org/test/counter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "values": {
+                "bowl": "= bowl"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -3755,6 +3875,9 @@
     {"id":"boolean-parts-not-drawn","section":"hashes-records.md#material-partition","note":"only drawn solids join a part or make a key mixed: hidden uses and operands with another material, or with none, change nothing (Annex C items 126 and 129)","definition":"example.org/test/hidden-parts@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/oak"},"uses":{"spare":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"loose":{},"knob":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"trim":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"panel":{}}}},
     {"id":"shared-operand-slot","section":"ops.md#solids","note":"a shared use that a slot value brings into an operand, at the of that names the operand, the first in document order (Annex C item 128)","definition":"example.org/test/clamp@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"sharedOperand","path":"#/representations/0/ops/0/ops/0/of"},"values":{"insert":{"definition":"example.org/test/insert-shared","values":{}}}}},
     {"id":"shared-operand-slot-nested","section":"ops.md#solids","note":"the slot is in a definition the operand uses, which loads on its own, so the of stands in the definition around it (Annex C item 128)","definition":"example.org/test/clamp-mount@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"sharedOperand","path":"#/representations/0/ops/0/of"}}},
-    {"id":"shared-operand-hidden","section":"ops.md#solids","note":"a shared use that emit false hides inside the operand is evaluated and draws nothing into it (Annex C item 128)","definition":"example.org/test/clamp-hidden@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"insert":{"definition":"example.org/test/insert-hidden","values":{}}},"uses":{"held":{},"held/leaf":{}}}}
+    {"id":"shared-operand-hidden","section":"ops.md#solids","note":"a shared use that emit false hides inside the operand is evaluated and draws nothing into it (Annex C item 128)","definition":"example.org/test/clamp-hidden@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"insert":{"definition":"example.org/test/insert-hidden","values":{}}},"uses":{"held":{},"held/leaf":{}}}},
+    {"id":"slot-solid-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a slot value may bring a solid into an operand of a difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"bowl":{"definition":"example.org/test/tray","values":{}}},"uses":{"basin":{}}}},
+    {"id":"slot-mesh-in-difference","section":"../docs/spec-sketch.md#supplied-meshes","note":"a supplied mesh that only a slot value brings into an operand of a difference, here through a union, is the step 7 error at the of of the difference","definition":"example.org/test/counter@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"#/representations/0/ops/0/of"}}},
+    {"id":"slot-mesh-in-shared-difference","section":"evaluation.md#canonical-order","note":"the same error in a generated child, at its use site","definition":"example.org/test/counter-host@1.0.0","flex":{"values":{"bowl":{"definition":"example.org/test/basin-fixed@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"meshDifference","path":"counter#/representations/0/ops/0/of"}}}
   ]
 }

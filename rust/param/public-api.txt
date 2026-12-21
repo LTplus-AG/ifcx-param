@@ -84,9 +84,6 @@ pub ifcx_param::definition::BakeError::Pending::path: alloc::string::String
 pub ifcx_param::definition::BakeError::Rejected
 pub ifcx_param::definition::BakeError::Rejected::path: alloc::string::String
 pub ifcx_param::definition::BakeError::Rejected::reason: alloc::string::String
-pub ifcx_param::definition::BakeError::Unsupported
-pub ifcx_param::definition::BakeError::Unsupported::path: alloc::string::String
-pub ifcx_param::definition::BakeError::Unsupported::what: &'static str
 impl ifcx_param::definition::BakeError
 pub fn ifcx_param::definition::BakeError::marker(&self) -> core::option::Option<ifcx_param::jcs::Value>
 impl core::clone::Clone for ifcx_param::definition::BakeError

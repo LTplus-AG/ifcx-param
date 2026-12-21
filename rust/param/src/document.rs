@@ -6,7 +6,7 @@
 //! form, describe what an author or a flex panel edits, and flex it. The same module backs the
 //! JavaScript bindings of this repository's npm package and the `ifcx-param` export of
 //! `@ifc-lite/wasm`, so both expose the same functions. It holds no kernel: flex returns
-//! procedural records, not meshes.
+//! procedural records, not meshes, and neither `kernelBoolean` nor a kernel's budget trip.
 //!
 //! Everything a caller reads is JSON ([`Value`]), so a binding passes it through as text:
 //! [`Document::describe`], [`Flex::to_json`] and [`report`]. A diagnostic is the spec's

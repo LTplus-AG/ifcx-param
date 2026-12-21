@@ -54,7 +54,8 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   is exceeded, the instance being evaluated and the rest give `InstanceFailure::Stopped`, and
   `FileRun::stopped` names the limit and the instance. The per-file wall time is the host's: it
   drops the iterator between instances, and stops an evaluation through `Resolve::exhausted`.
-  `limitOutput` bounds a bake, which has no such stop.
+  `limitOutput` bounds a bake, which has no such stop, and the kernel's own budget each of its
+  calls.
   A private watchdog counts actual lookup scans across the evaluation, including scans
   for unread derived values and diagnostics. It allows 1,000,000,000 lookup units and
   returns `Pending` before a scan would exceed that total. Each top-level evaluation starts
@@ -81,12 +82,15 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   rounds them. A `BakedChild` keeps its mesh packed: `write_attributes` streams its attributes as
   RFC 8785 text, and `to_attributes` builds them as `jcs::Value`s, which take several times the
   memory. A supplied mesh is placed and rounded the same way. A `difference` or `union` loads and
-  evaluates to its record, which holds the records of its operands; baking one gives
-  `BakeError::Unsupported`, so nothing calls the `kernel::Kernel` a bake takes. An operand that is a
+  evaluates to its record, which holds the records of its operands; baking it
+  calls the host's `kernel::Kernel` once for each boolean, with the operands placed and unrounded, and
+  checks and rounds what it returns. A rejection is `BakeError::Rejected` (`kernelBoolean`) and a spent
+  work budget `BakeError::Pending`. A supplied mesh in a `union` never reaches the kernel, and one that a
+  slot value brings into a `difference` is `meshDifference`. An operand that is a
   `group`, `switch`, `repeat` or non-shared `use` enters as the `union` of its records, or as the
   one record it has. Booleans nest at most 256 deep (`limitBooleanDepth`). A shared `use` in an
   operand is a load error, and `sharedOperand` in evaluation when only a slot value brings it. These rules
-  are provisional (Annex C items 124 to 131). `Evaluation::derived` writes the derived record, with
+  are provisional (Annex C items 124 to 134). `Evaluation::derived` writes the derived record, with
   the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
@@ -117,14 +121,15 @@ partition and `sourceHash` digests the reference emitter computed, on every CI t
 derived record (but `sourceHash` and `context`) match the stored ones, the basin's envelopes, ports
 and dependencies match, and its `Body` digest, which predates the mesh rules, is pinned; it also
 checks limitOutput, rounding, ports and the bake order;
-`tests/memory.rs` bakes and writes two instances near the byte limit under a cap on the memory they
-allocate;
+`tests/memory.rs` bakes and writes two instances near the byte limit, and takes a document's digest,
+under a cap on the memory they allocate;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;
 `tests/boolean.rs` checks the records of a `difference` or `union` whose operands expand other ops
-or stand under a use site, booleans nested to the limit, what `limitRecords` counts, and that a
-boolean does not bake;
+or stand under a use site, booleans nested to the limit, what `limitRecords` counts, and their
+bake with a test kernel that is exact for boxes: the calls and their operands, empty operands and
+results, a kernel that fails or returns a bad mesh, supplied meshes and what counts against the limits;
 `tests/live_records.rs` reads the process's peak memory, on Linux only, to check that booleans hold
 no copy of an operand that `limitRecords` does not count;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.

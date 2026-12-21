@@ -7,7 +7,7 @@
 #![allow(dead_code)]
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use ifcx_param::definition::{Evaluation, Failure, Meshes, Resolve};
 use ifcx_param::document::Document;
@@ -155,7 +155,7 @@ pub fn object(json: &str) -> BTreeMap<String, Value> {
     }
 }
 
-/// A kernel no record reaches: only booleans take one, and none is evaluated yet.
+/// A kernel for what has no boolean: a call fails the test.
 pub struct NoKernel;
 
 impl Kernel for NoKernel {
@@ -166,6 +166,141 @@ impl Kernel for NoKernel {
     fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
         panic!("only a boolean makes a kernel call")
     }
+}
+
+/// A kernel that answers each call with the next of the results given, and panics past the last.
+pub struct Scripted(pub VecDeque<Result<Mesh, KernelFailure>>);
+
+impl Scripted {
+    pub fn new(results: impl IntoIterator<Item = Result<Mesh, KernelFailure>>) -> Self {
+        Self(results.into_iter().collect())
+    }
+
+    fn next(&mut self) -> Result<Mesh, KernelFailure> {
+        self.0.pop_front().expect("a call past the script")
+    }
+}
+
+impl Kernel for Scripted {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.next()
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.next()
+    }
+}
+
+/// Booleans of closed meshes whose faces all lie in axis planes, such as blocks in unturned
+/// frames, and a record of the calls. The operands' coordinates cut space into cells, each inside
+/// or outside a mesh as a whole, and the result is the faces between the cells kept and the rest.
+/// Every coordinate of a result is one of an operand's, so nothing is rounded.
+#[derive(Default)]
+pub struct Boxes {
+    /// Each call in order: `difference` or `union`, and its operands.
+    pub calls: Vec<(&'static str, Vec<Mesh>)>,
+}
+
+impl Boxes {
+    fn keep(
+        &mut self,
+        name: &'static str,
+        operands: Vec<Mesh>,
+        keep: impl Fn(&[bool]) -> bool,
+    ) -> Result<Mesh, KernelFailure> {
+        let levels = [0, 1, 2].map(|axis| {
+            let points = operands.iter().flat_map(|mesh| &mesh.points);
+            let mut levels: Vec<f64> = points.map(|p| p[axis]).collect();
+            levels.sort_by(f64::total_cmp);
+            levels.dedup();
+            levels
+        });
+        let cells = levels.each_ref().map(|l| l.len().saturating_sub(1));
+        let kept = |cell: [usize; 3]| {
+            // Off the diagonals of the faces, whose corners are levels.
+            let mut at = [0.31, 0.43, 0.59];
+            for axis in 0..3 {
+                let [a, b] = [0, 1].map(|end| levels[axis][cell[axis] + end]);
+                at[axis] = a + (b - a) * at[axis];
+            }
+            let inside: Vec<bool> = operands.iter().map(|mesh| inside(mesh, at)).collect();
+            keep(&inside)
+        };
+        let mut mesh = Mesh::default();
+        let mut index = BTreeMap::new();
+        for i in 0..cells[0] {
+            for j in 0..cells[1] {
+                for k in 0..cells[2] {
+                    let cell = [i, j, k];
+                    if !kept(cell) {
+                        continue;
+                    }
+                    for axis in 0..3 {
+                        for end in [0, 1] {
+                            let mut next = cell;
+                            next[axis] = (cell[axis] + end * 2).wrapping_sub(1);
+                            if next[axis] < cells[axis] && kept(next) {
+                                continue;
+                            }
+                            // Counter-clockwise seen from the positive end of the axis.
+                            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                            let mut face = [[0, 0], [1, 0], [1, 1], [0, 1]].map(|[a, b]| {
+                                let mut corner = cell;
+                                corner[axis] += end;
+                                corner[u] += a;
+                                corner[v] += b;
+                                *index.entry(corner).or_insert_with(|| {
+                                    let point = [0, 1, 2].map(|axis| levels[axis][corner[axis]]);
+                                    mesh.points.push(point);
+                                    mesh.points.len() as u32 - 1
+                                })
+                            });
+                            if end == 0 {
+                                face.reverse();
+                            }
+                            let [a, b, c, d] = face;
+                            mesh.triangles.extend([[a, b, c], [a, c, d]]);
+                        }
+                    }
+                }
+            }
+        }
+        self.calls.push((name, operands));
+        Ok(mesh)
+    }
+}
+
+impl Kernel for Boxes {
+    fn difference(&mut self, first: &Mesh, others: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        let operands = [std::slice::from_ref(first), others].concat();
+        self.keep("difference", operands, |inside| {
+            inside[0] && !inside[1..].contains(&true)
+        })
+    }
+
+    fn union(&mut self, operands: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        self.keep("union", operands.to_vec(), |inside| inside.contains(&true))
+    }
+}
+
+/// Whether `mesh`, its faces in axis planes, holds `at`: the faces across x before it do not cancel.
+fn inside(mesh: &Mesh, at: [f64; 3]) -> bool {
+    let mut winding = 0;
+    for t in &mesh.triangles {
+        let [a, b, c] = t.map(|i| mesh.points[i as usize]);
+        let flat = |axis: usize| a[axis] == b[axis] && b[axis] == c[axis];
+        assert!((0..3).any(flat), "a face in no axis plane");
+        if !flat(0) || a[0] > at[0] {
+            continue;
+        }
+        let side = |p: [f64; 3], q: [f64; 3]| {
+            (q[1] - p[1]) * (at[2] - p[2]) - (q[2] - p[2]) * (at[1] - p[1])
+        };
+        let sides = [side(a, b), side(b, c), side(c, a)];
+        winding += i32::from(sides.iter().all(|s| *s > 0.0));
+        winding -= i32::from(sides.iter().all(|s| *s < 0.0));
+    }
+    winding != 0
 }
 
 /// Each directed edge once and its reverse once: the mesh is closed and consistently wound.

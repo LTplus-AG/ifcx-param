@@ -111,7 +111,7 @@ impl Walk {
 }
 
 /// `record` and every record in its `operands`, at any depth. Iterative.
-fn nested(record: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn nested(record: &Value) -> impl Iterator<Item = &Value> {
     let mut stack = vec![record];
     std::iter::from_fn(move || {
         let record = stack.pop()?;

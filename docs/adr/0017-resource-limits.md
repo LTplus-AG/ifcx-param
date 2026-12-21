@@ -84,8 +84,9 @@ that copies a name was tried and dropped: every new copy needed its own charge. 
 [watchdog](../../spec/limits.md#watchdogs-and-per-file-limits) covers what the limits leave open.
 
 Provisional, 2026-12-22, for the maintainer to rule: booleans nest at most 256 deep
-(`limitBooleanDepth`, item 127), and `limitRecords` counts every record a boolean holds, each copy
-before it is made (item 125).
+(`limitBooleanDepth`, item 127), `limitRecords` counts every record a boolean holds, each copy
+before it is made (item 125), and `limitOutput` counts the operands' meshes and every result the
+kernel returns (item 133).
 
 Intake caps apply before parsing, canonical hashing, composition or upload. An over-limit
 payload is not rendered, even as fallback. A load or evaluation error shows the stored baked

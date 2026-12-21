@@ -745,6 +745,50 @@ const long = 'a'.repeat(60);
   assert.deepEqual(codes(t.param_print({ doc, form: 'canonical' })), ['limitEmbedded']);
 });
 
+test('a boolean gives its record without a kernel, and no code that only a kernel raises', () => {
+  const ops = [{ op: 'difference', id: 'cut', of: ['plate', 'hole'] }, block({ id: 'plate' }), block({ id: 'hole', x: ['= 50 mm', '= 150 mm'] })];
+  const [shown] = ok(t.param_preview({ doc: source(body(...ops)) })).representations;
+  assert.deepEqual([shown.records, shown.bounds], [1, { min: [0, 0, 0], max: [100, 200, 300], upperBound: true }]);
+  const cases = [{ values: {}, expect: { error: 'kernelBoolean', geometry: 'none' } }, { values: {}, expect: {} }];
+  const r = t.param_cases({ doc: source({ ...body(...ops), flex: cases }) });
+  assert.deepEqual(r.cases.map((c) => [c.pass, c.mismatches]), [[false, ['/error', '/geometry']], [true, []]]);
+});
+
+test('a supplied mesh that a slot value brings into a difference is meshDifference', () => {
+  const { digest } = evaluator.digest(MESH);
+  const candidate = (name, op) => {
+    const loaded = evaluator.load({ ...source(body(op)), id: `example.org/test/${name}` }, [], { meshes: [MESH] });
+    assert.ok(loaded.ok, JSON.stringify(loaded));
+    const text = loaded.document.canonical;
+    return { text, ref: { definition: `example.org/test/${name}@1.0.0`, digest: evaluator.digest(text).digest } };
+  };
+  const basin = candidate('basin', { op: 'mesh', id: 'bowl', digest });
+  const tray = candidate('tray', block({ id: 'tray' }));
+  const own = toolsOver([MESH, basin.text, tray.text]);
+  const doc = source({
+    inputs: { s: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, default: tray.ref } },
+    ...body({ op: 'difference', id: 'cut', of: ['plate', 'part'] }, block({ id: 'plate' }), { op: 'use', id: 'part', slot: 's' }),
+    flex: [{ values: { s: basin.ref }, expect: { error: 'meshDifference', geometry: 'none' } }, { values: {}, expect: {} }],
+  });
+  assert.equal(ok(own.param_preview({ doc })).representations[0].records, 1);
+  const r = own.param_preview({ doc, values: { s: basin.ref } });
+  const { kind, code, path } = r.diagnostics[0].diagnostic;
+  assert.deepEqual([r.ok, kind, code, path], [false, 'evaluation', 'meshDifference', '#/representations/0/ops/0/of']);
+  assert.deepEqual(own.param_cases({ doc }).summary, { cases: 2, passed: 2, failed: 0, pending: 0 });
+});
+
+test('param_preview counts the operands of a boolean against limitOutput', () => {
+  const points = Array.from({ length: 100_000 }, (_, i) => [i % 100, (i / 100) % 100, i / 1000]);
+  const text = JSON.stringify({ faceVertexIndices: [0, 1, 2], points });
+  const { digest } = evaluator.digest(text);
+  const tools = toolsOver([text]);
+  const join = (n) => tools.param_preview({ doc: source(body(
+    { op: 'union', id: 'all', of: ['row'] }, { op: 'repeat', id: 'row', count: `= ${n}`, max: 20, index: 'i', body: { op: 'mesh', id: 'part', digest } },
+  )) });
+  assert.equal(ok(join(10)).representations[0].records, 1);
+  assert.deepEqual(codes(join(11)), ['limitOutput']);
+});
+
 test('param_preview stops at the vertices of limitOutput', () => {
   const points = Array.from({ length: 100_000 }, (_, i) => [i % 100, (i / 100) % 100, i / 1000]);
   const text = JSON.stringify({ faceVertexIndices: [0, 1, 2], points });

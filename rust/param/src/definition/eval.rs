@@ -700,7 +700,13 @@ impl Definition {
                 flex.uris.insert(id.as_str());
             }
         }
-        self.run(&values, Some(&flex), profile, context, resolver, trace)
+        let evaluation = self.run(&values, Some(&flex), profile, context, resolver, trace)?;
+        // The one error of step 7 that is found without a kernel or a mesh, apart from
+        // `limitOutput`.
+        match evaluation.mesh_difference() {
+            Some(path) => Err(Run::fail(path, "meshDifference")),
+            None => Ok(evaluation),
+        }
     }
 
     /// Evaluates, filling `trace`. `flex` is `Some` for flex values only, where a material left

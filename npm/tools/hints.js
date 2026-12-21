@@ -115,7 +115,7 @@ const HINTS = {
   partMaterial: ['Give solids of different materials different part names, or bind the used definition\'s material to the parent\'s.'],
   sharedOperand: ['Choose a slot value whose definition holds no shared use, or take the slot\'s use out of the boolean\'s of.'],
   slotCycle: ['Choose a slot value whose definition does not lead back to this one.'],
-  meshDifference: ['Take the supplied mesh out of the difference: cut solids only, and place the mesh beside them.'],
+  meshDifference: ['Take the supplied mesh out of the difference: cut solids only, and place the mesh beside them. When a slot value brings it, choose one whose definition holds no mesh.'],
   kernelBoolean: ['Simplify the operands: let them overlap clearly, with no shared faces.'],
   limitFileBytes: ['Split the IFCX file.'],
   limitEmbedded: ['Make the document smaller than 4 MiB: move tables to data packages, or supply a lighter mesh.'],

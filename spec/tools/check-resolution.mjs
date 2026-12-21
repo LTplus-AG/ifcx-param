@@ -261,19 +261,19 @@ const consumed = (doc, id) => {
   if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
   return consumedBy.get(doc).has(id);
 };
-// The records these nodes draw where they stand, each as {split, mesh}: whether it has a part and
-// whether it places a supplied mesh.
+// The records these nodes draw where they stand, each as {split, mesh, cut}: whether it has a part,
+// whether it places a supplied mesh and the path of the first `of` that takes one into a `difference`.
 const drawnOf = (nodes) => nodes.filter(({ op, named }) => op.emit !== false && !named).flatMap(given);
 // Those one op gives, whatever its `emit`. A `difference` whose first operand is empty and a `union`
 // of empty ones give none (O6).
-function given({ op, scope, split, empty, kids }) {
+function given({ op, scope, split, empty, kids, at }) {
   if (kids) return drawnOf(kids);
   if (op.of === undefined) return empty ? [] : [{ split, mesh: op.op === 'mesh' }];
   const operands = op.of.map((id) => (scope.has(id) ? given(scope.get(id)) : []));
   if (operands.every((o) => !o.length) || (op.op === 'difference' && !operands[0].length)) return [];
   const mesh = operands.flat().some((r) => r.mesh);
-  if (mesh && op.op === 'difference') unsupported('a supplied mesh in an operand of a difference, which step 7 finds');
-  return [{ split, mesh }];
+  const cut = operands.flat().find((r) => r.cut)?.cut ?? (mesh && op.op === 'difference' ? `${at}/of` : undefined);
+  return [{ split, mesh, cut }];
 }
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
@@ -293,7 +293,7 @@ function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
   const named = consumed(ctx.doc, op.id);
   const fate = named ? 'operand' : op.emit === false ? 'hidden' : ctx.fate;
-  const node = { op, named, scope: ctx.scope, split: false, empty: false, ...(!SOLIDS.has(op.op) && { kids: [] }) };
+  const node = { op, named, scope: ctx.scope, split: false, empty: false, at: fp(ctx, ptr), ...(!SOLIDS.has(op.op) && { kids: [] }) };
   if (!PROFILES.has(op.op)) {
     ctx.nodes.push(node);
     if (op.id !== undefined) ctx.scope.set(op.id, node);
@@ -409,12 +409,15 @@ function geometry(ctx, only) {
     const holds = rep.when === undefined || evalAt(sub, rep.when, `${base}/when`);
     if (holds) rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
     if (only !== undefined) return;
-    drawnOf(sub.nodes).forEach(({ split }) => noteMix(sub, split));
+    drawnOf(sub.nodes).forEach(({ split, cut }) => { noteMix(sub, split); ctx.baked.cut ??= cut; });
     const m = ctx.mixes.get(key);
     if (holds && m?.split && m.unsplit && m.at === null) m.at = `${base}/ops`;
     if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
   });
 }
+// The first `meshDifference` of step 7, which needs no kernel: the instance's own, then each generated
+// child's in the order of their use sites (evaluation.md, Canonical order item 5).
+const meshDifference = ({ cut, children }) => cut ?? children.map(meshDifference).find(Boolean);
 // The outputs: `ifc.occurrence`, then, for a shared child, its own `ifc.type` (Annex C item 33).
 function outputs(ctx, shared = false) {
   for (const id of sorted(ctx.doc.interface?.ports)) {
@@ -467,7 +470,8 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, baked: { children: [] } };
+  if (op.shared === true && ctx.fate === 'drawn') ctx.baked.children.push(sub.baked);
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -477,14 +481,16 @@ function expandUse(ctx, op, ptr) {
     outputs(sub, true);
   } else geometry(sub, ctx.key);
 }
-// Steps 5, 6 and the outputs for resolved root values.
+// Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn' };
+  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', baked: { children: [] } };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
   geometry(ctx);
   outputs(ctx);
+  const cut = meshDifference(ctx.baked);
+  if (cut) throw new Failure({ kind: 'evaluation', code: 'meshDifference', path: cut });
   result.uses = ctx.uses;
 }
 

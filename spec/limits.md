@@ -74,7 +74,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
 | Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
-| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
+| Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes, the operands of booleans and the kernel's results included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
 ([Splitting](../docs/spec-sketch.md#tables-and-data-packages)). An op named in an `of` is consumed:
@@ -197,6 +197,15 @@ and leaves its instance pending. One that exceeds `limitOutput` alone fails its 
 meshes are not counted. A mesh whose points [Solids](ops.md#solids-1) fixes needs no kernel, so no
 kernel failure changes its count. The mesh of a boolean is counted
 when the kernel returns it, and an empty one counts nothing.
+
+Provisional, until the maintainer rules (Annex C item 133): what a boolean makes on the way to its
+result counts too, so these limits bound the meshes that are alive at once and what all the kernel
+calls of an instance are given. The points of each operand mesh, and those of an inner boolean's
+result, count as in 1 when the mesh is made, at the op it comes from. Their bytes do not count, since
+no baked node stores them. Instead the triangles of every result the kernel returns, an inner one or
+not, count at 6 bytes each, the least that three indices take, and those of an instance must fit the
+bytes of `limitOutput`. This test follows the count of the result's points. A supplied mesh in a
+`union` is counted once, as any placed one, when it is appended.
 
 ## The static recurrence
 

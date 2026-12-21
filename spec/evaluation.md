@@ -122,11 +122,15 @@ in parallel. Three rules fix what it observes:
    then its members in name order, a frame's members in name order; the properties in key order;
    the attributes of `ifc.occurrence` in name order. A shared child then evaluates its own
    `ifc.type` attributes in name order at the same use site (Annex C item 33).
-5. **Step 7, mesh.** Per representation in the order of step 3: `meshDifference` before any kernel
-   work, then each boolean the kernel performs and each mesh coordinate that is not finite, in op
-   order. Mesh the parent first, then its shared children in the order their use sites were
-   evaluated. Apply this order recursively to each child (Annex C item 53). Each mesh is counted
-   against `limitOutput` before the next is made ([Counting a mesh](limits.md#counting-a-mesh)).
+5. **Step 7, mesh.** The first `meshDifference` of the instance, over its representations in the
+   order of step 3 and its envelopes, at the `of` of the `difference`, an inner one before the one
+   that holds it, before any kernel work of the instance. Then, per representation in the same
+   order, each boolean the kernel performs and each mesh coordinate that is not finite, in op order.
+   A boolean meshes all its operands in `of` order, an inner boolean with its kernel call included,
+   and then makes its own call (provisional, Annex C item 132). Mesh the parent first, then its
+   shared children in the order their use sites were evaluated. Apply this order recursively to each
+   child (Annex C item 53). Each mesh is counted against `limitOutput` before the next is made
+   ([Counting a mesh](limits.md#counting-a-mesh)).
 
 Ids, keys and member names are ordered as RFC 8785 orders object members, by UTF-16 code units.
 The geometry arguments and the errors that do not fail an instance are those of rule 3 under
