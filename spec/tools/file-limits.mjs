@@ -9,8 +9,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
-import { bake as place, block as blockMesh } from './geometry.mjs';
-import { evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
+import { bake as place, block as blockMesh, extrude, revolve } from './geometry.mjs';
+import * as trig from './trig.mjs';
+import { EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
 
@@ -30,7 +31,10 @@ const PER_INSTANCE = {
   bytes: ['limitOutput', column('| Baked output |', 4)[1]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
+  listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
+  records: ['limitRecords', column('| Emitted records |', 4)[0]],
 };
+const LIMIT_STRING = column('| String length |', 4)[0];
 
 // ---- Definitions, each with the charges the cases below count on ----
 
@@ -78,6 +82,43 @@ define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
 define('host', [{ op: 'use', id: 'a', slot: 's' }, { op: 'use', id: 'b', slot: 's' }], {
   inputs: { s: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, optional: true } },
 });
+const counters = (...ids) => Object.fromEntries(ids.map((id) => [id, { type: 'integer', scope: 'instance', default: 0 }]));
+// 128 × n lists of 128 elements, 1,024 bytes each, and m of one element, 8 bytes: the keys of lookups
+// in tables of one row.
+const table = (k) => {
+  const keys = Array.from({ length: k }, (_, i) => `k${i}`);
+  const each = (v) => Object.fromEntries([...keys, 'v'].map((c) => [c, v]));
+  return { keys, columns: each({ role: 'lookup', type: 'integer' }), rows: { r0: each(0) } };
+};
+const listing = (id, name, k) => ({ op: 'group', id, when: `= lookup(${name}, [${Array(k).fill(0)}], "v", "exact") == 1`, ops: [] });
+define('lists', [
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 128,
+    body: { op: 'repeat', id: 's', index: 'j', count: 128, max: 128, body: listing('g', 'wide', 128) } },
+  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: listing('h', 'narrow', 1) },
+], { inputs: counters('n', 'm'), tables: { wide: table(128), narrow: table(1) } });
+// 10 × n blocks and m more, a record each.
+define('blocks', [
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10_000, body: { op: 'repeat', id: 's', index: 'j', count: 10, max: 10, body: block('a') } },
+  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('b') },
+], { inputs: counters('n', 'm') });
+// Two placements of each, only the second with m.
+for (const name of ['lists', 'blocks']) {
+  define(`${name}-twice`, [shared('a', name, { values: { n: '= n' } }), shared('b', name, { values: { n: '= n', m: '= m' } })], { inputs: counters('n', 'm') });
+}
+// 6,250 × n hollow extrudes of 16 vertices and m more; then, with `odd`, a triangle's extrude of 6
+// vertices and its revolve of 9 rings of 3. The coordinates are short, so the bytes stay within
+// their limit.
+const triangle = (id) => ({ op: 'polygon', id, points: '= [[0 m, 0 m], [1 m, 0 m], [0 m, 1 m]]' });
+const hollow = (id) => ({ op: 'extrude', id, depth: '= 1 m', profile: { op: 'rectangleHollow', id: `${id}p`, x: '= 4 m', y: '= 4 m', wall: '= 1 m' } });
+define('hollows', [
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10, body: { op: 'repeat', id: 's', index: 'j', count: 6250, max: 6250, body: hollow('a') } },
+  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 6250, body: hollow('b') },
+  { op: 'group', id: 'g', when: '= odd', ops: [
+    { op: 'extrude', id: 'c', depth: '= 1 m', profile: triangle('cp') }, { op: 'revolve', id: 'd', angle: '= 45 deg', profile: triangle('dp') }] },
+], { inputs: { ...counters('n', 'm'), odd: { type: 'boolean', scope: 'instance', default: false } } });
+// Reads the string a slot value gives its input.
+define('reads', [{ op: 'group', id: 'g', when: '= s == "x"', ops: [] }], { inputs: { s: { type: 'string', scope: 'instance', default: '' } } });
+define('holder', [{ op: 'use', id: 'a', slot: 's' }], { inputs: definitions[pin('host')].inputs });
 // Three checks: one that looks up 10,000 units, one that fails, and one that looks up again.
 const found = { expr: `= lookup(t, ["${PROBE}"], "v", "exact") == 1`, severity: 'error', message: { en: 'found' } };
 define('checked', [block('a')], {
@@ -144,6 +185,29 @@ add('cost-both-limits', { cost: 10_000_005 }, costBoth, [pending('a'), pending('
 const checks = [at('a', 'checked'), at('b', 'one')];
 add('failed-check-ends-charges', { lookup: 10_000 }, checks, [failed('a'), ok('b', 8)]);
 add('lookup-before-failed-check', { lookup: 9_999 }, checks, [pending('a'), pending('b')], stop('lookup', 'a'));
+// The per-instance limits with no per-file counterpart, and the vertices of limitOutput. The instance
+// past a limit trips it at its last charge, by the least a charge can add: 8 bytes of a list, a
+// record, a vertex. It alone fails. `COUNTS` holds what the instance of each case must count.
+const COUNTS = {};
+const boundary = (id, name, within, past, code, n = 0) => {
+  add(`${id}-at-instance-limit`, null, [at('a', name, within)], [ok('a', n)]);
+  add(`${id}-past-instance-limit`, null, [at('a', name, past), at('b', 'one')], [failed('a', code), ok('b', 8)]);
+};
+const metered = (limit, least, id, name, within, past, n) => {
+  const [code, max] = PER_INSTANCE[limit];
+  boundary(id, name, within, past, code, n);
+  COUNTS[`${id}-at-instance-limit`] = [limit, max];
+  COUNTS[`${id}-past-instance-limit`] = [limit, max + least];
+};
+metered('listBytes', 8, 'list-bytes', 'lists', { n: 128 }, { n: 128, m: 1 });
+metered('listBytes', 8, 'shared-list-bytes', 'lists-twice', { n: 64 }, { n: 64, m: 1 });
+metered('records', 1, 'records', 'blocks', { n: 10_000 }, { n: 10_000, m: 1 }, 800_000);
+metered('records', 1, 'shared-records', 'blocks-twice', { n: 5000 }, { n: 5000, m: 1 }, 800_000);
+metered('vertices', 1, 'vertices', 'hollows', { n: 10 }, { n: 9, m: 6248, odd: true }, 1_000_000);
+// limitString on a string an expression reads from a slot value, which starts with a character
+// outside the BMP: the length is in code points.
+const held = (n) => ({ s: { ...ref('reads'), values: { s: '\u{1f600}' + 'a'.repeat(n - 1) } } });
+boundary('slot-string', 'holder', held(LIMIT_STRING), held(LIMIT_STRING + 1), 'limitString');
 
 const FIELDS = {
   format: 'ifcx-param-file-limit-vectors/1',
@@ -181,46 +245,60 @@ const nodes = (x) => {
 // Cost(o) and Cost(d) of the static recurrence, every op weighing 1; `slots` maps a slot input to
 // its candidate.
 const costOf = (op, slots) => {
-  const { ops, body, ...own } = op;
-  const inner = { block: () => 0, group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * costOf(body, slots),
+  const { ops, body, profile, ...own } = op;
+  const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
+  const inner = { block: leaf, polygon: leaf, rectangleHollow: leaf, extrude: swept, revolve: swept,
+    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * costOf(body, slots),
     use: () => costOfDefinition(docs[op.ref?.definition ?? slots[op.slot].definition], {}) }[op.op] ?? unknown(op.op);
   return 1 + nodes(own) + inner();
 };
 const costOfDefinition = (d, slots) => d.representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
 
-// Evaluates an expression for `get`, and gives the units of each lookup it makes: R × (K + L).
-function* lookupsOf(n, d, ev) {
+// The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
+// lookup, R × (K + L).
+function* chargesOf(n, d, ev) {
   if (!isAstNode(n) || n.op === 'lit') return;
-  if (['if', '&&', '||'].includes(n.op)) unknown('a lookup a branch may skip');
+  if (['if', '&&', '||'].includes(n.op)) unknown('a charge a branch may skip');
+  if (n.op === 'list') yield ['listBytes', 8 * n.args.length];
   if (n.op === 'lookup') {
     const [table, keys] = n.args;
+    yield* chargesOf(keys, d, ev);
     const t = d.tables[isAstNode(table) ? table.args[0] : table];
     const length = ev(keys).reduce((s, k) => s + (typeof k === 'string' ? [...k].length : 0), 0);
-    yield Object.keys(t.rows).length * (t.keys.length + length);
+    yield ['lookup', Object.keys(t.rows).length * (t.keys.length + length)];
     return;
   }
-  for (const a of n.args) yield* lookupsOf(a, d, ev);
+  for (const a of n.args) yield* chargesOf(a, d, ev);
 }
 
-// Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its blocks and,
+// The mesh of each solid op, from its evaluated members.
+const SOLIDS = { block: blockMesh, extrude, revolve };
+// Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its solids and,
 // in `children`, the same of each shared child. A failed check ends them.
 function* expand(d, values, out) {
   const { ev } = evaluator(d, values);
-  const read = function* (n) { for (const units of lookupsOf(n, d, ev)) yield ['lookup', units]; return ev(n); };
+  const read = function* (n) { yield* chargesOf(n, d, ev); return ev(n); };
+  // A solid or its profile with its expressions evaluated.
+  const evaluated = function* (o) {
+    const got = {};
+    for (const [k, v] of Object.entries(o)) got[k] = isAstNode(v) ? yield* read(v) : k === 'profile' ? yield* evaluated(v) : v;
+    return got;
+  };
   for (const id of Object.keys(d.checks ?? {}).sort()) if (!(yield* read(d.checks[id].expr))) yield ['check', 1];
   const run = function* (op) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
-    if (op.op === 'block') out.blocks.push({ x: ev(op.x), y: ev(op.y), z: ev(op.z) });
+    if (Object.hasOwn(SOLIDS, op.op)) { out.solids.push(yield* evaluated(op)); yield ['records', 1]; }
     else if (op.op === 'group') for (const o of op.ops) yield* run(o);
     else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* run(op.body); }
-    else if (op.op === 'use' && op.ref) {
-      const bound = {};
+    else if (op.op === 'use') {
+      const { definition, values: set } = op.ref ?? values[op.slot];
+      const bound = { ...set };
       for (const [k, n] of Object.entries(op.values ?? {})) bound[k] = yield* read(n);
-      if (!op.shared) { yield* expand(docs[op.ref.definition], bound, out); return; }
+      if (!op.shared) { yield* expand(docs[definition], bound, out); return; }
       yield ['instances', 1];
-      const child = { blocks: [], children: [] };
+      const child = { solids: [], children: [] };
       out.children.push(child);
-      yield* expand(docs[op.ref.definition], bound, child);
+      yield* expand(docs[definition], bound, child);
     } else unknown(op.op);
   };
   for (const op of d.representations[0].ops) yield* run(op);
@@ -229,8 +307,8 @@ function* expand(d, values, out) {
 // instance has one baked node, whose stored mesh grows by each mesh in turn.
 function* bake(out) {
   let before = 0;
-  for (const b of out.blocks) {
-    const mesh = place(blockMesh(b), []);
+  for (const solid of out.solids) {
+    const mesh = place(SOLIDS[solid.op](solid, trig), []);
     yield ['vertices', mesh.points.length];
     const faceVertexIndices = mesh.faceVertexIndices.map((i) => i + before);
     // A list appended to another drops its brackets and gains a comma.
@@ -242,7 +320,7 @@ function* bake(out) {
 }
 function* charges({ definition, values = {} }) {
   const d = docs[definition];
-  const out = { blocks: [], children: [] };
+  const out = { solids: [], children: [] };
   yield ['instances', 1];
   yield ['cost', costOfDefinition(d, values)];
   yield* expand(d, values, out);
@@ -253,24 +331,30 @@ function outcome({ limits, instances: list }) {
   const most = { ...PER_FILE, ...limits };
   const file = { instances: 0, vertices: 0, cost: 0, lookup: 0 };
   let stopped;
+  const counts = {};
   const results = list.toSorted((a, b) => (a.path < b.path ? -1 : 1)).map((instance) => {
     const { path } = instance;
     if (stopped) return pending(path);
-    const own = { vertices: 0, bytes: 0, cost: 0, lookup: 0 };
-    for (const [limit, units] of charges(instance)) {
-      if (limit === 'check') return failed(path);
-      if (limit in file) {
-        file[limit] += units;
-        if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }
+    const own = counts[path] = Object.fromEntries(Object.keys(PER_INSTANCE).map((k) => [k, 0]));
+    try {
+      for (const [limit, units] of charges(instance)) {
+        if (limit === 'check') return failed(path);
+        if (limit in file) {
+          file[limit] += units;
+          if (file[limit] > most[limit]) { stopped = stop(limit, path); return pending(path); }
+        }
+        if (!(limit in own)) continue;
+        own[limit] += units;
+        const [code, max] = PER_INSTANCE[limit];
+        if (own[limit] > max) return failed(path, code);
       }
-      if (!(limit in own)) continue;
-      own[limit] += units;
-      const [code, max] = PER_INSTANCE[limit];
-      if (own[limit] > max) return failed(path, code);
+    } catch (e) {
+      if (!(e instanceof EvaluationError)) throw e;
+      return failed(path, e.code);
     }
     return ok(path, own.vertices);
   });
-  return { instances: results, ...(stopped && { stopped }) };
+  return { got: { instances: results, ...(stopped && { stopped }) }, counts };
 }
 
 let current = null;
@@ -278,8 +362,10 @@ try { current = readFileSync(FILE, 'utf8'); } catch (e) { if (e.code !== 'ENOENT
 check(current === text, 'spec/vectors/file-limits.json is not what tools/file-limits.mjs gives; run it with --write');
 check(new Set(cases.map((c) => c.id)).size === cases.length, 'duplicate case id');
 for (const c of cases) {
-  const got = outcome(c);
+  const { got, counts } = outcome(c);
   check(isDeepStrictEqual(got, c.expect), `case ${c.id}: counts to ${JSON.stringify(got)}`);
+  const [limit, n] = COUNTS[c.id] ?? [];
+  if (limit) check(counts.a[limit] === n, `case ${c.id}: ${counts.a[limit]} ${limit}, not ${n}`);
 }
 console.log(`${cases.length} file limit cases, ${failures} failures`);
 process.exit(failures ? 1 : 0);

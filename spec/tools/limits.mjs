@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from './schemas.mjs';
 import { lower, evaluator } from '../../docs/examples/tools/lib.mjs';
 
-// ---- The table of limits.md: code to its Checked cell and the first number of its Number cell ----
+// ---- The table of limits.md: code to its Checked cell and the numbers of its Number cell ----
 
 const TABLE = new Map();
 for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8').split('\n')) {
@@ -18,7 +18,8 @@ for (const line of readFileSync(new URL('../limits.md', import.meta.url), 'utf8'
   const code = /^`(limit[A-Za-z]+)`$/.exec(cells[1] ?? '')?.[1];
   if (!code || cells.length !== 5) continue;
   if (TABLE.has(code)) throw new Error(`limits.md: ${code} twice`);
-  TABLE.set(code, { checked: cells[2], limit: Number(/^[\d,]+/.exec(cells[3])[0].replaceAll(',', '')) });
+  const numbers = [...cells[3].matchAll(/\d[\d,]*/g)].map((m) => Number(m[0].replaceAll(',', '')));
+  TABLE.set(code, { checked: cells[2], numbers });
 }
 // The error kind of each Checked cell, as the registry's Kind column writes it.
 const KIND = { intake: 'validation of the file', load: 'load', evaluation: 'evaluation', 'load; evaluation, step 4': 'load; evaluation, step 4, through a slot value' };
@@ -36,7 +37,9 @@ const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
 const useOf = (d) => ({ op: 'use', id: 'u', ref: { definition: key(d), digest: ZERO } });
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const nest = (n, inner, wrap) => { let v = inner; for (let i = 0; i < n; i++) v = wrap(v); return v; };
-const limitOf = (code) => TABLE.get(code).limit;
+// `part` names a second number of a limit, which `PARTS` places in its Number cell.
+const PARTS = { limitTable: { cells: 1 } };
+const limitOf = (code, part) => TABLE.get(code).numbers[part ? PARTS[code][part] : 0];
 // The kind a case's outcome carries: the first word of the registry kind of its Checked cell.
 const err = (code) => ({ kind: KIND[TABLE.get(code).checked].split(' ')[0].replace(';', ''), code });
 
@@ -48,7 +51,7 @@ const cases = [];
 const add = (code, id, count, fields, outcome) => cases.push({ id, code, count, ...fields, outcome });
 // For each limit: `make(n)` gives each case's id prefix and fields, at the limit (outcome `atLimit`)
 // and one past it (the limit's own error).
-const pair = (code, make, atLimit = 'ok') => [limitOf(code), limitOf(code) + 1].forEach((n, i) => {
+const pair = (code, make, atLimit = 'ok', part = undefined) => [limitOf(code, part), limitOf(code, part) + 1].forEach((n, i) => {
   for (const [id, fields] of make(n)) add(code, `${id}-${n}`, n, fields, i === 0 ? atLimit : err(code));
 });
 
@@ -136,6 +139,15 @@ pair('limitCost', (n) => {
 pair('limitTable', (n) => [['table-rows', { document: doc(`table-rows-${n}`, { tables: { t: {
   keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' } }, rows: Object.fromEntries(list(n, (i) => [`r${i}`, { k: i }])),
 } } }) }]]);
+// Table cells: a row may leave cells out, and rows times columns counts them all the same, so empty
+// rows keep the file small. 1,000,001 is 9,901 × 101, both within the rows.
+pair('limitTable', (n) => {
+  const columns = n % 100 === 0 ? 100 : 101;
+  return [['table-cells', { part: 'cells', document: doc(`table-cells-${n}`, { tables: { t: {
+    keys: ['c0'], columns: Object.fromEntries(list(columns, (i) => [`c${i}`, { role: 'lookup', type: 'integer' }])),
+    rows: Object.fromEntries(list(n / columns, (i) => [`r${i}`, {}])),
+  } } }) }]];
+}, 'ok', 'cells');
 // use depth: a chain of n uses, each definition using the next; the last holds a block.
 pair('limitUseDepth', (n) => {
   const chain = [doc(`use-depth-${n}-${n}`, body(block))];
@@ -155,6 +167,19 @@ pair('limitString', (n) => [
   ['string-concat', { text: `= concat("${'a'.repeat(n >> 1)}", "${'a'.repeat(n - (n >> 1))}")` }],
   ['string-format', { text: `= format(1, "${'0'.repeat(n)}")` }],
 ]);
+// A string an expression reads: an input's value, its default, and the cell a lookup returns. Each
+// starts with a character outside the BMP, as the names above.
+pair('limitString', (n) => {
+  const long = '\u{1f600}' + 'a'.repeat(n - 1);
+  const s = { type: 'string', scope: 'instance', default: '' };
+  const column = (type) => ({ role: 'lookup', type });
+  return [
+    ['string-input', { scope: { inputs: { s }, values: { s: long } }, text: '= s' }],
+    ['string-default', { scope: { inputs: { s: { ...s, default: long } } }, text: '= s' }],
+    ['string-lookup', { scope: { tables: { t: { keys: ['k'], columns: { k: column('integer'), v: column('string') }, rows: { r0: { k: 0, v: long } } } } },
+      text: '= lookup(t, [0], "v", "exact")' }],
+  ];
+});
 // lookup units: one exact lookup in a 1,000-row table with a key of N / 1,000 − 1 code points
 // charges 1,000 × (1 + N / 1,000 − 1) = N; one more on a 1-row integer table adds 1.
 {
@@ -169,7 +194,8 @@ pair('limitString', (n) => [
   pair('limitLookup', (n) => [['lookup', { scope, text: `= lookup(t, ["${probe}"], "v", "exact")${n > N ? ' + lookup(u, [0], "v", "exact")' : ''}` }]]);
 }
 
-const LIMITS = Object.fromEntries([...new Set(cases.map((c) => c.code))].map((code) => [code, limitOf(code)]));
+const LIMITS = {};
+for (const { code, part } of cases) LIMITS[part ? `${code}.${part}` : code] = limitOf(code, part);
 const FIELDS = {
   format: 'ifcx-param-limit-vectors/1',
   description: 'Boundary vectors for spec/limits.md, generated by spec/tools/limits.mjs; the Vectors section of limits.md defines this format.',
@@ -226,7 +252,7 @@ const recount = {
     const r = c.document.representations[0].ops[0];
     return c.document.derived.a.expr.split(',').length + 1 + 2 + r.max * (2 + r.body.max);
   },
-  limitTable: (c) => Object.keys(c.document.tables.t.rows).length,
+  limitTable: (c) => { const { rows, columns } = c.document.tables.t; return Object.keys(rows).length * (c.part === 'cells' ? Object.keys(columns).length : 1); },
   // Uses: max × (1 + Uses of the leaf, which holds no use).
   limitUseCount: (c) => c.document.representations[0].ops[0].max * (c.document.representations[0].ops[0].body.op === 'use' ? 1 : 0),
   // The max call, its arguments, and the derived literal, read from the text so the recount does
@@ -236,7 +262,8 @@ const recount = {
   limitUnitNames: (c) => (c.value?.u ?? /\S+$/.exec(c.text)[0]).split(/[./()]/).filter(Boolean).length,
   limitPoints: (c) => (c.document.representations[0].ops[0].profile.points.match(/\[[^[\]]*\]/g) || []).length,
   limitUseDepth: (c) => { let d = 0; for (let x = c.document; x.representations[0].ops[0].op === 'use'; d++) x = c.bundle[x.representations[0].ops[0].ref.definition]; return d; },
-  limitString: (c) => quoted(c.text).reduce((s, q) => s + [...q].length, 0),
+  // The one string the expression reads from its scope, or the literals it holds.
+  limitString: (c) => [...(c.scope?.values?.s ?? c.scope?.inputs?.s.default ?? c.scope?.tables.t.rows.r0.v ?? quoted(c.text).join(''))].length,
   // R × (K + L) per lookup.
   limitLookup: (c) => [...c.text.matchAll(/lookup\((\w), \[([^\]]*)\]/g)].reduce((s, [, t, k]) =>
     s + Object.keys(c.scope.tables[t].rows).length * (c.scope.tables[t].keys.length + quoted(k).reduce((l, q) => l + [...q].length, 0)), 0),
@@ -252,7 +279,7 @@ const ids = new Set();
 for (const c of cases) {
   const where = `case ${c.id}`;
   check(!ids.has(c.id), `${where}: duplicate id`); ids.add(c.id);
-  const limit = limitOf(c.code);
+  const limit = limitOf(c.code, c.part);
   // Within the limit a case passes or breaks another rule; past it, it breaks this one.
   check(c.count <= limit ? c.outcome === 'ok' || c.outcome.code !== c.code : c.outcome.code === c.code, `${where}: outcome does not follow the count`);
   const docs = c.document ? [c.document, ...Object.values(c.bundle || {})] : [];
@@ -264,8 +291,8 @@ for (const c of cases) {
   try {
     if (c.document) docs.forEach((d) => lower(d));
     else {
-      const l = lower({ inputs: {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
-      evaluator({ ...l, checks: {} }, {}).ev(l.checks.vector.expr);
+      const l = lower({ inputs: c.scope?.inputs || {}, tables: c.scope?.tables || {}, checks: { vector: { severity: 'warning', expr: c.text ?? c.value } } }).doc;
+      evaluator({ ...l, checks: {} }, c.scope?.values || {}).ev(l.checks.vector.expr);
     }
   } catch (e) { got = e; }
   const n = recount[c.code]?.(c);

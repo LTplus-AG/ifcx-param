@@ -305,8 +305,10 @@ check. Document cases are load vectors; the example tools do not evaluate them. 
 checked against the limits those tools do not enforce, `limitCost` among them; the `cost-*` cases
 recount by the recurrence with the provisional weights above.
 
-The file holds `format`, `description`, `limits` (each tested code to its number) and `cases`. A case has an
-`id`, the `code` it tests, the `count` it reaches under that code's rule, and one of:
+The file holds `format`, `description`, `limits` (each tested code to its number, and
+`limitTable.cells` to the second number of `limitTable`) and `cases`. A case has an
+`id`, the `code` it tests, the `count` it reaches under that code's rule, `part: "cells"` when that
+is the count of the second number, and one of:
 
 * `text` or `value`: an expression, with an optional `scope`, evaluated as the
   [numeric vectors](types-numerics.md#vectors) evaluate one, in a position that imposes no type;
@@ -330,15 +332,18 @@ The `name-*` cases hold a name of 256 and of 257 characters. Those whose name ne
 identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
 `name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
-No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
+The rows of the `table-cells` cases are empty: `limitTable` counts rows times columns, whichever
+cells a row leaves out. The tables have 10,000 rows of 100 columns and 9,901 rows of 101. The
+`string-input`, `string-default` and `string-lookup` cases read a string from an input's stored
+value, from its default and from a table cell; each starts with `😀`, as the names do.
 
-* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
-* `limitTable` cells, whose smallest case is a table of over 6 MB;
-* `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry; the
-  [file vectors](#file-vectors) hold two `limitOutput` cases on bytes;
-* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
-* `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
-  not yet enforce.
+The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords` and
+`limitOutput`, which trip while an instance evaluates or bakes, and of `limitString` on a string
+read from a slot value. No vectors exist yet for the limits below:
+
+* the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
+  hundreds of megabytes; they follow in M1a;
+* `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
 
@@ -350,7 +355,8 @@ node tools/limits.mjs --write   # regenerates vectors/limits.json
 ## File vectors
 
 [vectors/file-limits.json](vectors/file-limits.json) holds the vectors of the
-[per-file limits](#watchdogs-and-per-file-limits), in strict JSON with one definition and one case
+[per-file limits](#watchdogs-and-per-file-limits) and of the per-instance limits that need an
+instance to trip, in strict JSON with one definition and one case
 per line. The file holds `format`, `description`, `limits` (each per-file limit's number in the
 table: `instances`, `vertices`, `cost` and `lookup`), `definitions`, a map from `<id>@<version>` to
 source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in the
@@ -367,9 +373,17 @@ source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in t
   generated children included; `failed` with the `code`, which a failed check has not; or `pending`.
 
 `tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
-counts each case again: it walks the ops with the example tools' evaluator and the block mesh of
+counts each case again: it walks the ops with the example tools' evaluator and the meshes of
 `tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
-its total and one past it. The `bytes-*` cases rest on the provisional
+its total and one past it.
+
+The `*-instance-limit` cases of `list-bytes`, `records`, `vertices` and `slot-string` hold one
+instance at `limitListBytes`, `limitRecords`, the vertices of `limitOutput` and `limitString`, and one
+past it by the least a charge can add: a list of one element (8 bytes), a record, a vertex or a
+character. The `shared-*` ones spread the count over two placements of a shared child, which charge
+the one instance. The instance past the limit fails alone: the one after it evaluates.
+
+The `bytes-*` cases rest on the provisional
 [count of a mesh](#counting-a-mesh); no case rests on another provisional point or covers a flex case
 or a supplied mesh.
 

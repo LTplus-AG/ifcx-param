@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `conformance`: `limits.json` runs 65/65 and `file-limits.json` 36/36, with new cases for the cells of
+  `limitTable`, `limitListBytes`, `limitRecords`, the vertices of `limitOutput`, and `limitString` on a
+  string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+
 ## 0.4.0 (2026-12-18)
 
 The evaluator of M1a (`docs/implementation.md`). Changes to make when moving from 0.3.0:

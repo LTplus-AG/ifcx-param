@@ -2219,7 +2219,8 @@ mod limits {
     //! A load case whose own `scope` fails to declare waits too, and any other case then fails,
     //! since it can never evaluate. A document case loads, at load only (see `document`), a
     //! source document counted again in canonical form; one that expects an evaluation error
-    //! waits.
+    //! waits. A case's `part` says which number of the limit its `count` is, and changes no
+    //! outcome.
 
     use super::*;
 
@@ -2227,6 +2228,7 @@ mod limits {
         &[
             ("id", Shape::Str),
             ("code", Shape::Str),
+            ("part", Shape::Str),
             ("count", Shape::Any),
             ("text", Shape::Str),
             ("value", Shape::Any),
