@@ -248,7 +248,8 @@ shared namespace and unique op ids; typechecking and builtin arity; range order,
 `default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
 rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7) and the
 value kind and bound of each `ifc` value; cell values
-against their column types (the localised-text key pattern also admits objects such as
+against their column types, an `input` column's against its input's type and
+[units](types-numerics.md#units-of-an-inputs-literals) (the localised-text key pattern also admits objects such as
 `{"uri": ...}` in a numeric column); a `successor` naming an existing row; unique key tuples
 within a table; a `key` on a `repeat` that holds a `use` or `element`; and every resource limit,
 [`limitName`](limits.md#names) included, which a loader counts after NFC.

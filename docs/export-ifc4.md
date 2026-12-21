@@ -77,7 +77,7 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 |---|---|---|
 | Header | `FILE_SCHEMA(('IFC4'))` or `(('IFC4X3_ADD2'))`; in IFC4, `FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1')`, or the Design Transfer View with [openings](#hosted-openings-v11-direction) (both unconfirmed); in IFC4.3 the IFC4.3 Reference View, the same choice as IFC4 (decided 2026-12-07, its exact string unconfirmed); `FILE_NAME` name `<header id>.ifc` and time stamp the IFCX header `timestamp`; the other `FILE_NAME` fields are the exporter's | draft |
 | `IfcOwnerHistory` | `$` on every rooted entity (optional in both schemas) | draft |
-| Units | SI `IfcUnitAssignment`: metre, radian, square metre, cubic metre, plus kilogram `(MASSUNIT, .KILO., .GRAM.)`, watt, kelvin, pascal, second or m3/s when a property of that measure is written | settled for SI ([ADR 0012](adr/0012-ifc4-export.md)); unit set draft |
+| Units | SI `IfcUnitAssignment`: metre, radian, square metre, cubic metre, plus kilogram `(MASSUNIT, .KILO., .GRAM.)`, watt, kelvin, pascal, volt, second or m3/s when a property or attribute of that measure is written | settled for SI ([ADR 0012](adr/0012-ifc4-export.md)); unit set draft |
 | Contexts | one `IfcGeometricRepresentationContext` (`Model`, dimension 3, precision 1e-5, world origin); one subcontext per identifier and view, `ContextIdentifier` the identifier, `TargetView` the baked name's `@<view>` or `MODEL_VIEW`; a view not in `IfcGeometricProjectionEnum` is `USERDEFINED` with `UserDefinedTargetView` the view name (rule `UserTargetProvided`) | draft |
 | Project | `IfcProject` from the node with class `IfcProject`; `Name` the IFCX header `id` | draft |
 | Spatial nodes | a node of class `IfcSite`, `IfcBuilding` or `IfcBuildingStorey` that is a child of the project or of a written spatial node is written, `Name` its child name; each project or spatial node aggregates its spatial children | draft |
@@ -125,7 +125,7 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 | `area`, `volume`, `mass` | `IfcAreaMeasure`, `IfcVolumeMeasure`, `IfcMassMeasure` | same | draft |
 | `power`, `temperatureDifference` | `IfcPowerMeasure`, `IfcThermodynamicTemperatureMeasure` (kelvin); a reader sees an absolute temperature, since neither schema has a difference measure | same | draft |
 | `pressure`, `time`, `voltage` | `IfcPressureMeasure` (pascal), `IfcTimeMeasure` (second), `IfcElectricVoltageMeasure` (volt) | same | draft |
-| `volumetricFlow` | `IfcVolumetricFlowRateMeasure` (an `IfcDerivedUnit` of m3/s, unconfirmed) | same | draft |
+| `volumetricFlow` | `IfcVolumetricFlowRateMeasure` (an `IfcDerivedUnit` of m3/s, `VOLUMETRICFLOWRATEUNIT`) | same | draft |
 | `dimensionless` | `IfcReal` | same | draft |
 | `integer`, `boolean` | `IfcInteger`, `IfcBoolean` | same | draft |
 | `string` | `IfcLabel`; `IfcText` over 255 code points | same | draft |

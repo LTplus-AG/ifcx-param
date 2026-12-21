@@ -3045,6 +3045,178 @@
           ]
         }
       ]
+    },
+    "example.org/test/coil-fit@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/coil-fit",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "coil": {
+          "type": {
+            "slot": {
+              "class": "IfcCoil",
+              "requires": {
+                "inputs": {
+                  "flow": "volumetricFlow",
+                  "ratio": "dimensionless"
+                }
+              }
+            }
+          },
+          "default": {
+            "definition": "example.org/test/coil@1.0.0",
+            "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000",
+            "values": {
+              "flow": {
+                "q": "20",
+                "u": "l/s"
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "mount",
+              "op": "use",
+              "slot": "coil"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/coil-rows@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/coil-rows",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcCoil",
+      "inputs": {
+        "flow": {
+          "type": "volumetricFlow",
+          "default": {
+            "q": "1",
+            "u": "l/s"
+          }
+        },
+        "drop": {
+          "type": "pressure",
+          "default": {
+            "q": "1",
+            "u": "bar"
+          }
+        },
+        "ratio": {
+          "type": "dimensionless",
+          "default": {
+            "q": "0.35",
+            "u": "1"
+          }
+        }
+      },
+      "tables": {
+        "sizes": {
+          "mustMatchRow": true,
+          "columns": {
+            "flow": {
+              "role": "input"
+            },
+            "drop": {
+              "role": "input"
+            },
+            "ratio": {
+              "role": "input"
+            }
+          },
+          "rows": {
+            "S": {
+              "flow": {
+                "q": "1.1",
+                "u": "m3/h"
+              },
+              "drop": {
+                "q": "250",
+                "u": "mbar"
+              },
+              "ratio": {
+                "q": "0.5",
+                "u": "1"
+              }
+            }
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/promoted@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/promoted",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "n": {
+          "type": "integer",
+          "default": 9007199254740991
+        }
+      },
+      "derived": {
+        "d": {
+          "type": "dimensionless",
+          "expr": "= n"
+        }
+      },
+      "checks": {
+        "next": {
+          "expr": "= d + 1 == 9007199254740992.0",
+          "severity": "warning",
+          "message": {
+            "en": "Not the next number"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "body",
+              "op": "block",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -3328,6 +3500,12 @@
     {"id":"ifc-ratio-above","section":"settable-attributes.md#decisions","note":"the next binary64 above 1 is ifcBound at the attribute","definition":"example.org/test/tendon@1.0.0","flex":{"values":{"friction":{"q":"1.0000000000000002","u":"1"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcBound","path":"#/ifc/occurrence/FrictionCoefficient"},"values":{"friction":{"real":"1.0000000000000002"},"prestress":1200000000}}},
     {"id":"ifc-ratio-below","section":"settable-attributes.md#decisions","note":"and so is a value below 0","definition":"example.org/test/tendon@1.0.0","flex":{"values":{"friction":{"q":"-0.01","u":"1"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"ifcBound","path":"#/ifc/occurrence/FrictionCoefficient"},"values":{"friction":{"real":"-0.01"},"prestress":1200000000}}},
     {"id":"ifc-pressure-negative","section":"settable-attributes.md#decisions","note":"IfcPressureMeasure has no bound","definition":"example.org/test/tendon@1.0.0","flex":{"values":{"prestress":{"q":"-1","u":"bar"}}},"expect":{"status":"current","values":{"friction":{"real":"0.2"},"prestress":-100000}}},
-    {"id":"ifc-ratio-literal","section":"settable-attributes.md#decisions","note":"an integer literal 1 is promoted, and a literal pressure takes any unit of its dimension","definition":"example.org/test/tendon-literal@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{}}}
+    {"id":"ifc-ratio-literal","section":"settable-attributes.md#decisions","note":"an integer literal 1 is promoted, and a literal pressure takes any unit of its dimension","definition":"example.org/test/tendon-literal@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{}}},
+    {"id":"slot-default-units","section":"value-resolution.md#flex-cases","note":"a slot default's value in l/s","definition":"example.org/test/coil-fit@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"coil":{"definition":"example.org/test/coil","values":{"flow":{"real":"0.02"}}}},"uses":{"mount":{"flow":{"real":"0.02"},"drop":25000,"delay":90,"supply":230,"ratio":{"real":"0.35"}}}}},
+    {"id":"slot-value-units","section":"value-resolution.md#flex-cases","note":"a slot value's values take the units of the candidate's own literals (T5)","definition":"example.org/test/coil-fit@1.0.0","flex":{"values":{"coil":{"definition":"example.org/test/coil@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"flow":{"q":"36","u":"m3/h"},"ratio":{"q":"1","u":"1"},"drop":{"q":"250","u":"mbar"}}}}},"expect":{"status":"current","values":{"coil":{"definition":"example.org/test/coil","values":{"flow":{"real":"0.01"},"ratio":1,"drop":25000}}},"uses":{"mount":{"flow":{"real":"0.01"},"drop":25000,"delay":90,"supply":230,"ratio":1}}}},
+    {"id":"slot-value-units-refused","section":"value-resolution.md#flex-cases","note":"two compound units and a bare number","definition":"example.org/test/coil-fit@1.0.0","flex":{"values":{"coil":{"definition":"example.org/test/coil@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000","values":{"flow":{"q":"600","u":"l/min"},"ratio":1,"drop":{"q":"1200","u":"N/mm2"}}}}},"expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/drop"},{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/flow"},{"kind":"validation","code":"valueType","attribute":"coil","pointer":"/values/ratio"}]}},
+    {"id":"input-column-units-match","section":"value-resolution.md#rows","note":"the row's cells in m3/h, mbar and 1 equal the stored SI values bit for bit; 1.1 m3/h is one rounding of 11/36000","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/coil-rows@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"S","ifcxparam::value::org.example::test.coil-rows::flow":{"real":"0.00030555555555555555"},"ifcxparam::value::org.example::test.coil-rows::drop":25000,"ifcxparam::value::org.example::test.coil-rows::ratio":{"real":"0.5"}}},"occ":{"attributes":{},"inherits":{"coilType":"type"}}},"instance":"occ","expect":{"status":"current","values":{"flow":{"real":"0.00030555555555555555"},"drop":25000,"ratio":{"real":"0.5"}}}},
+    {"id":"input-column-units-mismatch","section":"value-resolution.md#rows","note":"the next binary64, which 1.1 / 3600 gives","nodes":{"type":{"attributes":{"ifcxparam::ref":{"definition":"example.org/test/coil-rows@1.0.0","digest":"sha256-0000000000000000000000000000000000000000000000000000000000000000"},"ifcxparam::row":"S","ifcxparam::value::org.example::test.coil-rows::flow":{"real":"0.0003055555555555556"},"ifcxparam::value::org.example::test.coil-rows::drop":25000,"ifcxparam::value::org.example::test.coil-rows::ratio":{"real":"0.5"}}},"occ":{"attributes":{},"inherits":{"coilType":"type"}}},"instance":"occ","expect":{"status":"notEvaluable","diagnostics":[{"kind":"validation","code":"rowMismatch","node":"type","attribute":"ifcxparam::value::org.example::test.coil-rows::flow"}]}},
+    {"id":"promoted-integer-bound","section":"types-numerics.md#promotion-and-unification","note":"a derived dimensionless value takes the integer 2^53 - 1 as a binary64, so d + 1 is 2^53 and no integerOverflow","definition":"example.org/test/promoted@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"n":9007199254740991},"checks":{"next":"pass"}}}
   ]
 }

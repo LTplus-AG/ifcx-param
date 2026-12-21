@@ -111,8 +111,8 @@ UnitName     ::= a named unit other than deg
 The string MUST match `CompoundUnit` exactly, with no whitespace. Its factor is the product of the
 factors before `/` divided by the product of those after it, an exact rational; its dimension adds
 the exponents before `/` and subtracts those after it. `l/s` has factor 1/1000 and dimension
-`{m: 3, s: -1}`. A string that matches no named unit and is not a compound unit is not a unit, and
-using it is a load error (`kg/furlong`, `m/s/s`, `W/m2.K`, `deg/s`, `kg / m3`).
+`{m: 3, s: -1}`. A string that is no named unit, no compound unit and not [`1`](#the-unit-1) is not
+a unit, and using it is a load error (`kg/furlong`, `m/s/s`, `W/m2.K`, `deg/s`, `kg / m3`).
 
 A compound unit is written where a JSON string names a unit: the `u` of a quantity literal
 `{q, u}` and a `displayUnit`, and in expression text after a numeral, with no whitespace inside
@@ -132,8 +132,11 @@ multiplies by 100 itself.
 
 ### Units of an input's literals
 
-In an input's `default`, `range`, `step`, `allowed` and `steps`, and in a flex case's `values`, `u`
-is one of the units its type lists; any other unit is a load error there and `valueType` in `values`
+An input's own literals are its `default`, `range`, `step`, `allowed` and `steps`, the cells of a
+table's `input` column that names it, its value in a flex case's `values`, and its value in the
+`values` of a slot value written in a slot input's `default` or a flex case. In each, `u` is one of
+the units the input's type lists. Any other unit is a load error, with the code `valueType` in the
+`values` of a slot `default`, and the validation error `valueType` in a flex case
 ([T1 and T5](#decisions)):
 
 | Type | Units |
@@ -142,11 +145,12 @@ is one of the units its type lists; any other unit is a load error there and `va
 | `volumetricFlow` | `m3/s`, `m3/h`, `l/s` |
 | `dimensionless` | `1` |
 
-A table cell, an `ifc` value, a property and any other expression position take every unit of the
-dimension, compounds included: `{"q": "1200", "u": "N/mm2"}` is a pressure there.
+A cell of a `lookup` or `property` column and any expression position, such as a `use` op's
+`values`, an `ifc` value or a property, take every unit of the dimension, compounds included:
+`{"q": "1200", "u": "N/mm2"}` is a pressure there.
 
-A bare JSON number is an integer, never a quantity, in these members and in a table cell. So for a
-`dimensionless` input:
+A bare JSON number is an integer, never a quantity, in an input's own literals and in a table cell.
+So for a `dimensionless` input's `default`:
 
 | Written | Result |
 |---|---|
@@ -351,9 +355,9 @@ marked `typing` must lower and then fail typing.
 
 ## Decisions
 
-The maintainer decided each item on 2026-12-07. They are in
-[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105, and the vectors
-follow each decision.
+The maintainer decided T1 to T4 on 2026-12-07. They are in
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) as items 100 to 102 and 105. T5 belongs to item
+65 and awaits the maintainer's confirmation. The vectors follow each item.
 
 * **T1.** The named unit set and the compound-unit grammar. Decided: the table under
   [Named units](#named-units), `min` included although it is also a builtin name; compounds with at most one `/`, a parenthesised denominator of
@@ -369,10 +373,14 @@ follow each decision.
 * **T3.** A `-0` anywhere in a stored value, a table cell or a context binding. Decided: it reads as `+0`.
 * **T4.** A derived value whose expression type unifies to a type other than its declared type,
   as a dimensionless expression for a derived `integer` does. Decided: a load error.
-* **T5.** Units for the types of Annex C item 65, written 2026-12-21 and for the maintainer to
-  confirm. T1 leaves two of them without a unit an input's literal can take: no named unit has the
-  dimension of `dimensionless` or `volumetricFlow`. A dimensionless literal has the unit
-  [`1`](#the-unit-1), so every quantity literal keeps the shape `{q, u}` and a bare number stays an
-  integer. A volumetric flow literal takes `m3/s`, `m3/h` or `l/s`, the SI unit and the two that
-  product data uses; the list is closed, so a schema and an editor can offer it. `l/min` stays a
-  compound unit for table cells and expressions. No percent.
+* **T5.** Provisional, written 2026-12-21 for the maintainer to confirm: units for the types of
+  Annex C item 65, and which literals are held to an input's units. T1 leaves two of them without a
+  unit an input's literal can take: no named unit has the dimension of `dimensionless` or
+  `volumetricFlow`. A dimensionless literal has the unit [`1`](#the-unit-1), so every quantity
+  literal keeps the shape `{q, u}` and a bare number stays an integer. A volumetric flow literal
+  takes `m3/s`, `m3/h` or `l/s`, the SI unit and the two that product data uses; the list is closed,
+  so a schema and an editor can offer it. `l/min` stays a compound unit for `lookup` and `property`
+  cells and expressions. No percent. T1 names five members. A cell of an `input` column, a flex
+  case's value and a slot value's `values` give the same input its value, so they take the same
+  [units](#units-of-an-inputs-literals), for every type. This is the stricter form; allowing more
+  units later breaks no document.

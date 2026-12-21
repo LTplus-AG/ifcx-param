@@ -8,7 +8,7 @@
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
+import { inputCellErrors,
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, evalPorts, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
   lower, propExpr, releaseAllows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
@@ -385,6 +385,8 @@ export function verify(file) {
       const pair = `${cat.digest} ${A['ifcxparam::ref'].digest}`;
       if (!accessoryPairs.has(pair)) {
         accessoryPairs.add(pair);
+        const cells = inputCellErrors(doc, pkg.columns, pkg.rows);
+        ok(!cells.length, `input cells of ${cat.package} are literals of the inputs of ${doc.id}@${doc.version}: ${cells.join(', ')}`);
         for (const [id, a] of Object.entries(pkg.accessories || {})) {
           const input = own(doc.inputs, a.input);
           ok(input?.type === 'boolean' && (input.scope ?? 'type') === 'type', `accessory ${id} of ${cat.package} names a boolean, type-scoped input of ${doc.id}@${doc.version}`);
