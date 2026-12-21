@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- `conformance`: `limits.json` runs 65/65 and `file-limits.json` 36/36, with new cases for the cells of
-  `limitTable`, `limitListBytes`, `limitRecords`, the vertices of `limitOutput`, and `limitString` on a
-  string read from an input, a slot value or a `lookup`. A `Limits` case may have a `part`.
+- `conformance`: `limits.json` runs 65/65 and `file-limits.json` 44/44, with new cases for the cells of
+  `limitTable`, `limitListBytes`, `limitRecords`, both numbers of `limitOutput`, `limitUseDepth`,
+  `limitUseCount` and `limitCost` in step 4, and `limitString` on a string read from an input, a slot
+  value or a `lookup`. A `Limits` case may have a `part`.
+- `definition`: a data package nested deeper than 600 is the load error `limitJsonDepth`, not `load`.
 
 ## 0.4.0 (2026-12-18)
 

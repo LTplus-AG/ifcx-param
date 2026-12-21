@@ -29,6 +29,8 @@ const PER_FILE = { instances, vertices, cost: each, lookup: each };
 const PER_INSTANCE = {
   vertices: ['limitOutput', column('| Baked output |', 4)[0]],
   bytes: ['limitOutput', column('| Baked output |', 4)[1]],
+  depth: ['limitUseDepth', column('| `use` depth |', 4)[0]],
+  uses: ['limitUseCount', column('| `use` occurrences |', 4)[0]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
   listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
@@ -41,12 +43,15 @@ const LIMIT_STRING = column('| String length |', 4)[0];
 const ZERO = 'sha256-' + '0'.repeat(64);
 const pin = (name) => `example.org/file-limits/${name}@1.0.0`;
 const definitions = {};
+const docs = {};
+// Adds a definition and returns its canonical form.
 const define = (name, ops, members = {}) => {
-  definitions[pin(name)] = {
+  const d = definitions[pin(name)] = {
     form: 'source', kind: 'definition', id: `example.org/file-limits/${name}`, version: '1.0.0',
     language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {}, ...members,
     representations: [{ identifier: 'Body', ops }],
   };
+  return docs[pin(name)] = lower(d).doc;
 };
 const block = (id) => ({ op: 'block', id, x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' });
 const ref = (name) => ({ definition: pin(name), digest: ZERO });
@@ -75,6 +80,16 @@ define('nested', [{ ...shared('a', 'scan', { values: { n: '= n' } }), shared: fa
 const far = '= [-1234567890123456800000000000000 m, -1134567890123456700000000000000 m]';
 define('far', [{ op: 'repeat', id: 'r', index: 'i', count: 9, max: 9,
   body: { op: 'repeat', id: 's', index: 'j', count: 9000, max: 9000, body: { ...block('a'), x: far, y: far, z: far } } }]);
+// 80,104 of the same blocks and one of shorter numbers, then a triangle's extrude whose digits make up
+// the rest of the bytes: `width` stands in two of its points and `depth` in three, so one digit less
+// in the first and one more in the second make one byte more.
+const near = '= [-1234567890123450000000000000000 m, -1134567890123450000000000000000 m]';
+define('brim', [
+  { op: 'repeat', id: 'r', index: 'i', count: 19, max: 19,
+    body: { op: 'repeat', id: 's', index: 'j', count: 4216, max: 4216, body: { ...block('a'), x: far, y: far, z: far } } },
+  { ...block('b'), x: near, y: far, z: far },
+  { op: 'extrude', id: 'c', depth: '= depth * 1 m', profile: { op: 'polygon', id: 'cp', points: '= [[0 m, 0 m], [width * 1 m, 0 m], [0 m, 1 m]]' } },
+], { inputs: { width: count.n, depth: count.n } });
 // Cost 2 + 1,000 × (2 + 4,998) = 5,000,002.
 define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
   body: { op: 'repeat', id: 's', index: 'j', count: 1, max: 4998, body: { op: 'group', id: 'g', ops: [] } } }]);
@@ -91,20 +106,22 @@ const table = (k) => {
   return { keys, columns: each({ role: 'lookup', type: 'integer' }), rows: { r0: each(0) } };
 };
 const listing = (id, name, k) => ({ op: 'group', id, when: `= lookup(${name}, [${Array(k).fill(0)}], "v", "exact") == 1`, ops: [] });
-define('lists', [
-  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 128,
-    body: { op: 'repeat', id: 's', index: 'j', count: 128, max: 128, body: listing('g', 'wide', 128) } },
-  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: listing('h', 'narrow', 1) },
-], { inputs: counters('n', 'm'), tables: { wide: table(128), narrow: table(1) } });
+const LISTS = { inputs: counters('n', 'm'), tables: { wide: table(128), narrow: table(1) } };
+const wide = (max) => ({ op: 'repeat', id: 'r', index: 'i', count: '= n', max,
+  body: { op: 'repeat', id: 's', index: 'j', count: 128, max: 128, body: listing('g', 'wide', 128) } });
+const narrow = { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: listing('h', 'narrow', 1) };
+define('lists', [wide(128), narrow], LISTS);
 // 10 × n blocks and m more, a record each.
-define('blocks', [
-  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10_000, body: { op: 'repeat', id: 's', index: 'j', count: 10, max: 10, body: block('a') } },
-  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('b') },
-], { inputs: counters('n', 'm') });
-// Two placements of each, only the second with m.
-for (const name of ['lists', 'blocks']) {
-  define(`${name}-twice`, [shared('a', name, { values: { n: '= n' } }), shared('b', name, { values: { n: '= n', m: '= m' } })], { inputs: counters('n', 'm') });
-}
+const tens = (max) => ({ op: 'repeat', id: 'r', index: 'i', count: '= n', max, body: { op: 'repeat', id: 's', index: 'j', count: 10, max: 10, body: block('a') } });
+const more = { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('c') };
+define('blocks', [tens(10_000), more], { inputs: counters('n', 'm') });
+// Two placements that read the same, then m more in the parent, so what passes the limit is a charge
+// no placement makes: a tool that reuses the second without charging it misses the limit.
+define('half-lists', [wide(64)], { inputs: counters('n'), tables: { wide: LISTS.tables.wide } });
+define('half-blocks', [tens(5000)], { inputs: counters('n') });
+const twice = (name, rest) => [shared('a', name, { values: { n: '= n' } }), shared('b', name, { values: { n: '= n' } }), rest];
+define('lists-twice', twice('half-lists', narrow), { inputs: counters('n', 'm'), tables: { narrow: LISTS.tables.narrow } });
+define('blocks-twice', twice('half-blocks', more), { inputs: counters('n', 'm') });
 // 6,250 × n hollow extrudes of 16 vertices and m more; then, with `odd`, a triangle's extrude of 6
 // vertices and its revolve of 9 rings of 3. The coordinates are short, so the bytes stay within
 // their limit.
@@ -119,6 +136,21 @@ define('hollows', [
 // Reads the string a slot value gives its input.
 define('reads', [{ op: 'group', id: 'g', when: '= s == "x"', ops: [] }], { inputs: { s: { type: 'string', scope: 'instance', default: '' } } });
 define('holder', [{ op: 'use', id: 'a', slot: 's' }], { inputs: definitions[pin('host')].inputs });
+// Candidates for the slot of `holder`, whose use of one adds 1 to its depth and its uses: a chain of
+// n uses down to `one`; at most n uses of `one`, of which one is made; and a cost of n, which two
+// nested repeats over an empty group and a derived value of k nodes make up, at any op weights.
+const unshared = (id, name) => ({ op: 'use', id, ref: ref(name) });
+for (let i = 1; i <= PER_INSTANCE.depth[1]; i++) define(`chain-${i}`, [unshared('a', i === 1 ? 'one' : `chain-${i - 1}`)]);
+const many = (n) => define(`uses-${n}`, [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: n, key: '= format(i, "0")', keyKind: 'ordinal', body: unshared('a', 'one') }]);
+const costing = (n) => {
+  const filled = (b, k) => define(`cost-${n}`, [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
+    body: { op: 'repeat', id: 's', index: 'j', count: 1, max: b, body: { op: 'group', id: 'g', ops: [] } } }],
+  { derived: { a: { type: 'integer', expr: `= max(${Array(k - 1).fill(0).join(', ')})` } } });
+  const cost = (b) => costOfDefinition(filled(b, 3), {}) - 3;
+  const each = cost(2) - cost(1);
+  const b = Math.floor((n - 3 - cost(1)) / each) + 1;
+  filled(b, n - cost(b));
+};
 // Three checks: one that looks up 10,000 units, one that fails, and one that looks up again.
 const found = { expr: `= lookup(t, ["${PROBE}"], "v", "exact") == 1`, severity: 'error', message: { en: 'found' } };
 define('checked', [block('a')], {
@@ -185,9 +217,9 @@ add('cost-both-limits', { cost: 10_000_005 }, costBoth, [pending('a'), pending('
 const checks = [at('a', 'checked'), at('b', 'one')];
 add('failed-check-ends-charges', { lookup: 10_000 }, checks, [failed('a'), ok('b', 8)]);
 add('lookup-before-failed-check', { lookup: 9_999 }, checks, [pending('a'), pending('b')], stop('lookup', 'a'));
-// The per-instance limits with no per-file counterpart, and the vertices of limitOutput. The instance
-// past a limit trips it at its last charge, by the least a charge can add: 8 bytes of a list, a
-// record, a vertex. It alone fails. `COUNTS` holds what the instance of each case must count.
+// The per-instance limits, each at its number and past it (File vectors). The instance
+// past a limit trips it at its last charge, by the least a charge can add: 8 bytes of a list, one of
+// anything else. It alone fails. `COUNTS` holds what the instance of each case must count.
 const COUNTS = {};
 const boundary = (id, name, within, past, code, n = 0) => {
   add(`${id}-at-instance-limit`, null, [at('a', name, within)], [ok('a', n)]);
@@ -203,7 +235,17 @@ metered('listBytes', 8, 'list-bytes', 'lists', { n: 128 }, { n: 128, m: 1 });
 metered('listBytes', 8, 'shared-list-bytes', 'lists-twice', { n: 64 }, { n: 64, m: 1 });
 metered('records', 1, 'records', 'blocks', { n: 10_000 }, { n: 10_000, m: 1 }, 800_000);
 metered('records', 1, 'shared-records', 'blocks-twice', { n: 5000 }, { n: 5000, m: 1 }, 800_000);
+metered('bytes', 1, 'bytes', 'brim', { width: 10, depth: 10 }, { width: 1, depth: 100 }, 640_846);
 metered('vertices', 1, 'vertices', 'hollows', { n: 10 }, { n: 9, m: 6248, odd: true }, 1_000_000);
+// The charges of step 4, which count the candidate in the slot. Each candidate loads on its own: its
+// use makes the difference.
+const [DEPTH, USES, COST] = ['depth', 'uses', 'cost'].map((k) => PER_INSTANCE[k][1]);
+for (const n of [USES - 1, USES]) many(n);
+metered('depth', 1, 'slot-use-depth', 'holder', { s: ref(`chain-${DEPTH - 1}`) }, { s: ref(`chain-${DEPTH}`) }, 8);
+metered('uses', 1, 'slot-use-count', 'holder', { s: ref(`uses-${USES - 1}`) }, { s: ref(`uses-${USES}`) }, 8);
+const left = COST - costOfDefinition(docs[pin('holder')], {});
+for (const n of [left, left + 1]) costing(n);
+metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`cost-${left + 1}`) });
 // limitString on a string an expression reads from a slot value, which starts with a character
 // outside the BMP: the length is in code points.
 const held = (n) => ({ s: { ...ref('reads'), values: { s: '\u{1f600}' + 'a'.repeat(n - 1) } } });
@@ -226,33 +268,46 @@ if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`
 // ---- The count: each instance's charges in the canonical order, over the ops used above ----
 
 const { validate } = load();
-const docs = {};
 let failures = 0;
 const check = (cond, what) => { if (!cond) { failures++; console.log('FAIL ' + what); } };
 for (const [key, d] of Object.entries(definitions)) {
   check(validate(d), `${key} fails the wire schema: ${JSON.stringify(validate.errors?.[0])}`);
-  docs[key] = lower(d).doc;
 }
-const unknown = (what) => { throw new Error(`file-limits.mjs does not count ${what}`); };
+function unknown(what) { throw new Error(`file-limits.mjs does not count ${what}`); }
 
 // The AST nodes of every expression in x; a string literal of n code points counts 1 + ⌊n / 64⌋.
-const nodes = (x) => {
+function nodes(x) {
   if (x === null || typeof x !== 'object') return 0;
   if (!isAstNode(x)) return Object.values(x).reduce((s, v) => s + nodes(v), 0);
   if (x.op === 'lit') return 1 + (typeof x.args[0] === 'string' ? Math.floor([...x.args[0]].length / 64) : 0);
   return 1 + nodes(x.args);
-};
+}
 // Cost(o) and Cost(d) of the static recurrence, every op weighing 1; `slots` maps a slot input to
-// its candidate.
-const costOf = (op, slots) => {
-  const { ops, body, profile, ...own } = op;
+// its candidate, and a slot without one counts as at load.
+function costOf(op, slots) {
+  const { ops, body, profile, key, ...own } = op;
   const [leaf, swept] = [() => 0, () => costOf(profile, slots)];
   const inner = { block: leaf, polygon: leaf, rectangleHollow: leaf, extrude: swept, revolve: swept,
-    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * costOf(body, slots),
-    use: () => costOfDefinition(docs[op.ref?.definition ?? slots[op.slot].definition], {}) }[op.op] ?? unknown(op.op);
+    group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * (nodes(key ?? null) + costOf(body, slots)),
+    use: () => { const d = reached(op, slots); return d ? costOfDefinition(d, {}) : 0; } }[op.op] ?? unknown(op.op);
   return 1 + nodes(own) + inner();
+}
+function costOfDefinition({ representations, ...rest }, slots) {
+  return nodes(rest) + representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
+}
+// The definition a use reaches, if any.
+function reached(op, slots) { return docs[op.ref?.definition ?? slots[op.slot]?.definition]; }
+// Uses(d) and Depth(d) over the same ops.
+const usesOf = (op, slots) => {
+  if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + usesOfDefinition(d, {}) : 0; }
+  return (op.max ?? 1) * [...(op.ops ?? []), ...(op.body ? [op.body] : [])].reduce((s, o) => s + usesOf(o, slots), 0);
 };
-const costOfDefinition = (d, slots) => d.representations[0].ops.reduce((s, o) => s + costOf(o, slots), 0);
+const usesOfDefinition = (d, slots) => d.representations[0].ops.reduce((s, o) => s + usesOf(o, slots), 0);
+const depthOf = (op, slots) => {
+  if (op.op === 'use') { const d = reached(op, slots); return d ? 1 + depthOfDefinition(d, {}) : 0; }
+  return Math.max(0, ...[...(op.ops ?? []), ...(op.body ? [op.body] : [])].map((o) => depthOf(o, slots)));
+};
+const depthOfDefinition = (d, slots) => Math.max(0, ...d.representations[0].ops.map((o) => depthOf(o, slots)));
 
 // The charges of evaluating an expression: 8 bytes for each element of a list, and the units of each
 // lookup, R × (K + L).
@@ -275,7 +330,9 @@ function* chargesOf(n, d, ev) {
 const SOLIDS = { block: blockMesh, extrude, revolve };
 // Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its solids and,
 // in `children`, the same of each shared child. A failed check ends them.
-function* expand(d, values, out) {
+// With `placed`, a shared placement that reads the same as one before it is made but charges none of
+// this, the mistake the shared cases must catch.
+function* expand(d, values, out, placed) {
   const { ev } = evaluator(d, values);
   const read = function* (n) { yield* chargesOf(n, d, ev); return ev(n); };
   // A solid or its profile with its expressions evaluated.
@@ -294,11 +351,15 @@ function* expand(d, values, out) {
       const { definition, values: set } = op.ref ?? values[op.slot];
       const bound = { ...set };
       for (const [k, n] of Object.entries(op.values ?? {})) bound[k] = yield* read(n);
-      if (!op.shared) { yield* expand(docs[definition], bound, out); return; }
-      yield ['instances', 1];
+      if (!op.shared) { yield* expand(docs[definition], bound, out, placed); return; }
       const child = { solids: [], children: [] };
       out.children.push(child);
-      yield* expand(docs[definition], bound, child);
+      const inner = expand(docs[definition], bound, child, placed);
+      const same = jcs([definition, bound]);
+      if (placed?.has(same)) { for (const _ of inner); return; }
+      placed?.add(same);
+      yield ['instances', 1];
+      yield* inner;
     } else unknown(op.op);
   };
   for (const op of d.representations[0].ops) yield* run(op);
@@ -318,16 +379,18 @@ function* bake(out) {
   }
   for (const c of out.children) yield* bake(c);
 }
-function* charges({ definition, values = {} }) {
+function* charges({ definition, values = {} }, placed) {
   const d = docs[definition];
   const out = { solids: [], children: [] };
   yield ['instances', 1];
+  yield ['depth', depthOfDefinition(d, values)];
+  yield ['uses', usesOfDefinition(d, values)];
   yield ['cost', costOfDefinition(d, values)];
-  yield* expand(d, values, out);
+  yield* expand(d, values, out, placed);
   yield* bake(out);
 }
 
-function outcome({ limits, instances: list }) {
+function outcome({ limits, instances: list }, reuse) {
   const most = { ...PER_FILE, ...limits };
   const file = { instances: 0, vertices: 0, cost: 0, lookup: 0 };
   let stopped;
@@ -337,7 +400,7 @@ function outcome({ limits, instances: list }) {
     if (stopped) return pending(path);
     const own = counts[path] = Object.fromEntries(Object.keys(PER_INSTANCE).map((k) => [k, 0]));
     try {
-      for (const [limit, units] of charges(instance)) {
+      for (const [limit, units] of charges(instance, reuse && new Set())) {
         if (limit === 'check') return failed(path);
         if (limit in file) {
           file[limit] += units;
@@ -366,6 +429,8 @@ for (const c of cases) {
   check(isDeepStrictEqual(got, c.expect), `case ${c.id}: counts to ${JSON.stringify(got)}`);
   const [limit, n] = COUNTS[c.id] ?? [];
   if (limit) check(counts.a[limit] === n, `case ${c.id}: ${counts.a[limit]} ${limit}, not ${n}`);
+  // Reuse spares no vertices: step 7 counts each placement's mesh whatever step 6 reused.
+  if (/^shared-(?!vertices).*-past-/.test(c.id)) check(!isDeepStrictEqual(outcome(c, true).got, c.expect), `case ${c.id} passes when a placement that reads the same charges nothing`);
 }
 console.log(`${cases.length} file limit cases, ${failures} failures`);
 process.exit(failures ? 1 : 0);

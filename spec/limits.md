@@ -338,11 +338,14 @@ cells a row leaves out. The tables have 10,000 rows of 100 columns and 9,901 row
 value, from its default and from a table cell; each starts with `😀`, as the names do.
 
 The [file vectors](#file-vectors) hold the cases of `limitListBytes`, `limitRecords` and
-`limitOutput`, which trip while an instance evaluates or bakes, and of `limitString` on a string
-read from a slot value. No vectors exist yet for the limits below:
+`limitOutput`, which trip while an instance evaluates or bakes, of `limitUseDepth`,
+`limitUseCount` and `limitCost` in step 4, and of `limitString` on a string read from a slot value.
+No boundary vectors exist yet for:
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of
   hundreds of megabytes; they follow in M1a;
+* `limitName`, `limitJsonDepth` and `limitTable` on a data package, since no format here carries a
+  package; they follow in M1b;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins.
 
 From this directory, after `npm ci --ignore-scripts`:
@@ -377,11 +380,21 @@ counts each case again: it walks the ops with the example tools' evaluator and t
 `tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
 its total and one past it.
 
-The `*-instance-limit` cases of `list-bytes`, `records`, `vertices` and `slot-string` hold one
-instance at `limitListBytes`, `limitRecords`, the vertices of `limitOutput` and `limitString`, and one
-past it by the least a charge can add: a list of one element (8 bytes), a record, a vertex or a
-character. The `shared-*` ones spread the count over two placements of a shared child, which charge
-the one instance. The instance past the limit fails alone: the one after it evaluates.
+The `*-at-instance-limit` and `*-past-instance-limit` cases hold one instance at a per-instance limit
+and one past it by the least a charge can add, which fails alone: the instance after it evaluates.
+They are:
+
+* `list-bytes`, `records`, `vertices` and `bytes`: `limitListBytes`, `limitRecords` and the two
+  numbers of `limitOutput`. The least is a list of one element (8 bytes), a record, a vertex and a
+  byte;
+* `slot-use-depth`, `slot-use-count` and `slot-cost`: `limitUseDepth`, `limitUseCount` and
+  `limitCost` in step 4. The candidate in the slot loads on its own, and its use passes the limit;
+* `slot-string`: `limitString` on a string read from a slot value, one character longer;
+* `shared-lookup`, `shared-list-bytes` and `shared-records`: the count spread over two placements of
+  a shared child that read the same. In the last two the parent makes the last charge. An evaluator
+  that reuses the second placement and does not charge it misses the limit, and the check of the
+  file runs such an evaluator to show that the case past the limit catches it. `shared-lookup` passes
+  its limit by one lookup in each placement.
 
 The `bytes-*` cases rest on the provisional
 [count of a mesh](#counting-a-mesh); no case rests on another provisional point or covers a flex case

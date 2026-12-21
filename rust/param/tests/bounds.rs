@@ -162,6 +162,28 @@ fn a_long_name_in_a_package_is_reported_at_its_table() {
     assert!(found[0].starts_with("limitName #/tables/t"), "{found:?}");
 }
 
+/// `limitJsonDepth` counts a package document too, and its error is at the table that pins it.
+#[test]
+fn a_deep_package_is_reported_at_its_table() {
+    // The package object is one level, so its label takes the rest.
+    let package = |depth: usize| {
+        format!(
+            r#"{{"id":"example.org/w","label":{}{},"version":"1.0.0"}}"#,
+            "[".repeat(depth - 1),
+            "]".repeat(depth - 1)
+        )
+    };
+    for (depth, code) in [(600, "load"), (601, "limitJsonDepth")] {
+        let package = package(depth);
+        let table = format!(
+            r#""tables": {{"t": {{"package": "example.org/w@1.0.0", "digest": "{}"}}}},"#,
+            digest(package.as_bytes())
+        );
+        let found = errors(&source("t", &table, BLOCK), &[package]);
+        assert_eq!(found, [format!("{code} #/tables/t")]);
+    }
+}
+
 /// A key from outside a document is no name of it: it names no input, however long it is.
 #[test]
 fn a_long_value_key_is_undeclared() {
