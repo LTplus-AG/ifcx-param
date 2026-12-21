@@ -11,7 +11,7 @@
 // 3. Every case runs through a resolver written from value-resolution.md and evaluation.md, on top
 //    of the example evaluator, and gives exactly its `expect`.
 // It covers the ops the vectors use (block, extrude or revolve of a rectangle or circle, mesh,
-// difference or union of ops that stand before it, group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
+// difference, union, group, switch, repeat, use), a solid's material and inline tables; anything else is reported as
 // unsupported. A supplied mesh resolves from the file's `pins` and `meshes` only. Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -198,7 +198,7 @@ function compose(nodes, name, depth = 0) {
 }
 
 // Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
-// repeatKeys, values, uses, holders}.
+// repeatKeys, values, uses, holders, fate, nodes}.
 const STRUCTURAL = new Set(['id', 'op', 'of', 'emit', 'part', 'kind', 'when', 'label', 'description', 'ref', 'slot', 'shared', 'index', 'keyKind', 'max', 'class', 'style', 'closed']);
 const fp = (ctx, ptr) => `${ctx.site}#${ptr}`;
 function evalAt(ctx, node, ptr) {
@@ -251,18 +251,28 @@ function notePart(ctx, { part, material }, ptr) {
   else if (!isDeepStrictEqual(ctx.parts.get(k), material)) fail(ctx, 'partMaterial', ptr);
 }
 // An `of` names ops of its own scope: an entry's, one `switch` case's or one iteration's (ops.md, O2).
-// `ctx.scope` maps the id of each solid evaluated there to whether it is not empty.
+// `ctx.scope` maps the id of each op evaluated there to its node, `ctx.nodes` takes the nodes of the
+// ops in list order: {op, named, scope, split, empty, kids}, `kids` those of what an op expands, a
+// non-shared use included. `ctx.fate` says where records go: 'drawn', 'hidden' or 'operand'.
 const consumedBy = new Map();
 const consumed = (doc, id) => {
   if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
   return consumedBy.get(doc).has(id);
 };
-// The ids of the ops of `doc` in document order.
-const orderOf = (x, out = []) => {
-  if (Array.isArray(x)) x.forEach((v) => orderOf(v, out));
-  else if (isPlainObject(x)) { if (typeof x.op === 'string' && x.id !== undefined) out.push(x.id); Object.values(x).forEach((v) => orderOf(v, out)); }
-  return out;
-};
+// The records these nodes draw where they stand, each as {split, mesh}: whether it has a part and
+// whether it places a supplied mesh.
+const drawnOf = (nodes) => nodes.filter(({ op, named }) => op.emit !== false && !named).flatMap(given);
+// Those one op gives, whatever its `emit`. A `difference` whose first operand is empty and a `union`
+// of empty ones give none (O6).
+function given({ op, scope, split, empty, kids }) {
+  if (kids) return drawnOf(kids);
+  if (op.of === undefined) return empty ? [] : [{ split, mesh: op.op === 'mesh' }];
+  const operands = op.of.map((id) => (scope.has(id) ? given(scope.get(id)) : []));
+  if (operands.every((o) => !o.length) || (op.op === 'difference' && !operands[0].length)) return [];
+  const mesh = operands.flat().some((r) => r.mesh);
+  if (mesh && op.op === 'difference') unsupported('a supplied mesh in an operand of a difference, which step 7 finds');
+  return [{ split, mesh }];
+}
 const walkBody = (ctx, body, ptr) => (Array.isArray(body) ? body.forEach((op, k) => walkOp(ctx, op, `${ptr}/${k}`)) : walkOp(ctx, body, ptr));
 const EXPANDS = new Set(['repeat', 'switch', 'use']);
 const SOLIDS = new Set(['block', 'extrude', 'revolve', 'mesh', 'difference', 'union']);
@@ -279,6 +289,14 @@ function testCap(ctx, loops, path) {
 // False when the op's `when` is false; else a solid's or profile's evaluated members.
 function walkOp(ctx, op, ptr) {
   if (op.when !== undefined && !evalAt(ctx, op.when, `${ptr}/when`)) return false;
+  const named = consumed(ctx.doc, op.id);
+  const fate = named ? 'operand' : op.emit === false ? 'hidden' : ctx.fate;
+  const node = { op, named, scope: ctx.scope, split: false, empty: false, ...(!SOLIDS.has(op.op) && { kids: [] }) };
+  if (!PROFILES.has(op.op)) {
+    ctx.nodes.push(node);
+    if (op.id !== undefined) ctx.scope.set(op.id, node);
+    ctx = { ...ctx, fate, nodes: node.kids };
+  }
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
   if (EXPANDS.has(op.op) && op.at !== undefined) evalFrame(ctx, op.at, `${ptr}/at`);
@@ -308,9 +326,8 @@ function walkOp(ctx, op, ptr) {
   }
   if (op.op === 'use') return expandUse(ctx, op, ptr);
   if (op.op !== 'group' && !SOLIDS.has(op.op) && !PROFILES.has(op.op)) unsupported(`op ${op.op}`);
-  // A solid is empty when its profile's `when` is false, a `difference` when its first operand is,
-  // and a `union` when all are (O6). One that is not emits a record where it stands unless `emit`
-  // is false or an `of` names it (Annex C item 4).
+  // `emits`: false for a solid whose profile's `when` is false. Whether a boolean is empty is known
+  // once its entry has been walked (`given`).
   const v = {}; let part = null; let emits = true; let profile = null;
   for (const m of sorted(op).filter((k) => !STRUCTURAL.has(k))) {
     const p = `${ptr}/${m}`;
@@ -353,17 +370,9 @@ function walkOp(ctx, op, ptr) {
     }
     if (lp?.capped && v.angle !== 2 * Math.PI) testCap(ctx, lp, `${ptr}/profile`);
   }
-  if (op.of !== undefined) {
-    const order = orderOf(ctx.doc.representations);
-    if (op.id === undefined || op.of.some((id) => order.indexOf(id) > order.indexOf(op.id))) unsupported('a boolean without an id, or that names a later op');
-    const full = op.of.map((id) => ctx.scope.get(id) === true);
-    emits = op.op === 'difference' ? full[0] : full.includes(true);
-  }
-  if (SOLIDS.has(op.op) && op.id !== undefined) ctx.scope.set(op.id, emits);
-  emits &&= op.emit !== false && !consumed(ctx.doc, op.id);
-  if (part && emits) notePart(ctx, part, ptr);
-  // Only a solid emits a record: a profile and a `group` hold no material and emit none.
-  if (emits && SOLIDS.has(op.op)) noteMix(ctx, part !== null);
+  // Only a drawn solid's part is tested, a boolean's where it stands, empty or not (Annex C item 129).
+  if (part && emits && fate === 'drawn') notePart(ctx, part, ptr);
+  Object.assign(node, { split: part !== null, empty: !emits });
   return v;
 }
 // Whether a key holds split records (with a part) and unsplit ones (a solid with neither
@@ -392,11 +401,12 @@ function geometry(ctx, only) {
   const reps = ctx.doc.representations.map((rep, ri) => ({ rep, ri, key: keyOf(rep) }))
     .filter(({ rep, key }) => PROFILE.includes(rep.identifier) && (only === undefined || key === only));
   reps.forEach(({ rep, ri, key }, i) => {
-    const sub = { ...ctx, key, scope: new Map() };
+    const sub = { ...ctx, key, scope: new Map(), nodes: only === undefined ? [] : ctx.nodes };
     const base = `/representations/${ri}`;
     const holds = rep.when === undefined || evalAt(sub, rep.when, `${base}/when`);
     if (holds) rep.ops.forEach((op, j) => walkOp(sub, op, `${base}/ops/${j}`));
     if (only !== undefined) return;
+    drawnOf(sub.nodes).forEach(({ split }) => noteMix(sub, split));
     const m = ctx.mixes.get(key);
     if (holds && m?.split && m.unsplit && m.at === null) m.at = `${base}/ops`;
     if (m?.at && reps.findLastIndex((r) => r.key === key) === i) fail(ctx, 'mixedPartition', m.at);
@@ -431,6 +441,7 @@ function expandUse(ctx, op, ptr) {
     if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
     pin = sv.definition; holder = holderOf(ctx, op.slot);
   }
+  if (op.shared === true && ctx.fate === 'operand') unsupported('a shared use in an operand (Annex C item 128)');
   const nd = defOf(pin);
   const bound = {}; const holders = {};
   // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
@@ -452,7 +463,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, nodes: ctx.nodes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs
@@ -464,7 +475,7 @@ function expandUse(ctx, op, ptr) {
 }
 // Steps 5, 6 and the outputs for resolved root values.
 function evaluateRoot(doc, vals, holders, result) {
-  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map() };
+  const ctx = { doc, E: evaluator(doc, vals), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn' };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;

@@ -262,6 +262,36 @@ const booleanScopes = lower({
     } },
   ] }],
 }).doc;
+// Operands that expand other ops: one record stands for itself, two or more for a `union` at the op,
+// in its frames, and none for nothing. `post` is named twice, and each boolean holds its own copy.
+// `kit` is hidden, an operand all the same, `store` hides all it holds but `pin`, which `far` draws,
+// and `attic` draws nothing.
+const booleanComposed = lower({
+  form: 'source', kind: 'definition', id: 'example.org/test/boolean-composed', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy',
+  enums: { End: ['bare', 'plain', 'double'] },
+  inputs: { ...MAT, w: { type: 'length', default: { q: '2', u: 'm' } }, n: { type: 'integer', default: 3 }, end: { type: { enum: 'End' }, default: { enum: 'End', member: 'double' } } },
+  representations: [{ identifier: 'Body', ops: [
+    { id: 'cut', op: 'difference', of: ['legs', 'tools'], material: '= mat', at: { origin: at(9, 0, 0) } },
+    { id: 'frame', op: 'group', at: { origin: at(0, 0, 5) }, ops: [
+      { id: 'legs', op: 'repeat', index: 'i', count: '= n', max: 3, at: { origin: at(0, 1, 0) }, body: [box('leg', 0, { at: { origin: ['= i * 3 m', '= 0 m', '= 0 m'] } })] },
+    ] },
+    { id: 'tools', op: 'group', ops: [
+      box('drill', 1), box('blank', 1, { emit: false }),
+      { id: 'inner', op: 'group', at: { origin: at(0, 0, 1) }, ops: [{ id: 'pair', op: 'union', of: ['ends', 'post'], material: '= mat' }] },
+    ] },
+    { id: 'ends', op: 'switch', on: '= end', at: { origin: at(4, 0, 0) }, cases: {
+      bare: [],
+      plain: [box('plug', 20)],
+      double: [{ id: 'lid', op: 'difference', of: ['cap', 'vent'], material: '= mat' }, box('cap', 20), box('vent', 21), box('rim', 22)],
+    } },
+    box('post', 5, { at: { origin: at(0, 0, 3) } }),
+    { id: 'trim', op: 'union', of: ['ends', 'post', 'kit'], material: '= mat' },
+    { id: 'kit', op: 'group', emit: false, ops: [box('saw', 6), box('file', 7)] },
+    { id: 'store', op: 'group', emit: false, at: { origin: at(0, 8, 0) }, ops: [box('pin', 8), box('nail', 9)] },
+    { id: 'far', op: 'union', of: ['pin'], material: '= mat' },
+    { id: 'attic', op: 'switch', emit: false, on: '= end', cases: { bare: [box('dust', 10)], plain: [], double: [box('trunk', 11)] } },
+  ] }],
+}).doc;
 
 // ---- hashes.json ----
 
@@ -592,13 +622,17 @@ try {
     recordExample('booleans, empty operands', booleans, { ...STEEL, rest: false }, profile),
     recordExample('booleans in a repeat and a switch', booleanScopes, STEEL, profile),
     recordExample('booleans in a repeat and the other case', booleanScopes, { ...STEEL, end: 'capped' }, profile),
+    recordExample('composed operands, two or more records each', booleanComposed, STEEL, profile),
+    recordExample('composed operands, one record each', booleanComposed, { ...STEEL, n: 1, end: 'plain' }, profile),
+    recordExample('composed operands, no records', booleanComposed, { ...STEEL, n: 0, end: 'bare' }, profile),
   ];
 } finally { Object.assign(Math, realTrig); }
 const records = {
   spec: 'spec/hashes-records.md#worked-examples',
   // The definitions of the examples that no example carrier embeds.
   documents: [docCase('bracket', jcs(bracket)), docCase('placed profiles', jcs(placedProfiles)),
-    docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes))],
+    docCase('booleans', jcs(booleans)), docCase('boolean scopes', jcs(booleanScopes)),
+    docCase('composed operands', jcs(booleanComposed))],
   trig: [...trigUsed.values()],
   examples,
 };

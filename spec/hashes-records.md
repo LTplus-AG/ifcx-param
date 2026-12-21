@@ -138,7 +138,9 @@ The plain host's `sourceHash` is a different preimage, in the sketch's
 digest; `uses`, each use site of `sourceHash` `uses` to the document digest pinned there; and
 `packages`, each key of `sourceHash` `packages` to that package's document digest. `uses` and
 `packages` are always present, `{}` when empty. `meshes`, the list of distinct mesh digests
-evaluation placed, sorted by code units, is present only when evaluation placed a supplied mesh.
+evaluation placed, sorted by code units, is present only when evaluation placed a supplied mesh. A
+mesh is placed when the record set holds its record, in `operands` too, so one that is hidden or
+stands in an empty boolean is not listed (provisional, Annex C item 131).
 `dependencies` is a record member, not a hash; a catalog package, which evaluation never reads, is
 not in it.
 
@@ -260,7 +262,7 @@ And by kind:
 | `block` | `extrude` in block form | `block`: `{x, y, z}`, each the evaluated interval [lower, upper] |
 | `extrude` | `extrude` | `profile`, `depth` |
 | `revolve` | `revolve` | `profile`, `angle` in radians |
-| `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order ([H2](#decisions)) |
+| `difference`, `union` | `boolean` | `operation` (`difference` or `union`), `operands`: the record of each op `of` names, in `of` order, an empty one left out ([H2](#decisions)) |
 | `mesh` | `mesh` | `digest`, the mesh digest |
 
 A block-form record carries the six bounds exactly as evaluated and is told from an extrude of a
@@ -290,7 +292,13 @@ sign, since rounding writes `-0` as `0` and no comparison in them tells the two 
 An op whose `when` is false emits no record. An op with `emit: false` emits no record where it
 stands. An op that a `difference` or `union` names in `of` is consumed: it emits no record where it
 stands and enters the boolean's `operands` whatever its `emit` (Annex C item 4). `group`, `switch` and `repeat`
-emit none of their own; their ops' records carry their frames. A non-shared `use` emits the nested
+emit none of their own; their ops' records carry their frames. As an operand, one of these or a
+non-shared `use` that gives two or more records enters as one `boolean` record with `operation`
+`union`, the op's `path`, the `frames` of a solid in its place, no `material` or `part`, and those
+records as `operands`; one record enters as itself (provisional, Annex C item 124). An op that
+several booleans name enters each of them whole (provisional, Annex C item 125). A boolean whose
+operands leave it empty emits no record, and `emit: false` on an op that expands others hides
+all their records (provisional, Annex C item 126). A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
 It merges by key: a `use` inside an entry with key K emits the records of the nested entries with
 key K, in their order, each one's `when` first. Nested entries of other keys and nested envelopes
@@ -325,17 +333,22 @@ holds another material, `{ref}` against `{uri}` or two different values, is the 
 `partMaterial` at the record's path, the second in the [assembly order](ops.md#assembly), since a
 part's baked child inherits one material node (ruled 2026-12-11, Annex C item 47).
 
+Only solids that are drawn count here: an operand and a solid that `emit: false` hides, itself or
+through an op around it, join no part and mix no key, and a drawn boolean joins its part where it
+stands, also when it turns out empty (provisional, Annex C item 129).
+
 ## Worked examples
 
-`vectors/records.json` holds the record set and partition of twelve evaluations: the basin rows
+`vectors/records.json` holds the record set and partition of fifteen evaluations: the basin rows
 `B600` and `B500` and the elbow DN 25 at 90 deg, as the type nodes of
 [catalog-products.ifcx](../docs/examples/catalog-products.ifcx) give their values; the basin `B600`
 under the project profile `["Body"]`; the elbow DN 15 at 45 deg; a bracket whose solid has neither
 `material` nor `part`; the lever handle evaluated as a flex case (`flex`), so that its
 unset material is the default URI; and profiles of every kind with their own frames. These last three store `Body` unsplit with no `material` edge.
-Four more hold booleans: nested ones under frames, with a hidden operand and a later op named by an
-earlier `of`; one whose operands `when` leaves out; and one in a `repeat` body and in each case of a
-`switch`.
+Seven more hold booleans: nested ones under frames, with a hidden operand and a later op named by an
+earlier `of`; one whose operands `when` leaves out; one in a `repeat` body and in each case of a
+`switch`; and three of one definition whose operands are a `group`, a `switch` and a `repeat`, the
+`switch` and a block named twice: two or more records each, one each, and an empty first operand.
 `documents` holds the definitions no example carrier embeds.
 
 **Basin `B600`**, profile `["Body", "Clearance"]`. `Body` holds two records, both with part

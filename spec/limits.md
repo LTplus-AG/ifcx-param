@@ -31,7 +31,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
     the document;
   * **evaluation, step 4**: the same count again with the slot candidates the instance's values
     select ([step 4](../docs/spec-sketch.md#steps)); an evaluation error of the instance, charged in
-    the order `limitUseDepth`, `limitUseCount`, `limitCost`
+    the order `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`
     ([canonical order](evaluation.md#canonical-order) item 1);
   * **evaluation**: while the instance evaluates; an evaluation error of the instance. A meter
     "per instance" sums over everything the instance evaluates, its checks and expanded nested
@@ -68,11 +68,12 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | `use` depth | `limitUseDepth` | load; evaluation, step 4 | 8 | Depth of the root definition ([recurrence](#the-static-recurrence)). |
 | `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). |
 | Weighted cost | `limitCost` | load; evaluation, step 4 | 10,000,000 units | Cost of the root definition ([recurrence](#the-static-recurrence)); the op weights come with the kernel weights in M1a. |
+| Boolean nesting | `limitBooleanDepth` | load; evaluation, step 4 | 256 | Booleans of the root definition ([recurrence](#the-static-recurrence)) (provisional, Annex C item 127). |
 | String length | `limitString` | evaluation | 4,096 code points | Each result of `concat` and `format`, `concat`'s after NFC ([Strings](builtins.md#strings)), each string an expression reads from an input or slot value or a `lookup` returns, in code points. `format` knows its length before it writes. A string literal is bounded by the load limits and charged in Cost ([recurrence](#the-static-recurrence)). |
 | `lookup` units | `limitLookup` | evaluation | 10,000,000 units per instance | Each `lookup` the instance evaluates charges R × (K + L) before it scans: R rows in the table, K key columns, and L the code points of the string key values the call passes, summed. |
 | List bytes | `limitListBytes` | evaluation | 16,777,216 bytes (16 MiB) per instance | Each evaluation of a `list` node charges 8 bytes per element before the list is built. |
 | List length | `limitListLength` | evaluation | 10,000 | The elements of a list whose length is known only at evaluation, as the 1.2 builtins `range` and `map` build. No v1.0 list is one: a `list` node's length is fixed at load and counts towards `limitAstNodes`. |
-| Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. |
+| Emitted records | `limitRecords` | evaluation | 100,000 per instance | The procedural records step 6 emits for the instance, over every representation of the effective profile and every expanded nested use. A record a boolean holds counts too, each copy again, and so does the union a composed operand stands for ([Counting records](#counting-records)). |
 | Baked output | `limitOutput` | evaluation | 1,000,000 vertices; 67,108,864 bytes (64 MiB) per instance | Vertices: the points of every mesh step 7 makes for the instance, placed supplied meshes included. Bytes: the RFC 8785 bytes of those meshes as the baked nodes store them. Both are counted [mesh by mesh](#counting-a-mesh). |
 
 A table that breaks `limitTable` is split into several data packages
@@ -158,6 +159,16 @@ Four points are provisional, until the maintainer rules on them
 | Per file | Instances evaluated, vertices baked | 100,000 / 50,000,000 | evaluation stops (above) |
 | Per file | Weighted cost and `lookup` units over all instances and flex cases | 1,000,000,000 units each | evaluation stops (above) |
 
+### Counting records
+
+A record counts towards `limitRecords` when evaluation makes it, before it is kept: a drawn one, and
+one an op named in an `of` gives, once each. When the ops of a scope have evaluated, its booleans
+are put together, each after those its operands hold or name. Then each of these counts too, before
+it is made: the `union` a composed operand stands for, 1; a copy of an operand that an earlier
+boolean of the scope has taken, every record in it; and a boolean that is not empty, 1. A hidden
+record counts nothing, nor does a hidden boolean, which takes no operands, and an empty `difference`
+takes none (provisional, Annex C item 125).
+
 ### Counting a mesh
 
 Step 7 counts each record's mesh before it makes the next one, in the order it bakes them: the
@@ -184,9 +195,9 @@ when the kernel returns it, and an empty one counts nothing.
 
 ## The static recurrence
 
-Three functions of a definition document d bound its expansion before anything is evaluated:
+Four functions of a definition document d bound its expansion before anything is evaluated:
 Depth(d), the deepest chain of nested uses; Uses(d), the use occurrences its expansion can reach;
-and Cost(d), the weighted work. Each walks every representation entry of d (Cost also its
+Cost(d), the weighted work; and Booleans(d), how deep its booleans nest. Each walks every representation entry of d (Cost also its
 envelopes), whatever the bake profile, and counts every op regardless of `when`. They cover the v1.0 ops; a later release that
 adds an op holding ops, such as `element` (1.1), adds its row. For an op list L, X(L) is the sum of X(o) over
 its ops.
@@ -206,6 +217,13 @@ its ops.
 * Depth(d) is 0 when d holds no `use`, and otherwise the greatest 1 + Depth(d′) over its uses at any
   depth of `group`, `repeat` and `switch`, d′ being the definition the use reaches. A slot use
   adds no level at load or when its slot is unset; in step 4 it reaches its candidate (below).
+* Booleans(d) is the greatest Booleans(o) over the ops of d's representation entries. For a
+  `difference` or `union` it is 1 plus the greatest over the ops its `of` names, where a `group`,
+  `switch`, `repeat` or `use` counts 1 more, for the `union` it may stand for; for a `group`, `switch`
+  or `repeat` it is the greatest over the ops it holds; for a `use` it is Booleans of the definition it
+  reaches, and 0 through a slot at load or when the slot is unset; for any other op it is 0. So no
+  record nests more booleans than its definition counts, and at 256 a record set stays within the
+  nesting of `limitJsonDepth` (provisional, Annex C item 127).
 * Cost(d) is the AST nodes of every expression of d outside its representations and envelopes
   (such as derived values, checks, inputs' `ui`, anchors, ports, properties, `ifc` attributes), plus Cost(o) of each
   envelope's solid op o, plus, for each representation entry, the nodes of its `when` and Cost of
@@ -237,10 +255,12 @@ on it is a cycle, whatever candidates are in effect at each. A cycle of `ref` us
 error; in step 4 one with a slot use is `slotCycle` ([Acyclic](evaluation.md#the-graph),
 [registry](error-codes.md)). The check expands each node once, a finished node keeping the
 definitions it reaches, which are tested against any chain that reaches the node again. Then Depth,
-Uses and Cost, each stored per node and stopping once it passes its limit; an implementation may
+Uses, Cost and Booleans, each stored per node and stopping once it passes its limit; an implementation may
 fuse the walks if it reports in this order. So the work is bounded by the use sites reached times the
 definitions, not by paths; no limit bounds the use sites the walks reach and, in step 4, the
 nodes they expand yet; one follows with calibration (L4).
+
+Example of Booleans: a `union` of a `group` that holds a `union` of a block counts 1 + 1 + 1 = 3.
 
 Example: the `use-count` vector at the limit N holds one `repeat` with `max` N whose body is a `use`
 of a definition without uses, so Uses is N × (1 + 0) = N and Depth is 1.
@@ -330,12 +350,16 @@ The `name-*` cases hold a name of 256 and of 257 characters. Those whose name ne
 identifier start it with `😀`, so that a count of UTF-16 code units refuses the first.
 `name-unknown-256` is an unknown member, which breaks another rule: its outcome is `{kind}` alone.
 
+The `boolean-depth` cases chain unions; `boolean-depth-groups` nests half as many, each over a
+`group` that counts one more; `boolean-depth-use` has a `union` of a `use`.
+
 No vectors exist yet for the limits below; their cases follow in M1a unless the item says otherwise:
 
 * the intake limits, which need a vector format for IFCX files, and some of whose cases are files of hundreds of megabytes;
 * `limitTable` cells, whose smallest case is a table of over 6 MB;
 * `limitListBytes`, `limitRecords` and `limitOutput`, which trip during geometry; the
-  [file vectors](#file-vectors) hold two `limitOutput` cases on bytes;
+  [file vectors](#file-vectors) hold two `limitOutput` cases on bytes and two `limitRecords` cases on
+  records held as operands;
 * `limitListLength`, which no v1.0 construct reaches; its cases come with the 1.2 builtins;
 * `limitString` on strings read from inputs, slot values and `lookup`, which the example tools do
   not yet enforce.
@@ -370,8 +394,9 @@ source definitions, and `cases`. Every digest is `sha256-` and 64 zeros, as in t
 counts each case again: it walks the ops with the example tools' evaluator and the block mesh of
 `tools/geometry.mjs`, and reads the limits from the tables above. Each per-file limit has a case at
 its total and one past it. The `bytes-*` cases rest on the provisional
-[count of a mesh](#counting-a-mesh); no case rests on another provisional point or covers a flex case
-or a supplied mesh.
+[count of a mesh](#counting-a-mesh), and the `held-records-*` cases on the provisional
+[count of records](#counting-records); no case rests on another provisional point or covers a flex
+case or a supplied mesh.
 
 ```sh
 node tools/file-limits.mjs           # checks

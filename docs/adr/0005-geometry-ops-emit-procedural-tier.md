@@ -37,7 +37,9 @@ are in [Hashes and records](../../spec/hashes-records.md#procedural-records). Am
 ([Annex C](../spec-sketch.md#annex-c-open-items) items 106 and 107). Ruled 2026-12-18 (maintainer): a
 profile op's own `at` is the member `frame` of its profile record (item 54). The profile member names are
 not yet compared with PR #93, and a later alignment bumps the versioned record schema
-(`record-1`). A "yes" from the IFCX group on procedural geometry reopens it.
+(`record-1`). A "yes" from the IFCX group on procedural geometry reopens it. Provisional, 2026-12-22,
+for the maintainer to rule: the records of operands that expand other ops, of ops several booleans name
+and of empty booleans, and what `emit: false` hides (items 124 to 126, 128, 129 and 131).
 
 The ops (profiles, solids and structure), their common members and the members of each op
 are in the [Op catalogue](../../spec/ops.md). Later groups: `place`, `mirror`, `element`

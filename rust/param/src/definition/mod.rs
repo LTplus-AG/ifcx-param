@@ -12,8 +12,8 @@
 //! meter per instance, representation entries of `block`, `extrude`, `revolve` and `mesh` ops (profiles `rectangle`,
 //! `rectangleHollow`, `circle`, `circleHollow`, `polygon`, each with an
 //! `at` that keeps its plane) composed through `group`, `switch` and
-//! `repeat`, `difference` and `union` of solids and of each other, whose records hold those of
-//! the ops their `of` names, `emit: false` on a solid, `when` on every op and profile, `use` by `ref`, slot inputs, whose
+//! `repeat`, `difference` and `union`, whose records hold those of the ops their `of` names,
+//! `emit: false`, `when` on every op and profile, `use` by `ref`, slot inputs, whose
 //! candidates evaluation resolves and checks in step 4, and `use` by `slot`, which
 //! expands the candidate in effect at its use site, and `block` envelopes. The ops load into an
 //! op graph and evaluation expands it into flat records in the canonical order
@@ -25,7 +25,7 @@
 //! tables) load and are not read. A solid with neither `material` nor `part` takes the object's
 //! material. A `mesh` op places a supplied mesh from the [`Meshes`] the resolver gives
 //! ([`Resolve::meshes`]). A boolean's record does not bake yet ([`BakeError::Unsupported`]).
-//! Anything else (a `group`, `switch`, `repeat` or `use` as an operand, mixed-role tables) is
+//! Anything else (such as mixed-role tables) is
 //! [`LoadError::Unsupported`], and a
 //! construct of a release later than the document's `language` is a load error. Value tests
 //! (`range`, `step`, `allowed`, `steps`) apply to a `default` at load, to the values an
@@ -313,6 +313,12 @@ pub struct Definition {
     /// Cost(d).
     uses: u64,
     cost: u64,
+    /// Booleans(d), and the slots it is counted over, each op after those it holds and names;
+    /// none in a definition without a boolean.
+    boolean_depth: u32,
+    ranked: Vec<usize>,
+    /// What the ops of each record-set key hold, which a `use` merges into an operand.
+    holds: BTreeMap<String, boolean::Holds>,
     /// Each input's default, a material's as its default URI, which a `use` that does not bind
     /// the input reads; built once, however many sites use the definition.
     defaults: Defaults,
@@ -383,11 +389,13 @@ struct Op {
     when: Option<Node>,
     at: Option<Frame>,
     fate: Fate,
+    /// In an entry that holds a boolean, higher than the rank of every op it holds or names.
+    rank: usize,
     kind: OpKind,
 }
 
-/// Where the record of a solid op goes (`spec/ops.md`, Common members, `emit`; Annex C item 4).
-/// An op that expands others has no record and is always drawn.
+/// Where the records of an op go, its own or those of the ops it expands (`spec/ops.md`, Common
+/// members, `emit`; Annex C item 4).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Fate {
     /// Where the op stands.
@@ -395,8 +403,18 @@ enum Fate {
     Drawn,
     /// Nowhere: `emit: false` on an op that no `of` names.
     Hidden,
-    /// Into the `operands` of the boolean whose `of` names it, whatever its `emit`.
+    /// Into the `operands` of the booleans whose `of` names it, whatever its `emit`.
     Consumed,
+}
+
+impl Fate {
+    /// What `emit` gives an op, until an `of` that names it is found.
+    fn of(emit: Option<&Value>) -> Self {
+        match emit {
+            Some(Value::Bool(false)) => Self::Hidden,
+            _ => Self::Drawn,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -432,6 +450,13 @@ enum OpKind {
         target: Target,
         values: BTreeMap<String, Node>,
     },
+}
+
+impl OpKind {
+    /// Whether the op has no record of its own and expands others.
+    fn expands(&self) -> bool {
+        !matches!(self, Self::Solid { .. })
+    }
 }
 
 /// What a `use` inserts.
@@ -994,6 +1019,10 @@ struct Loader<'r> {
     place: boolean::Place,
     /// The `of` scopes given out so far.
     of_scopes: usize,
+    /// The slots of the entries with a boolean, each op after those it holds and names.
+    ranked: Vec<usize>,
+    /// What the ops of each record-set key hold.
+    holds: BTreeMap<String, boolean::Holds>,
     /// The scope of each `repeat` body, entry 0 the document's, created at the first `repeat`.
     /// The entry in use is held in `scope` and its place here is empty.
     scopes: Vec<Scoped>,
@@ -1223,6 +1252,12 @@ impl Loader<'_> {
             );
             self.report(coded("limitCost", "", message));
         }
+        let boolean_depth = boolean::depth(&self.graph, &self.ranked, |_, t| boolean::at_load(t));
+        if boolean_depth > boolean::MAX_BOOLEAN_DEPTH {
+            let max = boolean::MAX_BOOLEAN_DEPTH;
+            let message = format!("booleans nest deeper than limitBooleanDepth ({max})");
+            self.report(coded("limitBooleanDepth", "", message));
+        }
         // A failed use reports its definition's errors at its `ref`, but one whose definition
         // passes `limitUseCount` or `limitCost` by its own bounds, where the bounds count it,
         // has made this one pass it too, reported at `#` above.
@@ -1331,6 +1366,9 @@ impl Loader<'_> {
                 }),
             uses: bounds.uses,
             cost: bounds.cost,
+            boolean_depth,
+            ranked: self.ranked,
+            holds: self.holds,
             key: match top.get("id") {
                 Some(Value::String(id)) => crate::hash::definition_key(id),
                 _ => String::new(),
@@ -2200,7 +2238,7 @@ impl Loader<'_> {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;
         };
-        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs);
+        let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, key.as_deref());
         Some(Entry {
             path: format!("#{path}"),
             identifier: identifier?,
@@ -2211,13 +2249,14 @@ impl Loader<'_> {
     }
 
     /// Loads the ops of `list`, at `<path>/<i>`, and every op they hold into the graph, depth
-    /// first in document order, and returns their slots. Iterative, since ops nest as deep as
-    /// the document does.
+    /// first in document order, and returns their slots. `key` is the entry's record-set key.
+    /// Iterative, since ops nest as deep as the document does.
     fn op_tree(
         &mut self,
         list: &[Value],
         path: &str,
         inputs: &BTreeMap<String, Input>,
+        key: Option<&str>,
     ) -> Vec<usize> {
         let mut work = Vec::new();
         let base = self.graph.len();
@@ -2253,7 +2292,7 @@ impl Loader<'_> {
         self.use_scope(0);
         self.place = boolean::Place::default();
         if !stopped {
-            self.booleans(base, &written);
+            self.booleans(base, &written, key);
         }
         slots
     }
@@ -2499,10 +2538,8 @@ impl Loader<'_> {
             when,
             at,
             // An op that an `of` names is marked consumed once the entry has loaded.
-            fate: match get("emit") {
-                Some(Value::Bool(false)) => Fate::Hidden,
-                _ => Fate::Drawn,
-            },
+            fate: Fate::of(get("emit")),
+            rank: 0,
             kind: OpKind::Solid {
                 material: material?,
                 solid: solid?,
@@ -2547,18 +2584,7 @@ impl Loader<'_> {
         self.op_id(m, path);
         self.only(m, &[common, members].concat(), path);
         match m.get("emit").filter(|_| !envelope) {
-            None | Some(Value::Bool(true)) => {}
-            // An op that expands others has no record of its own to withhold, and whether its
-            // ops' records are is not said.
-            Some(Value::Bool(false)) => match m.get("op") {
-                Some(Value::String(op))
-                    if matches!(op.as_str(), "group" | "switch" | "repeat" | "use") =>
-                {
-                    let e = unsupported(&p("emit"), format!("emit: false on a {op}"));
-                    self.report(e);
-                }
-                _ => {}
-            },
+            None | Some(Value::Bool(_)) => {}
             Some(_) => self.report(invalid(&p("emit"), "not a boolean")),
         }
         let when = m
@@ -2960,9 +2986,9 @@ fn instance_read(
 /// as a load error at that solid (`spec/hashes-records.md`, Material partition; Annex C item 47).
 /// A key's own solids are those of its entries, in `representations` order and depth first in
 /// document order, through `group`, `switch` and `repeat`; a `use` adds none of them, since a
-/// mix it merges in is the evaluation error `mixedPartition`. A solid whose record is not in the
-/// key's list, an operand of a boolean or one with `emit: false`, is none of its own (provisional:
-/// the spec does not say). An op that failed to load, and what it holds, is skipped.
+/// mix it merges in is the evaluation error `mixedPartition`. Only drawn solids count: an operand,
+/// an op with `emit: false` and what either holds do not (provisional, Annex C item 129). An op
+/// that failed to load, and what it holds, is skipped.
 fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
     let mut split_of: BTreeMap<&str, bool> = BTreeMap::new();
     for entry in entries {
@@ -2970,7 +2996,7 @@ fn mixed_solids(graph: &[Option<Op>], entries: &[Entry]) -> Option<LoadError> {
         while let Some(slot) = stack.pop() {
             let Some(op) = &graph[slot] else { continue };
             let held: &[usize] = match &op.kind {
-                OpKind::Solid { .. } if op.fate != Fate::Drawn => &[],
+                _ if op.fate != Fate::Drawn => &[],
                 OpKind::Solid { material, .. } => {
                     let split = material.is_some();
                     if *split_of.entry(&entry.key).or_insert(split) != split {

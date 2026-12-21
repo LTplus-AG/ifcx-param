@@ -23,7 +23,10 @@ nested input it binds.
 
 **Acyclic.** [Step 3](../docs/spec-sketch.md#steps) rejects a cycle in `derived`, in op references
 and in `use` bindings within a document, and a cycle between definitions through `ref`, as load
-errors; a cycle that closes through a slot value is `slotCycle` in step 4. In v1.0 no cycle can
+errors; a cycle that closes through a slot value is `slotCycle` in step 4. A cycle of op references
+is one error, at the `of` that closes it: the walk takes an entry's ops in document order and goes
+from each op to those it holds, then to those its `of` names, and the error is at the last `of` on
+the way when it returns to an op of the way (provisional, Annex C item 130). In v1.0 no cycle can
 close through `values`: a binding is an expression in the parent scope, a name there resolves to a
 parent input, derived value, table, `handedness` or `repeat` index ([rule 5](grammar-and-lowering.md#lowering)),
 and no expression in a parent reads a value of a nested definition. So every binding edge runs from
@@ -62,7 +65,7 @@ in parallel. Three rules fix what it observes:
 1. **Step 4, resolution.** The validation errors of [Value resolution](value-resolution.md#stored-values),
    all of them; with any, the instance is not evaluable and nothing below runs. Then the value
    tests of the occurrence's own keys, in input id order. Then `slotCycle`, then the per-instance
-   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`
+   charges in this order: `limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`
    ([registry](error-codes.md#resource-limits)).
 2. **Step 5, checks.** Every check of the root definition, in check id order, all of them. A check
    fails when its expression is false or raises an error; an error gives it severity `error`. The
@@ -76,7 +79,9 @@ in parallel. Three rules fix what it observes:
    `mixedPartition` for a key is tested right after the ops of the last entry sharing it, so an op
    error in any of them comes first. `partMaterial` is tested on a solid's record once all its
    members have evaluated, so an error in any of them comes first
-   ([Material partition](hashes-records.md#material-partition)). Within an op, `when` first;
+   ([Material partition](hashes-records.md#material-partition)). An op that an `of` names is evaluated
+   where it stands in the list, whatever becomes of its boolean, and a boolean's `partMaterial` is
+   tested where the boolean stands (provisional, Annex C item 129). Within an op, `when` first;
    then
    * `repeat`: `at`, then `count`; then for each index from 0, its `key`, then its `body`. The
      `at` is evaluated even when `count` is 0 ([E4](#decisions));
@@ -212,8 +217,8 @@ A loader finds every load error of a document ([E2](#decisions)) and reports at 
 
 * **Order.** Errors are sorted by field path, by the UTF-16 code units of the pointer as reported,
   as ids and keys are ordered, so `/representations/10` comes before `/representations/2`. Errors at
-  one path are sorted by code: `limitUseDepth`, `limitUseCount` and `limitCost` first, in that
-  order, then the other codes by their code units. Two errors with one whole path and one code are
+  one path are sorted by code: `limitUseDepth`, `limitUseCount`, `limitCost` and
+  `limitBooleanDepth` first, in that order, then the other codes by their code units. Two errors with one whole path and one code are
   one error; members whose paths differ only past the cut are reported alike and each counts.
 * **Total.** A report that leaves errors out says how many the load found. Up to 1,000 errors the
   list itself gives the number. A loader need not remember the errors it leaves out, so one it finds

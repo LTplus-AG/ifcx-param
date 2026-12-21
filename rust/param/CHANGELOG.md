@@ -4,10 +4,16 @@
 
 - `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
   the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
-  `LoadError::Unsupported`. `emit: false` on a solid keeps its record out of the record set. An `of`
-  that is empty, names no op of its scope or forms a cycle, and a supplied mesh in an operand of a
-  `difference`, are load errors (`load`) at the `of`. A `group`, `switch`, `repeat` or `use` as an
-  operand, an op named more than once, and booleans nested more than 256 deep stay `unsupported`.
+  `LoadError::Unsupported`. An operand that is a `group`, `switch`, `repeat` or non-shared `use`
+  enters as the `union` of its records, or as the one record it has. `emit: false` keeps the records
+  of an op, and of all it expands, out of the record set. An `of` that is empty, names no op of its
+  scope or one op twice, or closes a cycle, a supplied mesh in an operand of a `difference`, and a
+  shared `use` in any operand, are load errors (`load`) at the `of`.
+- `definition`: add the limit `limitBooleanDepth`: booleans nest at most 256 deep, at load and, with
+  the slot candidates in effect, in step 4. `limitRecords` counts the records booleans hold, copies
+  included.
+- `definition`: `dependencies.meshes` lists the meshes of the record set only, so not one that
+  `emit: false` hides.
 - `definition`: add `BakeError::Unsupported`, which baking a boolean gives. It has no marker.
 
 ## 0.4.0 (2026-12-18)

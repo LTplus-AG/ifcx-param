@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { bake as place, block as blockMesh } from './geometry.mjs';
-import { evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
+import { consumedIds, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
 
@@ -30,6 +30,7 @@ const PER_INSTANCE = {
   bytes: ['limitOutput', column('| Baked output |', 4)[1]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
+  records: ['limitRecords', column('| Emitted records |', 4)[0]],
 };
 
 // ---- Definitions, each with the charges the cases below count on ----
@@ -78,6 +79,17 @@ define('heavy', [{ op: 'repeat', id: 'r', index: 'i', count: 1, max: 1000,
 define('host', [{ op: 'use', id: 'a', slot: 's' }, { op: 'use', id: 'b', slot: 's' }], {
   inputs: { s: { type: { slot: { class: 'IfcBuildingElementProxy', requires: {} } }, optional: true } },
 });
+// n iterations that hold 10 records each and draw none: three blocks, the union that stands for their
+// group, a union that takes it, a second that takes a copy of its 4, and no record for the empty
+// difference that names both. Then m blocks.
+const counters = (...ids) => Object.fromEntries(ids.map((id) => [id, { type: 'integer', scope: 'instance', default: 0 }]));
+define('held', [
+  { op: 'repeat', id: 'r', index: 'i', count: '= n', max: 10_000, body: [
+    { op: 'difference', id: 'd', of: ['none', 'u', 'v'] }, { ...block('none'), when: '= false' },
+    { op: 'union', id: 'u', of: ['g'] }, { op: 'union', id: 'v', of: ['g'] }, { op: 'group', id: 'g', ops: [block('a'), block('b'), block('c')] },
+  ] },
+  { op: 'repeat', id: 't', index: 'i', count: '= m', max: 1, body: block('e') },
+], { inputs: counters('n', 'm') });
 // Three checks: one that looks up 10,000 units, one that fails, and one that looks up again.
 const found = { expr: `= lookup(t, ["${PROBE}"], "v", "exact") == 1`, severity: 'error', message: { en: 'found' } };
 define('checked', [block('a')], {
@@ -144,6 +156,21 @@ add('cost-both-limits', { cost: 10_000_005 }, costBoth, [pending('a'), pending('
 const checks = [at('a', 'checked'), at('b', 'one')];
 add('failed-check-ends-charges', { lookup: 10_000 }, checks, [failed('a'), ok('b', 8)]);
 add('lookup-before-failed-check', { lookup: 9_999 }, checks, [pending('a'), pending('b')], stop('lookup', 'a'));
+// The per-instance limits with no per-file counterpart. The instance past a limit trips it at its
+// last charge, by the least a charge can add. It alone fails. `COUNTS` holds what the instance of
+// each case must count.
+const COUNTS = {};
+const boundary = (id, name, within, past, code, n = 0) => {
+  add(`${id}-at-instance-limit`, null, [at('a', name, within)], [ok('a', n)]);
+  add(`${id}-past-instance-limit`, null, [at('a', name, past), at('b', 'one')], [failed('a', code), ok('b', 8)]);
+};
+const metered = (limit, least, id, name, within, past, n) => {
+  const [code, max] = PER_INSTANCE[limit];
+  boundary(id, name, within, past, code, n);
+  COUNTS[`${id}-at-instance-limit`] = [limit, max];
+  COUNTS[`${id}-past-instance-limit`] = [limit, max + least];
+};
+metered('records', 1, 'held-records', 'held', { n: 10_000 }, { n: 10_000, m: 1 });
 
 const FIELDS = {
   format: 'ifcx-param-file-limit-vectors/1',
@@ -181,8 +208,8 @@ const nodes = (x) => {
 // Cost(o) and Cost(d) of the static recurrence, every op weighing 1; `slots` maps a slot input to
 // its candidate.
 const costOf = (op, slots) => {
-  const { ops, body, ...own } = op;
-  const inner = { block: () => 0, group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * costOf(body, slots),
+  const { ops, body, of, ...own } = op;
+  const inner = { block: () => 0, difference: () => 0, union: () => 0, group: () => ops.reduce((s, o) => s + costOf(o, slots), 0), repeat: () => op.max * [].concat(body).reduce((s, o) => s + costOf(o, slots), 0),
     use: () => costOfDefinition(docs[op.ref?.definition ?? slots[op.slot].definition], {}) }[op.op] ?? unknown(op.op);
   return 1 + nodes(own) + inner();
 };
@@ -202,17 +229,60 @@ function* lookupsOf(n, d, ev) {
   for (const a of n.args) yield* lookupsOf(a, d, ev);
 }
 
+// The records the booleans of one `of` scope add once its ops have evaluated (limits.md, Counting
+// records). `nodes` holds {op, named, kids} by id for each op of the scope whose `when` holds; `size`
+// is the records an op gives in all, those it holds included, and `taken` whether a boolean has it.
+function* assemble(nodes) {
+  const settle = function* (node) {
+    if (node.size !== undefined) return node.size;
+    const { op, named, kids } = node;
+    node.size = 1;
+    if (op.op === 'group') {
+      let [records, size] = [0, 0];
+      for (const kid of kids) if (!kid.named) { const n = yield* settle(kid); size += n; records += n ? (kid.op.op === 'group' ? kid.records : 1) : 0; }
+      node.records = records;
+      if (named && records > 1) { yield ['records', 1]; size += 1; }
+      node.size = size;
+    } else if (op.of) {
+      const operands = [];
+      for (const id of op.of) operands.push(nodes.has(id) && (yield* settle(nodes.get(id))) ? nodes.get(id) : null);
+      const full = operands.filter(Boolean);
+      if (!full.length || (op.op === 'difference' && !operands[0])) { node.size = 0; return 0; }
+      if (!named) unknown('a drawn boolean, which does not bake yet');
+      for (const o of full) { if (o.taken) yield ['records', o.size]; o.taken = true; node.size += o.size; }
+      yield ['records', 1];
+    } else if (op.op !== 'block') unknown(`${op.op} beside a boolean`);
+    return node.size;
+  };
+  for (const node of nodes.values()) yield* settle(node);
+}
 // Steps 5 and 6 of a definition: the charges as they come, and into `out` each of its blocks and,
 // in `children`, the same of each shared child. A failed check ends them.
 function* expand(d, values, out) {
   const { ev } = evaluator(d, values);
   const read = function* (n) { for (const units of lookupsOf(n, d, ev)) yield ['lookup', units]; return ev(n); };
   for (const id of Object.keys(d.checks ?? {}).sort()) if (!(yield* read(d.checks[id].expr))) yield ['check', 1];
-  const run = function* (op) {
+  const consumed = consumedIds(d.representations);
+  // The ops of one `of` scope. An op in a named group is held with it.
+  const scope = function* (ops) {
+    const nodes = new Map();
+    for (const op of ops) yield* run(op, nodes, null);
+    if ([...nodes.values()].some(({ op }) => op.of)) yield* assemble(nodes);
+  };
+  const run = function* (op, nodes, around) {
     if (op.when !== undefined && !(yield* read(op.when))) return;
-    if (op.op === 'block') out.blocks.push({ x: ev(op.x), y: ev(op.y), z: ev(op.z) });
-    else if (op.op === 'group') for (const o of op.ops) yield* run(o);
-    else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* run(op.body); }
+    const node = { op, named: consumed.has(op.id), kids: [] };
+    node.held = node.named || !!around?.held;
+    nodes.set(op.id, node);
+    around?.kids.push(node);
+    if (op.op === 'block') {
+      const mesh = { x: ev(op.x), y: ev(op.y), z: ev(op.z) };
+      yield ['records', 1];
+      if (!node.held) out.blocks.push(mesh);
+    } else if (op.of) return;
+    else if (op.op === 'group') for (const o of op.ops) yield* run(o, nodes, node);
+    else if (node.held) unknown(`${op.op} in an operand`);
+    else if (op.op === 'repeat') { const n = yield* read(op.count); for (let i = 0; i < n; i++) yield* scope([].concat(op.body)); }
     else if (op.op === 'use' && op.ref) {
       const bound = {};
       for (const [k, n] of Object.entries(op.values ?? {})) bound[k] = yield* read(n);
@@ -223,7 +293,7 @@ function* expand(d, values, out) {
       yield* expand(docs[op.ref.definition], bound, child);
     } else unknown(op.op);
   };
-  for (const op of d.representations[0].ops) yield* run(op);
+  yield* scope(d.representations[0].ops);
 }
 // Step 7: the parent's meshes, then each shared child's. No op above has a material, so an
 // instance has one baked node, whose stored mesh grows by each mesh in turn.
@@ -253,10 +323,11 @@ function outcome({ limits, instances: list }) {
   const most = { ...PER_FILE, ...limits };
   const file = { instances: 0, vertices: 0, cost: 0, lookup: 0 };
   let stopped;
+  const counts = {};
   const results = list.toSorted((a, b) => (a.path < b.path ? -1 : 1)).map((instance) => {
     const { path } = instance;
     if (stopped) return pending(path);
-    const own = { vertices: 0, bytes: 0, cost: 0, lookup: 0 };
+    const own = counts[path] = Object.fromEntries(Object.keys(PER_INSTANCE).map((k) => [k, 0]));
     for (const [limit, units] of charges(instance)) {
       if (limit === 'check') return failed(path);
       if (limit in file) {
@@ -270,7 +341,7 @@ function outcome({ limits, instances: list }) {
     }
     return ok(path, own.vertices);
   });
-  return { instances: results, ...(stopped && { stopped }) };
+  return { got: { instances: results, ...(stopped && { stopped }) }, counts };
 }
 
 let current = null;
@@ -278,8 +349,10 @@ try { current = readFileSync(FILE, 'utf8'); } catch (e) { if (e.code !== 'ENOENT
 check(current === text, 'spec/vectors/file-limits.json is not what tools/file-limits.mjs gives; run it with --write');
 check(new Set(cases.map((c) => c.id)).size === cases.length, 'duplicate case id');
 for (const c of cases) {
-  const got = outcome(c);
+  const { got, counts } = outcome(c);
   check(isDeepStrictEqual(got, c.expect), `case ${c.id}: counts to ${JSON.stringify(got)}`);
+  const [limit, n] = COUNTS[c.id] ?? [];
+  if (limit) check(counts.a[limit] === n, `case ${c.id}: ${counts.a[limit]} ${limit}, not ${n}`);
 }
 console.log(`${cases.length} file limit cases, ${failures} failures`);
 process.exit(failures ? 1 : 0);

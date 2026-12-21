@@ -71,45 +71,60 @@ function solidRecord(op, path, frames, ev, values, doc) {
   return { ...r, ...materialAndPart(op, values, doc) };
 }
 
-// Pushes every solid op that evaluating `op` reaches, in list order and whether or not its record is
-// drawn, as {op, record, scope}. `scope` maps the ids an `of` there can name to these: one map per
-// entry, per `switch` case taken and per `repeat` iteration (O2). An op whose `when`, or that of an op around
-// it, is false is in no map.
-function walk(op, path, { frames, ev, evWith, locals, scope }, doc, values, out) {
-  if (op.when !== undefined && ev(op.when) !== true) return;
-  // The ops a member holds, one or a list, inside this op's frame.
-  const inside = (x, p, more = {}) => {
-    const at = { frames: withAt(op, frames, ev), ev, evWith, locals, scope, ...more };
-    if (Array.isArray(x)) x.forEach((o, i) => walk(o, `${p}/${i}`, at, doc, values, out)); else walk(x, p, at, doc, values, out);
-  };
-  if (op.op === 'group') return void inside(op.ops, `${path}/ops`);
-  if (op.op === 'switch') {
-    const on = ev(op.on);
-    if (Object.hasOwn(op.cases, on)) inside(op.cases[on], `${path}/cases/${pointer(on)}`, { scope: new Map() });
-    return;
-  }
-  if (op.op === 'repeat') {
-    const count = ev(op.count);
-    if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
-    for (let i = 0; i < count; i++) {
-      const bound = { ...locals, [op.index]: i };
-      inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) });
+// What evaluating `ops`, a list of [op, path], reaches, as a tree: for each op whose `when` holds,
+// {op, scope} with its `record`, or for an op that expands others the `frames` it puts its ops in and
+// their nodes `kids`. `scope` maps the ids an `of` there can name to their nodes: one map per entry,
+// per `switch` case taken and per `repeat` iteration (O2).
+function walk(ops, { frames, ev, evWith, locals, scope }, doc, values) {
+  const nodes = [];
+  for (const [op, path] of ops) {
+    if (op.when !== undefined && ev(op.when) !== true) continue;
+    const node = { op, path: `#${path}`, scope };
+    // The nodes of a member, one op or a list, inside this op's frame.
+    const inside = (x, p, more = {}) => walk(Array.isArray(x) ? x.map((o, i) => [o, `${p}/${i}`]) : [[x, p]],
+      { frames: node.frames, ev, evWith, locals, scope, ...more }, doc, values);
+    if (['group', 'switch', 'repeat'].includes(op.op)) {
+      node.frames = withAt(op, frames, ev); node.kids = [];
     }
-    return;
+    if (op.op === 'group') node.kids = inside(op.ops, `${path}/ops`);
+    else if (op.op === 'switch') {
+      const on = ev(op.on);
+      if (Object.hasOwn(op.cases, on)) node.kids = inside(op.cases[on], `${path}/cases/${pointer(on)}`, { scope: new Map() });
+    } else if (op.op === 'repeat') {
+      const count = ev(op.count);
+      if (!(count >= 0 && count <= op.max)) throw new Error('repeatCount');
+      for (let i = 0; i < count; i++) {
+        const bound = { ...locals, [op.index]: i };
+        node.kids.push(...inside(op.body, `${path}/body`, { scope: new Map(), locals: bound, ev: (n) => evWith(bound, n) }));
+      }
+    } else node.record = solidRecord(op, node.path, frames, ev, values, doc);
+    if (op.id !== undefined) scope.set(op.id, node);
+    nodes.push(node);
   }
-  const solid = { op, record: solidRecord(op, `#${path}`, frames, ev, values, doc), scope };
-  if (op.id !== undefined) scope.set(op.id, solid);
-  out.push(solid);
+  return nodes;
 }
 
-// The record of a solid `walk` found, or null when it is empty (O6): a boolean's `operands` are the
-// records of the ops `of` names, in that order, an empty one left out; a `difference` whose first
-// operand is empty, and a `union` of none, are empty.
-function settled({ op, record, scope }) {
-  if (record.record !== 'boolean') return record;
-  const operands = op.of.map((id) => (scope.has(id) ? settled(scope.get(id)) : null));
-  if (operands.every((r) => r === null) || (op.op === 'difference' && operands[0] === null)) return null;
-  return { ...record, operands: operands.filter((r) => r !== null) };
+// The records `nodes` draw where they stand: none of an op that an `of` names or whose `emit` is
+// false, nor of what it expands (Annex C items 4 and 126).
+const drawn = (nodes, consumed) => nodes.filter(({ op }) => op.emit !== false && !consumed.has(op.id)).flatMap((n) => records(n, consumed));
+
+// The records an op gives, whatever its `emit`: those its ops draw, or its own. A boolean's `operands`
+// are what the ops `of` names give, in that order, an empty one left out; a `difference` whose first
+// operand is empty, and a `union` of none, give none (O6).
+function records({ op, record, scope, kids }, consumed) {
+  if (kids) return drawn(kids, consumed);
+  if (record.record !== 'boolean') return [record];
+  const operands = op.of.map((id) => (scope.has(id) ? operand(scope.get(id), consumed) : null));
+  if (operands.every((r) => r === null) || (op.op === 'difference' && operands[0] === null)) return [];
+  return [{ ...record, operands: operands.filter((r) => r !== null) }];
+}
+
+// The one record an op is as an operand, or null when it is empty: of two or more records, which only
+// an op that expands others gives, their union, at that op and in its frames (Annex C item 124).
+function operand(node, consumed) {
+  const given = records(node, consumed);
+  if (given.length < 2) return given[0] ?? null;
+  return { record: 'boolean', path: node.path, frames: node.frames, operation: 'union', operands: given };
 }
 
 // The records of one evaluation: representation entries in the effective profile, merged by
@@ -123,10 +138,8 @@ export function emitRecords(doc, values, profile, packages = {}) {
     if (!eff.includes(entry.identifier)) return;
     if (entry.when !== undefined && ev(entry.when) !== true) return;
     const key = entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`;
-    const solids = []; const at = { frames: [], ev, evWith, locals: {}, scope: new Map() };
-    entry.ops.forEach((op, j) => walk(op, `/representations/${i}/ops/${j}`, at, doc, values, solids));
-    // Drawn where it stands: no `of` names it and its `emit` is not false (Annex C item 4).
-    const list = solids.filter(({ op }) => op.emit !== false && !consumed.has(op.id)).map(settled).filter((r) => r !== null);
+    const ops = entry.ops.map((op, j) => [op, `/representations/${i}/ops/${j}`]);
+    const list = drawn(walk(ops, { frames: [], ev, evWith, locals: {}, scope: new Map() }, doc, values), consumed);
     if (list.length) (representations[key] ??= []).push(...list);
   });
   const set = { representations };

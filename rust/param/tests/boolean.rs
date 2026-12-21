@@ -3,14 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! `difference` and `union` to procedural records, beside what the vectors pin (`load.json`,
-//! `records.json`, `resolution.json`): what stays unsupported, the readings the spec leaves open
-//! (marked provisional), nesting, limits, and that a boolean does not bake yet.
+//! `records.json`, `resolution.json`, `limits.json`, `file-limits.json`): operands that a `use` or
+//! a slot value brings, nesting on a small stack, and that a boolean does not bake yet. The rules
+//! of Annex C items 124 to 131 are provisional.
 
 mod common;
 
 use std::collections::BTreeMap;
 
-use common::{bundle, canon, get, items, on_a_small_stack, text};
+use common::{bundle, canon, get, items, on_a_small_stack, slot_value, text};
 
 use ifcx_param::definition::{Bake, BakeError, Definition, Evaluation, Failure, Stamp};
 use ifcx_param::hash::digest;
@@ -34,12 +35,18 @@ const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0]
 const MATERIAL: &str = r#""material": {"op": "ref", "args": ["mat"]}"#;
 const NO: &str = r#""when": {"op": "lit", "args": [false]}"#;
 
+const MAT: &str = r#""mat": {"type": "material", "default": {"uri": "https://example.org/any"}}"#;
+
 /// A canonical definition with a material input `mat` and these ops in `Body`.
 fn definition(id: &str, ops: &[String]) -> String {
+    with_inputs(id, &MAT.replace("any", id), ops)
+}
+
+fn with_inputs(id: &str, inputs: &str, ops: &[String]) -> String {
     let source = format!(
         r#"{{"form": "canonical", "kind": "definition", "id": "example.org/test/{id}",
-        "version": "1.0.0", "language": "ifcx-param/1.0",
-        "inputs": {{"mat": {{"type": "material", "default": {{"uri": "https://example.org/{id}"}}}}}},
+        "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcBuildingElementProxy",
+        "enums": {{"Side": [{{"id": "left"}}, {{"id": "right"}}]}}, "inputs": {{{inputs}}},
         "representations": [{{"identifier": "Body", "ops": [{}]}}]}}"#,
         ops.join(", ")
     );
@@ -157,43 +164,113 @@ fn an_operand_without_a_material_joins_no_part() {
     assert_eq!(part, Some("mat"));
 }
 
-/// What the spec gives no record or no rule for is unsupported, not a load error: an operand
-/// that expands other ops, an op named twice, and `emit: false` on an op that expands others.
+/// `n` blocks, `a0` on.
+fn blocks(n: usize) -> Vec<String> {
+    (0..n).map(|i| block(&format!("a{i}"), &[])).collect()
+}
+
+/// An operand that expands other ops is the union of the records it draws, the one record it has,
+/// or empty, for each of the four ops that expand others (Annex C item 124).
 #[test]
-fn what_stays_unsupported() {
-    let count = r#""count": {"op": "lit", "args": [1]}, "max": 1, "index": "i""#;
-    let repeat = |id: &str| {
-        let body = format!(r#""body": {}"#, block("in", &[]));
-        op("repeat", id, &[count, &body])
+fn an_operand_that_expands_others() {
+    let list = |member: &str, ops: &[String]| format!(r#""{member}": [{}]"#, ops.join(", "));
+    let repeat = |n: usize| {
+        let count = format!(r#""count": {{"op": "lit", "args": [{n}]}}, "max": 2, "index": "i""#);
+        op("repeat", "o", &[&count, &list("body", &blocks(1))])
     };
-    let leaf = definition("leaf", &[block("a", &[])]);
-    let at = |i: usize, member: &str| format!("unsupported /representations/0/ops/{i}/{member}");
-    let nested = [("leaf", leaf.as_str())];
-    for operand in [
-        group("o", &[block("in", &[])], &[]),
-        repeat("o"),
-        use_op("o", "leaf", &leaf, &[]),
-    ] {
-        let doc = definition("d", &[boolean("union", "u", "o", &[]), operand]);
-        assert_eq!(load(&doc, &nested).err(), Some(vec![at(0, "of")]));
+    let switch = |n: usize| {
+        let on = r#""on": {"op": "lit", "args": [{"enum": "Side", "member": "left"}]}"#;
+        let cases = format!(r#""cases": {{{}, "right": []}}"#, list("left", &blocks(n)));
+        op("switch", "o", &[on, &cases])
+    };
+    for n in 0..3 {
+        let leaf = definition("leaf", &blocks(n));
+        for (operand, inside) in [
+            (group("o", &blocks(n), &[]), "1/ops/"),
+            (switch(n), "1/cases/left/"),
+            (repeat(n), "1/body/"),
+            (use_op("o", "leaf", &leaf, &[]), "o"),
+        ] {
+            let root = definition("d", &[boolean("union", "u", "o", &[]), operand]);
+            let def = load(&root, &[("leaf", &leaf)]).expect("loads");
+            let given = shapes(body(&evaluate(&def).expect("evaluates")));
+            // Every iteration of the repeat gives a record of its one op.
+            let one = |i: usize| match inside {
+                "1/body/" => "1/body/0".to_string(),
+                _ => format!("{inside}{i}"),
+            };
+            let expected = match n {
+                0 => vec![],
+                1 => vec![format!("0[{}]", one(0))],
+                _ => vec![format!("0[1[{} {}]]", one(0), one(1))],
+            };
+            assert_eq!(given, expected, "{inside} {n}");
+        }
     }
-    let a = block("a", &[]);
-    assert_eq!(
-        errors(&[a.clone(), boolean("union", "u", "a a", &[])]),
-        [at(1, "of")]
+}
+
+/// `emit: false` on a `use` hides its records or its generated child, which it still evaluates
+/// (Annex C item 126).
+#[test]
+fn a_hidden_use() {
+    let leaf = definition("leaf", &blocks(2));
+    for shared in ["true", "false"] {
+        let hidden = [r#""emit": false"#, &format!(r#""shared": {shared}"#)];
+        let ops = [use_op("s", "leaf", &leaf, &hidden), block("a", &[])];
+        let def = load(&definition("d", &ops), &[("leaf", &leaf)]).expect("loads");
+        let eval = evaluate(&def).expect("evaluates");
+        assert_eq!(shapes(body(&eval)), ["1"], "shared {shared}");
+        assert_eq!(bake(&eval).expect("bakes").children().len(), 1);
+    }
+    let flat = definition("flat", &[sized("a", 0.0, &[])]);
+    let hidden = use_op("s", "flat", &flat, &[r#""emit": false"#]);
+    let def = load(&definition("d", &[hidden]), &[("flat", &flat)]).expect("loads");
+    let failure = evaluate(&def).expect_err("a flat block");
+    assert!(matches!(
+        failure,
+        Failure::Evaluation {
+            code: "interval",
+            ..
+        }
+    ));
+}
+
+/// What only a slot value brings into an operand is found in evaluation: a shared `use`, for which
+/// there is no rule yet (Annex C item 128), and booleans past `limitBooleanDepth`, an evaluation
+/// error of the slot's key (item 127).
+#[test]
+fn an_operand_through_a_slot() {
+    let inputs = format!(
+        r#"{MAT}, "s": {{"type": {{"slot": {{"class": "IfcBuildingElementProxy", "requires": {{}}}}}}, "optional": true}}"#
     );
-    assert_eq!(
-        errors(&[
-            a.clone(),
-            boolean("union", "u", "a", &[]),
-            boolean("union", "v", "a", &[])
-        ]),
-        [at(2, "of")]
-    );
-    assert_eq!(
-        errors(&[group("g", &[a], &[r#""emit": false"#])]),
-        [at(0, "emit")]
-    );
+    let ops = [
+        boolean("union", "u", "o", &[]),
+        op("use", "o", &[r#""slot": "s""#]),
+    ];
+    let root = with_inputs("root", &inputs, &ops);
+    let leaf = definition("leaf", &blocks(1));
+    let shared = use_op("i", "leaf", &leaf, &[r#""shared": true"#]);
+    let bundle = [
+        ("leaf", leaf),
+        ("sharing", definition("sharing", &[shared])),
+        ("deep", definition("deep", &chain(254))),
+        ("deeper", definition("deeper", &chain(255))),
+    ];
+    let run = |name: &str| {
+        let values = format!(
+            r#"{{"mat": {{"ref": "steel"}}, "s": {}}}"#,
+            slot_value(name, "")
+        );
+        common::evaluate(&root, &bundle, &values)
+    };
+    assert_eq!(shapes(body(&run("leaf").expect("evaluates"))), ["0[o0]"]);
+    match run("sharing") {
+        Err(Failure::Unsupported { path, .. }) => assert_eq!(path, "o#/representations/0/ops/0"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(body(&run("deep").expect("evaluates")).len(), 1);
+    let (code, key) = ("limitBooleanDepth", Some("s".to_string()));
+    assert_eq!(run("deeper"), Err(Failure::Charge { code, key }));
 }
 
 /// A cycle through several `of`s is one error, at the `of` that closes it, and an `of` that names
@@ -253,54 +330,71 @@ fn an_operand_is_evaluated_where_it_stands() {
 }
 
 /// A non-shared `use` writes its site before the path of every record, operands at any depth
-/// included, and the frames around it reach them all.
+/// included, and the frames around it reach them all. The union an operand stands for has the path
+/// and the frames of a solid in the operand's place, and no material.
 #[test]
 fn operand_paths_go_under_the_use_site() {
+    let length = |x: u8| format!(r#"{{"op": "lit", "args": [{x}, {{"m": 1}}]}}"#);
+    let at = |x: u8| {
+        let origin = [length(x), length(0), length(0)].join(", ");
+        format!(r#""at": {{"origin": {{"op": "list", "args": [{origin}]}}}}"#)
+    };
     let leaf = definition(
         "leaf",
         &[
             boolean("difference", "d", "u", &[]),
-            boolean("union", "u", "a", &[]),
-            block("a", &[]),
+            boolean("union", "u", "g", &[&at(1)]),
+            group("g", &blocks(2), &[&at(2)]),
         ],
     );
-    let zero = r#"{"op": "lit", "args": [0, {"m": 1}]}"#;
-    let at = format!(r#""at": {{"origin": {{"op": "list", "args": [{zero}, {zero}, {zero}]}}}}"#);
-    let root = definition("root", &[use_op("s", "leaf", &leaf, &[&at])]);
+    let root = definition("root", &[use_op("s", "leaf", &leaf, &[&at(3)])]);
     let def = load(&root, &[("leaf", &leaf)]).expect("loads");
     let eval = evaluate(&def).expect("evaluates");
-    assert_eq!(shapes(body(&eval)), ["s0[s1[s2]]"]);
-    let mut record = &body(&eval)[0];
-    for _ in 0..3 {
-        assert_eq!(items(get(record, "frames")).len(), 1);
-        record = items(get(record, "operands")).first().unwrap_or(record);
-    }
+    assert_eq!(shapes(body(&eval)), ["s0[s1[s2[s2/ops/0 s2/ops/1]]]"]);
+    let origins = |r: &Value| -> Vec<String> {
+        let frames = items(get(r, "frames")).iter();
+        frames.map(|f| canon(get(f, "origin").unwrap())).collect()
+    };
+    let difference = &body(&eval)[0];
+    let union = &items(get(difference, "operands"))[0];
+    let stands = &items(get(union, "operands"))[0];
+    let block = &items(get(stands, "operands"))[0];
+    assert_eq!(origins(difference), ["[3,0,0]"]);
+    assert_eq!(origins(union), ["[1,0,0]", "[3,0,0]"]);
+    assert_eq!(origins(stands), ["[2,0,0]", "[3,0,0]"]);
+    assert_eq!(origins(block), ["[2,0,0]", "[3,0,0]"]);
+    let Value::Object(members) = stands else {
+        panic!("a record")
+    };
+    let names: Vec<&str> = members.keys().map(String::as_str).collect();
+    assert_eq!(names, ["frames", "operands", "operation", "path", "record"]);
+    assert_eq!(get(stands, "operation").map(text), Some("union"));
 }
 
-/// The part of a boolean whose operand comes after it: a record before it with another material
-/// makes it `partMaterial`. With one between them the spec does not say which record is tested
-/// first, so the instance is unsupported.
+/// The part of a boolean is tested where the boolean stands, before an op between it and its
+/// operand, and even when it turns out empty (Annex C item 129).
 #[test]
-fn a_late_boolean_and_its_part() {
+fn a_boolean_joins_its_part_where_it_stands() {
     // Its own default URI, not the root's `steel`.
     let leaf = definition("leaf", &[block("a", &[MATERIAL])]);
     let trim = use_op("s", "leaf", &leaf, &[]);
     let union = boolean("union", "u", "b", &[MATERIAL]);
     let b = block("b", &[MATERIAL]);
-    let run = |ops: &[String]| {
-        let def = load(&definition("d", ops), &[("leaf", &leaf)]).expect("loads");
-        evaluate(&def).expect_err("two materials in one part")
-    };
-    match run(&[trim.clone(), union.clone(), b.clone()]) {
-        Failure::Evaluation { code, path, .. } => assert_eq!(
-            (code, path.as_str()),
-            ("partMaterial", "#/representations/0/ops/1")
-        ),
-        other => panic!("{other:?}"),
-    }
-    match run(&[union, trim, b]) {
-        Failure::Unsupported { path, .. } => assert_eq!(path, "#/representations/0/ops/0"),
-        other => panic!("{other:?}"),
+    let none = block("b", &[NO]);
+    for (ops, at) in [
+        ([&trim, &union, &b], "#/representations/0/ops/1"),
+        ([&union, &trim, &b], "s#/representations/0/ops/0"),
+        ([&trim, &union, &none], "#/representations/0/ops/1"),
+        ([&union, &trim, &none], "s#/representations/0/ops/0"),
+    ] {
+        let ops = ops.map(String::clone);
+        let def = load(&definition("d", &ops), &[("leaf", &leaf)]).expect("loads");
+        match evaluate(&def) {
+            Err(Failure::Evaluation { code, path, .. }) => {
+                assert_eq!((code, path.as_str()), ("partMaterial", at))
+            }
+            other => panic!("{other:?}"),
+        }
     }
 }
 
@@ -313,18 +407,15 @@ fn chain(n: usize) -> Vec<String> {
     ops
 }
 
-/// 256 booleans nest on a 1 MB stack, written and dropped included; one more is unsupported,
-/// reported once.
+/// 256 booleans nest on a 1 MB stack, written and dropped included; one more is a load error of the
+/// document (Annex C item 127).
 #[test]
 fn deep_booleans() {
     on_a_small_stack(|| {
         let records = records(&chain(256));
         assert_eq!(records.len(), 1);
         assert_eq!(canon(&records[0]).matches(r#""union""#).count(), 256);
-        assert_eq!(
-            errors(&chain(257)),
-            ["unsupported /representations/0/ops/0/of"]
-        );
+        assert_eq!(errors(&chain(257)), ["limitBooleanDepth "]);
     });
 }
 
@@ -361,16 +452,31 @@ fn a_mesh_in_a_union() {
     assert_eq!(shapes(&records), ["2[0 1]"]);
     let placed = &items(get(&records[0], "operands"))[1];
     assert_eq!(get(placed, "digest").map(text), Some(d.as_str()));
-    // One that is not drawn is not placed, so `dependencies` does not list it.
-    let ops = [block("a", &[]), mesh(r#""emit": false"#)];
-    let eval = evaluate(&load(&definition("d", &ops), &[]).unwrap()).unwrap();
-    let baked = bake(&eval).expect("bakes");
-    let stamp = Stamp {
-        inputs_hash: "sha256-x",
-        evaluator: "ifcx-param@0.0.0",
-    };
-    let derived = eval.derived(&baked, stamp);
-    assert!(get(get(&derived, "dependencies").unwrap(), "meshes").is_none());
+    // One whose record is not in the record set is not placed, so `dependencies` does not list it
+    // (Annex C item 131).
+    const HIDDEN: &str = r#""emit": false"#;
+    let drawn = r#""emit": true"#;
+    for (ops, listed) in [
+        (vec![mesh(drawn)], true),
+        (vec![mesh(HIDDEN)], false),
+        (vec![mesh(NO)], false),
+        (vec![group("g", &[mesh(drawn)], &[HIDDEN])], false),
+        (
+            vec![boolean("union", "u", "m", &[HIDDEN]), mesh(drawn)],
+            false,
+        ),
+    ] {
+        let ops = [vec![block("a", &[])], ops].concat();
+        let eval = evaluate(&load(&definition("d", &ops), &[]).unwrap()).unwrap();
+        let baked = bake(&eval).expect("bakes");
+        let stamp = Stamp {
+            inputs_hash: "sha256-x",
+            evaluator: "ifcx-param@0.0.0",
+        };
+        let derived = eval.derived(&baked, stamp);
+        let meshes = get(get(&derived, "dependencies").unwrap(), "meshes");
+        assert_eq!(meshes.is_some(), listed, "{ops:?}");
+    }
 }
 
 /// Baking a boolean is unsupported, at its path, through a shared use too: no mesh, no marker and

@@ -41,7 +41,8 @@ impl Loader<'_> {
             path: format!("#{path}"),
             when,
             at,
-            fate: Fate::Drawn,
+            fate: Fate::of(m.get("emit")),
+            rank: 0,
             kind: kind?,
         })
     }
@@ -305,7 +306,8 @@ impl Loader<'_> {
                 path: format!("#{path}"),
                 when,
                 at,
-                fate: Fate::Drawn,
+                fate: Fate::of(m.get("emit")),
+                rank: 0,
                 kind: OpKind::Use {
                     id,
                     target,

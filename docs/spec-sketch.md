@@ -475,8 +475,9 @@ choose the mesh through an `input` column.
   evaluation error of the instance ([step 7](#steps)). A reach that load can see, as through a
   `use` with `ref`, is a load error instead; only a reach that depends on a slot value or other
   values stays the step 7 error ([Annex C](#annex-c-open-items) item 51). Which representations
-  count for that load rule, what an unresolved or unloadable child means there, a v1.1 host cut of
-  a body that holds a supplied mesh, and a shared `use` as a `difference` operand, are open. In a
+  count for that load rule, what an unresolved or unloadable child means there, and a v1.1 host cut of
+  a body that holds a supplied mesh, are open. A shared `use` in an operand is a load error
+  (provisional, item 128). In a
   `union` a supplied mesh skips the kernel's
   boolean: its triangles are appended to the result of the other operands.
 * **Bytes.** A supplied mesh is the object `{"points": [[x, y, z], …], "faceVertexIndices": […]}`,
@@ -828,7 +829,7 @@ which says how errors propagate and which one an instance reports.
    graph, none can close a cycle in v1.0, and M2 specifies them with datums and context,
    [Annex C](#annex-c-open-items) item 59; a cycle through `bind::` keys
    across nodes is a validation error, [Context](#context)), and compute the
-   [static recurrence](../spec/limits.md#the-static-recurrence) bounds (`use` depth, `use` occurrences, cost).
+   [static recurrence](../spec/limits.md#the-static-recurrence) bounds (`use` depth, `use` occurrences, cost, boolean nesting).
    Then apply the [union-only](#supplied-meshes) containment check.
 4. **Resolve values and context.** Values as [Value resolution](../spec/value-resolution.md) says:
    composed value and slot keys, defaults, the tests of type-node values and of the instance's own
@@ -1433,3 +1434,11 @@ Each item names the section it belongs to.
 121. **Ruled 2026-12-11.** A `use` by `ref` binds a nested slot input only with a bare reference to a slot input of the parent, which passes the parent's slot value in effect whole, over the nested `default`; any other binding of a slot input is a load error, and an unset parent slot is `unsetInput` at the binding ([Value resolution](../spec/value-resolution.md#slots-and-nested-values)).
 122. **Ruled 2026-12-18 (maintainer).** A name in a definition document or data package has at most 256 characters, counted as code points; a longer one is the load error `limitName`. A name is every member name of every object and each string that declares an id. A longer key of an instance's values is `undeclaredKey` ([Limits](../spec/limits.md#names) L6, [ADR 0017](adr/0017-resource-limits.md)).
 123. **Ruled 2026-12-18 (maintainer).** A load report holds the first 1,000 errors in field path order and the total, each path cut past 4,096 characters, and a cut never makes a failed load ok. A document whose load would pass the peak-memory watchdog is pending ([Load report](../spec/evaluation.md#load-report), [Limits](../spec/limits.md#decisions) L7, [ADR 0017](adr/0017-resource-limits.md)).
+124. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A `group`, `switch`, `repeat` or non-shared `use` that an `of` names stands for the records it draws: their `union` in order when they are two or more, a `boolean` record at the op's `path` and in its frames, the record itself when there is one, and an empty operand when there is none ([Op catalogue](../spec/ops.md#solids), [Hashes and records](../spec/hashes-records.md#procedural-records), item 94).
+125. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Several booleans may name one op, each with its own copy of its records; an `of` that names one op twice is a load error. Every record a boolean holds counts towards `limitRecords`, a copy whole and before it is made ([Op catalogue](../spec/ops.md#solids), [Limits](../spec/limits.md#counting-records)).
+126. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A boolean its operands leave empty emits no record, and `emit: false` on an op that expands others hides everything it expands, while the op may still be an operand ([Hashes and records](../spec/hashes-records.md#procedural-records), items 4 and 98).
+127. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Booleans nest at most 256 deep, the load error `limitBooleanDepth`, or the evaluation error of that code in step 4 through a slot value; a `use` counts what its definition nests, and a composed operand one more for its `union` ([Limits](../spec/limits.md#the-static-recurrence), [ADR 0017](adr/0017-resource-limits.md)).
+128. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A shared `use` in an operand is a load error: named, held at any depth, or merged in by a non-shared `use` with `ref`, whose entries with the same record-set key load reads for this and for a supplied mesh in a `difference` (item 51). Open: the outcome when only a slot value brings the shared `use` into an operand, which the reference evaluator reports as `unsupported` ([Op catalogue](../spec/ops.md#solids)).
+129. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Only drawn solids join a part and make a key split or unsplit; an operand and a hidden solid do not. Each op is evaluated where it stands in the list, an operand whatever becomes of its boolean, and `partMaterial` is tested on a drawn boolean where it stands, also when it turns out empty ([Material partition](../spec/hashes-records.md#material-partition), [Canonical order](../spec/evaluation.md#canonical-order), item 47).
+130. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A cycle of op references is one load error, at the `of` that closes it in document order ([The graph](../spec/evaluation.md#the-graph)).
+131. **Provisional, 2026-12-22 (the maintainer has yet to rule).** `dependencies.meshes` lists the supplied meshes whose records are in the record set, `operands` included; a mesh that is hidden or stands in an empty boolean is evaluated, so it can still be `meshUnresolved`, and is not listed ([dependencies](../spec/hashes-records.md#dependencies)).

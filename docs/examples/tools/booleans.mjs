@@ -33,35 +33,64 @@ function* scopes(ops) {
   for (const x of inner) yield* scopes(x);
 }
 
+// Whether `op` or an op it holds or names, at any depth, passes `test`. A non-shared `use` by `ref`
+// holds the ops of the entries of its definition with the record-set key `key`, which it merges in;
+// `nested` gives the definition, or undefined where it is not known.
+const keyOf = (entry) => (entry.targetView === undefined ? entry.identifier : `${entry.identifier}@${entry.targetView}`);
+function reaches(op, test, names, key, nested) {
+  const seen = new Set(); const stack = [op];
+  while (stack.length) {
+    const o = stack.pop();
+    if (seen.has(o)) continue;
+    seen.add(o);
+    if (test(o)) return true;
+    stack.push(...held(o, '').flatMap((h) => h.ops.map(([x]) => x)), ...(names.get(o) ?? []));
+    if (o?.op === 'use' && !o.shared && o.ref) {
+      for (const e of nested(o.ref.definition)?.representations ?? []) if (keyOf(e) === key) stack.push(...listed(e.ops));
+    }
+  }
+  return false;
+}
+
 /** The load errors in every `of` of a `difference` or `union` in `doc`, as {path, why}, sorted by
- * path, one per path. A cycle is reported at every `of` on it. */
-export function ofErrors(doc) {
+ * path, one per path. A cycle is reported once, at the `of` that closes it: walking the ops of an
+ * entry in document order, from each op to those it holds and then to those its `of` names, the last
+ * `of` on the way when it returns to an op it comes from. `nested(pin)` gives the document a `ref`
+ * pins, where the caller has it. */
+export function ofErrors(doc, nested = () => undefined) {
   const errors = new Map();
   const add = (path, why) => { if (!errors.has(`${path}/of`)) errors.set(`${path}/of`, why); };
   (doc.representations ?? []).forEach((entry, r) => {
     const names = new Map(); // boolean -> the ops its `of` names
-    const all = [];
-    for (const { ids, booleans } of scopes(listed(entry.ops).map((op, i) => [op, `/representations/${r}/ops/${i}`]))) {
+    const paths = new Map(); // boolean -> its path
+    const top = listed(entry.ops).map((op, i) => [op, `/representations/${r}/ops/${i}`]);
+    for (const { ids, booleans } of scopes(top)) {
       for (const [op, path] of booleans) {
         const of = listed(op.of);
         if (!of.length) add(path, 'an empty of');
         const missing = of.find((id) => !ids.has(id));
         if (missing !== undefined) add(path, `${missing} names no op of this entry in the boolean's scope`);
-        names.set(op, of.filter((id) => ids.has(id)).map((id) => ids.get(id)));
-        all.push([op, path]);
+        const again = of.find((id, i) => of.indexOf(id) !== i);
+        if (again !== undefined) add(path, `${again} is named twice`);
+        names.set(op, [...new Set(of)].filter((id) => ids.has(id)).map((id) => ids.get(id)));
+        paths.set(op, path);
       }
     }
-    const below = (op) => [...held(op, '').flatMap((h) => h.ops.map(([o]) => o)), ...(names.get(op) ?? [])];
-    // Every op reached from the operands of `op` through what each holds and names.
-    const reached = (op) => {
-      const seen = new Set(); const stack = [...names.get(op)];
-      while (stack.length) { const o = stack.pop(); if (!seen.has(o)) { seen.add(o); stack.push(...below(o)); } }
-      return seen;
+    const done = new Set(); const way = [];
+    const visit = (op) => {
+      if (done.has(op)) return;
+      if (way.includes(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references'); return; }
+      way.push(op);
+      held(op, '').forEach((h) => h.ops.forEach(([o]) => visit(o)));
+      (names.get(op) ?? []).forEach(visit);
+      way.pop(); done.add(op);
     };
-    for (const [op, path] of all) {
-      const from = reached(op);
-      if (from.has(op)) add(path, 'a cycle of op references');
-      if (op.op === 'difference' && [...from].some((o) => o?.op === 'mesh')) add(path, 'a supplied mesh in an operand of a difference');
+    top.forEach(([op]) => visit(op));
+    const key = keyOf(entry);
+    for (const [op, path] of paths) {
+      const has = (test) => names.get(op).some((o) => reaches(o, test, names, key, nested));
+      if (op.op === 'difference' && has((o) => o?.op === 'mesh')) add(path, 'a supplied mesh in an operand of a difference');
+      if (has((o) => o?.op === 'use' && o.shared === true)) add(path, 'a shared use in an operand');
     }
   });
   return [...errors].map(([path, why]) => ({ path, why })).sort((a, b) => (a.path < b.path ? -1 : 1));

@@ -131,6 +131,7 @@ const HINTS = {
   limitUnitNames: ['Write the quantity in a named unit.'],
   limitExponent: ['Remove nested pow calls on a quantity with a dimension.'],
   limitCost: ['Lower the max of nested repeats, and compute shared expressions once in derived values.'],
+  limitBooleanDepth: ['Nest booleans at most 256 deep: name more operands in one `of` instead of chaining them.'],
   limitTable: ['Split the table into several data packages.'],
   limitPoints: ['Use at most 10,000 points in one polygon.'],
   limitRepeat: ['Use a max of at most 10,000.', repeat({ max: 10001 }), repeat({ max: 10000 })],

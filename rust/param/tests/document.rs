@@ -299,7 +299,8 @@ fn a_canonical_document_has_no_spans() {
 #[test]
 fn an_unsupported_member_is_reported_apart() {
     let text = source(
-        r#""representations": [{"identifier": "Body", "ops": [{"op": "group", "ops": [], "emit": false}]}]"#,
+        r#""representations": [{"identifier": "Body", "ops": [{"op": "extrude", "depth": "= 1 m",
+            "profile": {"op": "circle", "radius": "= 1 m", "emit": false}}]}]"#,
     );
     let report = report(&errors(&text));
     assert_eq!(get(&report, "diagnostics"), Some(&json_of("[]")));
@@ -309,7 +310,7 @@ fn an_unsupported_member_is_reported_apart() {
     assert_eq!(
         get(&unsupported[0], "diagnostic"),
         Some(&json_of(
-            r##"{"code": "unsupported", "path": "#/representations/0/ops/0/emit"}"##
+            r##"{"code": "unsupported", "path": "#/representations/0/ops/0/profile/emit"}"##
         ))
     );
 }

@@ -81,9 +81,11 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   points through the record frames and rounds them. A supplied mesh is placed and rounded the
   same way with no kernel call. A `difference` or `union` loads and evaluates to its record, which
   holds the records of its operands; baking one gives `BakeError::Unsupported`. An operand that is
-  a `group`, `switch`, `repeat` or `use`, an op that more than one operand names, and booleans
-  nested more than 256 deep are `LoadError::Unsupported`. `Evaluation::derived` writes the derived
-  record, with the evaluated ports.
+  a `group`, `switch`, `repeat` or non-shared `use` enters as the `union` of its records, or as the
+  one record it has. Booleans nest at most 256 deep (`limitBooleanDepth`). A shared `use` in an
+  operand is a load error, and `Failure::Unsupported` when only a slot value brings it. These rules
+  are provisional (Annex C items 124 to 131). `Evaluation::derived` writes the derived record, with
+  the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
   text in source form (`=` expression text, lowered by position) or canonical form, and fails
@@ -118,8 +120,8 @@ rounding, ports and the kernel call order;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;
-`tests/boolean.rs` checks what a `difference` or `union` leaves unsupported, the paths of its
-records under a use site, booleans nested to the limit, what `limitRecords` counts, and that a
+`tests/boolean.rs` checks the records of a `difference` or `union` whose operands expand other ops
+or stand under a use site, booleans nested to the limit, what `limitRecords` counts, and that a
 boolean does not bake;
 `tests/conformance.rs` pins the registry code of every evaluation error case of the vectors.
 

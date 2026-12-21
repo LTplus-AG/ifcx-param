@@ -3071,6 +3071,141 @@
           ]
         }
       ]
+    },
+    "example.org/test/late-union@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/late-union",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "mat": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/oak"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "top",
+              "op": "union",
+              "of": [
+                "leaf"
+              ],
+              "material": "= mat"
+            },
+            {
+              "id": "trim",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/cutter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "id": "leaf",
+              "op": "block",
+              "material": "= mat",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            }
+          ]
+        }
+      ]
+    },
+    "example.org/test/hidden-parts@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/hidden-parts",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcFurniture",
+      "inputs": {
+        "mat": {
+          "type": "material",
+          "default": {
+            "uri": "https://example.org/oak"
+          }
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "id": "carcass",
+              "op": "block",
+              "material": "= mat",
+              "x": "= [0 m, 1 m]",
+              "y": "= [0 m, 1 m]",
+              "z": "= [0 m, 1 m]"
+            },
+            {
+              "id": "spare",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/cutter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "emit": false
+            },
+            {
+              "id": "store",
+              "op": "group",
+              "emit": false,
+              "ops": [
+                {
+                  "id": "loose",
+                  "op": "use",
+                  "ref": {
+                    "definition": "example.org/test/joined@1.0.0",
+                    "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                },
+                {
+                  "id": "knob",
+                  "op": "use",
+                  "ref": {
+                    "definition": "example.org/test/cutter@1.0.0",
+                    "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "top",
+              "op": "union",
+              "of": [
+                "trim",
+                "panel"
+              ],
+              "material": "= mat"
+            },
+            {
+              "id": "trim",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/cutter@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "id": "panel",
+              "op": "use",
+              "ref": {
+                "definition": "example.org/test/joined@1.0.0",
+                "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        }
+      ]
     }
   },
   "pins": [
@@ -3337,8 +3472,10 @@
     {"id":"boolean-defaults","section":"ops.md#solids","note":"a difference of two blocks, one with emit false","definition":"example.org/test/cutter@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true}}},
     {"id":"boolean-operand-error","section":"ops.md#common-members","note":"an operand with emit false still takes part, so its error is the instance's, at its own member","definition":"example.org/test/cutter@1.0.0","flex":{"values":{"width":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"#/representations/0/ops/1/x"}}},
     {"id":"boolean-frame-axis","section":"hashes-records.md#decisions","note":"the at of a boolean places nothing and is still validated (H2)","definition":"example.org/test/cutter@1.0.0","flex":{"values":{"lean":{"q":"0","u":"m"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"frameAxis","path":"#/representations/0/ops/2/at/axis"}}},
-    {"id":"boolean-empty-part","section":"hashes-records.md#material-partition","note":"a difference whose first operand is empty emits no record (O6), so its material joins no part","definition":"example.org/test/cutter-pair@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://example.org/oak"},"uses":{"a":{"mat":"https://example.org/oak","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"b":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":false}}}},
+    {"id":"boolean-empty-part","section":"hashes-records.md#material-partition","note":"a drawn difference joins its part where it stands, though its first operand is empty and it emits no record (Annex C item 129)","definition":"example.org/test/cutter-pair@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"partMaterial","path":"b#/representations/0/ops/2"}}},
     {"id":"boolean-mixed-through-use","section":"hashes-records.md#material-partition","note":"a union without a material, merged in by a non-shared use beside a split block, makes the key mixed","definition":"example.org/test/joined-host@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"}}},
-    {"id":"union-mesh","section":"../docs/spec-sketch.md#supplied-meshes","note":"a union may name a supplied mesh","definition":"example.org/test/basin-union@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic"}}}
+    {"id":"union-mesh","section":"../docs/spec-sketch.md#supplied-meshes","note":"a union may name a supplied mesh","definition":"example.org/test/basin-union@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"ceramic":"https://example.org/ceramic"}}},
+    {"id":"boolean-part-in-place","section":"hashes-records.md#material-partition","note":"a union joins its part where it stands, before the use between it and its operand, whose material then differs (Annex C item 129)","definition":"example.org/test/late-union@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"partMaterial","path":"trim#/representations/0/ops/2"}}},
+    {"id":"boolean-parts-not-drawn","section":"hashes-records.md#material-partition","note":"only drawn solids join a part or make a key mixed: hidden uses and operands with another material, or with none, change nothing (Annex C items 126 and 129)","definition":"example.org/test/hidden-parts@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/oak"},"uses":{"spare":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"loose":{},"knob":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"trim":{"mat":"https://example.org/brass","width":{"real":"0.5"},"lean":{"real":"1"},"show":true},"panel":{}}}}
   ]
 }

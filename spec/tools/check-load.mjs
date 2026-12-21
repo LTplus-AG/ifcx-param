@@ -109,7 +109,7 @@ for (const c of bundle.cases) {
   });
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
-  const ofAt = ofErrors(c.document).map(({ path }) => `#${path}`);
+  const ofAt = ofErrors(c.document, (pin) => c.bundle?.[pin]).map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
   // The schemas already reject these attributes, so their expressions are not typed.
   const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));

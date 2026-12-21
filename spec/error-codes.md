@@ -99,6 +99,7 @@ that row's Checked column. Watchdogs and per-file limits are not errors and have
 | `limitUnitNames` | load | names in one unit string |
 | `limitExponent` | load | magnitude of a dimension exponent |
 | `limitCost` | load; evaluation, step 4, through a slot value | weighted cost |
+| `limitBooleanDepth` | load; evaluation, step 4, through a slot value | nesting of `difference` and `union` |
 | `limitTable` | load | table rows or cells |
 | `limitPoints` | load | points of one polygon |
 | `limitRepeat` | load | `max` of one `repeat` |
@@ -138,7 +139,7 @@ The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instan
 also checks when it computes a mesh digest. A slot candidate that resolves but
 fails to load reports its own load error's code, of kind `load` too. The members that locate
 both are E2 ([Diagnostics](evaluation.md#diagnostics)). The per-instance charges of a slot value
-(`limitUseDepth`, `limitUseCount`, `limitCost`) and `slotCycle` stay evaluation errors
+(`limitUseDepth`, `limitUseCount`, `limitCost`, `limitBooleanDepth`) and `slotCycle` stay evaluation errors
 ([Steps](../docs/spec-sketch.md#steps) step 4); a candidate whose own bound exceeds one fails to load (E2).
 
 | Code | Condition | Defined at |

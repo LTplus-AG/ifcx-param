@@ -12,14 +12,14 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::bake::{leaves_plane, marker, normal_length, orthogonal, profile_outline, Placement};
-use super::expand::MAX_RECORDS;
+use super::expand::placed_digests;
 use super::file::{self, FileLimit, FileMeter};
 use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Frame, Input, Member, Op, Port, PortMember, Profile,
-    Solid, SourceSpan, UNTYPED,
+    item, token, utf16_order, Definition, Fate, Frame, Input, Member, Op, Port, PortMember,
+    Profile, Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -115,8 +115,8 @@ pub enum Failure {
         /// The field path of the member whose work tripped it.
         path: String,
     },
-    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`) that the
-    /// slot values in effect fail (`spec/limits.md`, The walks).
+    /// A per-instance charge of step 4 (`limitUseDepth`, `limitUseCount`, `limitCost`,
+    /// `limitBooleanDepth`) that the slot values in effect fail (`spec/limits.md`, The walks).
     Charge {
         /// The registry code.
         code: &'static str,
@@ -781,7 +781,7 @@ impl Definition {
             node: nodes.as_ref().map(|nodes| (nodes, 0)),
             passed: BTreeMap::new(),
             lifted: None,
-            meshes: BTreeMap::new(),
+            fate: Fate::Drawn,
         };
         self.finish(&mut run, trace, context)
     }
@@ -867,6 +867,14 @@ impl Definition {
                 }
             }
         }
+        // The supplied meshes the records place, for bake and `dependencies`: one that is hidden,
+        // or an operand of a boolean that is, is evaluated and not placed.
+        let placed = placed_digests(representations.values().flatten());
+        let meshes = placed.into_iter().filter_map(|d| {
+            let mesh = self.meshes.placed(d)?;
+            Some((d.to_string(), Arc::clone(mesh)))
+        });
+        let meshes = meshes.collect();
         let (partition, collision) = partition(&representations, &envelopes);
         let mut set = BTreeMap::from([(
             "representations".to_string(),
@@ -961,7 +969,7 @@ impl Definition {
                 .collect(),
             entries,
             collision,
-            meshes: std::mem::take(&mut run.meshes),
+            meshes,
         })
     }
 
@@ -1313,8 +1321,9 @@ pub(super) struct Run<'d> {
     /// The `at` of the failure being returned, when it is a field path of the run that many
     /// runs up, which sets it once the failure has been re-rooted that far.
     pub(super) lifted: Option<(usize, String)>,
-    /// Each supplied mesh placed so far, by its digest, over every use the instance expands.
-    pub(super) meshes: BTreeMap<String, Arc<Mesh>>,
+    /// Where the records of this run go: a non-shared `use` that a boolean names, or that is
+    /// hidden, passes that on to the definition it expands.
+    pub(super) fate: Fate,
 }
 
 impl Run<'_> {
@@ -1490,8 +1499,9 @@ impl Run<'_> {
     }
 
     /// The record of a solid op whose `when` holds, or none when its profile's `when` is false; a
-    /// boolean's lacks its `operands` ([`super::boolean::Boolean::assemble`]). Members evaluate in name order. Its `frames` are its own `at`, then those of the ops
-    /// enclosing it, innermost first.
+    /// boolean's lacks its `operands`, which the end of its scope adds ([`super::expand`]). Members
+    /// evaluate in name order. Its `frames` are its own `at`, then those of the ops enclosing it,
+    /// innermost first.
     pub(super) fn record(
         &mut self,
         op: &Op,
@@ -1589,7 +1599,7 @@ impl Run<'_> {
 
     /// A `mesh` op's digest, evaluated at `path`: a mesh digest (`meshDigest`), then on the pin
     /// list with bytes that resolve (`meshUnresolved`, Annex C item 51). A literal digest passed
-    /// the pin list at load. The mesh is kept for bake once a record that places it is emitted.
+    /// the pin list at load. Bake takes it from the records.
     fn mesh(&mut self, digest: &Node, path: &str) -> Result<String, Failure> {
         let Val::String(d) = self.eval(digest, path)? else {
             return Err(Self::fail(path.to_string(), "meshDigest"));
@@ -1786,45 +1796,17 @@ impl Run<'_> {
 
     /// Notes the material of the part of record `r`: a record whose part already holds another
     /// material is `partMaterial` at its path, since one baked child inherits one material
-    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11).
+    /// (`spec/hashes-records.md`, Material partition, ruled 2026-12-11). Only a drawn solid's record is tested, a boolean's where it stands, whether or not its
+    /// result turns out empty (provisional, Annex C item 129).
     pub(super) fn part(&mut self, op: &Op, r: &Value) -> Result<(), Failure> {
-        let (Some(key), Some(material)) = (self.part_key(r), r.get_member("material")) else {
+        let (Some(Value::String(part)), Some(material)) =
+            (r.get_member("part"), r.get_member("material"))
+        else {
             return Ok(());
         };
+        let key = (self.key.clone(), part.clone());
         if self.parts.entry(key).or_insert_with(|| material.clone()) != material {
             return Err(Self::fail(op.path.clone(), "partMaterial"));
-        }
-        Ok(())
-    }
-
-    /// The key in [`Run::parts`] of the part of record `r`, if it has one.
-    pub(super) fn part_key(&self, r: &Value) -> Option<(String, String)> {
-        match r.get_member("part") {
-            Some(Value::String(part)) => Some((self.key.clone(), part.clone())),
-            _ => None,
-        }
-    }
-
-    /// Emits record `r` into the record set: it and every record in its `operands` count towards
-    /// `limitRecords`, and the supplied meshes they place are kept for bake and listed in
-    /// `dependencies`. Iterative, since booleans nest.
-    pub(super) fn emit(&mut self, r: &Value) -> Result<(), Failure> {
-        let mut stack = vec![r];
-        while let Some(r) = stack.pop() {
-            self.records += 1;
-            if self.records > MAX_RECORDS {
-                return Err(Failure::Limit {
-                    code: "limitRecords",
-                });
-            }
-            if let Some(Value::String(d)) = r.get_member("digest") {
-                if let Some(mesh) = self.def.meshes.placed(d) {
-                    self.meshes.insert(d.clone(), Arc::clone(mesh));
-                }
-            }
-            if let Some(Value::Array(operands)) = r.get_member("operands") {
-                stack.extend(operands);
-            }
         }
         Ok(())
     }
