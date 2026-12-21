@@ -1,4 +1,5 @@
 {
+  "format": "ifcx-param-host-exchange/0",
   "definition": {
     "form": "canonical",
     "kind": "definition",
@@ -9,7 +10,7 @@
     "manufacturer": "Example Electrical Ltd",
     "licence": "Apache-2.0",
     "outputGrant": "ifcx-param-output-1.0",
-    "description": { "en": "Synthetic. A square floor box with an optional lid." },
+    "description": { "en": "Synthetic. A square floor box with an optional lid, whose knob is a supplied mesh." },
     "enums": { "Size": [{ "id": "s2" }, { "id": "s3" }] },
     "inputs": {
       "size": {
@@ -128,6 +129,16 @@
               "op": "list",
               "args": [{ "op": "lit", "args": [0, { "m": 1 }] }, { "op": "lit", "args": [0.004, { "m": 1 }] }]
             }
+          },
+          {
+            "id": "knob",
+            "op": "mesh",
+            "when": { "op": "ref", "args": ["lid"] },
+            "material": { "op": "ref", "args": ["material"] },
+            "digest": {
+              "op": "lit",
+              "args": ["sha256-59512e9d350f31d9336e7a4402a4141ba13bceed821c0a8c018210148ad2bdb3"]
+            }
           }
         ]
       }
@@ -190,6 +201,24 @@
         "S2": { "size": { "enum": "Size", "member": "s2" }, "side": { "q": "180", "u": "mm" } },
         "S3": { "size": { "enum": "Size", "member": "s3" }, "side": { "q": "260", "u": "mm" } }
       }
+    }
+  },
+  "meshes": {
+    "sha256-59512e9d350f31d9336e7a4402a4141ba13bceed821c0a8c018210148ad2bdb3": {
+      "points": [
+        [-0.02, -0.005, 0.004],
+        [0.02, -0.005, 0.004],
+        [0.02, 0.005, 0.004],
+        [-0.02, 0.005, 0.004],
+        [-0.02, -0.005, 0.012],
+        [0.02, -0.005, 0.012],
+        [0.02, 0.005, 0.012],
+        [-0.02, 0.005, 0.012]
+      ],
+      "faceVertexIndices": [
+        0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+        1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7
+      ]
     }
   },
   "values": {

@@ -39,11 +39,13 @@ Chosen option: "open host exchange contract".
   and mutation cases. It is a draft, not part of v1.0, and nothing loads it before the final
   contract in M5. Host integrations are out of scope; the standard defines only the open contract
   an integration would emit or consume.
-  * Host to standard, `{definition, package, meshes, types, losses}`: a source definition with
+  * Host to standard, `{format, definition, package, meshes, types, losses}`: a source definition with
     inputs and formulas as ifcx-param expression text, type rows as a catalog package, one baked
     mesh per type, and a list of what did not fit.
-  * Standard to host, `{definition, documents, values}`: a canonical definition, the documents it
-    pins and input values in SI.
+  * Standard to host, `{format, definition, documents, meshes?, values}`: a canonical
+    definition, the documents it pins, the supplied meshes they name and input values in SI.
+  * `format` names the draft version, and a reader refuses a value it does not know.
+  * How closely a type's mesh must agree with the definition's own geometry is open until M5.
   * Both reuse the [definition and package schemas](../../spec/wire-schemas.md) by reference. A
     host's formula dialect is not accepted: each would need its own parser here, so the adapter
     translates.

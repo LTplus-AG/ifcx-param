@@ -277,9 +277,18 @@ const pointed = (msg, path) => path.slice(2).split('/').map((s) => s.replaceAll(
   .reduce((v, k) => (v !== null && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), msg);
 const pinsIn = (x) => (x === null || typeof x !== 'object' ? []
   : [...(typeof x.digest === 'string' && (x.definition ?? x.package) !== undefined ? [[x.definition ?? x.package, x.digest]] : []), ...Object.values(x).flatMap(pinsIn)]);
+// Every string with the form of a mesh digest, except the digest of a pin: a `mesh` op's literal, or
+// an input default, table cell or value that chooses the mesh.
+const meshNames = (x) => (typeof x === 'string' ? (new RegExp(common.digest.pattern).test(x) ? [x] : [])
+  : x === null || typeof x !== 'object' ? []
+    : Object.entries(x).filter(([k]) => k !== 'digest' || (x.definition ?? x.package) === undefined).flatMap(([, v]) => meshNames(v)));
 function exchangeProblem(msg) {
   if (!validateHostExchange(msg)) return 'schema';
   const keyed = (map) => Object.entries(map).every(([d, v]) => digestOf(v) === d);
+  const { meshes = {}, ...rest } = msg;
+  if (!keyed(meshes)) return 'digest';
+  if (Object.values(meshes).some((m) => m.faceVertexIndices.length % 3 || m.faceVertexIndices.some((i) => i >= m.points.length))) return 'mesh';
+  if (!meshNames({ ...rest, losses: [] }).every((d) => Object.hasOwn(meshes, d))) return 'noMesh';
   if (msg.package === undefined) {
     if (!keyed(msg.documents)) return 'digest';
     const pinned = ([pin, d]) => Object.hasOwn(msg.documents, d) && pin === `${msg.documents[d].id}@${msg.documents[d].version}`;
@@ -287,10 +296,7 @@ function exchangeProblem(msg) {
     return Object.keys(msg.values).every((id) => Object.hasOwn(msg.definition.inputs ?? {}, id)) ? null : 'input';
   }
   if (msg.package.for !== msg.definition.id) return 'for';
-  if (!keyed(msg.meshes)) return 'digest';
-  if (Object.values(msg.meshes).some((m) => m.faceVertexIndices.length % 3 || m.faceVertexIndices.some((i) => i >= m.points.length))) return 'mesh';
   if (!isDeepStrictEqual(Object.keys(msg.types).sort(), Object.keys(msg.package.rows).sort())) return 'row';
-  if (!Object.values(msg.types).every((d) => Object.hasOwn(msg.meshes, d))) return 'type';
   return msg.losses.every((l) => l.path === undefined || pointed(msg, l.path) !== undefined) ? null : 'path';
 }
 const [fromHost, toHost] = ['from-host.json', 'to-host.json'].map((f) => read(`host-exchange/${f}`));
@@ -314,11 +320,14 @@ const remesh = (edit) => (m) => {
   const now = digestOf(mesh); delete m.meshes[old]; m.meshes[now] = mesh;
   for (const [row, d] of Object.entries(m.types)) if (d === old) m.types[row] = now;
 };
+const knob = (m) => m.definition.representations[0].ops.find((o) => o.op === 'mesh');
 const slot = (extra) => ({ definition: 'example.org/a/b@1.0.0', digest: NO_DIGEST, ...extra });
 // [what, base, edit, the problem expected or null].
 const exchangeCases = [
-  ...['definition', 'package', 'meshes', 'types', 'losses'].map((k) => [`a message from the host without ${k}`, fromHost, (m) => { delete m[k]; }, 'schema']),
-  ...['definition', 'documents', 'values'].map((k) => [`a message to the host without ${k}`, toHost, (m) => { delete m[k]; }, 'schema']),
+  ...['format', 'definition', 'package', 'meshes', 'types', 'losses'].map((k) => [`a message from the host without ${k}`, fromHost, (m) => { delete m[k]; }, 'schema']),
+  ...['format', 'definition', 'documents', 'values'].map((k) => [`a message to the host without ${k}`, toHost, (m) => { delete m[k]; }, 'schema']),
+  ...[fromHost, toHost].flatMap((base) => ['ifcx-param-host-exchange/1', 'ifcx-param-host-exchange', 0]
+    .map((v) => [`the format ${JSON.stringify(v)} in ${base === fromHost ? 'a message from' : 'a message to'} the host`, base, (m) => { m.format = v; }, 'schema'])),
   ['a message from the host with an unknown member', fromHost, (m) => { m.host = 'x'; }, 'schema'],
   ['a message with the members of both', fromHost, (m) => { m.documents = {}; m.values = {}; }, 'schema'],
   ['a canonical definition from the host', fromHost, (m) => { m.definition = lower(m.definition).doc; }, 'schema'],
@@ -348,9 +357,18 @@ const exchangeCases = [
   ['an index count that is not a multiple of 3', fromHost, remesh((mesh) => { mesh.faceVertexIndices.pop(); }), 'mesh'],
   ['a type that names no row', fromHost, (m) => { m.types.P500 = m.types.P400; }, 'row'],
   ['a row without a type', fromHost, (m) => { delete m.types.P400; }, 'row'],
-  ['a type whose mesh is not in the message', fromHost, (m) => { m.types.P300 = NO_DIGEST; }, 'type'],
+  ['a type whose mesh is not in the message', fromHost, (m) => { m.types.P300 = NO_DIGEST; }, 'noMesh'],
   ['two types with one mesh', fromHost, (m) => { m.types.P300 = m.types.P400; }, null],
   ['a loss path that leads nowhere', fromHost, (m) => { m.losses[0].path = '#/definition/inputs/length'; }, 'path'],
+  ['a mesh to the host under another digest', toHost, (m) => { m.meshes[NO_DIGEST] = mesh0(m); }, 'digest'],
+  ['a mesh to the host with an index past the last point', toHost, (m) => { const mesh = mesh0(m); mesh.faceVertexIndices[0] = 8; m.meshes = { [digestOf(mesh)]: mesh }; }, 'mesh'],
+  ['an empty meshes to the host', toHost, (m) => { m.meshes = {}; }, 'schema'],
+  ['a mesh op whose mesh is not in the message', toHost, (m) => { delete m.meshes; }, 'noMesh'],
+  ['no mesh op and no meshes', toHost, (m) => { delete m.meshes; m.definition.representations[0].ops = m.definition.representations[0].ops.filter((o) => o !== knob(m)); }, null],
+  ['a mesh op from the host whose mesh is not in the message', fromHost, (m) => { m.definition.representations = [{ identifier: 'Body', ops: [{ op: 'mesh', digest: NO_DIGEST }] }]; }, 'noMesh'],
+  ['a mesh chosen by an input default that is not in the message', toHost, (m) => { m.definition.inputs.shape = { type: 'string', default: NO_DIGEST }; }, 'noMesh'],
+  ['a mesh chosen by a value that is not in the message', toHost, (m) => { m.definition.inputs.shape = { type: 'string', default: '' }; m.values.shape = NO_DIGEST; }, 'noMesh'],
+  ['a mesh chosen by a package cell that is not in the message', toHost, (m) => { const d = Object.values(m.documents)[0]; d.rows.S2.shape = NO_DIGEST; m.documents = { [digestOf(d)]: d }; m.definition.tables.sizes.digest = digestOf(d); }, 'noMesh'],
   ['a document under another digest', toHost, (m) => { m.documents[NO_DIGEST] = Object.values(m.documents)[0]; }, 'digest'],
   ['a pinned package that is not in the message', toHost, (m) => { m.documents = {}; }, 'pin'],
   ['a pin whose version is not the document\'s', toHost, (m) => { m.definition.tables.sizes.package = 'example.org/electrical/floor-box-sizes@1.0.1'; }, 'pin'],

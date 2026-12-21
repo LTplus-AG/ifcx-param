@@ -2,24 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ifcx-param:schema:host-exchange:0",
   "title": "ifcx-param host exchange contract, draft 0",
-  "description": "DRAFT, not part of v1.0: it may change without a new version until the final contract (ADR 0014). One message between an authoring tool (the host) and ifcx-param, from the host or to the host. See docs/host-exchange.md.",
+  "description": "DRAFT, not part of v1.0. A change to which messages are valid takes a new number in format (ADR 0014). One message between an authoring tool (the host) and ifcx-param, from the host or to the host. See docs/host-exchange.md.",
   "oneOf": [{ "$ref": "#/$defs/fromHost" }, { "$ref": "#/$defs/toHost" }],
   "$defs": {
     "fromHost": {
       "description": "What a host sends: a definition in source form, its types as the rows of a catalog package, the mesh the host showed for each type, and what did not fit.",
       "type": "object",
-      "required": ["definition", "package", "meshes", "types", "losses"],
+      "required": ["format", "definition", "package", "meshes", "types", "losses"],
       "additionalProperties": false,
       "properties": {
+        "format": { "$ref": "#/$defs/format" },
         "definition": { "$ref": "urn:ifcx-param:schema:definition-source:1" },
         "package": { "$ref": "urn:ifcx-param:schema:package:1" },
-        "meshes": {
-          "description": "Mesh digest to mesh object.",
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
-          "additionalProperties": { "$ref": "#/$defs/mesh" }
-        },
+        "meshes": { "$ref": "#/$defs/meshes" },
         "types": {
           "description": "Row id of the package to the digest of that type's mesh.",
           "type": "object",
@@ -35,11 +30,12 @@
       }
     },
     "toHost": {
-      "description": "What a host receives: a canonical definition, the documents it pins and one set of input values.",
+      "description": "What a host receives: a canonical definition, the documents it pins, the supplied meshes they name and one set of input values.",
       "type": "object",
-      "required": ["definition", "documents", "values"],
+      "required": ["format", "definition", "documents", "values"],
       "additionalProperties": false,
       "properties": {
+        "format": { "$ref": "#/$defs/format" },
         "definition": { "$ref": "urn:ifcx-param:schema:definition-canonical:1" },
         "documents": {
           "description": "Document digest to canonical definition or data package.",
@@ -50,8 +46,17 @@
             "properties": { "form": { "const": "canonical" } }
           }
         },
+        "meshes": { "$ref": "#/$defs/meshes" },
         "values": { "$ref": "#/$defs/values" }
       }
+    },
+    "format": { "description": "The contract and its draft version.", "const": "ifcx-param-host-exchange/0" },
+    "meshes": {
+      "description": "Mesh digest to mesh object. It holds every supplied mesh the message names.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "urn:ifcx-param:schema:common:1#/$defs/digest" },
+      "additionalProperties": { "$ref": "#/$defs/mesh" }
     },
     "mesh": {
       "description": "A supplied mesh (docs/spec-sketch.md, Supplied meshes): points in metres in the object frame, three indices per triangle.",

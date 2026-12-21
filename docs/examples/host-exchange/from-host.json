@@ -1,4 +1,5 @@
 {
+  "format": "ifcx-param-host-exchange/0",
   "definition": {
     "form": "source",
     "kind": "definition",

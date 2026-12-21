@@ -1,8 +1,10 @@
 # Host exchange contract (draft)
 
-Status: draft 0, December 2026. It is not part of v1.0 and may change without a new version until
-the final contract, planned for M5 ([ADR 0014](adr/0014-importers.md)). No loader and no host
-adapter reads it yet.
+Status: draft 0, December 2026. It is not part of v1.0. The final contract is planned for M5
+([ADR 0014](adr/0014-importers.md)). No loader and no host adapter reads the draft yet.
+
+Every message has `format`, `"ifcx-param-host-exchange/0"` for this draft. A change to which messages
+are valid takes a new number. A reader refuses any value it does not know.
 
 A *host* is an authoring tool such as Revit, Archicad or BricsCAD. An *adapter* is a program that
 runs with the host, reads its objects through the host's own interface, and writes or reads the
@@ -14,7 +16,7 @@ either.
 
 ## From the host
 
-`{definition, package, meshes, types, losses}`, all required.
+`{format, definition, package, meshes, types, losses}`, all required.
 Example: [from-host.json](examples/host-exchange/from-host.json), an invented plenum box.
 
 | Member | Holds |
@@ -31,14 +33,15 @@ person and may quote a host formula. A reader never parses it.
 
 ## To the host
 
-`{definition, documents, values}`, all required.
+`{format, definition, documents, meshes?, values}`, all required but `meshes`.
 Example: [to-host.json](examples/host-exchange/to-host.json), an invented floor box with a pinned
-lookup package.
+lookup package and one supplied mesh.
 
 | Member | Holds |
 |---|---|
 | `definition` | A definition in canonical form, so every formula is an [AST](../spec/wire-schemas.md#expression-positions). |
 | `documents` | Document digest to canonical document: every definition and package that is pinned in the message. It may also hold catalog packages for the definition. |
+| `meshes` | As in the message from the host. Left out when the message names no supplied mesh. |
 | `values` | Input id to value, for one product. An input left out takes its default, or is unset without one. |
 
 Values have the form a node [stores](spec-sketch.md#stored-values): a quantity is a number in SI
@@ -66,7 +69,10 @@ as everywhere. In addition:
 * Every key of `meshes` and `documents` is the [digest](../spec/hashes-records.md#document-digests)
   of its value's RFC 8785 bytes.
 * Every mesh index names a point, and the index count is a multiple of 3.
-* `types` has one entry for each row of the package and no other, and each digest is in `meshes`.
+* `types` has one entry for each row of the package and no other.
+* `meshes` holds every supplied mesh the message names. A name is any string with the form of a
+  mesh digest, other than the digest of a pin: a `mesh` op's literal, an entry of `types`, or an
+  input default, table cell or value that chooses the mesh.
 * A loss `path` leads to a part of the message.
 * Every pin in a message to the host is in `documents`, with that id and version.
 * Every key of `values` is an input of the definition.
@@ -170,8 +176,7 @@ The message to the host has no `losses`; the adapter reports these to its user.
 
 ## Limits of the draft
 
-* A definition with a [`mesh` op](spec-sketch.md#supplied-meshes) cannot be sent to a host complete:
-  that message has no `meshes`.
-* A message does not name its draft version. A reader has to know which one it was given.
-* Nothing says how closely a type's mesh must agree with the definition's own geometry, when it
-  has some.
+* How closely a type's mesh must agree with the definition's own geometry, when it has some, is open
+  until M5.
+* A mesh digest that a formula puts together, as with `concat`, is not found by the rule for `meshes`
+  above. A reader finds it missing only when it evaluates.
