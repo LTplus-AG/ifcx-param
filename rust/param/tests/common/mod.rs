@@ -9,10 +9,10 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use ifcx_param::definition::{Evaluation, Failure, Meshes, Resolve};
+use ifcx_param::definition::{BakedChild, Evaluation, Failure, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, parse, Value};
-use ifcx_param::kernel::Mesh;
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -152,6 +152,36 @@ pub fn object(json: &str) -> BTreeMap<String, Value> {
     match parse(json).expect("test JSON") {
         Value::Object(m) => m,
         _ => panic!("values are an object"),
+    }
+}
+
+/// A kernel no record reaches: only booleans take one, and none is evaluated yet.
+pub struct NoKernel;
+
+impl Kernel for NoKernel {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        panic!("only a boolean makes a kernel call")
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        panic!("only a boolean makes a kernel call")
+    }
+}
+
+/// The mesh a baked child stores.
+pub fn baked_mesh(child: &BakedChild) -> Mesh {
+    let mesh = &child.attributes["usd::usdgeom::mesh"];
+    let point = |p: &Value| match items(Some(p)) {
+        [x, y, z] => [number(x), number(y), number(z)],
+        _ => panic!("a point"),
+    };
+    let indices: Vec<u32> = items(get(mesh, "faceVertexIndices"))
+        .iter()
+        .map(|i| number(i) as u32)
+        .collect();
+    Mesh {
+        points: items(get(mesh, "points")).iter().map(point).collect(),
+        triangles: indices.chunks(3).map(|t| [t[0], t[1], t[2]]).collect(),
     }
 }
 

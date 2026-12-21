@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Changes to make when moving from 0.4.0 to 0.5.0:
+
+- A `Kernel` implements `difference` and `union`, and no longer `extrude` or `revolve`.
+- `kernel::Outline`, `kernel::spec_mesh` and `kernel::spec_revolve` are gone. Bake makes these
+  meshes itself.
+- A host that cancelled a bake from its kernel can now stop evaluation only, through
+  `Resolve::exhausted`.
+
+- **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
+  `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
+  default bodies (ruled 2026-12-21, ADR 0005). Boolean records are not evaluated yet, so
+  `Evaluation::bake` and `FileRun::evaluate` take a kernel and do not call it. Every baked mesh and
+  digest is the same.
+- **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
+  `BakeError::marker` writes that code for it, where it gave `None`.
+- **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
+
 ## 0.4.0 (2026-12-18)
 
 The evaluator of M1a (`docs/implementation.md`). Changes to make when moving from 0.3.0:

@@ -6,19 +6,20 @@
 //! `spec/vectors/file-limits.json` holds: supplied meshes, flex cases, composed nodes, what a
 //! failed instance leaves charged, equal paths, kept results, and how a host cancels.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ifcx_param::carrier::{Composition, Node, NodeFailure};
 use ifcx_param::definition::{
     BakeError, Context, Failure, FileLimit, FileLimits, FileRun, Given, Instance, InstanceFailure,
+    Resolve,
 };
 use ifcx_param::document::Document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::Value;
-use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
 
 mod common;
-use common::{bundle, load, object, resolver, ZEROS};
+use common::{bundle, load, object, resolver, NoKernel, ZEROS};
 
 const BLOCK: &str =
     r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
@@ -44,42 +45,23 @@ fn check(expr: &str) -> String {
     )
 }
 
-/// Two shared uses of `leaf`, which read the same.
-fn pair() -> Document {
+/// A definition with two shared uses of `leaf`, which read the same.
+fn two_leaves() -> String {
     let site = |id: &str| {
         format!(
             r#"{{"op": "use", "id": "{id}", "shared": true, "ref": {{"definition": "example.org/test/leaf@1.0.0", "digest": "{ZEROS}"}}}}"#
         )
     };
-    let root = definition("pair", "", &format!("{}, {}", site("a"), site("b")));
-    load(&root, &[("leaf", definition("leaf", "", BLOCK))]).expect("loads")
+    definition("pair", "", &format!("{}, {}", site("a"), site("b")))
+}
+
+/// [`two_leaves`], each a block.
+fn pair() -> Document {
+    load(&two_leaves(), &[("leaf", definition("leaf", "", BLOCK))]).expect("loads")
 }
 
 fn one(members: &str) -> Document {
     Document::load(&definition("one", members, BLOCK)).expect("loads")
-}
-
-/// The kernel of the rules for `calls` calls, then what `then` gives.
-struct After<F> {
-    calls: usize,
-    then: F,
-}
-
-impl<F: Fn() -> Result<Mesh, KernelFailure>> Kernel for After<F> {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        if self.calls == 0 {
-            return (self.then)();
-        }
-        self.calls -= 1;
-        spec_mesh(outline, levels)
-    }
-}
-
-fn rules() -> impl Kernel {
-    After {
-        calls: usize::MAX,
-        then: || Err(KernelFailure::Pending),
-    }
 }
 
 /// Evaluates an instance of each document, given its values, at the paths `0`, `1`, ...: the
@@ -87,7 +69,6 @@ fn rules() -> impl Kernel {
 fn evaluate(
     run: &mut FileRun,
     instances: &[(&Document, &str)],
-    kernel: &mut dyn Kernel,
 ) -> Vec<Result<(), InstanceFailure>> {
     let context = Context::default();
     let given: Vec<(String, BTreeMap<String, Value>)> = instances
@@ -101,7 +82,7 @@ fn evaluate(
         definition: document.definition(),
         given: Given::Values(values, &context),
     });
-    run.evaluate(instances.collect(), &[], &resolver(&[]), kernel)
+    run.evaluate(instances.collect(), &[], &resolver(&[]), &mut NoKernel)
         .map(|(_, result)| result.map(|_| ()))
         .collect()
 }
@@ -112,33 +93,29 @@ fn limits(edit: impl FnOnce(&mut FileLimits)) -> FileRun {
     FileRun::new(limits)
 }
 
-/// A reused placement charges `limitOutput` at its own use site.
+/// A reused placement charges `limitOutput` at its own use site: two of 500,000 points each reach
+/// the 1,000,000 it allows.
 #[test]
 fn each_placement_charges_the_output() {
-    let pair = pair();
     let bake = |points: usize| {
-        // The second placement's mesh, metered before it is checked.
-        let mut kernel = After {
-            calls: 1,
-            then: || {
-                Ok(Mesh {
-                    points: vec![[0.0; 3]; points],
-                    triangles: Vec::new(),
-                })
-            },
-        };
+        let mesh = format!(
+            r#"{{"faceVertexIndices":[0,0,0],"points":[[0,0,0]{}]}}"#,
+            ",[0,0,0]".repeat(points - 1)
+        );
+        let digest = digest(mesh.as_bytes());
+        let op = format!(r#"{{"op": "mesh", "id": "m", "digest": "= \"{digest}\""}}"#);
+        let mut bundle = bundle(&[&digest], &[(&digest, &mesh)]);
+        let leaf = definition("leaf", "", &op);
+        (bundle.definitions).insert("example.org/test/leaf@1.0.0".into(), leaf);
+        let pair = Document::load_with(&two_leaves(), &bundle).expect("loads");
         let mut run = FileRun::new(FileLimits::default());
-        evaluate(&mut run, &[(&pair, "{}")], &mut kernel).remove(0)
+        evaluate(&mut run, &[(&pair, "{}")]).remove(0)
     };
+    assert_eq!(bake(500_000), Ok(()));
     assert_eq!(
-        bake(1_000_000 - 8 + 1),
+        bake(500_001),
         Err(InstanceFailure::Bake(BakeError::LimitOutput))
     );
-    // At the limit the mesh is metered, then rejected as not the rules' mesh.
-    assert!(matches!(
-        bake(1_000_000 - 8),
-        Err(InstanceFailure::Bake(BakeError::Rejected { .. }))
-    ));
 }
 
 /// A definition that places the supplied mesh `bytes` `n` times, n at most 100, its origin at
@@ -161,7 +138,7 @@ fn a_supplied_mesh_charges_the_file() {
     let placing = placing(r#"{"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#);
     let run = |vertices| {
         let mut run = limits(|l| l.vertices = vertices);
-        let result = evaluate(&mut run, &[(&placing, r#"{"n": 2}"#)], &mut rules()).remove(0);
+        let result = evaluate(&mut run, &[(&placing, r#"{"n": 2}"#)]).remove(0);
         (result, run.stopped().map(|s| s.limit))
     };
     assert_eq!(run(6), (Ok(()), None));
@@ -184,7 +161,7 @@ fn an_instance_past_its_bytes_charges_no_further_mesh() {
     ));
     let run = |vertices| {
         let mut run = limits(|l| l.vertices = vertices);
-        let result = evaluate(&mut run, &[(&placing, r#"{"n": 10}"#)], &mut rules()).remove(0);
+        let result = evaluate(&mut run, &[(&placing, r#"{"n": 10}"#)]).remove(0);
         (result.unwrap_err(), run.stopped().map(|s| s.limit))
     };
     assert_eq!(
@@ -211,7 +188,7 @@ fn a_flex_case_charges_the_file() {
     let mut run = limits(|l| (l.instances, l.lookup) = (1, 5));
     assert_eq!(flex(&mut run, &pair), Some(true));
     assert_eq!(flex(&mut run, &read), Some(true));
-    assert_eq!(evaluate(&mut run, &[(&read, "{}")], &mut rules()), [Ok(())]);
+    assert_eq!(evaluate(&mut run, &[(&read, "{}")]), [Ok(())]);
     // The third lookup passes 5 units: no check fails, the case has no result.
     assert_eq!(flex(&mut run, &read), None);
     let stop = run.stopped().expect("stopped");
@@ -219,7 +196,7 @@ fn a_flex_case_charges_the_file() {
     assert!(stop.to_string().ends_with("lookup units, at a flex case"));
     assert_eq!(flex(&mut run, &pair), None);
     assert_eq!(
-        evaluate(&mut run, &[(&pair, "{}")], &mut rules()),
+        evaluate(&mut run, &[(&pair, "{}")]),
         [Err(InstanceFailure::Stopped)]
     );
     // `pair` costs 22: 2 × (1 + 0 + 10).
@@ -239,7 +216,7 @@ fn a_derived_lookup_charges_the_file_on_first_read() {
     let document = one(&derived);
     let run = |lookup| {
         let mut run = limits(|l| l.lookup = lookup);
-        evaluate(&mut run, &[(&document, "{}")], &mut rules()).remove(0)
+        evaluate(&mut run, &[(&document, "{}")]).remove(0)
     };
     assert_eq!(run(2), Ok(()));
     assert_eq!(run(1), Err(InstanceFailure::Stopped));
@@ -257,13 +234,13 @@ fn a_failed_instance_keeps_its_charges() {
     };
     let mut run = limits(|l| l.lookup = 3);
     assert_eq!(
-        evaluate(&mut run, &[(&bad, "{}"), (&bad, "{}")], &mut rules()),
+        evaluate(&mut run, &[(&bad, "{}"), (&bad, "{}")]),
         [failed(), Err(InstanceFailure::Stopped)]
     );
     // `good` costs 10.
     let mut run = limits(|l| (l.instances, l.cost) = (2, 10));
     let three = [(&good, r#"{"x": 1}"#), (&good, "{}"), (&good, "{}")];
-    let results = evaluate(&mut run, &three, &mut rules());
+    let results = evaluate(&mut run, &three);
     assert!(matches!(
         &results[0],
         Err(InstanceFailure::Evaluation(NodeFailure::Evaluation(
@@ -303,15 +280,14 @@ fn a_composed_node_evaluates_as_it_does_alone() {
         .definition()
         .evaluate_node_with(&a, &[], &none)
         .expect("evaluates");
-    let bake = alone.bake(&mut rules()).expect("bakes");
+    let bake = alone.bake(&mut NoKernel).expect("bakes");
     let mut run = FileRun::new(FileLimits::default());
-    let mut kernel = rules();
     let results: Vec<_> = run
         .evaluate(
             vec![instance("b", &b), instance("a", &a)],
             &[],
             &none,
-            &mut kernel,
+            &mut NoKernel,
         )
         .collect();
     let want = Ok((alone, bake));
@@ -319,30 +295,40 @@ fn a_composed_node_evaluates_as_it_does_alone() {
     assert_eq!(run.stopped(), None);
 }
 
-/// A host cancels within an instance through its kernel, and the file by dropping the iterator.
+/// A host cancels within an instance through [`Resolve::exhausted`], and the file by dropping the
+/// iterator.
 #[test]
-fn a_host_cancels_through_its_kernel_and_the_iterator() {
+fn a_host_cancels_through_its_resolver_and_the_iterator() {
+    struct Clock(Cell<bool>);
+    impl Resolve for Clock {
+        fn resolve(&self, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn exhausted(&self) -> bool {
+            self.0.get()
+        }
+    }
     let document = one("");
-    let (values, context, none) = (BTreeMap::new(), Context::default(), resolver(&[]));
+    let (values, context) = (BTreeMap::new(), Context::default());
     let instances = ["a", "b", "c"].map(|path| Instance {
         path,
         definition: document.definition(),
         given: Given::Values(&values, &context),
     });
-    // The time runs out in the second instance.
-    let mut kernel = After {
-        calls: 1,
-        then: || Err(KernelFailure::Pending),
-    };
+    let clock = Clock(Cell::new(false));
     let mut run = FileRun::new(FileLimits::default());
     let mut done = Vec::new();
-    for (path, result) in run.evaluate(instances.to_vec(), &[], &none, &mut kernel) {
+    for (path, result) in run.evaluate(instances.to_vec(), &[], &clock, &mut NoKernel) {
         match result {
-            Ok(_) => done.push(path),
+            // The time runs out before the second instance.
+            Ok(_) => {
+                done.push(path);
+                clock.0.set(true);
+            }
             Err(e) => {
                 assert!(matches!(
                     e,
-                    InstanceFailure::Bake(BakeError::Pending { .. })
+                    InstanceFailure::Evaluation(NodeFailure::Evaluation(Failure::Pending { .. }))
                 ));
                 break;
             }
@@ -365,14 +351,13 @@ fn kept_results_leave_the_run_free() {
         definition: Document::definition(document),
         given: Given::Values(&values, &context),
     };
-    let mut kernel = rules();
     let mut run = limits(|l| l.instances = 3);
     let mut kept: Vec<_> = run
         .evaluate(
             vec![instance(&bad), instance(&good)],
             &[],
             &none,
-            &mut kernel,
+            &mut NoKernel,
         )
         .collect();
     assert_eq!(run.stopped(), None);
@@ -381,7 +366,7 @@ fn kept_results_leave_the_run_free() {
         vec![instance(&good), instance(&good)],
         &[],
         &none,
-        &mut kernel,
+        &mut NoKernel,
     ));
     let ok: Vec<_> = kept.iter().map(|(p, r)| (*p, r.is_ok())).collect();
     assert_eq!(ok, [("a", false), ("a", true), ("a", true), ("a", false)]);

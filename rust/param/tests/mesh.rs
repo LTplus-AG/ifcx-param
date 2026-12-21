@@ -12,21 +12,11 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{bundle, canon, get};
+use common::{bundle, canon, get, NoKernel};
 
 use ifcx_param::definition::{Bake, BakeError, Definition, Evaluation, Failure, LoadError, Stamp};
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
-
-/// A kernel no supplied mesh may reach.
-struct NoKernel;
-
-impl Kernel for NoKernel {
-    fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        panic!("a supplied mesh makes no kernel call")
-    }
-}
 
 /// One triangle with a point on each axis, as canonical bytes.
 const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0.25,0,0],[0,0.5,0],[0,0,1]]}"#;

@@ -4,7 +4,7 @@
 
 //! Canonical definition documents, in the subset the M0.5 slice evaluates, and their evaluation
 //! to procedural records (`spec/hashes-records.md`, Procedural records) and stamps, then baked
-//! through a [`crate::kernel::Kernel`] into baked children and a derived record.
+//! by the mesh rules of `spec/ops.md` into baked children and a derived record.
 //!
 //! The subset: scalar and enum inputs with literal defaults, material inputs, derived values,
 //! checks, inline tables of `input` and `article` columns (rows a writer expands, which no

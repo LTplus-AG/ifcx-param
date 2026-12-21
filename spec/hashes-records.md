@@ -236,7 +236,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 ## Procedural records
 
-A procedural record is what an op emits for a kernel to mesh
+A procedural record is what an op emits for the bake to mesh
 ([ADR 0005](../docs/adr/0005-geometry-ops-emit-procedural-tier.md)); a canonical record is its RFC
 8785 bytes. An evaluator passes on bit-identical canonical records
 ([ADR 0013](../docs/adr/0013-conformance-and-second-implementation.md)). Records are internal to
@@ -275,12 +275,12 @@ the form of an entry of `frames`, unnormalised and unrounded, `{origin}` or
 `{origin, axis, refDirection}`, an `at` without `origin` writing `[0, 0, 0]`. It keeps the profile
 plane ([Profile frames](transforms-identity.md#profile-frames)). The other members are those the op
 gives, not placed by it: a `polygon`'s `points` are counter-clockwise before `frame` applies. The
-kernel gets the outline that `frame` has placed ([Placed outlines](ops.md#placed-outlines)), with
+solid is meshed from the outline that `frame` has placed ([Placed outlines](ops.md#placed-outlines)), with
 the triangles of a polygonal cap found before it did ([Cap triangulation](ops.md#cap-triangulation)), and the solid's `frames` does not repeat it. A profile op without `at` writes no `frame`, as an op
 without `at` adds no entry to `frames`: an absent frame is not a default to write out, and every
 record of a profile without one keeps its bytes (H1, ruled 2026-12-18).
 
-A circle's ring points are not in the record: the kernel computes them under the
+A circle's ring points are not in the record: the evaluator computes them under the
 [segment-count rule](ops.md#tessellation).
 
 Values are the binary64 results of evaluation, never rounded; only baked mesh points are rounded
