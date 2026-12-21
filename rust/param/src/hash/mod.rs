@@ -9,6 +9,7 @@
 mod sha;
 
 use std::collections::BTreeMap;
+use std::fmt::{self, Write as _};
 
 use crate::expr::Type;
 use crate::jcs::{write_value, JcsError, Value};
@@ -119,21 +120,20 @@ pub fn output_digest(
     value_digest(&output_preimage(attributes, inherits))
 }
 
-/// [`output_digest`] of attributes the caller owns, which have no `ifcxparam::baked` marker yet.
-/// They are lent to the preimage and put back, not copied: a baked mesh is large.
-pub(crate) fn output_digest_in_place(
-    attributes: &mut BTreeMap<String, Value>,
+/// [`output_digest`] of attributes that `own` writes as RFC 8785 text, without the
+/// `ifcxparam::baked` marker, so that a baked mesh is hashed from its packed form. Fails only when
+/// `own` does.
+pub(crate) fn output_digest_of(
+    own: impl FnOnce(&mut dyn fmt::Write) -> fmt::Result,
     inherits: &BTreeMap<String, String>,
-) -> Result<String, JcsError> {
-    debug_assert!(!attributes.contains_key("ifcxparam::baked"));
-    let mut preimage = preimage_of(std::mem::take(attributes), inherits);
-    let digest = value_digest(&preimage);
-    if let Value::Object(members) = &mut preimage {
-        if let Some(Value::Object(own)) = members.remove("attributes") {
-            *attributes = own;
-        }
-    }
-    digest
+) -> Result<String, fmt::Error> {
+    let mut sha = sha::Sha256::new();
+    sha.write_str(r#"{"attributes":"#)?;
+    own(&mut sha)?;
+    sha.write_str(r#","inherits":"#)?;
+    write_value(&mut sha, &strings(inherits)).map_err(|_| fmt::Error)?;
+    sha.write_char('}')?;
+    Ok(hex("sha256-", &sha.finish()))
 }
 
 /// The preimage [`output_digest`] hashes.
@@ -148,14 +148,15 @@ pub fn output_preimage(
 
 /// `{"attributes": own, "inherits": inherits}`.
 fn preimage_of(own: BTreeMap<String, Value>, inherits: &BTreeMap<String, String>) -> Value {
-    let inherits = inherits
-        .iter()
-        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-        .collect();
     Value::Object(BTreeMap::from([
         ("attributes".to_string(), Value::Object(own)),
-        ("inherits".to_string(), Value::Object(inherits)),
+        ("inherits".to_string(), strings(inherits)),
     ]))
+}
+
+fn strings(map: &BTreeMap<String, String>) -> Value {
+    let member = |(k, v): (&String, &String)| (k.clone(), Value::String(v.clone()));
+    Value::Object(map.iter().map(member).collect())
 }
 
 /// The `definitionKey` of a definition id: its reversed DNS labels joined by `.`, `::`, then its
@@ -472,25 +473,13 @@ mod tests {
     fn a_digest_never_holds_the_canonical_text() {
         let point = || Value::Array([0.1, -1234.567891, 1e300].map(Value::Number).to_vec());
         let points = Value::Array((0..10_000).map(|_| point()).collect());
-        let mut own = BTreeMap::from([("usd::usdgeom::mesh".to_string(), points)]);
+        let own = BTreeMap::from([("usd::usdgeom::mesh".to_string(), points)]);
         let inherits = BTreeMap::new();
         let text = canonical_bytes(&output_preimage(&own, &inherits)).expect("finite");
         let want = digest(&text);
         sha::LARGEST_PIECE.set(0);
-        assert_eq!(output_digest(&own, &inherits).as_ref(), Ok(&want));
-        assert_eq!(output_digest_in_place(&mut own, &inherits), Ok(want));
+        assert_eq!(output_digest(&own, &inherits), Ok(want));
         let largest = sha::LARGEST_PIECE.get();
         assert!((1..=64).contains(&largest), "{largest} of {}", text.len());
-    }
-
-    /// The lent attributes come back as they were, with the digest of the copying form.
-    #[test]
-    fn the_in_place_output_digest_puts_the_attributes_back() {
-        let mut own = BTreeMap::from([("a::b".to_string(), Value::Number(1.5))]);
-        let inherits = BTreeMap::from([("material".to_string(), "m".to_string())]);
-        let (before, want) = (own.clone(), output_digest(&own, &inherits));
-        assert!(want.is_ok());
-        assert_eq!(output_digest_in_place(&mut own, &inherits), want);
-        assert_eq!(own, before);
     }
 }

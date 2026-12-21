@@ -244,10 +244,14 @@ impl core::fmt::Debug for ifcx_param::definition::Bake
 pub fn ifcx_param::definition::Bake::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Bake
 #[non_exhaustive] pub struct ifcx_param::definition::BakedChild
-pub ifcx_param::definition::BakedChild::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub ifcx_param::definition::BakedChild::envelope: bool
 pub ifcx_param::definition::BakedChild::inherits: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub ifcx_param::definition::BakedChild::mesh: ifcx_param::kernel::Mesh
 pub ifcx_param::definition::BakedChild::output_digest: alloc::string::String
 pub ifcx_param::definition::BakedChild::path: alloc::string::String
+impl ifcx_param::definition::BakedChild
+pub fn ifcx_param::definition::BakedChild::to_attributes(&self) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::BakedChild::write_attributes(&self, out: &mut impl core::fmt::Write) -> core::fmt::Result
 impl core::clone::Clone for ifcx_param::definition::BakedChild
 pub fn ifcx_param::definition::BakedChild::clone(&self) -> ifcx_param::definition::BakedChild
 impl core::cmp::PartialEq for ifcx_param::definition::BakedChild
@@ -1004,24 +1008,6 @@ pub fn ifcx_param::kernel::KernelFailure::eq(&self, other: &ifcx_param::kernel::
 impl core::fmt::Debug for ifcx_param::kernel::KernelFailure
 pub fn ifcx_param::kernel::KernelFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::kernel::KernelFailure
-#[non_exhaustive] pub enum ifcx_param::kernel::Outline
-pub ifcx_param::kernel::Outline::Circle
-pub ifcx_param::kernel::Outline::Circle::centre: [f64; 2]
-pub ifcx_param::kernel::Outline::Circle::ring: alloc::vec::Vec<[f64; 2]>
-pub ifcx_param::kernel::Outline::Hollow
-pub ifcx_param::kernel::Outline::Hollow::inner: alloc::vec::Vec<[f64; 2]>
-pub ifcx_param::kernel::Outline::Hollow::outer: alloc::vec::Vec<[f64; 2]>
-pub ifcx_param::kernel::Outline::PlacedPolygon
-pub ifcx_param::kernel::Outline::PlacedPolygon::cap: alloc::vec::Vec<[u32; 3]>
-pub ifcx_param::kernel::Outline::PlacedPolygon::points: alloc::vec::Vec<[f64; 2]>
-pub ifcx_param::kernel::Outline::Polygon(alloc::vec::Vec<[f64; 2]>)
-impl core::clone::Clone for ifcx_param::kernel::Outline
-pub fn ifcx_param::kernel::Outline::clone(&self) -> ifcx_param::kernel::Outline
-impl core::cmp::PartialEq for ifcx_param::kernel::Outline
-pub fn ifcx_param::kernel::Outline::eq(&self, other: &ifcx_param::kernel::Outline) -> bool
-impl core::fmt::Debug for ifcx_param::kernel::Outline
-pub fn ifcx_param::kernel::Outline::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for ifcx_param::kernel::Outline
 pub struct ifcx_param::kernel::Mesh
 pub ifcx_param::kernel::Mesh::points: alloc::vec::Vec<[f64; 3]>
 pub ifcx_param::kernel::Mesh::triangles: alloc::vec::Vec<[u32; 3]>
@@ -1035,10 +1021,8 @@ impl core::fmt::Debug for ifcx_param::kernel::Mesh
 pub fn ifcx_param::kernel::Mesh::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::kernel::Mesh
 pub trait ifcx_param::kernel::Kernel
-pub fn ifcx_param::kernel::Kernel::extrude(&mut self, outline: &ifcx_param::kernel::Outline, levels: [f64; 2]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
-pub fn ifcx_param::kernel::Kernel::revolve(&mut self, outline: &ifcx_param::kernel::Outline, angle: f64) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
-pub fn ifcx_param::kernel::spec_mesh(outline: &ifcx_param::kernel::Outline, levels: [f64; 2]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
-pub fn ifcx_param::kernel::spec_revolve(outline: &ifcx_param::kernel::Outline, angle: f64) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
+pub fn ifcx_param::kernel::Kernel::difference(&mut self, first: &ifcx_param::kernel::Mesh, others: &[ifcx_param::kernel::Mesh]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
+pub fn ifcx_param::kernel::Kernel::union(&mut self, operands: &[ifcx_param::kernel::Mesh]) -> core::result::Result<ifcx_param::kernel::Mesh, ifcx_param::kernel::KernelFailure>
 pub mod ifcx_param::math
 pub fn ifcx_param::math::atan2(y: f64, x: f64) -> f64
 pub fn ifcx_param::math::cos(x: f64) -> f64

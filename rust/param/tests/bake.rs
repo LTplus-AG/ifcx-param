@@ -2,32 +2,21 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Baking through a `Kernel` and the derived record. `Rules` is a kernel that follows the mesh
-//! rules of `spec/ops.md` (Solids), so the example carriers' meshes that follow them check the
-//! crate's outlines, placement and rounding end to end. The pins run on every CI target.
+//! Baking and the derived record. The example carriers' meshes that follow the mesh rules of
+//! `spec/ops.md` (Solids) check the crate's outlines, placement and rounding end to end. The pins
+//! run on every CI target.
 
 mod common;
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use common::{canon, get};
+use common::{canon, get, NoKernel};
 
 use ifcx_param::definition::{
     stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
 };
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
-
-/// The trivial conforming kernel: it returns `spec_mesh`, which
-/// the conformance runner pins to the reference tool's `meshes.json`.
-struct Rules;
-
-impl Kernel for Rules {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        spec_mesh(outline, levels)
-    }
-}
 
 const CARRIERS: &[&str] = &[
     include_str!("../../../docs/examples/catalog-products.ifcx"),
@@ -132,17 +121,17 @@ fn source_case(name: &str) -> Evaluation {
 }
 
 /// The lever handle `Body` in casement-in-wall.ifcx is three blocks baked by the mesh rules:
-/// the crate's bake and the `Rules` kernel give its mesh, digest and node path, and its derived
-/// record but for the handedness only a `use` states.
+/// the crate's bake gives its mesh, digest and node path, and its derived record but for the
+/// handedness only a `use` states.
 #[test]
 fn the_lever_handle_bakes_as_the_example() {
     let eval =
         source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
-    let bake = eval.bake(&mut Rules).expect("bakes");
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
     let body = &bake.children()["Body"];
     let stored = attributes("3f91d6d4-a366-5d11-819e-3cc3293fee87");
     assert_eq!(
-        canon(&Value::Object(body.attributes.clone())),
+        canon(&Value::Object(body.to_attributes())),
         canon(&Value::Object(stored))
     );
     assert_eq!(
@@ -180,7 +169,7 @@ fn the_lever_handle_bakes_as_the_example() {
 #[test]
 fn the_basin_bakes_as_the_example() {
     let eval = source_case("basin B600 (catalog-products.ifcx)");
-    let bake = eval.bake(&mut Rules).expect("bakes");
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
     let names: Vec<&String> = bake.children().keys().collect();
     assert_eq!(
         names,
@@ -218,9 +207,8 @@ fn the_basin_bakes_as_the_example() {
     }
     assert_eq!(canon(&ours), canon(&stored), "the envelopes");
     let Some(Value::Object(clearance)) = bake.children()["Clearance.functional"]
-        .attributes
-        .get("usd::usdgeom::visibility")
-        .cloned()
+        .to_attributes()
+        .remove("usd::usdgeom::visibility")
     else {
         panic!("an envelope is invisible")
     };
@@ -233,79 +221,24 @@ fn the_basin_bakes_as_the_example() {
     );
 }
 
-/// A kernel that returns `mesh` for every solid, or fails.
-struct Fixed(Result<Mesh, KernelFailure>);
-
-impl Kernel for Fixed {
-    fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        self.0.clone()
-    }
-}
-
 fn handle() -> Evaluation {
     source_case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)")
 }
 
-fn one_triangle(points: Vec<[f64; 3]>) -> Mesh {
-    Mesh {
-        points,
-        triangles: vec![[0, 1, 2]],
-    }
-}
-
-/// The handle's first block, with no frames, is at `#/representations/0/ops/0`.
+/// The handle's first block, with no frames, is at `#/representations/0/ops/0`. Its cap is tested
+/// at evaluation, its placed points at bake.
 #[test]
-fn kernel_failures_and_bad_points() {
+fn bad_points() {
     let first = "#/representations/0/ops/0".to_string();
-    let bake = |k: Result<Mesh, KernelFailure>| handle().bake(&mut Fixed(k));
-    assert_eq!(
-        bake(Err(KernelFailure::Pending)),
-        Err(BakeError::Pending {
-            path: first.clone()
-        })
-    );
-    assert_eq!(
-        bake(Err(KernelFailure::Rejected("no".into()))),
-        Err(BakeError::Rejected {
-            path: first.clone(),
-            reason: "no".into()
-        })
-    );
-    let outside = Mesh {
-        points: vec![[0.0; 3]; 3],
-        triangles: vec![[0, 1, 3]],
-    };
-    assert!(matches!(bake(Ok(outside)), Err(BakeError::Rejected { path, .. }) if path == first));
-    // A point that is not the rules' one is rejected before it is placed.
-    let nan = bake(Ok(one_triangle(vec![
-        [0.0; 3],
-        [f64::NAN, 0.0, 0.0],
-        [0.0; 3],
-    ])));
-    assert!(matches!(nan, Err(BakeError::Rejected { path, .. }) if path == first));
     // A rose bound that is finite, but not after the scaling for rounding.
     assert_eq!(
-        rose([1e303, 2e303], [0.0, 1.0], [0.0, 1.0]).bake(&mut Rules),
+        rose(FAR, [0.0, 1.0], [0.0, 1.0]).bake(&mut NoKernel),
         Err(BakeError::Evaluation {
             code: "nonFinite",
             path: first.clone(),
         })
     );
-    // So it is whatever the kernel does: it is found before the kernel runs.
-    for k in [
-        Ok(Mesh::default()),
-        Err(KernelFailure::Rejected("no".into())),
-        Err(KernelFailure::Pending),
-    ] {
-        assert_eq!(
-            rose([1e303, 2e303], [0.0, 1.0], [0.0, 1.0]).bake(&mut Fixed(k)),
-            Err(BakeError::Evaluation {
-                code: "nonFinite",
-                path: first.clone(),
-            })
-        );
-    }
-    // A block whose width, height or both overflow fails at evaluation, before any kernel (#34).
+    // A block whose width, height or both overflow fails at evaluation (#34).
     let (wide, unit) = ([-1e308, 1e308], [0.0, 1.0]);
     for (x, y) in [(wide, unit), (unit, wide), (wide, wide)] {
         let endless = rose_at(None, x, y, unit);
@@ -318,74 +251,22 @@ fn kernel_failures_and_bad_points() {
     assert!(
         matches!(flat, Err(Failure::Evaluation { code: "capTriangulation", path, .. }) if path == first)
     );
-    // Direct kernel callers can still supply a degenerate outline.
-    let line = Outline::Polygon(vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]]);
-    assert!(
-        matches!(spec_mesh(&line, [0.0, 1.0]), Err(KernelFailure::Rejected(reason)) if reason.contains("no ear"))
-    );
-    // A block has no empty result: an empty mesh is a kernel failure.
-    let empty = bake(Ok(Mesh::default()));
-    assert!(matches!(empty, Err(BakeError::Rejected { path, .. }) if path == first));
 }
 
-/// `limitOutput`: more than 1,000,000 points over the instance's meshes.
+/// `limitOutput` counts the bytes of every solid of a node: full turns of a `circleHollow`, 1,024
+/// points each. With the 959th the node passes 64 MiB. (Their points fit: 976 solids reach the
+/// vertex limit.)
 #[test]
-fn baked_output_is_limited() {
-    // The handle has three blocks. The first two mesh by the rules, 16 points; the third gives
-    // `extra` points, metered before its mesh is checked.
-    struct Third {
-        calls: usize,
-        extra: usize,
-    }
-    impl Kernel for Third {
-        fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            self.calls += 1;
-            if self.calls < 3 {
-                return Rules.extrude(outline, levels);
-            }
-            Ok(Mesh {
-                points: vec![[0.0; 3]; self.extra],
-                triangles: vec![[0, 1, 2]],
-            })
-        }
-    }
-    let bake = |extra: usize| handle().bake(&mut Third { calls: 0, extra });
-    assert_eq!(bake(1_000_000 - 16 + 1), Err(BakeError::LimitOutput));
-    // At the limit the third mesh is metered, then rejected as not the rules' mesh.
-    assert!(matches!(
-        bake(1_000_000 - 16),
-        Err(BakeError::Rejected { path, .. }) if path == "#/representations/0/ops/2"
-    ));
-    // Triangles count towards the bytes before the mesh is serialised.
-    let dense = Mesh {
-        points: vec![[0.0; 3]; 3],
-        triangles: vec![[0, 1, 2]; 12_000_000],
-    };
-    assert_eq!(
-        handle().bake(&mut Fixed(Ok(dense))),
-        Err(BakeError::LimitOutput)
-    );
+fn the_byte_limit_sums_the_solids() {
+    let eval = turns(959);
+    assert!(!eval.exceeds_output_vertices());
+    assert_eq!(eval.bake(&mut NoKernel), Err(BakeError::LimitOutput));
 }
 
-/// `limitOutput` stops the bake before the kernel runs: full turns of a `circleHollow`, 1,024
-/// points each, in one node. With the 959th the node passes 64 MiB, so the kernel is asked for
-/// 958. (Their points would fit: 976 solids reach the vertex limit.)
-#[test]
-fn the_output_limit_comes_before_the_kernel() {
-    struct Counted(usize);
-    impl Kernel for Counted {
-        fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
-            unreachable!("only revolve records")
-        }
-        fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-            self.0 += 1;
-            let mesh = Rules.revolve(outline, angle)?;
-            assert_eq!(mesh.points.len(), 1024);
-            Ok(mesh)
-        }
-    }
+/// The handle with `n` full turns of a `circleHollow` as its `Body`.
+fn turns(n: usize) -> Evaluation {
     let (mut doc, given, profile) = accented_handle();
-    let ops: Vec<String> = (0..1000)
+    let ops: Vec<String> = (0..n)
         .map(|i| {
             format!(
                 r#"{{"id": "r{i}", "op": "revolve",
@@ -407,15 +288,21 @@ fn the_output_limit_comes_before_the_kernel() {
             _ => None,
         })
         .expect("the Body ops") = parse(&format!("[{}]", ops.join(","))).expect("parses");
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let mut kernel = Counted(0);
-    assert_eq!(eval.bake(&mut kernel), Err(BakeError::LimitOutput));
-    assert_eq!(kernel.0, 958);
+    load(&doc).evaluate(&given, &profile).expect("evaluates")
 }
 
 /// A length literal of `v` metres.
 fn lit(v: f64) -> String {
     format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#)
+}
+
+/// Finite bounds in metres that are not finite after the scaling for rounding.
+const FAR: [f64; 2] = [1e303, 2e303];
+
+/// The interval [a, b] in metres.
+fn interval([a, b]: [f64; 2]) -> Value {
+    let list = format!(r#"{{"op": "list", "args": [{}, {}]}}"#, lit(a), lit(b));
+    parse(&list).expect("parses")
 }
 
 /// The handle with its rose, the first block, which has no frame, at the bounds `x`, `y` and
@@ -430,17 +317,9 @@ fn rose_at(at: Option<&str>, x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> Result<Ev
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
     let mut doc = document("example.org/hardware/lever-handle@1.0.0");
     let rose = op_mut(&mut doc, 0);
-    let bounds = |[a, b]: [f64; 2]| {
-        parse(&format!(
-            r#"{{"op": "list", "args": [{}, {}]}}"#,
-            lit(a),
-            lit(b)
-        ))
-        .expect("parses")
-    };
-    rose.insert("x".into(), bounds(x));
-    rose.insert("y".into(), bounds(y));
-    rose.insert("z".into(), bounds(z));
+    for (k, bounds) in [("x", x), ("y", y), ("z", z)] {
+        rose.insert(k.into(), interval(bounds));
+    }
     if let Some(at) = at {
         rose.insert("at".into(), parse(at).expect("parses"));
     }
@@ -459,8 +338,8 @@ fn frame_axes_are_normalised() {
             {"op": "lit", "args": [3]}, {"op": "lit", "args": [4]}, {"op": "lit", "args": [0]}]}
     }"#;
     let eval = rose_at(Some(AT), [0.0, 1.0], [0.0, 2.0], [0.0, 3.0]).expect("evaluates");
-    let bake = eval.bake(&mut Rules).expect("bakes");
-    let mesh = &bake.children()["Body"].attributes["usd::usdgeom::mesh"];
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
+    let mesh = &bake.children()["Body"].to_attributes()["usd::usdgeom::mesh"];
     let points = get(mesh, "points").map(canon).expect("points");
     // The rose's corners (0,0), (1,0), (1,2), (0,2) at z = 0, then at z = 3.
     assert!(
@@ -480,9 +359,9 @@ fn points_round_once_halves_up() {
         [-0.0000015, -0.0000005],
         [-0.0000004, 1.23456749],
     );
-    let bake = eval.bake(&mut Rules).expect("bakes");
-    let points = bake.children()["Body"].attributes["usd::usdgeom::mesh"].clone();
-    let points = get(&points, "points").map(canon).expect("points");
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
+    let mesh = &bake.children()["Body"].to_attributes()["usd::usdgeom::mesh"];
+    let points = get(mesh, "points").map(canon).expect("points");
     assert!(
         points.starts_with(
             "[[0.000001,-0.000001,0],[0.000002,-0.000001,0],[0.000002,0,0],[0.000001,0,0],\
@@ -492,53 +371,13 @@ fn points_round_once_halves_up() {
     );
 }
 
-/// A kernel that meshes by the rules, then reverses the triangles or swaps the first two
-/// points (with their indices). Both keep the surface and its winding.
-struct Permuting {
-    swap_points: bool,
-}
-
-impl Kernel for Permuting {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        let mut m = Rules.extrude(outline, levels)?;
-        if self.swap_points {
-            m.points.swap(0, 1);
-            for i in m.triangles.iter_mut().flatten() {
-                *i = match *i {
-                    0 => 1,
-                    1 => 0,
-                    i => i,
-                };
-            }
-        } else {
-            m.triangles.reverse();
-        }
-        Ok(m)
-    }
-}
-
-/// `spec/ops.md` fixes the order of both lists and the outputDigest hashes them, so a mesh in
-/// another order is rejected, not baked as another child.
-#[test]
-fn a_mesh_out_of_spec_order_does_not_bake() {
-    for swap_points in [false, true] {
-        assert!(
-            matches!(
-                handle().bake(&mut Permuting { swap_points }),
-                Err(BakeError::Rejected { path, .. }) if path == "#/representations/0/ops/0"
-            ),
-            "swap_points: {swap_points}"
-        );
-    }
-}
-
 /// A definition without `interface.ports` writes no `ports`; one whose port `when` is false
 /// writes `ports` without that port. A frame without axes is written with the object axes, and
 /// an empty label is kept.
 #[test]
 fn ports_follow_the_definition() {
     let eval = handle();
-    let bake = eval.bake(&mut Rules).expect("bakes");
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
     let stamp = Stamp {
         inputs_hash: "sha256-x",
         evaluator: "test@0.0.0",
@@ -568,7 +407,7 @@ fn ports_follow_the_definition() {
     frame.remove("axis");
     frame.remove("refDirection");
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let bake = eval.bake(&mut Rules).expect("bakes");
+    let bake = eval.bake(&mut NoKernel).expect("bakes");
     let ports = get(&eval.derived(&bake, stamp), "ports").map(canon);
     let ports = parse(&ports.expect("ports")).expect("parses");
     let ids: Vec<&String> = match &ports {
@@ -609,25 +448,14 @@ fn op_mut(doc: &mut Value, k: usize) -> &mut BTreeMap<String, Value> {
     }
 }
 
-/// A kernel that meshes by the rules and records each call's levels and first outline point;
-/// with `pend_first` its first call stops as pending.
-#[derive(Default)]
-struct Recording {
-    pend_first: bool,
-    levels: Vec<[f64; 2]>,
-    corners: Vec<[f64; 2]>,
-}
-
-impl Kernel for Recording {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        if std::mem::take(&mut self.pend_first) {
-            return Err(KernelFailure::Pending);
-        }
-        self.levels.push(levels);
-        if let Outline::Polygon(o) = outline {
-            self.corners.push(o[0]);
-        }
-        Rules.extrude(outline, levels)
+/// The path at which `eval` fails to bake, a placed point not being finite.
+fn not_finite(eval: &Evaluation) -> String {
+    match eval.bake(&mut NoKernel) {
+        Err(BakeError::Evaluation {
+            code: "nonFinite",
+            path,
+        }) => path,
+        other => panic!("not nonFinite: {other:?}"),
     }
 }
 
@@ -650,67 +478,67 @@ fn accented_handle() -> (Value, BTreeMap<String, Value>, Vec<String>) {
     (doc, given, profile)
 }
 
-/// The kernel runs in record order, not in child-name order: the accented handle names the
-/// part `Body.accent` before `Body.material`.
+/// Bake runs in record order, not in child-name order: the accented handle names the part
+/// `Body.accent` before `Body.material`, and with every op from `k` on not finite the first of them
+/// fails.
 #[test]
-fn the_kernel_runs_in_record_order() {
-    let (doc, given, profile) = accented_handle();
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-
-    let mut first_pends = Recording {
-        pend_first: true,
-        ..Recording::default()
-    };
-    assert_eq!(
-        eval.bake(&mut first_pends),
-        Err(BakeError::Pending {
-            path: "#/representations/0/ops/0".into()
-        })
-    );
-    let mut kernel = Recording::default();
-    let bake = eval.bake(&mut kernel).expect("bakes");
+fn bake_runs_in_record_order() {
+    let (mut doc, given, profile) = accented_handle();
+    let evaluate = |doc: &Value| load(doc).evaluate(&given, &profile).expect("evaluates");
+    let bake = evaluate(&doc).bake(&mut NoKernel).expect("bakes");
     let names: Vec<&String> = bake.children().keys().collect();
     assert_eq!(names, ["Body.accent", "Body.material"]);
-    assert_eq!(kernel.levels, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
+    for k in (0..3).rev() {
+        op_mut(&mut doc, k).insert("z".into(), interval(FAR));
+        let path = not_finite(&evaluate(&doc));
+        assert_eq!(path, format!("#/representations/0/ops/{k}"));
+    }
 }
 
 /// Entries that share a key run in definition order: the handle split into `Body`, `Body` at
-/// a target view and `Body` again calls the kernel rose, neck, lever.
+/// a target view and `Body` again bakes rose, neck, lever.
 #[test]
 fn entries_sharing_a_key_run_in_definition_order() {
     let (_, given, profile) =
         case("generated child handle:sash1, handedness in context (casement-in-wall.ifcx)");
-    let mut doc = document("example.org/hardware/lever-handle@1.0.0");
-    let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
-        panic!("representations")
-    };
-    let Some(Value::Array(ops)) = get(&entries[0], "ops").cloned() else {
-        panic!("ops")
-    };
-    let entry = |op: &Value, view: Option<&str>| {
-        let mut m = BTreeMap::from([
-            ("identifier".to_string(), Value::String("Body".into())),
-            ("ops".to_string(), Value::Array(vec![op.clone()])),
-        ]);
-        if let Some(v) = view {
-            m.insert("targetView".into(), Value::String(v.into()));
+    let evaluate = |far_from: usize| {
+        let mut doc = document("example.org/hardware/lever-handle@1.0.0");
+        for k in far_from..3 {
+            op_mut(&mut doc, k).insert("z".into(), interval(FAR));
         }
-        Value::Object(m)
+        let Some(Value::Array(entries)) = get_mut(&mut doc, &["representations"]) else {
+            panic!("representations")
+        };
+        let Some(Value::Array(ops)) = get(&entries[0], "ops").cloned() else {
+            panic!("ops")
+        };
+        let entry = |op: &Value, view: Option<&str>| {
+            let mut m = BTreeMap::from([
+                ("identifier".to_string(), Value::String("Body".into())),
+                ("ops".to_string(), Value::Array(vec![op.clone()])),
+            ]);
+            if let Some(v) = view {
+                m.insert("targetView".into(), Value::String(v.into()));
+            }
+            Value::Object(m)
+        };
+        *entries = vec![
+            entry(&ops[0], None),
+            entry(&ops[1], Some("PLAN_VIEW")),
+            entry(&ops[2], None),
+        ];
+        load(&doc).evaluate(&given, &profile).expect("evaluates")
     };
-    *entries = vec![
-        entry(&ops[0], None),
-        entry(&ops[1], Some("PLAN_VIEW")),
-        entry(&ops[2], None),
-    ];
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let mut kernel = Recording::default();
-    let bake = eval.bake(&mut kernel).expect("bakes");
+    let bake = evaluate(3).bake(&mut NoKernel).expect("bakes");
     let names: Vec<&String> = bake.children().keys().collect();
     assert_eq!(names, ["Body", "Body@PLAN_VIEW"]);
-    assert_eq!(kernel.levels, [[0.0, 0.01], [0.01, 0.045], [0.045, 0.065]]);
+    for k in 0..3 {
+        let path = not_finite(&evaluate(k));
+        assert_eq!(path, format!("#/representations/{k}/ops/0"));
+    }
 }
 
-/// Envelopes bake in id order by code units: `Z` before `a`, so an upper-case id, which the id
+/// Envelopes bake after the representations, in id order by code units: `Z` before `a`, so an upper-case id, which the id
 /// grammar allows (Annex C item 46), comes first. Ids outside it, such as U+FF61, do not load.
 #[test]
 fn envelopes_run_in_utf16_id_order() {
@@ -738,14 +566,19 @@ fn envelopes_run_in_utf16_id_order() {
     if !profile.iter().any(|p| p == "Clearance") {
         profile.push("Clearance".into());
     }
-    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    let mut kernel = Recording::default();
-    eval.bake(&mut kernel).expect("bakes");
-    // The installation zone starts at y = -depth, the functional one 0.55 m further out.
-    let [.., first, second] = kernel.corners[..] else {
-        panic!("two envelopes")
+    let far = |doc: &mut Value, path: &[&str]| {
+        let Some(Value::Object(op)) = get_mut(doc, path) else {
+            panic!("{path:?}")
+        };
+        op.insert("z".into(), interval(FAR));
+        not_finite(&load(doc).evaluate(&given, &profile).expect("evaluates"))
     };
-    assert!(first[1] > second[1], "{first:?} then {second:?}");
+    let at = |id| format!("#/interface/envelopes/{id}");
+    assert_eq!(far(&mut doc, &["interface", "envelopes", "a"]), at("a"));
+    assert_eq!(far(&mut doc, &["interface", "envelopes", "Z"]), at("Z"));
+    op_mut(&mut doc, 0).insert("z".into(), interval(FAR));
+    let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
+    assert_eq!(not_finite(&eval), "#/representations/0/ops/0");
 }
 
 /// A child name with `/`, which an outputDigest key cannot hold, does not bake (provisional).
@@ -765,7 +598,7 @@ fn unusable_child_names_do_not_bake() {
     entry.insert("targetView".into(), Value::String("PLAN/VIEW".into()));
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     assert_eq!(
-        eval.bake(&mut Rules),
+        eval.bake(&mut NoKernel),
         Err(BakeError::ChildName {
             name: "Body@PLAN/VIEW".into(),
             reason: "it holds '/'"
@@ -799,7 +632,7 @@ fn colliding_representations_do_not_bake() {
     entries.push(second);
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
     assert_eq!(
-        eval.bake(&mut Rules),
+        eval.bake(&mut NoKernel),
         Err(BakeError::ChildName {
             name: "Body@v.material".into(),
             reason: "two partition entries share it"
@@ -867,8 +700,7 @@ fn a_clearance_entry_beside_envelopes_is_a_load_error() {
 
 /// `limitOutput` on bytes is per instance: 13,500 `circleHollow` extrudes, 9,900 in
 /// `Body.accent` and 3,600 in `Body.material`. Neither part's mesh is over 64 MiB, their sum is,
-/// and it is found before either part's mesh tree is built, so a memory-capped wasm instance
-/// returns the error instead of trapping. Their 864,000 points are within the point bound.
+/// and it is found before either part is hashed. Their 864,000 points are within the point bound.
 #[test]
 fn the_byte_limit_sums_the_parts() {
     let (mut doc, given, profile) = accented_handle();
@@ -900,7 +732,7 @@ fn the_byte_limit_sums_the_parts() {
     };
     body.insert("ops".into(), ops);
     let eval = load(&doc).evaluate(&given, &profile).expect("evaluates");
-    assert_eq!(eval.bake(&mut Rules), Err(BakeError::LimitOutput));
+    assert_eq!(eval.bake(&mut NoKernel), Err(BakeError::LimitOutput));
 }
 
 /// The `ifcxparam::stale` marker a writer sets (Annex C item 41): `failed` with the registry
@@ -944,5 +776,10 @@ fn markers_carry_registry_reasons() {
         path: path.clone(),
     };
     assert_eq!(m(nonfinite.marker()), failed("nonFinite"));
+    let rejected = BakeError::Rejected {
+        path: format!("{path}/of"),
+        reason: "an open result".into(),
+    };
+    assert_eq!(m(rejected.marker()), failed("kernelBoolean"));
     assert_eq!(m(BakeError::Pending { path }.marker()), None);
 }

@@ -66,17 +66,22 @@ members `pins` and `meshes` that all its cases share ([Vectors](../../spec/evalu
 The mesh object is exactly `{points, faceVertexIndices}` with at least one triangle; other bytes
 are unresolved.
 
-**Kernel.** A kernel meshes records under the [segment-count rule](../../spec/ops.md#tessellation)
-and the [mesh rules](../../spec/ops.md#meshes) ([0004](0004-numeric-determinism.md)), which fix
-every mesh but a boolean's. A boolean the kernel rejects is an evaluation
+**Kernel.** The [segment-count rule](../../spec/ops.md#tessellation) and the
+[mesh rules](../../spec/ops.md#meshes) ([0004](0004-numeric-determinism.md)) fix every mesh but a
+boolean's. Ruled 2026-12-21 (maintainer): the evaluator makes those meshes itself, so `block`,
+`extrude` and `revolve` bake the crate's own mesh rules, and a kernel serves booleans only. Until
+0.4.0 a kernel also returned the meshes of these three ops, and bake rejected any that differed from
+the rules. A boolean the kernel rejects is an evaluation
 error; a boolean cancelled by a work budget leaves the instance pending
 ([0017](0017-resource-limits.md)). Which boolean outcomes count as rejection is in
 [0004](0004-numeric-determinism.md#decision-outcome). For ifc-lite, the per-op mapping onto the
 existing public geometry API is in the
 [implementation plan](../implementation.md#geometry-through-the-public-api). `extrude_profile`,
-`subtract_operand`, `clip_mesh` and `union` have run natively and on wasm32 on fixed cases
+which baking no longer needs, `subtract_operand`, `clip_mesh` and `union` have run natively and on
+wasm32 on fixed cases
 ([ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003)). `subtract_mesh` has no wasm32
-parity case there, though ifc-lite's void router calls it. No kernel adapter is written.
+parity case there, though ifc-lite's void router calls it. The ifc-lite adapter
+(`rust/ifcx-kernel`) implements the trait as it was before 0.5.0 and has no boolean yet.
 
 ### Consequences
 

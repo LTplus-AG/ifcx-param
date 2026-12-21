@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+Changes to make when moving from 0.4.0 to 0.5.0:
+
+- A `Kernel` implements `difference` and `union`, and no longer `extrude` or `revolve`.
+- `kernel::Outline`, `kernel::spec_mesh` and `kernel::spec_revolve` are gone. Bake makes these
+  meshes itself.
+- A host that cancelled a bake from its kernel can now stop evaluation only, through
+  `Resolve::exhausted`.
+- `BakedChild::attributes` is gone. Read `mesh` and `envelope`, or call `to_attributes()` for the same
+  JSON values or `write_attributes(out)` for their RFC 8785 text.
+
+- **Breaking:** `definition`: a `BakedChild` keeps its mesh packed, as `mesh`, and is hashed and
+  written from it. A bake near `limitOutput` built JSON values of hundreds of MiB, which trapped a
+  memory-capped wasm module. `to_attributes` builds those values on request. Digests are the same.
+- `document`: `digest` hashes the canonical text as it is written and no longer holds it.
+- **Breaking:** `kernel`: `block`, `extrude` and `revolve` bake the crate's own mesh rules, and the
+  `Kernel` trait serves booleans only: `difference(first, others)` and `union(operands)`, with no
+  default bodies (ruled 2026-12-21, ADR 0005). No boolean record bakes yet, so
+  `Evaluation::bake` and `FileRun::evaluate` take a kernel and do not call it. Every baked mesh and
+  digest is the same.
+- **Breaking:** `definition`: `BakeError::Rejected` is a rejected boolean, `kernelBoolean`.
+  `BakeError::marker` writes that code for it, where it gave `None`.
+- **Breaking:** `conformance` (unstable): the deprecated `mesh_rules` is removed.
 - `definition`: a `difference` or `union` loads and evaluates to its procedural record, which holds
   the records of the ops its `of` names (`spec/ops.md`, `spec/hashes-records.md`). It was
   `LoadError::Unsupported`. An operand that is a `group`, `switch`, `repeat` or non-shared `use`

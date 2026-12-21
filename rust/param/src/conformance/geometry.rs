@@ -4,7 +4,7 @@
 
 //! Mesh vectors (`spec/ops.md`, Vectors) and frame vectors (`spec/transforms-identity.md`,
 //! Frames). A case's op or frames become a canonical definition, which loads, evaluates and, for
-//! a mesh, bakes through [`spec_mesh`] and [`spec_revolve`] as any other document does; the
+//! a mesh, bakes as any other document does; the
 //! result is compared bit for bit. The helpers the pipeline itself calls (the rounding, the
 //! segment count, the frame composition) also run on the case's own numbers, since a document
 //! reads `-0` as `0`.
@@ -20,7 +20,7 @@ use crate::definition::{
     LoadError, Placement,
 };
 use crate::kernel::polygon::{self, Invalid};
-use crate::kernel::{segments, spec_mesh, spec_revolve, Kernel, KernelFailure, Steps, STEPS};
+use crate::kernel::{segments, Steps, STEPS};
 
 const NUMBERS: Shape = Shape::List(&Shape::Str);
 const FRAME: Shape = Shape::Object(
@@ -478,31 +478,17 @@ impl fmt::Display for Raised {
     }
 }
 
-/// The kernel that returns the crate's own meshes.
-struct Rules;
-
-impl Kernel for Rules {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        spec_mesh(outline, levels)
-    }
-
-    fn revolve(&mut self, outline: &Outline, angle: f64) -> Result<Mesh, KernelFailure> {
-        spec_revolve(outline, angle)
-    }
-}
-
 /// The baked `Body` mesh of `op` in `frames`.
 fn bake(op: Value, frames: &[Value]) -> Result<Value, Raised> {
     let bake = evaluate(op, frames)?
-        .bake(&mut Rules)
+        .bake(&mut NoBooleans)
         .map_err(|e| match e {
             BakeError::Evaluation { code, path } => Raised::evaluation(code, path),
             e => Raised::other(e),
         })?;
     bake.children()
         .get("Body")
-        .and_then(|c| c.attributes.get("usd::usdgeom::mesh"))
-        .cloned()
+        .and_then(|c| c.to_attributes().remove("usd::usdgeom::mesh"))
         .ok_or_else(|| Raised::other("no Body mesh"))
 }
 

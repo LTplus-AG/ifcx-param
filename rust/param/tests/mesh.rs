@@ -12,21 +12,11 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{bundle, canon, get};
+use common::{bundle, canon, get, NoKernel};
 
 use ifcx_param::definition::{Bake, BakeError, Definition, Evaluation, Failure, LoadError, Stamp};
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{Kernel, KernelFailure, Mesh, Outline};
-
-/// A kernel no supplied mesh may reach.
-struct NoKernel;
-
-impl Kernel for NoKernel {
-    fn extrude(&mut self, _: &Outline, _: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        panic!("a supplied mesh makes no kernel call")
-    }
-}
 
 /// One triangle with a point on each axis, as canonical bytes.
 const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0.25,0,0],[0,0.5,0],[0,0,1]]}"#;
@@ -124,7 +114,7 @@ fn a_placed_mesh_bakes_without_a_kernel() {
     let bake = eval.bake(&mut NoKernel).expect("bakes");
     let body = &bake.children()["Body"];
     // x̂ = (0, 1, 0), ŷ = ẑ × x̂ = (-1, 0, 0): (u, v, w) goes to (1 - v, 2 + u, 3 + w).
-    let geometry = canon(&body.attributes["usd::usdgeom::mesh"]);
+    let geometry = canon(&body.to_attributes()["usd::usdgeom::mesh"]);
     assert_eq!(
         geometry,
         r#"{"faceVertexIndices":[0,1,2],"points":[[1,2.25,3],[0.5,2,3],[1,2,4]]}"#

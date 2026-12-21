@@ -11,24 +11,14 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{bundle, canon, get, items, on_a_small_stack, slot_value, text};
+use common::{bundle, canon, get, items, on_a_small_stack, slot_value, text, NoKernel};
 
 use ifcx_param::definition::{Bake, BakeError, Definition, Evaluation, Failure, Stamp};
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::{parse, Value};
-use ifcx_param::kernel::{spec_mesh, Kernel, KernelFailure, Mesh, Outline};
-
-/// A kernel that gives the rules' meshes.
-struct Rules;
-
-impl Kernel for Rules {
-    fn extrude(&mut self, outline: &Outline, levels: [f64; 2]) -> Result<Mesh, KernelFailure> {
-        spec_mesh(outline, levels)
-    }
-}
 
 fn bake(eval: &Evaluation) -> Result<Bake, BakeError> {
-    eval.bake(&mut Rules)
+    eval.bake(&mut NoKernel)
 }
 
 const TRIANGLE: &str = r#"{"faceVertexIndices":[0,1,2],"points":[[0,0,0],[1,0,0],[0,1,0]]}"#;

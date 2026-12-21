@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use ifcx_param::definition::{Evaluation, Failure, Meshes, Resolve};
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, parse, Value};
-use ifcx_param::kernel::Mesh;
+use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 
 pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
@@ -152,6 +152,19 @@ pub fn object(json: &str) -> BTreeMap<String, Value> {
     match parse(json).expect("test JSON") {
         Value::Object(m) => m,
         _ => panic!("values are an object"),
+    }
+}
+
+/// A kernel no record reaches: only booleans take one, and none is evaluated yet.
+pub struct NoKernel;
+
+impl Kernel for NoKernel {
+    fn difference(&mut self, _: &Mesh, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        panic!("only a boolean makes a kernel call")
+    }
+
+    fn union(&mut self, _: &[Mesh]) -> Result<Mesh, KernelFailure> {
+        panic!("only a boolean makes a kernel call")
     }
 }
 
