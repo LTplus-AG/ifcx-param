@@ -9,7 +9,7 @@ mod common;
 
 use std::f64::consts::FRAC_PI_4;
 
-use common::{baked_mesh, canon, closed, get, items, volume, NoKernel};
+use common::{canon, closed, get, items, volume, NoKernel};
 
 use ifcx_param::definition::{Definition, Failure, LoadError};
 use ifcx_param::jcs::{parse, Value};
@@ -275,9 +275,9 @@ fn every_turn_of_a_section_meshes() {
                         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
                         .bake(&mut NoKernel)
                         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-                    let mesh = baked_mesh(&bake.children()["Body"]);
-                    assert!(closed(&mesh), "{what}: not closed");
-                    let got = volume(&mesh) / 6.0;
+                    let mesh = &bake.children()["Body"].mesh;
+                    assert!(closed(mesh), "{what}: not closed");
+                    let got = volume(mesh) / 6.0;
                     assert!(
                         (got - want).abs() <= 1e-6 * want,
                         "{what}: {got}, not {want}"

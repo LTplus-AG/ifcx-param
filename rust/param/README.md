@@ -74,13 +74,15 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
   procedural records, the material partition and the `sourceHash` preimage and digest, or a
   `Failure` (`Failure::Unsupported` for a construct it does not evaluate yet, not a document
   failure; `Failure::Pending` when the kernel-steps watchdog trips).
-  `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle
-  check and the record walk are iterative. `Evaluation::bake` meshes the records by the rules of
+  `hash::inputs_hash` gives the `inputsHash` of a composed node. Derived values, their cycle check
+  and the record walk are iterative. `Evaluation::bake` meshes the records by the rules of
   `spec/ops.md` (Solids) into the baked children (`usd::usdgeom::mesh`, the marker, the material
   edge, each child's outputDigest and node path), places the points through the record frames and
-  rounds them. A supplied mesh is placed and rounded the same way. The `kernel::Kernel` it takes is
-  for booleans, which are not evaluated yet, so nothing calls it. `Evaluation::derived` writes the derived
-  record, with the evaluated ports.
+  rounds them. A `BakedChild` keeps its mesh packed: `write_attributes` streams its attributes as
+  RFC 8785 text, and `to_attributes` builds them as `jcs::Value`s, which take several times the
+  memory. A supplied mesh is placed and rounded the same way. The `kernel::Kernel` it takes is for
+  booleans, which are not evaluated yet, so nothing calls it. `Evaluation::derived` writes the
+  derived record, with the evaluated ports.
 - `document`, the document API of ADR 0020 (D1, D16), which this repository's JavaScript
   bindings and `@ifc-lite/wasm` both expose. `Document::load` takes a definition document as JSON
   text in source form (`=` expression text, lowered by position) or canonical form, and fails
@@ -110,6 +112,8 @@ partition and `sourceHash` digests the reference emitter computed, on every CI t
 derived record (but `sourceHash` and `context`) match the stored ones, the basin's envelopes, ports
 and dependencies match, and its `Body` digest, which predates the mesh rules, is pinned; it also
 checks limitOutput, rounding, ports and the bake order;
+`tests/memory.rs` bakes and writes two instances near the byte limit under a cap on the memory they
+allocate;
 `tests/revolve.rs` checks a revolve's record, its errors in O7's order, that every profile kind
 revolves closed and outward, in a frame of its own too, and pins the elbow's outputDigest under
 the pinned trig on every CI target;

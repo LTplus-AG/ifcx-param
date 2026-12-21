@@ -241,10 +241,14 @@ impl core::fmt::Debug for ifcx_param::definition::Bake
 pub fn ifcx_param::definition::Bake::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::definition::Bake
 #[non_exhaustive] pub struct ifcx_param::definition::BakedChild
-pub ifcx_param::definition::BakedChild::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub ifcx_param::definition::BakedChild::envelope: bool
 pub ifcx_param::definition::BakedChild::inherits: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub ifcx_param::definition::BakedChild::mesh: ifcx_param::kernel::Mesh
 pub ifcx_param::definition::BakedChild::output_digest: alloc::string::String
 pub ifcx_param::definition::BakedChild::path: alloc::string::String
+impl ifcx_param::definition::BakedChild
+pub fn ifcx_param::definition::BakedChild::to_attributes(&self) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
+pub fn ifcx_param::definition::BakedChild::write_attributes(&self, out: &mut impl core::fmt::Write) -> core::fmt::Result
 impl core::clone::Clone for ifcx_param::definition::BakedChild
 pub fn ifcx_param::definition::BakedChild::clone(&self) -> ifcx_param::definition::BakedChild
 impl core::cmp::PartialEq for ifcx_param::definition::BakedChild

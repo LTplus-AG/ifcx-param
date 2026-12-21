@@ -260,9 +260,8 @@ impl Document {
 /// data package or supplied mesh given as JSON text, over its RFC 8785 bytes whatever bytes
 /// `text` holds. A source document has none: digest its [`Document::canonical`].
 pub fn digest(text: &str) -> Result<String, Vec<Diagnostic>> {
-    let bytes = parse_document(text).and_then(|v| canonical_string(&v));
-    bytes
-        .map(|b| crate::hash::digest(b.as_bytes()))
+    parse_document(text)
+        .and_then(|v| crate::hash::value_digest(&v))
         .map_err(|e| vec![json_error(e)])
 }
 

@@ -488,8 +488,7 @@ fn bake(op: Value, frames: &[Value]) -> Result<Value, Raised> {
         })?;
     bake.children()
         .get("Body")
-        .and_then(|c| c.attributes.get("usd::usdgeom::mesh"))
-        .cloned()
+        .and_then(|c| c.to_attributes().remove("usd::usdgeom::mesh"))
         .ok_or_else(|| Raised::other("no Body mesh"))
 }
 
