@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
+import { firstNaming } from '../../docs/examples/tools/booleans.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
 import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
@@ -253,7 +254,8 @@ function notePart(ctx, { part, material }, ptr) {
 // An `of` names ops of its own scope: an entry's, one `switch` case's or one iteration's (ops.md, O2).
 // `ctx.scope` maps the id of each op evaluated there to its node, `ctx.nodes` takes the nodes of the
 // ops in list order: {op, named, scope, split, empty, kids}, `kids` those of what an op expands, a
-// non-shared use included. `ctx.fate` says where records go: 'drawn', 'hidden' or 'operand'.
+// non-shared use included. `ctx.fate` says where records go: 'drawn', 'hidden' or 'operand', and in an
+// operand `ctx.sharedOperand` fails at the `of` that names it, in whichever definition that is.
 const consumedBy = new Map();
 const consumed = (doc, id) => {
   if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
@@ -295,7 +297,8 @@ function walkOp(ctx, op, ptr) {
   if (!PROFILES.has(op.op)) {
     ctx.nodes.push(node);
     if (op.id !== undefined) ctx.scope.set(op.id, node);
-    ctx = { ...ctx, fate, nodes: node.kids };
+    const outer = ctx;
+    ctx = { ...ctx, fate, nodes: node.kids, ...(named && { sharedOperand: () => fail(outer, 'sharedOperand', `${firstNaming(outer.doc, op.id)}/of`) }) };
   }
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
@@ -434,6 +437,8 @@ function outputs(ctx, shared = false) {
 // A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
   const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
+  // Load refuses the ones it sees, so a slot brought this one (Annex C item 128).
+  if (op.shared === true && ctx.fate === 'operand') ctx.sharedOperand();
   let pin; let sv = null; let holder = null;
   if (op.ref) pin = op.ref.definition;
   else {
@@ -441,7 +446,6 @@ function expandUse(ctx, op, ptr) {
     if (sv === null) fail(ctx, 'unsetInput', `${ptr}/slot`);
     pin = sv.definition; holder = holderOf(ctx, op.slot);
   }
-  if (op.shared === true && ctx.fate === 'operand') unsupported('a shared use in an operand (Annex C item 128)');
   const nd = defOf(pin);
   const bound = {}; const holders = {};
   // A material binding passes the form of the input it names, so a default URI stays `{uri}`.
@@ -463,7 +467,7 @@ function expandUse(ctx, op, ptr) {
     if (code) throw new Failure({ kind: 'evaluation', code, path: `${site}#/inputs/${id}`, ...tests[id] });
   }
   ctx.uses[site] = hashValues(nd, vals);
-  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, nodes: ctx.nodes };
+  const sub = { doc: nd, E: evaluator(nd, vals), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes };
   const { failure } = runChecks(sub);
   if (failure) throw failure;
   // A shared child is evaluated as its own instance, every entry of the profile, then its outputs

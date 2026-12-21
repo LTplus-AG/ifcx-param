@@ -96,6 +96,43 @@ export function ofErrors(doc, nested = () => undefined) {
   return [...errors].map(([path, why]) => ({ path, why })).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+/** The path of the first boolean of `doc`, in document order, whose `of` names the op `id`; an id is
+ * unique in its document. */
+export function firstNaming(doc, id) {
+  const find = ([op, path]) => {
+    if (isBoolean(op) && listed(op.of).includes(id)) return path;
+    for (const h of held(op, path)) for (const o of h.ops) { const at = find(o); if (at) return at; }
+    return undefined;
+  };
+  for (const [r, entry] of (doc.representations ?? []).entries()) {
+    for (const [i, op] of listed(entry.ops).entries()) { const at = find([op, `/representations/${r}/ops/${i}`]); if (at) return at; }
+  }
+  return undefined;
+}
+
+/** Booleans(doc) of spec/limits.md, The static recurrence, for a document without a cycle: the most
+ * booleans one record nests. `nested(pin)` gives the document a `ref` pins. */
+export function booleanDepth(doc, nested = () => undefined) {
+  const most = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x)), 0);
+  return most(doc.representations ?? [], (entry) => {
+    const names = new Map();
+    for (const { ids, booleans } of scopes(listed(entry.ops).map((op) => [op, '']))) {
+      for (const [op] of booleans) names.set(op, listed(op.of).filter((id) => ids.has(id)).map((id) => ids.get(id)));
+    }
+    const known = new Map();
+    const of = (op) => {
+      if (known.has(op)) return known.get(op);
+      let n = most(held(op, '').flatMap((h) => h.ops), ([o]) => of(o));
+      if (isBoolean(op)) n = 1 + most(names.get(op), (o) => of(o) + (['group', 'switch', 'repeat', 'use'].includes(o.op) ? 1 : 0));
+      const d = op.op === 'use' && op.ref ? nested(op.ref.definition) : undefined;
+      if (d) n = booleanDepth(d, nested);
+      known.set(op, n);
+      return n;
+    };
+    return most(listed(entry.ops), of);
+  });
+}
+
 /** The ids every `of` of a `difference` or `union` in `x` names: the ops consumed. */
 export function consumedIds(x, out = new Set()) {
   if (Array.isArray(x)) x.forEach((v) => consumedIds(v, out));

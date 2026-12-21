@@ -8,12 +8,13 @@
   enters as the `union` of its records, or as the one record it has. `emit: false` keeps the records
   of an op, and of all it expands, out of the record set. An `of` that is empty, names no op of its
   scope or one op twice, or closes a cycle, a supplied mesh in an operand of a `difference`, and a
-  shared `use` in any operand, are load errors (`load`) at the `of`.
+  shared `use` in any operand, are load errors (`load`) at the `of`. A shared `use` that only a slot
+  value brings into an operand is the evaluation error `sharedOperand`, a new code, at the `of`.
 - `definition`: add the limit `limitBooleanDepth`: booleans nest at most 256 deep, at load and, with
   the slot candidates in effect, in step 4. `limitRecords` counts the records booleans hold, copies
   included.
-- `definition`: `dependencies.meshes` lists the meshes of the record set only, so not one that
-  `emit: false` hides.
+- `definition`: `emit: false` on a shared `use` hides its child, which is still evaluated.
+  `dependencies.meshes` of the parent lists the supplied meshes that child resolves.
 - `definition`: add `BakeError::Unsupported`, which baking a boolean gives. It has no marker.
 
 ## 0.4.0 (2026-12-18)

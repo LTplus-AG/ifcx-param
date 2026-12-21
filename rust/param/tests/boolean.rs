@@ -235,8 +235,8 @@ fn a_hidden_use() {
     ));
 }
 
-/// What only a slot value brings into an operand is found in evaluation: a shared `use`, for which
-/// there is no rule yet (Annex C item 128), and booleans past `limitBooleanDepth`, an evaluation
+/// What only a slot value brings into an operand is found in evaluation: a shared `use`, at the `of`
+/// that names the operand (Annex C item 128), and booleans past `limitBooleanDepth`, an evaluation
 /// error of the slot's key (item 127).
 #[test]
 fn an_operand_through_a_slot() {
@@ -265,7 +265,12 @@ fn an_operand_through_a_slot() {
     };
     assert_eq!(shapes(body(&run("leaf").expect("evaluates"))), ["0[o0]"]);
     match run("sharing") {
-        Err(Failure::Unsupported { path, .. }) => assert_eq!(path, "o#/representations/0/ops/0"),
+        Err(Failure::Evaluation { code, path, .. }) => {
+            assert_eq!(
+                (code, path.as_str()),
+                ("sharedOperand", "#/representations/0/ops/0/of")
+            )
+        }
         other => panic!("{other:?}"),
     }
     assert_eq!(body(&run("deep").expect("evaluates")).len(), 1);
@@ -452,22 +457,40 @@ fn a_mesh_in_a_union() {
     assert_eq!(shapes(&records), ["2[0 1]"]);
     let placed = &items(get(&records[0], "operands"))[1];
     assert_eq!(get(placed, "digest").map(text), Some(d.as_str()));
-    // One whose record is not in the record set is not placed, so `dependencies` does not list it
-    // (Annex C item 131).
+    // `dependencies` lists every one that evaluation resolves, hidden and dropped ones included, not
+    // one it does not reach (Annex C item 131).
     const HIDDEN: &str = r#""emit": false"#;
+    const SHARED: &str = r#""shared": true"#;
     let drawn = r#""emit": true"#;
+    let switched = |member: &str| {
+        let on =
+            format!(r#""on": {{"op": "lit", "args": [{{"enum": "Side", "member": "{member}"}}]}}"#);
+        let cases = format!(r#""cases": {{"left": [{}], "right": []}}"#, mesh(drawn));
+        op("switch", "w", &[&on, &cases])
+    };
+    let leaf = definition("leaf", &[mesh(drawn)]);
+    let outer = definition("outer", &[use_op("i", "leaf", &leaf, &[SHARED, HIDDEN])]);
     for (ops, listed) in [
         (vec![mesh(drawn)], true),
-        (vec![mesh(HIDDEN)], false),
+        (vec![mesh(HIDDEN)], true),
         (vec![mesh(NO)], false),
-        (vec![group("g", &[mesh(drawn)], &[HIDDEN])], false),
+        (vec![group("g", &[mesh(drawn)], &[HIDDEN])], true),
+        (vec![group("g", &[mesh(drawn)], &[NO])], false),
         (
             vec![boolean("union", "u", "m", &[HIDDEN]), mesh(drawn)],
-            false,
+            true,
         ),
+        (vec![switched("left")], true),
+        (vec![switched("right")], false),
+        // A child that is placed lists its own meshes in its own record. A hidden one has none, so
+        // those it resolves, its own children's too, are listed by the instance that holds the use.
+        (vec![use_op("s", "outer", &outer, &[SHARED])], false),
+        (vec![use_op("s", "outer", &outer, &[SHARED, HIDDEN])], true),
+        (vec![use_op("s", "outer", &outer, &[HIDDEN])], true),
     ] {
         let ops = [vec![block("a", &[])], ops].concat();
-        let eval = evaluate(&load(&definition("d", &ops), &[]).unwrap()).unwrap();
+        let nested = [("leaf", leaf.as_str()), ("outer", outer.as_str())];
+        let eval = evaluate(&load(&definition("d", &ops), &nested).unwrap()).unwrap();
         let baked = bake(&eval).expect("bakes");
         let stamp = Stamp {
             inputs_hash: "sha256-x",
@@ -475,7 +498,9 @@ fn a_mesh_in_a_union() {
         };
         let derived = eval.derived(&baked, stamp);
         let meshes = get(get(&derived, "dependencies").unwrap(), "meshes");
-        assert_eq!(meshes.is_some(), listed, "{ops:?}");
+        let expected: &[&str] = if listed { &[&d] } else { &[] };
+        let meshes: Vec<&str> = items(meshes).iter().map(text).collect();
+        assert_eq!(meshes, expected, "{ops:?}");
     }
 }
 
