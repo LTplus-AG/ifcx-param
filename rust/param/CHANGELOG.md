@@ -11,7 +11,20 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `Resolve::exhausted`.
 - `BakedChild::attributes` is gone. Read `mesh` and `envelope`, or call `to_attributes()` for the same
   JSON values or `write_attributes(out)` for their RFC 8785 text.
+- A flex case may not expect a quantity as a bare number. Write `{"q": "0.35", "u": "1"}` for
+  a dimensionless value and `{"q": "2", "u": "m"}` for a length.
 
+- **Breaking:** `document`, `schema`: a flex case's `expect.derived` and `expect.properties` take a
+  quantity as `{q, u}` only (Annex C item 55). Refused from now on:
+  - a definition with a value in `expect.properties` that is no literal of a scalar type, such as
+    `0.35` or an AST node, or with an `expect.properties` that is not an object: the load error
+    `load`, as in `expect.derived` before. `0.35` passed for a dimensionless property of that value.
+  - a case that expects a quantity as a bare integer in either, such as `1` for a dimensionless
+    value: the definition loads and the case fails with the mismatch at that member. It passed when
+    the number was the value.
+
+  An `integer` is a bare number as before. An AST node in `expect.derived` is reported at the value
+  and no longer at its missing member `q`.
 - `definition`: add `check_schemas` and `SchemaIssue`. It compares the `ifcxparam::` schema
   descriptors of a file with every published version of the core schema and of the generated-schema
   projection. One that equals none is the validation error `schemaDiffers`, a new code. Version 1 plus a

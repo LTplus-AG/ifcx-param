@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // What the tools say of the values given to inputs, in flex cases and to an evaluation.
-import { hinted, own, token } from './document.js';
+import { child, hinted, own, token, tokens } from './document.js';
 
 /** The unit a bare number of each quantity type is read in, and the other one often meant. A
  * dimensionless input is not here: a bare number is its right form. */
@@ -36,6 +36,18 @@ export function bareNumbers(doc, values) {
     const literal = (u) => `{"q": "${decimal(v)}", "u": "${u}"}`;
     const meant = other ? `, or ${literal(other)} if ${other} was meant` : '';
     return [{ path: `/values/${token(id)}`, message: `a bare number for type ${type} is read in ${si}: this is ${v} ${si}. Write the unit: ${literal(si)}${meant}` }];
+  });
+}
+
+/** A warning for each value of the failed flex case `result` that is expected as a bare number and
+ * differs though the evaluated number is the same: the value is a quantity, and a bare number is an
+ * integer. */
+export function bareExpected({ index, mismatches = [], expected, actual }) {
+  return mismatches.flatMap((at) => {
+    const [want, got] = [expected, actual].map((o) => tokens(at).reduce(child, o));
+    if (typeof want !== 'number' || want !== got) return [];
+    const literal = (u) => `{"q": "${decimal(want)}", "u": "${u}"}`;
+    return [{ path: `#/flex/${index}/expect${at}`, message: `the value is a quantity, and a bare number is an integer. Write its unit: ${literal('1')} if it is dimensionless, or its SI unit, as ${literal('m')} for a length` }];
   });
 }
 

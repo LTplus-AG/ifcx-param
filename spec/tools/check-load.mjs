@@ -8,7 +8,9 @@
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition, or fails them only where a
-//    required member is missing, which the case then expects as `load` at that member. Each
+//    required member is missing, which the case then expects as `load` at that member, or at a
+//    value a flex case expects, which it expects as `load` where `flexFault` says and nowhere
+//    else under `expect`. Each
 //    definition of a case's `bundle`, keyed by its `id@version`, passes: the definitions its uses
 //    name.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
@@ -71,6 +73,18 @@ const slotDefault = (doc, { code, path }) => {
   const [, id, below] = /^#\/inputs\/([^/]+)\/default(\/values\/[^/]+)?$/.exec(path) ?? [];
   return id !== undefined && doc.inputs?.[id]?.type?.slot !== undefined && (below ? SLOT_VALUE_CODES : SLOT_CODES).includes(code);
 };
+// The pointer of a value a flex case expects of a derived value or property.
+const EXPECTED = /^\/flex\/\d+\/expect\/(?:derived|properties)\/[^/]+/;
+const QUANTITY = { q: new RegExp(common.decimal.pattern, 'u'), u: new RegExp(common.unit.pattern, 'u') };
+// Where such a value `v` at `at`, which the schemas refuse, is reported (evaluation.md, Load vectors):
+// at itself when it is an AST node or no object, at the one member at fault of a `{q, u}`, and
+// undefined for any other object, where the path is a schema validator's choice.
+const flexFault = (v, at) => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join() === 'args,op') return at;
+  if (!Object.hasOwn(v, 'q') && !Object.hasOwn(v, 'u')) return undefined;
+  const wrong = [...new Set([...Object.keys(QUANTITY), ...Object.keys(v)])].filter((k) => !(typeof v[k] === 'string' && Object.hasOwn(QUANTITY, k) && QUANTITY[k].test(v[k])));
+  return wrong.length === 1 ? `${at}/${wrong[0].replace(/~/g, '~0').replace(/\//g, '~1')}` : undefined;
+};
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -111,9 +125,14 @@ for (const c of bundle.cases) {
   // An `if` error only repeats that the branch under it failed.
   ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
   const missing = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
-  ok(missing.every((e) => Object.hasOwn(e.params, 'missingProperty')
-    && c.expect?.some((d) => d.code === 'load' && d.path === `#${e.instancePath}/${e.params.missingProperty}`)),
-  `case ${id}: a document the schemas accept but for an expected missing member: ${JSON.stringify(missing.slice(0, 2))}`);
+  const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
+  const others = missing.filter((e) => !EXPECTED.test(e.instancePath));
+  ok(others.every((e) => Object.hasOwn(e.params, 'missingProperty') && loadAt(`${e.instancePath}/${e.params.missingProperty}`)),
+    `case ${id}: a document the schemas accept but for an expected missing member or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+  const refused = new Set(missing.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
+  const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
+  const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
+  ok(isDeepStrictEqual(literals, faults), `case ${id}: load at a flex case's expected values exactly at ${JSON.stringify(faults)}`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical definition keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
     // One that does not load is the use's error, at its `ref`.

@@ -96,10 +96,13 @@ each tied to an Annex C item whose schema is not yet written, accept in their pl
 value but an AST node: `group` and `order` in `ui` (item 24: `ui` holds `enabled`, `visible`,
 `group` and `order` and no other member, but the schema does not list the last two yet), the entries of
 `migrations` (item 18: `rename`, `renameRow` and `removeRow` with `mapTo`, schema in M5), a `use`
-op's `context` (item 37), a flex case's `context` values and `expect.properties` (item 55: a
-property key mapped to a typed literal, schema not yet written), and the `default` of a `path`,
+op's `context` (item 37), a flex case's `context` values, and the `default` of a `path`,
 `layerSet` or `profileSet` input (item 37). `expect.ports` is any object,
 since it takes the form of the derived record's `ports` ([Derived record](hashes-records.md#derived-record)).
+`expect.derived` and `expect.properties` map an id or a property key to a literal of a scalar type
+(item 55): a quantity, an integer, a boolean, a string or an enum member. A bare fraction and an AST
+node are none, a load error at that value; a malformed `{q, u}` is one at the member at fault. The schemas do not know the value's type, so a bare
+integer for a quantity passes them and fails the case.
 
 Map keys are free, except ids, `switch` case keys and the keys of a `use` op's `values`. Every id
 (inputs, ops, enum members, derived values, tables, enums, checks, ports, envelopes, anchors,

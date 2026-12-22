@@ -121,6 +121,8 @@ const cases = [
   ['article change released as a new package version, repinned, field copied', 'ignored', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.articleNumber = 'WB-600-451'; d.version = '2026.1.1'; });
     typeRow(f, 'B600').attributes[P + 'catalog'].articleNumber = 'WB-600-451'; }],
+  ['catalog input cell past the largest finite double', 'caught', (f) => editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => {
+    d.rows.B600.width = { q: `2${'0'.repeat(320)}`, u: 'mm' }; d.version = '2026.1.1'; }), /input cells of .* B600\.width/],
   ['catalog accessory selected by a length input', 'caught', accessory('width')],
   ['catalog accessory selected by an input the definition lacks', 'caught', accessory('wasteSet')],
   ['catalog accessory selected by a boolean, type-scoped input', 'ignored', wasteSet('type')],
@@ -296,6 +298,15 @@ const cases = [
     node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'].outputs = {}; }],
   ['casement: cuts and baseKnown in the record of the v1.0 handle', 'caught', (f) => {
     Object.assign(node(f, windowOcc(f).children['handle:sash1']).attributes[P + 'derived'], { cuts: [], baseKnown: false }); }],
+  ...[
+    ['literals of the candidate\'s inputs', 'ignored', { leverLength: { q: '130', u: 'mm' }, roseDiameter: { q: '5.2', u: 'cm' } }],
+    ['a bare number for a length', 'caught', { leverLength: 0.13 }, /\/values\/leverLength valueType/],
+    ['a mass for a length', 'caught', { leverLength: { q: '1', u: 'kg' } }, /\/values\/leverLength valueType/],
+    ['a length past the largest finite double', 'caught', { leverLength: { q: `2${'0'.repeat(308)}`, u: 'm' } }, /\/values\/leverLength valueType/],
+    ['an input the candidate lacks', 'caught', { lever: { q: '130', u: 'mm' } }, /\/values\/lever undeclaredKey/],
+    ['a material', 'caught', { material: 'https://example.org/m' }, /\/values\/material valueType/],
+  ].map(([what, want, values, note]) => [`casement: a slot default whose values hold ${what}`, want, (f) => {
+    editDoc(f, 'example.org/windows/casement', (d) => { d.inputs.handleModel.default.values = values; }); restamp(f, { source: true }); }, note]),
   ['casement: unchanged', 'ignored', () => {}],
 ].map(([name, want, edit, note]) => [name, want, edit, note, casement]));
 
@@ -703,6 +714,28 @@ const direct = [
       && problems({ w: { q: '1', u: 's' } }) === 'value w: valueType' && problems({ n: '1' }) === 'value n: valueType' && problems({ s: uri }) === 'value s: valueType'
       && problems({ m: { ref: 'a' } }) === 'value m: valueType'
       && [{ w: len('2'), n: 2, e: { enum: 'E', member: 'y' } }, { m: uri }, { m: { uri } }].every((v) => problems(v) === ''); }],
+  ['a flex value that does not convert to a finite double is no typed literal of its input', () => {
+    const doc = { inputs: { p: { type: 'pressure', default: { q: '1', u: 'bar' } } } };
+    const problems = (q, u = 'bar') => runFlex(lowered({ ...doc, flex: [{ values: { p: { q, u } }, expect: {} }] }))[0].problems.join('; ');
+    const past = `2${'0'.repeat(303)}`;
+    return problems(past) === 'value p: valueType' && problems('1e3') === 'value p: valueType' && problems(past, 'Pa') === '' && problems('2') === ''; }],
+  ['an expected value is a literal of the value\'s type: a bare number is an integer, never a quantity', () => {
+    const t = { keys: ['k'], columns: { k: { role: 'lookup', type: 'integer' }, v: { role: 'lookup', type: 'dimensionless' } }, rows: { a: { k: 1, v: { q: '0.35', u: '1' } } } };
+    const doc = { enums: { E: ['x', 'y'] }, tables: { t: { package: 'example.org/a@1.0.0', digest: `sha256-${'0'.repeat(64)}` } },
+      derived: { r: { type: 'dimensionless', expr: '= 0.35' }, w: { type: 'length', expr: '= 2 m' }, n: { type: 'integer', expr: '= 1' }, e: { type: { enum: 'E' }, expr: '= E.x' } },
+      properties: { 'x::R': '= r', 'x::One': '= 1.0', 'x::W': '= w', 'x::N': '= n', 'x::T': '= lookup(t, [1], "v", "exact")' } };
+    const wrong = (member, id, want) => runFlex(lowered({ ...doc, flex: [{ values: {}, expect: { [member]: { [id]: want } } }] }), { t })[0].problems.join('; ');
+    const q = (v, u = '1') => ({ q: v, u });
+    const good = [['derived', 'r', q('0.35')], ['derived', 'r', q('0.35', 'm/m')], ['derived', 'w', q('2000', 'mm')], ['derived', 'n', 1], ['derived', 'e', { enum: 'E', member: 'x' }],
+      ['properties', 'x::R', q('0.35')], ['properties', 'x::One', q('1')], ['properties', 'x::W', q('2', 'm')], ['properties', 'x::N', 1], ['properties', 'x::T', q('0.35')]];
+    const bare = [['derived', 'r', 0.35], ['derived', 'w', 2], ['properties', 'x::R', 0.35], ['properties', 'x::One', 1], ['properties', 'x::W', 2], ['properties', 'x::T', 0.35]];
+    const other = [['derived', 'n', q('1')], ['derived', 'w', q('2', 's')], ['derived', 'e', 'x'], ['properties', 'x::N', q('1')],
+      ['derived', 'w', { ...q('2', 'm'), note: 'x' }], ['properties', 'x::W', { ...q('2', 'm'), note: 'x' }], ['derived', 'e', { enum: 'E', member: 'x', z: 1 }]];
+    return good.every((c) => wrong(...c) === '') && bare.every((c) => /is not a literal of the value's type; a quantity has a unit, as \{"q": "0\.35", "u": "1"\}/.test(wrong(...c)))
+      && other.every((c) => /is not a literal of the value's type$/.test(wrong(...c))) && wrong('derived', 'r', 0.5) === 'r: expected 0.5, computed 0.35'; }],
+  ['an expected property whose type is pending is not judged, and the case does not pass', () => {
+    const doc = { language: 'ifcx-param/1.1', properties: { 'x::P': '= if(true, 2 m, sum([1 m]))' } };
+    return [2, { q: '2', u: 's' }, { q: '2', u: 'm' }].every((want) => runFlex(lowered({ ...doc, flex: [{ values: {}, expect: { properties: { 'x::P': want } } }] }))[0].problems.join() === "property x::P: not judged, the tools cannot work out the value's type"); }],
   ['flex cases check ranges, steps, ports, properties and expected errors', () => {
     const base = { inputs: { w: { type: 'length', default: len('1'), range: [len('0.4'), len('3')], step: { q: '100', u: 'mm' } } },
       properties: { 'x::W': '= w' }, interface: { ports: { p: { frame: { origin: [0, 0, 0], axis: [0, 0, 1], refDirection: [1, 0, 0] }, domain: 'PIPE', flow: 'SINK', size: '= w' } } } };
@@ -820,7 +853,7 @@ const direct = [
     const doc = (id, cell) => ({ inputs, tables: { t: { columns: { [id]: { role: 'input' } }, rows: { a: { [id]: cell } } } } });
     const cellOf = (q, u) => ({ q, u });
     const good = [['p', cellOf('250', 'mbar')], ['f', cellOf('36', 'm3/h')], ['r', cellOf('1', '1')], ['w', cellOf('600', 'mm')], ['f', null]];
-    const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')]];
+    const bad = [['p', cellOf('1200', 'N/mm2')], ['f', cellOf('600', 'l/min')], ['r', cellOf('1', 'm/m')], ['r', 1], ['w', cellOf('600', 'mm.m/m')], ['w', cellOf('1', 'kg')], ['p', cellOf(`2${'0'.repeat(303)}`, 'bar')]];
     const lookup = { tables: { t: { keys: ['k'], columns: { k: { role: 'lookup', type: 'volumetricFlow' } }, rows: { a: { k: cellOf('600', 'l/min') } } } } };
     return good.every(([id, c]) => lowered(doc(id, c))) && bad.every(([id, c]) => rejects(doc(id, c), /rows\.a\.\w is not a literal/)) && !!lowered({ inputs: {}, ...lookup }); }],
   ['a derived value read inside a repeat does not see the repeat index', () => {
