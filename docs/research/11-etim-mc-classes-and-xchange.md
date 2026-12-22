@@ -94,9 +94,12 @@ thread, flange), and has its origin on the floor.
 - **For the definition's author:** the front view prints the letter Z below the origin. The
   Guidelines put the letter at the positive end (5.4.2), so read literally +Z would point down. The
   vessel stands on the origin and Z is up in the Guidelines, so this looks like a drafting slip.
+- **Where the features are in bSDD.** Read from its API on 2026-12-22: EF010520, EF010521, EF010524,
+  EF010525, EF010527, EF010528, EF010546, EF010706, EF010707 and EF010709 are under `etim/etim-mc/2025`,
+  all others are under `etim/etim/10.0`.
 - **Limits:** the drawing gives no dome height, rim thickness or leg section, and H is not marked
-  on it. L1 is drawn open-ended; reading it as the height of the connection's end above the origin
-  is an inference. For an internal thread the port point sits P1 below that end, but the Viewer
+  on it. L1 is drawn open-ended at the connection. We take H as the top of the body and L1 as the length
+  from there to the end of the connection, which is [a reading](#readings-we-work-with). For an internal thread the port point sits P1 below that end, but the Viewer
   marks EF010520 "no longer used".
 
 **Fallback, MC000429:** four pipe ports (PortCodes 2, 3, 6, 7), each with EF000443, EF023191
@@ -119,10 +122,13 @@ included.
   **PortCode 2 only:** EF020152 L2, EF020154 Z2 (N, mm).
 - **Connection type:** none linked. CT000033 "Duct insert end round" is the nearest by name; no
   public page links it to this class.
-- **Build:** one hollow `revolve`, or `extrude` with `difference`. Origin at the centre, ports on X
-  at Z1 and Z2, pointing outward.
+- **Build:** one hollow `revolve`, or `extrude` with `difference`. Origin on the axis where Z1 and Z2
+  meet, as the drawing (revision of 2024-01-09) labels it, ports on X at Z1 and Z2, pointing outward.
+- **Where the features are in bSDD.** Read from its API on 2026-12-22: only EF010038 is under
+  `etim/etim-mc/2025`, all others are under `etim/etim/10.0`.
 - **Limits:** the drawing suggests L1 = Z1 + IL1, a useful check in the definition. No feature says
-  which port is the inlet, so the definition must fix the flow direction.
+  which port is the inlet, so the definition must fix the flow direction. No feature gives the
+  diameter of the rim, and none describes the flap.
 
 **Fallback, MC000362:** the same two duct ports plus an operator box, and EF002147 Operation
 (EV008252 Hand, EV020675 Electromotor 24 V, EV020676 Electromotor 230 V). PortCode 0: EF000551,
@@ -150,7 +156,14 @@ most electrical classes lack.
   EF002991 Voltage type (EV000460 AC, EV000461 DC, EV000509 AC/DC), EF025053 Installation side
   connection model (EV008524 Single phase, EV007010 3-phase, EV000154 Other), EF008200 Connectable
   conductor cross section (range, mm²), EF002136 Nominal connection power (kW).
-- **Build:** one `block`, origin at the centre of the base. It is the simplest shape of the three.
+- **Build:** one `block`, origin at the centre of the base, where the drawing (revision of 2023-07-17)
+  labels it: on the base line in the front view and at half the depth in the side view. It is the
+  simplest shape of the three.
+- **Versions of the product class.** ETIM 11.0 has EC002883 version 5. Compared with its CSV files on
+  2026-12-22, the five features above have the same type, unit and values as in version 4. Version 5
+  adds EF003532 and EF027041.
+- **Where the features are in bSDD.** Read from its API on 2026-12-22: only EF010979 is under
+  `etim/etim-mc/2025`, all others are under `etim/etim/10.0`.
 
 **Fallback, MC000139:** `block`, `extrude` and `difference`, and a flush variant that needs a
 `cutOut` envelope. All features are on PortCode 0: EF000003 Mounting method (EV000383 Flush-mounted,
@@ -273,9 +286,9 @@ three first choices builds with v1.0 operators and length, angle, integer, boole
 | Current (A) | EC000125 EF000001 | Value type `current` (item 167, provisional) | None needed |
 | Frequency, °C, dB | EC010958 EF023182 (°C) | Not in item 65; `K` is a difference only | Leave out of the reference definitions, or add as text properties; ask before adding types |
 | AC, DC **or both** | EC002883 EF002991 has AC, DC and AC/DC | A `CABLE` port's `voltageType` is `AC`, `DC` or `ACDC` (item 70, provisional) | Map AC/DC to `ACDC` |
-| Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range; the definition picks the port value |
-| Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" |
-| Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs with the same `uri` and the `part` `x`, `y` or `z` (item 166, provisional) |
+| Voltage and cross-section as ranges | EC002883 EF003840, EF008200 | Port fields hold one value; no range input | Two inputs per range with `part` (item 166); the nominal voltage is stated, not computed (item 181) |
+| Phases | EC002883 has no phase count, only EF025053 | `phases` is an integer 1 to 3 (item 70) | Map the enum in the definition; leave `phases` out for "Other" with `{expr, when}` (item 165) |
+| Coordinate feature | MC000481 EF010979 | No `point` input (item 37) | Three length inputs with the same `uri` and the `part` `x`, `y` or `z` (item 166) |
 | Axis mapping | MC000481, any class with coordinates | `etim-mc`: Y away from the viewer | A stated mapping per reference definition, see below |
 | Enum codes | EF000443, EF022359 | Members hold a `code`, so EV codes fit; expressions cannot read it | None needed |
 | Long value lists | EF022359 (43 values in bSDD) | Works | Declare the subset a definition supports; other values are an import error |
@@ -302,8 +315,8 @@ reference definition states its axis mapping: which ETIM axis, with which sign, 
 and Z. The importer applies that mapping and refuses a coordinate or vector of a class without one.
 It must not guess from the values: a check for a non-zero Y would miss swapped X and Y. Values are
 read with the front at positive Y, so the mapping of MC000481 turns the sign of Y. That reading is
-unconfirmed ([Readings we work with](#readings-we-work-with)), and the importer reports it with each
-point it maps.
+unconfirmed ([Readings we work with](#readings-we-work-with)). The importer reports it with each point
+it maps, and refuses a point whose x or y is not zero until its user accepts the reading.
 
 **An existing example to check.** [wall-basin.json](../examples/wall-basin.json) gives
 `tapHoleOffset` the URI of EF011468 "Distance to first tap hole" and checks it against the depth. On
@@ -314,21 +327,24 @@ so its axes are not the drawing's. Not changed here.
 
 ## Readings we work with
 
-ETIM's public material leaves three points open. The reference definitions and the importer take the
-readings below. All three are **unconfirmed**: a public ETIM source or a real file may show otherwise.
+ETIM's public material leaves some points open. The reference definitions and the importer take the
+readings below. All are **unconfirmed**: a public ETIM source or a real file may show otherwise.
 
 | Point | Our reading | Why | If it is wrong |
 |---|---|---|---|
 | Positive Y of a coordinate or a direction, as a value in product data | Towards the front. The definition's frame stays as 5.4.2 says, Y away from the viewer, so the axis mapping is x = X, y = -Y, z = Z, stated per class. A class whose drawing swaps axes, as MC000287 does, has its own mapping | Whoever fills in values follows the places that show them: the axis list and the example CA1(+100, +50, -30) in 6.4.1, the direction table in 6.4.2 and the drawing of MC000481 all put the front at positive Y. Against it: 6.4.1 also says coordinates use the right-handed system of 5.4.2, which this reading breaks, and the drawing of MC000429, a class without coordinates, has the wall on +Y | The mapping becomes y = Y for every class with coordinates or directions, and points imported before are mirrored front to back and must be imported again. No check finds this: the charger's origin is at the centre of its base, so a mirrored cable point can still lie on the body. `etim-mc` stays as it is either way |
 | PortCode of an electrical connection point | The number in the drawing code is the port's code, so CA1 of MC000481 is port 1. The value is read where the class files the feature, for MC000481 under PortCode 0 | 6.4.1 ties CAn to PortCode n; bSDD and the Viewer both file EF010979 under 0. The boilers' CA3 under PortCode 3 fits as well. Against it: 6.4.1 lets n be a feature number too, and a CAE without a number names no port | If files send the feature under another PortCode, the importer reports it as missing until its lookup changes. If the port has another code, the port's `code` in the reference definition changes, which is a new version of the definition |
 | Several connection types on one port | A file carries one, the type the product has, and the port's `connectionTypes` gets that one | A port entry of the V2.0 schema has one member for it, and "Each PortCode must point to a specific CT" (6.3.1). A class may link "multiple valid CTs to a single PortCode" (6.3.2), which we take as the choices a product has | If a file repeats the port entry with the same PortCode, the importer has to join the entries. `connectionTypes` is a list, so the format does not change. None of the three first-choice classes links a connection type |
+| Inlet of a non-return valve | Port 1 of MC000092 is the inlet, port 2 the outlet | No feature and no arrow in the drawing says so. A port of the definition states a flow, so the definition has to choose, and port 1 is on the left of the drawing | Valves of a maker who numbers the ports the other way are placed the wrong way round, and no check finds it. So the importer asks its user before it takes over the first row, remembers the answer for each manufacturer and ETIM class, and names the reading in its report. A maker who numbers the other way swaps the two flows in their copy of the definition |
+| Heights of an expansion vessel | EF000040 of MC000037 runs from the floor to the top of the body, legs included and connection not. EF022519 starts there and ends at the end of the connection, where the port lies | The drawing has a size line at the connection for EF022519 and shows no EF000040. The dictionary calls the first a length and the second a height, and says no more | A maker may mean the height with the connection. The body and the port then come out too high by the length of the connection. Or a maker may mean the body without its legs. The whole vessel then comes out too low by what the legs add. No check finds either, since every such row is a possible vessel. So the importer asks its user before it takes over the first row, remembers the answer for each manufacturer and ETIM class, and names the reading in its report |
 
 ## What would complete this
 
-- A public ETIM source, or a real file, that settles the three readings above.
+- A public ETIM source, or a real file, that settles the readings above.
 - One real manufacturer's xChange file with MC data.
 - The next MC release (expected early 2027), to see whether the three class versions stand.
-- The lawyer's answers above, before a definition with ETIM codes is published.
+- Decided 2026-12-22: the definitions are published with the ODC-By notice, marked as examples. The lawyer's
+  answers come before the v1.0 announcement.
 
 [bsdd]: https://identifier.buildingsmart.org/uri/etim/etim-mc/2025
 [viewer]: https://viewer.etim-international.com/

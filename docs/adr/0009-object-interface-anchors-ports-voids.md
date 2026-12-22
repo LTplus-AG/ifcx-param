@@ -61,6 +61,9 @@ ISO 16757-2 clause 5.3 definitions, the overall space is derived on export and n
 in v1.0; from v1.1 a `cutOut` envelope becomes a void rather than standing beside one (M2).
 An optional member of a port, and a property, may be `{expr, when}`, so a definition can leave it out for the
 products that do not state it (provisional, item 165).
+The nominal `voltage` is stated by the maker and never the middle of a range. A port direction that the source
+does not give is the choice of the definition's author, and under `etim-mc` the origin is the one that the drawing of
+the class labels (provisional, item 181).
 
 `representations` is a list of `{identifier, targetView?, when?, ops}`; entries with the
 same identifier and view merge. Identifiers follow IFC: `Body` and `Clearance` (v1.0),

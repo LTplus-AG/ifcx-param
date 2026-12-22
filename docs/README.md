@@ -28,6 +28,8 @@ previews, tables of contents and papers only.
 - [Examples](examples/README.md): definitions, data packages and two IFCX files, with scripts
   that build them and recompute every hash and path from the file alone. Build and check share
   code, so a pass shows self-consistency only; every digest is illustrative.
+- [Reference definitions](../reference/README.md) with invented products: a vehicle charger, an
+  expansion vessel and a non-return valve for a round duct so far.
 - A second program, written from the sketch alone and not published, reproduced the embedded
   documents, pins (a definition's id, version and digest), hashes, stored-mesh paths and the v1.0
   flex cases (stored inputs with expected results). Its mesh agreement is weak evidence and its

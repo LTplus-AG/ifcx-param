@@ -27,6 +27,8 @@ export function canonicalSchema(source) {
   return s;
 }
 
+export const compiler = (allErrors) => new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors });
+
 // The validator for any document, the record validators, the validator of the draft host exchange
 // contract, and the parsed versions of the core schema and of the generated-schema projection.
 export function load() {
@@ -34,15 +36,14 @@ export function load() {
   const canonical = read('definition-canonical-1.schema.json');
   const schemas = [read('common-1.schema.json'), source, canonical, read('package-1.schema.json'), read('record-1.schema.json'),
     read('document-1.schema.json')];
-  const compiler = (allErrors) => new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors }).addSchema(schemas);
-  const ajv = compiler(true);
+  const ajv = compiler(true).addSchema(schemas);
   const record = (def) => ajv.getSchema(`urn:ifcx-param:schema:record:1#/$defs/${def}`);
   return {
     validate: ajv.getSchema('urn:ifcx-param:schema:document:1'),
     validateDerived: record('derived'),
     validateRecordSet: record('recordSet'),
     // This one stops at the first error: a message within its limits can hold millions of them.
-    validateHostExchange: compiler(false).compile(read('host-exchange-0.schema.json')),
+    validateHostExchange: compiler(false).addSchema(schemas).compile(read('host-exchange-0.schema.json')),
     canonicalCurrent: format(canonical) === format(canonicalSchema(source)),
     // Every published version, in order (wire-schemas.md, Schema versions).
     core: [read('core-1.ifcx').schemas],

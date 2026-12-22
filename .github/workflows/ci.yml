@@ -194,11 +194,17 @@ jobs:
           node tools/check-lowering.mjs ../../spec/vectors/lowering.json .
           node tools/check-numerics.mjs ../../spec/vectors/numerics.json ../../spec/vectors/builtins.json
           node tools/check-settable.mjs ../../spec/settable-attributes.json .
+      - name: Reference definitions
+        working-directory: docs/examples
+        run: |
+          node tools/check-reference.mjs ../../reference
+          node tools/check-lowering.mjs ../../spec/vectors/lowering.json ../../reference
+          node tools/check-settable.mjs ../../spec/settable-attributes.json ../../reference
       - name: Wire schemas
         working-directory: spec
         run: |
           npm ci --ignore-scripts
-          node tools/check.mjs ../docs/examples
+          node tools/check.mjs ../docs/examples ../reference
       - name: Resolution vectors
         working-directory: spec
         run: node tools/check-resolution.mjs ../docs/examples vectors/resolution.json

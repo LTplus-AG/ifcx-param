@@ -6,7 +6,8 @@ the example evaluator (a small scalar one using JavaScript's `Math`), and an ill
 bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
-`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs` and `check-settable.mjs`
+`verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs` and `check-settable.mjs`,
+and `check-reference.mjs`, `check-lowering.mjs` and `check-settable.mjs` on [reference/](../../../reference/README.md)
 (`.github/workflows/ci.yml`, `Docs and examples` job).
 
 | File | Purpose |
@@ -31,6 +32,7 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `check-numerics.mjs` | Checks `lower.mjs`, `types.mjs` and `evaluate.mjs` against the [numeric and builtin vectors](../../../spec/types-numerics.md#vectors), each result's type included; a case marked `typing` must lower and then fail typing. Exits 1 on any failure. |
 | `selftest.mjs` | Mutation cases on both IFCX files and direct lowering, example evaluator and verifier cases, each named in the file; each must be caught or correctly ignored. Exits 1 on any disagreement. |
 | `check-settable.mjs` | Checks every IFC attribute the examples set (`ifc.type`, `ifc.occurrence`, `element` op `ifc`, `ifcxparam::ifc`) against the [settable-attribute allowlist](../../../spec/settable-attributes.md), with the value kind of each literal. Exits 1 on any failure. |
+| `check-reference.mjs` | Checks the [reference definitions](../../../reference/README.md): flex cases, each package by itself and against its definition, GTINs and article numbers, every row evaluated, the extent of its solids against a table in the script, and the draft importer profile against the inputs. Exits 1 on any failure. |
 | `check-bsi.mts` | Reference validator, single-file load with schema validation on (`LoadIfcxFile(file, true, true)`), nothing fetched. Exits 1 on any validator error. |
 | `check-bsi-federate.mts` | Reference `Federate` of two files in both orders, each loaded with schema validation on. Exits 1 if either order fails. |
 | `check-ifclite.mjs` | `parseIfcx` of ifc-lite (an open-source IFC toolkit): entities, `DefinesByType` links, meshes. |

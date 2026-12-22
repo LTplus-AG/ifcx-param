@@ -494,7 +494,9 @@ expression that is not boolean is a load error.
 
 `"frameConvention": "etim-mc"` declares the ETIM MC frame: X to the right, Y away from the viewer, Z
 up; a surface-mounted object has its origin at the mounting surface, and an object with several
-connectors at the intersection of their centrelines. Evaluated defaults that do not match it get a
+connectors at the intersection of their centrelines. Where the drawing of an ETIM class labels an origin, the
+definition takes that one for all its products, such as chargers for a wall and chargers on a post, whose origin is
+on the base (provisional, [Annex C](#annex-c-open-items) item 181). Evaluated defaults that do not match it get a
 lint warning. `etim-mc` is the only value in v1.0; any other value is a load error
 ([Annex C](#annex-c-open-items) item 44).
 
@@ -650,7 +652,9 @@ authoring tools.
 
 `interface.ports` maps a port id to
 `{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, height?, voltage?, voltageType?, phases?, crossSection?, when?}`. A port whose
-`when` is false is absent. By convention the frame's `axis` points out of the object. `domain` maps
+`when` is false is absent. By convention the frame's `axis` points out of the object. Where the source of a product's data gives a
+point and no direction, as an ETIM coordinate does, the direction is the choice of the definition's
+author, and nothing on the port marks it as one (provisional, [Annex C](#annex-c-open-items) item 181). `domain` maps
 to `IfcDistributionPort.PredefinedType`, `flow` to `FlowDirection`, `system` to `SystemType`. Each takes
 a [closed set](#closed-sets-of-a-port) of values. `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
 lists connection type URIs (ETIM CT classes in bSDD). `nominalSize` is the trade size as a string
@@ -673,6 +677,10 @@ absent from the evaluated port. So is one written `{expr, when}` where its boole
 (code `load`) at that member. An `{expr, when}` without one of its two is one too, at the member it lacks (provisional,
 [Annex C](#annex-c-open-items) item 165).
 
+A `derived` value has no such form: it always has a value or fails. So an expression over an input that may be unset
+goes into the port or the property itself, with its `when`, and not into `derived`:
+`"voltageType": {"expr": "= if(supply == Supply.ac, \"AC\", \"DC\")", "when": "= isSet(supply)"}`.
+
 **Cable fields.** A port whose `domain` is `CABLE` may carry `voltage`, the nominal voltage, a
 quantity in `V`; `voltageType`, a string that says AC or DC; `phases`, the number of phases, an integer; and `crossSection`, the conductor
 cross-section, an area usually written in `mm2`. Each is optional. On a port of another domain
@@ -692,14 +700,16 @@ are provisional (item 70).
 
 **Ranges.** A port holds one nominal `voltage` and one `crossSection`, never a range. A product stated
 for a range, as ETIM's input voltage (EF003840) and connectable conductor cross-section (EF008200) are,
-has two inputs for it, the least and the greatest value, and expressions give the port's nominal values
-(provisional, item 70). A charger for 220 V to 240 V with terminals for 2.5 mm² to 16 mm², which
-states the greatest conductor on its port:
+has two inputs for it, the least and the greatest value (provisional, item 70). The nominal voltage is an
+input of its own, stated and not computed: the middle of 380 V to 415 V is 397.5 V, and the network has
+400 V. Where the maker states none, the port leaves `voltage` out (provisional, item 181). A charger for
+220 V to 240 V with terminals for 2.5 mm² to 16 mm², which states the greatest conductor on its port:
 
 ```json
 "inputs": {
   "voltageMin": { "type": "voltage", "default": { "q": "220", "u": "V" } },
   "voltageMax": { "type": "voltage", "default": { "q": "240", "u": "V" } },
+  "voltageNominal": { "type": "voltage", "optional": true },
   "conductorMin": { "type": "area", "default": { "q": "2.5", "u": "mm2" } },
   "conductorMax": { "type": "area", "default": { "q": "16", "u": "mm2" } }
 },
@@ -711,7 +721,8 @@ states the greatest conductor on its port:
   "ports": {
     "mains": {
       "frame": {}, "domain": "CABLE", "flow": "SINK", "system": "ELECTRICAL",
-      "voltage": "= (voltageMin + voltageMax) / 2", "voltageType": "AC", "phases": 1, "crossSection": "= conductorMax"
+      "voltage": { "expr": "= voltageNominal", "when": "= isSet(voltageNominal)" },
+      "voltageType": "AC", "phases": 1, "crossSection": "= conductorMax"
     }
   }
 }
@@ -1567,7 +1578,7 @@ Each item names the section it belongs to.
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
 68. **Decided 2026-12-07 (maintainer).** A v1.1 definition declares a void instead of a `cutOut` envelope: `cutOut` becomes a void in 1.1 ([Envelopes](#envelopes)).
 69. **Decided 2026-12-07 (maintainer).** An accessory's article number and GTIN are table columns, so they may differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an `IfcRelAggregates` child with its own type information. Items 172 and 173 have the columns. Open: selecting an accessory by an instance-scoped input or an enum member, which the decision does not address ([Tables and data packages](#tables-and-data-packages)).
-70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)). Provisional, 2026-12-22 (the maintainer has yet to rule): the port keeps one nominal `voltage` and one `crossSection`; a range is two inputs of the definition. The AC or DC field is `voltageType` with `AC`, `DC` and `ACDC`, on `CABLE` ports only: a literal outside the set is a load error (`load`), a computed value the evaluation error `portVoltageType`, and a port that leaves it out does not say. Known limitation of every optional port member: a definition states it on a port for all rows of its catalogue or for none, since no expression gives "not stated". Rows that do not state the type go into a table of a definition without the member. Or the definition declares two ports with opposite `when`, one with `voltageType` and one without, whose ids then differ. They never go in as `ACDC`. Records store the name and the values, so the maintainer confirms them before v1.0.
+70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)). Provisional, 2026-12-22 (the maintainer has yet to rule): the port keeps one nominal `voltage` and one `crossSection`; a range is two inputs of the definition. The AC or DC field is `voltageType` with `AC`, `DC` and `ACDC`, on `CABLE` ports only: a literal outside the set is a load error (`load`), a computed value the evaluation error `portVoltageType`, and a port that leaves it out does not say. A row that does not state the type leaves the member out (item 165); it never goes in as `ACDC`. Records store the name and the values, so the maintainer confirms them before v1.0.
 71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)). Provisional, 2026-12-22 (the maintainer has yet to rule): it is named `bakeProfileDigest`, and the core schema's `derived` descriptor has it from M1b, so that the descriptor does not change a second time before v1.0. The record schema refuses it until M1c defines the preimage.
 72. **Decided 2026-12-07 (maintainer).** Every document member beyond `form`, `kind`, `id`, `version` and `language` (and a data package's required members) is optional, `class`, `inputs` and `representations` included, and so is every frame member, as the [wire schemas](../spec/wire-schemas.md#required-members) take them; this can be tightened before v1.0 ([Definition documents](#definition-documents)). Ruled 2026-12-07 (maintainer): every frame, an `at`, a port `frame` or a datum `frame` (1.3), gives both `axis` and `refDirection` or neither; one without the other is a load error (code `load`) ([Frames](../spec/transforms-identity.md#frames)).
 73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
@@ -1678,3 +1689,4 @@ Each item names the section it belongs to.
 178. **Provisional, 2026-12-22 (the maintainer has yet to rule).** On export a value with an `ifcProperty` goes to that property and is not repeated in `IfcxParam_Values`, so no file states one value twice. Without one, an input that a property only repeats is written under the property's name, else under its id. A value whose standard property does not fit stays in `IfcxParam_Values` and is reported. That is so when the target schema or the class lacks the set or the property, or its data type does not take the value. An enumerated property takes an equal text only. A bounded property takes the value as `SetPointValue` without bounds: `RatedCurrent` is bounded in IFC4 and in IFC4.3, and a rated current is one value and no limit of a range. IFC describes the set point as a value for operational setting, so this reading is not confirmed. The IDS manual asks for a lower or an upper bound and does not mention the set point, and checkers differ, so a user who writes an IDS on such a property may see a failure. Equal bounds are no way out, since IFC asks for an upper bound above the lower one, and a single value has another kind than the standard gives the property. The alternative is to leave every single value out of bounded properties. Inputs with the `part` `min` and `max` can fill the bounds later, beside the set point (item 177). On the way back a reader looks in the standard set first, then under the names of the bare references, then under the id ([Standard properties](export-ifc4.md#standard-properties), [ADR 0012](adr/0012-ifc4-export.md)).
 179. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A profile point on the axis of a `revolve` is one point of the mesh, and a side triangle that would have it at two corners is left out, as is a cap triangle with all three corners on the axis ([Solids](../spec/ops.md#solids-1)). Before, the point stood in every ring, so a full turn of a dome held it 32 times and wrote two triangles without area a segment at an edge on the axis and one at an edge that ends there. A kernel had to take such operands, and a reader that computes normals had to skip them. The test is exact, u = 0 in binary64, since no test of a placed outline has a tolerance: a bound would move points, and it would still leave points just below 0, which are `revolveProfile`. A definition writes the 0 itself; one that computes it, as with `cos(90 deg)`, gets 6e-17, a ring around the axis that rounding collapses. An outline that lies on the axis as a whole, which only its own frame can bring about, would have no triangles left and is `revolveProfile` too. No other mesh rule gives a triangle without area before rounding ([Assembly](../spec/ops.md#assembly)). The rule changes the mesh and the `outputDigest` of every `revolve` whose outline touches its axis, so it comes before v1.0. No record, no `sourceHash` and no other mesh changes. A tolerance can follow later, since it changes only meshes with a point near the axis.
 180. **Provisional, 2026-12-22 (the maintainer has yet to rule).** When a pass of ear clipping finds no ear in a `polygon`, the clipping starts over once with exact orients ([Cap triangulation](../spec/ops.md#cap-triangulation)). In binary64 a point on the line of the edge that closes an ear can come out just outside it; the ear is then clipped through that point, and the rest of a valid outline has no ear. In a random test over the sizes of a sheet-metal outline of 12 points, 2 to 4 in a thousand failed so, in an `extrude` and in a `revolve`. The first search stays as it was, so every mesh that bakes today is the same. Exact orients from the start would be the simpler rule, but they change the triangles of outlines that bake today. The tests for zero area and for edges that touch stay in binary64: a drawn outline that comes near either is no part, and a refusal can be relaxed later. In a full turn, which has no cap, a `polygon` still clips its ears, since no other test can catch an area whose sign is wrong by rounding.
+181. **Provisional, 2026-12-22 (the maintainer has yet to rule).** Three readings from the first [reference definition](../reference/README.md), none of which changes a format. The nominal `voltage` of a port is a value the maker states, in an input of its own, and never the middle of a range; the range stays on two inputs, and v1.0 has no port fields for it. Where a source gives a port's point and no direction, the direction is the choice of the definition's author, and nothing marks it. Under `etim-mc`, the origin is the one that the drawing of the class labels, for all its products, whichever way they are mounted ([Ports](#ports), [Frame convention](#frame-convention)).
