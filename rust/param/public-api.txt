@@ -69,6 +69,25 @@ pub fn ifcx_param::carrier::EdgeError::fmt(&self, f: &mut core::fmt::Formatter<'
 impl core::fmt::Display for ifcx_param::carrier::EdgeError
 pub fn ifcx_param::carrier::EdgeError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for ifcx_param::carrier::EdgeError
+#[non_exhaustive] pub struct ifcx_param::carrier::MissingMaterial
+pub ifcx_param::carrier::MissingMaterial::attribute: alloc::string::String
+pub ifcx_param::carrier::MissingMaterial::material: alloc::string::String
+pub ifcx_param::carrier::MissingMaterial::node: alloc::string::String
+pub ifcx_param::carrier::MissingMaterial::pointer: core::option::Option<alloc::string::String>
+impl core::clone::Clone for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::clone(&self) -> ifcx_param::carrier::MissingMaterial
+impl core::cmp::Eq for ifcx_param::carrier::MissingMaterial
+impl core::cmp::Ord for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::cmp(&self, other: &ifcx_param::carrier::MissingMaterial) -> core::cmp::Ordering
+impl core::cmp::PartialEq for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::eq(&self, other: &ifcx_param::carrier::MissingMaterial) -> bool
+impl core::cmp::PartialOrd for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::partial_cmp(&self, other: &ifcx_param::carrier::MissingMaterial) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ifcx_param::carrier::MissingMaterial
+pub fn ifcx_param::carrier::MissingMaterial::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for ifcx_param::carrier::MissingMaterial
 pub struct ifcx_param::carrier::Node
 pub ifcx_param::carrier::Node::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::jcs::Value>
 pub ifcx_param::carrier::Node::inherits: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -105,6 +124,7 @@ impl core::marker::StructuralPartialEq for ifcx_param::carrier::NodeError
 pub const ifcx_param::carrier::CATALOG: &str
 pub const ifcx_param::carrier::REF: &str
 pub const ifcx_param::carrier::ROW: &str
+pub fn ifcx_param::carrier::missing_materials(nodes: &alloc::collections::btree::map::BTreeMap<alloc::string::String, ifcx_param::carrier::Node>) -> alloc::vec::Vec<ifcx_param::carrier::MissingMaterial>
 pub mod ifcx_param::definition
 #[non_exhaustive] pub enum ifcx_param::definition::BakeError
 pub ifcx_param::definition::BakeError::Evaluation

@@ -67,6 +67,17 @@ export function parseInputKey(k) {
   const m = INPUT_KEY.exec(k);
   return m && { kind: m[1], key: m[2], id: m[3] };
 }
+// The stored materials whose `ref` names no node of `nodes`, `{attributes}` by path with all layers composed: the
+// warning of ../../../spec/value-resolution.md, Material nodes, for each key on the node that holds it.
+export function missingMaterials(nodes) {
+  const isRef = (v) => isPlainObject(v) && Object.keys(v).length === 1 && typeof v.ref === 'string';
+  const materials = (v, pointer) => (isRef(v) ? [[pointer, v.ref]]
+    : Object.entries(isPlainObject(v?.values) ? v.values : {}).flatMap(([id, inner]) => materials(inner, `${pointer}/values/${id.replaceAll('~', '~0').replaceAll('/', '~1')}`)));
+  return Object.entries(nodes).flatMap(([node, { attributes }]) => Object.entries(attributes ?? {}).flatMap(([attribute, v]) => {
+    const found = attribute.startsWith(`${PARAM}value::`) ? (isRef(v) ? [['', v.ref]] : []) : attribute.startsWith(`${PARAM}slot::`) && !isRef(v) ? materials(v, '') : [];
+    return found.filter(([, ref]) => !Object.hasOwn(nodes, ref)).map(([pointer, material]) => ({ node, attribute, ...(pointer && { pointer }), material }));
+  }));
+}
 // Catalog column role to its field in ifcxparam::catalog.
 export const ROLE_FIELD = { article: 'articleNumber', gtin: 'gtin', gln: 'gln', status: 'status', successor: 'successor', validFrom: 'validFrom', validTo: 'validTo', text: 'text' };
 export const CATALOG_MEMBERS = Object.keys(CORE_SCHEMAS[PARAM + 'catalog'].value.objectRestrictions.values);

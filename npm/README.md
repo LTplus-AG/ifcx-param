@@ -58,6 +58,9 @@ doc.flex({ width: { q: '550', u: 'mm' } }); // { derived, checks, diagnostics, u
   of the instance at `path` store the values their use sites give. `nodes` holds the nodes of the file by path, as
   `{ attributes, inherits }`, and `values` what the instance resolves to, as for `flex`. Each key that is missing,
   extra or different is a `childValue` at its `node` and `attribute`. A child that is not in `nodes` is not checked.
+- `missingMaterials(nodes)` lists the stored materials whose `ref` names none of `nodes`, as
+  `{ node, attribute, pointer, material }`, with `pointer` for one inside a slot value. Give it the nodes of all layers
+  you open, composed. It is a warning for the user: nothing evaluates differently.
 - `document.checkPackage(pkg)` checks a data package by itself and for this definition, before anything pins it. It
   returns `{ ok: true, catalog }`, with `catalog` false for a lookup package, or each error at its path in the
   package.

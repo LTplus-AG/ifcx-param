@@ -8,7 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use ifcx_param::carrier::{Composition, CompositionError, Node, NodeFailure, REF};
+use ifcx_param::carrier::{
+    missing_materials, Composition, CompositionError, Node, NodeFailure, REF,
+};
 use ifcx_param::definition::Definition;
 use ifcx_param::document::Document;
 use ifcx_param::jcs::{parse, Value};
@@ -248,4 +250,49 @@ fn another_definition_refuses_the_composition() {
             "{to}"
         );
     }
+}
+
+/// A `ref` without a node is a warning on the node that holds the key: by pointer in a slot value, at any
+/// depth, and for the stored form of a material alone. The occurrence evaluates as before.
+#[test]
+fn a_material_without_a_node_is_a_warning() {
+    let all = |nodes: &BTreeMap<String, Node>| -> Vec<String> {
+        (missing_materials(nodes).iter())
+            .map(ToString::to_string)
+            .collect()
+    };
+    let doc = definition();
+    let source_hash = |nodes: &BTreeMap<String, Node>| {
+        let composition = Composition::new(nodes, "occ").expect("composes");
+        let evaluation = (doc.definition()).evaluate_node(&composition, &["Body".to_string()]);
+        evaluation.expect("evaluates").source_hash().to_string()
+    };
+    let mut nodes = typed(&[]);
+    nodes.insert("steel".into(), node(&[], &[]));
+    assert!(all(&nodes).is_empty());
+    let with = source_hash(&nodes);
+    nodes.remove("steel");
+    assert_eq!(
+        all(&nodes),
+        [format!("{MAT} on type: no node steel for the material")]
+    );
+    assert_eq!(source_hash(&nodes), with);
+
+    let slot = "ifcxparam::slot::org.example::test.box::s";
+    let value =
+        r#"{"values": {"a/b": {"ref": "oak"}, "w": 1, "s": {"values": {"m": {"ref": "ash"}}}}}"#;
+    let own = [
+        (slot, parse(value).unwrap()),
+        (WIDTH, parse(r#"{"ref": "oak", "more": 1}"#).unwrap()),
+        (MAT, parse(r#"{"ref": 5}"#).unwrap()),
+        ("bsi::other", parse(r#"{"ref": "oak"}"#).unwrap()),
+    ];
+    let nodes = BTreeMap::from([("occ".to_string(), node(&own, &[]))]);
+    assert_eq!(
+        all(&nodes),
+        [
+            format!("{slot} on occ at /values/a~1b: no node oak for the material"),
+            format!("{slot} on occ at /values/s/values/m: no node ash for the material"),
+        ]
+    );
 }

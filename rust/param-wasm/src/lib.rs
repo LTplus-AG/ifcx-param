@@ -219,9 +219,7 @@ impl ParamDocument {
     ) -> Result<String, String> {
         let values = object("values", values)?;
         let context = context(handedness)?;
-        let nodes: BTreeMap<String, Node> = (object("nodes", nodes)?.into_iter())
-            .map(|(path, v)| Ok((path, node(v).ok_or("nodes: not a node")?)))
-            .collect::<Result<_, String>>()?;
+        let nodes = nodes_of(nodes)?;
         let max = max_bytes.unwrap_or(usize::MAX);
         let flex = (self.0).flex_in(&values, &representations, &context, self.1.start());
         let Some(evaluation) = flex.evaluation() else {
@@ -354,6 +352,13 @@ fn context(handedness: Option<String>) -> Result<Context, String> {
     })
 }
 
+/// The nodes of a file by path, from a JSON object of `{"attributes"?, "inherits"?}`.
+fn nodes_of(text: &str) -> Result<BTreeMap<String, Node>, String> {
+    (object("nodes", text)?.into_iter())
+        .map(|(path, v)| Ok((path, node(v).ok_or("nodes: not a node")?)))
+        .collect()
+}
+
 /// A node, `{"attributes"?, "inherits"?}`; its other members, such as `children`, are not read.
 fn node(v: Value) -> Option<Node> {
     let member = |name| match &v {
@@ -383,6 +388,24 @@ fn node(v: Value) -> Option<Node> {
 #[wasm_bindgen]
 pub fn digest(text: &str) -> Result<String, String> {
     ifcx_param::document::digest(text).map_err(|d| json(&report(&d)).unwrap_or_else(|e| e))
+}
+
+/// The stored materials whose `ref` names none of `nodes`, as `carrier::missing_materials` gives them:
+/// `[{"node", "attribute", "pointer"?, "material"}]` as JSON text. `nodes` is as
+/// [`ParamDocument::check_children`] takes it. Throws, as a string, when it is no such object.
+#[wasm_bindgen]
+pub fn missing_materials(nodes: &str) -> Result<String, String> {
+    let missing = ifcx_param::carrier::missing_materials(&nodes_of(nodes)?);
+    let entry = |m: ifcx_param::carrier::MissingMaterial| {
+        let mut entry = BTreeMap::from([
+            ("node".to_string(), Value::String(m.node)),
+            ("attribute".to_string(), Value::String(m.attribute)),
+            ("material".to_string(), Value::String(m.material)),
+        ]);
+        entry.extend(m.pointer.map(|p| ("pointer".into(), Value::String(p))));
+        Value::Object(entry)
+    };
+    json(&Value::Array(missing.into_iter().map(entry).collect()))
 }
 
 /// Runs a vector file of the conformance suite, as `conformance::run_json` does. Throws, as a string, when it

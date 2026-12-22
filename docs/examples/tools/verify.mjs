@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
-  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey, missingMaterials,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -556,6 +556,8 @@ export function verify(file) {
     lines.push(`  generated child ${name} -> ${p}, GlobalId ${globalId(p)}`);
   }
   ok(generatedPaths.size === generated.length, 'each generated child path is used once');
+  // The node may be in another layer, which this tool does not read.
+  for (const { node, attribute, pointer = '', material } of missingMaterials(Object.fromEntries(nodes))) lines.push(`warning: no node ${material} for the material ${attribute}${pointer} of ${node}`);
   return { checks, fails, lines, expected };
 }
 

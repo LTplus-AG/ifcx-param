@@ -415,11 +415,14 @@ otherwise outside these vectors.
 
 `expect` is one of:
 
-* `{"status": "current", "values", "uses"?, "checks"?, "otherRow"?, "childValues"?}`: the instance evaluates
+* `{"status": "current", "values", "uses"?, "checks"?, "otherRow"?, "childValues"?, "missingMaterials"?}`: the instance evaluates
   without failure. `childValues`, for a node subject only, lists the `childValue` errors of its [generated
   children](value-resolution.md#generated-children) among `nodes`, each `{kind, code, node, attribute}`. It is always
   compared, as a set, absent meaning none. A child stands at its generated path, and its
-  `ifcxparam::ref` has the 64 zeros of every pin.
+  `ifcxparam::ref` has the 64 zeros of every pin. `missingMaterials`, for a node subject only, lists the
+  warnings of [Material nodes](value-resolution.md#material-nodes) among all `nodes`, each
+  `{node, attribute, pointer?, material}` with the path in `ref` as `material`. It is compared, as a set, when
+  present, since the materials of most cases have no node.
 * `{"status": "failed", "diagnostic", "values"?, "checks"?}`: the instance fails with exactly that
   diagnostic.
 * `{"status": "notEvaluable", "diagnostics"}`: value resolution finds exactly these validation

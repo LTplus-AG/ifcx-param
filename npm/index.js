@@ -4,7 +4,7 @@
 
 // The ifcx-param document API (ADR 0020, D1 and D16) over the wasm build of the crate's
 // `document` module. Values cross as JSON text; this wrapper parses them.
-import initWasm, { digest as digestText, initSync as initWasmSync, ParamDocument } from './pkg/ifcx_param_wasm.js';
+import initWasm, { digest as digestText, initSync as initWasmSync, missing_materials, ParamDocument } from './pkg/ifcx_param_wasm.js';
 
 /** The version of the `ifcx-param` crate in the wasm module. */
 export { version } from './pkg/ifcx_param_wasm.js';
@@ -74,6 +74,12 @@ export function digest(doc) {
   } catch (e) {
     return failed(e);
   }
+}
+
+/** The stored materials among `nodes`, by path, whose `ref` names none of them. */
+export function missingMaterials(nodes) {
+  const text = json('nodes', nodes);
+  return JSON.parse(call(() => missing_materials(text)));
 }
 
 /** Runs a binding call, turning the message string it throws into an Error. */

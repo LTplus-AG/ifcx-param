@@ -254,6 +254,9 @@ each generated child path used once; the stored values of each generated child a
 gives (`childValue`), from which its `sourceHash` is recomputed; and the `material` edge of each
 baked part of an instance, absent where the material is a default URI (not where a non-shared `use`,
 `place` or `mirror` draws the representation).
+A material whose `ref` names no node of the file is a printed warning, not a failure
+([Material nodes](../../../spec/value-resolution.md#material-nodes)): the node may be in another layer. Only for a
+generated child whose material is at its default URI is there a `childValue` failure beside it.
 A malformed file gives failed checks and exit 1, not a crash.
 
 ### What `verify.mjs` does not check
