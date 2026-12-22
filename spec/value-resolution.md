@@ -363,6 +363,24 @@ holds it with its `pointer`, or with `at` the parent's `default` member. When th
 unset, the binding is `unsetInput` at the binding when step 6 expands the `use`, as reading any
 unset input is (ruled 2026-12-11, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 121).
 
+## Material nodes
+
+A material is stored as `{"ref": <path>}`, the path of its [material node](../docs/spec-sketch.md#inputs). That
+node may be in another layer than the value, so a layer that lacks it is not at fault. Once all layers that a
+reader opens are composed, the reader MUST warn of each stored material whose `ref` names no node (Annex C
+item 191):
+
+1. **Which.** A value key that holds the stored form of a material, and each such form in the `values` of a slot
+   key, at any depth. Neither needs the definition.
+2. **Where.** On the node that holds the key as an own attribute, once, however many nodes inherit it. The
+   warning names the node, the key and the path in `ref`, and for one in a slot value its JSON Pointer
+   within the key's value.
+3. **Effect.** None. It is no error and has no code. The value is valid, the instance evaluates to the same
+   geometry, and [`sourceHash`](hashes-records.md#sourcehash) holds the path as it stands. A baked part's
+   `material` edge to the same path gives no warning of its own. One other check does read the node: a generated
+   child's material at its default URI is compared by the URI in that node, so there a missing node is
+   `childValue` as well ([Generated children](#generated-children), rule 3).
+
 ## Generated children
 
 A generated child carries output, not overrides

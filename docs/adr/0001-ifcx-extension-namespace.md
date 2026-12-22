@@ -103,7 +103,8 @@ Keys ([spec sketch](../spec-sketch.md#ifcx-carrier)):
   and may declare different releases.
 * **Extension validation** does its own shape checks (integers, array bounds, enum
   membership, reference resolution) and rejects duplicate JSON member names in definitions and
-  packages, and anywhere in an IFCX file (Annex C item 161)
+  packages, and anywhere in an IFCX file (Annex C item 161). A material `ref` that names no
+  node is a warning only (Annex C item 191)
   ([trust and strings](../spec-sketch.md#trust-and-strings)).
 * Values are plain SI numbers, booleans, strings, and alpha Object/Array encodings (a
   material is `{ref: <node path>}`), typed by the generated schema. Unit literals exist only

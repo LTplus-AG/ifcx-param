@@ -870,7 +870,7 @@ for (const [pin, doc] of Object.entries(defs)) for (const [id, inp] of Object.en
 const ids = new Set();
 // The members a case and its `expect` may have (evaluation.md, Vectors).
 const CASE = { nodes: ['id', 'section', 'note', 'nodes', 'instance', 'expect'], flex: ['id', 'section', 'note', 'definition', 'flex', 'expect'], row: ['id', 'section', 'note', 'definition', 'row', 'expect'] };
-const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow', 'childValues'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'], written: ['status', 'attributes', 'values'] };
+const EXPECT = { current: ['status', 'values', 'uses', 'checks', 'otherRow', 'childValues', 'missingMaterials'], failed: ['status', 'diagnostic', 'values', 'checks'], notEvaluable: ['status', 'diagnostics'], written: ['status', 'attributes', 'values'] };
 const REQUIRED = { current: (e) => e.values !== undefined, failed: (e) => isPlainObject(e.diagnostic), notEvaluable: (e) => Array.isArray(e.diagnostics), written: (e) => isPlainObject(e.attributes) };
 const DIAG = ['kind', 'code', 'path', 'at', 'check', 'node', 'attribute', 'pointer'];
 const only = (o, allowed) => isPlainObject(o) && Object.keys(o).every((k) => allowed.includes(k));
@@ -904,6 +904,7 @@ for (const c of bundle.cases) {
   if (want.status === 'current') ok(isDeepStrictEqual(got.uses, want.uses ?? {}), `${name}: uses ${jcs(got.uses)}`);
   if (want.status === 'current') ok(isDeepStrictEqual(got.otherRow, want.otherRow), `${name}: otherRow ${jcs(got.otherRow ?? null)}`);
   if (want.status === 'current') ok(sameSet(got.childValues ?? [], want.childValues ?? []), `${name}: childValues ${jcs(got.childValues ?? [])}`);
+  if (want.missingMaterials !== undefined) ok(shape === 'nodes' && sameSet(lib.missingMaterials(c.nodes), want.missingMaterials), `${name}: missingMaterials ${jcs(lib.missingMaterials(c.nodes ?? {}))}`);
   if (want.checks !== undefined) ok(isDeepStrictEqual(got.checks, want.checks), `${name}: checks ${jcs(got.checks)}`);
 }
 

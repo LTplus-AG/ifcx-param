@@ -672,6 +672,12 @@ const direct = [
     const f = structuredClone(original); const t = typeRow(f, 'B600'); const bad = structuredClone(t);
     bad.attributes[P + 'ifc'] = { wrong: true }; f.data.splice(f.data.indexOf(t), 0, bad);
     return verify(f).lines.includes('FAIL each node path appears once'); }],
+  ['a material whose node is not in the file is a warning, not a failure', () => {
+    const f = structuredClone(original); const key = Object.keys(typeRow(f, 'B600').attributes).find((k) => typeof typeRow(f, 'B600').attributes[k]?.ref === 'string');
+    const warnings = () => verify(f).lines.filter((l) => l.startsWith('warning: no node '));
+    if (!key || warnings().length) return false;
+    const { fails } = verify(f); typeRow(f, 'B600').attributes[key].ref = 'gone';
+    return warnings().length === 1 && warnings()[0].endsWith(`${key} of ${typeRow(f, 'B600').path}`) && !verify(f).lines.some((l) => l.startsWith('FAIL') && l.includes('no node')) && fails === 0; }],
   ['a type node property the definition computes is checked on the type node itself', () => {
     const f = structuredClone(original); const t = typeRow(f, 'B600'); t.attributes['bsi::ifc::prop::Width'] += 1;
     return verify(f).lines.includes(`FAIL property bsi::ifc::prop::Width of type node ${t.path}`); }],

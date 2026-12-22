@@ -78,6 +78,10 @@
 - **Breaking:** a `displayUnit` of another dimension than its value, or on a value that is no quantity, is a load error,
   on an input, a property and a `property` column. An `integer` takes none, not even `1` (`spec/types-numerics.md`, The
   unit a value is shown in; Annex C item 198). Correct the unit, or leave it out.
+- `carrier::missing_materials` lists the stored materials whose `ref` names no node, each a `MissingMaterial`. A reader
+  warns of them once all layers it opens are composed: it is no error, has no code, and changes no geometry and no
+  `sourceHash` (`spec/value-resolution.md`, Material nodes; Annex C item 191). npm: `missingMaterials(nodes)`. The
+  Python wheel has no such function yet. `resolution.json` is at 501.
 
 ## 0.5.0 (2026-12-22)
 

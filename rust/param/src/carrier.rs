@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::definition::{Failure, LoadErrors};
+use crate::definition::{token, Failure, LoadErrors};
 use crate::jcs::Value;
 use crate::schema::pattern;
 
@@ -25,6 +25,9 @@ pub const ROW: &str = "ifcxparam::row";
 pub const CATALOG: &str = "ifcxparam::catalog";
 /// The prefix of every key of ours.
 const PREFIX: &str = "ifcxparam::";
+/// The prefixes of the value and slot keys.
+const VALUE: &str = "ifcxparam::value::";
+const SLOT: &str = "ifcxparam::slot::";
 /// The key a type node's name is stored under, the row id of one written from a row.
 pub(crate) const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
 
@@ -186,6 +189,86 @@ impl std::fmt::Display for EdgeError {
 }
 
 impl std::error::Error for EdgeError {}
+
+/// A stored material whose `ref` names no node (`spec/value-resolution.md`, Material nodes): a
+/// warning, which has no registry code.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub struct MissingMaterial {
+    /// The path of the node that holds the key as an own attribute.
+    pub node: String,
+    /// The value or slot key.
+    pub attribute: String,
+    /// For a material in a slot value, the JSON Pointer to it within the key's value.
+    pub pointer: Option<String>,
+    /// The `ref`, the path that names no node.
+    pub material: String,
+}
+
+impl std::fmt::Display for MissingMaterial {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} on {}", self.attribute, self.node)?;
+        if let Some(pointer) = &self.pointer {
+            write!(f, " at {pointer}")?;
+        }
+        write!(f, ": no node {} for the material", self.material)
+    }
+}
+
+/// The stored materials whose `ref` names none of `nodes`, sorted, one for each key that holds one,
+/// however many nodes inherit it. `nodes` are those of all layers the reader opens, composed: in one
+/// layer alone a missing node may be in another. None of them changes how an occurrence evaluates.
+pub fn missing_materials(nodes: &BTreeMap<String, Node>) -> Vec<MissingMaterial> {
+    let mut missing = Vec::new();
+    for (path, node) in nodes {
+        for (key, value) in &node.attributes {
+            let mut report = |pointer: Option<String>, material: &str| {
+                if !nodes.contains_key(material) {
+                    missing.push(MissingMaterial {
+                        node: path.clone(),
+                        attribute: key.clone(),
+                        pointer,
+                        material: material.to_string(),
+                    });
+                }
+            };
+            if key.starts_with(VALUE) {
+                if let Some(material) = material_ref(value) {
+                    report(None, material);
+                }
+            } else if key.starts_with(SLOT) {
+                // A slot value's `values` may hold slot values.
+                let mut slots = vec![(String::new(), value)];
+                while let Some((at, slot)) = slots.pop() {
+                    let Value::Object(slot) = slot else { continue };
+                    let Some(Value::Object(values)) = slot.get("values") else {
+                        continue;
+                    };
+                    for (id, value) in values {
+                        let at = format!("{at}/values/{}", token(id));
+                        match material_ref(value) {
+                            Some(material) => report(Some(at), material),
+                            None => slots.push((at, value)),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    missing.sort();
+    missing
+}
+
+/// The path of a material in stored form, an object whose one member `ref` is a string.
+fn material_ref(v: &Value) -> Option<&str> {
+    match v {
+        Value::Object(m) if m.len() == 1 => match m.get("ref") {
+            Some(Value::String(path)) => Some(path),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 impl std::fmt::Display for CompositionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

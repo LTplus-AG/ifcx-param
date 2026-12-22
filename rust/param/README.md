@@ -35,6 +35,7 @@ Reference evaluator for ifcx-param parametric object definitions. It exposes:
 - `carrier`, an occurrence's composition (`spec/value-resolution.md`): `Composition::new` composes an
   occurrence with its type node and `Composition::pin` reads the definition it names. An edge to a node
   that is not there, two `*Type` edges and edges more than eight deep are `CompositionError::Invalid`.
+  `missing_materials` gives the stored materials whose node is in no layer, of which a reader warns.
 - `definition`, the slice evaluator: `Definition::load` checks a canonical definition document
   against the definition schema and the settable-attribute allowlist, then types it in the
   slice subset (scalar, material and slot inputs, enums, derived values, checks, Body and Clearance

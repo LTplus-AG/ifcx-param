@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { lower } from '../../docs/examples/tools/lower.mjs';
 import { jcs } from '../../docs/examples/tools/canon.mjs';
-import { digest, initSync, load, version } from '../index.js';
+import { digest, initSync, load, missingMaterials, version } from '../index.js';
 
 initSync(readFileSync(new URL('../pkg/ifcx_param_wasm_bg.wasm', import.meta.url)));
 
@@ -260,4 +260,16 @@ test('a stored child is held to the values its use site gives', () => {
   assert.throws(() => doc.checkChildren('occ', {}, {}, { representations: 'Body' }), { name: 'TypeError', message: 'representations must be an array of strings' });
   assert.throws(() => doc.checkChildren('occ', {}, {}, { handedness: 5 }), { name: 'TypeError', message: 'handedness must be a string' });
   doc.free();
+});
+
+test('missingMaterials lists the stored materials whose node is not there', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('../../spec/vectors/resolution.json', import.meta.url), 'utf8'));
+  const listed = cases.filter((c) => c.expect.missingMaterials);
+  assert.ok(listed.length >= 5);
+  const byKey = (list) => list.map((m) => JSON.stringify(m, ['node', 'attribute', 'pointer', 'material'])).sort();
+  for (const c of listed) assert.deepEqual(byKey(missingMaterials(c.nodes)), byKey(c.expect.missingMaterials), c.id);
+  assert.deepEqual(missingMaterials({}), []);
+  assert.throws(() => missingMaterials(), { name: 'TypeError', message: 'nodes must be a JSON value' });
+  assert.throws(() => missingMaterials([]), { name: 'Error', message: /not a JSON object/ });
+  assert.throws(() => missingMaterials({ a: 5 }), { name: 'Error', message: /not a node/ });
 });

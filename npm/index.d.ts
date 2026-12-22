@@ -22,6 +22,20 @@ export function load(doc: string | object, documents?: readonly string[], option
  * canonical bytes. Digest a source definition's `Document.canonical`. */
 export function digest(doc: string | object): { ok: true; digest: string } | ({ ok: false } & Report);
 
+/** A stored material whose `ref` names no node. `node` holds the key `attribute` itself, `pointer` leads to
+ * the material inside a slot value, and `material` is the path that names no node. */
+export interface MissingMaterial {
+  node: string;
+  attribute: string;
+  pointer?: string;
+  material: string;
+}
+
+/** The stored materials whose `ref` names none of `nodes`, one for each key that holds one: a warning for
+ * the user, not an error, with no effect on what evaluates. `nodes` are the nodes by path of all layers you
+ * open, composed, since the node may be in another layer than the value. */
+export function missingMaterials(nodes: Record<string, FileNode>): MissingMaterial[];
+
 export type Loaded = { ok: true; document: Document } | ({ ok: false } & Report);
 
 /** The failures, then apart from them the constructs this evaluator does not implement yet. */

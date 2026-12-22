@@ -10,7 +10,9 @@
 //! uses, loads as unsupported waits on the subset.
 
 use super::*;
-use crate::carrier::{Composition, CompositionError, Node, NodeFailure, CATALOG, REF};
+use crate::carrier::{
+    missing_materials, Composition, CompositionError, Node, NodeFailure, CATALOG, REF,
+};
 use crate::definition::{Catalogs, Failure, Host, LoadError, OtherRow, Resolve, Trace};
 use crate::document::{checks_json, Diagnostic, Document};
 use crate::schema::pattern::decimal;
@@ -29,6 +31,16 @@ const DIAGNOSTIC: Shape = Shape::Object(
     &["kind"],
 );
 
+const MISSING: Shape = Shape::Object(
+    &[
+        ("node", Shape::Str),
+        ("attribute", Shape::Str),
+        ("pointer", Shape::Str),
+        ("material", Shape::Str),
+    ],
+    &["node", "attribute", "material"],
+);
+
 const EXPECT: Shape = Shape::Object(
     &[
         ("status", Shape::Str),
@@ -43,6 +55,7 @@ const EXPECT: Shape = Shape::Object(
             ),
         ),
         ("childValues", Shape::List(&DIAGNOSTIC)),
+        ("missingMaterials", Shape::List(&MISSING)),
         ("diagnostic", DIAGNOSTIC),
         ("diagnostics", Shape::List(&DIAGNOSTIC)),
         ("attributes", Shape::Map(&Shape::Any)),
@@ -97,6 +110,7 @@ pub(super) fn run(file: &Value, case: &Value) -> Outcome {
                     "checks",
                     "otherRow",
                     "childValues",
+                    "missingMaterials",
                 ],
                 None => &["status", "values", "uses", "checks", "otherRow"],
             },
@@ -214,6 +228,10 @@ fn node_case(file: &Value, case: &Value, nodes: &Value) -> Result<Outcome, Strin
             let none = Value::Array(Vec::new());
             same_diagnostics(&got, Some(get(expect, "childValues").unwrap_or(&none)))
                 .map_err(|e| format!("childValues: {e}"))?;
+            if let Some(want) = get(expect, "missingMaterials") {
+                let got = missing(&stored_nodes(file, nodes)?);
+                same_diagnostics(&got, Some(want)).map_err(|e| format!("missingMaterials: {e}"))?;
+            }
         }
         (Err(NodeFailure::NotEvaluable(errors)), "notEvaluable") => {
             let got: Vec<Value> = errors.iter().map(node_error).collect();
@@ -331,6 +349,20 @@ where
 {
     let json = Diagnostic::from(e).to_json();
     get(&json, "diagnostic").cloned().unwrap_or(Value::Null)
+}
+
+/// The materials among `nodes` whose node is missing, as `spec/evaluation.md` writes them.
+fn missing(nodes: &BTreeMap<String, Node>) -> Vec<Value> {
+    let json = |m: crate::carrier::MissingMaterial| {
+        let mut json = BTreeMap::from([
+            ("node".to_string(), Value::String(m.node)),
+            ("attribute".to_string(), Value::String(m.attribute)),
+            ("material".to_string(), Value::String(m.material)),
+        ]);
+        json.extend(m.pointer.map(|p| ("pointer".into(), Value::String(p))));
+        Value::Object(json)
+    };
+    missing_materials(nodes).into_iter().map(json).collect()
 }
 
 /// Compares the warning of an occurrence whose values are another row's, which `expect` always
