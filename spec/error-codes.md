@@ -137,6 +137,8 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
 | `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
 | `catalogMissing` | no package pinned under a definition with a catalog table (provisional, Annex C item 154) | same |
+| `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (provisional, Annex C item 171) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node) |
+| `accessoryNotOffered` | an input that selects an accessory whose article number is `null` in the row, when a writer expands it; not yet checked on a stored type node (provisional, Annex C item 173) | [Accessories](../docs/spec-sketch.md#tables-and-data-packages) |
 | `slotClass` | a slot candidate of another class | [Slots and nested values](value-resolution.md#slots-and-nested-values) |
 | `slotRequires` | a slot candidate that lacks a required input or port, or an enum member that a `use` of the slot can pass | same |
 | `slotBound` | a slot value that sets an input the `use` binds | same |

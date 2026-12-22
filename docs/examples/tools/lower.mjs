@@ -598,18 +598,17 @@ function loadChecks(d, checkNames) {
     if (typeof c.system !== 'string' || typeof c.code !== 'string') throw new Error(`classification[${i}] needs system and code`);
     if (Object.hasOwn(c, 'uri')) https(c.uri, `classification[${i}].uri`);
   }
-  // A package's accessories: id to {input, article, gtin?, text?}. Whether `input` names a boolean,
-  // type-scoped input of the `for` definition needs that definition, which the loader does not
-  // have; catalogErrors in packages.mjs checks it.
+  // A package's accessories: id to {input, label?}. packageErrors in packages.mjs checks the columns
+  // that name them. Whether `input` names a boolean, type-scoped input of the `for` definition needs
+  // that definition, which the loader does not have; catalogErrors checks it.
   if (Object.hasOwn(d, 'accessories') && !isPlainObject(d.accessories)) throw new Error('accessories is a map of accessory id to an accessory');
   for (const [id, a] of Object.entries(d.accessories || {})) {
-    if (!isPlainObject(a)) throw new Error(`accessories.${id} is not an object`);
-    closed(a, ['input', 'article', 'gtin', 'text'], `accessories.${id}`);
-    if (!isId(a.input) || typeof a.article !== 'string') throw new Error(`accessories.${id} needs an input id and an article`);
-    if (Object.hasOwn(a, 'gtin') && typeof a.gtin !== 'string') throw new Error(`accessories.${id}.gtin is a string`);
-    const t = a.text;
+    if (!isId(id) || !isPlainObject(a)) throw new Error(`accessories.${id} is not an object under an id`);
+    closed(a, ['input', 'label'], `accessories.${id}`);
+    if (!isId(a.input)) throw new Error(`accessories.${id} needs an input id`);
+    const t = a.label;
     if (t !== undefined && !(isPlainObject(t) && Object.keys(t).length && Object.entries(t).every(([k, v]) => LANG.test(k) && typeof v === 'string'))) {
-      throw new Error(`accessories.${id}.text is localised text`);
+      throw new Error(`accessories.${id}.label is localised text`);
     }
   }
   if (Object.hasOwn(d, 'enums') && !isPlainObject(d.enums)) throw new Error('enums is a map of enum name to a member list');

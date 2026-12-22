@@ -134,10 +134,11 @@ multiplies by 100 itself.
 
 An input's own literals are its `default`, `range`, `step`, `allowed` and `steps`, the cells of a
 table's `input` column that names it, its value in a flex case's `values`, and its value in the
-`values` of a slot value written in a slot input's `default` or a flex case. In each, `u` is one of
+`values` of a slot value written in a slot input's `default`, a table cell or a flex case. In each, `u` is one of
 the units the input's type lists. Any other unit is a load error, with the code `valueType` in the
-`values` of a slot `default`, and the validation error `valueType` in a flex case
-([T1 and T5](#decisions)):
+`values` of a slot `default`, and the validation error `valueType` in a flex case and in the `values` of a slot
+value in a cell, where the expansion of the row finds it and no load does, since the candidate may not be there
+([T1 and T5](#decisions); for a cell provisional, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 169):
 
 | Type | Units |
 |---|---|

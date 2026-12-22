@@ -56,8 +56,11 @@ row here.
 | project node | `#declares` | `IfcRelDeclares` project to every type |
 | project or spatial node | `#aggregates` | `IfcRelAggregates` to its spatial children, written or synthesized |
 | storey node | `#contains` | `IfcRelContainedInSpatialStructure` |
-| instance | `#aggregates` | `IfcRelAggregates` to its generated children |
+| instance | `#aggregates` | `IfcRelAggregates` to its generated children and accessories |
 | type node | `#definesByType` | `IfcRelDefinesByType` |
+| type node | `#accessory/<id>`, `#accessory/<id>/definesByType` | the `IfcDiscreteAccessoryType` of an [accessory](#accessories) and its `IfcRelDefinesByType` |
+| type node | `#accessory/<id>/pset/<set name>` | `IfcxParam_Catalog` or `Pset_ManufacturerTypeInformation` of that type |
+| instance | `#accessory/<id>` | the `IfcDiscreteAccessory` of an accessory |
 | type node or instance | `#pset/<set name>` | `IfcxParam_Values`, `IfcxParam_Catalog` or `Pset_ManufacturerTypeInformation` |
 | instance | `#definesByProperties` | `IfcRelDefinesByProperties` for its values set |
 | type node or instance | `#port/<port id>`, `#port/<port id>/pset`, `#port/<port id>/definesByProperties`, `#nestsPorts` | `IfcDistributionPort`, its `IfcxParam_Port` set and relationship, `IfcRelNests` |
@@ -154,7 +157,7 @@ there.
 | `successor` | `Successor`, the successor as stored: a row id, or `<package id>#<row id>` | `IfcLabel` | `IfcLabel` |
 | `validFrom`, `validTo` | `ValidFrom`, `ValidTo` | `IfcDate` | `IfcDate` |
 | `text`, `disclaimer` | `CatalogText`, `Disclaimer` | localised text, below | same |
-| `accessories` | each accessory an `IfcRelAggregates` child of the occurrence with its own type information, its `articleNumber` and `gtin` from the accessory's table columns ([Annex C item 69](spec-sketch.md#annex-c-open-items)); the rows are written in M1b, and until then exporters report the omission | n/a | n/a |
+| `accessories` | [Accessories](#accessories) | n/a | n/a |
 | `package`, `digest` | not exported: together they are the package pin | n/a | n/a |
 | `ifcxparam::row` | not exported, except as type `Name` and `ModelLabel` | n/a | n/a |
 
@@ -166,6 +169,19 @@ writes no property, and the set is not written when it would be empty (draft).
 
 Localised text is one `IfcPropertyTableValue`: `DefiningValues` the BCP 47 tags as `IfcLabel`,
 sorted, `DefinedValues` the texts as `IfcText` (draft).
+
+### Accessories
+
+Each accessory in the type node's `ifcxparam::catalog` `accessories` is a part of every occurrence of
+that type (provisional, [Annex C items 69 and 174](spec-sketch.md#annex-c-open-items)).
+
+| Item | Rule | Status |
+|---|---|---|
+| Type | one `IfcDiscreteAccessoryType` for each type node and accessory, `Name` the accessory id, `Tag` its `articleNumber`, `PredefinedType` `NOTDEFINED`; no representation map and no material; declared by the project as every exported type is | draft |
+| Its catalog fields | `ArticleNumber`, `GTIN` and `CatalogText` from `articleNumber`, `gtin` and `text`, in an `IfcxParam_Catalog` and a `Pset_ManufacturerTypeInformation` of that type, as [above](#catalog-fields); `Manufacturer` is the type node's, and `ModelLabel` is not written | draft |
+| Occurrence | one `IfcDiscreteAccessory` for each occurrence and accessory, linked to that type by one `IfcRelDefinesByType`, `Name` the accessory id, `Tag` `$`, `PredefinedType` `$`; in the occurrence's `IfcRelAggregates` with its generated children, never contained | draft |
+| Geometry | none: `Representation` `$`, `ObjectPlacement` identity relative to the occurrence. The accessory's geometry, if any, is in the body of the occurrence | draft |
+| Label | the package's `label` of the accessory is not on the type node and is not exported | draft |
 
 ## Placement and geometry
 

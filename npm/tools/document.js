@@ -15,6 +15,9 @@ export const MAX_RESULT = 1_048_576;
 export const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export const own = (o, k) => (isObject(o) && Object.hasOwn(o, k) ? o[k] : undefined);
 
+/** `s` for a message: the first 256 code units of a longer one, and how many it has. */
+export const short = (s) => (s.length > 256 ? `${s.slice(0, 256).replace(/[\ud800-\udbff]$/, '')}…(${s.length})` : s);
+
 /** RFC 6901 escaping of one pointer token. */
 export const token = (s) => String(s).replaceAll('~', '~0').replaceAll('/', '~1');
 
@@ -212,7 +215,7 @@ export function withDocument(env, doc, use) {
 export function withParsed({ bundle }, { text, json }, use, given) {
   if (own(json, 'kind') === 'package') {
     const diagnostic = { code: 'unsupported', path: '#/kind' };
-    return { ok: false, ...reported({ diagnostics: [], unsupported: [{ diagnostic, message: 'a data package is read through the definition that pins it, not on its own' }] }) };
+    return { ok: false, ...reported({ diagnostics: [], unsupported: [{ diagnostic, message: 'a data package is read through the definition that pins it, not on its own; param_check checks one' }] }) };
   }
   const loaded = bundle().load(text, given);
   if (!loaded.ok) return { ok: false, ...reported(loaded) };

@@ -29,8 +29,8 @@ pub(super) const MAX_ROWS: usize = 10_000;
 pub(super) const MAX_CELLS: usize = 1_000_000;
 
 /// The roles one column of a table may have: each copies one field of a row, so a second column
-/// would leave the field open. They count the product's columns; the columns of an accessory
-/// (Annex C item 69), once a column can name one, count for each accessory on their own.
+/// would leave the field open. The columns of the product count together, and so do those of each
+/// accessory (Annex C item 172).
 const SINGLE: &[&str] = &[
     "article",
     "gln",
@@ -100,6 +100,29 @@ pub(super) fn role_of(column: &Value) -> Option<&str> {
         Some(Value::String(r)) => Some(r.as_str()),
         _ => None,
     }
+}
+
+/// The property a `property` column writes.
+pub(super) fn target_of(column: &Value) -> Option<&str> {
+    match (role_of(column), column.get_member("property")) {
+        (Some("property"), Some(Value::String(key))) => Some(key.as_str()),
+        _ => None,
+    }
+}
+
+/// The accessory a column holds a field of; `None` for a column of the product.
+pub(super) fn accessory_of(column: &Value) -> Option<&str> {
+    match column.get_member("accessory") {
+        Some(Value::String(accessory)) => Some(accessory),
+        _ => None,
+    }
+}
+
+/// The error of the `property` column at `at` that writes a property the definition declares. The keys
+/// no column writes under any definition are in the schema (`propertyTarget`).
+pub(super) fn declared_target(at: &str) -> LoadError {
+    let message = "a property the definition itself writes";
+    invalid(&format!("{at}/property"), message)
 }
 
 /// Whether `columns` forms a lookup table: at least one `lookup` column and no `input` column.
@@ -216,15 +239,17 @@ fn check_metadata_cell(
 
 /// Loads the table at `path` but for the cells of its `input` columns, reporting each load
 /// error: the table as typing sees it and its rows, `None` if it has a load error. The document
-/// of a package loaded by itself is the table, at the empty path.
+/// of a package loaded by itself is the table, at the empty path, and its `accessories` are those
+/// a column may name; an inline table has none.
 pub(super) fn load(
     loader: &mut Loader<'_>,
     keys: Option<&Value>,
     columns: &BTreeMap<String, Value>,
+    accessories: Option<&BTreeMap<String, Value>>,
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> Option<LookupTable> {
-    let (table, twice) = read(loader, keys, columns, rows, path)?;
+    let (table, twice) = read(loader, keys, columns, accessories, rows, path)?;
     match twice {
         Some(e) => {
             loader.report(e);
@@ -240,6 +265,7 @@ fn read(
     loader: &mut Loader<'_>,
     keys: Option<&Value>,
     columns: &BTreeMap<String, Value>,
+    accessories: Option<&BTreeMap<String, Value>>,
     rows: &BTreeMap<String, Value>,
     path: &str,
 ) -> Option<(LookupTable, Option<LoadError>)> {
@@ -273,12 +299,19 @@ fn read(
     let mut single = BTreeSet::new();
     let mut targets = BTreeSet::new();
     for (id, c) in utf16_order(columns) {
-        let role = role_of(c);
-        if let Some(role) = role.filter(|r| SINGLE.contains(r) && !single.insert(*r)) {
+        let (role, accessory) = (role_of(c), accessory_of(c));
+        if let Some(role) = role.filter(|r| SINGLE.contains(r) && !single.insert((*r, accessory))) {
             let at = format!("{path}/columns/{}/role", token(id));
-            loader.report(invalid(&at, format!("a second {role} column")));
+            let whose = accessory.map_or(String::new(), |a| format!(" of accessory {a}"));
+            loader.report(invalid(&at, format!("a second {role} column{whose}")));
         }
-        if let (Some("property"), Some(Value::String(target))) = (role, c.get_member("property")) {
+        if let Some(a) = accessory {
+            if !accessories.is_some_and(|all| all.contains_key(a)) {
+                let at = format!("{path}/columns/{}/accessory", token(id));
+                loader.report(invalid(&at, format!("no accessory {a}")));
+            }
+        }
+        if let Some(target) = target_of(c) {
             if !targets.insert(target) {
                 let at = format!("{path}/columns/{}/property", token(id));
                 loader.report(invalid(&at, "a second column of one property"));
@@ -350,6 +383,12 @@ fn read(
                 let at = format!("{path}/columns/{}{role}", token(id));
                 loader.report(invalid(&at, "not a column role"));
             }
+        }
+    }
+    for accessory in accessories.into_iter().flat_map(BTreeMap::keys) {
+        if !single.contains(&("article", Some(accessory.as_str()))) {
+            let at = format!("{path}/accessories/{}", token(accessory));
+            loader.report(invalid(&at, "no article column names this accessory"));
         }
     }
     // Validate the authored cells even when the table is too large. Only build rows and
@@ -685,7 +724,8 @@ impl Checked {
             waiting: Some(Waiting::default()),
             ..Loader::default()
         };
-        let read = read(&mut loader, doc.get_member("keys"), columns, rows, "");
+        // A package with accessories is no lookup package.
+        let read = read(&mut loader, doc.get_member("keys"), columns, None, rows, "");
         let mut waiting = loader.waiting.take().unwrap_or_default();
         for (name, found) in waiting.malformed {
             waiting.enums.entry(name).or_default().malformed = Some(found.finish());
@@ -746,14 +786,9 @@ impl Loader<'_> {
                     found.push(self.beyond("1.2", at, "a column type"));
                 }
                 for (name, cells) in &checked.enums {
-                    if self.broken.contains(name) {
-                        broken = true;
-                    } else if let Some(members) = self.enums.get(name) {
-                        cells.check(name, members, &mut found);
-                    } else {
-                        for at in &cells.columns {
-                            found.push(invalid(at, format!("no enum {name:?}")));
-                        }
+                    match self.broken.contains(name) {
+                        true => broken = true,
+                        false => cells.check(name, self.enums.get(name), &mut found),
                     }
                 }
                 if let (Some(e), true) = (&checked.twice, found.is_empty() && !broken) {
@@ -768,9 +803,31 @@ impl Loader<'_> {
     }
 }
 
+/// The errors that a definition with `enums` whose table pins the lookup package `doc` finds in its enum
+/// columns, at their paths in the package. The package has loaded by itself.
+pub(super) fn enum_errors(
+    doc: &Value,
+    enums: &BTreeMap<String, BTreeSet<String>>,
+    host: &super::Host<'_>,
+) -> Result<Found, LoadError> {
+    let mut found = Found::default();
+    let checked = Checked::of(host, doc)?;
+    for (name, cells) in checked.iter().flat_map(|checked| &checked.enums) {
+        cells.check(name, enums.get(name), &mut found);
+    }
+    Ok(found)
+}
+
 impl EnumCells {
-    /// Reports each cell that is no literal of the enum `name` with these members.
-    fn check(&self, name: &str, members: &BTreeSet<String>, found: &mut Found) {
+    /// Reports each cell that is no literal of the enum `name` with these members, or each column
+    /// when the definition has no such enum.
+    fn check(&self, name: &str, members: Option<&BTreeSet<String>>, found: &mut Found) {
+        let Some(members) = members else {
+            for at in &self.columns {
+                found.push(invalid(at, format!("no enum {name:?}")));
+            }
+            return;
+        };
         if let Some(malformed) = &self.malformed {
             found.below("", malformed);
         }

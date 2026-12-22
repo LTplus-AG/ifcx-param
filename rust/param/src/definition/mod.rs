@@ -75,6 +75,7 @@ mod settable;
 mod slot;
 mod step4;
 mod table;
+mod type_node;
 
 #[cfg(feature = "conformance")]
 pub(crate) use table::{cell_literal, duplicate_key};
@@ -106,6 +107,7 @@ pub(crate) use report::declaration;
 use report::Found;
 pub use report::LoadErrors;
 pub(crate) use report::MAX_ERRORS;
+pub use type_node::{TypeNode, TypeNodes};
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
@@ -368,6 +370,8 @@ struct Rows {
     name: String,
     must_match: bool,
     index: row_index::RowIndex,
+    /// What its rows write on a type node.
+    cells: type_node::RowCells,
 }
 
 /// A definition's catalog table, whose rows are those of the package a type node pins.
@@ -1260,7 +1264,11 @@ impl Loader<'_> {
         self.enums(top.get("enums"));
         let tables = self.tables(top.get("tables"));
         let inputs = self.inputs(top.get("inputs"));
-        let rows = self.rows(&tables, &inputs);
+        let properties = match top.get("properties") {
+            Some(Value::Object(properties)) => Some(properties),
+            _ => None,
+        };
+        let rows = self.rows(&tables, &inputs, properties);
         let derived = self.derived(top.get("derived"));
         let derived_order = acyclic(&derived, &mut self.errors);
         self.ui(top.get("inputs"));
@@ -1858,7 +1866,7 @@ impl Loader<'_> {
                     continue;
                 };
                 self.lookups(name, |l| {
-                    table::load(l, t.get("keys"), columns, rows, &path)
+                    table::load(l, t.get("keys"), columns, None, rows, &path)
                 });
                 out.push(RowTable {
                     name,
@@ -1894,9 +1902,15 @@ impl Loader<'_> {
     /// Checks what [`Loader::tables`] left of the inline tables (`spec/value-resolution.md`,
     /// Rows): `mustMatchRow` is a boolean, each `input` column names a declared input, and each
     /// of its cells fits that input ([`table::input_cell`]) and is set when the input has a
-    /// default. Returns each table's rows, which
-    /// value resolution compares a type node with.
-    fn rows(&mut self, tables: &[RowTable<'_>], inputs: &BTreeMap<String, Input>) -> Vec<Rows> {
+    /// default. No `property` column writes one of
+    /// the definition's `properties`. Returns each table's rows, which value resolution compares a
+    /// type node with.
+    fn rows(
+        &mut self,
+        tables: &[RowTable<'_>],
+        inputs: &BTreeMap<String, Input>,
+        properties: Option<&BTreeMap<String, Value>>,
+    ) -> Vec<Rows> {
         let mut out = Vec::new();
         for table in tables {
             let path = format!("/tables/{}", token(table.name));
@@ -1905,8 +1919,17 @@ impl Loader<'_> {
             }
             let must_match = table.must_match == Some(&Value::Bool(true));
             let mut index = row_index::RowIndex::default();
+            let mut held = type_node::RowCells::new(table.columns, None);
             let mut of = BTreeMap::new();
+            let mut targets = BTreeSet::new();
             for (column, c) in table.columns {
+                // A second column of one property has its error already.
+                let target = table::target_of(c).filter(|key| targets.insert(*key));
+                let target = target.zip(properties);
+                if target.is_some_and(|(key, properties)| properties.contains_key(key)) {
+                    let at = format!("{path}/columns/{}", token(column));
+                    self.report(table::declared_target(&at));
+                }
                 if table::role_of(c) != Some("input") {
                     continue;
                 }
@@ -1930,6 +1953,7 @@ impl Loader<'_> {
                 if self.stopped(&path) {
                     return out;
                 }
+                held.push(cells);
                 let mut set = Vec::new();
                 // Only the cells a row holds, so a table past `limitTable` costs its text.
                 if let (Value::Object(cells), false) = (cells, of.is_empty()) {
@@ -1962,6 +1986,7 @@ impl Loader<'_> {
                 name: table.name.to_string(),
                 must_match,
                 index,
+                cells: held,
             });
         }
         out

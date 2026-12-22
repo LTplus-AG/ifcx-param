@@ -16,6 +16,7 @@ pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
         SEMVER => is_semver,
         "^(?:Body|Clearance|FootPrint|Annotation|Axis)(?:@.*)?$" => representation_key,
         "^(?:[^=]|$)" => structural,
+        TARGET => property_target,
         UNIT => unit,
         "^-?[0-9]+(?:\\.[0-9]+)?$" => decimal,
         "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$" => language_tag,
@@ -32,6 +33,9 @@ pub(crate) fn matcher(pattern: &str) -> Option<fn(&str) -> bool> {
 const SEMVER: &str = "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$";
 
 const PIN: &str = "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*(?:/[a-z0-9][a-z0-9-]*)+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$";
+
+const TARGET: &str =
+    "^(?!(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\\s\\S])|bsi::ifc::prop::TypeName$)(?:[^=]|$)";
 
 const UNIT: &str = "^(?:1|deg|(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*(?:/(?:(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)|\\((?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad)(?:\\.(?:m|cm|mm|in|ft|m2|cm2|mm2|m3|cm3|mm3|l|kg|g|t|s|min|h|Hz|A|K|mol|cd|N|kN|Pa|kPa|mbar|bar|J|kJ|Wh|kWh|W|kW|V|rad))*\\)))?)$";
 
@@ -106,6 +110,16 @@ fn space(c: char) -> bool {
 /// Empty, or a first character that is not `=`.
 pub(crate) fn structural(s: &str) -> bool {
     !s.starts_with('=')
+}
+
+/// A structural string that is no key of `ifcxparam::` or `usd::`, and of `bsi::` only a property,
+/// `bsi::ifc::prop::` and a name, but the `TypeName`, which a writer writes itself.
+fn property_target(s: &str) -> bool {
+    if s.starts_with("bsi::") {
+        let name = s.strip_prefix("bsi::ifc::prop::");
+        return name.is_some_and(|name| !name.is_empty() && name != "TypeName");
+    }
+    structural(s) && !s.starts_with("ifcxparam::") && !s.starts_with("usd::")
 }
 
 /// One atom, or atoms joined by `.`.
@@ -317,6 +331,37 @@ mod tests {
             &["", "body", "Bodies", "Body@a\nb", "Body@\u{2028}"],
         );
         check("^(?:[^=]|$)", &["", "a", "a=b", "\n"], &["=", "=a"]);
+    }
+
+    #[test]
+    fn property_targets() {
+        check(
+            TARGET,
+            &[
+                "",
+                "org.example::prop::Weight",
+                "bsi::ifc::prop::Description",
+                "bsi::ifc::prop::TypeNames",
+                "bsi::ifc::prop::TypeName::a",
+                "bsi::ifc::prop::\n",
+                "bsi",
+                "org.example::ifcxparam::row",
+            ],
+            &[
+                "= a",
+                "ifcxparam::row",
+                "ifcxparam::",
+                "usd::xformop",
+                "bsi::ifc::class",
+                "bsi::ifc::material",
+                "bsi::ifc::classes",
+                "bsi::ifc::presentation::opacity",
+                "bsi::",
+                "bsi::ifc::prop",
+                "bsi::ifc::prop::",
+                "bsi::ifc::prop::TypeName",
+            ],
+        );
     }
 
     #[test]

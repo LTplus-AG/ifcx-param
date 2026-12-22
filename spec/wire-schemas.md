@@ -79,7 +79,7 @@ member is optional in words (`key` and `keyKind` of a `repeat`, `values` and `sh
 | Envelope | `kind`, `op`; `x`, `y`, `z` for a block; `profile`, `depth` for a `cutOut` |
 | Table | one form: `columns` and `rows`, or `package` and `digest`, or `catalog` |
 | Column | `role`; `type` for `lookup`; `type`, `property`, `uri` for `property` |
-| Accessory | `input`, `article` |
+| Accessory | `input` |
 | Flex case | `values`, `expect` |
 | Context declaration (1.1) | exactly one of `from` and `kind` |
 
@@ -302,13 +302,14 @@ These rules stay with the loader or validator, and their consequences are those 
 states: duplicate member names and NFC; the release rule; name resolution (an enum literal
 naming a declared enum and member, a `ref` naming a declared name, a `slot` naming a slot input,
 `of` naming op ids, `keys` naming columns, an `input` column or accessory naming an input); the
-shared namespace and unique op ids; typechecking and builtin arity; range order, the step test and
+shared namespace and unique op ids; a column's `accessory` naming one of the package, and the one
+`article` column of each accessory; typechecking and builtin arity; range order, the step test and
 `default` within its constraint, duplicates in `allowed` and overlapping `steps`; the `deg` mixing
 rule; the union-only containment of supplied meshes; the `ifc` allowlist (item 7) and the
 value kind and bound of each `ifc` value; cell values
 against their column types, an `input` column's against its input's type,
 [units](types-numerics.md#units-of-an-inputs-literals) and value test (the localised-text key pattern also admits objects such as
-`{"uri": ...}` in a numeric column); a `successor` naming an existing row; single-valued column roles and `property` targets used twice; unique key tuples
+`{"uri": ...}` in a numeric column); a `successor` naming an existing row; single-valued column roles and `property` targets used twice, and a target that is a property of the definition; unique key tuples
 within a table; a `key` on a `repeat` that holds a `use` or `element`; whether a record's `portsDigest` is
 the digest of its `ports` ([Port digest](hashes-records.md#port-digest)); and every resource limit,
 [`limitName`](limits.md#names) included, which a loader counts after NFC.

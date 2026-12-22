@@ -82,7 +82,7 @@ Each takes the document as `doc`, an object or its JSON text, except the last tw
 
 | Tool | For |
 |---|---|
-| `param_check` | every load error and refused flex value, with path, offsets in the expression text and a hint |
+| `param_check` | every load error and refused flex value, with path, offsets in the expression text and a hint; also of a data package whose definition is in the bundle |
 | `param_edit` | apply `ops`, a JSON Patch, and get the edited document with its check |
 | `param_flex` | derived values, properties, ports and checks at `values`, or at a table `row` |
 | `param_cases` | run the document's own flex cases |

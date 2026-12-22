@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
   globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, portRecordError, evalIfc, envelopeMesh, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, own,
-  lower, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  lower, isWritten, propExpr, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -421,9 +421,14 @@ export function verify(file) {
     if (!ok(row, `row ${A['ifcxparam::row']} exists ${p}`)) return;
     const present = (v) => (v === null || v === undefined ? undefined : v);
     for (const f of Object.values(ROLE_FIELD)) {
-      const col = Object.entries(columns).find(([, s]) => ROLE_FIELD[s.role] === f)?.[0];
+      const col = Object.entries(columns).find(([, s]) => ROLE_FIELD[s.role] === f && s.accessory === undefined)?.[0];
       ok(same(present(col && row[col]), cat[f]), `catalog ${f} ${p}`);
     }
+    if (table?.catalog && A['ifcxparam::row'] !== undefined) {
+      const { accessories, missing } = selectedAccessories(doc, docs.get(cat.digest), row, nodeValues(doc, A).given, ROLE_FIELD);
+      ok(!missing.length, `the row offers each accessory selected ${p}: ${missing.join(', ')}`);
+      ok(same(Object.keys(accessories).length ? accessories : undefined, cat.accessories), `catalog accessories ${p}`);
+    } else ok(cat.accessories === undefined, `no catalog accessories without a row of a catalog package ${p}`);
     for (const [col, spec] of Object.entries(columns)) {
       if (spec.role === 'property') ok(same(present(si(row[col])), own(A, spec.property)), `row property ${spec.property} ${p}`);
       // Input cells bind the type node's values only when the table asks for it, and never those of

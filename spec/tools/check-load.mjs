@@ -8,8 +8,8 @@
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition or data package, or fails
-//    them only where a required member is missing, a row id is outside the id grammar or a member is
-//    outside its closed set, which the case then expects as `load` at that member or row, or at a value a flex case expects, which it
+//    them only where a required member is missing, a row id is outside the id grammar, an accessory has an unknown member, a member is
+//    outside its closed set or a `property` column names a key no column writes, which the case then expects as `load` at that member or row, or at a value a flex case expects, which it
 //    expects as `load` where `flexFault` says and nowhere else under `expect`. Each document of a
 //    case's `bundle`, keyed by its `id@version`, passes: the definitions its uses name and the
 //    lookup packages its tables pin, or for a package the `definition` it is checked against.
@@ -117,6 +117,8 @@ const mistyped = (node, type, doc) => {
 const cableErrors = (doc) => Object.entries(doc?.interface?.ports ?? {}).flatMap(([id, p]) => Object.keys(CABLE)
   .filter((k) => Object.hasOwn(p, k) && (p.domain !== 'CABLE' || (propExpr(p[k]) !== undefined && mistyped(propExpr(p[k]), CABLE[k], doc))))
   .map((k) => ({ code: 'load', path: `/interface/ports/${id.replace(/~/g, '~0').replace(/\//g, '~1')}/${k}` })));
+// The key a `property` column writes, which the schemas hold to `propertyTarget`.
+const TARGET = /^(?:\/tables\/[^/]+)?\/columns\/[^/]+\/property$/;
 // The `size` of a port, whose one `load` where it stands is that of a required one with a `when`.
 const SIZE = /^\/interface\/ports\/[^/]+\/size$/;
 const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');
@@ -221,14 +223,15 @@ for (const c of bundle.cases) {
   const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
   // The member a failure stands for: a missing one, a row whose id breaks the pattern, or below, in
   // `at`, the value itself when it is outside its closed set.
-  const failed = (e) => e.params.missingProperty ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
+  const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
+  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
   ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set, cable field, required size, profile emit or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -254,7 +257,9 @@ for (const c of bundle.cases) {
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
   if (!others.some((e) => Object.hasOwn(e.params, 'missingProperty'))) {
-    const found = tableErrors(c).map((e) => `${e.code} ${e.path}`).sort();
+    // One mistake is one error, at the deeper path.
+    const deeper = others.filter((e) => unknown(e) !== undefined).map((e) => `#${e.instancePath}/${unknown(e)}`);
+    const found = [...tableErrors(c).filter(({ path }) => !deeper.some((d) => d.startsWith(`${path}/`))).map((e) => `${e.code} ${e.path}`), ...deeper.map((path) => `load ${path}`)].sort();
     const listed = c.expect.filter((d) => isPackage(c.document) || d.path.startsWith('#/tables/')).map((d) => `${d.code} ${d.path}`).sort();
     ok(isDeepStrictEqual(listed, found), `case ${id}: the errors of tables and packages are ${JSON.stringify(found)}`);
   }

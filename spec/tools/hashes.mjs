@@ -111,7 +111,7 @@ const projectionSource = {
   tables: {
     sizes: {
       label: { en: 'Sizes' }, description: { en: 'An inline table' },
-      columns: { w: { role: 'lookup', type: 'length' }, label: { role: 'lookup', type: 'length' }, art: { role: 'article' }, pw: { role: 'property', type: 'length', property: 'bsi::ifc::prop::Width', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Width', displayUnit: 'mm' } },
+      columns: { w: { role: 'lookup', type: 'length' }, label: { role: 'lookup', type: 'length' }, art: { role: 'article' }, pw: { role: 'property', type: 'length', property: 'bsi::ifc::prop::Depth', uri: 'https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/prop/Depth', displayUnit: 'mm' } },
       keys: ['w', 'label'],
       rows: { r1: { w: { q: '1', u: 'm' }, label: { q: '2', u: 'm' }, art: 'A-1', pw: { q: '1', u: 'm' } } },
     },
@@ -134,13 +134,13 @@ const projection = lower(projectionSource).doc;
 const pkgSource = {
   form: 'canonical', kind: 'package', id: 'example.org/test/projection-dims', version: '1.0.0', for: 'example.org/test/projection',
   language: 'ifcx-param/1.0', licence: 'CC0-1.0', outputGrant: 'ifcx-param-output-1.0', label: { en: 'Sizes' },
-  columns: { w: { role: 'lookup', type: 'length' }, h: { role: 'lookup', type: 'length' }, art: { role: 'article' }, gtin: { role: 'gtin' } },
+  columns: { w: { role: 'lookup', type: 'length' }, h: { role: 'lookup', type: 'length' }, art: { role: 'article' }, gtin: { role: 'gtin' }, bracketNo: { role: 'article', accessory: 'bracket' } },
   keys: ['w'],
-  rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017' }, r2: { art: 'A-2' } },
-  accessories: { bracket: { input: 'bracket', article: 'BR-1' } },
+  rows: { r1: { w: { q: '1', u: 'm' }, h: { q: '2', u: 'm' }, art: 'A-1', gtin: '9520000000017', bracketNo: 'BR-1' }, r2: { art: 'A-2' } },
+  accessories: { bracket: { input: 'bracket', label: { en: 'Bracket' } } },
 };
 const pkg = lower(pkgSource).doc;
-const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024';
+const pkgArticle = clone(pkg); Object.assign(pkgArticle, { version: '1.0.1' }); pkgArticle.rows.r1.art = 'A-1b'; pkgArticle.rows.r1.gtin = '9520000000024'; pkgArticle.rows.r1.bracketNo = 'BR-1b';
 
 // A parent with two non-shared uses of the handle and a slot use (nested versions per use site).
 const pairSource = (leftDoc, rightDoc) => ({

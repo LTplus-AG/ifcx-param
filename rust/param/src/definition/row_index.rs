@@ -158,6 +158,11 @@ impl RowIndex {
         &rest[..rest.partition_point(|at| order(*at) == Ordering::Equal)]
     }
 
+    /// How many rows it has.
+    pub(super) fn count(&self) -> u32 {
+        place(self.rows.len())
+    }
+
     /// The id of the row at `row`.
     pub(super) fn id(&self, row: u32) -> &str {
         &self.rows[row as usize].id
@@ -222,7 +227,8 @@ pub(super) enum Key {
 }
 
 impl Key {
-    fn len(&self) -> usize {
+    /// The bytes it holds beside itself.
+    pub(super) fn len(&self) -> usize {
         match self {
             Self::String(s) => s.len(),
             _ => 0,

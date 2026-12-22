@@ -32,7 +32,7 @@ import { normalAxis, orthogonal } from './geometry.mjs';
 
 const EX = process.argv[2];
 if (!EX) { console.error('usage: node tools/check.mjs <examples dir>'); process.exit(2); }
-const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
+const { lower, definitionKey, parseInputKey, CORE_SCHEMAS, INPUT_KEY_PREFIXES, inputSchema, PARAM, UNITS, VALUE_TYPES, unitOf, digestOf, runFlex, PORT_SETS, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS, PROPERTY_TARGET } = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
 const { duplicateKey } = await import(pathToFileURL(resolve(EX, 'tools/verify.mjs')).href);
 const { validate, validateDerived, validateRecordSet, validateHostExchange, canonicalCurrent, core, generated, common } = load();
 
@@ -45,6 +45,7 @@ const read = (f) => JSON.parse(readFileSync(resolve(EX, f), 'utf8'));
 ok(canonicalCurrent, 'definition-canonical-1.schema.json is stale: run node tools/schemas.mjs');
 ok(isDeepStrictEqual([common.portDomain, common.portFlow, common.portSystem, common.keyKind, common.portVoltageType, common.inputPart].map((d) => d.enum), [PORT_SETS.domain, PORT_SETS.flow, PORT_SETS.system, KEY_KINDS, VOLTAGE_TYPES, INPUT_PARTS]),
   'the example tools and the common schema list the same port sets, keyKind, voltageType and input parts');
+ok(common.propertyTarget.pattern === PROPERTY_TARGET, 'the example tools and the common schema have the same pattern for the key of a `property` column');
 
 const files = readdirSync(EX).sort();
 const docs = {};
@@ -293,6 +294,13 @@ const cases = [
   ['a package without licence', pkg, (d) => { delete d.licence; }],
   ['a package with a null outputGrant', pkg, (d) => { d.outputGrant = null; }],
   ['a package with an unknown member', pkg, (d) => { d.inputs = {}; }],
+  ...['ifcxparam::row', 'ifcxparam::value::org.example::width', 'usd::xformop', 'bsi::ifc::class', 'bsi::ifc::material', 'bsi::ifc::presentation::opacity', 'bsi::ifc::prop::', 'bsi::ifc::prop::TypeName'].map((key) => [
+    `a property column that writes ${key}`, pkg, (d) => { d.columns.weight = { role: 'property', type: 'mass', property: key, uri: 'https://example.org/weight' }; },
+  ]),
+  ['a property column of a table that writes ifcxparam::catalog', basin, (d) => { d.tables.inline = { columns: { a: { role: 'property', type: 'string', property: 'ifcxparam::catalog', uri: 'https://example.org/a' } }, rows: {} }; }],
+  ...['org.example::prop::Weight', 'bsi::ifc::prop::TypeNames', 'ifcxparams::a'].map((key) => [
+    `a property column that writes ${key}`, pkg, (d) => { d.columns.weight = { role: 'property', type: 'mass', property: key, uri: 'https://example.org/weight' }; }, true,
+  ]),
   ['a package column with an unknown role', pkg, (d) => { d.columns.width.role = 'size'; }],
   ['a package cell with a unit outside the unit table', pkg, (d) => { d.rows.B600.width = { q: '600', u: 'furlong' }; }],
   ['a package cell enum literal with a bad member', pkg, (d) => { d.rows.B600.width = { enum: 'DN', member: 'Bad-1' }; }],
@@ -300,6 +308,12 @@ const cases = [
   ['a package cell slot value with an extra member', pkg, (d) => { d.rows.B600.width = { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64), extra: 1 }; }],
   ['a package row id with a hyphen', pkg, (d) => { d.rows['B-600'] = d.rows.B600; }],
   ['an inline table row id with a leading digit', basin, (d) => { d.tables.inline = { columns: { a: { role: 'article' } }, rows: { 600: { a: 'B-600' } } }; }],
+  ['a package with an accessory and its columns', pkg, (d) => { d.accessories = { lamp: { input: 'lit', label: { en: 'Lamp' } } }; for (const role of ['article', 'gtin', 'text']) d.columns[role + 'Lamp'] = { role, accessory: 'lamp' }; }, true],
+  ['an accessory without input', pkg, (d) => { d.accessories = { lamp: { label: { en: 'Lamp' } } }; }],
+  ['an accessory with its own article number', pkg, (d) => { d.accessories = { lamp: { input: 'lit', article: 'L-1' } }; }],
+  ['an accessory whose id is no id', pkg, (d) => { d.accessories = { 'lamp-1': { input: 'lit' } }; }],
+  ['a status column of an accessory', pkg, (d) => { d.columns.lampState = { role: 'status', accessory: 'lamp' }; }],
+  ['a lookup column of an accessory', pkg, (d) => { d.columns.lampSize = { role: 'lookup', type: 'length', accessory: 'lamp' }; }],
   ['a package key that is expression text', pkg, (d) => { d.keys = ['= x']; }],
   ['an enum input type that is expression text', basin, (d) => { d.inputs.e = { type: { enum: '= x' }, optional: true }; }],
   ['an AST node as a use op context', basin, (d) => { d.representations[0].ops.push({ id: 'u', op: 'use', slot: 'h', context: { op: 'lit', args: [1] } }); }],

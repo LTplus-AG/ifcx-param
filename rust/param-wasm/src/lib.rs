@@ -13,14 +13,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
 use cap::Cap;
-use ifcx_param::definition::{Context, Evaluation, Handedness, Meshes, Resolve};
-use ifcx_param::document::{report, Document, Form};
+use ifcx_param::definition::{Catalogs, Context, Evaluation, Handedness, Meshes, Resolve};
+use ifcx_param::document::{report, report_within, Document, Form};
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use wasm_bindgen::prelude::*;
 
-/// A loaded definition document.
+/// A loaded definition document, the documents given with it, and the catalog packages it has read
+/// from them.
 #[wasm_bindgen]
-pub struct ParamDocument(Document, Documents);
+pub struct ParamDocument(Document, Documents, Catalogs);
 
 /// Documents and supplied meshes by digest, every mesh given on the pin list, and the live bytes
 /// past which the call in progress is pending.
@@ -137,7 +138,7 @@ impl ParamDocument {
             (found.1.insert(digest, &canonical)).map_err(|code| format!("meshes: {code}"))?;
         }
         Document::load_with(text, found.start())
-            .map(|doc| Self(doc, found))
+            .map(|doc| Self(doc, found, Catalogs::default()))
             .map_err(|e| {
                 json(&e.report_within(max_bytes.unwrap_or(usize::MAX))).unwrap_or_else(|e| e)
             })
@@ -178,11 +179,7 @@ impl ParamDocument {
         part: Option<String>,
         max_bytes: Option<usize>,
     ) -> Result<String, String> {
-        let values: BTreeMap<String, Value> = match parse(values) {
-            Ok(Value::Object(m)) => m,
-            Ok(_) => return Err("values: not a JSON object".into()),
-            Err(e) => return Err(format!("values: {e}")),
-        };
+        let values = object(values)?;
         let context = Context {
             handedness: match handedness.as_deref() {
                 None => Handedness::Normal,
@@ -207,6 +204,73 @@ impl ParamDocument {
         };
         // Freed first: the text takes memory of its own.
         drop(flex);
+        json(&result)
+    }
+
+    /// The type node a writer writes from the row `row`, as `Document::type_nodes` gives it, with
+    /// `values` as [`ParamDocument::flex`] takes them given beside it: `{"attributes", "values",
+    /// "unchecked"}` as JSON text, or the report `{"diagnostics", "unsupported"}` without one, each list of it at about
+    /// `max_bytes` at most. `package` and `digest` pin the catalog package the row is in, one of the
+    /// documents the definition was loaded with, which is read once. `part` is `values` for the
+    /// `values` and `unchecked` alone, as `TypeNodes::values` gives them, or nothing for all. Throws, as a string, when
+    /// `values` is not a JSON object, only one of `package` and `digest` is given or `part` is another.
+    pub fn type_node(
+        &self,
+        row: &str,
+        values: &str,
+        package: Option<String>,
+        digest: Option<String>,
+        part: Option<String>,
+        max_bytes: Option<usize>,
+    ) -> Result<String, String> {
+        let values = object(values)?;
+        let whole = match part.as_deref() {
+            None => true,
+            Some("values") => false,
+            Some(_) => return Err("part: not values".into()),
+        };
+        let pin = match (&package, &digest) {
+            (Some(package), Some(digest)) => Some((package.as_str(), digest.as_str())),
+            (None, None) => None,
+            _ => return Err("package: needs a package and its digest".into()),
+        };
+        let rows = (self.0).type_nodes(pin, &values, self.1.start(), &self.2);
+        let node = rows.and_then(|rows| {
+            let (attributes, values) = match whole {
+                true => {
+                    let node = rows.row(row, &self.1)?;
+                    (Some(node.attributes), node.values)
+                }
+                false => (None, rows.values(row, &self.1)?),
+            };
+            let open = unchecked(rows.unchecked(&values));
+            Ok((attributes, values, open))
+        });
+        let result = match node {
+            Ok((attributes, values, open)) => {
+                let mut node = BTreeMap::from([
+                    ("unchecked".to_string(), Value::Object(open)),
+                    ("values".to_string(), Value::Object(values)),
+                ]);
+                node.extend(attributes.map(|a| ("attributes".to_string(), Value::Object(a))));
+                Value::Object(node)
+            }
+            Err(errors) => report_within(&errors, max_bytes.unwrap_or(usize::MAX)),
+        };
+        json(&result)
+    }
+
+    /// Checks the data package `text` for this definition, as `Document::check_package` does:
+    /// `{"catalog"}` as JSON text, false for a lookup package, or the report `{"diagnostics",
+    /// "unsupported"}` without it, each list of it at about `max_bytes` at most.
+    pub fn check_package(&self, text: &str, max_bytes: Option<usize>) -> Result<String, String> {
+        let result = match self.0.check_package(text, self.1.start()) {
+            Ok(found) => Value::Object(BTreeMap::from([(
+                "catalog".into(),
+                Value::Bool(found.is_some()),
+            )])),
+            Err(errors) => errors.report_within(max_bytes.unwrap_or(usize::MAX)),
+        };
         json(&result)
     }
 
@@ -236,6 +300,21 @@ impl ParamDocument {
             .run_case(index, self.1.start(), max)
             .map(|v| json(&v)))
         .transpose()
+    }
+}
+
+/// The JSON form of `TypeNodes::unchecked`.
+fn unchecked(tables: BTreeMap<String, Vec<String>>) -> BTreeMap<String, Value> {
+    let ids = |ids: Vec<String>| Value::Array(ids.into_iter().map(Value::String).collect());
+    tables.into_iter().map(|(t, open)| (t, ids(open))).collect()
+}
+
+/// `values`, the JSON text of an object.
+fn object(values: &str) -> Result<BTreeMap<String, Value>, String> {
+    match parse(values) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Err("values: not a JSON object".into()),
+        Err(e) => Err(format!("values: {e}")),
     }
 }
 

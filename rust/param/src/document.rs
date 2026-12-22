@@ -25,8 +25,8 @@ mod cut;
 use std::collections::BTreeMap;
 
 use crate::definition::{
-    is_expr, Context, Definition, Evaluation, Failure, Host, LoadError, LoadErrors, Member, Nest,
-    Resolve, SourceSpan, MAX_ERRORS,
+    is_expr, Catalog, Catalogs, Context, Definition, Evaluation, Failure, Host, LoadError,
+    LoadErrors, Member, Nest, Resolve, SourceSpan, TypeNodes, MAX_ERRORS,
 };
 use crate::expr::{to_text, Node};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -237,6 +237,43 @@ impl Document {
             .flex(values, representations, context, resolver)
     }
 
+    /// The rows of the definition's tables, each as the type node a writer writes from it
+    /// (`docs/spec-sketch.md`, Expanding a type node): those of the catalog package `package`, its
+    /// `<id>@<version>` and digest, which a definition with a catalog table needs, or without one
+    /// those of the inline tables. `values` are given beside the row, by input id, as
+    /// [`Document::flex`] takes them, a slot value in stored form, and go over its cells; a material
+    /// may also be the `{"ref"}` of its node. One for a type-scoped input goes on the type node, one for an instance-scoped input
+    /// is an occurrence's.
+    ///
+    /// `resolver` finds the package, which `catalogs` keeps, checked, for the next call. Fails with
+    /// the load errors of the package, or a validation error for each value that is none of its
+    /// input. [`TypeNodes::row`] says what a row can fail with.
+    pub fn type_nodes(
+        &self,
+        package: Option<(&str, &str)>,
+        values: &BTreeMap<String, Value>,
+        resolver: &dyn Resolve,
+        catalogs: &Catalogs,
+    ) -> Result<TypeNodes<'_>, Vec<Diagnostic>> {
+        let host = Host::new(resolver);
+        (self.definition).type_nodes(&self.document, package, values, &host, catalogs)
+    }
+
+    /// Checks the data package `text`, JSON in any layout, by itself and for this definition
+    /// (`spec/evaluation.md`, Data packages), as its author does before the package is pinned. Gives
+    /// the catalog package, or `None` for a lookup package outside the family of the definition's
+    /// catalog table. Fails with every load error found, at its path in the package. Of `resolver` only
+    /// the watchdog is asked.
+    pub fn check_package(
+        &self,
+        text: &str,
+        resolver: &dyn Resolve,
+    ) -> Result<Option<Catalog>, LoadErrors<Diagnostic>> {
+        (self.definition)
+            .check_package(text, &Host::new(resolver))
+            .map_err(|errors| errors.map(Diagnostic::load))
+    }
+
     /// The source form: the canonical form with each expression printed as text
     /// ([`crate::expr::to_text`]), which writes a quantity in SI whatever unit its author
     /// used. `None` when an expression has no text form, a quantity past `limitUnitNames`.
@@ -430,7 +467,11 @@ impl LoadErrors<Diagnostic> {
 }
 
 impl Diagnostic {
-    fn new(kind: Option<&'static str>, code: Option<&'static str>, message: String) -> Self {
+    pub(crate) fn new(
+        kind: Option<&'static str>,
+        code: Option<&'static str>,
+        message: String,
+    ) -> Self {
         Self {
             kind,
             code,

@@ -97,6 +97,22 @@ export class Document {
     return JSON.parse(call(() => this.#inner.flex(JSON.stringify(values), representations, handedness, part, maxBytes)));
   }
 
+  /** The type node a writer writes from the row `row`, with `values` as `flex` takes them beside it.
+   * `catalog` pins the package the row is in, `{package, digest}`, one of the documents given to
+   * `load`. `part: 'values'` gives the values alone, also of a definition without a manufacturer or
+   * `uri`. The lists of a refusal are cut at about `maxBytes`. */
+  typeNode(row, values = {}, { catalog, part, maxBytes } = {}) {
+    const result = JSON.parse(call(() => this.#inner.type_node(row, JSON.stringify(values), catalog?.package, catalog?.digest, part, maxBytes)));
+    return { ok: result.values !== undefined, ...result };
+  }
+
+  /** Checks a data package, JSON text or a parsed object, by itself and for this definition, before
+   * anything pins it. The lists of a refusal are cut at about `maxBytes`. */
+  checkPackage(pkg, { maxBytes } = {}) {
+    const result = JSON.parse(call(() => this.#inner.check_package(textOf(pkg), maxBytes)));
+    return { ok: result.catalog !== undefined, ...result };
+  }
+
   /** The source form as JSON text with every quantity in SI, or undefined when an expression
    * has no text form. */
   source() {

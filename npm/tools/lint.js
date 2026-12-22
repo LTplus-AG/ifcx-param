@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The lint of `frameConvention` (docs/spec-sketch.md, Frame convention).
+// The lint of `frameConvention` (docs/spec-sketch.md, Frame convention) and of property names
+// (docs/export-ifc4.md, Values and properties).
 import { bounds } from './bounds.js';
-import { own } from './document.js';
+import { isObject, own, short, token } from './document.js';
 
 /** Metres. Catalogues give lengths in whole millimetres, so an offset of up to half of one is
  * rounding in the data and not another origin. */
@@ -86,4 +87,82 @@ export function frameWarnings(doc, flex, mesh) {
   const touches = (lo, hi) => (upper ? lo <= near && hi >= -near : Math.min(Math.abs(lo), Math.abs(hi)) <= near);
   if (min.some((lo, i) => touches(lo, max[i]))) return [];
   return warn(`at the defaults the origin is on no boundary plane of the Body, whose bounds are ${point(min)} to ${point(max)} mm: etim-mc has the origin of a surface-mounted object at the mounting surface, and that of an object with several connectors where their centrelines meet`);
+}
+
+/** How many of the warnings on names are given. */
+const MAX_NAMES = 16;
+const last = (key) => key.split('::').at(-1);
+const entries = (doc, member) => Object.entries(own(doc, member) ?? {});
+
+/** The names that the expressions in `value`, a part of a canonical document, read. */
+function reads(value) {
+  const names = new Set();
+  const left = [value];
+  while (left.length) {
+    const v = left.pop();
+    if (Array.isArray(v)) for (const item of v) left.push(item);
+    else if (isObject(v) && own(v, 'op') === 'ref') names.add(v.args[0]);
+    else if (isObject(v)) for (const item of Object.values(v)) left.push(item);
+  }
+  return names;
+}
+
+/** Whether a property of `doc` goes on each instance and not on its type node: it reads an
+ * instance-scoped input or the handedness, itself or through derived values. */
+function perInstance(doc) {
+  const readers = new Map();
+  for (const [id, { expr }] of entries(doc, 'derived')) {
+    for (const name of reads(expr)) {
+      if (!readers.has(name)) readers.set(name, []);
+      readers.get(name).push(id);
+    }
+  }
+  const found = new Set(['handedness', ...entries(doc, 'inputs').filter(([, input]) => own(input, 'scope') === 'instance').map(([id]) => id)]);
+  // A set also visits what is added on the way.
+  for (const name of found) for (const id of readers.get(name) ?? []) found.add(id);
+  return (property) => [...reads(property)].some((name) => found.has(name));
+}
+
+/**
+ * The warnings for properties that an export gives the name of another property or of an input: it takes the
+ * last segment of a key, and a clash in one property set is an error there. A property that is the input of
+ * its name, `= width` under `width`, is none. They are those of the `properties` of `doc`, a definition in
+ * canonical form, unless `columnsOnly`, and those of the `property` columns of `tables`, each `[path,
+ * columns]`, whose rows give its type nodes. `warnings` holds the first, and `total` counts all.
+ */
+export function nameWarnings(doc, tables, columnsOnly = false) {
+  const warnings = [];
+  let total = 0;
+  const add = (held, key, path, value) => {
+    const name = last(key);
+    const other = held.get(name);
+    const expr = own(value, 'expr') ?? value;
+    const same = own(other, 'input') && own(expr, 'op') === 'ref' && expr.args[0] === name;
+    if (other === undefined || same) {
+      held.set(name, { what: `the property ${short(key)}` });
+      return;
+    }
+    total += 1;
+    if (warnings.length === MAX_NAMES) return;
+    warnings.push({ path, message: `an IFC export gives this property the name ${short(name)}, as it does ${other.what}; two of one name in one property set are an export error, so use another last segment` });
+  };
+  const inputs = entries(doc, 'inputs');
+  const named = (list) => new Map(list.map(([id]) => [id, { input: true, what: `the input ${id}` }]));
+  const properties = entries(doc, 'properties');
+  if (!columnsOnly) {
+    // A generated child, which has no type node, holds all of them.
+    const all = named(inputs);
+    for (const [key, value] of properties) add(all, key, `#/properties/${token(key)}`, value);
+  }
+  const onInstance = perInstance(doc);
+  const onType = properties.filter(([, value]) => !onInstance(value));
+  for (const [path, columns] of tables) {
+    // A cell is on the type node, which holds nothing of an instance-scoped input.
+    const held = named(inputs.filter(([, input]) => own(input, 'scope') !== 'instance'));
+    for (const [key] of onType) held.set(last(key), { what: `the property ${short(key)}` });
+    for (const [id, column] of Object.entries(columns)) {
+      if (own(column, 'role') === 'property') add(held, column.property, `${path}/columns/${token(id)}/property`);
+    }
+  }
+  return { warnings, total };
 }

@@ -121,6 +121,28 @@ export interface SharedChild {
   sharedChildren?: Record<string, SharedChild>;
 }
 
+/** What `Document.checkPackage` returns. `catalog` is false for a lookup package. */
+export type PackageResult = { ok: true; catalog: boolean } | ({ ok: false } & Report);
+
+/** What `Document.typeNode` returns: the attributes of the type node, in stored form, and the values of
+ * the row and those given, by input id, as `flex` takes them. The writer adds the attributes that need more than
+ * the row: `bsi::ifc::class`, the evaluated properties, `ifcxparam::ifc`, the key of every material
+ * input not given as `{ ref }`, and the key of each slot input it resolves itself. `ok: true` does not
+ * say that the type node may be written: a value given beside the row can be outside its range or off its step, so
+ * pass `values` to `flex` first. `unchecked` names the tables that did not check the values, each with the
+ * instance-scoped inputs left open: an occurrence with a value for them is checked instead. */
+export type TypeNodeResult = { ok: true; attributes: Record<string, unknown>; values: Record<string, FlexValue>; unchecked: Record<string, string[]> } | ({ ok: false } & Report);
+
+/** What `Document.typeNode` returns with `part: 'values'`. */
+export type RowValues = { ok: true; values: Record<string, FlexValue>; unchecked: Record<string, string[]> } | ({ ok: false } & Report);
+
+export interface TypeNodeOptions {
+  /** The package the row is in. */
+  catalog?: { package: string; digest: string };
+  /** About how many bytes each list of a refusal takes at most. */
+  maxBytes?: number;
+}
+
 /** What `Document.runCase` returns. `pass`, `actual` and `mismatches` are absent when the case
  * reached an unsupported construct or a watchdog, which decides nothing. */
 export interface CaseResult extends Report {
@@ -153,6 +175,18 @@ export class Document {
   flex(values?: Record<string, FlexValue>, options?: { representations?: string[]; handedness?: 'normal' | 'mirrored' }): Flex;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'values' }): FlexValues;
   flex(values: Record<string, FlexValue>, options: FlexOptions & { part: 'geometry' }): FlexGeometry;
+  /** The type node a writer writes from a row of the definition's tables, with `values` beside the row:
+   * one for a type-scoped input goes over the row's cell, one for an instance-scoped input is an
+   * occurrence's and in `values` only. A definition with a catalog table needs `catalog`, the
+   * package that holds the row, as one of the documents given to `load`. Its rows are read once. So is the
+   * candidate of a slot cell with `values`. A definition without a `manufacturer` or `uri` is refused as
+   * `catalogField`, since its type nodes are invalid; `part: 'values'` gives the values alone, of such a
+   * one too. */
+  typeNode(row: string, values?: Record<string, FlexValue>, options?: TypeNodeOptions): TypeNodeResult;
+  typeNode(row: string, values: Record<string, FlexValue>, options: TypeNodeOptions & { part: 'values' }): RowValues;
+  /** Checks a data package by itself and for this definition, before anything pins it. Each error is at
+   * its path in the package. */
+  checkPackage(pkg: string | object, options?: { maxBytes?: number }): PackageResult;
   /** The source form as JSON text with every quantity in SI; undefined when an expression has no
    * text form. */
   source(): string | undefined;

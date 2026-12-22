@@ -281,8 +281,11 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
 1. **By itself.** Its bytes are canonical, every string and member name is in NFC, and it passes the
    wire schema and the
    [limits](limits.md#the-table) `limitJsonDepth`, `limitName` and `limitTable`. `keys` names
-   `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns, and no two
-   `property` columns name one property. Each row id follows the
+   `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns, those of
+   the product and of each accessory counted apart, and no two `property` columns name one property, and
+   none a key that the [wire schema](wire-schemas.md) keeps for the writer (provisional, Annex C item 170).
+   A column's `accessory` names one of `accessories`, and each of
+   those has an `article` column (provisional, Annex C item 172). Each row id follows the
    [id grammar](wire-schemas.md#unknown-members).
    Each cell names a column and fits its role: a `lookup` or `property` cell is a literal of the
    column's type, and the metadata cells follow the
@@ -292,14 +295,16 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
    definition's id; a package for another definition is not checked further. Its id is in the
    package family of the definition's catalog table, else the code is `catalogFamily`. Its `language`
    is no later than the definition's. Each `input` column names an input, and each accessory's
-   `input` a boolean, type-scoped one. An `{"enum"}` column type names an enum of the definition, and
+   `input` a boolean, type-scoped one. A row whose cell sets that input to `true` gives the accessory an article
+   number: `null` is `load` at the article cell (provisional, Annex C item 173). No `property` column names a property of the definition's `properties`. An `{"enum"}` column type names an enum of the definition, and
    its cells members of it. Each cell of an `input` column is `null`
    or left out, for an input without a default only, or a literal of its input's
    type, in a unit the type [lists](types-numerics.md#units-of-an-inputs-literals), and passes the
    input's [value test](value-resolution.md#range-step-and-allowed), as a `default` does. The cell of
    a slot input is a slot value, whose candidate is not read here: the
    [carrier checks](value-resolution.md#slots-and-nested-values) run on the type node that takes the
-   value.
+   value, and the writer checks its `values` against the candidate when it
+   [expands the row](../docs/spec-sketch.md#expanding-a-type-node).
 
 Every error has kind `load` and, but for `catalogFamily` and the limits, the code `load`. Its `path`
 is `#` and a pointer into the package, such as `#/rows/B600/width`; the
@@ -380,6 +385,13 @@ named here:
   `values`. A value that is no typed literal of its input's type is a validation error, `valueType`
   or `enumMember`. No node holds a value, so a diagnostic on one has the input id as `attribute`
   and no `node`.
+* **Row subject**: `definition`, a key of `definitions`, and `row`, `{id, package?, digest?, values?}`: the
+  row a writer writes a type node from ([Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node),
+  steps 1 to 5), the data package it pins, whose pin has both members or neither, and the values it
+  gives beside the row, typed literals as those of a flex subject. A value for an instance-scoped input is
+  that of an occurrence of the type. No node exists yet, so a diagnostic has no `node`, and the
+  `attribute` of one on a value, a slot cell included, is the input id. The candidate of a slot cell with `values`
+  that is not among `definitions` is `unresolved`.
 
 A runner resolves every pin by its `<id>@<version>` among `definitions` and `packages` and checks no
 digest of a definition; each is `sha256-` and 64 zeros. The digest of a data package is its own, since a
@@ -396,8 +408,15 @@ otherwise outside these vectors.
   errors, compared as a set; or step 6 finds `meshUnresolved`, one diagnostic of kind `load` at
   the `mesh` op's `digest`; or the package the type node pins does not load, with its
   [load errors](#data-packages).
+* `{"status": "written", "attributes", "values"?}`, for a row subject only: the row gives a type node with
+  exactly these `attributes`. What the writer adds is not among them: `bsi::ifc::class`, what step 6
+  evaluates, the key of every material input that neither the row nor a value given beside it states as a
+  `{"ref"}`, and the key of each slot input the writer resolves itself. The digest of the definition is
+  written as 64 zeros. Its `values` are those of the row and those given, in stored form, a material's
+  URI as `{"uri"}`; an input without one is left out. A row subject is `notEvaluable` when the
+  row gives no valid type node or occurrence, and never `current` or `failed`.
 
-`values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
+But for a row subject, `values` holds every declared input of the root, and `uses` every expanded use site, keyed by its use site as a field path writes it, each mapped to
 the values of the definition there: both in the form of the `sourceHash` `values` member
 ([Hashes](hashes-records.md)), so a quantity as its SI double, an enum as its member id,
 a material as its node path (a material that a flex case does not set, or that a use site neither
@@ -411,7 +430,7 @@ warning of [Tables that check themselves](value-resolution.md#tables-that-check-
 **Numbers.** A binary64 value in `attributes`, `values`, `uses` and a stored slot value's `values`
 is written `{"real": "<decimal>"}`, an exact decimal that rounds once to that double, so no JSON
 parser's reading of a fraction can change it; values compare bit for bit. Integers are JSON
-numbers within ±(2^53 − 1). Nothing else is wrapped. Flex `values` are typed literals, as in a
+numbers within ±(2^53 − 1). Nothing else is wrapped. The `values` of a flex and a row subject are typed literals, as in a
 definition.
 
 `spec/tools/check-resolution.mjs` runs every case with the example evaluator and a resolver
@@ -434,6 +453,7 @@ ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;
 - a row id is outside the id grammar, which the case expects at that row;
+- an accessory of a package has an unknown member, which the case expects at that member;
 - a port `domain`, `flow` or `system`, a `keyKind` or an input's `part` is outside its [closed set](wire-schemas.md#closed-sets),
   which the case expects at that member;
 - a port of another domain than `CABLE` has a cable field, which the case expects at that field;
