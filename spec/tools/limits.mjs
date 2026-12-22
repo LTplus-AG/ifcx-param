@@ -200,7 +200,7 @@ pair('limitString', (n) => [
 // starts with a character outside the BMP, as the names above.
 pair('limitString', (n) => {
   const long = '\u{1f600}' + 'a'.repeat(n - 1);
-  const s = { type: 'string', scope: 'instance', default: '' };
+  const s = { type: 'string', default: '' };
   const column = (type) => ({ role: 'lookup', type });
   return [
     ['string-input', { scope: { inputs: { s }, values: { s: long } }, text: '= s' }],
