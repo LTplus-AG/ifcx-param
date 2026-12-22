@@ -445,9 +445,9 @@ the numbers are strings in JavaScript's `String(number)` form, the shortest that
 are exact under the pinned functions as well. The elbow's port `p2`, which reads `sin` and `cos`, is
 in the derived record, not in a record set. No mesh is a vector in these files. Meshes of
 representations without a kernel call are conformance values ([O4](ops.md#decisions), Annex C items 96 and 132);
-their vectors are in [meshes.json](vectors/meshes.json). The basin `Body` mesh in the carrier predates the mesh rules
-([Status of the meshes](ops.md#status-of-the-meshes)); its `outputDigest` in `hashes.json` is a byte
-vector of the stored node, not a claim about the mesh.
+their vectors are in [meshes.json](vectors/meshes.json). The basin `Body` mesh in the carrier follows the mesh rules
+([Status of the meshes](ops.md#status-of-the-meshes)), so its `outputDigest` in `hashes.json` is also
+that of a new bake.
 
 ## Vectors
 

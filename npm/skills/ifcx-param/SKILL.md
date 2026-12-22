@@ -132,10 +132,11 @@ Each takes the document as `doc`, an object or its JSON text, except the last tw
 }
 ```
 
-A rejected value or an evaluation error is expected as `error`. A failed check has no code, so it is
-expected under `checks`. An error and a failed check of severity `error` leave no geometry; a failed
-check of severity `warning` is reported and the solids stay. `param_preview` at the other end of the
-range, here and below without its `doc`:
+A rejected value or an evaluation error is expected as `error`. A failed check is expected under
+`checks`, not as `error`, even when its diagnostic has the `code` of an error that reached it. An
+error and a failed check of severity `error` leave no geometry; a check of severity `warning` that is
+false is reported and the solids stay. An error that reaches a check counts as severity `error`, also
+in a `warning` check. `param_preview` at the other end of the range, here and below without its `doc`:
 
 ```json param_preview
 {"values": {"width": {"q": "1200", "u": "mm"}}}

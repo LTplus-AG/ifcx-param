@@ -41,7 +41,10 @@ dictionaries with the same keys (`sourceHash`). The package has type hints for a
 | `write_layer(layer, documents, meshes=)` | none |
 
 A number that is whole comes back as an `int`, since the canonical JSON of the evaluator writes `1.0` as `1`. A
-warning of a definition, a check of severity `warning` that fails, is `"fail"` in `checks` and no diagnostic.
+warning of a definition, a check of severity `warning` that is false, is `"fail"` in `checks` and no diagnostic.
+The diagnostic of any other failed check has `check`, and beside it a `code` when the check could not be
+computed, such as `divisionByZero`; such a check counts as severity `error`, also when the definition says
+`warning`.
 
 ## Bake
 

@@ -552,6 +552,8 @@ pub(crate) enum Charge {
     Lookup(u64, String),
     List(usize),
     Read(String),
+    /// The code points of a joined text about to be put in NFC. No limit counts them.
+    Text(u64),
 }
 
 pub(crate) fn evaluate_tracking(
@@ -677,7 +679,7 @@ fn call(expr: &Typed<'_>, op: &str, args: &[Node], cx: &mut Cx<'_>) -> Result<Va
             (cx.charge)(Charge::List(expr.args.len() * 8))?;
             evaluate_all(expr, cx).and_then(|keys| lookup(args, &keys, cx))
         }
-        _ => evaluate_all(expr, cx).and_then(|vals| apply(expr, op, args, &vals)),
+        _ => evaluate_all(expr, cx).and_then(|vals| apply(expr, op, args, &vals, cx)),
     }
 }
 
@@ -745,9 +747,37 @@ fn special(op: &str, args: &[Node], values: &Values) -> Result<Val, EvalError> {
     }
 }
 
+/// `concat`: the parts joined, in NFC. ASCII text is in NFC as it is. Any other is charged by its
+/// length before it is looked at, since its cost in `limitCost` does not depend on the length.
+#[inline(never)]
+fn join(parts: &[Val], cx: &mut Cx<'_>) -> Result<Val, EvalError> {
+    let (mut joined, mut points) = (String::new(), 0);
+    for part in parts {
+        let part = part.str()?;
+        points += part.chars().count();
+        // At most 4 code points make one of NFC, so the result has at least this many.
+        let least = points.div_ceil(4);
+        if least > MAX_STRING {
+            return Err(over_cap(least));
+        }
+        joined.push_str(part);
+    }
+    if joined.is_ascii() {
+        return capped(joined);
+    }
+    (cx.charge)(Charge::Text(points as u64))?;
+    capped(nfc(&joined))
+}
+
 /// A strict op on its arguments' values.
 #[inline(never)]
-fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val, EvalError> {
+fn apply(
+    expr: &Typed<'_>,
+    op: &str,
+    args: &[Node],
+    vals: &[Val],
+    cx: &mut Cx<'_>,
+) -> Result<Val, EvalError> {
     let int_result = expr.ty == Type::Integer;
     match (op, vals) {
         ("!", [a]) => Ok(Val::Boolean(!a.boolean()?)),
@@ -861,13 +891,7 @@ fn apply(expr: &Typed<'_>, op: &str, args: &[Node], vals: &[Val]) -> Result<Val,
         ("cos", [a]) => finite(math::cos(a.num()?)),
         ("tan", [a]) => finite(math::tan(a.num()?)),
         ("atan2", [y, x]) => finite(math::atan2(y.num()?, x.num()?)),
-        ("concat", parts) => {
-            let mut joined = String::new();
-            for p in parts {
-                joined.push_str(p.str()?);
-            }
-            capped(nfc(&joined))
-        }
+        ("concat", parts) => join(parts, cx),
         ("format", [x, _]) => match args.get(1).map(|a| &a.kind) {
             Some(NodeKind::Lit(Lit::String(pattern))) => format(x, pattern),
             _ => Err(unsupported("format without a pattern literal")),

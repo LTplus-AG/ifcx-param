@@ -6,9 +6,19 @@
   a ring. 0.5.0 had 668 and 1290, doubled from a measurement with 16. A definition whose Cost was just
   within `limitCost` may now fail to load. `difference` and `union` still weigh 1, now measured
   (`spec/limits.md`, Op weights; provisional, Annex C item 22).
+- `concat`: a text that is not ASCII counts 16 units per code point towards the watchdog on table scans,
+  1,000,000,000 units an instance. Past it the instance is pending. One instance can join 62,500,000 such
+  code points; no result changes (`spec/limits.md`, Watchdogs and per-file limits).
+- `definition`: bake meshes a `polygon` with the ears that its evaluation found, and a field path is written
+  out only where a failure or a pending instance names it. No mesh, digest or diagnostic changes.
+- `definition`: a check that an evaluation error reaches gives the new `Failure::CheckError`, which holds the
+  error, where it gave `Failure::Check` or `Failure::NestedCheck`. Its `Diagnostic` has the `code`, `path`,
+  `at` and `source` of the error beside `check`; one of a check that is false has `check` alone. The check
+  still fails, the marker still says `checkFailed`, and a flex case still expects no `error`
+  (`spec/evaluation.md`, Diagnostics; provisional, Annex C item 185).
 - `conformance`: a material or slot input of a vector is held to the patterns of its URI, pin, digest and
   the ids of its `values`. A `Records` file may hold `meshes`, which its examples place. `records.json` is
-  at 21, `lowering.json` at 257 and `resolution.json` at 455.
+  at 21, `file-limits.json` at 112, `lowering.json` at 257 and `resolution.json` at 458.
 - npm: an argument that is no string where a function takes one, such as an object as the `digest` of
   `typeNode`, is a `TypeError`. It was an error inside the wasm module. `representations` must be an array of
   strings.

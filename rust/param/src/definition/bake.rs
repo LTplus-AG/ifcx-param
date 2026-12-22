@@ -911,14 +911,25 @@ enum Sweep {
 /// A record's outline and sweep (`spec/ops.md`, Outlines and Solids): a block's corners from
 /// z0 to z1, an extrude's profile from 0 to `depth`, or a revolve's profile by its `angle`, as the
 /// profile's own frame places it. None for any other record. Without `caps` a placed polygonal
-/// outline has no ears: its points can be counted, but not meshed.
+/// outline has no ears: its points can be counted, but not meshed. The ears of a `polygon` are
+/// [`Record::ears`]; those of a rectangle are searched here.
 fn placed_outline(record: &Record, caps: bool) -> Option<(Outline, Sweep)> {
     let (mut outline, sweep) = unplaced_outline(record)?;
+    let capped = caps && !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
+    let ears = record.ears.as_ref().filter(|_| capped);
     let profile = record.get_member("profile");
     if let Some(frame) = profile.and_then(|p| p.get_member("frame")) {
-        let capped = caps && !matches!(sweep, Sweep::Angle(a) if a == std::f64::consts::TAU);
-        let cap = if capped { outline.ears() } else { Vec::new() };
+        let cap = match ears {
+            Some(ears) => ears.to_vec(),
+            None if capped => outline.ears(),
+            None => Vec::new(),
+        };
         outline = Placement::of(frame).outline(outline, cap);
+    } else if let (Some(ears), Outline::Polygon(points)) = (ears, &mut outline) {
+        outline = Outline::PlacedPolygon {
+            points: std::mem::take(points),
+            cap: ears.to_vec(),
+        };
     }
     Some((outline, sweep))
 }
@@ -1229,6 +1240,7 @@ pub(crate) fn triple(v: Option<&Value>) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::definition::record::Frames;
     use crate::jcs::canonical_string;
     use crate::kernel::{polygon, Steps};
 
@@ -1317,6 +1329,52 @@ mod tests {
             );
         }
         assert_eq!(child.write_attributes(&mut Full(text.len() + 1)), Ok(()));
+    }
+
+    /// The record of a `polygon` profile and its copies share the ears that evaluation found, and
+    /// bake makes the caps of them. The ears here are not those a search finds, which tells them
+    /// apart.
+    #[test]
+    fn a_polygon_is_meshed_with_the_ears_of_its_record() {
+        let point = |p: [f64; 2]| Value::Array(p.map(Value::Number).to_vec());
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let searched = Outline::Polygon(square.to_vec()).ears();
+        let ears = vec![[0, 1, 3], [1, 2, 3]];
+        assert_ne!(searched, ears);
+        let frame = Value::Object(BTreeMap::from([(
+            "origin".into(),
+            Value::Array([0.0; 3].map(Value::Number).to_vec()),
+        )]));
+        for frame in [None, Some(frame)] {
+            let mut profile = BTreeMap::from([
+                ("profile".to_string(), Value::String("polygon".into())),
+                (
+                    "points".to_string(),
+                    Value::Array(square.map(point).to_vec()),
+                ),
+            ]);
+            profile.extend(frame.map(|frame| ("frame".to_string(), frame)));
+            let mut record = Record {
+                members: BTreeMap::from([
+                    ("record".into(), Value::String("extrude".into())),
+                    ("depth".into(), Value::Number(1.0)),
+                    ("profile".into(), Value::Object(profile)),
+                ]),
+                frames: Frames::default(),
+                operands: None,
+                ears: Some(Arc::new(ears.clone())),
+            };
+            let copy = record.clone();
+            let of = |r: &Record| Arc::clone(r.ears.as_ref().expect("given"));
+            assert!(Arc::ptr_eq(&of(&record), &of(&copy)));
+            let cap = |record: &Record| {
+                let (outline, _) = placed_outline(record, true).expect("an extrude");
+                outline.ears()
+            };
+            assert_eq!(cap(&copy), ears);
+            record.ears = None;
+            assert_eq!(cap(&record), searched);
+        }
     }
 
     /// A flip or quarter turn about the origin rounds nothing, so every outline that is valid as

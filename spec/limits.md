@@ -5,8 +5,10 @@ Normative for v1.0 in the sense the [spec sketch](../docs/spec-sketch.md) gives 
 holds the resource profile of [ADR 0017](../docs/adr/0017-resource-limits.md): the counting rule of
 every limit, the static recurrence that bounds a definition's work, and boundary vectors generated
 from the table. Every number is provisional until it is calibrated on real content (Annex C item
-16). Kernel weights and watchdog values follow in M1a. Points decided after the first draft are
-listed under [Decisions](#decisions); this file and its vectors follow each.
+16). The [op weights](#op-weights) are measured. They leave out the kernel's work, which the kernel-steps
+watchdog and `limitOutput` bound. The [watchdog values](#watchdogs-and-per-file-limits) are placeholders.
+Points decided after the first draft are listed under [Decisions](#decisions); this file and its vectors
+follow each.
 
 ## Contents
 
@@ -118,7 +120,7 @@ nested ones), and literals and URIs, which are no names, can be copied as often.
 the live data a call adds, at most 384 MiB, so a call gives one answer whatever ran before it. What
 the caller holds open counts only once all live data passes 3 GiB of the 4 GiB a wasm module can
 address, which a call that starts at 2.6 GiB can reach. A watchdog is an implementation limit and is not
-conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values follow in M1a. A
+conformance-tested ([ADR 0017](../docs/adr/0017-resource-limits.md)); its values below are placeholders. A
 `polygon`'s self-intersection test and its ear clipping ([Outlines](ops.md#outlines)), and the
 self-intersection test of an outline its profile's own `at` has placed ([Cap triangulation](ops.md#cap-triangulation)), run in step 6
 and are charged to the kernel-steps watchdog, since `limitPoints` bounds their count but not their
@@ -126,7 +128,10 @@ work, which grows faster than the points (ruled 2026-12-11). A polygon near `lim
 therefore load and leave its instance pending: the comb of the `points-10000` vector does under
 the reference evaluator, while one of 3,000 points takes under half the budget. What one step is, is the
 implementation's; the reference evaluator charges one per point or corner an ear test reads and one
-per pair of edges compared. When
+per pair of edges compared. The reference evaluator has a watchdog of its own on tables and text,
+1,000,000,000 units per instance: it counts the units of each `lookup` it evaluates, the values a `use`
+compares with tables, and 16 units per code point of each text that `concat` joins and that is not ASCII.
+So one instance can join 62,500,000 such code points, for example 625,000 labels of 100 each. When
 a per-file limit or the per-file wall time is exceeded the evaluator stops and reports a
 diagnostic: instances already evaluated keep their results; the instance being evaluated loses its
 partial results and, like the remaining ones, keeps its stored geometry and is
@@ -643,9 +648,9 @@ case has:
 * `expect`: `instances`, the outcome of each in evaluation order, and `stopped` when a per-file
   limit was exceeded: the `limit` and the `path` of the instance being evaluated. An outcome is the
   `path` and a `status`: `evaluated` with `vertices`, the points of all its meshes, those of its
-  generated children included; `failed` with the `code`, which a failed check has not, and with `slot`, the slot input whose
-  slot key a charge of step 4 names, if it names one ([Diagnostics](evaluation.md#diagnostics)); or
-  `pending`.
+  generated children included; `failed` with the `code`, which is absent for a failed check, also one
+  that an error reached, and with `slot`, the slot input whose slot key a charge of step 4 names, if
+  it names one ([Diagnostics](evaluation.md#diagnostics)); or `pending`.
 
 `tools/file-limits.mjs` generates the file. In CI it checks that the file is what it generates and
 counts each case again: it walks the ops with the example tools' evaluator and the meshes of
@@ -695,6 +700,9 @@ and one past it by the least a charge can add. In every case past the limit but 
 * `slot-cost-mixed`: the same for a candidate that also has an inline table, a table that pins a data
   package and a `cutOut` envelope. The `use` pays for the package and not for the inline table, and the
   `cutOut` counts as its `extrude` and `circle`;
+* `slot-cost-operands`: the same for a candidate with a `union` of two operands, which count 1 each, and
+  with an iteration, an entry and a port that hold nothing to count, so they count 1 each. The `union`
+  stands in a `group` whose `when` is false, so it needs no kernel;
 * `slot-boolean-depth`: `limitBooleanDepth` in step 4, by a `union` of a slot `use` whose candidate chains
   unions and loads on its own. They stand in a `group` whose `when` is false, so they count but need no kernel;
 * `slot-nodes`: `limitUseCount` in step 4 by the nodes, not by the uses expanded;

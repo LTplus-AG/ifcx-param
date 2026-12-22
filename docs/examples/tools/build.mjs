@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   jcs, sha, digestOf, uuidv5, URL_NS, ID_NS, lower, evaluationDigest, packageEvaluationProjection, inputsHash,
-  bakedNode, definitionKey, si, box, merge, translate, cylinderZ, hollowBend, usdMesh, stats, globalId,
+  bakedNode, definitionKey, si, box, merge, translate, cylinderDown, hollowBend, usdMesh, stats, globalId,
   effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMeshes, ROLE_FIELD, sourcePreimage, isWritten, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
 } from './lib.mjs';
 
@@ -217,11 +217,11 @@ say('\n== catalog-products.ifcx (v1.0)');
       ...evalProperties(basin, ev),
       ...rowProps,
     };
-    // Bake: bowl block and waste tail cylinder (sketch, worked example), plus the two envelopes.
+    // Bake: bowl block and waste tail (sketch, worked example) by the mesh rules, plus the two envelopes.
     const g = refReader(ev);
     const w = g('width'); const d = g('depth'); const bh = g('bowlHeight'); const wd = g('wasteDiameter');
-    const wasteY = g('wasteY'); const tailBottom = g('tailBottom');
-    const mesh = usdMesh(merge(box(-w / 2, w / 2, -d, 0, -bh, 0), cylinderZ(0, wasteY, tailBottom, -bh, wd / 2, 32)));
+    const wasteY = g('wasteY');
+    const mesh = usdMesh(merge(box(-w / 2, w / 2, -d, 0, -bh, 0), cylinderDown(0, wasteY, -bh, g('tailLength'), wd / 2, 32)));
     meshReport(`basin ${rowId} Body`, mesh);
     const baked = { Body: bakedNode({ 'usd::usdgeom::mesh': mesh }, { material: P.ceramic }), ...bakeEnvelopes(basin, ev, `basin ${rowId}`, profile) };
     for (const [k, b] of Object.entries(baked)) say(`  basin ${rowId} ${k} outputDigest ${b.outputDigest} path ${b.path}`);

@@ -258,8 +258,8 @@ fn example_input(file: &Value) -> Value {
     ])
 }
 
-/// The example file, written again from its inputs, is the same file but for the evaluator it names and
-/// its `Body` meshes, which the example draws in its own way (`docs/examples/tools/README.md`).
+/// The example file, written again from its inputs, is the same file, meshes and digests included, but
+/// for the evaluator it names.
 #[test]
 fn the_example_is_written_again() {
     let example = parse(EXAMPLE).expect("JSON");
@@ -275,32 +275,16 @@ fn the_example_is_written_again() {
     }
 
     let (ours, theirs) = (nodes(&file), nodes(&example));
-    let is_body = |n: &Value| has(n, "ifcxparam::baked") && !has(n, "usd::usdgeom::visibility");
-    let compared = |n: &Value| {
-        let derived = ["attributes", "ifcxparam::derived"];
-        let n = without(n, &[derived[0], derived[1], "evaluator"]);
-        let n = without(&n, &[derived[0], derived[1], "outputDigest", "Body"]);
-        canon(&without(&n, &["children", "Body"]))
-    };
-    let rest = |nodes: &BTreeMap<&str, &Value>| -> BTreeMap<String, String> {
-        let rest = nodes.iter().filter(|(_, n)| !is_body(n));
-        rest.map(|(path, n)| ((*path).to_string(), compared(n)))
+    let compared = |nodes: &BTreeMap<&str, &Value>| -> BTreeMap<String, String> {
+        let evaluator = ["attributes", "ifcxparam::derived", "evaluator"];
+        let nodes = nodes.iter();
+        nodes
+            .map(|(path, n)| ((*path).to_string(), canon(&without(n, &evaluator))))
             .collect()
     };
-    assert_eq!(rest(&ours), rest(&theirs));
-    let bodies = |nodes: &BTreeMap<&str, &Value>| nodes.values().filter(|n| is_body(n)).count();
-    // Two basins, one elbow: the occurrences of one type share their baked nodes.
-    assert_eq!((bodies(&ours), bodies(&theirs)), (3, 3));
+    assert_eq!(compared(&ours), compared(&theirs));
     for node in ours.values().filter(|n| has(n, "ifcxparam::derived")) {
         let record = member(node, &["attributes", "ifcxparam::derived"]);
-        let body = text(member(record, &["outputDigest", "Body"]));
-        let path = text(member(node, &["children", "Body"]));
-        assert_eq!(path, baked_node_path(body));
-        let baked = member(
-            ours[path],
-            &["attributes", "ifcxparam::baked", "outputDigest"],
-        );
-        assert_eq!(text(baked), body);
         let evaluator = format!("ifcx-param@{}", ifcx_param::VERSION);
         assert_eq!(text(member(record, &["evaluator"])), evaluator);
     }

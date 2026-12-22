@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use common::{canon, get, NoKernel};
+use common::{canon, entries, get, items, NoKernel};
 
 use ifcx_param::definition::{
     check_ports, stale_marker, BakeError, Definition, Evaluation, Failure, LoadError, Stamp,
@@ -209,9 +209,89 @@ fn find_use<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
     }
 }
 
-/// The basin B600 in catalog-products.ifcx: its derived record's ports, dependencies and
-/// sourceHash, and its envelopes, blocks baked by the mesh rules. Its `Body` tail predates the
-/// mesh rules (`spec/ops.md`, Status of the meshes), so that digest is pinned instead.
+/// Every product in catalog-products.ifcx, evaluated from the values its nodes store: a new bake
+/// gives the stored children, their paths, meshes and digests, and the stored `sourceHash`. A change
+/// of the mesh rules or of the file that leaves the other behind fails here.
+#[test]
+fn the_catalog_products_bake_as_stored() {
+    let carrier = parse(CARRIERS[0]).expect("parses");
+    let nodes = items(get(&carrier, "data"));
+    let node = |path: &str| {
+        let found = nodes.iter().find(|n| text(get(n, "path")) == path);
+        found.unwrap_or_else(|| panic!("no node {path}"))
+    };
+    let attribute = |n: &Value, key: &str| get(n, "attributes").and_then(|a| get(a, key)).cloned();
+    let profile = nodes
+        .iter()
+        .find_map(|n| attribute(n, "ifcxparam::bakeProfile"))
+        .expect("the project's bake profile");
+    let profile: Vec<String> = items(get(&profile, "representations"))
+        .iter()
+        .map(|r| text(Some(r)).to_string())
+        .collect();
+    let resolve = |pin: &str, _: &str| Some(canon(&document(pin)));
+    let mut names = Vec::new();
+    for product in nodes {
+        let Some(derived) = attribute(product, "ifcxparam::derived") else {
+            continue;
+        };
+        let path = text(get(product, "path"));
+        let types = entries(get(product, "inherits"));
+        let [(_, ty)] = types.as_slice() else {
+            panic!("{path}: one type")
+        };
+        let ty = node(text(Some(ty)));
+        let mut given = BTreeMap::new();
+        for n in [ty, product] {
+            for (key, value) in entries(get(n, "attributes")) {
+                if let Some(value_key) = key.strip_prefix("ifcxparam::value::") {
+                    let id = value_key.rsplit("::").next().expect("an input id");
+                    given.insert(id.to_string(), value.clone());
+                }
+            }
+        }
+        let pin = attribute(ty, "ifcxparam::ref").expect("a definition");
+        let doc = document(text(get(&pin, "definition")));
+        let eval = Definition::load_with(&canon(&doc), &resolve)
+            .expect("loads")
+            .evaluate(&given, &profile)
+            .expect("evaluates");
+        assert_eq!(
+            eval.source_hash(),
+            text(get(&derived, "sourceHash")),
+            "{path}"
+        );
+        let bake = eval.bake(&mut NoKernel).expect("bakes");
+        let stored = entries(get(product, "children"));
+        assert_eq!(stored.len(), bake.children().len(), "{path}");
+        for (name, stored_path) in stored {
+            let child = &bake.children()[name];
+            assert_eq!(child.path, text(Some(stored_path)), "{path} {name}");
+            let digest = get(&derived, "outputDigest").and_then(|d| get(d, name));
+            assert_eq!(child.output_digest, text(digest), "{path} {name}");
+            let stored = node(&child.path);
+            assert_eq!(
+                canon(&Value::Object(child.to_attributes())),
+                get(stored, "attributes").map(canon).unwrap_or_default(),
+                "{path} {name}"
+            );
+            let inherits: BTreeMap<String, String> = entries(get(stored, "inherits"))
+                .into_iter()
+                .map(|(edge, to)| (edge.clone(), text(Some(to)).to_string()))
+                .collect();
+            assert_eq!(child.inherits, inherits, "{path} {name}");
+            names.push(name.clone());
+        }
+    }
+    names.sort();
+    let of = |name: &str| names.iter().filter(|n| *n == name).count();
+    // Three basins with two envelopes each, and the elbow.
+    let counts = ["Body", "Clearance.functional", "Clearance.installation"].map(of);
+    assert_eq!((names.len(), counts), (10, [4, 3, 3]));
+}
+
+/// The basin B600 in catalog-products.ifcx: its derived record, and the digest of its `Body`, which
+/// is the same on every target (ADR 0004).
 #[test]
 fn the_basin_bakes_as_the_example() {
     let eval = source_case("basin B600 (catalog-products.ifcx)");
@@ -238,21 +318,13 @@ fn the_basin_bakes_as_the_example() {
         "dependencies",
         "ports",
         "portsDigest",
+        "outputDigest",
         "evaluator",
         "language",
     ] {
         assert_eq!(get(&got, m).map(canon), get(&want, m).map(canon), "{m}");
     }
     assert!(get(&got, "context").is_none());
-    let digests = |r: &Value| get(r, "outputDigest").map(canon).unwrap_or_default();
-    let mut stored = parse(&digests(&want)).expect("parses");
-    let mut ours = parse(&digests(&got)).expect("parses");
-    for d in [&mut stored, &mut ours] {
-        if let Value::Object(m) = d {
-            m.remove("Body");
-        }
-    }
-    assert_eq!(canon(&ours), canon(&stored), "the envelopes");
     let Some(Value::Object(clearance)) = bake.children()["Clearance.functional"]
         .to_attributes()
         .remove("usd::usdgeom::visibility")
@@ -809,6 +881,12 @@ fn markers_carry_registry_reasons() {
         m(evaluation("divisionByZero").marker()),
         failed("divisionByZero")
     );
+    let reached = Failure::CheckError {
+        site: String::new(),
+        id: "fits".into(),
+        error: Box::new(evaluation("divisionByZero")),
+    };
+    assert_eq!(m(reached.marker()), failed("checkFailed"));
     let unsupported = Failure::Unsupported {
         path: "#/derived/a/expr".into(),
         what: "a construct".into(),

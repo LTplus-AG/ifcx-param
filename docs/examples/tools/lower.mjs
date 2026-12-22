@@ -713,10 +713,13 @@ function loadChecks(d, checkNames) {
   }
   for (const [id, a] of Object.entries(d.interface?.anchors || {})) closed(a, ['point', ...TEXT_MEMBERS], `interface.anchors.${id}`);
   // A lookup or property column has a value type; an input column takes its input's type, and any
-  // other column states one only optionally.
+  // other column states one only optionally. A property column names its property and that one's URI.
   const columns = [['columns', d.columns], ...Object.entries(d.tables || {}).map(([t, x]) => [`tables.${t}.columns`, x.columns])];
   for (const [where, cols] of columns) for (const [id, c] of Object.entries(cols || {})) {
     if (Object.hasOwn(c, 'type') || c.role === 'lookup' || c.role === 'property') valueType(c.type, `${where}.${id}`);
+    if (c.role !== 'property') continue;
+    if (typeof c.property !== 'string') throw new Error(`${where}.${id}: a property column needs a property`);
+    https(c.uri, `${where}.${id}.uri`);
   }
   // The other rules of tables and of a package by itself: roles, cells, unique keys and limitTable.
   const [bad] = d.kind === 'package' ? packageErrors(d) : inlineTableErrors(d);

@@ -32,13 +32,31 @@ The code and outputs of these runs are not published, and none is an outside rev
   hand each failed. What each schema deprecates was read from the pages of all 134 settable classes, their types and their
   enumerations. Rule PSE001 cannot check `Pset_ElectricalDeviceCommon` in IFC4. A tread of the stair example, an `IfcMember`
   directly below an `IfcStair`, gives a warning of rule BLT003 that is not on the list; this is open until M2 bakes that
-  definition. The products in `reference/` were
-  not exported, since no baked file of them exists yet.
+  definition. The products in `reference/` were exported in a run of their own, below.
 - **IDS and script, 2026-12-22.** [make-ids.mjs](examples/tools/make-ids.mjs) wrote an IDS for 61 inputs: the
   54 that export without an error in both schemas or one, and seven with a part that must not be exported.
   buildingSMART's `ids-tool` 1.0.126 found no fault in them, and ifctester 0.9.0 passed the exports of each. Of the 51
   faults of [broken-exports.mjs](examples/tools/broken-exports.mjs), in both schemas, the script found all, and
   ifctester the 25 that the IDS states. The script also noticed each of about 3,500 changes of one parameter of the two expected files.
+- **Expected files checked again, 2026-12-22.** The basins' meshes in [expected/](examples/expected) changed after the two
+  runs above, so both IFC files were run again, with the files of commit `758a2d92`. `validate-ifc.py` at the same pinned
+  versions, with Python 3.12.13: 106 rules on each file, no error, 3 warnings for IFC4 (GRF003 once, IFC106 twice) and 7 for IFC4.3 (the
+  same and IFC430 four times), all listed. ifctester 0.9.0 with ifcopenshell 0.9.0.post1: all 28 specifications with 208
+  requirements pass for each file. `ids-tool` 1.0.126 found no fault in the IDS. This is no run of the validation service itself.
+- **Reference products exported, 2026-12-22.** The reference exporter wrote 8 files, IFC4 and IFC4.3 for each of four baked
+  files: the charging device, the duct valve and the expansion vessel of [reference/](../reference/README.md), ten rows
+  each, and the wall basin, three rows. The baked files come from the batch command of ifc-lite's importer, with ifc-lite's
+  kernel and a build of `ifcx-param` 0.5.0 from before its release. That command is not released, and neither its files nor
+  the exports are in this repository.
+  With the tools of commit `758a2d92`:
+  - The export gave no error. The definition of the vessel names one standard property for the volume in each schema. The nine
+    vessels with a volume have the one of the target schema, and the export reported the other one as not in it.
+  - `verify.mjs` found no fault in the four IFCX files, and `check-ifc.mjs` none in the eight exports.
+  - `validate-ifc.py` at the same pinned versions: 106 rules on each file, no error and no unlisted warning. Rule PSE001 did
+    not check `Pset_ElectricalDeviceCommon` in the IFC4 file of the charging device.
+  - `ids-tool` 1.0.126 found no fault in the four IDS files, and ifctester 0.9.0 passed the eight exports.
+
+  Not run: the validation service itself, and an export with an evaluator.
 - **ifc-lite parser.** Beyond the `check-ifclite.mjs` run in
   [examples/README.md](examples/README.md), a further run of ifc-lite's IFCX parser read both
   files with no warnings and gave the same result with the two files loaded in either order.

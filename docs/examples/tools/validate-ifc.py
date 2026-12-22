@@ -6,12 +6,14 @@ and the rules of ifc-gherkin-rules, and ours for deprecated attributes (../../ex
 
     python validate-ifc.py --rules <ifc-gherkin-rules checkout> --service <validate checkout> <file.ifc>...
 
-Exits 1 on an error, on a rule that did not run to its end, and on a warning that EXPECTED does not list.
+Exits 1 on an error, on a rule that did not run to its end, and on a warning that EXPECTED does not list. Two rules
+stop by a fault of their own, PSE001 at some property sets and GEM113 at arcs: what it does then is on that page too.
 """
 import argparse
 import base64
 import csv
 import json
+import math
 import os
 import subprocess
 import sys
@@ -78,18 +80,47 @@ def unreadable(rules, schema):
                 yield row['Name']
 
 
-def check_rules(path, args, only=()):
-    import ifcopenshell
-    with tempfile.TemporaryDirectory() as folder:
-        report = os.path.join(folder, 'report.json')
-        run = python('-m', 'behave', '--tags=-disabled', *only, '--define', f'input={path}', '-f', 'outcome_embedding_json', '-o', report, cwd=args.rules)
-        try:
-            with open(report, encoding='utf-8') as f:
-                features = json.load(f)
-        except (OSError, ValueError):
-            return [f'rules: they did not run: {run.stderr[-400:]}']
-    model = ifcopenshell.open(path)
-    problems, warnings, ran = [], {}, 0
+def stopped(step):
+    """Whether a step of a rule broke. One that fails without an outcome did, and did not find a fault."""
+    result = step.get('result') or {}
+    return result.get('status') == 'undefined' or (result.get('status') == 'failed' and 'ValidationOutcome(' not in ''.join(result.get('error_message') or []))
+
+
+def stopped_at_arc(rule, step):
+    """Whether this is the fault of rule GEM113 at the pinned commit: it stops at the first IfcArcIndex of any file. No other stop is one."""
+    return rule == 'GEM113' and step['result']['status'] == 'failed' and (step['result'].get('error_message') or [''])[-1] == 'TypeError: Line() takes no arguments'
+
+
+def check_arcs(model):
+    """What GEM113 is there for, by our own code: (number of arcs, those whose middle point lies on the line through their ends)."""
+    precision = max((c.Precision for c in model.by_type('IfcGeometricRepresentationContext', False) if c.Precision), default=1e-5)
+    count, problems = 0, []
+    for curve in model.by_type('IfcIndexedPolyCurve'):
+        points = curve.Points.CoordList
+        for segment in curve.Segments or ():
+            if not segment.is_a('IfcArcIndex'):
+                continue
+            count += 1
+            indices = segment.wrappedValue
+            arc = f'GEM113, by this script: arc {tuple(indices)} of #{curve.id()}'
+            if len(indices) != 3 or not all(1 <= i <= len(points) for i in indices):
+                problems.append(f'{arc} does not name three points')
+                continue
+            start, middle, end = (points[i - 1] for i in indices)
+            chord = math.dist(start, end)
+            if chord < precision:
+                problems.append(f'{arc} ends where it starts')
+                continue
+            along = sum((m - s) * (e - s) for s, m, e in zip(start, middle, end)) / chord
+            rise = math.hypot(*((m - s) - along * (e - s) / chord for s, m, e in zip(start, middle, end)))
+            if rise < precision:
+                problems.append(f'{arc} is straight: its middle point is {rise:.3g} from the line through its ends, and the precision is {precision:g}')
+    return count, problems
+
+
+def read_report(features, model):
+    """The report of the rules: (problems, listed warnings by rule, number of arcs checked here or None)."""
+    problems, warnings, ran, arcs = [], {}, 0, None
     for feature in features:
         rule = feature['name'][:6]
         for scenario in feature.get('elements', []):
@@ -106,15 +137,33 @@ def check_rules(path, args, only=()):
                     else:
                         problems.append(f"{rule}: {outcome['severity'].lower()} on #{outcome['inst']} {entity}: {outcome['expected']}, observed {outcome['observed']}")
             for step in scenario.get('steps', []):
-                status = (step.get('result') or {}).get('status')
-                ran += status == 'passed'
-                # A step that fails without an outcome is a rule that broke, not one that passed.
-                if status == 'undefined' or (status == 'failed' and 'ValidationOutcome(' not in ''.join(step['result'].get('error_message') or [])):
+                ran += (step.get('result') or {}).get('status') == 'passed'
+                if stopped(step) and stopped_at_arc(rule, step):
+                    arcs, straight = check_arcs(model)
+                    problems += straight
+                elif stopped(step):
                     problems.append(f"{rule}: did not run to its end: {scenario['name']}: {step['name']}")
     if not ran:
         problems.append('rules: none ran')
+    return problems, warnings, arcs
+
+
+def check_rules(path, args, only=()):
+    import ifcopenshell
+    with tempfile.TemporaryDirectory() as folder:
+        report = os.path.join(folder, 'report.json')
+        run = python('-m', 'behave', '--tags=-disabled', *only, '--define', f'input={path}', '-f', 'outcome_embedding_json', '-o', report, cwd=args.rules)
+        try:
+            with open(report, encoding='utf-8') as f:
+                features = json.load(f)
+        except (OSError, ValueError):
+            return [f'rules: they did not run: {run.stderr[-400:]}']
+    model = ifcopenshell.open(path)
+    problems, warnings, arcs = read_report(features, model)
     if only:
         return problems
+    if arcs is not None:
+        print(f"{os.path.basename(path)}: GEM113 stopped at an arc, a fault of the rule; this script checked the {arcs} arcs of the file instead")
     used = {s.Name for s in model.by_type('IfcPropertySet')}
     hidden = [name for name in unreadable(args.rules, model.schema) if name in used]
     if hidden:

@@ -507,16 +507,17 @@ decides no pass. So are those of a representation whose booleans need no kernel 
 ([Geometry calls](#geometry-calls); provisional, Annex C item 132). A mesh with
 the result of a kernel call in it stays kernel-specific.
 
-The examples: the elbow `Body` at every allowed angle and the basin bowl follow these rules except
-that they use V8's trig (see the end of this paragraph); `tools/vectors.mjs` checks the rules, with
-V8's trig, against the example tools. The basin's tail does not: it was baked under the earlier placeholder, which read the
-ring direction and the first level in the object frame, so its ring runs towards object +y from the
-lower end, where these rules start at the profile plane and run towards local +y (object −y). The
+The examples: every mesh in [catalog-products.ifcx](../docs/examples/catalog-products.ifcx), of the
+basins and of the elbow, is the one these rules give. A test of the crate bakes each stored product
+again and compares it point by point. The example tools use V8's trig (see the end of this paragraph);
+`tools/vectors.mjs` checks the elbow at every allowed angle, the basin bowl and the basin's tail, with
+V8's trig, against these rules. The
 window and wall meshes in [casement-in-wall.ifcx](../docs/examples/casement-in-wall.ifcx) are
 assembled from boxes and do not follow them, but the handle `Body` there (three blocks) does in
-point and triangle order, which `tools/vectors.mjs` checks. The examples use V8's `sin` and `cos`,
-not the pinned functions, so their meshes may differ from these rules in coordinates and, where a
-cap's ear clipping reads those coordinates, in triangle order.
+point and triangle order, which `tools/vectors.mjs` checks. The example tools use V8's `sin` and `cos`,
+not the pinned functions, so a mesh they make may differ from these rules in coordinates and, where a
+cap's ear clipping reads those coordinates, in triangle order. The stored meshes of the catalog file
+do not differ.
 
 ## Vectors
 
@@ -542,7 +543,8 @@ item 99).
 * **O1.** An `extrude` or `revolve` whose profile's `when` is false gives an empty result, like any
   op whose `when` is false. Ruled 2026-12-11: the op's own conditions still hold, so a `revolve`'s
   `angle` outside (0, 360 deg] is `revolveAngle` even then, as an `extrude`'s `depth` is
-  `nonPositiveSize`; only the profile and the x < 0 test are skipped
+  `nonPositiveSize`; only the profile and its two tests against the axis are skipped, x < 0 and all of
+  it on the axis
   ([resolution.json](vectors/resolution.json), `revolve-angle-false-profile-when`).
 * **O2.** An `of` names only ops of the same representation entry in the same scope as the
   boolean; an op in another entry, an op inside a `repeat` body or a `switch` case named from

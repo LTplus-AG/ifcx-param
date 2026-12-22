@@ -17,6 +17,7 @@ class Diagnostic(TypedDict, total=False):
     """The members of ``spec/evaluation.md``, Diagnostics, that apply."""
 
     kind: Literal["load", "evaluation", "validation"]
+    #: A registry code; absent for a check that is false. Beside ``check`` it is the error that reached the check.
     code: str
     path: str
     at: str
@@ -86,7 +87,7 @@ Outcomes = dict[str, Literal["pass", "fail"]]
 
 class FlexValues(Report):
     """Each derived value and check that evaluated, and the outputs of an instance that evaluated. A check of
-    severity ``warning`` that fails is only in ``checks``."""
+    severity ``warning`` that is false is only in ``checks``."""
 
     derived: dict[str, Any]
     checks: Outcomes

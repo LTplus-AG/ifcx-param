@@ -607,6 +607,49 @@ fn a_flex_case_that_fails_a_check_has_no_geometry() {
     assert_eq!(get(&case(&silent), "mismatches"), Some(&at));
 }
 
+/// A check that an evaluation error reaches fails as one that is false does. Its diagnostic also has
+/// the error's code, paths and place in the text, and a flex case expects no `error` for it.
+#[test]
+fn a_check_that_cannot_be_computed_names_its_error() {
+    let text = |case: &str| {
+        source(&format!(
+            r#""derived": {{"share": {{"type": "dimensionless", "expr": "= 1 m / (w - 2 m)"}}}},
+            "checks": {{"small": {{"expr": "= share < 2", "severity": "error", "message": {{"en": "small"}}}}}},
+            "flex": [{case}]"#
+        ))
+    };
+    let given = r#""values": {"w": {"q": "2", "u": "m"}}"#;
+    let right =
+        format!(r#"{{{given}, "expect": {{"checks": {{"small": "fail"}}, "geometry": "none"}}}}"#);
+    let doc = load(&text(&right));
+    let flex = doc.flex(&values(r#"{"w": {"q": "2", "u": "m"}}"#), &[]);
+    assert_eq!(flex.checks().get("small"), Some(&false));
+    let [d] = &flex.diagnostics()[..] else {
+        panic!("one diagnostic")
+    };
+    let members = [&d.path, &d.at, &d.check].map(|m| m.as_deref().unwrap_or_default());
+    assert_eq!(
+        (d.kind, d.code),
+        (Some("evaluation"), Some("divisionByZero"))
+    );
+    assert_eq!(
+        members,
+        ["#/derived/share/expr", "#/checks/small", "#/checks/small"]
+    );
+    let source = d.source.as_ref().expect("the place in the text");
+    assert_eq!(source.pointer, "/derived/share/expr");
+    assert_eq!(
+        d.message,
+        "check small cannot be computed: divisionByZero at #/derived/share/expr, read at #/checks/small"
+    );
+    let result = doc.run_case(0, &nowhere, usize::MAX).unwrap();
+    assert_eq!(get(&result, "pass"), Some(&Value::Bool(true)), "{result:?}");
+    let coded = right.replace(r#""checks""#, r#""error": "divisionByZero", "checks""#);
+    let result = load(&text(&coded)).run_case(0, &nowhere, usize::MAX);
+    let at = Value::Array(vec![Value::String("/error".into())]);
+    assert_eq!(get(&result.unwrap(), "mismatches"), Some(&at));
+}
+
 #[test]
 fn a_flex_case_value_the_definition_rejects_never_passes() {
     let r = case(

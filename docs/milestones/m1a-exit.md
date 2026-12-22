@@ -1,19 +1,22 @@
 # M1a exit record
 
 The [M1a exit criteria](../implementation.md#milestones) as checked on 2026-12-22, with ifc-lite at
-`a4e2a63887`. Trackers: [#34](https://github.com/LTplus-AG/ifcx-param/issues/34) and the ifc-lite
-pull requests [below](#m1a-pull-requests).
+`a4e2a63887`. Two fixes merged after that commit are named as such. Trackers:
+[#34](https://github.com/LTplus-AG/ifcx-param/issues/34) and the ifc-lite pull requests
+[below](#m1a-pull-requests).
 
 **M1a is open** on four points:
 
 - ifc-lite does not yet apply the limits that a reader checks before it parses an IFCX file. Their
-  conformance cases exist; the work comes with ifc-lite's move to `ifcx-param` 0.5.0;
+  conformance cases exist. `ifcx-param` 0.5.0 is on crates.io and npm, and ifc-lite has still to move
+  to it;
 - the watchdog values are placeholders;
-- the extension shape checks and the removal of a child in ifc-lite are not complete;
-- the cells that say **Pending** wait for a run or a merge and hold no result yet.
+- the extension shape checks in ifc-lite are not complete;
+- the cells that say **Pending** wait for the video or a merge and hold no result yet.
 
 The [open M1a items](#open-m1a-items) name the owners. This record describes `main` with the pull
-requests after #99 merged. Rules marked provisional in
+requests after #99 merged; what M1b and M1d still need is in the [M1b](m1b-exit.md) and
+[M1d](m1d-exit.md) records. Rules marked provisional in
 [Annex C](../spec-sketch.md#annex-c-open-items) still wait for the maintainer, among them the measured
 op weights (item 22) and the bound of the frame axis test (item 35).
 
@@ -21,21 +24,41 @@ op weights (item 22) and the bound of the frame axis test (item 35).
 |---|---|---|
 | A definition without tables renders as instances via `loadFile` at `models.size` 1 and N | Met | `useIfcFederation.paramSlice.test.tsx` in ifc-lite ([#13285](https://github.com/LTplus-AG/ifc-lite/pull/13285)): the sample loads its stored bake at size 1, and a stale file added after another model is evaluated again at size 2. N is tested as 2. It uses the real loader, worker client and wasm, with the worker body run in process, and skips when the wasm is not built. Taken from the test and the pull request, not run again for this record. |
 | Stale detection by `inputsHash` without an evaluator | Met | `evaluator.test.ts`, "compares the stamp when reading baked-only", and `inputs-hash.test.ts` in ifc-lite ([#13188](https://github.com/LTplus-AG/ifc-lite/pull/13188)). Not run again for this record. |
-| Rust passes the record suite for M1a scope | **Pending** | [Conformance counts](#conformance-counts). |
+| Rust passes the record suite for M1a scope | Met | [Conformance counts](#conformance-counts). |
 | Every M1a semantic limit has a case | Met | Every limit of [the table](../../spec/limits.md#the-table) but `limitListLength`, which belongs to 1.2, has cases at its number and one past it: load and evaluation limits in [limits.json](../../spec/vectors/limits.json) or [file-limits.json](../../spec/vectors/file-limits.json), and the limits before parsing in [intake.json](../../spec/vectors/intake.json). No reader has run the intake cases yet: this repository generates their files and counts them again, and the crate reads no IFCX file. |
 | `catalog-products.ifcx` read baked-only: `DefinesByType` for its MEP types, verifier passes, zero reference validator errors | Met | [Below](#catalog-products-read-baked-only). |
 | Nothing here needs M1b | Met | No criterion above evaluates a data package. `catalog-products.ifcx` names one, and is only read. |
 
 ## Conformance counts
 
-`cargo test -p ifcx-param --locked --test conformance -- --nocapture` at the commit of `main` that
-holds all pull requests of this milestone.
+`cargo test -p ifcx-param --locked --test conformance -- --nocapture` on the
+files of `main` as they are without the text of the exit records.
 
 | | |
 |---|---|
-| Commit | **Pending** |
-| CI run | **Pending** |
-| Counts per file | **Pending** |
+| Commit | `758a2d92`, a test commit on #118 with those files |
+| CI run | [51048875517](https://github.com/LTplus-AG/ifcx-param/actions/runs/51048875517), all jobs passed |
+
+These are the files that hold the suite. The job "Rust native (ubuntu-latest)" of the run prints the
+counts, and prints `intake.json` a second time with its medium files. "Not yet" there counts the files
+that the run does not build because of their size.
+
+| File | Run | Pass | Fail | Not yet |
+|---|---|---|---|---|
+| `builtins.json` | 108 | 108 | 0 | 0 |
+| `file-limits.json` | 112 | 112 | 0 | 0 |
+| `hashes.json` | 203 | 203 | 0 | 0 |
+| `identity.json` | 23 | 23 | 0 | 0 |
+| `intake.json` | 99 | 99 | 0 | 14 |
+| `intake.json`, medium files too | 109 | 109 | 0 | 4 |
+| `limits.json` | 123 | 123 | 0 | 0 |
+| `load.json` | 125 | 125 | 0 | 0 |
+| `lowering.json` | 257 | 257 | 0 | 0 |
+| `meshes.json` | 135 | 135 | 0 | 0 |
+| `numerics.json` | 185 | 185 | 0 | 0 |
+| `records.json` | 21 | 21 | 0 | 0 |
+| `resolution.json` | 458 | 458 | 0 | 0 |
+| `transforms.json` | 39 | 39 | 0 | 0 |
 
 ## catalog-products read baked-only
 
@@ -56,8 +79,9 @@ resolve before M1b.
 
 ## Demo video
 
-**Pending**, and it needs a person. One take in a released build of the viewer, with the version
-visible, that shows:
+**Pending**: no recording exists yet. A script drives the released viewer and records it, and the
+maintainer watches the recording before it is linked here. It is one take, with the version of the
+viewer visible, that shows:
 
 1. `param-slice.ifcx` opened on its own: the products appear from their stored geometry.
 2. The layer `param-slice-lever-length.ifcx` added: the lever grows, and nothing else moves.
@@ -78,12 +102,14 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 - **A later error can hide behind a broken name.** An independent error inside an expression that
   reads a broken name is reported only once the name is fixed. No wrong result follows. Left for after
   v1.0.
-- **A removed child is still drawn in ifc-lite.** When a layer sets a child edge to `null`, the child
-  becomes a root and keeps its mesh, though a reader must not show it
-  ([Layering](../spec-sketch.md#ifcx-carrier)). `ifclite::deleted` works. Owner: ifc-lite 0.5.0
-  ([#14459](https://github.com/LTplus-AG/ifc-lite/issues/14459)).
+- **A removed child is still drawn in older versions of ifc-lite.** When a layer sets a child edge to
+  `null`, a reader must not show the child ([Layering](../spec-sketch.md#ifcx-carrier)). `@ifc-lite/ifcx` up
+  to 5.0.0 makes it a root that keeps its mesh. In `@ifc-lite/collab` up to 0.11.3, and so in the layer store
+  of the MCP server, it comes back with the next snapshot. ifc-lite's `main` has both fixes
+  ([#14482](https://github.com/LTplus-AG/ifc-lite/pull/14482),
+  [#14514](https://github.com/LTplus-AG/ifc-lite/pull/14514)).
 - **ifc-lite accepts a duplicate member name** in an IFCX file; the last one wins. The rule
-  (`duplicateMember`, Annex C item 161) and its cases exist. Owner: ifc-lite 0.5.0.
+  (`duplicateMember`, Annex C item 161) and its cases exist. Owner: ifc-lite, with its move to 0.5.0.
 - **`childValue` has no implementation in the crate**, and no vectors
   ([V5](../../spec/value-resolution.md#decisions)). The example tool `verify.mjs` checks it.
 
@@ -91,17 +117,16 @@ Booleans are not part of it: ifc-lite bakes them from 0.5.0 on.
 
 | Item | Owner |
 |---|---|
-| Limits applied before parsing, and duplicate member names, tested with [intake.json](../../spec/vectors/intake.json) | ifc-lite 0.5.0 |
-| Children removed with `null` ([#14459](https://github.com/LTplus-AG/ifc-lite/issues/14459)) | ifc-lite 0.5.0 |
-| Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)): **partly met**. The crate checks the stored values, slot values, `ref`, `row` and `catalog` of a node, with cases for `valueType`, `enumMember`, `undeclaredKey` and the others in [resolution.json](../../spec/vectors/resolution.json). ifc-lite checks the pin, undeclared keys, `*Type` edges and the baked bodies when it reads a file. It does not check a stored value's type before an evaluation, nor the members of the derived record beyond those it reads. | ifc-lite 0.5.0 |
-| Watchdog values (Annex C item 16): [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) has placeholders. The crate enforces the kernel steps and its own bound on lookup scans, and gives a hook for the rest, which the npm package uses for memory | kernel steps: this repository; memory and wall time: ifc-lite 0.5.0 |
+| Limits applied before parsing, and duplicate member names, tested with [intake.json](../../spec/vectors/intake.json) | ifc-lite, with its move to 0.5.0 |
+| Extension shape checks ([ADR 0001](../adr/0001-ifcx-extension-namespace.md)): **partly met**. The crate checks the stored values, slot values, `ref`, `row` and `catalog` of a node, with cases for `valueType`, `enumMember`, `undeclaredKey` and the others in [resolution.json](../../spec/vectors/resolution.json). ifc-lite checks the pin, undeclared keys, `*Type` edges and the baked bodies when it reads a file. It does not check a stored value's type before an evaluation, nor the members of the derived record beyond those it reads. | ifc-lite, with its move to 0.5.0 |
+| Watchdog values (Annex C item 16): [Limits](../../spec/limits.md#watchdogs-and-per-file-limits) has placeholders. The crate enforces the kernel steps and its own bound on lookup scans and joined text, and gives a hook for the rest, which the npm package uses for memory | kernel steps: this repository; memory and wall time: ifc-lite, with its move to 0.5.0 |
 
 ## Open into later work
 
 | Item | Owner |
 |---|---|
 | `childValue`, with its vectors | the validator that evaluates, before v1.0 |
-| Ports of an object read only as baked: the rule, the `portsDigest` (Annex C items 10 and 146) and the crate's check exist; ifc-lite does not run the check yet | ifc-lite, M1b |
+| Ports of an object read only as baked: the rule, the `portsDigest` (Annex C items 10 and 146) and the crate's check exist; ifc-lite does not run the check yet ([M1b record](m1b-exit.md#open-m1b-items)) | ifc-lite, M1b |
 
 ## M1a pull requests
 
@@ -115,7 +140,24 @@ In this repository, in groups:
 | Value resolution, checks, limits | #53, #56, #58, #75, #76, #80, #82, #83, #85, #91, #99 |
 | Authoring tools, MCP server, skill, eval ([results](../../evals/results/2026-12-18.md)) | #79, #81, #88, #90, #93 |
 | Releases 0.3.0 and 0.4.0 | #44, #92 |
-| `difference` and `union`, value types, nested bounds and the pull requests after #99 | **Pending** |
+| `difference` and `union`, baked through the kernel | #100, #103 |
+| Value types, later versions of the schema descriptors, form of an expected quantity | #101, #104, #105 |
+| Bounded work: nested definitions, op weights, passed-on values | #108, #110 |
+| Pinned documents read once, frame axes, the unsupported constructs settled | #111, #115, #117 |
+| Frames and texts of records, limits before parsing, the first text of this record | #123 |
+| Time limit of an MCP call, example tools, rulings of 2026-12-22, CI | #114, #116, #119, #120 |
+| Round solids | #126 |
+| Operands of a boolean in `limitCost`, checks of the example tools, ETIM codes of the example basin | #127 |
+| Release 0.5.0 | #128 |
+| Vectors for mesh records, error codes and list order | #129 |
+| Research notes and ADR texts corrected, later work listed by release | #130 |
+| Members of later releases in a record, the node that holds a property | #134 |
+| Measured weights of round profiles and booleans | #135 |
+| Arguments of the npm package | #136 |
+| Joined text, ears of a polygon, diagnostics of checks, basins baked again by the mesh rules, the exit records | the pull request of this record |
+
+The pull requests after #99 for catalogue data are in the [M1b record](m1b-exit.md#m1b-pull-requests),
+those for the IFC export in the [M1d record](m1d-exit.md#m1d-pull-requests).
 
 In ifc-lite:
 
@@ -133,3 +175,5 @@ In ifc-lite:
 | Mismatched bakes visible, out of analysis and export | [#14357](https://github.com/LTplus-AG/ifc-lite/pull/14357) | `18bded39c2` |
 | One definition registry, edit locks on derived values only | [#14358](https://github.com/LTplus-AG/ifc-lite/pull/14358) | `9c7ec9b015` |
 | Units of IFCX measures | [#14378](https://github.com/LTplus-AG/ifc-lite/pull/14378) | `93ef908ca5` |
+| Children removed with `null`, merged after `a4e2a63887` | [#14482](https://github.com/LTplus-AG/ifc-lite/pull/14482) | `afb9c14653` |
+| The same in collaboration documents and MCP layers, merged after `a4e2a63887` | [#14514](https://github.com/LTplus-AG/ifc-lite/pull/14514) | `fd9c8d7238` |

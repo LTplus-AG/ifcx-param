@@ -26,12 +26,12 @@ export function merge(...ms) {
   return { points, faces };
 }
 export const translate = (m, dx, dy, dz) => ({ points: m.points.map(([x, y, z]) => [x + dx, y + dy, z + dz]), faces: m.faces });
-// Vertical cylinder from z0 up to z1, centre (cx, cy), n segments, capped.
-export function cylinderZ(cx, cy, z0, z1, r, n) {
+// An `extrude` of a circle of n segments straight down from (cx, cy, z), in the frame with axis -z and
+// refDirection +x, by the mesh rules of spec/ops.md: the ring runs towards the frame's +y, the object's -y.
+export function cylinderDown(cx, cy, z, depth, r, n) {
   const points = []; const faces = [];
-  for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; points.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z0]); }
-  for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; points.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z1]); }
-  const b = points.length; points.push([cx, cy, z0]); const t = points.length; points.push([cx, cy, z1]);
+  for (const w of [0, depth]) for (let k = 0; k < n; k++) { const a = (2 * Math.PI * k) / n; points.push([cx + r * Math.cos(a), cy - r * Math.sin(a), z - w]); }
+  const b = points.length; points.push([cx, cy, z]); const t = points.length; points.push([cx, cy, z - depth]);
   for (let k = 0; k < n; k++) {
     const k1 = (k + 1) % n;
     faces.push(k, k1, n + k1, k, n + k1, n + k);

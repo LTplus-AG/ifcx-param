@@ -232,7 +232,7 @@ function matches(pattern, at) {
   return (rest ? at.length >= want.length : at.length === want.length) && want.every((t, i) => t === '*' || t === at[i]);
 }
 
-/** The repair hint of `code` at `location`; a failed check has no code. */
+/** The repair hint of `code` at `location`; a check that is false has no code. */
 export function hintFor(code = 'checkFailed', location) {
   const entry = Object.hasOwn(HINTS, code) ? HINTS[code] : undefined;
   const at = code === 'load' && location !== undefined ? place(location) : undefined;

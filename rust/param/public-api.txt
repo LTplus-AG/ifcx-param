@@ -111,6 +111,10 @@ pub ifcx_param::definition::Failure::Charge
 pub ifcx_param::definition::Failure::Charge::code: &'static str
 pub ifcx_param::definition::Failure::Charge::key: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Check(alloc::string::String)
+pub ifcx_param::definition::Failure::CheckError
+pub ifcx_param::definition::Failure::CheckError::error: alloc::boxed::Box<ifcx_param::definition::Failure>
+pub ifcx_param::definition::Failure::CheckError::id: alloc::string::String
+pub ifcx_param::definition::Failure::CheckError::site: alloc::string::String
 pub ifcx_param::definition::Failure::Evaluation
 pub ifcx_param::definition::Failure::Evaluation::at: core::option::Option<alloc::string::String>
 pub ifcx_param::definition::Failure::Evaluation::code: &'static str

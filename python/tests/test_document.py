@@ -62,6 +62,28 @@ def test_a_document_that_does_not_load_gives_its_report() -> None:
     assert [e["diagnostic"].get("code") for e in unpinned["diagnostics"]] == ["unresolved"]
 
 
+def test_a_check_that_cannot_be_computed_has_the_code_of_its_error() -> None:
+    check = {"expr": "= share < 2", "severity": "error", "message": {"en": "Small"}}
+    derived = {"share": {"type": "dimensionless", "expr": "= 1 m / (size - 2 m)"}}
+    document = loaded(definition([cube("a", "size")], checks={"small": check}, derived=derived))
+
+    def failed(size: str) -> list[Any]:
+        result = document.flex({"size": {"q": size, "u": "m"}})
+        assert result["checks"] == {"small": "fail"}
+        return [e["diagnostic"] for e in result["diagnostics"]]
+
+    assert failed("2.1") == [{"kind": "evaluation", "check": "#/checks/small"}]
+    assert failed("2") == [
+        {
+            "kind": "evaluation",
+            "code": "divisionByZero",
+            "path": "#/derived/share/expr",
+            "at": "#/checks/small",
+            "check": "#/checks/small",
+        }
+    ]
+
+
 def test_flex_gives_values_and_geometry() -> None:
     warning = {"small": {"expr": "= size < 2 m", "severity": "warning", "message": {"en": "Large"}}}
     derived = {"area": {"type": "area", "expr": "= size * size"}}

@@ -405,14 +405,15 @@ function noteMix(ctx, split) {
 }
 // The first check of `doc` in id order that fails with severity error: a Failure. All are computed.
 function runChecks(ctx) {
-  const out = {}; let first = null;
+  const out = {}; let failure = null;
   for (const id of sorted(ctx.doc.checks)) {
-    const c = ctx.doc.checks[id]; let r;
-    try { r = ctx.E.ev(c.expr); } catch (e) { if (!(e instanceof EvaluationError)) throw e; r = null; }
-    out[id] = r === true ? 'pass' : 'fail';
-    if (first === null && r !== true && (r === null || c.severity === 'error')) first = id;
+    const c = ctx.doc.checks[id]; const ptr = `/checks/${id}`; let holds = false; let error = null;
+    try { holds = evalAt(ctx, c.expr, ptr) === true; } catch (e) { if (!(e instanceof Failure)) throw e; error = e.diagnostic; }
+    out[id] = holds ? 'pass' : 'fail';
+    // The error that reached the check is reported beside it (Annex C item 185).
+    if (!failure && !holds && (error || c.severity === 'error')) failure = new Failure({ kind: 'evaluation', ...error, check: fp(ctx, ptr) });
   }
-  return { checks: out, failure: first === null ? null : new Failure({ kind: 'evaluation', check: fp(ctx, `/checks/${first}`) }) };
+  return { checks: out, failure };
 }
 // Step 6. At a use site only the nested entries with the key of the entry holding the `use` (ruled 2026-12-11).
 // An instance's own geometry (`only` undefined) tests `mixedPartition` for a key right after the last

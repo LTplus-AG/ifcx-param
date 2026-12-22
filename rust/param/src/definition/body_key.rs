@@ -85,7 +85,7 @@ pub(super) fn compute(
             continue;
         }
         let pre = preimage_for(def, source_preimage, rep, root_node, meter)?;
-        let digest = value_digest(&pre).map_err(|_| Run::fail("#/inputs".into(), "nonFinite"))?;
+        let digest = value_digest(&pre).map_err(|_| Run::fail("#/inputs", "nonFinite"))?;
         out.insert(rep.clone(), (pre, digest));
     }
     Ok(out)

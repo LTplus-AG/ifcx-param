@@ -68,7 +68,7 @@ What an author sees: the JSON document, with
   Schema aware editor (VS Code, CodeMirror with a JSON Schema plugin) gives this today, with no
   crate.
 - **Live diagnostics** from the crate: one call that loads the document and returns every
-  diagnostic with its code (none for a failed check) and, where the spec gives one, its field
+  diagnostic with its code (none for a check that is false) and, where the spec gives one, its field
   path (`check` for a failed check), plus, for an error inside an expression, its start and end
   offsets in UTF-16 code units ([D5][decided]). The crate returns a span with each diagnostic
   ([D12][decided]).

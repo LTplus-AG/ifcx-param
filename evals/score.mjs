@@ -136,9 +136,9 @@ const sameSolids = (a, b) => unordered(a ?? [], b ?? [], sameSolid);
 
 const nearValue = (a, b) => a === b || Math.abs(a - b) <= RELATIVE * Math.max(Math.abs(a), Math.abs(b));
 
-/** What failed, by code, or by check where a check failed, in a fixed order. */
-const failures = ({ diagnostics = [], unsupported = [] }) => (
-  [...new Set([...diagnostics, ...unsupported].map((e) => e.diagnostic.code ?? e.diagnostic.check))].sort());
+/** What failed, in a fixed order: by check where a check failed, also one that an error reached, otherwise by code. */
+export const failures = ({ diagnostics = [], unsupported = [] }) => (
+  [...new Set([...diagnostics, ...unsupported].map((e) => e.diagnostic.check ?? e.diagnostic.code))].sort());
 
 /** The bounds of each representation and envelope, or what stopped the evaluation. */
 function bounds(tools, doc, values) {

@@ -58,12 +58,12 @@ const pin = (name) => `example.org/file-limits/${name}@1.0.0`;
 const definitions = {};
 const docs = {};
 const packages = {};
-// Adds a definition and returns its canonical form.
-const define = (name, ops, members = {}) => {
+// Adds a definition and returns its canonical form. `entries` follow the one that holds `ops`.
+const define = (name, ops, { entries = [], ...members } = {}) => {
   const d = definitions[pin(name)] = {
     form: 'source', kind: 'definition', id: `example.org/file-limits/${name}`, version: '1.0.0',
     language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {}, ...members,
-    representations: [{ identifier: 'Body', ops }],
+    representations: [{ identifier: 'Body', ops }, ...entries],
   };
   return docs[pin(name)] = lower(d).doc;
 };
@@ -444,6 +444,16 @@ filling('mixed', (id) => ({
   tables: { t: rows, p: { package: pin(`data-${id}`), digest: digestOf(dataFor(id)) } },
   interface: { envelopes: { hole: { kind: 'cutOut', op: 'extrude', depth: '= 1 m', profile: { op: 'circle', radius: '= 0.1 m' } } } },
 }), ['t', 'p'].map((name) => ({ op: 'group', id: `g${name}`, when: `= lookup(${name}, [1], "v", "exact") == 1`, ops: [] })));
+// The same with a candidate whose `union` names two operands, and with an iteration, an entry and a port
+// that hold nothing to count, so each counts 1. The union needs no kernel, as in `joining`.
+filling('operands', () => ({
+  inputs: TWO,
+  interface: { ports: { p: { frame: {}, domain: 'CABLE', flow: 'SINK' } } },
+  entries: [{ identifier: 'Body', targetView: 'empty', ops: [] }],
+}), [
+  { op: 'group', id: 'gu', when: '= false', ops: [{ op: 'union', id: 'u', of: ['oa', 'ob'] }, block('oa'), block('ob')] },
+  { op: 'repeat', id: 'x', index: 'k', count: 0, max: 3, body: [] },
+]);
 // The slot key a failed charge names. The instance gives 80 slot values: `c0`, which is too deep, 77 more
 // that name 159 empty groups each, `t`, and one nested in it. The ops are 81 at the root, with its 79
 // inputs and the value nested in `t`, 9 on the chain below `c0`, 77 × 159, and for `t` its groups, its input
