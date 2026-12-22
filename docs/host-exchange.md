@@ -67,11 +67,17 @@ host's own means.
 A message is untrusted input. A receiver checks these itself, whether it uses an ifcx-param evaluator
 or not. Before it parses the message, or does anything recursive with it:
 
-* **Size.** The message is within the limits below.
-* **Nesting.** The message nests at most 602 deep and each document and mesh in it at most 600
-  ([`limitJsonDepth`](../spec/limits.md#the-table)). A receiver counts this without recursion.
+* **Size.** The message's bytes are within the limit below.
+* **Nesting.** The message nests at most 602 deep. A receiver counts this without recursion.
 * **Duplicate names.** No object in the message has two members of one name, `values`, `types`,
   `meshes` and `documents` included. Parsers differ in which copy they keep.
+
+After parsing and before the schema:
+
+* **Parts.** The definition, the package, each document, each mesh, the number of meshes and of losses,
+  and each loss message are within the limits below. The definition, the package, each document and
+  each mesh nest at most 600 deep ([`limitJsonDepth`](../spec/limits.md#the-table)). A schema validator
+  can collect an error for every value of a large part.
 
 After the schema and the rules under [What the schema does not check](#what-the-schema-does-not-check):
 
@@ -104,7 +110,8 @@ These hold for draft 0 only. The [resource limits](../spec/limits.md) for docume
 | `losses` | 10,000 entries |
 | A loss `message` | 4,096 characters |
 
-The number of documents and types is bounded by the message's bytes.
+The number of documents and types is bounded by the message's bytes. A product range that passes 64 MiB
+is sent as several messages, each with one package of the family.
 
 ### What the schema does not check
 
@@ -130,7 +137,9 @@ as everywhere. In addition:
 * Every key of `values` is an input of the definition.
 
 `spec/tools/check.mjs` checks these, the limits, the nesting and the duplicate names on the two
-examples and on mutation cases. It does not check values or a package against the definition's inputs.
+examples and on mutation cases. It lowers a source definition, but does not apply the load rules to a
+canonical definition, a document or a package. It does not check values, or a package against the
+definition's inputs or its `catalog`.
 
 ## Losses
 
@@ -151,10 +160,7 @@ These losses are the same for every host. The message has one mesh per type and 
 mesh](spec-sketch.md#supplied-meshes) takes one material, so parts with different materials are
 joined (`material`). A material is named by an https dictionary URI, so one without a URI cannot
 be sent (`material`). The message has no place for nested definitions, so a nested part is only in the
-parent's mesh (`nesting`). A plan symbol has no member (`representation`). A real number
-without a unit, a pressure, a time, a volumetric flow and a voltage have no [input
-type](spec-sketch.md#values-types-and-units) until M1b adds them
-([Annex C](spec-sketch.md#annex-c-open-items) item 65; `parameter`).
+parent's mesh (`nesting`). A plan symbol has no member (`representation`).
 
 ## Checked against the host notes
 

@@ -274,10 +274,12 @@ for (const [what, base, edit, accept = false] of cases) {
 }
 
 // The draft host exchange contract. `exchangeProblem` gives why a message's text is refused, or null:
-// size, nesting and duplicate names before any recursive step, then the schema, then the rules under
-// "What the schema does not check" in docs/host-exchange.md. The checks that page leaves to the
-// receiver, such as values against their inputs, are not made here.
+// size, nesting and duplicate names before any recursive step, then the limits of each part, then the
+// schema, then the rules under "What the schema does not check" in docs/host-exchange.md. The checks
+// that page leaves to the receiver, such as values against their inputs, are not made here.
 const MESSAGE_BYTES = 67108864; const MESSAGE_DEPTH = 602;
+const { meshes: { maxProperties: MAX_MESHES }, fromHost: { properties: { losses: { maxItems: MAX_LOSSES } } },
+  loss: { properties: { message: { maxLength: MAX_LOSS_MESSAGE } } } } = validateHostExchange.schema.$defs;
 const pointed = (msg, path) => path.slice(2).split('/').map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
   .reduce((v, k) => (v !== null && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), msg);
 const pinsIn = (x) => (x === null || typeof x !== 'object' ? []
@@ -292,9 +294,17 @@ function exchangeProblem(text) {
   if (intake) return intake === 'limitJsonDepth' ? 'depth' : 'size';
   let msg;
   try { if (duplicateKey(text) !== null) return 'duplicate'; msg = JSON.parse(text); } catch { return 'json'; }
+  // The parts are counted before the schema runs, since Ajv collects every error of a large part. The
+  // message can have any shape here.
+  const members = (x) => (x !== null && typeof x === 'object' ? Object.values(x) : []);
+  const held = members(msg?.meshes); const lost = members(msg?.losses);
+  if (held.length > MAX_MESHES || lost.length > MAX_LOSSES) return 'size';
+  if (lost.some((l) => typeof l?.message === 'string' && [...l.message].length > MAX_LOSS_MESSAGE)) return 'size';
+  for (const x of [msg?.definition, msg?.package, ...members(msg?.documents), ...held]) {
+    const e = x === undefined ? null : intakeError(JSON.stringify(x));
+    if (e) return e === 'limitJsonDepth' ? 'depth' : 'size';
+  }
   if (!validateHostExchange(msg)) return 'schema';
-  const parts = [msg.definition, msg.package ?? [], ...Object.values(msg.documents ?? {}), ...Object.values(msg.meshes ?? {})];
-  for (const e of parts.map((x) => intakeError(x))) if (e) return e === 'limitJsonDepth' ? 'depth' : 'size';
   const keyed = (map) => Object.entries(map).every(([d, v]) => digestOf(v) === d);
   const { meshes = {}, losses, ...rest } = msg;
   // A source definition is lowered first, since formula text can hold a digest.
@@ -374,11 +384,13 @@ const exchangeCases = [
   ['a slot value with a unit inside', toHost, (m) => { m.values.size = slot({ values: { w: { q: '1', u: 'm' } } }); }, 'schema'],
   ['a slot value that holds a material and a nested slot value', toHost, (m) => { m.values.size = slot({ values: { m: { uri: 'https://example.org/m' }, s: slot({ values: { w: 0.1 } }) } }); }, 'pin'],
   ['a nested slot value with a unit inside', toHost, (m) => { m.values.size = slot({ values: { s: slot({ values: { w: { q: '1', u: 'm' } } }) } }); }, 'schema'],
-  ['10,001 losses', fromHost, (m) => { m.losses = Array(10001).fill(m.losses[0]); }, 'schema'],
-  ['a loss message of 4,097 characters', fromHost, (m) => { m.losses[0].message = 'x'.repeat(4097); }, 'schema'],
+  ['10,001 losses', fromHost, (m) => { m.losses = Array(10001).fill(m.losses[0]); }, 'size'],
+  ['a loss message of 4,097 characters', fromHost, (m) => { m.losses[0].message = 'x'.repeat(4097); }, 'size'],
   ['a loss message that is a digest', fromHost, (m) => { m.losses[0].message = NO_DIGEST; }, null],
-  ['10,001 meshes', fromHost, (m) => { const mesh = mesh0(m); for (let i = 0; i <= 10000; i++) m.meshes[`sha256-${String(i).padStart(64, '0')}`] = mesh; }, 'schema'],
+  ['10,001 meshes', fromHost, (m) => { const mesh = mesh0(m); for (let i = 0; i <= 10000; i++) m.meshes[`sha256-${String(i).padStart(64, '0')}`] = mesh; }, 'size'],
   ['a mesh over the embedded limit', fromHost, remesh((mesh) => { mesh.points = Array(600000).fill([0, 0, 0]); }), 'size'],
+  ['a mesh over the embedded limit that also breaks the schema', fromHost, (m) => { mesh0(m).points = 'x'.repeat(4194304); }, 'size'],
+  ['a message whose meshes, losses and definition are not objects', fromHost, (m) => { m.meshes = 1; m.losses = [null]; m.definition = null; }, 'schema'],
   ['a name tagged und', fromHost, (m) => { m.definition.inputs.width.label = { und: 'Width' }; }, null],
   ['a slot value with an extra member', toHost, (m) => { m.values.size = slot({ extra: 1 }); }, 'schema'],
   ['a package for another definition', fromHost, (m) => { m.package.for = 'example.org/air/other'; }, 'for'],
