@@ -369,7 +369,7 @@ enum Binding {
     /// A name that is not an input and whose value has a type.
     Value(Type),
     /// A table.
-    Table(Table),
+    Table(Arc<Table>),
     /// A context (1.1), whose fields typing does not know yet.
     Context,
 }
@@ -415,6 +415,11 @@ impl TypeEnv {
 
     /// A table.
     pub fn table(&mut self, name: &str, table: Table) {
+        self.shared_table(name, Arc::new(table));
+    }
+
+    /// As [`TypeEnv::table`], a table that other names may share.
+    pub(crate) fn shared_table(&mut self, name: &str, table: Arc<Table>) {
         self.names.insert(name.to_string(), Binding::Table(table));
     }
 

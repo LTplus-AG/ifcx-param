@@ -103,8 +103,8 @@ pub(crate) use report::MAX_ERRORS;
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, Type, TypeEnv, Val, AREA,
-    VOLTAGE,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Val,
+    AREA, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -220,6 +220,16 @@ impl LoadError {
             | Self::Unsupported { path, .. }
             | Self::Pending { path } => path,
         }
+    }
+
+    /// This error of a member, with `path` the member's own.
+    fn below(&self, path: &str) -> Self {
+        let mut e = self.clone();
+        let (Self::Invalid { path: at, .. }
+        | Self::Unsupported { path: at, .. }
+        | Self::Pending { path: at }) = &mut e;
+        at.insert_str(0, path);
+        e
     }
 
     /// The registry code: the code of an [`LoadError::Invalid`], or `unsupported` for an
@@ -1035,12 +1045,16 @@ struct Loader<'r> {
     broken: BTreeSet<String>,
     /// Whether the document is a package loaded by itself, so its enums are not known.
     alone: bool,
+    /// For a lookup package, checked once for all that pin it: what it leaves to each definition.
+    waiting: Option<table::Waiting>,
     /// The package family the first catalog table names.
     catalog: Option<String>,
     /// The evaluation and document digests of each pinned lookup package that loaded.
     packages: BTreeMap<String, (String, String)>,
     /// The inline and pinned tables that loaded, whose `lookup` columns `lookup` reads.
-    lookup_tables: Vec<(String, table::LookupTable)>,
+    lookup_tables: BTreeMap<String, Arc<TableRows>>,
+    /// How each lookup package its tables pin fits the document, by the package's digest.
+    fits: BTreeMap<String, table::Fit>,
     /// The op graph so far; a slot stays empty when its op failed to load, which reports an
     /// error.
     graph: Vec<Option<Op>>,
@@ -1383,10 +1397,7 @@ impl Loader<'_> {
                     .or_else(slot),
             )
         }))
-        .with_tables(
-            (self.lookup_tables.iter_mut())
-                .map(|(name, t)| (name.as_str(), &t.table, std::mem::take(&mut t.rows))),
-        );
+        .with_tables(std::mem::take(&mut self.lookup_tables));
         let def = Definition {
             defaults,
             evaluation_digest: value_digest(&evaluation_projection(doc))
@@ -1814,8 +1825,8 @@ impl Loader<'_> {
     fn lookups(&mut self, name: &str, load: impl FnOnce(&mut Self) -> Option<table::LookupTable>) {
         match load(self) {
             Some(lookup) => {
-                self.env.table(name, lookup.table.clone());
-                self.lookup_tables.push((name.to_string(), lookup));
+                self.env.shared_table(name, lookup.table);
+                self.lookup_tables.insert(name.to_string(), lookup.rows);
             }
             None => {
                 self.broken.insert(name.to_string());

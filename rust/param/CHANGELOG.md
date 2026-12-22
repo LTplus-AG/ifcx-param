@@ -66,6 +66,14 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   definition, and at its table a pinned lookup package of a later one. A cell of a slot input holds
   a slot value.
 - `definition`: `keys` that name one column many times cost no memory for each row.
+- `definition`: a load resolves and checks each lookup package once, and the tables that pin it share
+  its rows. The load errors are the same, but for a package with a column of an enum whose name a
+  table with an error has too: each table that pins the package is now checked as the first of them
+  is, so the report may hold more. Such a document did not load before.
+- **Breaking:** `definition`: a pinned lookup package with a string or member name not in NFC is a load
+  error at the table that pins it, as it is in `Package::load`.
+- `definition`: a load keeps the name of each definition it read by its digest and checks later pins
+  against it. The load errors are the same.
 - `hash::evaluation_projection`: a slot value in a table cell reduces its pin to the id.
 - `definition`: value resolution looks for a type node's row in every inline table, as
   `spec/value-resolution.md` says, those with only `lookup` columns included.

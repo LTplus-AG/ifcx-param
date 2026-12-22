@@ -3,10 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Data packages (`spec/evaluation.md`, Data packages): what a pin resolves to, the watchdog, the
-//! index of a catalog's rows, and inline tables that mix column roles. `spec/vectors/load.json` and
+//! index of a catalog's rows, lookup packages that many tables pin, and inline tables that mix
+//! column roles. `spec/vectors/load.json` and
 //! `limits.json` hold the load errors of a package.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use ifcx_param::definition::{Catalog, Definition, LoadError, LoadErrors, Package, Resolve};
@@ -242,4 +243,236 @@ fn mixed_inline_tables_load() {
     assert_eq!(codes(table, &read("width")), at_expression);
     let inputs_only = r#"{"t": {"columns": {"width": {"role": "input"}}, "rows": {}}}"#;
     assert_eq!(codes(inputs_only, &read("width")), at_expression);
+}
+
+/// Documents by `<id>@<version>` or by digest, and what a load asked of them.
+#[derive(Default)]
+struct Asked {
+    docs: BTreeMap<String, String>,
+    resolved: RefCell<Vec<String>>,
+    asks: Cell<usize>,
+}
+
+impl Resolve for Asked {
+    fn resolve(&self, pin: &str, digest: &str) -> Option<String> {
+        self.resolved.borrow_mut().push(pin.to_string());
+        self.docs.get(pin).or(self.docs.get(digest)).cloned()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.asks.set(self.asks.get() + 1);
+        false
+    }
+}
+
+const SIZES: &str = "example.org/sizes@1.0.0";
+
+/// The lookup package [`SIZES`] for `example.org/rack`: `k` is its key and `f` a `Finish`.
+fn sizes(rows: &str) -> String {
+    let text = format!(
+        r#"{{"form": "canonical", "kind": "package", "id": "example.org/sizes", "version": "1.0.0",
+        "language": "ifcx-param/1.0", "for": "example.org/rack", "licence": "CC0-1.0",
+        "outputGrant": "ifcx-param-output-1.0", "keys": ["k"],
+        "columns": {{"f": {{"role": "lookup", "type": {{"enum": "Finish"}}}},
+            "k": {{"role": "lookup", "type": "integer"}}}}, "rows": {rows}}}"#
+    );
+    canonical_string(&parse(&text).expect("JSON")).expect("finite")
+}
+
+/// `example.org/rack` at `version`, with a table for each `(package, digest)` of `pins` and a use
+/// of each version in `uses`.
+fn rack(version: &str, enums: &str, pins: &[(String, String)], uses: &[&str]) -> String {
+    let table = |(i, (pin, digest)): (usize, &(String, String))| {
+        format!(r#""t{i}": {{"package": "{pin}", "digest": "{digest}"}}"#)
+    };
+    let tables: Vec<String> = pins.iter().enumerate().map(table).collect();
+    let block = r#"{"op": "block", "id": "b", "x": "= [0 m, 1 m]", "y": "= [0 m, 1 m]", "z": "= [0 m, 1 m]"}"#;
+    let uses = uses.iter().enumerate().map(|(i, version)| {
+        let digest = digest(version.as_bytes());
+        format!(
+            r#"{{"op": "use", "id": "u{i}", "ref": {{"definition": "example.org/rack@{version}", "digest": "{digest}"}}}}"#
+        )
+    });
+    let ops: Vec<String> = std::iter::once(block.to_string()).chain(uses).collect();
+    format!(
+        r#"{{"form": "source", "kind": "definition", "id": "example.org/rack", "version": "{version}",
+        "language": "ifcx-param/1.0", "class": "IfcFurniture", "enums": {enums}, "inputs": {{}},
+        "tables": {{{}}}, "representations": [{{"identifier": "Body", "ops": [{}]}}]}}"#,
+        tables.join(", "),
+        ops.join(", ")
+    )
+}
+
+const FINISH: &str = r#"{"Finish": ["oak", "ash"]}"#;
+
+/// `n` tables that pin `package` as [`SIZES`].
+fn pins(package: &str, n: usize) -> Vec<(String, String)> {
+    vec![(SIZES.to_string(), digest(package.as_bytes())); n]
+}
+
+/// `code path` of each load error of `text`, and their total.
+fn refused(text: &str, host: &dyn Resolve) -> (Vec<String>, usize) {
+    let errors = Document::load_with(text, host).expect_err("does not load");
+    let entry = |e: &ifcx_param::document::Diagnostic| {
+        let (code, path) = (e.code.unwrap_or("-"), e.path.as_deref().unwrap_or("-"));
+        format!("{code} {path}")
+    };
+    (errors.iter().map(entry).collect(), errors.total())
+}
+
+/// One load resolves a package once and goes over its rows once: the watchdog is asked at each row.
+#[test]
+fn a_package_that_many_tables_pin_is_read_once() {
+    const ROWS: usize = 2_000;
+    let rows: Vec<String> = (0..ROWS)
+        .map(|i| format!(r#""r{i}": {{"k": {i}, "f": {{"enum": "Finish", "member": "ash"}}}}"#))
+        .collect();
+    let package = sizes(&format!("{{{}}}", rows.join(", ")));
+    // One name of the package, or one more for each table, whose digest is that of the package.
+    let renamed = |n: usize| {
+        let mut pins = pins(&package, n);
+        for (i, (pin, _)) in pins.iter_mut().enumerate().skip(1) {
+            *pin = format!("example.org/other{i}@1.0.0");
+        }
+        pins
+    };
+    let load = |pinned: &[(String, String)], uses: &[&str]| {
+        let mut host = Asked::default();
+        host.docs
+            .insert(digest(package.as_bytes()), package.clone());
+        for version in uses {
+            let text = rack(version, FINISH, &pins(&package, 5), &[]);
+            host.docs
+                .insert(format!("example.org/rack@{version}"), text);
+        }
+        let loaded = Document::load_with(&rack("1.0.0", FINISH, pinned, uses), &host);
+        let resolved = host.resolved.take();
+        let times = resolved.iter().filter(|pin| *pin == SIZES).count();
+        (loaded.is_ok(), times, resolved.len(), host.asks.get())
+    };
+    let (loaded, times, resolved, one) = load(&pins(&package, 1), &[]);
+    assert!(loaded && one > ROWS, "{one}");
+    assert_eq!((times, resolved), (1, 1));
+
+    let (loaded, times, resolved, asks) = load(&pins(&package, 50), &[]);
+    assert!(loaded && asks < one + ROWS, "{asks} after {one}");
+    assert_eq!((times, resolved), (1, 1));
+
+    let (loaded, times, resolved, asks) = load(&pins(&package, 5), &["2.0.0", "3.0.0", "4.0.0"]);
+    assert!(loaded && asks < one + ROWS, "{asks} after {one}");
+    assert_eq!((times, resolved), (1, 4));
+
+    let (loaded, times, resolved, asks) = load(&renamed(50), &[]);
+    assert!(!loaded && asks < one + ROWS, "{asks} after {one}");
+    assert_eq!((times, resolved), (1, 50));
+}
+
+/// Each table that pins a package reports its errors, those that depend on the enums of the
+/// definition included.
+#[test]
+fn the_errors_of_a_package_stand_at_every_table_that_pins_it() {
+    let at = |n: usize, errors: &[&str]| -> Vec<String> {
+        (0..n)
+            .flat_map(|i| {
+                errors
+                    .iter()
+                    .map(move |e| e.replace("#", &format!("#/tables/t{i}")))
+            })
+            .collect()
+    };
+    let host = |package: &str| {
+        let mut host = Asked::default();
+        host.docs.insert(SIZES.to_string(), package.to_string());
+        host
+    };
+    let oak = r#"{"enum": "Finish", "member": "oak"}"#;
+    let ash = r#"{"enum": "Finish", "member": "ash"}"#;
+    let only_oak = r#"{"Finish": ["oak"]}"#;
+
+    let package = sizes(&format!(
+        r#"{{"a": {{"k": 1, "f": {oak}}}, "b": {{"k": 2, "f": {ash}}}, "c": {{"k": 3, "f": "oak"}},
+        "d": {{"k": "4"}}}}"#
+    ));
+    for (enums, errors) in [
+        (FINISH, &["load #/rows/c/f", "load #/rows/d/k"][..]),
+        (
+            only_oak,
+            &["load #/rows/b/f", "load #/rows/c/f", "load #/rows/d/k"],
+        ),
+        ("{}", &["load #/columns/f/type", "load #/rows/d/k"]),
+    ] {
+        let host = host(&package);
+        let found = refused(&rack("1.0.0", enums, &pins(&package, 3), &[]), &host);
+        let errors = at(3, errors);
+        assert_eq!(found, (errors.clone(), errors.len()), "{enums}");
+        assert_eq!(host.resolved.take(), [SIZES], "{enums}");
+    }
+
+    // A repeated key is an error of rows that are right otherwise.
+    let twice = sizes(&format!(
+        r#"{{"a": {{"k": 1, "f": {oak}}}, "b": {{"k": 1, "f": {ash}}}}}"#
+    ));
+    let loads = |enums: &str| refused(&rack("1.0.0", enums, &pins(&twice, 2), &[]), &host(&twice));
+    assert_eq!(loads(FINISH).0, at(2, &["load #/rows/b"]));
+    assert_eq!(loads(only_oak).0, at(2, &["load #/rows/b/f"]));
+
+    // The package as a whole.
+    let missing = Asked::default();
+    let found = refused(&rack("1.0.0", FINISH, &pins(&twice, 3), &[]), &missing);
+    assert_eq!(found.0, at(3, &["unresolved #"]));
+    assert_eq!(missing.resolved.take(), [SIZES]);
+
+    // Two versions with other enums, one of which the package does not fit.
+    let right = sizes(&format!(r#"{{"a": {{"k": 1, "f": {ash}}}}}"#));
+    let mut both = host(&right);
+    let nested = rack("2.0.0", only_oak, &pins(&right, 2), &[]);
+    both.docs.insert("example.org/rack@2.0.0".into(), nested);
+    let root = rack("1.0.0", FINISH, &pins(&right, 2), &["2.0.0"]);
+    let (found, total) = refused(&root, &both);
+    assert_eq!(total, 1, "{found:?}");
+    assert!(
+        found[0].starts_with("load #/representations/0/ops/1"),
+        "{found:?}"
+    );
+    let resolved = both.resolved.take();
+    assert_eq!(resolved.iter().filter(|pin| *pin == SIZES).count(), 1);
+}
+
+/// The report of many tables holds the first 1,000 errors in path order and counts them all.
+#[test]
+fn the_errors_of_many_tables_are_all_counted() {
+    let rows: Vec<String> = (0..700)
+        .map(|i| format!(r#""r{i:03}": {{"k": "x"}}"#))
+        .collect();
+    let package = sizes(&format!("{{{}}}", rows.join(", ")));
+    let mut host = Asked::default();
+    host.docs.insert(SIZES.to_string(), package.clone());
+    let (found, total) = refused(&rack("1.0.0", FINISH, &pins(&package, 3), &[]), &host);
+    assert_eq!((found.len(), total), (1_000, 2_100));
+    assert_eq!(found[699], "load #/tables/t0/rows/r699/k");
+    assert_eq!(found[700], "load #/tables/t1/rows/r000/k");
+    assert_eq!(found[999], "load #/tables/t1/rows/r299/k");
+}
+
+/// Wherever the watchdog stops the load of tables that pin one package, the document is pending.
+#[test]
+fn a_watchdog_leaves_pinned_tables_pending() {
+    let package = sizes(r#"{"a": {"k": 1}, "b": {"k": 2}}"#);
+    let root = rack("1.0.0", FINISH, &pins(&package, 3), &[]);
+    let mut asks = 0;
+    loop {
+        let host = Limited {
+            text: package.clone(),
+            left: Cell::new(asks),
+        };
+        match Document::load_with(&root, &host) {
+            Ok(_) => break,
+            Err(errors) => assert!(
+                errors.len() == 1 && errors[0].pending,
+                "after {asks}: {errors:?}"
+            ),
+        }
+        asks += 1;
+    }
+    assert!(asks > 5, "{asks}");
 }

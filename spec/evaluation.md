@@ -269,7 +269,8 @@ whose bytes are not its canonical form is reported alone too, at `#`, and so is 
 A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in two steps, since its
 `for` names a definition id without a version (provisional, Annex C item 136):
 
-1. **By itself.** Its bytes are canonical, and it passes the wire schema and the
+1. **By itself.** Its bytes are canonical, every string and member name is in NFC, and it passes the
+   wire schema and the
    [limits](limits.md#the-table) `limitJsonDepth`, `limitName` and `limitTable`. `keys` names
    `lookup` columns, and no two rows have one key tuple. No single-valued role has two columns, and no two
    `property` columns name one property. Each row id follows the
@@ -296,8 +297,8 @@ is `#` and a pointer into the package, such as `#/rows/B600/width`; the
 carries that `node` and the `attribute` `ifcxparam::catalog`. A package that does not resolve
 (`unresolved`), or is not the one the pin and digest name (`pinMismatch`), has no `path`. A pinned
 lookup package is part of the load of the definition that pins it, whose table is the path of a
-package that does not resolve or parse, breaks its schema, is no lookup package for that
-definition or has a later `language` than it; a cell keeps its place below the table, as
+package that does not resolve or parse, breaks its schema, holds a string or member name not in NFC,
+is no lookup package for that definition or has a later `language` than it; a cell keeps its place below the table, as
 `#/tables/dims/rows/DN25/od`.
 
 ## No partial writes

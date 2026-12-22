@@ -106,7 +106,7 @@ function table({ keys, columns, rows }, enums, at, errors) {
   }
 }
 // The second row, in name order, of the first key tuple two rows share, for a table without errors.
-// A key named twice adds nothing to a tuple, and nothing bounds the length of `keys`.
+// A key named twice adds nothing to a tuple, and nothing bounds the length of `keys`. Strings compare in NFC.
 function duplicateRow({ keys: named, rows }) {
   if (!Array.isArray(named)) return undefined;
   const keys = [...new Set(named)];
@@ -114,7 +114,7 @@ function duplicateRow({ keys: named, rows }) {
   return Object.keys(rows).sort().find((row) => {
     const tuple = keys.map((k) => own(rows[row], k) ?? null);
     if (tuple.includes(null)) return false;
-    const key = JSON.stringify(tuple.map(si));
+    const key = JSON.stringify(tuple.map(si).map((v) => (typeof v === 'string' ? v.normalize('NFC') : v)));
     return tuples.size === tuples.add(key).size;
   });
 }
@@ -167,9 +167,37 @@ export function inlineTableErrors(doc) {
   return errors.list();
 }
 
+// The member of the document `path` is in, or the member or item of one.
+const declarationOf = (path) => path.split('/', 3).join('/');
+// The first string or member name not in NFC of each member of the document, and of each member or item of one, by that.
+function nfcErrors(doc) {
+  const found = new Map();
+  const wrong = (s) => typeof s === 'string' && s !== s.normalize('NFC');
+  const walk = (value, steps) => {
+    const list = Array.isArray(value);
+    for (const k of list ? value.keys() : sorted(value)) {
+      const at = [...steps, k]; const v = value[k];
+      if (wrong(k) || wrong(v)) {
+        const path = pointer(...at); const declaration = declarationOf(path);
+        if (!found.has(declaration)) found.set(declaration, { code: 'load', path, what: 'a string or member name not in NFC' });
+      }
+      if (v !== null && typeof v === 'object') walk(v, at);
+    }
+  };
+  walk(doc, []);
+  return found;
+}
+
 export function packageErrors(pkg) {
-  const errors = report();
-  if (isTable(pkg)) wholeTable(pkg, null, [], errors);
+  const rules = report(); const errors = report(); const nfc = nfcErrors(pkg);
+  if (isTable(pkg)) wholeTable(pkg, null, [], rules);
+  // One mistake is one error, at the deeper path (evaluation.md, Load report).
+  for (const { code, path, what } of rules.list()) {
+    const other = nfc.get(declarationOf(path));
+    if (other && `${path}/`.startsWith(`${other.path}/`)) nfc.delete(declarationOf(path));
+    if (code !== 'load' || !other?.path.startsWith(`${path}/`)) errors.add(path, what, code);
+  }
+  for (const { code, path, what } of nfc.values()) errors.add(path, what, code);
   return errors.list();
 }
 

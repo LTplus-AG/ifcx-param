@@ -5,22 +5,27 @@
 //! Nested definitions (`spec/ops.md`, `use`): each definition a document's `use` ops pin by
 //! `ref`, resolved through the caller's [`Resolve`] and loaded before the document that uses it.
 //! One root load resolves and loads each pin once, however many sites and documents use it, and
-//! holds it once. A walk over the pins finds the cycles first (`spec/limits.md`, The static
-//! recurrence), then the definitions load from the leaves up, so loading never recurses and what
-//! a pin resolves to does not depend on where it is used.
+//! holds it once. The same goes for each lookup package their tables pin. A walk over the pins
+//! finds the cycles first (`spec/limits.md`, The static recurrence), then the definitions load from
+//! the leaves up, so loading never recurses and what a pin resolves to does not depend on where it
+//! is used.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::cost::Bounds;
 use super::slot::Facts;
-use super::{normalise_source, Definition, LoadError, Member, Meshes};
+use super::table::Pinned;
+use super::{coded, normalise_source, Definition, LoadError, Member, Meshes};
+use crate::hash::{digest, value_digest};
 use crate::jcs::{parse_document, Value};
 
 /// Finds the definition documents a `use` pins by `ref` (`spec/evaluation.md`, step 2).
 ///
 /// Checking the digest and the pin list is the resolver's: a document it returns is loaded as
-/// the one pinned. A closure `Fn(&str, &str) -> Option<String>` is a resolver, with no supplied
+/// the one pinned, and must be the one that has the digest. Once a load has read the document of a
+/// digest, it may take a later pin of that digest to name the same document, whatever text the
+/// resolver returns. A closure `Fn(&str, &str) -> Option<String>` is a resolver, with no supplied
 /// meshes.
 pub trait Resolve {
     /// The text of the definition or canonical data package pinned as `definition`
@@ -72,8 +77,8 @@ pub(super) enum Nested {
     Failed(BTreeSet<&'static str>, Bounds),
     /// The resolver found no document.
     Unresolved,
-    /// The document found has this other `<id>@<version>`.
-    PinMismatch(String),
+    /// The document found has this other `<id>@<version>`, cut as [`Named::shown`] is.
+    PinMismatch(Arc<str>),
     /// The definition is on a cycle of refs: a chain of them returns to it.
     Cycle,
     /// A watchdog stopped its load, which leaves the definition that uses it pending.
@@ -89,7 +94,8 @@ pub(super) type Pin = (String, String);
 /// definition loads.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Prepared {
-    pub(super) packages: BTreeMap<String, Result<Arc<Value>, LoadError>>,
+    /// The lookup package each table pins, by the table's name, or its error at that table.
+    pub(super) packages: BTreeMap<String, Result<Arc<Pinned>, LoadError>>,
     pub(super) uses: BTreeMap<Pin, Nested>,
     pub(super) depth: u32,
     /// The facts of the candidate document each slot `default` pins, read without loading it, or None
@@ -97,6 +103,49 @@ pub(super) struct Prepared {
     pub(super) candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
     /// The resolver's supplied meshes.
     pub(super) meshes: Meshes,
+}
+
+/// The `<id>@<version>` of a document.
+#[derive(Debug, Clone)]
+struct Named {
+    /// `None` when it has no id or no version.
+    pin: Option<String>,
+    /// As a message quotes it, cut, and one for every pin that finds the document.
+    shown: Arc<str>,
+}
+
+impl Named {
+    fn of(doc: &Value) -> Self {
+        let pin = pin_of(doc);
+        let mut shown = pin.clone().unwrap_or_default();
+        super::report::cut(&mut shown, 0);
+        Self {
+            pin,
+            shown: shown.into(),
+        }
+    }
+
+    /// Whether it is the `<id>@<version>` of `pin`.
+    fn is(&self, pin: &Pin) -> bool {
+        self.pin.as_deref() == Some(&*pin.0)
+    }
+}
+
+/// What a root load keeps of the documents it read, none of which depends on who pins them. By
+/// digest once a resolver gave the document of that digest, whatever name a later pin has.
+#[derive(Default)]
+struct Held {
+    /// The name of each document a `use` or a slot `default` pins, by its digest, or the code it does
+    /// not parse with.
+    names: BTreeMap<String, Result<Named, &'static str>>,
+    /// The lookup packages, each checked as far as no definition matters, or its error, at the
+    /// empty path.
+    packages: BTreeMap<Pin, Result<Arc<Pinned>, LoadError>>,
+    /// Those by digest.
+    documents: BTreeMap<String, Result<Arc<Pinned>, LoadError>>,
+    /// The documents `names` was no help for, which were parsed.
+    #[cfg(test)]
+    parsed: usize,
 }
 
 /// The nested definitions of one root load.
@@ -109,6 +158,7 @@ pub(crate) struct Nest<'r> {
     root: Option<String>,
     /// The facts of each slot default's candidate read so far.
     candidates: BTreeMap<Pin, Option<Arc<Facts>>>,
+    held: Held,
     /// The pins each definition loaded names.
     refs: BTreeMap<Pin, Vec<Pin>>,
     /// A digest read under each `<id>@<version>`.
@@ -126,6 +176,7 @@ impl<'r> Nest<'r> {
             depths: BTreeMap::new(),
             root: None,
             candidates: BTreeMap::new(),
+            held: Held::default(),
             refs: BTreeMap::new(),
             digests: BTreeMap::new(),
             twins: false,
@@ -163,11 +214,8 @@ impl<'r> Nest<'r> {
                     (table.get_member("package"), table.get_member("digest"))
                 {
                     let path = format!("/tables/{}", super::token(name));
-                    let package = match self.resolver.exhausted() {
-                        true => Err(LoadError::Pending { path }),
-                        false => super::table::package(self.resolver, pin, digest, doc, &path),
-                    };
-                    packages.insert(name.clone(), package.map(Arc::new));
+                    let package = self.package((pin.clone(), digest.clone()), doc);
+                    packages.insert(name.clone(), package.map_err(|e| e.below(&path)));
                 }
             }
         }
@@ -183,6 +231,49 @@ impl<'r> Nest<'r> {
                     (pin, nested)
                 })
                 .collect(),
+        }
+    }
+
+    /// The lookup package `pin` names, for a table of `doc`. Read and checked once per root load.
+    /// An error is at its path in the package, the empty one for the package itself.
+    fn package(&mut self, pin: Pin, doc: &Value) -> Result<Arc<Pinned>, LoadError> {
+        if self.resolver.exhausted() {
+            let path = String::new();
+            return Err(LoadError::Pending { path });
+        }
+        let package = match self.held.packages.get(&pin) {
+            Some(known) => known.clone(),
+            None => {
+                let read = self.read_package(&pin);
+                if !matches!(read, Err(LoadError::Pending { .. })) {
+                    self.held.packages.insert(pin, read.clone());
+                }
+                read
+            }
+        }?;
+        package.is_for(doc)?;
+        Ok(package)
+    }
+
+    fn read_package(&mut self, pin: &Pin) -> Result<Arc<Pinned>, LoadError> {
+        let error = |code| coded(code, "", &*pin.0);
+        let text = self.resolver.resolve(&pin.0, &pin.1);
+        let text = text.ok_or_else(|| error("unresolved"))?;
+        let package = match self.held.documents.get(&pin.1) {
+            Some(known) => known.clone(),
+            None => {
+                let (read, own) = Pinned::read(self.resolver, &text, &pin.1);
+                let read = read.map(Arc::new);
+                if own && !matches!(read, Err(LoadError::Pending { .. })) {
+                    let digest = pin.1.clone();
+                    self.held.documents.insert(digest, read.clone());
+                }
+                read
+            }
+        }?;
+        match package.pin == pin.0 {
+            true => Ok(package),
+            false => Err(error("pinMismatch")),
         }
     }
 
@@ -202,7 +293,8 @@ impl<'r> Nest<'r> {
     /// the other pins load, each after the pins it names. A pin that does not read keeps what it
     /// resolved to (`unresolved`, `pinMismatch`, its parse error) even when its `<id>@<version>`
     /// is on a cycle, since that says more. Iterative, and no outcome depends on the order the
-    /// pins are reached in.
+    /// pins are reached in, as long as the resolver returns the document of each digest
+    /// ([`Resolve`]).
     fn walk(&mut self, starts: Vec<Pin>) {
         let root = self.root.clone().unwrap_or_default();
         let mut docs: BTreeMap<Pin, (Vec<Pin>, Value)> = BTreeMap::new();
@@ -281,23 +373,50 @@ impl<'r> Nest<'r> {
     fn read(&mut self, pin: &Pin) -> Option<Value> {
         let outcome = match self.resolver.resolve(&pin.0, &pin.1) {
             None => Nested::Unresolved,
-            Some(text) => match parse_document(&text).map(source_normalised) {
-                Err(e) => {
-                    let code = LoadError::from_json(e).registry_code();
-                    Nested::Failed(BTreeSet::from([code]), Bounds::default())
+            Some(text) => match self.document(pin, &text) {
+                Ok(doc) => {
+                    let digest = self.digests.entry(pin.0.clone());
+                    self.twins |= *digest.or_insert_with(|| pin.1.clone()) != pin.1;
+                    return Some(doc);
                 }
-                Ok(doc) => match pin_of(&doc) {
-                    Some(found) if found == pin.0 => {
-                        let digest = self.digests.entry(found).or_insert_with(|| pin.1.clone());
-                        self.twins |= *digest != pin.1;
-                        return Some(doc);
-                    }
-                    found => Nested::PinMismatch(found.unwrap_or_default()),
-                },
+                Err(outcome) => outcome,
             },
         };
         self.loaded.insert(pin.clone(), outcome);
         None
+    }
+
+    /// The document in `text`, which the resolver gave for `pin`, parsed and in NFC as it would
+    /// load, when it is the definition pinned; otherwise what the pin resolved to. A pin whose
+    /// digest is known is checked against the name kept for it.
+    fn document(&mut self, pin: &Pin, text: &str) -> Result<Value, Nested> {
+        let failed = |code| Nested::Failed(BTreeSet::from([code]), Bounds::default());
+        match self.held.names.get(&pin.1) {
+            Some(Err(code)) => return Err(failed(*code)),
+            Some(Ok(name)) if !name.is(pin) => {
+                return Err(Nested::PinMismatch(Arc::clone(&name.shown)))
+            }
+            _ => {}
+        }
+        #[cfg(test)]
+        {
+            self.held.parsed += 1;
+        }
+        let parsed = parse_document(text).map_err(|e| LoadError::from_json(e).registry_code());
+        // Checking the digest is the resolver's, and one that gives another document is no witness
+        // for the next pin.
+        let own = digest(text.as_bytes()) == pin.1
+            || matches!(&parsed, Ok(doc) if value_digest(doc).as_deref() == Ok(&*pin.1));
+        let parsed = parsed.map(source_normalised);
+        let name = parsed.as_ref().map(Named::of).map_err(|code| *code);
+        if own {
+            self.held.names.insert(pin.1.clone(), name.clone());
+        }
+        match (parsed, name) {
+            (Ok(doc), Ok(name)) if name.is(pin) => Ok(doc),
+            (_, Ok(name)) => Err(Nested::PinMismatch(name.shown)),
+            (_, Err(code)) => Err(failed(code)),
+        }
     }
 
     /// The facts of the candidate document `pin` resolves to, parsed and in NFC as it would load,
@@ -311,9 +430,7 @@ impl<'r> Nest<'r> {
         let facts = (!self.resolver.exhausted())
             .then(|| self.resolver.resolve(&pin.0, &pin.1))
             .flatten()
-            .and_then(|text| parse_document(&text).ok())
-            .map(source_normalised)
-            .filter(|doc| pin_of(doc).as_deref() == Some(&*pin.0))
+            .and_then(|text| self.document(pin, &text).ok())
             .map(|doc| Arc::new(Facts::of_document(&doc)));
         self.candidates.insert(pin.clone(), facts.clone());
         facts
@@ -371,7 +488,10 @@ impl<'r> Candidates<'r> {
         let loaded = self.nest.load_root(pin);
         if self.nest.twins && (loaded.is_err() || self.nest.reaches_cycle(pin)) {
             let mut alone = Self::new(self.nest.resolver, &self.nest.meshes);
-            return alone.nest.load_root(pin);
+            std::mem::swap(&mut alone.nest.held, &mut self.nest.held);
+            let loaded = alone.nest.load_root(pin);
+            std::mem::swap(&mut alone.nest.held, &mut self.nest.held);
+            return loaded;
         }
         loaded
     }
@@ -552,4 +672,169 @@ fn ref_pins(doc: &Value) -> Vec<Pin> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jcs::{canonical_string, parse};
+
+    /// A document that pins `text` by its digest under each of `names`, in a `use` op and as a slot
+    /// `default`.
+    fn pinning(names: &[String], text: &str) -> Value {
+        let pins: Vec<String> = names
+            .iter()
+            .map(|name| {
+                let digest = digest(text.as_bytes());
+                format!(r#"{{"definition": "{name}", "digest": "{digest}"}}"#)
+            })
+            .collect();
+        let uses: Vec<String> = pins
+            .iter()
+            .map(|pin| format!(r#"{{"op": "use", "ref": {pin}}}"#))
+            .collect();
+        let inputs: Vec<String> = pins
+            .iter()
+            .enumerate()
+            .map(|(i, pin)| format!(r#""s{i}": {{"type": {{"slot": {{}}}}, "default": {pin}}}"#))
+            .collect();
+        let doc = format!(
+            r#"{{"id": "example.org/root", "version": "1.0.0", "inputs": {{{}}},
+            "representations": [{{"ops": [{}]}}]}}"#,
+            inputs.join(", "),
+            uses.join(", ")
+        );
+        parse(&doc).expect("test JSON")
+    }
+
+    /// One document pinned under many names is parsed for the name it has, in the walk and as a
+    /// candidate, and once more when another name comes first.
+    #[test]
+    fn a_document_pinned_under_many_names_is_not_parsed_for_each() {
+        let child = r#"{"form": "canonical", "kind": "definition", "id": "example.org/child",
+            "version": "1.0.0", "language": "ifcx-param/1.0"}"#;
+        let child = canonical_string(&parse(child).expect("test JSON")).expect("finite");
+        let own = "example.org/child@1.0.0";
+        let mut names: Vec<String> = (0..200)
+            .map(|i| format!("example.org/a{i}@1.0.0"))
+            .collect();
+        // The walk takes the last first, so another name comes before it there.
+        names.insert(0, own.to_string());
+        let resolved = std::cell::Cell::new(0);
+        let resolver = |_: &str, _: &str| {
+            resolved.set(resolved.get() + 1);
+            Some(child.clone())
+        };
+        let mut nest = Nest::new(&resolver);
+        let prepared = nest.prepare(&pinning(&names, &child));
+        assert_eq!(nest.held.parsed, 3);
+        // Each pin asks the resolver once in the walk and once as a candidate, as before.
+        assert_eq!(resolved.get(), 2 * names.len());
+        assert_eq!(prepared.uses.len(), names.len());
+        for ((name, _), nested) in &prepared.uses {
+            match nested {
+                Nested::PinMismatch(found) => assert!(name != own && &**found == own, "{name}"),
+                _ => assert_eq!(name, own),
+            }
+        }
+        for ((name, _), facts) in &prepared.candidates {
+            assert_eq!(facts.is_some(), name == own, "{name}");
+        }
+
+        // Text that does not parse fails alike under each name.
+        let mut nest = Nest::new(&|_: &str, _: &str| Some("[".to_string()));
+        let prepared = nest.prepare(&pinning(&names, "["));
+        assert_eq!(nest.held.parsed, 1);
+        let failed = |n: &Nested| matches!(n, Nested::Failed(codes, _) if codes.contains("load"));
+        assert!(prepared.uses.values().all(failed));
+
+        // A document that is not the one of the digest says nothing of the next pin.
+        let mut nest = Nest::new(&resolver);
+        nest.prepare(&pinning(&names, "other"));
+        assert_eq!(nest.held.parsed, 2 * names.len());
+    }
+
+    /// The name of the document found is held once, and cut.
+    #[test]
+    fn a_long_name_is_not_kept_for_each_pin_that_finds_it() {
+        let child = format!(
+            r#"{{"id":"example.org/{}","version":"1.0.0"}}"#,
+            "x".repeat(1_000_000)
+        );
+        let names: Vec<String> = (0..200)
+            .map(|i| format!("example.org/a{i}@1.0.0"))
+            .collect();
+        let resolver = |_: &str, _: &str| Some(child.clone());
+        let mut nest = Nest::new(&resolver);
+        let prepared = nest.prepare(&pinning(&names, &child));
+        let found: Vec<&Arc<str>> = [&prepared.uses, &nest.loaded]
+            .into_iter()
+            .flat_map(BTreeMap::values)
+            .map(|nested| match nested {
+                Nested::PinMismatch(found) => found,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(found.len(), 2 * names.len());
+        assert!(found.iter().all(|name| Arc::ptr_eq(name, found[0])));
+        assert!(found[0].starts_with("example.org/xxx") && found[0].len() < 5_000);
+    }
+
+    /// A pin without a name is not that of a document without one.
+    #[test]
+    fn an_empty_pin_names_no_document() {
+        for child in ["{}", r#"{"version":"1.0.0"}"#] {
+            let resolver = |_: &str, _: &str| Some(child.to_string());
+            let mut nest = Nest::new(&resolver);
+            let prepared = nest.prepare(&pinning(&[String::new()], child));
+            let nested: Vec<&Nested> = prepared.uses.values().collect();
+            assert!(matches!(nested[..], [Nested::PinMismatch(_)]), "{nested:?}");
+        }
+    }
+
+    /// A candidate that loads again with nothing kept still knows the documents read before, and
+    /// so do the candidates after it.
+    #[test]
+    fn a_candidate_that_loads_again_reads_no_package_again() {
+        let pin = |name: &str, digit: &str| {
+            let digest = digit.repeat(64);
+            format!(r#"{{"definition": "example.org/{name}@1.0.0", "digest": "sha256-{digest}"}}"#)
+        };
+        // One id and version under two digests, and a package found nowhere, so it does not load.
+        let candidate = |name: &str| {
+            format!(
+                r#"{{"form": "source", "kind": "definition", "id": "example.org/{name}",
+                "version": "1.0.0", "language": "ifcx-param/1.0", "class": "IfcWall", "inputs": {{}},
+                "tables": {{"t": {{"package": "example.org/sizes@1.0.0", "digest": "sha256-{}"}}}},
+                "representations": [{{"identifier": "Body", "ops": [
+                    {{"op": "use", "id": "a", "ref": {}}}, {{"op": "use", "id": "b", "ref": {}}}]}}]}}"#,
+                "0".repeat(64),
+                pin("leaf", "1"),
+                pin("leaf", "2")
+            )
+        };
+        let (packages, leaves) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+        let resolver = |name: &str, _: &str| match name {
+            "example.org/sizes@1.0.0" => {
+                packages.set(packages.get() + 1);
+                None
+            }
+            "example.org/leaf@1.0.0" => {
+                leaves.set(leaves.get() + 1);
+                Some(r#"{"id": "example.org/leaf", "version": "1.0.0"}"#.to_string())
+            }
+            _ => Some(candidate(
+                name.strip_prefix("example.org/")?.strip_suffix("@1.0.0")?,
+            )),
+        };
+        let mut candidates = Candidates::new(&resolver, &Meshes::default());
+        for name in ["one", "two"] {
+            let pin = (format!("example.org/{name}@1.0.0"), String::new());
+            candidates.load(&pin).expect_err("no package");
+        }
+        assert!(candidates.nest.twins);
+        // Twice for the first two, then twice for each candidate that loads again.
+        assert_eq!(leaves.get(), 6);
+        assert_eq!(packages.get(), 1);
+    }
 }
