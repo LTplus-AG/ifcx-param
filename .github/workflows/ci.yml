@@ -18,14 +18,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On Ubuntu this job and `rust-wasm` together are the required check "Rust (ubuntu-latest)", the
+  # job `rust-ubuntu` below.
   rust:
-    name: Rust (${{ matrix.os }})
+    name: ${{ matrix.os == 'ubuntu-latest' && 'Rust native (ubuntu-latest)' || format('Rust ({0})', matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    outputs:
+      native: ${{ steps.done.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,9 +54,28 @@ jobs:
       # The shipping wasm32 target; the tests run on wasm32 in the next steps.
       - run: cargo build --workspace --locked --target wasm32-unknown-unknown
         if: matrix.os == 'ubuntu-latest'
+      # Those steps are the job `rust-wasm`, so that the two halves share no time limit.
+      # Keep this step last, and on Ubuntu only: `rust-ubuntu` reads it as proof that every step
+      # above passed there.
+      - name: Native Ubuntu is done
+        id: done
+        if: matrix.os == 'ubuntu-latest'
+        run: echo "native=true" >> "$GITHUB_OUTPUT"
+
+  rust-wasm:
+    name: Rust wasm32 (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      wasm: ${{ steps.done.outputs.wasm }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       # The same tests, maths vectors included, on wasm32-wasip1 under a pinned wasmtime.
       - name: Install wasmtime
-        if: matrix.os == 'ubuntu-latest'
         env:
           VERSION: v47.0.3
           SHA256: ca1fc56d1afc40c8782e96c297fd182a0da162f9a8f52a1e7b094e1dd648e178
@@ -65,7 +88,33 @@ jobs:
           echo "$RUNNER_TEMP/wasmtime-$VERSION-x86_64-linux" >> "$GITHUB_PATH"
       # The runner is set in .cargo/config.toml.
       - run: cargo test --workspace --locked --target wasm32-wasip1
-        if: matrix.os == 'ubuntu-latest'
+      # Keep this step last, as in the job `rust`.
+      - name: Wasm32 is done
+        id: done
+        run: echo "wasm=true" >> "$GITHUB_OUTPUT"
+
+  # The required check of that name. It always runs, since GitHub lets a skipped check pass the
+  # ruleset. `needs.rust.result` is one value for the whole matrix, so macOS and Windows count too.
+  # It alone is no proof for Ubuntu: it can be `success` although the Ubuntu job was cancelled for
+  # lack of a runner, or failed before only another matrix job was run again. Hence the outputs.
+  rust-ubuntu:
+    name: Rust (ubuntu-latest)
+    needs: [rust, rust-wasm]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both jobs succeeded and reached their last step
+        env:
+          RUST_RESULT: ${{ needs.rust.result }}
+          NATIVE_DONE: ${{ needs.rust.outputs.native }}
+          WASM_RESULT: ${{ needs.rust-wasm.result }}
+          WASM_DONE: ${{ needs.rust-wasm.outputs.wasm }}
+        run: |
+          echo "matrix: $RUST_RESULT, native Ubuntu done: $NATIVE_DONE"
+          echo "wasm32: $WASM_RESULT, done: $WASM_DONE"
+          [ "$RUST_RESULT" = success ] && [ "$NATIVE_DONE" = true ] &&
+            [ "$WASM_RESULT" = success ] && [ "$WASM_DONE" = true ]
 
   package:
     name: Package, API and minimum Rust
