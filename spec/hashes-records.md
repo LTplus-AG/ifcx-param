@@ -157,7 +157,9 @@ or stands in an empty boolean is resolved, so it is listed: a bundle packed from
 again. One behind a false `when` or in a case that is not selected is not resolved and not listed.
 A shared child lists its own meshes in its own record; a hidden one has no record, so its meshes, and
 those of the shared children below it, are listed in the record of the instance that holds its `use`
-(provisional, Annex C item 131).
+(provisional, Annex C item 131). The definitions and packages that a hidden shared child reads itself are in no
+record: `uses` and `packages` list none inside a shared child ([H3](#decisions)). A bundle packed from the
+lists of a file then lacks them, which item 131 leaves open.
 `dependencies` is a record member, not a hash; a catalog package, which evaluation never reads, is
 not in it.
 
@@ -240,7 +242,8 @@ two basins that differ only there share a `Body` key and have different `sourceH
 ([Wire schemas](wire-schemas.md#core-schema)); the role table fixes the members, and
 [record-1.schema.json](schemas/record-1.schema.json) `#/$defs/derived` encodes it. A record that
 lacks a member its role requires, or holds one its role does not list, is a validation error. So is one
-that holds a member of a later release than its `language`, such as `cuts` in a record of 1.0.
+that holds a member of a later release than its `language`, such as `cuts` in a record of 1.0. [Record
+shape](#record-shape) gives the code.
 v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 | Role | Release | Required | Optional |
@@ -261,6 +264,33 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
 
+### Record shape
+
+Provisional ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 190). A reader checks a derived record
+from the record alone, before its ports. The first member at fault, in name order by UTF-16 code units, is
+the validation error `recordShape` of the node, with `attribute` `ifcxparam::derived` and `pointer` `/<member>`.
+A missing member is in its place in that order. `pointer` names nothing within the member, and is empty when the
+record is no object. A member is at fault when
+
+* the record lacks it and its role requires it, `cuts` and `baseKnown` each requiring the other;
+* no record of an instance has it;
+* it is of a later release than the record's `language`;
+* it is outside the type that the table above and the [record schema](schemas/record-1.schema.json) give.
+
+`ports` and `portsDigest` are not looked at here: [Port digest](#port-digest) has their codes. When `language`
+itself is missing or names no release from 1.0 on, the members are those of 1.0. Two records are not checked
+for their shape:
+
+* one whose `language` is of a release the reader does not know. That release may have members the reader
+  cannot judge, in a port too, so of the port codes only `portDigest` applies: the digest covers whatever the
+  ports hold. So no later release, 2.0 included, gives `ports`, `portsDigest` or the preimage another meaning. One
+  that needs to names a new member;
+* one of a plain host (1.1), which has `cuts` and neither `language` nor `inputsHash`. Both port codes apply.
+
+A record has at most one of `recordShape`, `portShape` and `portDigest`. None of them keeps an instance from
+being evaluated: a reader shows the object, does not use its ports and reports the error, and a new
+evaluation replaces the record. A reader that knows the members of 1.0 only treats a record of 1.1 as the first of the two.
+
 ### Port digest
 
 Decided 2026-12-22 (maintainer, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 146). `portsDigest` is
@@ -270,7 +300,7 @@ writer writes both members together. No other digest covers `portsDigest`: `sour
 ports are evaluated from, not the ports.
 
 A reader that has no evaluator, or cannot resolve the definition, connects objects by the stored ports.
-Before it uses them it checks the record alone, and the first of these to fail is a validation error of
+Before it uses them it checks the [shape](#record-shape) of the record and then its ports, from the record alone, and the first of these to fail is a validation error of
 the node, with `attribute` `ifcxparam::derived` and `pointer` within the record:
 
 1. `portShape`: `ports` is an object, and each port, in id order, an object with `domain`, `flow`,
@@ -463,6 +493,7 @@ that of a new bake.
 | `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
 | `portsDigest` | a derived record's ports with their preimage and digest; and records that fail the check of the [port digest](#port-digest), each with the `expect`ed `code` and `pointer` |
+| `derivedRecord` | derived records whole: those a reader takes, and those it refuses for their [shape](#record-shape) or their ports, each with the `expect`ed `code` and `pointer` |
 | `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)); values that only a profile's own frame reads |
 | `dependencies` | the record member for each kind of read, and the supplied meshes step 6 resolves where some are hidden, one is not reached, and some belong to a shared child or to an entry that is not read. A `sourceHash` case may select a document by `documentDigest` when several documents have the same pin. Supplied mesh bytes and their pins come from the `meshes` cases. Each dependency case names, in `source`, the `sourceHash` case whose evaluation read those documents (added 2026-12-11) |
 | `scenarios` | pairs of cases whose digests must be equal or differ: a metadata-only repin of the root, of a nested definition and of a nested slot candidate, nested versions per use site, a metadata-only package release, a nested slot value with no `values` against one with `{}`, bake profiles, inherited values, the body key, a slot default against the same slot value as a key, a default material against a material node at a use site, set or passed on by a binding, and a nested slot candidate in an untaken branch, which changes the body key and not `sourceHash` |

@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, sourcePreimage, si, evaluator,
+  inputsAttributes, parseInputKey, outputPreimage, portsPreimage, portRecordError, recordError, sourcePreimage, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage, suppliedMeshes } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -55,6 +55,7 @@ const P = {
   b600: 'f0a59a2d-77de-54d5-8145-ee357aaf21d8', b500: 'c35e2902-bee5-5cdb-869d-b2556d3699f0', elbowType: '4422744e-7679-510e-9de0-15264a8879c0',
   basin1: '039e09fd-5c07-5fb4-887b-a3f57836d52d', basin3: '2a59e2e1-d450-51d9-900d-6e0577513701', elbow1: '49944fa3-d8dd-5288-9999-470987ca4985',
   sash1: 'c79d1f0d-8531-5a03-ac5b-b70f4e291478', window: 'aad3cf1a-bd58-4c55-825a-21ebfacaa264',
+  wall: '3e303896-3c3e-4f07-85b2-92b6df02df72',
 };
 const attrs = (data, path) => node(data, path).attributes;
 const record = (data, path) => attrs(data, path)['ifcxparam::derived'];
@@ -739,6 +740,59 @@ const ports = [
   { name: 'a digest without ports', record: { portsDigest: digestOf(portsPreimage({})) }, expect: { code: 'portDigest', pointer: '/portsDigest' } },
 ];
 
+// derivedRecord: records a reader takes without the definition, and those it refuses for a member, with
+// the code and the pointer of the first fault. A record's ports are not looked at before its shape.
+const instanceRecord = record(catalog, P.basin1);
+const recordCase = (name, rec) => ({ name, record: rec });
+const recordFault = (name, pointer, rec, code = 'recordShape') => ({ name, record: rec, expect: { code, pointer } });
+const recordEdit = (m) => ({ ...instanceRecord, ...m });
+const later = (m) => recordEdit({ language: 'ifcx-param/1.1', ...m });
+const cut = { child: '5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11', void: 'Void', digest: instanceRecord.sourceHash, transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] };
+const portRecord = (p) => ({ ports: p, portsDigest: digestOf(portsPreimage(p)) });
+const badPort = { ports: { a: pipePort({ size: 0 }) } };
+const derivedRecord = [
+  recordCase('basin B600 (catalog-products.ifcx)', instanceRecord),
+  recordCase('generated child handle:sash1, with a context (casement-in-wall.ifcx)', record(casement, P.sash1)),
+  recordCase('a plain host of 1.1 (casement-in-wall.ifcx)', record(casement, P.wall)),
+  recordCase('no output, no use and no package', recordEdit({ outputDigest: {}, dependencies: { definition: instanceRecord.dependencies.definition, uses: {}, packages: {} } })),
+  recordCase('a cut host of 1.1 with outputs', later({ outputs: {}, cuts: [cut], baseKnown: true })),
+  recordCase('a release this version of the specification does not know, with a member it does not know', recordEdit({ language: 'ifcx-param/9.0', colour: 'white' })),
+  recordCase('a port of such a release, with a member it does not know: the digest holds', recordEdit({ language: 'ifcx-param/9.0', ...portRecord({ a: pipePort({ size: 0, colour: 'white' }) }) })),
+  recordFault('a port of such a release changed after the digest was written', '/portsDigest', recordEdit({ language: 'ifcx-param/9.0', ports: { a: pipePort() } }), 'portDigest'),
+  ...['dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash'].map((k) => recordFault(`no ${k}`, `/${k}`, without(instanceRecord, k))),
+  recordFault('an empty record: the first member that is missing', '/dependencies', {}),
+  recordFault('a record that is a list', '', []),
+  recordFault('a record that is null', '', null),
+  recordFault('a member no record has', '/tolerance', recordEdit({ tolerance: 0.000001 })),
+  recordFault('a member name is escaped in the pointer', '/a~1b~0c', recordEdit({ 'a/b~c': 1 })),
+  recordFault('cuts and baseKnown in a record of 1.0: the first by name', '/baseKnown', recordEdit({ cuts: [], baseKnown: false })),
+  recordFault('outputs in a record of 1.0', '/outputs', recordEdit({ outputs: {} })),
+  recordFault('cuts in a record that states no release: the member list is that of 1.0', '/cuts', { ...without(instanceRecord, 'language'), cuts: [] }),
+  recordFault('cuts without baseKnown', '/baseKnown', later({ cuts: [] })),
+  recordFault('baseKnown without cuts', '/cuts', later({ baseKnown: false })),
+  recordFault('a cut without its transform', '/cuts', later({ cuts: [without(cut, 'transform')], baseKnown: false })),
+  recordFault('outputs that are a list', '/outputs', later({ outputs: [] })),
+  recordFault('an inputsHash that is null', '/inputsHash', recordEdit({ inputsHash: null })),
+  recordFault('a sourceHash in upper case', '/sourceHash', recordEdit({ sourceHash: instanceRecord.sourceHash.toUpperCase() })),
+  recordFault('dependencies without packages', '/dependencies', recordEdit({ dependencies: without(instanceRecord.dependencies, 'packages') })),
+  recordFault('dependencies with a member they do not have', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, fonts: {} } })),
+  recordFault('dependencies with a use whose digest is a number', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, uses: { tap: 1 } } })),
+  recordFault('dependencies with an empty list of meshes', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, meshes: [] } })),
+  recordFault('dependencies with one mesh twice', '/dependencies', recordEdit({ dependencies: { ...instanceRecord.dependencies, meshes: [cut.digest, cut.digest] } })),
+  recordFault('an outputDigest of one string', '/outputDigest', recordEdit({ outputDigest: instanceRecord.sourceHash })),
+  recordFault('an outputDigest for a child name with a slash', '/outputDigest', recordEdit({ outputDigest: { 'tap/Body': instanceRecord.sourceHash } })),
+  recordFault('an evaluator without a version', '/evaluator', recordEdit({ evaluator: 'ifcx-param' })),
+  recordFault('an evaluator with a space in its name', '/evaluator', recordEdit({ evaluator: 'my tool@1.0.0' })),
+  recordFault('a language without a minor release', '/language', recordEdit({ language: 'ifcx-param/1' })),
+  recordFault('a language of a release before 1.0', '/language', recordEdit({ language: 'ifcx-param/0.9' })),
+  recordFault('an empty context', '/context', recordEdit({ context: {} })),
+  recordFault('a handedness outside its set', '/context', recordEdit({ context: { handedness: 'left' } })),
+  recordFault('a missing member comes before a port fault', '/sourceHash', { ...without(instanceRecord, 'sourceHash'), ...badPort }),
+  recordFault('a port fault in a record of the right shape', '/ports/a/size', recordEdit(badPort), 'portShape'),
+  recordFault('no portsDigest is no fault of the shape', '/portsDigest', without(instanceRecord, 'portsDigest'), 'portDigest'),
+  recordFault('two members no record has: the first by UTF-16 code units', '/x\u{1f6b0}', recordEdit({ 'x\u{ff01}': 1, 'x\u{1f6b0}': 1 })),
+];
+
 const bodyCase = (name, doc, opts, rep) => ({
   name,
   definition: pin(doc),
@@ -839,7 +893,7 @@ const scenarios = [
 
 const hashes = {
   spec: 'spec/hashes-records.md#vectors',
-  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, portsDigest: ports, bodyKey, dependencies, scenarios,
+  encoding, documents, evaluation, packages, meshes, inputsHash: inputs, sourceHash: source, outputDigest: outputs, portsDigest: ports, derivedRecord, bodyKey, dependencies, scenarios,
 };
 
 // ---- records.json ----
@@ -917,7 +971,7 @@ const REQUIRED = {
   inputsHash: ['name', 'definition', 'type', 'occurrence', 'preimage', 'bytes', 'digest'],
   sourceHash: ['name', 'definition', 'given', 'preimage', 'bytes', 'digest'],
   outputDigest: ['name', 'layers', 'inherits', 'preimage', 'bytes', 'digest', 'pathName', 'path'],
-  portsDigest: ['name', 'record'],
+  portsDigest: ['name', 'record'], derivedRecord: ['name', 'record'],
   bodyKey: ['name', 'definition', 'representation', 'given', 'preimage', 'bytes', 'digest'],
   dependencies: ['name', 'source', 'dependencies'],
 };
@@ -1053,7 +1107,10 @@ function selfCheck(h, r) {
         ok(isDeepStrictEqual(portRecordError(c.record), c.expect), `${s} "${c.name}": the first fault is ${JSON.stringify(c.expect ?? 'none')}`);
         if (c.expect === undefined) ok(isDeepStrictEqual(c.preimage, { v: 'ifcx-param-ports/1', ports }) && portsDigest === c.digest, `${s} "${c.name}": preimage and digest of the record's ports`);
         else ok(Object.keys(c).join() === 'name,record,expect', `${s} "${c.name}": a refused record states no digest of its own`);
-      } else ok(c.record === undefined && c.expect === undefined, `${s} "${c.name}": record or expect outside portsDigest`);
+      } else if (s === 'derivedRecord') {
+        ok(isDeepStrictEqual(recordError(c.record), c.expect), `${s} "${c.name}": the first fault is ${JSON.stringify(c.expect ?? 'none')}`);
+        ok(Object.keys(c).every((k) => ['name', 'record', 'expect'].includes(k)), `${s} "${c.name}": no member but the record and what it gives`);
+      } else ok(c.record === undefined && c.expect === undefined, `${s} "${c.name}": record or expect outside portsDigest and derivedRecord`);
       if (c.layers !== undefined) {
         // Composed here from the rule, not with the generator's outputCase, so the check stands apart.
         const compose = (layers) => Object.assign({}, ...layers);
@@ -1184,6 +1241,8 @@ const MUTATIONS = [
   ['a portsDigest preimage without its version tag', (h) => { const c = h.portsDigest[2]; delete c.preimage.v; Object.assign(c, vec(c.preimage)); c.record.portsDigest = c.digest; }],
   ['a refused port record that expects another pointer', (h) => { h.portsDigest.find((c) => c.expect).expect.pointer = '/ports/a'; }],
   ['a refused port record whose fault is repaired', (h) => { const c = h.portsDigest.find((x) => x.name === 'a size of zero'); c.record.ports.a.size = 0.1; }],
+  ['a refused record that expects another pointer', (h) => { h.derivedRecord.find((c) => c.expect).expect.pointer = '/language'; }],
+  ['a refused record whose missing member is back', (h) => { h.derivedRecord.find((c) => c.name === 'no sourceHash').record.sourceHash = h.derivedRecord[0].record.sourceHash; }],
   ['a body key whose bytes keep the bake profile', (h) => { const c = h.bodyKey[0]; c.bytes = c.bytes.replace('"cuts"', '"bakeProfile":{},"cuts"'); }],
   ['a sourceHash slot value that keeps a nested pin', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); c.preimage.values.frame.values.bracket.definition += '@1.0.0'; Object.assign(c, vec(c.preimage)); }],
   ['a sourceHash nested slot value with no values', (h) => { const c = h.sourceHash.find((x) => x.name.startsWith('holder')); delete c.preimage.values.frame.values.bracket.values; Object.assign(c, vec(c.preimage)); }],

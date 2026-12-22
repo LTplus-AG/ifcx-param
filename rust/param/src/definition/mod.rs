@@ -108,7 +108,7 @@ pub(crate) use nest::Host;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;
 pub use package::{Catalog, Catalogs, Package};
-pub use ports::{check_ports, PortIssue};
+pub use ports::{check_ports, check_record, PortIssue, RecordIssue};
 pub use record::Frames;
 pub(crate) use report::declaration;
 use report::Found;

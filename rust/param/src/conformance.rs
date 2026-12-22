@@ -451,6 +451,7 @@ fn layout(kind: Kind) -> Layout {
         "sourceHash",
         "outputDigest",
         "portsDigest",
+        "derivedRecord",
         "bodyKey",
         "dependencies",
         "scenarios",
@@ -1611,7 +1612,8 @@ mod hashes {
     //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
     //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
     //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
-    //! its names, path and markers following. A `portsDigest` case's `record` must give the
+    //! its names, path and markers following. A `derivedRecord` case's
+    //! `record` must give the `expect` issue or none. A `portsDigest` case's `record` must give the
     //! `expect` issue, or without one pass and hash to the case's digest. An `inputsHash` case's type and occurrence
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
     //! evaluated with its `given` values must give its preimage, unless the definition or the
@@ -1625,7 +1627,7 @@ mod hashes {
     //! for what they wait for.
 
     use super::*;
-    use crate::definition::check_ports;
+    use crate::definition::{check_ports, check_record, RecordIssue};
     use crate::hash::{
         baked_node_path, digest, evaluation_projection, identity_uuid, output_preimage,
         package_evaluation_projection, ports_preimage, value_digest,
@@ -1710,6 +1712,10 @@ mod hashes {
         let hashed = check_digest(case)?;
         if list == "portsDigest" {
             return ports(case).map(|()| Outcome::Pass);
+        }
+        if list == "derivedRecord" {
+            let got = check_record(member(case, "record")?);
+            return issue(got, get(case, "expect")).map(|_| Outcome::Pass);
         }
         match list {
             "evaluation" => projects(case, evaluation_projection)?,
@@ -1828,16 +1834,23 @@ mod hashes {
     /// and the digest the case states.
     fn ports(case: &Value) -> Result<(), String> {
         let record = member(case, "record")?;
-        match (check_ports(record), get(case, "expect")) {
-            (Ok(()), None) => {
-                let preimage = canon(&ports_preimage(member(record, "ports")?));
-                same("the preimage", &preimage, &canon(member(case, "preimage")?))?;
-                let stored = text(record, "portsDigest")?;
-                same("the record's portsDigest", stored, text(case, "digest")?)
-            }
+        if issue(check_ports(record), get(case, "expect"))? {
+            return Ok(());
+        }
+        let preimage = canon(&ports_preimage(member(record, "ports")?));
+        same("the preimage", &preimage, &canon(member(case, "preimage")?))?;
+        let stored = text(record, "portsDigest")?;
+        same("the record's portsDigest", stored, text(case, "digest")?)
+    }
+
+    /// Compares what a check of a record gives with the issue the case expects; whether there is one.
+    fn issue(got: Result<(), RecordIssue>, want: Option<&Value>) -> Result<bool, String> {
+        match (got, want) {
+            (Ok(()), None) => Ok(false),
             (Err(issue), Some(want)) => {
                 same("the code", issue.code, text(want, "code")?)?;
-                same("the pointer", &issue.pointer, text(want, "pointer")?)
+                same("the pointer", &issue.pointer, text(want, "pointer")?)?;
+                Ok(true)
             }
             (Ok(()), Some(_)) => Err("the record passes".into()),
             (Err(issue), None) => Err(issue.to_string()),

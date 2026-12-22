@@ -570,7 +570,9 @@ impl<'v> Walk<'v> {
     /// `anyOf` adds its evaluated names; a `oneOf` stops at a second passing branch. Branches are
     /// probed quietly, and when none passes they are tried again with detail, the rerun checking
     /// every alternative below with detail at once; the failure deepest in the document stands
-    /// for them, if it lies below `at`.
+    /// for them, if it lies below `at`. Of several as deep it is that of the one alternative that
+    /// knows a member `v` has, so `{"enum": "E"}` lacks its `member`, and with none or several such
+    /// the failure is at `v` (`spec/evaluation.md`, Load report).
     async fn alternatives(
         &'v self,
         subs: &[usize],
@@ -592,7 +594,7 @@ impl<'v> Walk<'v> {
             };
             match tried {
                 Ok(e) => passed.push(e),
-                Err(m) => misses.extend(m),
+                Err(m) => misses.extend(m.map(|m| (s, m))),
             }
         }
         if one && passed.len() > 1 {
@@ -605,19 +607,40 @@ impl<'v> Walk<'v> {
             self.rerun.set(true);
             misses.clear();
             for &s in subs {
-                misses.extend(self.scoped(s, v, at).await.err());
+                misses.extend(self.scoped(s, v, at).await.err().map(|m| (s, m)));
             }
             self.rerun.set(false);
         }
         let here = at.depth();
         let deepest = match self.quiet.get() {
             true => None,
-            false => misses
-                .into_iter()
-                .filter(|m| m.depth > here)
-                .reduce(|a, b| if b.depth > a.depth { b } else { a }),
+            false => {
+                let depth = misses.iter().map(|(_, m)| m.depth).max().unwrap_or(here);
+                misses.retain(|(_, m)| m.depth == depth && depth > here);
+                if misses.len() > 1 {
+                    misses.retain(|(s, _)| self.knows_a_member(*s, v));
+                }
+                match misses.len() {
+                    1 => misses.pop().map(|(_, m)| m),
+                    _ => None,
+                }
+            }
         };
         Err(deepest.unwrap_or_else(|| self.miss(at, "matches none of the alternatives")))
+    }
+
+    /// Whether schema `s`, or one it applies at the same value, names a member that `v` has.
+    fn knows_a_member(&self, s: usize, v: &Value) -> bool {
+        let Value::Object(m) = v else {
+            return false;
+        };
+        let n = &self.nodes[s];
+        let mut applied = (n.reference.iter())
+            .chain(&n.all_of)
+            .chain(&n.any_of)
+            .chain(&n.one_of);
+        n.properties.keys().any(|k| m.contains_key(*k))
+            || applied.any(|&s| self.knows_a_member(s, v))
     }
 }
 

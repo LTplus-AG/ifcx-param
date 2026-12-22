@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use ifcx_param::conformance::{embedded_documents, run, run_json, run_with, Kind, NotYet, Outcome};
+use ifcx_param::document::Document;
 use ifcx_param::jcs::{canonical_string, parse, Value};
 use Outcome::{Fail, NotYet as Wait, Pass};
 
@@ -42,11 +43,11 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
     ("file-limits.json", FileLimits, 112, 112),
-    ("hashes.json", Hashes, 203, 203),
+    ("hashes.json", Hashes, 248, 248),
     ("identity.json", Identity, 23, 23),
-    ("intake.json", Intake, 113, 99),
-    ("limits.json", Limits, 123, 123),
-    ("load.json", Load, 125, 125),
+    ("intake.json", Intake, 128, 114),
+    ("limits.json", Limits, 125, 125),
+    ("load.json", Load, 128, 128),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
     ("numerics.json", Expressions, 185, 185),
@@ -100,6 +101,41 @@ fn conformance_vectors() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// v1.0 has no construct the crate leaves out (`spec/error-codes.md`, Not implemented): no document of
+/// `ifcx-param/1.0` in the vectors is unsupported, whether it loads or not.
+#[test]
+fn no_document_of_1_0_is_unsupported() {
+    fn documents<'v>(v: &'v Value, found: &mut Vec<&'v Value>) {
+        match v {
+            Value::Object(m) => {
+                let is = |k: &str, want: &str| m.get(k) == Some(&Value::String(want.into()));
+                if is("language", "ifcx-param/1.0") && is("kind", "definition") {
+                    found.push(v);
+                }
+                m.values().for_each(|v| documents(v, found));
+            }
+            Value::Array(items) => items.iter().for_each(|v| documents(v, found)),
+            _ => {}
+        }
+    }
+    let mut read = 0;
+    for v in VECTORS {
+        let file = parse(v.source).expect("the file parses");
+        let mut found = Vec::new();
+        documents(&file, &mut found);
+        read += found.len();
+        for document in found {
+            let text = canonical_string(document).expect("canonical");
+            // Without the documents and packages it names, which are `unresolved`.
+            if let Err(errors) = Document::load(&text) {
+                let unsupported = errors.iter().find(|d| d.code == Some("unsupported"));
+                assert_eq!(unsupported, None, "{}: {text:.200}", v.file);
+            }
+        }
+    }
+    assert!(read > 400, "{read} documents");
 }
 
 /// Only a case with a `useSite`, a generated child, waits for a handedness the evaluator does
@@ -792,6 +828,7 @@ fn hashes_file_with(encoding: &str, documents: &str, scenarios: &str) -> String 
         "portsDigest",
         "bodyKey",
         "dependencies",
+        "derivedRecord",
     ]
     .map(|l| format!(r#", "{l}": []"#))
     .concat();
@@ -1246,14 +1283,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`203/203`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`248/248`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 203);
+    assert_eq!(base_report.cases.len(), 248);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

@@ -58,14 +58,54 @@ function portFault(p) {
   const names = new Set([...Object.keys(p), 'domain', 'flow', 'frame', ...(!cable || Object.hasOwn(p, 'height') ? ['size'] : [])]);
   return [...names].sort().find((k) => !Object.hasOwn(rules, k) || !Object.hasOwn(p, k) || !rules[k](p[k]));
 }
-// What a reader without the definition finds wrong first with the `ports` and `portsDigest` of a
-// derived record: {code, pointer}, `pointer` within the record, or undefined. The ports come in id
-// order, the members of each in name order, and the digest after them.
+const map = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const digest = (v) => text(v) && /^sha256-[0-9a-f]{64}$/.test(v);
+const digests = (v) => map(v) && Object.values(v).every(digest);
+const vector4 = (v) => Array.isArray(v) && v.length === 4;
+const only = (v, required, optional = []) => map(v) && required.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => required.includes(k) || optional.includes(k));
+// The members of an instance's derived record but for `ports` and `portsDigest`, each with the release it
+// is part of and whether it may hold `v`, as spec/schemas/record-1.schema.json types it.
+const RELEASES = 3; // 1.0 to 1.3
+const RECORD = {
+  inputsHash: [0, digest], sourceHash: [0, digest],
+  dependencies: [0, (v) => only(v, ['definition', 'uses', 'packages'], ['meshes']) && digest(v.definition) && digests(v.uses) && digests(v.packages)
+    && (!Object.hasOwn(v, 'meshes') || (Array.isArray(v.meshes) && v.meshes.length > 0 && v.meshes.every(digest) && new Set(v.meshes).size === v.meshes.length))],
+  outputDigest: [0, (v) => digests(v) && Object.keys(v).every((k) => /^[^/]+$/.test(k))],
+  evaluator: [0, (v) => text(v) && /^\S+@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/u.test(v)],
+  language: [0, (v) => releaseOf(v) !== undefined],
+  context: [0, (v) => map(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => (k === 'handedness' ? x === 'normal' || x === 'mirrored' : map(x)))],
+  outputs: [1, map],
+  cuts: [1, (v) => Array.isArray(v) && v.every((c) => only(c, ['child', 'void', 'digest', 'transform']) && text(c.child) && text(c.void) && digest(c.digest)
+    && vector4(c.transform) && c.transform.every((r) => vector4(r) && r.every(Number.isFinite)))],
+  baseKnown: [1, (v) => typeof v === 'boolean'],
+};
+// The minor release `language` names, from 1.0 on, `Infinity` for one of a later major release.
+function releaseOf(language) {
+  const [, major, minor] = (text(language) && /^ifcx-param\/([1-9][0-9]*)\.(0|[1-9][0-9]*)$/.exec(language)) || [];
+  return major === undefined ? undefined : major === '1' ? Number(minor) : Infinity;
+}
+// What a reader without the definition finds wrong first with a derived record: {code, pointer}, `pointer`
+// within the record, or undefined (hashes-records.md, Record shape; item 190). `recordShape` comes
+// before what portRecordError finds. A plain host's record (1.1) is checked for its ports only, and one of a
+// release this reader does not know only for the digest of them, since a port may have new members there.
+export function recordError(rec) {
+  if (!map(rec)) return { code: 'recordShape', pointer: '' };
+  const has = (k) => Object.hasOwn(rec, k);
+  const release = releaseOf(own(rec, 'language')) ?? 0;
+  if (release > RELEASES) return portDigestError(rec);
+  if (!has('language') && !has('inputsHash') && has('cuts')) return portRecordError(rec);
+  const names = new Set([...Object.keys(rec), 'dependencies', 'evaluator', 'inputsHash', 'language', 'outputDigest', 'sourceHash',
+    ...(release >= 1 && (has('cuts') || has('baseKnown')) ? ['baseKnown', 'cuts'] : [])]);
+  names.delete('ports'); names.delete('portsDigest');
+  const fault = [...names].sort().find((k) => { const [since, holds] = own(RECORD, k) ?? [Infinity]; return since > release || !has(k) || !holds(rec[k]); });
+  return fault === undefined ? portRecordError(rec) : { code: 'recordShape', pointer: `/${token(fault)}` };
+}
+
+// What it finds wrong first with the record's `ports` and `portsDigest`, as recordError gives it. The ports
+// come in id order, the members of each in name order, and the digest after them.
 export function portRecordError(rec) {
-  const digest = { code: 'portDigest', pointer: '/portsDigest' };
   const ports = own(rec, 'ports');
-  if (ports === undefined) return own(rec, 'portsDigest') === undefined ? undefined : digest;
-  const map = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (ports === undefined) return portDigestError(rec);
   if (!map(ports)) return { code: 'portShape', pointer: '/ports' };
   for (const id of Object.keys(ports).sort()) {
     const at = `/ports/${token(id)}`;
@@ -73,7 +113,13 @@ export function portRecordError(rec) {
     const member = portFault(ports[id]);
     if (member !== undefined) return { code: 'portShape', pointer: `${at}/${token(member)}` };
   }
-  return rec.portsDigest === digestOf(portsPreimage(ports)) ? undefined : digest;
+  return portDigestError(rec);
+}
+// Whether `portsDigest` is there exactly with `ports` and is their digest.
+function portDigestError(rec) {
+  const ports = own(rec, 'ports');
+  const stated = own(rec, 'portsDigest');
+  return stated === (ports === undefined ? undefined : digestOf(portsPreimage(ports))) ? undefined : { code: 'portDigest', pointer: '/portsDigest' };
 }
 
 const token = (k) => k.replace(/~/g, '~0').replace(/\//g, '~1');

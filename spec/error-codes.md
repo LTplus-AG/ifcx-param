@@ -179,12 +179,14 @@ versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has 
 
 ### Derived record
 
-Decided 2026-12-22 (maintainer, Annex C item 146). A reader finds these from the record alone. The diagnostic
-carries `node`, `attribute` (`ifcxparam::derived`) and `pointer` ([Diagnostics](evaluation.md#diagnostics)). A
-record has at most one of them, the first found.
+Decided 2026-12-22 (maintainer, Annex C item 146); `recordShape` is provisional (item 190). A reader finds
+these from the record alone. The diagnostic carries `node`, `attribute` (`ifcxparam::derived`) and `pointer`
+([Diagnostics](evaluation.md#diagnostics)). A record has at most one of them, the first found in the order of
+the table.
 
 | Code | Kind | Condition | Defined at |
 |---|---|---|---|
+| `recordShape` | validation | a derived record that is no object, or with a member other than `ports` and `portsDigest` that is missing, unknown, of a later release than the record's `language` or outside its type | [Record shape](hashes-records.md#record-shape) |
 | `portShape` | validation | a stored port with a member missing, unknown or outside its type or closed set, a frame whose directions fail `frameAxis`, or `ports` that are no object | [Port digest](hashes-records.md#port-digest) |
 | `portDigest` | validation | a `portsDigest` that is not the digest of the record's `ports`, or one of the two without the other | [Port digest](hashes-records.md#port-digest) |
 
@@ -216,6 +218,27 @@ that meets it as passed.
 | Code | Kind | Condition |
 |---|---|---|
 | `unsupported` | none | the document is valid as far as the implementation checked it, and uses a construct the implementation does not implement yet; rules the implementation did not reach past that construct are unchecked |
+
+A document of `ifcx-param/1.0` meets it nowhere in the reference crate: v1.0 has no construct that the crate
+leaves out. In a document of 1.0 each construct below is a [load error](#load), the code `load` at its member,
+since it is of a later release ([Release](../docs/spec-sketch.md#definition-documents)). In a document of its own release or a
+later one the crate says `unsupported` at the same member. So does a definition or an instance that uses such a document.
+
+| Construct | Release |
+|---|---|
+| `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
+| `datums` | 1.1; `frame` and `in`, 1.3 |
+| `interface.outputs`, `interface.voids` | 1.1 |
+| a shared `use` in the body of a `repeat` | 1.1 |
+| the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
+| the representations `FootPrint` and `Annotation` | 1.1 |
+| the builtins `switch`, `len`, `at`, `sum`, `flatten` | 1.1 |
+| the ops `sweep`, `sweepLayers`, `polyline3`; `clips` on a solid | 1.2 |
+| the representation `Axis` | 1.2 |
+| the types `path`, `layerSet`, `profileSet`, of an input or a column | 1.2 |
+| a frame written as an expression | 1.2 |
+| `get`, `lambda` and the builtins `range`, `map`, `length`, `pointAt`, `tangentAt`, `frameAt`, `offsetPath` | 1.2 |
+| `rotate` in a frame | 1.3 |
 
 ### Load
 

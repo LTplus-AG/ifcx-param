@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { definitionKey, digestOf, globalId, ID_NS, own, sha, uuidv5 } from './canon.mjs';
 import { propExpr } from './lower.mjs';
-import { portRecordError } from './ports.mjs';
+import { recordError } from './ports.mjs';
 import { inputsHash, knowsRelease, outputPreimage, PARAM } from './records.mjs';
 import { DERIVED, enumeration, int, StepFile, typed } from './step.mjs';
 import { typeOf } from './types.mjs';
@@ -640,7 +640,7 @@ export function exportIfc(file, schema, { timeStamp = file.header.timestamp } = 
       const override = o.type && Object.keys(node.attributes).find((key) => inputOf(o.doc, key) && inputOf(o.doc, key).scope !== 'instance');
       if (override) throw new ExportError(node.path, `${override} is a value of the type and stands on the occurrence (typeOverride)`);
       if (o.type && !same([pinOf(node), pinOf(o.type.node)])) throw new ExportError(node.path, 'its ifcxparam::ref is not that of its type (typeOverride)');
-      const fault = !o.unknown && portRecordError(record);
+      const fault = !o.unknown && recordError(record);
       if (fault) errors.push({ at: node.path, message: `the ports are withheld: ${fault.code}` });
       o.ports = fault || o.unknown ? {} : record.ports ?? {};
     } else o.ports = {};

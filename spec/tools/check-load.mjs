@@ -9,8 +9,8 @@
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition or data package, or fails
 //    them only where a required member is missing, a row id is outside the id grammar, an accessory has an unknown member, a member is
-//    outside its closed set or a `property` column names a key no column writes, which the case then expects as `load` at that member or row, or at a value a flex case expects, which it
-//    expects as `load` where `flexFault` says and nowhere else under `expect`. Each document of a
+//    outside its closed set or a `property` column names a key no column writes, which the case then expects as `load` at that member or row, or at a value a flex case expects or gives, which it
+//    expects as `load` where `flexFault` says and nowhere else at one. Each document of a
 //    case's `bundle`, keyed by its `id@version`, passes: the definitions its uses name and the
 //    lookup packages its tables pin, or for a package the `definition` it is checked against.
 // 3. Every `expect` is a non-empty list of {kind: "load", code, path}: a code of kind load in
@@ -95,16 +95,22 @@ const slotDefault = (doc, { code, path }) => {
   const [, id, below] = /^#\/inputs\/([^/]+)\/default(\/values\/[^/]+)?$/.exec(path) ?? [];
   return id !== undefined && doc.inputs?.[id]?.type?.slot !== undefined && (below ? SLOT_VALUE_CODES : SLOT_CODES).includes(code);
 };
-// The pointer of a value a flex case expects of a derived value or property.
-const EXPECTED = /^\/flex\/\d+\/expect\/(?:derived|properties)\/[^/]+/;
-const QUANTITY = { q: new RegExp(common.decimal.pattern, 'u'), u: new RegExp(common.unit.pattern, 'u') };
-// Where such a value `v` at `at`, which the schemas refuse, is reported (evaluation.md, Load vectors):
-// at itself when it is an AST node or no object, at the one member at fault of a `{q, u}`, and
-// undefined for any other object, where the path is a schema validator's choice.
+// The pointer of a value a flex case expects of a derived value or property, and of one it gives an input.
+const EXPECTED = /^\/flex\/\d+\/(?:expect\/(?:derived|properties)|values)\/[^/]+/;
+const pattern = ({ pattern: p }) => { const re = new RegExp(p, 'u'); return (v) => typeof v === 'string' && re.test(v); };
+// The literals that are objects, by the members of each: those a value may be, and those only an input's may.
+const SCALARS = [{ q: pattern(common.decimal), u: pattern(common.unit) }, { enum: (v) => typeof v === 'string', member: pattern(common.id) }];
+const LITERALS = [...SCALARS, { uri: pattern(common.httpsUri) }, { definition: pattern(common.pin), digest: pattern(common.digest), values: () => true }];
+const OPTIONAL = new Set(['values']);
+// Where such a value `v` at `at`, which the schemas refuse, is reported (evaluation.md, Load vectors): at the
+// one member at fault of the literal whose members it has, and at itself when it has those of none or of
+// several. Undefined for two members at fault.
 const flexFault = (v, at) => {
-  if (v === null || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join() === 'args,op') return at;
-  if (!Object.hasOwn(v, 'q') && !Object.hasOwn(v, 'u')) return undefined;
-  const wrong = [...new Set([...Object.keys(QUANTITY), ...Object.keys(v)])].filter((k) => !(typeof v[k] === 'string' && Object.hasOwn(QUANTITY, k) && QUANTITY[k].test(v[k])));
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return at;
+  const kinds = (/^\/flex\/\d+\/values/.test(at) ? LITERALS : SCALARS).filter((kind) => Object.keys(kind).some((k) => Object.hasOwn(v, k)));
+  if (kinds.length !== 1) return at;
+  const missing = Object.keys(kinds[0]).filter((k) => !OPTIONAL.has(k) && !Object.hasOwn(v, k));
+  const wrong = [...missing, ...Object.keys(v).filter((k) => !Object.hasOwn(kinds[0], k) || !kinds[0][k](v[k]))];
   return wrong.length === 1 ? `${at}/${wrong[0].replace(/~/g, '~0').replace(/\//g, '~1')}` : undefined;
 };
 // The members with a closed set (spec-sketch.md, Ports). A `use` may bind an input named `keyKind`.
@@ -240,7 +246,7 @@ for (const c of bundle.cases) {
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
-  ok(isDeepStrictEqual(literals, faults), `case ${id}: load at a flex case's expected values exactly at ${JSON.stringify(faults)}`);
+  ok(isDeepStrictEqual(literals, faults), `case ${id}: load at a flex case's values exactly at ${JSON.stringify(faults)}`);
   ok(c.definition === undefined || (isPackage(c.document) && c.bundle?.[c.definition]?.kind === 'definition'), `case ${id}: definition names one of the bundle, for a data package`);
   for (const [pin, d] of Object.entries(c.bundle ?? {})) {
     ok(d?.form === 'canonical' && validate(d) && pin === `${d.id}@${d.version}`, `case ${id} bundle ${pin}: a canonical document keyed by its id@version: ${JSON.stringify(validate.errors?.slice(0, 2))}`);
@@ -270,7 +276,9 @@ for (const c of bundle.cases) {
   }
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
-  const ofs = ofErrors(c.document, (pin) => c.bundle?.[pin]);
+  // A definition that does not load says nothing about the boolean that would read it.
+  const loads = (d) => d !== undefined && ifcErrors(d).length === 0 && repeated(d).length === 0;
+  const ofs = ofErrors(c.document, (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined));
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
   for (const at of repeated(c.document)) {

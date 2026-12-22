@@ -257,6 +257,10 @@ const cases = [
     const r = node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived']; r.ports.waste.system = ''; r.portsDigest = digestOf(portsPreimage(r.ports)); }, /portShape at \/ports\/waste\/system/],
   ['a record with ports and no portsDigest, as 0.4.0 wrote it', 'caught', (f) => {
     delete node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].portsDigest; }, /portDigest at \/portsDigest/],
+  ['a record without its sourceHash', 'caught', (f) => {
+    delete node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].sourceHash; }, /recordShape at \/sourceHash/],
+  ['a record whose dependencies lack the packages, with a port fault beside it', 'caught', (f) => {
+    const r = node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived']; delete r.dependencies.packages; r.ports.waste.size = 0.04; }, /recordShape at \/dependencies/],
   ['derived record removed from Basin_2, baked children kept', 'caught', (f) => { delete node(f, occurrence(f, 'Basin_2')).attributes[P + 'derived']; }],
   ['every derived record removed', 'caught', (f) => { for (const n of f.data) delete n.attributes?.[P + 'derived']; }],
   ['baked node that no record lists added to the file: a note, not a failure', 'ignored', (f) => {

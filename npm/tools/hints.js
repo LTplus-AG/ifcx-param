@@ -158,6 +158,7 @@ const HINTS = {
   limitEmbedded: ['Make the document smaller than 4 MiB: move tables to data packages, or supply a lighter mesh.'],
   limitMesh: ['Reduce the points of the mesh.'],
   limitStructure: ['Split the IFCX file or flatten its JSON.'],
+  recordShape: ['Do not edit a derived record by hand. Evaluate the object again and write its record anew.'],
   portShape: ['Do not edit the ports of a derived record by hand. Evaluate the object again and write its record anew.'],
   portDigest: ['The ports of the derived record were changed after it was written, or an older writer left out portsDigest. Evaluate the object again and write its record anew.'],
   fileEncoding: ['Save the file as UTF-8 without a byte order mark.'],

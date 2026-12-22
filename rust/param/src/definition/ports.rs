@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The check of the ports a derived record stores, for a reader that has no definition or no
-//! evaluator (`spec/hashes-records.md`, Port digest; Annex C item 146).
+//! The checks of a stored derived record, for a reader that has no definition or no evaluator: its
+//! shape (`spec/hashes-records.md`, Record shape; provisional, Annex C item 190) and its ports (Port
+//! digest; item 146).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -12,22 +13,32 @@ use super::bake::{normal_length, orthogonal, triple};
 use super::{token, utf16_order, Member};
 use crate::hash::ports_digest;
 use crate::jcs::Value;
-use crate::schema::listed;
+use crate::schema::{listed, pattern};
 
-/// What [`check_ports`] finds: a validation error of the node that holds the record, its `attribute`
-/// `ifcxparam::derived`.
+/// What [`check_record`] and [`check_ports`] find: a validation error of the node that holds the record,
+/// its `attribute` `ifcxparam::derived`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct PortIssue {
-    /// The registry code, `portShape` or `portDigest`.
+pub struct RecordIssue {
+    /// The registry code, `recordShape`, `portShape` or `portDigest`.
     pub code: &'static str,
-    /// The JSON Pointer within the record: of the member at fault or missing, or `/portsDigest`.
+    /// The JSON Pointer within the record: of the member at fault or missing, or `/portsDigest`. Empty
+    /// for a record that is no object.
     pub pointer: String,
 }
 
-impl fmt::Display for PortIssue {
+/// The name of [`RecordIssue`] when only the ports were checked.
+pub type PortIssue = RecordIssue;
+
+impl fmt::Display for RecordIssue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let what = match self.code {
+            "recordShape" if self.pointer.is_empty() => {
+                return write!(f, "recordShape: the derived record is no object");
+            }
+            "recordShape" => {
+                "a member that is missing, unknown, of a later release or outside its type"
+            }
             "portShape" => "not a port as an evaluator writes it",
             _ => "not the digest of the record's ports",
         };
@@ -35,27 +46,182 @@ impl fmt::Display for PortIssue {
     }
 }
 
-impl std::error::Error for PortIssue {}
+impl std::error::Error for RecordIssue {}
+
+/// The last minor release of 1 whose record members this crate knows.
+const RELEASES: u64 = 3;
+
+/// The members every record of an instance has, but for its ports.
+const REQUIRED: [&str; 6] = [
+    "dependencies",
+    "evaluator",
+    "inputsHash",
+    "language",
+    "outputDigest",
+    "sourceHash",
+];
+
+/// Checks `record`, an `ifcxparam::derived` value, from the record alone. Gives the first member, by
+/// name, that is missing, unknown, of a later release than the record's `language` or outside its type
+/// (`recordShape`), and without one what [`check_ports`] finds.
+///
+/// The record of a plain host (1.1) is checked for its ports only, and one of a release this crate does
+/// not know only for the digest of them, since a port may have new members there. No issue keeps the
+/// instance from being evaluated; an evaluation replaces the record.
+pub fn check_record(record: &Value) -> Result<(), RecordIssue> {
+    let shape = |pointer: String| RecordIssue {
+        code: "recordShape",
+        pointer,
+    };
+    let Value::Object(m) = record else {
+        return Err(shape(String::new()));
+    };
+    let has = |k: &str| m.contains_key(k);
+    let release = m.get("language").and_then(release).unwrap_or(0);
+    let plain_host = !has("language") && !has("inputsHash") && has("cuts");
+    if release > RELEASES {
+        return check_digest(record);
+    }
+    if plain_host {
+        return check_ports(record);
+    }
+    let mut names: BTreeSet<&str> = m.keys().map(String::as_str).chain(REQUIRED).collect();
+    if release >= 1 && (has("cuts") || has("baseKnown")) {
+        names.extend(["baseKnown", "cuts"]);
+    }
+    for ports in ["ports", "portsDigest"] {
+        names.remove(ports);
+    }
+    let fault = in_name_order(names)
+        .into_iter()
+        .find(|name| !m.get(*name).is_some_and(|v| record_holds(name, v, release)));
+    match fault {
+        Some(name) => Err(shape(format!("/{}", token(name)))),
+        None => check_ports(record),
+    }
+}
+
+/// The minor release `language` names, from 1.0 on; `u64::MAX` for one of a later major release.
+fn release(language: &Value) -> Option<u64> {
+    let Value::String(language) = language else {
+        return None;
+    };
+    let (major, minor) = language.strip_prefix("ifcx-param/")?.split_once('.')?;
+    let number = |s: &str| {
+        let digits = !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        (digits && (s == "0" || !s.starts_with('0'))).then(|| s.parse().unwrap_or(u64::MAX))
+    };
+    match (number(major)?, number(minor)?) {
+        (0, _) => None,
+        (1, minor) => Some(minor),
+        _ => Some(u64::MAX),
+    }
+}
+
+/// Whether `v` is a value of the record member `name` in a record of the minor release `release`, as
+/// `spec/schemas/record-1.schema.json` types it; false for a member the record does not have there.
+fn record_holds(name: &str, v: &Value, release: u64) -> bool {
+    match name {
+        "inputsHash" | "sourceHash" => is_digest(v),
+        "dependencies" => dependencies(v),
+        "outputDigest" => {
+            digests(v)
+                && matches!(v, Value::Object(m) if m.keys().all(|k| !k.is_empty() && !k.contains('/')))
+        }
+        "evaluator" => matches!(v, Value::String(s) if evaluator(s)),
+        "language" => self::release(v).is_some(),
+        "context" => context(v),
+        "outputs" => release >= 1 && matches!(v, Value::Object(_)),
+        "cuts" => release >= 1 && matches!(v, Value::Array(cuts) if cuts.iter().all(cut)),
+        "baseKnown" => release >= 1 && matches!(v, Value::Bool(_)),
+        _ => false,
+    }
+}
+
+fn is_digest(v: &Value) -> bool {
+    matches!(v, Value::String(s) if pattern::digest(s))
+}
+
+fn digests(v: &Value) -> bool {
+    matches!(v, Value::Object(m) if m.values().all(is_digest))
+}
+
+/// Whether `v` is an object with the members `required` and no other.
+fn members(v: &Value, required: &[&str]) -> bool {
+    matches!(v, Value::Object(m)
+        if m.len() == required.len() && required.iter().all(|k| m.contains_key(*k)))
+}
+
+fn dependencies(v: &Value) -> bool {
+    let Value::Object(m) = v else { return false };
+    let meshes = match m.get("meshes") {
+        None => true,
+        Some(Value::Array(meshes)) => {
+            let mut seen = BTreeSet::new();
+            let new = |v: &Value| matches!(v, Value::String(s) if seen.insert(s.clone()));
+            !meshes.is_empty() && meshes.iter().all(is_digest) && meshes.iter().all(new)
+        }
+        Some(_) => false,
+    };
+    meshes
+        && m.keys()
+            .all(|k| ["definition", "uses", "packages", "meshes"].contains(&k.as_str()))
+        && m.get("definition").is_some_and(is_digest)
+        && ["uses", "packages"]
+            .iter()
+            .all(|k| m.get(*k).is_some_and(digests))
+}
+
+/// `<name>@<semver>`, the name without white space as ECMAScript's `\s` has it.
+fn evaluator(s: &str) -> bool {
+    let white = |c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}';
+    s.rsplit_once('@').is_some_and(|(name, version)| {
+        !name.is_empty() && !name.contains(white) && pattern::semver(version)
+    })
+}
+
+fn context(v: &Value) -> bool {
+    let side = |v: &Value| matches!(v, Value::String(s) if s == "normal" || s == "mirrored");
+    matches!(v, Value::Object(m) if !m.is_empty() && m.iter().all(|(k, v)| match k.as_str() {
+        "handedness" => side(v),
+        _ => matches!(v, Value::Object(_)),
+    }))
+}
+
+fn cut(v: &Value) -> bool {
+    let string = |k: &str| matches!(v.get_member(k), Some(Value::String(_)));
+    let row =
+        |v: &Value| matches!(v, Value::Array(row) if row.len() == 4 && row.iter().all(finite));
+    let rows =
+        |v: &Value| matches!(v, Value::Array(rows) if rows.len() == 4 && rows.iter().all(row));
+    members(v, &["child", "void", "digest", "transform"])
+        && string("child")
+        && string("void")
+        && v.get_member("digest").is_some_and(is_digest)
+        && v.get_member("transform").is_some_and(rows)
+}
+
+/// `names` by UTF-16 code units.
+fn in_name_order(names: BTreeSet<&str>) -> Vec<&str> {
+    let mut names: Vec<&str> = names.into_iter().collect();
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    names
+}
 
 /// Checks the `ports` and `portsDigest` of `record`, an `ifcxparam::derived` value, from the record
 /// alone. Gives the first fault: the ports in id order, the members of each in name order with a
 /// missing one in its place, and the digest after every port. A record without either member passes.
-/// The other members of the record are not looked at.
+/// The other members of the record are not looked at: [`check_record`] checks them first.
 ///
 /// The digest finds an accidental edit. It does not show who wrote the record, nor that its ports are
 /// those of its definition, which only an evaluation does.
-pub fn check_ports(record: &Value) -> Result<(), PortIssue> {
-    let shape = |pointer: String| PortIssue {
+pub fn check_ports(record: &Value) -> Result<(), RecordIssue> {
+    let shape = |pointer: String| RecordIssue {
         code: "portShape",
         pointer,
     };
-    let digest = PortIssue {
-        code: "portDigest",
-        pointer: "/portsDigest".into(),
-    };
-    let stated = record.get_member("portsDigest");
     let Some(ports) = record.get_member("ports") else {
-        return stated.map_or(Ok(()), |_| Err(digest));
+        return check_digest(record);
     };
     let Value::Object(by_id) = ports else {
         return Err(shape("/ports".into()));
@@ -69,9 +235,24 @@ pub fn check_ports(record: &Value) -> Result<(), PortIssue> {
             return Err(shape(format!("{}/{}", at(), token(member))));
         }
     }
-    match (stated, ports_digest(ports)) {
-        (Some(Value::String(stated)), Ok(want)) if *stated == want => Ok(()),
-        _ => Err(digest),
+    check_digest(record)
+}
+
+/// Checks that `record` has `portsDigest` exactly when it has `ports`, and that it is their digest.
+fn check_digest(record: &Value) -> Result<(), RecordIssue> {
+    let same = match (record.get_member("ports"), record.get_member("portsDigest")) {
+        (None, None) => true,
+        (Some(ports), Some(Value::String(stated))) => {
+            ports_digest(ports).is_ok_and(|d| d == *stated)
+        }
+        _ => false,
+    };
+    match same {
+        true => Ok(()),
+        false => Err(RecordIssue {
+            code: "portDigest",
+            pointer: "/portsDigest".into(),
+        }),
     }
 }
 
@@ -83,9 +264,7 @@ fn first_fault(port: &BTreeMap<String, Value>) -> Option<&str> {
     if !cable || port.contains_key("height") {
         names.insert("size");
     }
-    let mut names: Vec<&str> = names.into_iter().collect();
-    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    names
+    in_name_order(names)
         .into_iter()
         .find(|name| !port.get(*name).is_some_and(|v| holds(name, v, cable)))
 }

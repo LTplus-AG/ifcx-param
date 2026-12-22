@@ -17,7 +17,8 @@
 // 6. Every derived record in those files validates against the record schema, and so does every
 //    record set in ../vectors/records.json. The schema refuses the ports of a `portsDigest` case of
 //    ../vectors/hashes.json exactly when the case expects `portShape`, but for a frame whose
-//    directions fail `frameAxis`, which a schema cannot state.
+//    directions fail `frameAxis`, which a schema cannot state; and the record of a `derivedRecord`
+//    case exactly when the case expects `recordShape`.
 // 7. Mutation cases: each edits a valid document or record and must be rejected (or, where stated,
 //    accepted).
 // 8. The two messages in <examples dir>/host-exchange validate against the draft host exchange
@@ -352,6 +353,12 @@ const plainHost = derivedRecords.find((r) => r.inputsHash === undefined);
 const basinSet = recordSets.find((e) => e.name === 'basin B600 (catalog-products.ifcx)')?.records;
 if (!basinSet) { console.log('FAIL records.json has no basin B600 example'); process.exit(1); }
 // The record schema refuses a port vector exactly when its fault is one of shape, not of the digest alone.
+for (const { name, record, expect } of JSON.parse(readFileSync(new URL('../vectors/hashes.json', import.meta.url), 'utf8')).derivedRecord) {
+  if (['portShape', 'portDigest'].includes(expect?.code)) continue;
+  // A record of a release the schema does not know: the vector accepts it, and the schema cannot.
+  if (!expect && record.language !== undefined && !common.language.enum.includes(record.language)) continue;
+  ok(validateDerived(record) === !expect, `hashes.json derivedRecord "${name}": the record schema and the vector agree on the shape: ${errors(validateDerived, 2)}`);
+}
 for (const { name, record: { ports, portsDigest }, expect } of JSON.parse(readFileSync(new URL('../vectors/hashes.json', import.meta.url), 'utf8')).portsDigest) {
   if (ports === undefined || portsDigest === undefined) continue;
   const triples = Object.values(ports).map((p) => p?.frame).filter((f) => ['axis', 'refDirection'].every((k) => Array.isArray(f?.[k]) && f[k].length === 3 && f[k].every(Number.isFinite)));
