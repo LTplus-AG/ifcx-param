@@ -101,7 +101,7 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 | Occurrence entity | the occurrence's `bsi::ifc::class`, linked by `IfcRelDefinesByType`; a child of a storey is contained in it; one with no storey ancestor as in Missing levels | draft |
 | Occurrence `Name` | its child name in the parent's `children` | draft |
 | Occurrence attributes | only from `ifcxparam::ifc` `occurrence`; `PredefinedType` `$` when absent | settled for the key as the only source ([sketch](spec-sketch.md#properties-and-ifc-attributes)); `$` draft |
-| Enumeration values | a value not in the target schema's enumeration (`LIFTING_*` door operations and `WIRELESS` ports are IFC4.3 only) is an export error, and so is `USERDEFINED` without `ElementType` on a type or without `ObjectType` on an occurrence (rule `CorrectPredefinedType`) | draft |
+| Enumeration values | a value not in the target schema's enumeration (`LIFTING_*` door operations are IFC4.3 only, and so are seven [port systems](#ports)) is an export error, and so is `USERDEFINED` without `ElementType` on a type or without `ObjectType` on an occurrence (rule `CorrectPredefinedType`) | draft |
 | Instance status | an instance whose `inputsHash` no longer matches its composed inputs, whose `ifcxparam::stale` is `stale` or `failed`, or that has no derived record, is an export error, since its stored geometry and its current values can disagree; a `sourceHash` mismatch needs an evaluator ([Evaluating exporters](#evaluating-exporters)) | draft |
 | Generated child | a child of an instance whose name, with `~` read as `/`, is a key of the parent's `derived.dependencies.uses`, or is the id of an `element` op of the parent's pinned definition with any `:<key>` suffix | draft |
 | Generated children | `IfcRelAggregates` from the parent element; never contained | draft |
@@ -187,13 +187,13 @@ sorted, `DefinedValues` the texts as `IfcText` (draft).
 
 | Item | Rule | Status |
 |---|---|---|
-| Entity | `IfcDistributionPort` nested by `IfcRelNests`, `RelatedObjects` ordered by port id; `Name` the port id; `PredefinedType` `domain`, `FlowDirection` `flow`, `SystemType` `system` or `$`; an enumeration error ([Enumeration values](#types-and-occurrences)) in `domain`, `flow` or `system` drops that port only | settled for the attributes ([sketch](spec-sketch.md#ports)); order and `$` draft |
+| Entity | `IfcDistributionPort` nested by `IfcRelNests`, `RelatedObjects` ordered by port id; `Name` the port id; `PredefinedType` `domain`, `FlowDirection` `flow`, `SystemType` `system` or `$`; an enumeration error ([Enumeration values](#types-and-occurrences)) in `domain`, `flow` or `system` drops that port only. Every `domain` and `flow` a definition can state is in both schemas; the systems `CATENARY_SYSTEM`, `FIXEDTRANSMISSIONNETWORK`, `MOBILENETWORK`, `MONITORINGSYSTEM`, `OPERATIONALTELEPHONYSYSTEM`, `OVERHEAD_CONTACTLINE_SYSTEM`, `RETURN_CIRCUIT` are IFC4.3 only, so each is an export error for IFC4, as Annex C item 29 decides for other values | settled for the attributes ([sketch](spec-sketch.md#ports)); order and `$` draft |
 | Source | the derived record's evaluated ports, object frame, SI | settled |
 | On the type | when every occurrence of the type has the same evaluated ports and none is mirrored; `PlacementRelTo` `$`, frame in the object frame (the map origin) | settled for the same-ports condition ([sketch](spec-sketch.md#ifcx-carrier)); the mirrored exclusion and the rest draft |
 | On each instance | always, so instances can be connected; `PlacementRelTo` the instance placement | draft |
 | Type ports to instance ports | `IfcRelDefinesByObject` from each type port to the instance ports with the same port id (unconfirmed) | draft |
 | Placement | `Location` frame `origin`, `Axis` frame `axis`, `RefDirection` frame `refDirection`; on a mirrored occurrence or mirrored generated child (after the negation in [Mirrored](#placement-and-geometry)), the z of all three negated | draft |
-| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; the cable fields `voltage` (nominal, with an AC or DC field), `phases` (1 to 3) and `crossSection` are written aligned with their ETIM features, in rows added in M1b (Annex C item 70) | draft |
+| `IfcxParam_Port` | per port with any of these fields: `Code` `IfcIdentifier`; `ConnectionTypes` `IfcPropertyListValue` of `IfcLabel` (IFC4) or `IfcURIReference` (IFC4.3); `NominalSize` `IfcLabel`; `Size` `IfcPositiveLengthMeasure`; the cable fields `voltage` (one nominal value, with an AC or DC field), `phases` (1 to 3) and `crossSection` are written aligned with their ETIM features, in rows added in M1b (Annex C item 70) | draft |
 
 ## Materials, classification, library reference
 

@@ -6,6 +6,7 @@
 import { jcs, own } from './canon.mjs';
 import { ofErrors } from './booleans.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
+import { portErrors } from './ports.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
 import { UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
@@ -666,6 +667,7 @@ function loadChecks(d, checkNames) {
     if (Object.hasOwn(p, 'height') && !Object.hasOwn(p, 'size')) throw new Error(`interface.ports.${id} has a height and no size`);
     if (p.connectionTypes?.op === 'list') p.connectionTypes.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
+  for (const { code, path, message } of portErrors(d)) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {
     const kind = own(ENVELOPE_KINDS, e.kind);
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);

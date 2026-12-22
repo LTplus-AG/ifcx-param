@@ -235,6 +235,10 @@ curl -fsSL -o "$EXT/express/IFC4X3_ADD2.exp" \
 node tools/settable-attributes.mjs "$EXT/express/IFC4_ADD2_TC1.exp" "$EXT/express/IFC4X3_ADD2.exp" --check
 ```
 
+It first compares the closed sets of a port's `domain`, `flow` and `system` in
+[common-1.schema.json](schemas/common-1.schema.json) with the same two files
+([Closed sets of a port](../docs/spec-sketch.md#closed-sets-of-a-port)) and fails when they differ.
+
 Without `--check` it rewrites `settable-attributes.json`; copy the result over
 `rust/param/src/definition/settable-attributes.json` and `docs/examples/tools/settable-attributes.json`. CI does not run it: the EXPRESS files are
 buildingSMART's copyright, their notice permits use in software development but grants no

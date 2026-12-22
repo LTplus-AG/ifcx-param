@@ -17,10 +17,11 @@ They live under `docs/` so the examples folder can be copied and run on its own.
 | `settable-attributes.json` | A copy of the [settable-attribute list](../../../spec/settable-attributes.json) for `types.mjs`; `check-settable.mjs` keeps it equal. |
 | `lower.mjs` | Tokenizer and parser, lowering by position, the load rules below. |
 | `booleans.mjs` | The load rules on the `of` of a `difference` or `union`, and the ids of the ops consumed. `lower.mjs` has no nested definitions, so it does not look into a `use`. |
+| `ports.mjs` | The closed sets of a port's `domain`, `flow` and `system` and of `keyKind`, a copy that `spec/tools/check.mjs` keeps equal to the wire schema's, and `portPhases` and `portSize`. |
 | `records.mjs` | Evaluation projections, hash preimages, baked nodes, the ifcx-param key table. |
 | `evaluate.mjs` | The example evaluator: scalars, context, datums and the v1.0 builtins, flex cases, ports, `ifc` attributes. Its evaluation errors carry their code from the [registry](../../../spec/error-codes.md); its flex runner still reports an error reaching a port, a property or an `ifc.occurrence` attribute as `evaluation`. `/` evaluates its left operand before its divisor, as AST order requires ([Evaluation order](../../../spec/evaluation.md#evaluation-order)), so of a failing dividend and a zero divisor the dividend's error is the one raised. It does not expand a `use`, so it runs the root definition's checks only and does not test the values a `use` binds against the nested input's range and step. It evaluates derived values by recursion, so a chain of several thousand derived values loads but overflows the stack when evaluated. |
 | `mesh.mjs` | Illustrative mesh helpers and envelope boxes. The elbow and the basin bowl follow the [mesh rules](../../../spec/ops.md#meshes); the basin's tail predates them ([status](../../../spec/ops.md#status-of-the-meshes)). |
-| `lib.mjs` | Re-exports the eight files above; the scripts import from it. |
+| `lib.mjs` | Re-exports the files above; the scripts import from it. |
 | `build.mjs` | Lowers every source definition with the [lowering rules](../../../spec/grammar-and-lowering.md#lowering), writes the canonical packages and handle, bakes meshes, writes both IFCX files. |
 | `verify.mjs` | Recomputes every digest, path and hash in one IFCX file from that file alone. Exits 1 on any failure. |
 | `check-lowering.mjs` | Checks `lower.mjs` against the [lowering vectors](../../../spec/vectors/lowering.json) and round-trips every expression in the examples, and the AST of every vector that lowers, through a printer and back. Exits 1 on any failure. |
@@ -137,7 +138,7 @@ returns beside the document. A document with no `language` gets no release check
 keeps the releases of derived record members in its own short table, `RECORD_SINCE`, and applies
 the same comparison.
 
-The tools do not implement the `mesh` op, `allowed` and `steps` or the cable port fields; lowering
+The tools do not implement the `mesh` op or `allowed` and `steps`; lowering
 rejects each of them. It takes a `cutOut` envelope, which `build.mjs` and `verify.mjs` do not bake:
 they fail on a definition that has one. Lowering checks the shape of a package's `accessories`,
 and no tool writes them into `ifcxparam::catalog`.

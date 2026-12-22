@@ -243,7 +243,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 | `outputDigest` | each stored child name to its outputDigest |
 | `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
 | `language` | the pinned definition's `language`; [Release](../docs/spec-sketch.md#definition-documents) gives the rule for later members and keys |
-| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; an optional field the definition omits is absent |
+| `ports` | each port whose `when` holds to its evaluated form in the object frame: the frame and each quantity in SI, unrounded; `domain`, `flow` and `system` in their [closed sets](../docs/spec-sketch.md#closed-sets-of-a-port), `size` and `height` above zero; a record with a port value outside these is invalid; an optional field the definition omits is absent |
 | `context` | the `sourceHash` `context` object, present exactly when it is not empty |
 | `outputs` (1.1), `cuts` (1.1), `baseKnown` (1.1) | Part 2 of the sketch |
 

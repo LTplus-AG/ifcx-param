@@ -2075,7 +2075,7 @@
           "$ref": "#/$defs/expr"
         },
         "keyKind": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/keyKind"
         },
         "body": {
           "$ref": "#/$defs/opOrList"
@@ -2390,13 +2390,13 @@
           "$ref": "#/$defs/frame"
         },
         "domain": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/portDomain"
         },
         "flow": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/portFlow"
         },
         "system": {
-          "$ref": "urn:ifcx-param:schema:common:1#/$defs/structuralString"
+          "$ref": "urn:ifcx-param:schema:common:1#/$defs/portSystem"
         },
         "code": {
           "$ref": "#/$defs/expr"

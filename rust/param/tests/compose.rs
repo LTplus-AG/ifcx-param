@@ -400,7 +400,7 @@ fn a_repeat_is_checked_at_load() {
 }
 
 /// A `use` or `element` in the body of a repeat without `key`, at any depth, is a load error at
-/// its `op`, and with a key it loads (here its pin resolves nowhere); `keyKind` takes `ordinal`, and another value waits for its set (Annex C item 42).
+/// its `op`, and with a key it loads (here its pin resolves nowhere); `keyKind` takes `ordinal` and nothing else (Annex C item 42).
 #[test]
 fn a_keyless_repeat_holds_plain_geometry_only() {
     let use_op = r#"{"op": "use", "id": "u", "ref": {"definition": "example.org/x@1.0.0", "digest": "sha256-0000000000000000000000000000000000000000000000000000000000000000"}}"#;
@@ -415,10 +415,12 @@ fn a_keyless_repeat_holds_plain_geometry_only() {
     );
     let one = block(r#", "id": "b""#);
     load(&rows(r#", "count": 1, "keyKind": "ordinal""#, &one));
-    assert_eq!(
-        load_errors(&rows(r#", "count": 1, "keyKind": "serial""#, &one)),
-        ["unsupported #/representations/0/ops/0/keyKind"]
-    );
+    for other in [r#""serial""#, r#""""#, "1"] {
+        assert_eq!(
+            load_errors(&rows(&format!(r#", "count": 1, "keyKind": {other}"#), &one)),
+            ["load #/representations/0/ops/0/keyKind"]
+        );
+    }
 }
 
 /// One instance emits at most `limitRecords` records; past it the instance fails with the limit,

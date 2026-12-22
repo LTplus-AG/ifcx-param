@@ -5,6 +5,8 @@
 // Generates settable-attributes.json from the IFC4 ADD2 TC1 and IFC4.3 ADD2 EXPRESS files by the
 // rules in ../settable-attributes.md. The inputs are pinned by SHA-256 and not committed
 // (../settable-attributes.md#regenerating says where to fetch them). No dependencies.
+// It also compares the closed sets of port `domain`, `flow` and `system` in schemas/common-1.schema.json
+// with the same files (../../docs/spec-sketch.md, Ports), and exits 1 when they differ.
 // Usage, from spec/: node tools/settable-attributes.mjs <IFC4 .exp> <IFC4X3_ADD2 .exp> [--check]
 // Without --check it writes settable-attributes.json; with it, it exits 1 when the file differs.
 import { createHash } from 'node:crypto';
@@ -132,6 +134,21 @@ for (const [s, path] of [['IFC4', ifc4], ['IFC4X3_ADD2', ifc4x3]]) {
   if (sha !== SOURCES[s].sha256) { console.error(`${path}: SHA-256 ${sha}, expected ${SOURCES[s].sha256}`); process.exit(1); }
   parsed[s] = parseExpress(bytes.toString('utf8'));
   if (parsed[s].schema !== s) { console.error(`${path} declares SCHEMA ${parsed[s].schema}, expected ${s}`); process.exit(1); }
+}
+// The closed port sets: each enumeration's members in either schema, but those left out.
+const PORTS = {
+  portDomain: ['IfcDistributionPortTypeEnum', ['WIRELESS', 'USERDEFINED', 'NOTDEFINED']],
+  portFlow: ['IfcFlowDirectionEnum', ['NOTDEFINED']],
+  portSystem: ['IfcDistributionSystemEnum', ['USERDEFINED', 'NOTDEFINED']],
+};
+const { $defs } = JSON.parse(readFileSync(new URL('../schemas/common-1.schema.json', import.meta.url), 'utf8'));
+const members = (s, name) => parsed[s].enums[name];
+for (const [set, [name, out]] of Object.entries(PORTS)) {
+  const both = [...new Set(Object.keys(SOURCES).flatMap((s) => members(s, name)))];
+  if (!out.every((m) => both.includes(m))) { console.error(`${name} has not all of ${out.join(', ')}`); process.exit(1); }
+  const same = both.filter((m) => !out.includes(m)).sort().join() === [...$defs[set].enum].sort().join();
+  console.log(`${set} ${same ? 'agrees with' : 'differs from'} ${name}; IFC4.3 only: ${$defs[set].enum.filter((m) => !members('IFC4', name).includes(m)).join(', ') || 'none'}`);
+  if (!same) process.exit(1);
 }
 const text = format(generate(parsed));
 const target = new URL('../settable-attributes.json', import.meta.url);

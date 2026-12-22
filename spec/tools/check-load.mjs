@@ -8,8 +8,8 @@
 // Usage: node tools/check-load.mjs vectors/load.json
 // 1. Every case id is unique and every `section` names a heading of a spec file.
 // 2. Every document passes the wire schemas as a canonical definition or data package, or fails
-//    them only where a required member is missing or a row id is outside the id grammar, which the
-//    case then expects as `load` at that member or row, or at a value a flex case expects, which it
+//    them only where a required member is missing, a row id is outside the id grammar or a member is
+//    outside its closed set, which the case then expects as `load` at that member or row, or at a value a flex case expects, which it
 //    expects as `load` where `flexFault` says and nowhere else under `expect`. Each document of a
 //    case's `bundle`, keyed by its `id@version`, passes: the definitions its uses name and the
 //    lookup packages its tables pin, or for a package the `definition` it is checked against.
@@ -34,6 +34,8 @@
 // 7. Op ids are unique in a definition (ops.md, Common members): of the ops that share one, all but
 //    one are expected as `load` at their `id`. A bundle definition that repeats one does not load, so
 //    the `ref` that names it is expected.
+// 8. The errors docs/examples/tools/ports.mjs finds are expected, `portSize` nowhere else, and `load`
+//    at a stated port `domain`, `flow` or `system` or a `keyKind` nowhere else.
 // Exits 1 on any failure.
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -44,6 +46,7 @@ import { supplied } from './supplied-meshes.mjs';
 import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors } from '../../docs/examples/tools/types.mjs';
 import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
+import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
 
 const [VECTORS] = process.argv.slice(2);
@@ -89,6 +92,8 @@ const flexFault = (v, at) => {
   const wrong = [...new Set([...Object.keys(QUANTITY), ...Object.keys(v)])].filter((k) => !(typeof v[k] === 'string' && Object.hasOwn(QUANTITY, k) && QUANTITY[k].test(v[k])));
   return wrong.length === 1 ? `${at}/${wrong[0].replace(/~/g, '~0').replace(/\//g, '~1')}` : undefined;
 };
+// The members with a closed set (spec-sketch.md, Ports). A `use` may bind an input named `keyKind`.
+const CLOSED = /^\/interface\/ports\/[^/]+\/(?:domain|flow|system)$|^\/representations\/.*(?<!\/values)\/keyKind$/;
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
 const unpinnedIn = (v, pins, at) => {
@@ -135,7 +140,7 @@ const tableErrors = ({ document: doc, definition, bundle: documents }) => {
 ok(bundle.format === 'ifcx-param-load-vectors/1', 'format is ifcx-param-load-vectors/1');
 ok(['cases', 'description', 'format'].every((k) => Object.hasOwn(bundle, k)) && Object.keys(bundle).every((k) => ['cases', 'description', 'format', 'pins', 'meshes'].includes(k)), 'top-level members are format, description, cases and the optional pins and meshes');
 const { pins } = supplied(bundle, ok, DIGEST);
-ok(['notPinned', 'unresolved', 'pinMismatch', 'ifcBound'].every((c) => LOAD_CODES.has(c)), 'error-codes.md: the Resolution codes a loader raises and ifcBound are read as kind load');
+ok(['notPinned', 'unresolved', 'pinMismatch', 'ifcBound', 'portSize'].every((c) => LOAD_CODES.has(c)), 'error-codes.md: the Resolution codes a loader raises, ifcBound and portSize are read as kind load');
 // What a load report holds (evaluation.md, Load report).
 const REPORTED = 1000;
 const PATH = 4096;
@@ -150,11 +155,13 @@ for (const c of bundle.cases) {
   ok(c.document?.form === 'canonical', `case ${id}: a canonical document`);
   const broken = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if');
   const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
-  // The member a failure stands for: a missing one, or a row whose id breaks the pattern.
+  // The member a failure stands for: a missing one, a row whose id breaks the pattern, or below, in
+  // `at`, the value itself when it is outside its closed set.
   const failed = (e) => e.params.missingProperty ?? (e.instancePath.endsWith('/rows') ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  ok(others.every((e) => failed(e) !== undefined && loadAt(`${e.instancePath}/${failed(e)}`)),
-    `case ${id}: a document the schemas accept but for an expected missing member, row id or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
+  const at = (e) => (e.keyword === 'enum' && CLOSED.test(e.instancePath) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
+  ok(others.every((e) => at(e) && loadAt(at(e))),
+    `case ${id}: a document the schemas accept but for an expected missing member, row id, closed set or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
   const literals = (c.expect ?? []).filter((d) => d.code === 'load').map((d) => String(d.path).slice(1)).filter((p) => EXPECTED.test(p)).sort();
@@ -202,6 +209,9 @@ for (const c of bundle.cases) {
   const expected = c.expect.map((d) => `${d.code} ${d.path}`);
   ok(ifc.every((e) => expected.includes(e)), `case ${id}: expects ${JSON.stringify(ifc)}`);
   ok(expected.every((e) => !e.startsWith('ifcBound ') || ifc.includes(e)), `case ${id}: ifcBound only at a literal outside its bound`);
+  const ports = portErrors(c.document).map(({ code, path }) => `${code} #${path}`).sort();
+  const listed = c.expect.filter((d) => d.code === 'portSize' || (d.code === 'load' && CLOSED.test(d.path.slice(1)) && member(c.document, d.path.slice(1)) !== undefined)).map((d) => `${d.code} ${d.path}`).sort();
+  ok(isDeepStrictEqual(listed, ports), `case ${id}: the errors of closed sets and port sizes are ${JSON.stringify(ports)}`);
 }
 console.log(`${checks} checks, ${failures} failures, ${bundle.cases.length} cases`);
 process.exit(failures ? 1 : 0);

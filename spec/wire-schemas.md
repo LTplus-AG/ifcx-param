@@ -88,6 +88,14 @@ require nothing beyond `op`, since their members' meaning is specified with the 
 adds them: M2 for `place`, `mirror` and the 2D ops, M3 for the sweeps and `polyline3` (Annex C
 items 4, 37, 39).
 
+### Closed sets
+
+A port's `domain`, `flow` and `system` and a `repeat`'s `keyKind` each take a value of a closed set, an
+`enum` of `common-1.schema.json` (`portDomain`, `portFlow`, `portSystem`, `keyKind`), in a definition and in
+the derived record's `ports` ([Closed sets of a port](../docs/spec-sketch.md#closed-sets-of-a-port), Annex C
+item 42). The record schema also takes no `size` or `height` of zero or below (item 143); in a definition
+the loader and the evaluator test them.
+
 ### Unknown members
 
 Every member list is closed ([Release](../docs/spec-sketch.md#definition-documents)): an unknown

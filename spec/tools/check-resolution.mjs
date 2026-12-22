@@ -22,6 +22,7 @@ import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
 import { firstNaming } from '../../docs/examples/tools/booleans.mjs';
 import { ifcAttributes, ifcValueError } from '../../docs/examples/tools/types.mjs';
+import { portValueError } from '../../docs/examples/tools/ports.mjs';
 import { normalAxis, orthogonal, leavesPlane, capEars, capExtent, profileOutlines, reachesNegativeX, sweepSegments, GeometryError } from './geometry.mjs';
 import * as trig from './trig.mjs';
 
@@ -433,7 +434,8 @@ function outputs(ctx, shared = false) {
     if (p.when !== undefined && !evalAt(ctx, p.when, `${base}/when`)) continue;
     for (const m of sorted(p).filter((k) => !['when', 'domain', 'flow', 'system', 'label', 'description'].includes(k))) {
       const v = m === 'frame' ? evalFrame(ctx, p.frame, `${base}/frame`) : evalAt(ctx, p[m], `${base}/${m}`);
-      if (m === 'phases' && !(v >= 1 && v <= 3)) fail(ctx, 'portPhases', `${base}/phases`);
+      const code = portValueError(m, v);
+      if (code) fail(ctx, code, `${base}/${m}`);
     }
   }
   for (const k of sorted(ctx.doc.properties)) evalAt(ctx, propExpr(ctx.doc.properties[k]), `/properties/${k}`);

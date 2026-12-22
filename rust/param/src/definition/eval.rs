@@ -17,8 +17,8 @@ use super::nest::Resolve;
 use super::slot::{Form, SlotValue};
 use super::step4;
 use super::{
-    item, token, utf16_order, Definition, Fate, Frame, Input, Member, Op, Port, PortMember,
-    Profile, Solid, SourceSpan, UNTYPED,
+    is_port_size, item, token, utf16_order, Bound, Definition, Fate, Frame, Input, Member, Op,
+    Port, PortMember, Profile, Solid, SourceSpan, UNTYPED,
 };
 use crate::document::Flex;
 use crate::expr::{
@@ -69,7 +69,7 @@ pub enum Failure {
         /// `nonFinite` (an outline point or a cap's width or height, at the profile or the
         /// `block`, a polygon's point, signed area or
         /// extent, at its `points`, or a value the `sourceHash` preimage cannot hold, at `#/inputs`),
-        /// `frameAxis`, `profileFrame`, `portPhases`, `ifcBound`, `ifcEnumeration`, or the registry
+        /// `frameAxis`, `profileFrame`, `portPhases`, `portSize`, `ifcBound`, `ifcEnumeration`, or the registry
         /// code an expression raises.
         code: &'static str,
         /// The field path, `#/representations/0/ops/1/depth`.
@@ -1871,7 +1871,7 @@ impl Run<'_> {
     /// The frame is written as evaluated, with the object axes when the `at` gives none, since a
     /// derived port's frame has both axes (`record-1.schema.json`); then its labels and each
     /// quantity in SI, unrounded. None when its `when` is false; a `phases` outside 1 to 3 is
-    /// `portPhases`.
+    /// `portPhases`, a `size` or `height` of zero or below `portSize`.
     fn port(&mut self, port: &Port) -> Result<Option<Value>, Failure> {
         if let Some(when) = &port.when {
             if !self.boolean(when, &format!("{}/when", port.path))? {
@@ -1901,6 +1901,9 @@ impl Run<'_> {
                     let v = self.eval(node, &path)?;
                     if name == "phases" && matches!(v, Val::Integer(n) if !(1..=3).contains(&n)) {
                         return Err(Self::fail(path, "portPhases"));
+                    }
+                    if is_port_size(name) && !Bound::Positive.holds(&v) {
+                        return Err(Self::fail(path, "portSize"));
                     }
                     json(&v)
                 }

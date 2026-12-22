@@ -604,12 +604,13 @@ authoring tools.
 `interface.ports` maps a port id to
 `{frame, domain, flow, system?, code?, connectionTypes?, nominalSize?, size?, height?, voltage?, phases?, crossSection?, when?}`. A port whose
 `when` is false is absent. By convention the frame's `axis` points out of the object. `domain` maps
-to `IfcDistributionPort.PredefinedType` (`PIPE`, `DUCT`, `CABLE`, ...), `flow` to `FlowDirection`,
-`system` to `SystemType`. `domain`, `flow` and `system` each take a closed set of values, as does a
-`repeat`'s `keyKind`; any other value is a load error ([Annex C](#annex-c-open-items) item 42). `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
+to `IfcDistributionPort.PredefinedType`, `flow` to `FlowDirection`, `system` to `SystemType`. Each takes
+a [closed set](#closed-sets-of-a-port) of values. `code` is the manufacturer's port code (ETIM PortCode). `connectionTypes`
 lists connection type URIs (ETIM CT classes in bSDD). `nominalSize` is the trade size as a string
 (`"1 1/4 inch"`, `"DN 50"`, or the elbow's `"= sizeLabel"`); `size` is the evaluated diameter, or the
 width of a rectangular port when the optional `height` is set ([Annex C](#annex-c-open-items) item 78).
+A `size` or `height` of zero or below is `portSize`: a load error for a literal, an evaluation error for
+a computed value, on a port of any domain (provisional, item 143).
 The derived record repeats the evaluated ports in the object frame (SI values), so a reader can
 connect objects without an evaluator. A reader that reads an object only as baked checks the shape
 of each port and that the derived record's port digest matches its stamp; the port digest is not
@@ -623,10 +624,58 @@ absent from the evaluated port.
 quantity in `V`; `phases`, the number of phases, an integer; and `crossSection`, the conductor
 cross-section, an area usually written in `mm2`. Each is optional. On a port of another domain
 each is a load error, and so is a `voltage` or `crossSection` of another dimension or a `phases`
-that is not an integer. A `phases` outside 1 to 3 is an evaluation error. `voltage` is nominal and
-may be AC or DC; a port field added in M1b says which, and no v1.0 document writes it yet. The derived record stores them in SI (V, m²).
+that is not an integer. A `phases` outside 1 to 3 is an evaluation error. The derived record stores them in SI (V, m²).
 These fields align with ETIM's voltage, phase and cross-section features
 ([Annex C](#annex-c-open-items) item 70).
+
+**AC or DC.** `voltage` is nominal and may be AC or DC. A port field added in M1b says which; its name
+and values are open, and no v1.0 document writes it yet (item 70).
+
+**Ranges.** A port holds one nominal `voltage` and one `crossSection`, never a range. A product stated
+for a range, as ETIM's input voltage (EF003840) and connectable conductor cross-section (EF008200) are,
+has two inputs for it, the least and the greatest value, and expressions give the port's nominal values
+(provisional, item 70). A charger for 220 V to 240 V with terminals for 2.5 mm² to 16 mm², which
+states the greatest conductor on its port:
+
+```json
+"inputs": {
+  "voltageMin": { "type": "voltage", "default": { "q": "220", "u": "V" } },
+  "voltageMax": { "type": "voltage", "default": { "q": "240", "u": "V" } },
+  "conductorMin": { "type": "area", "default": { "q": "2.5", "u": "mm2" } },
+  "conductorMax": { "type": "area", "default": { "q": "16", "u": "mm2" } }
+},
+"checks": {
+  "voltageOrder": { "expr": "= voltageMin <= voltageMax", "severity": "error", "message": { "en": "The least voltage is above the greatest." } },
+  "conductorOrder": { "expr": "= conductorMin <= conductorMax", "severity": "error", "message": { "en": "The least conductor is above the greatest." } }
+},
+"interface": {
+  "ports": {
+    "mains": {
+      "frame": {}, "domain": "CABLE", "flow": "SINK", "system": "ELECTRICAL",
+      "voltage": "= (voltageMin + voltageMax) / 2", "phases": 1, "crossSection": "= conductorMax"
+    }
+  }
+}
+```
+
+#### Closed sets of a port
+
+`domain`, `flow` and `system` are structural strings, never expressions. A value outside its set is a
+load error (code `load`), and so is a `keyKind` of a `repeat` other than `ordinal`
+([Annex C](#annex-c-open-items) item 42). The values are the members of the IFC enumerations as the files
+[Settable IFC attributes](../spec/settable-attributes.md#schemas) pins write them, in upper case;
+[common-1.schema.json](../spec/schemas/common-1.schema.json) has the same sets. The lists are provisional
+until the maintainer has seen them.
+
+| Field | IFC enumeration | Values | Left out |
+|---|---|---|---|
+| `domain` | `IfcDistributionPortTypeEnum` | `CABLE`, `CABLECARRIER`, `DUCT`, `PIPE` | `WIRELESS` (IFC4.3 only; it has no size), `USERDEFINED`, `NOTDEFINED` |
+| `flow` | `IfcFlowDirectionEnum` | `SOURCE`, `SINK`, `SOURCEANDSINK` | `NOTDEFINED` |
+| `system` | `IfcDistributionSystemEnum` | the 42 of both schemas and the 7 of IFC4.3 only, below | `USERDEFINED`, `NOTDEFINED`; a port with no system leaves the member out |
+
+* In IFC4 and IFC4.3: `AIRCONDITIONING`, `AUDIOVISUAL`, `CHEMICAL`, `CHILLEDWATER`, `COMMUNICATION`, `COMPRESSEDAIR`, `CONDENSERWATER`, `CONTROL`, `CONVEYING`, `DATA`, `DISPOSAL`, `DOMESTICCOLDWATER`, `DOMESTICHOTWATER`, `DRAINAGE`, `EARTHING`, `ELECTRICAL`, `ELECTROACOUSTIC`, `EXHAUST`, `FIREPROTECTION`, `FUEL`, `GAS`, `HAZARDOUS`, `HEATING`, `LIGHTING`, `LIGHTNINGPROTECTION`, `MUNICIPALSOLIDWASTE`, `OIL`, `OPERATIONAL`, `POWERGENERATION`, `RAINWATER`, `REFRIGERATION`, `SECURITY`, `SEWAGE`, `SIGNAL`, `STORMWATER`, `TELEPHONE`, `TV`, `VACUUM`, `VENT`, `VENTILATION`, `WASTEWATER`, `WATERSUPPLY`.
+* In IFC4.3 only: `CATENARY_SYSTEM`, `FIXEDTRANSMISSIONNETWORK`, `MOBILENETWORK`, `MONITORINGSYSTEM`, `OPERATIONALTELEPHONYSYSTEM`, `OVERHEAD_CONTACTLINE_SYSTEM`, `RETURN_CIRCUIT`. Exporting one to IFC4 is an export error
+  ([export mapping](export-ifc4.md#ports)).
 
 ### Envelopes
 
@@ -1398,7 +1447,7 @@ Each item names the section it belongs to.
 39. **Decided 2026-12-07 (maintainer).** The members of the 1.1 2D ops (`from`, `to`, `center`, `radius`, `start`, `end`, `points`, `closed`) are specified in M2 against the 2D shapes of IFC5 draft PR #93 that [ADR 0005](adr/0005-geometry-ops-emit-procedural-tier.md) references ([Ops](#ops), [View cut and authored 2D](#view-cut-and-authored-2d)).
 40. **Decided 2026-12-07 (maintainer).** The v1.1 window's hinge convention follows IFC handing, the convention of the export target ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 41. **Decided 2026-12-07 (maintainer).** A writer clears `ifcxparam::stale` on any successful emit in its own layer; its `reason` is a code of the [error code registry](../spec/error-codes.md); the registry adds the marker reason `stale`, which names no error, for a node whose inputs or effective bake profile changed and that has not been re-evaluated (ruled 2026-12-07, maintainer). Ruled 2026-12-07 (maintainer): a `failed` marker whose failure raises no code carries the new registry code `checkFailed`, a marker reason with no kind; such a failure is a failed `error` check at either level or an error that reaches a check ([IFCX carrier](#ifcx-carrier), [Instance status](#instance-status)).
-42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets are listed with the M1b port schema ([Ports](#ports), [`repeat`](#repeat)).
+42. **Decided 2026-12-07 (maintainer).** Port `domain`, `flow` and `system` and a `repeat`'s `keyKind` take closed value sets; any other value is a load error. The sets, provisional since 2026-12-22 (the maintainer has yet to rule on the lists): 4 values of `domain`, 3 of `flow`, 49 of `system`, 7 of them IFC4.3 only and an export error for IFC4, and `ordinal` for `keyKind`. `WIRELESS`, `USERDEFINED` and `NOTDEFINED` are in none. A later release may add a value ([Closed sets of a port](#closed-sets-of-a-port), [`repeat`](#repeat)).
 43. **Decided 2026-12-07 (maintainer).** A table's `columns` maps a column id to `{role, type?, property?, uri?, displayUnit?}`, and an `input` column is named by its input's id, as the [wire schemas](../spec/wire-schemas.md) take it ([Tables and data packages](#tables-and-data-packages)).
 44. **Decided 2026-12-07 (maintainer).** `etim-mc` is the only `frameConvention` value in v1.0; any other value is a load error ([Frame convention](#frame-convention)).
 45. **Decided 2026-12-07 (maintainer).** Every `label` and `description` is metadata, wherever it stands, and none enters the evaluation digest; the vector `every metadata location` in `spec/vectors/hashes.json` pins it ([Member kinds](#member-kinds), [Hashes](../spec/hashes-records.md)).
@@ -1426,7 +1475,7 @@ Each item names the section it belongs to.
 67. **Decided 2026-12-07 (maintainer).** A hollow profile's `wall` of zero or below is an evaluation error, as for other invalid sizes ([Ops](#ops)).
 68. **Decided 2026-12-07 (maintainer).** A v1.1 definition declares a void instead of a `cutOut` envelope: `cutOut` becomes a void in 1.1 ([Envelopes](#envelopes)).
 69. **Decided 2026-12-07 (maintainer).** An accessory's article number and GTIN are table columns, so they may differ per row; the [export mapping](export-ifc4.md#catalog-fields) writes each accessory as an `IfcRelAggregates` child with its own type information. Open: selecting an accessory by an instance-scoped input or an enum member, which the decision does not address ([Tables and data packages](#tables-and-data-packages)).
-70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)).
+70. **Decided 2026-12-07 (maintainer).** The cable port fields align with ETIM's voltage, phase and cross-section features; `voltage` is nominal, with a field added in M1b that says AC or DC; `phases` is 1 to 3; the voltage value type is item 65 ([Ports](#ports)). Provisional, 2026-12-22 (the maintainer has yet to rule): the port keeps one nominal `voltage` and one `crossSection`; a range is two inputs of the definition. Open: the name and the values of the AC or DC field.
 71. **Decided 2026-12-07 (maintainer).** The stamp records the bake profile's digest, which a reader compares on read; the member is added in M1c ([Hashes](../spec/hashes-records.md)).
 72. **Decided 2026-12-07 (maintainer).** Every document member beyond `form`, `kind`, `id`, `version` and `language` (and a data package's required members) is optional, `class`, `inputs` and `representations` included, and so is every frame member, as the [wire schemas](../spec/wire-schemas.md#required-members) take them; this can be tightened before v1.0 ([Definition documents](#definition-documents)). Ruled 2026-12-07 (maintainer): every frame, an `at`, a port `frame` or a datum `frame` (1.3), gives both `axis` and `refDirection` or neither; one without the other is a load error (code `load`) ([Frames](../spec/transforms-identity.md#frames)).
 73. **Decided 2026-12-07 (maintainer).** A source document may hold an AST node in an expression position, as the [wire schemas](../spec/wire-schemas.md#expression-positions) accept ([Expression forms](#expression-forms)).
@@ -1499,3 +1548,4 @@ Each item names the section it belongs to.
 140. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The frame convention lint reads L1 only when the centrelines of all ports meet in one point, not when some of them do, since two lines of a larger object can cross by chance. Ports that share one centreline have no such point, and an origin on that line passes. Lengths compare within 0.5 mm and directions within 0.1 deg. A vessel whose ports all meet inside it and whose origin is on the floor gets a warning, which its author may ignore ([Frame convention](#frame-convention)).
 141. **Provisional, 2026-12-22 (the maintainer has yet to rule).** The work that slot values and nested definitions cause is bounded before it is done, beside the occurrences that Uses(d) counts. Three bounds do that ([The static recurrence](../spec/limits.md#the-static-recurrence), [Body key](../spec/hashes-records.md#body-key), [ADR 0017](adr/0017-resource-limits.md)). `limitSlotBytes`, 16,777,216 bytes: a body key lists each slot under every path of non-shared uses that leads to it, in any branch and whatever a `max`. It sums the bytes of the paths, and 77 for each, over the body keys of the root and of every shared placement, at load and in step 4; of the representation identifiers the greatest counts. `limitUseCount`, 4,096, on the [nodes](../spec/limits.md#nodes-in-step-4) of step 4: a definition with the slot values passed to it. `limitNodeOps`, 1,000,000, on what those nodes hold: ops, inputs and values. The last two stop the instance before a node is added, so ahead of its validation errors. A charge of step 4 names no slot key when the instance gives more than 64 slot values, nested ones included ([Diagnostics](../spec/evaluation.md#diagnostics)). The numbers are on the strict side, as a looser one can follow after v1.0. Open: whether an instance past `limitUseCount` or `limitNodeOps` that also has a candidate that does not load reports the one or the other, which depends on the order of the walk.
 142. **Open, 2026-12-22.** A calibration point: what each placement of a `use`, shared or not, pays in Cost for the declarations of its definition and for the slot value it passes. Recommended: every placed use pays in Cost for the inputs, the `uses` and the `packages` of its definition, and in step 4 also for the members of its slot value ([ADR 0017](adr/0017-resource-limits.md)).
+143. **Provisional, 2026-12-22 (the maintainer has yet to rule).** A port `size` or `height` of zero or below is an error with the code `portSize`: a load error for a literal, an evaluation error at the member for a computed value, as `ifcBound` is for a positive measure. It holds on a port of any domain; an absent port has no size to test. The record schema takes no such value either ([Ports](#ports)).

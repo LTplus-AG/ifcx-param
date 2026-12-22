@@ -108,8 +108,8 @@ use crate::expr::{
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
-use crate::schema::check_definition;
 use crate::schema::pattern::{self, structural};
+use crate::schema::{check_definition, listed};
 use settable::Bound;
 
 /// Why a document did not load.
@@ -532,6 +532,11 @@ struct Port {
     /// `domain`, `flow` and `system` when stated, written to the derived record as they stand.
     labels: Vec<(String, String)>,
     members: Vec<(String, PortMember)>,
+}
+
+/// Whether a port member is one that must be above zero (Annex C item 143).
+fn is_port_size(member: &str) -> bool {
+    matches!(member, "size" | "height")
 }
 
 #[derive(Debug, Clone)]
@@ -2910,17 +2915,25 @@ impl Loader<'_> {
 
     /// One port (spec sketch, Ports): `frame`, `domain` and `flow` required, `size` too unless
     /// the domain is `CABLE` and there is no `height` (Annex C item 78), and the cable fields only on a `CABLE` port.
+    /// `domain`, `flow` and `system` are each in a closed set (item 42), and a literal `size` or
+    /// `height` is above zero, else `portSize` (item 143).
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
         self.only(m, PORT_MEMBERS, path);
         let p = |k: &str| format!("{path}/{k}");
         let mut labels = Vec::new();
-        for (k, required) in [("domain", true), ("flow", true), ("system", false)] {
+        for (k, set, required) in [
+            ("domain", "portDomain", true),
+            ("flow", "portFlow", true),
+            ("system", "portSystem", false),
+        ] {
             match m.get(k) {
-                Some(Value::String(s)) if structural(s) => labels.push((k.to_string(), s.clone())),
+                Some(v @ Value::String(s)) if listed(set, v) => {
+                    labels.push((k.to_string(), s.clone()));
+                }
                 None if !required => {}
                 None => self.report(invalid(&p(k), "missing")),
-                Some(_) => self.report(invalid(&p(k), "not a structural string")),
+                Some(_) => self.report(invalid(&p(k), format!("not in the set of a port's {k}"))),
             }
         }
         let cable = m.get("domain") == Some(&Value::String("CABLE".into()));
@@ -2970,6 +2983,19 @@ impl Loader<'_> {
                 if !strings {
                     let message = "not a list of strings";
                     self.report(expr_error(&p(k), Error::new(ErrorCode::Type, message)));
+                    continue;
+                }
+            }
+            // A literal is tested here, a computed value at evaluation.
+            if let (true, NodeKind::Lit(lit)) = (is_port_size(k), &node.kind) {
+                if !Bound::Positive.holds(&Val::from_lit(lit)) {
+                    let path = p(k);
+                    self.report(LoadError::Invalid {
+                        code: "portSize",
+                        message: "not above zero".into(),
+                        source: SourceSpan::of(path.clone(), node.span),
+                        path,
+                    });
                     continue;
                 }
             }

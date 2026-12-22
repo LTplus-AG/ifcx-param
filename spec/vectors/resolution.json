@@ -1490,6 +1490,83 @@
         }
       ]
     },
+    "example.org/test/terminal@1.0.0": {
+      "form": "source",
+      "kind": "definition",
+      "id": "example.org/test/terminal",
+      "version": "1.0.0",
+      "language": "ifcx-param/1.0",
+      "class": "IfcBuildingElementProxy",
+      "inputs": {
+        "width": {
+          "type": "length",
+          "default": {
+            "q": "400",
+            "u": "mm"
+          }
+        },
+        "height": {
+          "type": "length",
+          "default": {
+            "q": "200",
+            "u": "mm"
+          }
+        },
+        "cable": {
+          "type": "length",
+          "default": {
+            "q": "10",
+            "u": "mm"
+          }
+        },
+        "ducted": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "representations": [
+        {
+          "identifier": "Body",
+          "ops": [
+            {
+              "op": "block",
+              "x": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "y": [
+                "= 0 m",
+                "= 1 m"
+              ],
+              "z": [
+                "= 0 m",
+                "= 1 m"
+              ]
+            }
+          ]
+        }
+      ],
+      "interface": {
+        "ports": {
+          "air": {
+            "frame": {},
+            "domain": "DUCT",
+            "flow": "SINK",
+            "system": "VENTILATION",
+            "size": "= width",
+            "height": "= height",
+            "when": "= ducted"
+          },
+          "earth": {
+            "frame": {},
+            "domain": "CABLE",
+            "flow": "SOURCEANDSINK",
+            "system": "RETURN_CIRCUIT",
+            "size": "= cable"
+          }
+        }
+      }
+    },
     "example.org/test/tube@1.0.0": {
       "form": "source",
       "kind": "definition",
@@ -4369,6 +4446,13 @@
     {"id":"shared-use-every-key","section":"hashes-records.md#procedural-records","note":"a shared child is evaluated as its own instance, so its Body@PLAN_VIEW entry, whose block fails interval, is evaluated, unlike a non-shared use's","definition":"example.org/test/rack@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"interval","path":"latch#/representations/1/ops/0/x"}}},
     {"id":"part-material-unemitted","section":"hashes-records.md#material-partition","note":"a solid whose profile's when is false emits no record, so its material joins no part","definition":"example.org/test/shelf-hidden@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://example.org/oak"},"uses":{"a":{"mat":"https://example.org/oak"},"b":{"mat":"https://example.org/brass","show":false}}}},
     {"id":"part-material-shared-child","section":"hashes-records.md#material-partition","note":"a shared child is its own instance: its part mat is not the parent's part mat","definition":"example.org/test/stand@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"mat":"https://example.org/oak"},"uses":{"t":{"mat":"https://example.org/brass"}}}},
+    {"id":"port-size-positive","section":"error-codes.md#expressions","note":"a rectangular port and a cable port with a system only IFC4.3 has evaluate; a very small size does too","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0.000001","u":"m"}}},"expect":{"status":"current","values":{"width":{"real":"0.000001"},"height":{"real":"0.2"},"cable":{"real":"0.01"},"ducted":true}}},
+    {"id":"port-size-zero","section":"error-codes.md#expressions","note":"a computed port size of zero is portSize at the member (Annex C item 143)","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/air/size"}}},
+    {"id":"port-size-negative","section":"error-codes.md#expressions","note":"and so is one below zero","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"-400","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/air/size"}}},
+    {"id":"port-height-zero","section":"error-codes.md#expressions","note":"a height too","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"height":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/air/height"}}},
+    {"id":"port-height-before-size","section":"error-codes.md#expressions","note":"each member is tested as it is evaluated, in name order, so height comes first","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0","u":"mm"},"height":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/air/height"}}},
+    {"id":"port-size-cable","section":"error-codes.md#expressions","note":"the size a CABLE port may omit is tested when it has one","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"cable":{"q":"0","u":"mm"}}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portSize","path":"#/interface/ports/earth/size"}}},
+    {"id":"port-size-absent-port","section":"error-codes.md#expressions","note":"an absent port has no size to test","definition":"example.org/test/terminal@1.0.0","flex":{"values":{"width":{"q":"0","u":"mm"},"ducted":false}},"expect":{"status":"current","values":{"width":{"real":"0"},"height":{"real":"0.2"},"cable":{"real":"0.01"},"ducted":false}}},
     {"id":"shared-use-port-phases-0","section":"evaluation.md#decisions","note":"a shared child's outputs evaluate after its geometry at its use site (E1), so its port's phases 0 is portPhases","definition":"example.org/test/feeder@1.0.0","flex":{"values":{"phases":0}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"portPhases","path":"tube#/interface/ports/feed/phases"}}},
     {"id":"mixed-partition-through-use","section":"hashes-records.md#material-partition","note":"a key whose own records are split gets unsplit records from a non-shared use: mixedPartition at the ops of the entry that mixed it (Annex C item 47)","definition":"example.org/test/mixed@1.0.0","flex":{"values":{}},"expect":{"status":"failed","diagnostic":{"kind":"evaluation","code":"mixedPartition","path":"#/representations/0/ops"},"values":{"reach":{"real":"0.04"},"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},
     {"id":"split-group-extrude","section":"hashes-records.md#material-partition","note":"a group and an extrude's profile emit no record, so a key of split solids inside a group and an extrude with a material is not mixed","definition":"example.org/test/split@1.0.0","flex":{"values":{}},"expect":{"status":"current","values":{"core":"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/WOOD"}}},

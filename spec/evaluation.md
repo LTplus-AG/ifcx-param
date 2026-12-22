@@ -415,6 +415,8 @@ ways, so a schema validator's choice of failures does not enter a case:
 
 - it lacks a required member, which the case expects at that member;
 - a row id is outside the id grammar, which the case expects at that row;
+- a port `domain`, `flow` or `system` or a `keyKind` is outside its [closed set](../docs/spec-sketch.md#closed-sets-of-a-port),
+  which the case expects at that member;
 - a value in a flex case's `expect.derived` or `expect.properties` is a bare number that is no safe
   integer, an AST node, `null` or a list, which the case expects at that value;
 - such a value is a `{q, u}` with one member missing, unknown or malformed, which the case expects at
@@ -427,6 +429,6 @@ that a case expects `notPinned` exactly at each literal digest off `pins` of a `
 representation, and every `ifc` error of [Settable IFC attributes](settable-attributes.md#decisions):
 `load` at an attribute that is not settable, whose literal is not a member of its enumeration or
 whose value is not of its kind, and `ifcBound` at a literal outside its IFC bound and nowhere
-else, every error at the `of` of a `difference` or `union`, and every error of a data package or
+else, every error of a closed set and every literal `portSize`, every error at the `of` of a `difference` or `union`, and every error of a data package or
 below `/tables`. The JavaScript tools have no full loader; the crate's conformance runner checks each case's
 outcome.
