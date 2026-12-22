@@ -223,6 +223,8 @@ impl<'d> Run<'d> {
         let mut sizes: BTreeMap<usize, usize> = BTreeMap::new();
         // The booleans that take each operand: those that are not empty, for one that is not.
         let mut takers: BTreeMap<usize, usize> = BTreeMap::new();
+        // The records in the copies counted, and in those made.
+        let (mut counted, mut copied) = (0usize, 0usize);
         let single = |(&slot, held): (&usize, &Held)| match held {
             Held::Record(_) => Some((slot, 1)),
             Held::Records(..) => None,
@@ -258,6 +260,7 @@ impl<'d> Run<'d> {
                         // Each boolean after the first takes a copy.
                         if *taken > 0 {
                             self.count(n)?;
+                            counted += n;
                         }
                         *taken += 1;
                         size = size.saturating_add(n);
@@ -318,7 +321,13 @@ impl<'d> Run<'d> {
                         *left -= 1;
                         operands.extend(match *left {
                             0 => ready.remove(o),
-                            _ => ready.get(o).cloned(),
+                            _ => {
+                                let copy = ready.get(o).cloned();
+                                if cfg!(debug_assertions) {
+                                    copied += copy.iter().flat_map(nested).count();
+                                }
+                                copy
+                            }
                         });
                     }
                     let Value::Object(mut members) = record else {
@@ -335,6 +344,7 @@ impl<'d> Run<'d> {
                 ready.insert(slot, record);
             }
         }
+        debug_assert_eq!(copied, counted, "the records copied and those counted");
         if standing {
             let settled = settle(items.split_off(start), &mut drawn);
             items.extend(settled.into_iter().map(Item::Record));

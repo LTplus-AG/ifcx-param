@@ -57,8 +57,9 @@ const anchors = (file) => {
 const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
 const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load(?: for a literal;[^|]*)? \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
-// Those of the static recurrence, reported at `#` (limits.md, Rules).
-const WHOLE = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load; evaluation, step 4, through a slot value \|/gm)].map((m) => m[1]));
+// Of the limits of the static recurrence, which a loader reports at `#` (limits.md, Rules), the one
+// counted again below. A case that expects another fails until this tool counts that one too.
+const WHOLE = 'limitBooleanDepth';
 const BOOLEANS = Number(/`limitBooleanDepth` \| [^|]* \| ([\d,]+) \|/.exec(readFileSync(resolve(SPEC, 'limits.md'), 'utf8'))[1].replaceAll(',', ''));
 const DIGEST = new RegExp(common.digest.pattern, 'u');
 // The pointer of each `mesh` op's literal digest under `v`, at `at`, that is not in `pins`.
@@ -103,21 +104,23 @@ for (const c of bundle.cases) {
     `case ${id}: at most ${REPORTED} expected, and a total exactly when there are more`);
   c.expect.forEach((d, i) => {
     ok(isDeepStrictEqual(Object.keys(d).sort(), ['code', 'kind', 'path']) && d.kind === 'load', `case ${id} expect[${i}]: {kind: "load", code, path}`);
-    ok(LOAD_CODES.has(d.code) || WHOLE.has(d.code), `case ${id} expect[${i}]: ${d.code} is a registry code of kind load`);
+    ok(LOAD_CODES.has(d.code) || d.code === WHOLE, `case ${id} expect[${i}]: ${d.code} is a registry code of kind load, and one this tool checks`);
     const [, whole, length] = /^(.*)…\((\d+)\)$/su.exec(d.path) ?? [null, d.path];
     ok(length === undefined ? [...String(whole)].length <= PATH : [PATH - 1, PATH].includes([...whole].length) && !whole.endsWith('~') && Number(length) > PATH, `case ${id} expect[${i}]: a path is cut at ${PATH} characters`);
     const pointer = typeof whole === 'string' && whole.startsWith('#/') ? whole.slice(1) : null;
-    ok(WHOLE.has(d.code) ? d.path === '#' : pointer !== null && member(c.document, pointer.slice(0, pointer.lastIndexOf('/'))) !== undefined,
-      `case ${id} expect[${i}]: ${d.path} is a root field path whose parent is in the document, or # for a limit of the whole`);
+    ok(d.code === WHOLE ? d.path === '#' : pointer !== null && member(c.document, pointer.slice(0, pointer.lastIndexOf('/'))) !== undefined,
+      `case ${id} expect[${i}]: ${d.path} is a root field path whose parent is in the document, or # for ${WHOLE}`);
     // JavaScript compares strings by UTF-16 code units.
     if (i > 0) ok(c.expect[i - 1].path < d.path, `case ${id} expect[${i}]: sorted by field path, no path twice`);
   });
   const unpinnedAt = unpinned(c.document, pins).map((p) => `#${p}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
-  const ofAt = ofErrors(c.document, (pin) => c.bundle?.[pin]).map(({ path }) => `#${path}`);
+  const ofs = ofErrors(c.document, (pin) => c.bundle?.[pin]);
+  const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
-  const deep = !ofAt.length && booleanDepth(c.document, (pin) => c.bundle?.[pin]) > BOOLEANS;
-  ok(c.expect.some((d) => d.code === 'limitBooleanDepth') === deep, `case ${id}: limitBooleanDepth ${deep ? 'expected' : 'not expected'}`);
+  // A cycle of ops has no depth; any other error in an `of` leaves one, over the ops it does name.
+  const deep = !ofs.some(({ cycle }) => cycle) && booleanDepth(c.document, (pin) => c.bundle?.[pin]) > BOOLEANS;
+  ok(c.expect.some((d) => d.code === WHOLE) === deep, `case ${id}: ${WHOLE} ${deep ? 'expected' : 'not expected'}`);
   // The schemas already reject these attributes, so their expressions are not typed.
   const malformed = (path) => missing.some((e) => `${e.instancePath}/`.startsWith(`${path}/`));
   const ifc = ifcErrors(c.document, malformed).map(({ code, path }) => `${code} #${path}`);

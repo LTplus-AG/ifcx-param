@@ -169,7 +169,9 @@ one an op named in an `of` gives, once each. When the ops of a scope have evalua
 are put together, each after those its operands hold or name. Then each of these counts too, before
 it is made: the `union` a composed operand stands for, 1; a copy of an operand that an earlier
 boolean of the scope has taken, every record in it; and a boolean that is not empty, 1. All of a
-scope's are counted before the first is made, so no more records are held than are counted. A
+scope's are counted before the first is made, so no more records are held than are counted, but for
+a boolean's own: one that waits for its scope to close, and one that proves empty, holds its own
+record uncounted, at most one at a time for each `difference` and `union` in the document. A
 hidden record counts nothing, nor does a hidden boolean, which takes no operands, and an empty
 `difference` takes none (provisional, Annex C item 125). A hidden shared `use` still evaluates its
 child, whose records count as if it were placed (provisional, Annex C item 126).

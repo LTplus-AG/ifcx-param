@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, definitionKey, lower, evaluationProjection, packageEvaluationProjection,
-  inputsAttributes, parseInputKey, outputPreimage, sourcePreimage, si,
+  inputsAttributes, parseInputKey, outputPreimage, sourcePreimage, si, evaluator,
 } from '../../docs/examples/tools/lib.mjs';
 import { emitRecords, partition, bodyKeyPreimage } from './emit.mjs';
 import { load } from './schemas.mjs';
@@ -405,21 +405,39 @@ const sash1 = attrs(casement, P.sash1);
 // to its id.
 const elbowDims101 = clone(elbow); elbowDims101.version = '1.0.1';
 Object.assign(elbowDims101.tables.dims, { package: pin(dims101), digest: sha(jcs(dims101)) });
-// A definition placing two supplied meshes, one of them twice. The loader puts the `mesh` op in no
-// release, so the document is lowered with a block in each mesh op's place, which is then swapped in.
-const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
+// The loader puts the `mesh` op in no release, so a document that has some is lowered with a block in
+// the place of each, by op id, which is then swapped in.
 const zero = [{ q: '0', u: 'm' }, { q: '0', u: 'm' }];
-const meshPlacer = lower({
-  form: 'source', kind: 'definition', id: 'example.org/test/mesh-placer', version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs: {},
-  representations: [{ identifier: 'Body', ops: placed.map(([id, , x]) => ({ id, op: 'block', x: zero, y: zero, z: zero, at: { origin: [{ q: x, u: 'm' }, ...zero] } })) }],
-}).doc;
-meshPlacer.representations[0].ops = meshPlacer.representations[0].ops.map(({ id, at }, i) => {
-  const [, mesh] = placed[i];
-  return { id, op: 'mesh', digest: { op: 'lit', args: [digestOf(mesh)] }, at };
-});
+const meshOp = (id, more = {}) => ({ id, op: 'block', x: zero, y: zero, z: zero, ...more });
+const lowerMeshes = (id, inputs, ops, supplied) => {
+  const { doc } = lower({
+    form: 'source', kind: 'definition', id: `example.org/test/${id}`, version: '1.0.0', language: 'ifcx-param/1.0', class: 'IfcBuildingElementProxy', inputs,
+    representations: [{ identifier: 'Body', ops }],
+  });
+  const swap = ({ x, y, z, ...op }) => ({ ...op, op: 'mesh', digest: { op: 'lit', args: [digestOf(supplied[op.id])] } });
+  doc.representations[0].ops = doc.representations[0].ops.map((op) => (Object.hasOwn(supplied, op.id) ? swap(op) : op));
+  return doc;
+};
+// A definition placing two supplied meshes, one of them twice.
+const placed = [['a', tetra, '0'], ['b', { ...tetra, faceVertexIndices: [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2] }, '1'], ['c', tetra, '2']];
+const meshPlacer = lowerMeshes('mesh-placer', {}, placed.map(([id, , x]) => meshOp(id, { at: { origin: [{ q: x, u: 'm' }, ...zero] } })), Object.fromEntries(placed));
+// A definition that draws no supplied mesh and has three (Annex C item 131): `spare` is hidden, so
+// step 6 resolves it; `extra` stands behind a `when` that is false by default, so it does not; and
+// the shared child `fitting` is hidden, so its `plug` is resolved for the definition that holds it.
+// Its `cap`, behind a `when` its use site makes false, is not.
+const [spareMesh, plugMesh, extraMesh] = [tetra, placed[1][1], { ...tetra, points: [[0, 0, 0], [0.25, 0, 0], [0, 0.25, 0], [0, 0, 0.25]] }];
+const flag = (value) => ({ type: 'boolean', default: value });
+const fitting = lowerMeshes('mesh-fitting', { capped: flag(true) }, [meshOp('plug'), meshOp('cap', { when: '= capped' })], { plug: plugMesh, cap: extraMesh });
+const meshHider = lowerMeshes('mesh-hider', { extended: flag(false) }, [
+  { id: 'stand', op: 'block', x: unit, y: unit, z: unit },
+  meshOp('spare', { emit: false }), meshOp('extra', { when: '= extended' }),
+  { id: 'fitting', op: 'use', shared: true, emit: false, ref: ref(fitting), values: { capped: '= extended' } },
+], { spare: spareMesh, extra: extraMesh });
 documents.push(
   docCase('unused widths', jcs(projectionDims)),
   docCase('mesh placer', jcs(meshPlacer)),
+  docCase('mesh hider', jcs(meshHider)),
+  docCase('mesh fitting', jcs(fitting)),
   docCase('nested elbow', jcs(bend)),
   docCase('repinned elbow', jcs(elbowDims101)),
   docCase('projection 1.0.1', jcs(projection101)),
@@ -431,7 +449,7 @@ documents.push(
   docCase('placed profiles', jcs(placedProfiles)),
   docCase('booleans', jcs(booleans)),
 );
-meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]));
+meshes.push(meshCase('a second supplied tetrahedron', placed[1][1]), meshCase('a third supplied tetrahedron', extraMesh));
 const source = [
   sourceCase('basin B600 (catalog-products.ifcx)', basin, { values: B6, profile }),
   sourceCase('basin B500, tapHoleOffset unset (catalog-products.ifcx)', basin, { values: B5, profile }),
@@ -457,6 +475,7 @@ const source = [
   sourceCase('holder, a nested bracket 1.0.0 slot value with no values', holder,
     { ...holderOpts(bracket), values: { frame: { ...ref(frame), values: { bracket: ref(bracket) } } } }),
   sourceCase('two supplied meshes, one placed twice', meshPlacer, { values: {}, profile: { representations: ['Body'] } }),
+  sourceCase('supplied meshes hidden, not reached and in a hidden shared child', meshHider, { values: {}, profile: { representations: ['Body'] }, uses: { fitting: evalOf(fitting) } }),
   sourceCase('generated child handle:sash1, handedness in context (casement-in-wall.ifcx)', handle,
     { values: storedValues(sash1, hk), profile: { representations: ['Body'] }, context: { handedness: 'normal' }, useSite: 'handle:sash1' }),
 ];
@@ -522,6 +541,7 @@ const dependencies = [
   { name: 'handle pair, 1.0.0 and 1.0.1 at two sites', source: 'handle pair, 1.0.0 and 1.0.1 at two sites', dependencies: { definition: sha(jcs(pairRepin)), uses: { extra: sha(handleText), left: sha(handleText), right: sha(jcs(handle101)) }, packages: {} } },
   { name: 'elbow nested at a use site', source: 'elbow nested at a use site, its package read there', dependencies: { definition: sha(jcs(bend)), uses: { bend: sha(jcs(elbow)) }, packages: { 'bend/dims': sha(dimsText) } } },
   { name: 'two supplied meshes, one placed twice', source: 'two supplied meshes, one placed twice', dependencies: { definition: sha(jcs(meshPlacer)), uses: {}, packages: {}, meshes: [...new Set(placed.map(([, mesh]) => digestOf(mesh)))].sort() } },
+  { name: 'supplied meshes hidden, not reached and in a hidden shared child', source: 'supplied meshes hidden, not reached and in a hidden shared child', dependencies: { definition: sha(jcs(meshHider)), uses: { fitting: sha(jcs(fitting)) }, packages: {}, meshes: [spareMesh, plugMesh].map(digestOf).sort() } },
 ];
 
 // Scenarios: [section, case, case, 'same' | 'differ'] comparing the cases' digests.
@@ -652,22 +672,40 @@ const REQUIRED = {
   bodyKey: ['name', 'definition', 'representation', 'given', 'preimage', 'bytes', 'digest'],
   dependencies: ['name', 'source', 'dependencies'],
 };
-// Each document a vector reads, by document digest: its pin, its evaluation digest (a
-// definition's) or its package evaluation digest (a package's), and the supplied meshes its
-// `mesh` ops place. Every `mesh` op counts: no vector document has one in an untaken branch or
-// an unbaked representation.
-const placedMeshes = (x) => (Array.isArray(x) ? x.flatMap(placedMeshes)
-  : x && typeof x === 'object' ? [...(x.op === 'mesh' ? [x.digest.args[0]] : []), ...Object.values(x).flatMap(placedMeshes)] : []);
+// Each document a vector reads, by document digest: its pin, and its evaluation digest (a
+// definition's) or its package evaluation digest (a package's).
 const READ = new Map([
-  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, meshPlacer]
-    .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d), meshes: placedMeshes(d) }]),
-  ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)), meshes: [] }]),
+  ...[basin, elbow, handle, handle101, handle110, pairVersions, pairSame, pairRepin, bend, meshPlacer, meshHider, fitting]
+    .map((d) => [sha(jcs(d)), { doc: d, pin: pin(d), digest: evalOf(d) }]),
+  ...[dims, dims101].map((p) => [sha(jcs(p)), { pin: pin(p), digest: digestOf(packageEvaluationProjection(p)) }]),
 ]);
+// The digests of the supplied meshes step 6 resolves for `doc` with the values `given`, walking its
+// ops from the rule and not with an evaluator of records: an op whose `when` is false resolves
+// nothing, `emit: false` changes nothing, and a `use` resolves those of its definition. A shared
+// child lists its own in its own record, unless its `use` is hidden, as it then has none (Annex C
+// item 131). `given` is a function, so only a document whose `when`s are read needs its values.
+const resolvedMeshes = (doc, given, representations, hidden = false) => {
+  let e; const E = () => (e ??= evaluator(doc, given()));
+  const walk = (op) => {
+    if (op.when !== undefined && !E().ev(op.when)) return [];
+    if (op.op === 'mesh') return [E().ev(op.digest)];
+    if (op.op === 'group') return op.ops.flatMap(walk);
+    if (op.op === 'repeat' || op.op === 'switch') throw new Error(`this check does not expand a ${op.op}`);
+    if (op.op !== 'use' || (op.shared && op.emit !== false && !hidden)) return [];
+    const child = READ.get((op.ref ?? given()[op.slot] ?? doc.inputs[op.slot].default).digest).doc;
+    const values = () => {
+      if (!op.ref) throw new Error('this check does not read the values of a slot value');
+      return Object.fromEntries(Object.entries(op.values ?? {}).map(([k, v]) => [k, E().ev(v)]));
+    };
+    return resolvedMeshes(child, values, ['Body'], hidden || op.emit === false);
+  };
+  return doc.representations.filter((r) => representations.includes(r.identifier)).flatMap((r) => r.ops).flatMap(walk);
+};
 // A dependencies case against the preimage of its sourceHash case (hashes-records.md,
 // dependencies): `definition` is the document whose evaluation digest the preimage states, and
 // `uses` and `packages` have the preimage's keys, each a document whose digest the preimage
-// states there; `meshes` holds the meshes those documents place, sorted and distinct, and is
-// absent when they place none.
+// states there; `meshes` holds the meshes step 6 resolves for the case's values, sorted and
+// distinct, and is absent when it resolves none.
 const dependenciesOk = (c, src) => {
   const d = c.dependencies; const pre = src.preimage;
   const object = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -693,8 +731,7 @@ const dependenciesOk = (c, src) => {
       if (table.package && d.packages?.[prefix ? `${prefix}/${id}` : id] !== table.digest) return false;
     }
   }
-  const docs = [d.definition, ...Object.values(d.uses ?? {}), ...Object.values(d.packages ?? {})];
-  const meshes = [...new Set(docs.flatMap((doc) => READ.get(doc)?.meshes ?? []))].sort();
+  const meshes = [...new Set(resolvedMeshes(root, () => src.given, pre.bakeProfile.representations))].sort();
   return (src.documentDigest === undefined || src.documentDigest === d.definition)
     && Object.keys(d).every((k) => ['definition', 'uses', 'packages', 'meshes'].includes(k))
     && READ.get(d.definition)?.pin === src.definition && read(d.definition, pre.definition) && same('uses') && same('packages')
@@ -887,6 +924,9 @@ const MUTATIONS = [
   ['a dependencies case naming no sourceHash case', (h) => { h.dependencies[0].source = 'nowhere'; }],
   ['a dependencies case whose meshes repeat', (h) => { const m = h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes; m.push(m[0]); }],
   ['a dependencies case that drops a mesh', (h) => { h.dependencies.find((x) => x.dependencies.meshes).dependencies.meshes.pop(); }],
+  ['a dependencies case that lists a mesh behind a false when', (h) => { const m = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies.meshes; m.push(digestOf(extraMesh)); m.sort(); }],
+  ['a dependencies case that drops the mesh of a hidden shared child', (h) => { const d = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(plugMesh)); }],
+  ['a dependencies case that drops a hidden mesh', (h) => { const d = h.dependencies.find((x) => x.name.startsWith('supplied meshes hidden')).dependencies; d.meshes = d.meshes.filter((m) => m !== digestOf(spareMesh)); }],
   ['a dependencies case with a member the record has not', (h) => { h.dependencies[0].dependencies.slots = {}; }],
   ['a dependencies case naming an Object.prototype member', (h) => { h.dependencies[0].source = 'constructor'; }],
   ['a dependencies case with a bytes member', (h) => { h.dependencies[0].bytes = '{}'; }],
