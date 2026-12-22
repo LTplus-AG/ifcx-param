@@ -417,6 +417,21 @@ const refsOf = (x, out = new Set(), bound = new Set()) => {
   } else if (x !== null && typeof x === 'object') Object.values(x).forEach((v) => refsOf(v, out, bound));
   return out;
 };
+// The names a derived value and a datum read. A datum also reads the datums its members name (offset,
+// midpoint, mirror, about, in).
+const derivedReads = (d) => Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
+const datumNames = (x) => ['offset', 'midpoint', 'mirror', 'about', 'in'].flatMap((m) => [].concat(x?.[m] ?? [])).filter((v) => typeof v === 'string');
+const nameReads = (d) => ({ ...derivedReads(d), ...Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]])) });
+// The first instance-scoped input or context, `handedness` included, that the expressions in x read, directly or
+// through derived values and datums of d. What reads none is a type's: `ifc.type`, and a property on the type node.
+export function instanceRead(d, x) {
+  const graph = nameReads(d); const reads = new Set(); const pending = [...refsOf(x)];
+  while (pending.length) {
+    const n = pending.pop(); if (reads.has(n)) continue; reads.add(n);
+    if (Object.hasOwn(graph, n)) pending.push(...graph[n]);
+  }
+  return [...reads].find((n) => n === 'handedness' || Object.hasOwn(d.context || {}, n) || own(d.inputs, n)?.scope === 'instance');
+}
 // A value type that is ordered and stepped: a quantity or an integer.
 const ordered = (t) => !!VALUE_TYPES[t]?.dim || t === 'integer';
 // The id grammar: `[A-Za-z][A-Za-z0-9_]*` other than the literals (Annex C item 46).
@@ -808,26 +823,15 @@ function loadChecks(d, checkNames) {
   };
   for (const [k, v] of Object.entries(d)) if (WALKED.includes(k)) walk(v, names, declared);
   // No cycle among derived values or among op references.
-  const derivedReads = Object.fromEntries(Object.entries(d.derived || {}).map(([id, e]) => [id, [...refsOf(e?.expr)]]));
-  acyclic(derivedReads, 'derived');
-  // A datum reads the names in its expressions and the datums its members name (offset, midpoint,
-  // mirror, about, in). No cycle among datums, alone or through derived values.
-  const datumNames = (x) => ['offset', 'midpoint', 'mirror', 'about', 'in'].flatMap((m) => [].concat(x?.[m] ?? [])).filter((v) => typeof v === 'string');
-  const datumReads = Object.fromEntries(Object.entries(d.datums || {}).map(([id, x]) => [id, [...refsOf(x), ...datumNames(x)]]));
-  const nameReads = { ...derivedReads, ...datumReads };
-  acyclic(nameReads, 'datum');
+  acyclic(derivedReads(d), 'derived');
+  // No cycle among datums, alone or through derived values.
+  acyclic(nameReads(d), 'datum');
   acyclic(opOf, 'op');
   // What the `of` of a boolean may name.
   for (const { path, why } of ofErrors(d)) throw new Error(`${path}: ${why}`);
   // `ifc.type` reads no instance-scoped input and no context, directly or through derived values and datums.
-  const reads = new Set(); const pendingReads = [...refsOf(d.ifc?.type)];
-  while (pendingReads.length) {
-    const n = pendingReads.pop(); if (reads.has(n)) continue; reads.add(n);
-    if (Object.hasOwn(nameReads, n)) pendingReads.push(...nameReads[n]);
-  }
-  for (const n of reads) {
-    if (n === 'handedness' || Object.hasOwn(d.context || {}, n) || own(d.inputs, n)?.scope === 'instance') throw new Error(`ifc.type reads ${n}, which is instance-scoped or a context`);
-  }
+  const instance = instanceRead(d, d.ifc?.type);
+  if (instance !== undefined) throw new Error(`ifc.type reads ${instance}, which is instance-scoped or a context`);
   return releaseCheck(d);
 }
 // `checkNames: false` skips the rule 5 check that every name is declared or bound; only the

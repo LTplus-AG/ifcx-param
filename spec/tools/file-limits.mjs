@@ -38,6 +38,7 @@ const PER_INSTANCE = {
   ops: ['limitNodeOps', column('| Ops in step 4 |', 4)[0]],
   slots: ['limitSlotBytes', column('| Slots by path |', 4)[0]],
   cost: ['limitCost', column('| Weighted cost |', 4)[0]],
+  booleans: ['limitBooleanDepth', column('| Boolean nesting |', 4)[0]],
   lookup: ['limitLookup', column('| `lookup` units |', 4)[0]],
   listBytes: ['limitListBytes', column('| List bytes |', 4)[0]],
   records: ['limitRecords', column('| Emitted records |', 4)[0]],
@@ -173,6 +174,11 @@ const costing = (n, name = `cost-${n}`, members = {}, ops = []) => {
   const b = Math.floor((n - 3 - cost(1)) / each) + 1;
   filled(b, n - cost(b));
 };
+// A union of what its slot holds, in a group whose `when` is false: the nesting counts all the same, and no
+// kernel is needed. The union and the use it names count 1 each. Its candidates chain n unions over a block.
+define('joining', [{ op: 'group', id: 'g', when: '= false', ops: [{ op: 'union', id: 'u', of: ['a'] }, { op: 'use', id: 'a', slot: 's' }] }],
+  { inputs: definitions[pin('host')].inputs });
+const chained = (n) => define(`unions-${n}`, [...Array.from({ length: n }, (_, i) => ({ op: 'union', id: `u${i}`, of: [`u${i + 1}`] })), block(`u${n}`)]);
 // Uses that pass slot `s` down to `reader`, in a repeat of no iteration, by 64 × 64 = 4,096 paths:
 // `spread` itself, and `twice-spread` in two shared children. Each also reads slot `t`. A slot by path
 // takes its path and 77 bytes: `u00/u00/s` 86. The slot values that `s` and `t` take fill up the rest:
@@ -412,7 +418,10 @@ metered('slots', 1, 'slot-bytes-shared', 'twice-spread', spread(''), spread('x')
 const left = COST - costOfDefinition(docs[pin('holder')], {});
 for (const n of [left, left + 1]) costing(n);
 metered('cost', 1, 'slot-cost', 'holder', { s: ref(`cost-${left}`) }, { s: ref(`cost-${left + 1}`) }, 0, 's');
-// The same with a candidate that has two inputs, which the slot value sets. The use pays for both and for
+const NESTED = PER_INSTANCE.booleans[1] - 2;
+for (const n of [NESTED, NESTED + 1]) chained(n);
+metered('booleans', 1, 'slot-boolean-depth', 'joining', { s: ref(`unions-${NESTED}`) }, { s: ref(`unions-${NESTED + 1}`) }, 0, 's');
+// The same as `slot-cost` with a candidate that has two inputs, which the slot value sets. The use pays for both and for
 // both members. The one past the limit costs one unit more itself.
 const TWO = { u: count.n, v: { type: 'string', scope: 'instance', default: '' } };
 const sets = (name) => ({ s: { ...ref(name), values: { u: 1, v: 'x' } } });
@@ -687,6 +696,20 @@ const depthOf = (op, slots) => {
   return Math.max(0, ...[...(op.ops ?? []), ...[].concat(op.body ?? [])].map((o) => depthOf(o, slots)));
 };
 const depthOfDefinition = (d, slots) => Math.max(0, ...d.representations[0].ops.map((o) => depthOf(o, slots)));
+// Booleans(d) over the same ops. Two booleans may name one op, so each op is counted once.
+const booleansOfDefinition = (d, slots) => {
+  const { ops } = d.representations[0];
+  const byId = new Map(opsOf(ops).map((o) => [o.id, o]));
+  const known = new Map();
+  const most = (list, f) => list.reduce((m, o) => Math.max(m, f(o)), 0);
+  const count = (o) => {
+    if (o.of) return 1 + most(o.of.map((id) => byId.get(id)), (x) => booleans(x) + (['group', 'switch', 'repeat', 'use'].includes(x.op) ? 1 : 0));
+    if (o.op === 'use') { const inner = reached(o, slots); return inner ? booleansOfDefinition(inner, {}) : 0; }
+    return most([].concat(o.ops ?? [], o.body ?? []), booleans);
+  };
+  const booleans = (o) => { if (!known.has(o)) known.set(o, count(o)); return known.get(o); };
+  return most(ops, booleans);
+};
 // The slot values among `values` that a definition's slot inputs take.
 const taken = (definition, values) => {
   const { inputs } = docs[definition];
@@ -979,6 +1002,7 @@ const STEP4 = {
   uses: usesOfDefinition,
   slots: (d, values) => { const { own, placed } = slotBytesOf(d, values); return own + placed; },
   cost: costOfDefinition,
+  booleans: booleansOfDefinition,
 };
 // The slot values an instance gives, those nested in them included.
 const givenBy = (definition, values) => sum(taken(definition, values), ([, v]) => 1 + givenBy(v.definition, v.values));
