@@ -43,7 +43,8 @@ use crate::jcs::{canonical_string, parse, parse_document, Value, MAX_DOCUMENT_DE
 use crate::kernel::{Kernel, KernelFailure, Mesh};
 use crate::schema::pattern;
 
-/// The kernel of a runner whose vectors hold no boolean, whose mesh no vector fixes.
+/// The kernel of a runner, which rejects every call. A boolean in its vectors draws nothing, so bake
+/// makes none, and no vector fixes a mesh that a kernel makes.
 struct NoBooleans;
 
 impl Kernel for NoBooleans {

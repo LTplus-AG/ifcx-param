@@ -4,18 +4,20 @@
 
 //! Baking an evaluation by the mesh rules of `spec/ops.md` and writing its derived record.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
 use super::eval::Evaluation;
+use super::expand::nested;
 use super::file::{self, FileLimit, FileMeter};
 use super::{utf16_order, Member};
 use crate::hash::{baked_node_path, output_digest_of};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
 use crate::kernel::{
-    spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, Mesh, Outline,
+    spec_mesh, spec_mesh_points, spec_revolve, spec_revolve_points, Kernel, KernelFailure, Mesh,
+    Outline,
 };
 use crate::math;
 
@@ -24,29 +26,33 @@ const LIMIT_VERTICES: usize = 1_000_000;
 /// `limitOutput`: the RFC 8785 bytes of every mesh of one instance, as the baked nodes store
 /// them.
 const LIMIT_BYTES: u64 = 64 << 20;
+/// The least RFC 8785 bytes of a triangle, `0,0,0,`, at which the triangles of every mesh the
+/// kernel returns count against [`LIMIT_BYTES`] (`spec/limits.md`, Counting a mesh).
+const TRIANGLE_BYTES: u64 = 6;
 
 /// Why an evaluation did not bake.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BakeError {
-    /// An evaluation error of the instance: `nonFinite` for a placed point that is not finite
-    /// before or after the scaling for rounding.
+    /// An evaluation error of the instance: `nonFinite` for a placed point that is not finite, or
+    /// a baked one that is not after the scaling for rounding; `meshDifference` for a supplied mesh
+    /// in an operand of a `difference`.
     Evaluation {
         /// The registry code.
         code: &'static str,
-        /// The field path of the record whose solid raised it.
+        /// The field path of the record whose solid raised it, or of the `of` of the `difference`.
         path: String,
     },
     /// `limitOutput`: the instance's meshes exceed 1,000,000 points or 64 MiB. A limit metered
     /// per instance carries no field path (`spec/evaluation.md`, Diagnostics). Each mesh is
-    /// counted before the next is made.
+    /// counted before the next is made, the operands of a boolean and its result included.
     LimitOutput,
-    /// The kernel rejected a boolean: `kernelBoolean`, an evaluation error of the instance. No
-    /// boolean bakes yet, so bake does not give it.
+    /// The kernel rejected a boolean, or returned a mesh with an index past its points or a point
+    /// that is not finite: `kernelBoolean`, an evaluation error of the instance.
     Rejected {
         /// The field path of the boolean's `of`.
         path: String,
-        /// The kernel's reason.
+        /// The kernel's reason, or what is wrong with its mesh.
         reason: String,
     },
     /// A per-file limit ([`FileLimits`](super::FileLimits)) or the kernel's work budget stopped
@@ -64,14 +70,6 @@ pub enum BakeError {
         /// Which of the cases it is.
         reason: &'static str,
     },
-    /// A record this crate does not bake yet: a boolean. Not a failure of the document or the
-    /// instance (registry code `unsupported`).
-    Unsupported {
-        /// The field path of the record.
-        path: String,
-        /// What it is.
-        what: &'static str,
-    },
     /// The evaluation's own records and partition disagree, or a record is one bake cannot
     /// read: a bug in this crate, never a property of the definition.
     Internal(String),
@@ -85,7 +83,6 @@ impl fmt::Display for BakeError {
             Self::Rejected { path, reason } => write!(f, "kernelBoolean at {path}: {reason}"),
             Self::Pending { path } => write!(f, "pending at {path}"),
             Self::ChildName { name, reason } => write!(f, "baked child name {name}: {reason}"),
-            Self::Unsupported { path, what } => write!(f, "unsupported at {path}: {what}"),
             Self::Internal(what) => write!(f, "internal error: {what}"),
         }
     }
@@ -158,8 +155,8 @@ pub(super) fn marker(status: &str, reason: &str) -> Value {
 impl BakeError {
     /// The `ifcxparam::stale` marker a writer sets after this failure, as
     /// [`Failure::marker`](super::Failure::marker):
-    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, for
-    /// [`BakeError::Unsupported`], and for a failure with no registry code yet.
+    /// `failed` with the registry code. `None` for a pending bake, which writes nothing, and for a
+    /// failure with no registry code yet.
     pub fn marker(&self) -> Option<Value> {
         match self {
             Self::Evaluation { code, .. } => Some(marker("failed", code)),
@@ -179,7 +176,18 @@ impl Evaluation {
     /// record in op order, then the envelopes in id order (UTF-16). Shared children follow in
     /// use-site order, all under the same output limits.
     ///
-    /// `kernel` is for the boolean records alone. None bakes yet, so it is never called.
+    /// `kernel` is called once for each boolean record, an inner boolean before the one that holds
+    /// it, with the operands that are not empty as [`Kernel`] describes them. It is not called for a
+    /// `difference` whose first operand is empty, nor for another boolean with at most one operand
+    /// left: that operand is the result, as if drawn in the boolean's place (provisional, Annex C item 132). A supplied
+    /// mesh in a `union`, at any depth, is not passed to it: its triangles follow the result. What it
+    /// returns is checked, counted against the output limits and, once, rounded. Each record is meshed
+    /// once and its mesh passed to at most one call, so the operands of all the calls hold no more
+    /// points than `limitOutput` allows.
+    ///
+    /// The meshes alive at once can take about three times what the limit counts: the kernel's result,
+    /// the baked mesh it is copied to and, while that grows, its old buffer. The kernel's own memory
+    /// comes on top.
     pub fn bake(&self, kernel: &mut dyn Kernel) -> Result<Bake, BakeError> {
         self.bake_in(kernel, None)
     }
@@ -187,17 +195,21 @@ impl Evaluation {
     /// As [`Evaluation::bake`], each mesh also charged to `file`.
     pub(super) fn bake_in(
         &self,
-        _kernel: &mut dyn Kernel,
+        kernel: &mut dyn Kernel,
         file: Option<&FileMeter>,
     ) -> Result<Bake, BakeError> {
         let mut budget = Budget {
             file,
             ..Budget::default()
         };
-        self.bake_with(&mut budget)
+        self.bake_with(kernel, &mut budget)
     }
 
-    fn bake_with(&self, budget: &mut Budget<'_>) -> Result<Bake, BakeError> {
+    fn bake_with(
+        &self,
+        kernel: &mut dyn Kernel,
+        budget: &mut Budget<'_>,
+    ) -> Result<Bake, BakeError> {
         let records = self.records();
         let slash = members(Some(self.partition()))
             .map(|(name, _)| (name.clone(), "it holds '/'"))
@@ -208,6 +220,10 @@ impl Evaluation {
             .map(|name| (name, "two partition entries share it"));
         if let Some((name, reason)) = shared.or(slash) {
             return Err(BakeError::ChildName { name, reason });
+        }
+        if let Some(path) = self.own_mesh_difference() {
+            let code = "meshDifference";
+            return Err(BakeError::Evaluation { code, path });
         }
         // The partition and records are the evaluator's own: a lookup that misses is a bug,
         // reported rather than baked as nothing.
@@ -234,7 +250,12 @@ impl Evaluation {
                 }
             }
         }
-        let mut add = |record: &Value, mesh: &mut Mesh| solid(record, &self.meshes, mesh, budget);
+        let mut solids = Solids {
+            supplied: &self.meshes,
+            composed: &self.composed,
+            kernel: &mut *kernel,
+            budget: &mut *budget,
+        };
         let mut meshes: BTreeMap<&str, Mesh> = BTreeMap::new();
         let representations = records.get_member("representations");
         for (key, range) in &self.entries {
@@ -242,7 +263,7 @@ impl Evaluation {
             for i in range.clone() {
                 let record = list.get(i).ok_or_else(|| missing(key))?;
                 let name = placed.get(&(key.as_str(), i)).ok_or_else(|| missing(key))?;
-                add(record, meshes.entry(name).or_default())?;
+                solids.add(record, meshes.entry(name).or_default())?;
             }
         }
         let envelopes = match records.get_member("envelopes") {
@@ -251,13 +272,15 @@ impl Evaluation {
         };
         for (id, record) in envelopes {
             let name = envelope_of.get(id.as_str()).ok_or_else(|| missing(id))?;
-            add(record, meshes.entry(name).or_default())?;
+            solids.add(record, meshes.entry(name).or_default())?;
         }
         // Every mesh is counted by now, so a definition over `limitOutput` stops before it hashes
         // one.
         let mut children = BTreeMap::new();
         for (name, part) in members(Some(self.partition())) {
-            let Some(mesh) = meshes.remove(name.as_str()) else {
+            // Booleans can leave a part without triangles.
+            let mesh = meshes.remove(name.as_str());
+            let Some(mesh) = mesh.filter(|mesh| !mesh.triangles.is_empty()) else {
                 continue;
             };
             let inherits: BTreeMap<String, String> = members(part.get_member("inherits"))
@@ -271,11 +294,10 @@ impl Evaluation {
         let mut shared = BTreeMap::new();
         for site in &self.child_order {
             let child = &self.shared_children()[site].1;
-            let bake = child.bake_with(budget).map_err(|mut e| {
+            let bake = child.bake_with(kernel, budget).map_err(|mut e| {
                 match &mut e {
                     BakeError::Pending { path }
                     | BakeError::Rejected { path, .. }
-                    | BakeError::Unsupported { path, .. }
                     | BakeError::Evaluation { path, .. } => *path = super::eval::under(site, path),
                     _ => {}
                 }
@@ -286,25 +308,88 @@ impl Evaluation {
         Ok(Bake { children, shared })
     }
 
+    /// The records step 7 meshes, in canonical order: the representation entries' in op order, then
+    /// the envelopes' in id order.
+    fn drawn(&self) -> impl Iterator<Item = &Value> {
+        let records = self.records();
+        let representations = records.get_member("representations");
+        let entries = self.entries.iter().flat_map(move |(key, range)| {
+            let list = items(representations.and_then(|r| r.get_member(key)));
+            list.get(range.clone()).unwrap_or_default()
+        });
+        let envelopes = match records.get_member("envelopes") {
+            Some(Value::Object(m)) => utf16_order(m),
+            _ => Vec::new(),
+        };
+        entries.chain(envelopes.into_iter().map(|(_, record)| record))
+    }
+
+    /// The field path of the `of` of the first `difference` of this instance with a supplied mesh in
+    /// an operand (`docs/spec-sketch.md`, Supplied meshes), which only a slot value can bring there.
+    fn own_mesh_difference(&self) -> Option<String> {
+        if self.meshes.is_empty() {
+            return None;
+        }
+        self.drawn().find_map(|record| holds_mesh(record).err())
+    }
+
+    /// The field path of the `meshDifference` that [`Evaluation::bake`] gives when no kernel failure,
+    /// `nonFinite` or byte count comes before it: the first of this instance or of a shared child,
+    /// unless the meshes before it pass the vertices of `limitOutput`. It needs no kernel to find.
+    pub(crate) fn mesh_difference(&self) -> Option<String> {
+        match self.resolved_a_mesh() {
+            true => self.up_to_mesh_difference(0).err().flatten(),
+            false => None,
+        }
+    }
+
+    fn resolved_a_mesh(&self) -> bool {
+        let mut children = self.shared_children().values();
+        !self.meshes.is_empty() || children.any(|(_, child)| child.resolved_a_mesh())
+    }
+
+    /// `total` and the points of this instance's meshes, or what stops the count: the path of a
+    /// `meshDifference`, or None past the limit.
+    fn up_to_mesh_difference(&self, total: usize) -> Result<usize, Option<String>> {
+        if let Some(path) = self.own_mesh_difference() {
+            return Err(Some(path));
+        }
+        let mut total = self.own_vertices(total).ok_or(None)?;
+        for site in &self.child_order {
+            let child = &self.shared_children()[site].1;
+            total = child
+                .up_to_mesh_difference(total)
+                .map_err(|path| path.map(|path| super::eval::under(site, &path)))?;
+        }
+        Ok(total)
+    }
+
     /// Whether [`Evaluation::bake`] would make more points than `limitOutput` allows, placed
-    /// supplied meshes and shared children included, counted from the records without meshing them
-    /// and only until the limit is passed. The byte half of the limit needs the meshes.
+    /// supplied meshes, the operands of booleans and shared children included, counted from the
+    /// records without meshing them and only until the limit is passed. The byte half of the limit
+    /// needs the meshes, and the points a boolean results in need the kernel, so a bake can exceed
+    /// the limit where this gives `false`.
     pub fn exceeds_output_vertices(&self) -> bool {
         self.vertices(0).is_none()
     }
 
+    /// `total` and the points of this instance's meshes and its shared children's, or None past the
+    /// limit.
+    fn vertices(&self, total: usize) -> Option<usize> {
+        let total = self.own_vertices(total)?;
+        let mut children = self.shared_children().values();
+        children.try_fold(total, |total, (_, child)| child.vertices(total))
+    }
+
     /// `total` and the points of this instance's meshes, or None past the limit.
-    fn vertices(&self, mut total: usize) -> Option<usize> {
-        let records = self.records();
-        let representations =
-            members(records.get_member("representations")).flat_map(|(_, list)| items(Some(list)));
-        let envelopes = members(records.get_member("envelopes")).map(|(_, record)| record);
-        for record in representations.chain(envelopes) {
+    fn own_vertices(&self, mut total: usize) -> Option<usize> {
+        for record in self.drawn().flat_map(nested) {
             total += match text(record.get_member("record")) {
                 "mesh" => self
                     .meshes
                     .get(text(record.get_member("digest")))
                     .map_or(0, |mesh| mesh.points.len()),
+                "boolean" => 0,
                 _ => unplaced_outline(record).map_or(0, |(outline, sweep)| match sweep {
                     Sweep::Levels(_) => spec_mesh_points(&outline),
                     Sweep::Angle(angle) => spec_revolve_points(&outline, angle),
@@ -314,8 +399,7 @@ impl Evaluation {
                 return None;
             }
         }
-        let mut children = self.shared_children().values();
-        children.try_fold(total, |total, (_, child)| child.vertices(total))
+        Some(total)
     }
 
     /// The documents this evaluation read, the derived record's `dependencies`
@@ -388,6 +472,8 @@ struct Budget<'f> {
     file: Option<&'f FileMeter>,
     bytes: u64,
     vertices: usize,
+    /// The triangles the kernel returned.
+    triangles: usize,
 }
 
 impl Budget<'_> {
@@ -406,6 +492,13 @@ impl Budget<'_> {
         self.bytes = self.bytes.saturating_add(bytes);
         within(self.bytes <= LIMIT_BYTES)
     }
+
+    /// Counts a mesh the kernel returned for the boolean at `path`: its points, then its triangles.
+    fn returned(&mut self, mesh: &Mesh, path: &str) -> Result<(), BakeError> {
+        self.vertices(mesh.points.len(), path)?;
+        self.triangles = self.triangles.saturating_add(mesh.triangles.len());
+        within((self.triangles as u64).saturating_mul(TRIANGLE_BYTES) <= LIMIT_BYTES)
+    }
 }
 
 /// `limitOutput` unless `fits`.
@@ -413,47 +506,220 @@ fn within(fits: bool) -> Result<(), BakeError> {
     fits.then_some(()).ok_or(BakeError::LimitOutput)
 }
 
-/// Appends one record's solid to `mesh`: a supplied mesh from `supplied` by its digest, or the
-/// mesh `spec/ops.md` (Solids) fixes for its outline; then each point placed and rounded, the
-/// indices offset by the points before them.
-fn solid(
-    record: &Value,
-    supplied: &BTreeMap<String, Arc<Mesh>>,
-    mesh: &mut Mesh,
-    budget: &mut Budget<'_>,
-) -> Result<(), BakeError> {
-    let path = text(record.get_member("path"));
-    let bug = |what: &str| BakeError::Internal(format!("{path}: {what}"));
+/// Whether `record` holds a supplied mesh, or the field path of the `of` of the first `difference`
+/// that has one in an operand, an inner one before the one that holds it.
+fn holds_mesh(record: &Value) -> Result<bool, String> {
     match text(record.get_member("record")) {
-        "mesh" => {
-            let local = supplied
-                .get(text(record.get_member("digest")))
-                .ok_or_else(|| bug("a mesh not placed"))?;
-            return place(local, record, path, mesh, budget);
-        }
+        "mesh" => Ok(true),
         "boolean" => {
-            return Err(BakeError::Unsupported {
-                path: path.to_string(),
-                what: "baking a boolean",
-            })
+            let mut holds = false;
+            for operand in items(record.get_member("operands")) {
+                holds |= holds_mesh(operand)?;
+            }
+            if holds && is_difference(record) {
+                return Err(of(record));
+            }
+            Ok(holds)
         }
-        _ => {}
+        _ => Ok(false),
     }
+}
+
+fn is_difference(boolean: &Value) -> bool {
+    text(boolean.get_member("operation")) == "difference"
+}
+
+/// The field path of the `of` of the op that gave a boolean record.
+fn of(boolean: &Value) -> String {
+    format!("{}/of", text(boolean.get_member("path")))
+}
+
+/// What the solids of one instance are made with. Booleans nest at most 256 deep
+/// (`limitBooleanDepth`), which bounds the recursion.
+struct Solids<'a, 'k, 'f> {
+    /// The supplied meshes by digest.
+    supplied: &'a BTreeMap<String, Arc<Mesh>>,
+    /// The paths of the ops whose union an `of` names, which have no `of` of their own.
+    composed: &'a BTreeSet<String>,
+    kernel: &'a mut (dyn Kernel + 'k),
+    budget: &'a mut Budget<'f>,
+}
+
+impl<'a> Solids<'a, '_, '_> {
+    /// Appends one record's solid to `mesh`: the mesh `spec/ops.md` (Solids) fixes, a supplied mesh,
+    /// or the result of a boolean and then the supplied meshes in it.
+    fn add(&mut self, record: &Value, mesh: &mut Mesh) -> Result<(), BakeError> {
+        let path = text(record.get_member("path"));
+        match text(record.get_member("record")) {
+            "mesh" => {
+                let local = self.supplied(record)?;
+                place(local, record, path, mesh, self.budget)
+            }
+            "boolean" => {
+                let mut apart = Vec::new();
+                let (result, from) = self.boolean(record, &mut apart)?;
+                if !result.triangles.is_empty() {
+                    // It is in the object's frame, and its points are counted.
+                    let path = text(from.get_member("path"));
+                    append(&result, &[], path, mesh, self.budget)?;
+                }
+                // Its memory is free before the supplied meshes grow `mesh`.
+                drop(result);
+                apart
+                    .into_iter()
+                    .try_for_each(|record| self.add(record, mesh))
+            }
+            _ => place(&rule_mesh(record)?, record, path, mesh, self.budget),
+        }
+    }
+
+    fn supplied(&self, record: &Value) -> Result<&'a Mesh, BakeError> {
+        let mesh = self.supplied.get(text(record.get_member("digest")));
+        mesh.map(|mesh| &**mesh)
+            .ok_or_else(|| bug(record, "a mesh not placed"))
+    }
+
+    /// The result of a boolean record, not rounded but checked and counted, and the record that made
+    /// it: the boolean's own by a kernel call, or the one operand left, for which there is no call.
+    /// Every operand is meshed in `of` order first, whatever becomes of the ones before it, and the
+    /// empty ones are left out. The record of a supplied mesh goes to `apart` instead, which keeps
+    /// the kernel from it. This is the one function that recurses, so the rest is out of its frame.
+    fn boolean<'r>(
+        &mut self,
+        record: &'r Value,
+        apart: &mut Vec<&'r Value>,
+    ) -> Result<(Mesh, &'r Value), BakeError> {
+        let mut meshes = Vec::new();
+        let mut last = record;
+        let mut first_empty = false;
+        for (i, operand) in items(record.get_member("operands")).iter().enumerate() {
+            let (mesh, from) = match text(operand.get_member("record")) {
+                "boolean" => self.boolean(operand, apart)?,
+                "mesh" => {
+                    apart.push(operand);
+                    continue;
+                }
+                _ => (self.operand(operand)?, operand),
+            };
+            if !mesh.triangles.is_empty() {
+                meshes.push(mesh);
+                last = from;
+            } else if i == 0 {
+                first_empty = true;
+            }
+        }
+        if meshes.is_empty() || first_empty && is_difference(record) {
+            return Ok((Mesh::default(), record));
+        }
+        if meshes.len() == 1 {
+            return Ok((meshes.remove(0), last));
+        }
+        Ok((self.call(record, &meshes)?, record))
+    }
+
+    /// The mesh of an operand that is a `block`, `extrude` or `revolve`, in the object's frame, its
+    /// points not rounded.
+    #[inline(never)]
+    fn operand(&mut self, record: &Value) -> Result<Mesh, BakeError> {
+        let path = text(record.get_member("path"));
+        let mut mesh = rule_mesh(record)?;
+        self.budget.vertices(mesh.points.len(), path)?;
+        let frames = frames(record);
+        for p in &mut mesh.points {
+            *p = placed(*p, &frames);
+            if !p.iter().all(|v| v.is_finite()) {
+                return Err(non_finite(path));
+            }
+        }
+        Ok(mesh)
+    }
+
+    /// The kernel call of a boolean record on `meshes`, at least two, none of them empty.
+    #[inline(never)]
+    fn call(&mut self, record: &Value, meshes: &[Mesh]) -> Result<Mesh, BakeError> {
+        let result = match meshes {
+            [first, others @ ..] if is_difference(record) => self.kernel.difference(first, others),
+            operands => self.kernel.union(operands),
+        };
+        let path = text(record.get_member("path"));
+        let mesh = result.and_then(checked).map_err(|e| match e {
+            KernelFailure::Rejected(reason) => BakeError::Rejected {
+                path: match self.composed.contains(path) {
+                    true => path.into(),
+                    false => of(record),
+                },
+                reason,
+            },
+            KernelFailure::Pending => BakeError::Pending { path: path.into() },
+        })?;
+        self.budget.returned(&mesh, path)?;
+        Ok(mesh)
+    }
+}
+
+/// A mesh from the kernel, which is untrusted: rejected when an index is past its points or a point
+/// is not finite. Without triangles it is empty, and its points are dropped.
+fn checked(mesh: Mesh) -> Result<Mesh, KernelFailure> {
+    if mesh.triangles.is_empty() {
+        return Ok(Mesh::default());
+    }
+    let rejected = |what: &str| {
+        Err(KernelFailure::Rejected(format!(
+            "the kernel's mesh has {what}"
+        )))
+    };
+    let points = mesh.points.len();
+    if mesh
+        .triangles
+        .iter()
+        .flatten()
+        .any(|&i| i as usize >= points)
+    {
+        return rejected("an index past its points");
+    }
+    if !mesh.points.iter().flatten().all(|v| v.is_finite()) {
+        return rejected("a point that is not finite");
+    }
+    Ok(mesh)
+}
+
+fn bug(record: &Value, what: &str) -> BakeError {
+    let path = text(record.get_member("path"));
+    BakeError::Internal(format!("{path}: {what}"))
+}
+
+fn non_finite(path: &str) -> BakeError {
+    BakeError::Evaluation {
+        code: "nonFinite",
+        path: path.to_string(),
+    }
+}
+
+/// The mesh `spec/ops.md` (Solids) fixes for the outline of a `block`, `extrude` or `revolve`
+/// record, in its local frame.
+fn rule_mesh(record: &Value) -> Result<Mesh, BakeError> {
     let (outline, sweep) =
-        outline(record).ok_or_else(|| bug("not a block, extrude or revolve record"))?;
-    let local = match sweep {
+        outline(record).ok_or_else(|| bug(record, "not a block, extrude or revolve record"))?;
+    match sweep {
         Sweep::Levels(levels) => spec_mesh(&outline, levels),
         Sweep::Angle(angle) => spec_revolve(&outline, angle),
     }
-    .ok_or_else(|| bug("an angle or a cap that evaluation rejects"))?;
-    place(&local, record, path, mesh, budget)
+    .ok_or_else(|| bug(record, "an angle or a cap that evaluation rejects"))
 }
 
-/// Appends `local`, a record's mesh in its local frame, to `mesh`: each point placed through the
-/// record's frames and rounded, `nonFinite` at `path` when it is not finite, the triangles in
-/// order with their indices offset by the points before them. Counts it in `budget` in the order
-/// `spec/limits.md` gives: the points before any is placed, the bytes once all are and before the
-/// triangles are appended.
+/// The frames of a record, innermost first.
+fn frames(record: &Value) -> Vec<Placement> {
+    let frames = items(record.get_member("frames"));
+    frames.iter().map(Placement::of).collect()
+}
+
+/// A point of a record's mesh in the object's frame.
+fn placed(p: [f64; 3], frames: &[Placement]) -> [f64; 3] {
+    frames.iter().fold(p, |p, f| f.apply(p))
+}
+
+/// Counts the points of `local`, the mesh of the record at `path` in its local frame, and
+/// [`append`]s it through the record's frames.
 fn place(
     local: &Mesh,
     record: &Value,
@@ -462,22 +728,28 @@ fn place(
     budget: &mut Budget<'_>,
 ) -> Result<(), BakeError> {
     budget.vertices(local.points.len(), path)?;
-    let frames: Vec<Placement> = items(record.get_member("frames"))
-        .iter()
-        .map(Placement::of)
-        .collect();
+    append(local, &frames(record), path, mesh, budget)
+}
+
+/// Appends `local`, whose points are counted, to `mesh`: each point placed through `frames` and
+/// rounded, `nonFinite` at `path` when it is not finite, the triangles in order with their indices
+/// offset by the points before them. The bytes are counted once every point is placed and before
+/// the triangles are appended, as `spec/limits.md` orders them.
+fn append(
+    local: &Mesh,
+    frames: &[Placement],
+    path: &str,
+    mesh: &mut Mesh,
+    budget: &mut Budget<'_>,
+) -> Result<(), BakeError> {
     // limitOutput bounds the points far below u32::MAX.
     let start = mesh.points.len();
     let offset = u32::try_from(start)
         .map_err(|_| BakeError::Internal(format!("{path}: too many points")))?;
     for p in &local.points {
-        let placed = frames.iter().fold(*p, |p, f| f.apply(p));
         let mut point = [0.0; 3];
-        for (out, v) in point.iter_mut().zip(placed) {
-            *out = round(v).ok_or_else(|| BakeError::Evaluation {
-                code: "nonFinite",
-                path: path.to_string(),
-            })?;
+        for (out, v) in point.iter_mut().zip(placed(*p, frames)) {
+            *out = round(v).ok_or_else(|| non_finite(path))?;
         }
         mesh.points.push(point);
     }

@@ -170,7 +170,7 @@ impl std::error::Error for InstanceFailure {}
 /// The per-file wall time is the host's, since this crate reads no clock. A host that runs out
 /// of time drops the iterator [`FileRun::evaluate`] returns, which leaves the instances it has not
 /// given pending. To stop within an instance, [`Resolve::exhausted`] returns true, which leaves
-/// that instance pending as it evaluates; `limitOutput` alone bounds its bake.
+/// that instance pending as it evaluates; `limitOutput` bounds its bake, and the kernel its own calls.
 #[derive(Debug)]
 pub struct FileRun {
     meter: FileMeter,

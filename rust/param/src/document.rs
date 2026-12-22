@@ -6,7 +6,7 @@
 //! form, describe what an author or a flex panel edits, and flex it. The same module backs the
 //! JavaScript bindings of this repository's npm package and the `ifcx-param` export of
 //! `@ifc-lite/wasm`, so both expose the same functions. It holds no kernel: flex returns
-//! procedural records, not meshes.
+//! procedural records, not meshes, and neither `kernelBoolean` nor a kernel's budget trip.
 //!
 //! Everything a caller reads is JSON ([`Value`]), so a binding passes it through as text:
 //! [`Document::describe`], [`Flex::to_json`] and [`report`]. A diagnostic is the spec's
@@ -202,6 +202,10 @@ impl Document {
     /// `{"enum": "Hand", "member": "left"}`), or its stored form; a material is its URI, bare or
     /// as `{"uri": "https://..."}`, and a material input left out takes its `default` URI (`spec/value-resolution.md`, V5), or is
     /// unset without one.
+    ///
+    /// No geometry is baked. Of the errors of a bake only `meshDifference` is found here, unless the
+    /// meshes before it hold more points than `limitOutput` allows. Another error of the bake, such
+    /// as a kernel's, can come before it, and [`Evaluation::bake`] decides which is first.
     ///
     /// A slot candidate resolves nowhere: [`Document::flex_with`] resolves it.
     pub fn flex(&self, values: &BTreeMap<String, Value>, representations: &[String]) -> Flex {

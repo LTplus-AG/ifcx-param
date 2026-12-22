@@ -3,8 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A valid instance near `limitOutput` bakes, and its attributes are written, in little memory: a
-//! host may cap it, as a wasm module does. The allocator refuses anything past the cap, which
-//! aborts the test. It is the only test of this binary, so nothing else allocates meanwhile.
+//! host may cap it, as a wasm module does. So does the digest of a large document. The allocator
+//! refuses anything past the cap, which aborts the test. It is the only test of this binary, so
+//! nothing else allocates meanwhile.
 
 mod common;
 
@@ -16,6 +17,7 @@ use cap::Cap;
 use common::{bundle, canon, NoKernel};
 
 use ifcx_param::definition::Definition;
+use ifcx_param::document;
 use ifcx_param::hash::digest;
 use ifcx_param::jcs::parse;
 
@@ -40,7 +42,27 @@ impl fmt::Write for Length {
 }
 
 #[test]
-fn a_bake_near_the_byte_limit_fits_a_memory_cap() {
+fn large_work_fits_a_memory_cap() {
+    a_digest_holds_no_canonical_text();
+    a_bake_near_the_byte_limit();
+}
+
+/// 24 strings of 1 MiB each: parsed they take 24 MiB, and the canonical text would take as much
+/// again if `document::digest` built it.
+fn a_digest_holds_no_canonical_text() {
+    const STRINGS: usize = 24;
+    let string = format!("\"{}\"", "a".repeat(1 << 20));
+    let text = format!("[{}]", vec![string; STRINGS].join(","));
+    let live = MEMORY.allocated();
+    let cap = (STRINGS << 20) + (8 << 20);
+    MEMORY.set_limit(live + cap).expect("above the live bytes");
+    let digested = document::digest(&text);
+    MEMORY.set_limit(usize::MAX).expect("no cap");
+    // The text is canonical as it stands.
+    assert_eq!(digested, Ok(digest(text.as_bytes())));
+}
+
+fn a_bake_near_the_byte_limit() {
     // Full turns of a circleHollow, 1,024 points each. The 959th would pass the limit.
     let metres = |v: f64| format!(r#"{{"op": "lit", "args": [{v:e}, {{"m": 1}}]}}"#);
     let turn = format!(

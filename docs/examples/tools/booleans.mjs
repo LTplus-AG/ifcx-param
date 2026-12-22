@@ -52,14 +52,18 @@ function reaches(op, test, names, key, nested) {
   return false;
 }
 
-/** The load errors in every `of` of a `difference` or `union` in `doc`, as {path, why}, sorted by
- * path, one per path. A cycle is reported once, at the `of` that closes it: walking the ops of an
- * entry in document order, from each op to those it holds and then to those its `of` names, the last
- * `of` on the way when it returns to an op it comes from. `nested(pin)` gives the document a `ref`
- * pins, where the caller has it. */
+/** The load errors in every `of` of a `difference` or `union` in `doc`, as {path, why, cycle},
+ * sorted by path, one per path; `cycle` says that a cycle closes there, whatever else is wrong. A
+ * cycle is reported once, at the `of` that closes it: walking the ops of an entry in document order,
+ * from each op to those it holds and then to those its `of` names, the last `of` on the way when it
+ * returns to an op it comes from. `nested(pin)` gives the document a `ref` pins, where the caller has
+ * it. */
 export function ofErrors(doc, nested = () => undefined) {
   const errors = new Map();
-  const add = (path, why) => { if (!errors.has(`${path}/of`)) errors.set(`${path}/of`, why); };
+  const add = (path, why, cycle = false) => {
+    const known = errors.get(`${path}/of`);
+    if (known) known.cycle ||= cycle; else errors.set(`${path}/of`, { why, cycle });
+  };
   (doc.representations ?? []).forEach((entry, r) => {
     const names = new Map(); // boolean -> the ops its `of` names
     const paths = new Map(); // boolean -> its path
@@ -79,7 +83,7 @@ export function ofErrors(doc, nested = () => undefined) {
     const done = new Set(); const way = [];
     const visit = (op) => {
       if (done.has(op)) return;
-      if (way.includes(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references'); return; }
+      if (way.includes(op)) { add(paths.get(way.findLast((o) => paths.has(o))), 'a cycle of op references', true); return; }
       way.push(op);
       held(op, '').forEach((h) => h.ops.forEach(([o]) => visit(o)));
       (names.get(op) ?? []).forEach(visit);
@@ -93,7 +97,7 @@ export function ofErrors(doc, nested = () => undefined) {
       if (has((o) => o?.op === 'use' && o.shared === true)) add(path, 'a shared use in an operand');
     }
   });
-  return [...errors].map(([path, why]) => ({ path, why })).sort((a, b) => (a.path < b.path ? -1 : 1));
+  return [...errors].map(([path, e]) => ({ path, ...e })).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
 /** The path of the first boolean of `doc`, in document order, whose `of` names the op `id`; an id is
