@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import * as G from './geometry.mjs';
 import * as pinned from './trig.mjs';
+import * as axes from './frame-axes.mjs';
 import { uuidv5, URL_NS, ID_NS, globalId } from '../../docs/examples/tools/canon.mjs';
 import { hollowBend, translate, usdMesh, box, stats } from '../../docs/examples/tools/mesh.mjs';
 
@@ -77,6 +78,26 @@ const tCase = (name, frames, point) => {
   return { name, frames: frames.map(strFrame), point: S(point),
     axes: F.map((f) => ({ x: S(f.x), y: S(f.y), z: S(f.z) })), result: S(G.applyAll(F, point)) };
 };
+// The bound on |a · r| / (|a| × |r|), 2^-44 (Annex C item 35), and the next double. With axis
+// [0, 0, 1] and refDirection [1, 0, z], |a| and |r| round to 1, so the test compares |z| with it.
+const BOUND = G.AXIS_BOUND; const PAST = 5.684341886080803e-14;
+const deg = (d) => d * 0.017453292519943295;
+const quarter = (d, e) => ({ axis: [pinned.cos(deg(d)), pinned.sin(deg(d)), 0], refDirection: [pinned.cos(e), pinned.sin(e), 0] });
+// Frames the bound accepts and the exact test a · r = 0 rejects.
+const accepted = [
+  ['orthogonal in decimals, not in binary64', { axis: [0.1, 1, 0], refDirection: [3, -0.3, 0] }],
+  ['axes at t and t + 90 deg, the sum rounded: the worst of the search', quarter(227.9121, deg(227.9121) + deg(90))],
+  ['axes at 221.8402 deg and 311.8402 deg, each its own literal: the worst of the search', quarter(221.8402, deg(221.8402 + 90))],
+  ['axes multiplied out from three turns: the worst of the search', axes.turned(3.6343160045131087, 5.534077398199512, 5.8267537485662775)],
+  ['axes of 64 composed frames of one turn', axes.repeated(...axes.WORST_REPEATED[1])],
+  ['sin 180 deg the only product that is not 0', { axis: [0, 0, 1], refDirection: [pinned.cos(Math.PI), 0, pinned.sin(Math.PI)] }],
+  ['skewed by the bound', { axis: [0, 0, 1], refDirection: [1, 0, BOUND] }],
+  ['skewed by the bound the other way', { axis: [0, 0, 1], refDirection: [1, 0, -BOUND] }],
+  ['long axes, whose a · r of 1e-8 is small beside their lengths', { axis: [1000, 0, 0], refDirection: [1e-11, 1000, 0] }],
+  ['short axes, whose sums of squares would underflow multiplied', { axis: [1e-150, 0, 0], refDirection: [1e-166, 1e-150, 0] }],
+  ['within the bound as rounded, past it with fused multiply-add', { axis: [0.92, -0.67, 0.72], refDirection: [0.81, -0.41, -1.4165277777775989] }],
+  ['within the bound summed from the left, past it from the right', { axis: [-0.75, -0.7, -0.82], refDirection: [0.9, 0.08, -0.891463414634262] }],
+];
 const placement = (frames) => S(G.xformop(G.compose(frames.map(G.frame))));
 const pCase = (name, frames) => ({ name, frames: frames.map(strFrame), transform: placement(frames) });
 const transforms = {
@@ -91,6 +112,7 @@ const transforms = {
     tCase('op frame inside a group frame, innermost first', [
       { origin: [0.01, 0.02, 0], axis: [0, -1, 0], refDirection: [1, 0, 0] },
       { origin: [1, 2, 3], axis: [0, 0, 1], refDirection: [0, 1, 0] }], [0.5, 0.25, 0.125]),
+    ...accepted.map(([name, f]) => tCase(name, [{ origin: [0, 0, 0], ...f }], [1, 2, 3])),
   ],
   placements: [
     pCase('handle:sash1 (casement-in-wall.ifcx): use frame in the sash group', [
@@ -109,7 +131,15 @@ const transforms = {
     ['axes not orthogonal', { axis: [0, 0, 1], refDirection: [1, 0, 1] }],
     ['axis overflows', { axis: [1e300, 0, 0], refDirection: [0, 1, 0] }],
     ['axis underflows to a subnormal length', { axis: [3e-162, 0, 0], refDirection: [0, 1, 0] }],
-    ['orthogonal in decimals, not in binary64', { axis: [0.1, 1, 0], refDirection: [3, -0.3, 0] }],
+    ['skewed by the double after the bound', { axis: [0, 0, 1], refDirection: [1, 0, PAST] }],
+    ['skewed by the double after the bound the other way', { axis: [0, 0, 1], refDirection: [1, 0, -PAST] }],
+    ['skewed by 0.001 deg', { axis: [0, 0, 1], refDirection: [1, 0, deg(0.001)] }],
+    ['axes of three turns written to ten decimals', mapVals(axes.turned(0.5, 1, 1.5), (v) => v.map((x) => Number(x.toFixed(10))))],
+    ['short axes 0.6 deg off, whose a · r of 1e-22 is large beside their lengths', { axis: [1e-10, 0, 0], refDirection: [1e-12, 1e-10, 0] }],
+    ['shortest axes, 8 times past a bound that is subnormal: 0 for both if subnormals are flushed', { axis: [2 ** -511, 0, 0], refDirection: [2 ** -552, 2 ** -511, 0] }],
+    ['long axes, whose sums of squares would overflow multiplied', { axis: [1e150, 0, 0], refDirection: [1e140, 1e150, 0] }],
+    ['past the bound as rounded, within it with fused multiply-add', { axis: [-0.37, -0.12, -0.18], refDirection: [0.82, 0.98, -2.3388888888892496] }],
+    ['past the bound summed from the left, within it from the right', { axis: [0.41, 0.96, -0.59], refDirection: [0.47, -0.28, -0.12898305084752268] }],
     // Annex C item 72: both or neither; one alone is a load error.
     ['axis without refDirection', { axis: [0, 0, 1] }],
     ['refDirection without axis', { refDirection: [1, 0, 0] }],
@@ -287,9 +317,11 @@ const meshes = {
     // A profile op's own `at` (Annex C item 54): it keeps the profile plane.
     ['profile frame whose axis leaves the plane', { op: 'extrude', depth: 1, profile: { op: 'rectangle', at: { axis: [0, 1, 0], refDirection: [1, 0, 0] }, x: 1, y: 1 } }],
     ['profile frame whose origin leaves the plane', { op: 'extrude', depth: 1, profile: { op: 'circle', at: { origin: [0, 0, 0.1] }, radius: 1 } }],
-    // The exact a . r test passes: 1e-150 x 1e-200 is 0 in binary64.
+    // a . r passes: 1e-150 x 1e-200 is 0 in binary64, and 1e-17 is within the bound.
     ['profile frame whose refDirection leaves the plane by less than the orthogonality test sees', { op: 'extrude', depth: 1,
       profile: { op: 'rectangle', at: { axis: [0, 0, 1e-150], refDirection: [1, 0, 1e-200] }, x: 1, y: 1 } }],
+    ['profile frame whose refDirection leaves the plane by less than the orthogonality bound', { op: 'extrude', depth: 1,
+      profile: { op: 'rectangle', at: { axis: [0, 0, 1], refDirection: [1, 0, 1e-17] }, x: 1, y: 1 } }],
     ['profile frame out of the plane before the conditions of the polygon it places', { op: 'extrude', depth: 1,
       profile: { op: 'polygon', at: { origin: [0, 0, 1] }, points: [[0, 0], [1, 1], [1, 0], [0, 1]] } }],
     // The conditions of a polygon read its points as given; the tests after them the placed outline.
@@ -327,6 +359,12 @@ function recompute() {
     throw new Error('handle:sash1 transform differs from the example');
   }
   for (const c of transforms.cases) if (!isDeepStrictEqual(S(G.applyAll(c.frames.map((f) => G.frame(numFrame(f))), N(c.point))), c.result)) throw new Error(c.name);
+}
+
+// Every accepted frame fails the exact test, or it would show nothing about the bound.
+function boundIsNeeded() {
+  if (!(PAST > BOUND) || (PAST + BOUND) / 2 !== BOUND) throw new Error('PAST is not the double after the bound');
+  for (const [name, f] of accepted) if (G.dot(f.axis, f.refDirection) === 0) throw new Error(`${name}: a · r is 0`);
 }
 
 // The example tools' meshes follow the rules: the elbow at every allowed angle, the basin bowl and
@@ -410,6 +448,8 @@ function fmt(v, ind = '') {
 
 pinned.checkTrig();
 recompute();
+boundIsNeeded();
+axes.search(0.1);
 examplesFollowRules();
 blockKeepsBounds();
 closedAndOutward();

@@ -17,13 +17,17 @@ const fail = (m) => { throw new GeometryError(m); };
 
 // ---- Frames (transforms-identity.md, Frames) ----
 
-// Validity: the sum of squares is a normal finite binary64, and a · r is exactly 0.
+// Validity: the sum of squares is a normal finite binary64, and |a · r| is at most 2^-44 × (|a| × |r|).
 const squares = (a) => a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+export const length = (a) => Math.sqrt(squares(a));
+export const dot = (a, r) => a[0] * r[0] + a[1] * r[1] + a[2] * r[2];
+// 256 ulps of 1: Annex C item 35.
+export const AXIS_BOUND = 2 ** -44;
 export const normalAxis = (a) => { const q = squares(a); return q >= 2.2250738585072014e-308 && q < Infinity; };
-export const orthogonal = (a, r) => a[0] * r[0] + a[1] * r[1] + a[2] * r[2] === 0;
+export const orthogonal = (a, r) => Math.abs(dot(a, r)) <= AXIS_BOUND * (length(a) * length(r));
 const norm = (a) => {
   if (!normalAxis(a)) fail('length not normal');
-  const l = Math.sqrt(squares(a));
+  const l = length(a);
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 

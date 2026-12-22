@@ -54,8 +54,9 @@ the reference computation of the mesh, frame and identity rules, gives; with `--
 regenerates them. It also checks that the example elbow, basin bowl and handle `Body` meshes follow
 the mesh rules, that a `block` keeps its bounds, and that every profile kind, extruded and
 revolved, gives a closed, outward mesh. Its `sin` and `cos` are `tools/trig.mjs`, a port of the
-pinned functions that it checks against `rust/param/tests/vectors/math.txt`. It needs no
-dependencies:
+pinned functions that it checks against `rust/param/tests/vectors/math.txt`. It runs a tenth of
+`tools/frame-axes.mjs`, the search for the worst frame axes that rounding makes; run that file alone
+for the whole search. It needs no dependencies:
 
 ```sh
 node tools/vectors.mjs           # checks

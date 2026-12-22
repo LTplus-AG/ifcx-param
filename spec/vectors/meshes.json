@@ -1376,6 +1376,23 @@
       "error": "profile refDirection out of the plane"
     },
     {
+      "name": "profile frame whose refDirection leaves the plane by less than the orthogonality bound",
+      "op": {
+        "op": "extrude",
+        "depth": "1",
+        "profile": {
+          "op": "rectangle",
+          "at": {
+            "axis": ["0", "0", "1"],
+            "refDirection": ["1", "0", "1e-17"]
+          },
+          "x": "1",
+          "y": "1"
+        }
+      },
+      "error": "profile refDirection out of the plane"
+    },
+    {
       "name": "profile frame out of the plane before the conditions of the polygon it places",
       "op": {
         "op": "extrude",
