@@ -657,6 +657,9 @@ and one past it by the least a charge can add. In every case past the limit but 
   reads a data package twice, which counts once. The last key is that of a data package which an `error` check
   of a nested definition reads first. Past the limit that key and the use site in it, which is a key too,
   are each one byte longer, so this case passes the limit by two bytes;
+* `values-after-table` and `table-before-values`: a last use whose key alone passes `limitValueBytes`. Where its
+  values are a row of the table of its definition, the limit is the failure, and otherwise `rowNoMatch`, since
+  the tables check first;
 * `values-at-limit` and `values-past-limit`: the per-file limit on those bytes, lowered.
   `values-instance-limit-alone` and `values-both-limits`: an instance far past `limitValueBytes`, which
   charges the file one byte more than it had left;

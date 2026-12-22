@@ -25,7 +25,8 @@ contexts are bound.
   ([Types and occurrences](../docs/spec-sketch.md#ifcx-carrier)).
 * The **resolved keys** of a node are `ifcxparam::ref`, `ifcxparam::row`, `ifcxparam::catalog`
   and the value and slot keys of the pinned definition's `definitionKey`
-  ([Stored values](../docs/spec-sketch.md#stored-values)). Value resolution reads no other key.
+  ([Stored values](../docs/spec-sketch.md#stored-values)). Value resolution reads no other key, but for
+  `bsi::ifc::prop::TypeName` and the properties it [compares with a row](#catalog-fields-of-a-row).
 * An input is **unset** when no source in the [resolution table](#resolution-table) supplies a
   value, which happens only to an input without a default, that is an optional one.
 
@@ -111,7 +112,7 @@ that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node'
 | `nullValue` | holds `null`; a writer MUST NOT write `null` into a typed attribute |
 | `valueType` | holds a value of another JSON type than its input's stored form (below) |
 | `enumMember` | holds a string that is not a member id of the input's enum |
-| `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input |
+| `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input, or is `ifcxparam::row` or `ifcxparam::catalog`, equal to the type node's or not, or is a `bsi::ifc::prop::TypeName` that differs from the type node's (provisional, Annex C item 176) |
 
 Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON number for a quantity;
 for an integer input, an integer within ±(2^53 − 1); `true` or `false`; a string; for an enum, a
@@ -251,6 +252,48 @@ provisional but for the first sentence of rule 3, ruled 2026-12-21 (Annex C item
    site. A nested catalog table is not checked, because a `use` pins no package.
 
 A flex case has no node, so its own values are checked against no table; those of its uses are.
+
+### Catalog fields of a row
+
+A type node holds in `ifcxparam::catalog` what its row says of the product
+([Catalog fields](../docs/spec-sketch.md#ifcx-carrier)), and beside it the row's name and `property` cells. The
+order number is the product's identity, so all of it is compared with the row on every type node
+(provisional, Annex C items 175 and 176):
+
+1. **What is compared.** The members `articleNumber`, `gtin`, `gln`, `status`, `successor`, `validFrom`,
+   `validTo` and `text` with the cells of the product's columns, and `accessories` with those the type node's
+   values, defaults included, select in the row
+   ([Accessories](../docs/spec-sketch.md#tables-and-data-packages)). The row is the one `ifcxparam::row`
+   names, of an inline table or of the package pinned, with or without `mustMatchRow`. A column the table
+   lacks and a `null` cell give no member. Nor does a type node that names no row have any.
+2. **Name and properties.** Where the type node names a row, `bsi::ifc::prop::TypeName` is the row id, and the
+   target property of each `property` column is the cell in stored form, or absent when the cell is `null`.
+   Without a row neither is compared.
+3. **The diagnostic** is `catalogField` for each member, name or property that is missing, extra or different;
+   a stored `null` is there. For a member it is on `ifcxparam::catalog`, with the `pointer` `/<member>`, and
+   else on the key that differs, without one. It is on the node that holds the key, or on the type node when
+   none does. A difference anywhere in `accessories` is one, at `/accessories`.
+4. **An accessory the row does not offer** is `accessoryNotOffered` on the value key of the input that selects
+   it, one for each input, or on the type node when the default does. `accessories` is then not compared.
+5. **After the other checks.** Nothing is compared when `ifcxparam::row` or `ifcxparam::catalog` has another
+   diagnostic on the type node, or `inheritsConflict` on the occurrence, or after `rowMismatch`. After a
+   `TypeName` that is there and different nothing else is, since either of the two names may be the wrong one.
+   The accessories are not looked at after a `rowNoMatch` of the type node, nor when the value key of an input
+   that selects one has another diagnostic.
+6. **On an occurrence.** An own `ifcxparam::row` or `ifcxparam::catalog` of an occurrence that has a type node
+   is `typeOverride`, whatever it holds, or `valueType` when malformed, and hides no error of the type node.
+   An own `bsi::ifc::prop::TypeName` that differs from the type node's is `typeOverride` too, with or without
+   a row, unless the type node holds none or its own has another diagnostic; an equal one is allowed. One
+   that another `inherits` edge of the occurrence supplies is `inheritsConflict` on the occurrence in the
+   same cases, whether or not the occurrence has its own, and an equal one is allowed there too. An
+   occurrence may hold its own value of a publisher's property, as IFC lets an occurrence override its type,
+   and it is not compared.
+
+`manufacturer`, `uri`, `disclaimer` and `ifcxparam::classification`, which come from the definition, are not
+compared here.
+
+Value resolution checks a type node only for an occurrence that has it. An error on a type node that no
+occurrence uses is not found by any rule on this page, so no reader may take such a type node as checked.
 
 ## Slots and nested values
 

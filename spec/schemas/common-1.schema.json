@@ -42,7 +42,7 @@
       "pattern": "^(?:[^=]|$)"
     },
     "propertyTarget": {
-      "description": "The property key a `property` column writes on the type node. No column writes a key that this specification gives a node itself, or a `bsi::` key other than a property (Annex C item 170).",
+      "description": "The property key a `property` column or a member of `properties` writes on a node. Neither writes a key that this specification gives a node itself, or a `bsi::` key other than a property (Annex C item 170).",
       "type": "string",
       "pattern": "^(?!(?:ifcxparam|usd)::|bsi::(?!ifc::prop::[\\s\\S])|bsi::ifc::prop::TypeName$)(?:[^=]|$)"
     },
@@ -61,6 +61,16 @@
     "inputPart": {
       "description": "The closed set of an input's part, which value of its uri the input holds (Annex C item 166).",
       "enum": ["max", "min", "x", "y", "z"]
+    },
+    "ifcProperty": {
+      "description": "The standard IFC property an input or a property is: the name of its property set, which begins with Pset_, and its own (Annex C item 177).",
+      "type": "object",
+      "required": ["set", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "set": { "type": "string", "pattern": "^Pset_." },
+        "name": { "type": "string", "pattern": "^[^=]" }
+      }
     },
     "portSystem": {
       "description": "The closed set of a port's system (Annex C item 42).",

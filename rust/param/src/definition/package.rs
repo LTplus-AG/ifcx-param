@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use super::report::Found;
 use super::row_index::RowIndex;
-use super::type_node::RowCells;
+use super::type_node::{Given, RowCells};
 use super::{
     after, coded, invalid, names, nest, obj, release_of, str_member, table, token, Definition,
     Host, Input, LoadError, LoadErrors, Loader, Member, Resolve, LANGUAGES,
@@ -328,9 +328,9 @@ type Name = Result<Option<String>, LoadErrors>;
 /// The bytes of catalogs a [`Catalogs`] holds. A file that pins more reads some again.
 const MAX_HELD: usize = 268_435_456;
 
-/// The catalog packages the type nodes of a file pin, each read once, for
+/// The catalog packages the type nodes of a file pin and the rows they name, each read once, for
 /// [`Definition::evaluate_node_in`]. It holds what each pin resolved to, so a host makes a new one
-/// when what its [`Resolve`] finds changes. About 256 MB of catalogs are held at most.
+/// when what its [`Resolve`] finds changes. About 256 MB are held at most.
 #[derive(Debug, Default)]
 pub struct Catalogs(RefCell<Held>);
 
@@ -343,8 +343,26 @@ struct Held {
     names: BTreeMap<String, Name>,
     /// By the document digest of the definition and the digest of the package.
     catalogs: BTreeMap<(String, String), Result<Arc<Catalog>, Arc<LoadErrors>>>,
-    /// About how many bytes `catalogs` takes.
+    /// What the rows named so far give, by the document digest of the definition, the digest of the
+    /// package, empty for an inline table, and the name of the table.
+    given: BTreeMap<(String, String, String, u32), Arc<Given>>,
+    /// About how many bytes `catalogs` and `given` take.
     size: usize,
+    /// How many rows were read.
+    #[cfg(test)]
+    rows: usize,
+}
+
+impl Held {
+    /// Counts `size` bytes more, and drops what is held when there is no room for them.
+    fn add(&mut self, size: usize) {
+        if self.size.saturating_add(size) > MAX_HELD {
+            self.catalogs.clear();
+            self.given.clear();
+            self.size = 0;
+        }
+        self.size += size;
+    }
 }
 
 impl Catalogs {
@@ -395,13 +413,45 @@ impl Catalogs {
             Err(errors) => errors.size(),
         };
         let held = &mut *self.0.borrow_mut();
-        if held.size.saturating_add(size) > MAX_HELD {
-            held.catalogs.clear();
-            held.size = 0;
-        }
-        held.size += size;
+        held.add(size);
         held.catalogs.insert(key, read.clone());
         read
+    }
+
+    /// What the row at `row` of `table`, whose rows are in `cells`, gives a type node, read once for
+    /// all its occurrences. `package` is the digest of the package that holds the rows, empty for
+    /// an inline table of `definition`.
+    pub(super) fn given(
+        &self,
+        definition: &Definition,
+        package: &str,
+        table: &str,
+        cells: &RowCells,
+        row: u32,
+    ) -> Arc<Given> {
+        if !cells.gives() {
+            return Arc::default();
+        }
+        let digest = definition.document_digest.clone();
+        let key = (digest, package.to_string(), table.to_string(), row);
+        if let Some(known) = self.0.borrow().given.get(&key) {
+            return Arc::clone(known);
+        }
+        let given = Arc::new(cells.given(row));
+        let held = &mut *self.0.borrow_mut();
+        held.add(given.size());
+        held.given.insert(key, Arc::clone(&given));
+        #[cfg(test)]
+        {
+            held.rows += 1;
+        }
+        given
+    }
+
+    /// How many rows were read.
+    #[cfg(test)]
+    pub(super) fn rows_read(&self) -> usize {
+        self.0.borrow().rows
     }
 }
 

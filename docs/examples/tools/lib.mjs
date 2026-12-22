@@ -14,5 +14,6 @@ export * from './records.mjs';
 export * from './type-node.mjs';
 export * from './booleans.mjs';
 export * from './ports.mjs';
+export * from './ifc-property.mjs';
 export * from './evaluate.mjs';
 export * from './mesh.mjs';

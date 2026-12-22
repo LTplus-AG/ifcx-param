@@ -61,8 +61,9 @@ row here.
 | type node | `#accessory/<id>`, `#accessory/<id>/definesByType` | the `IfcDiscreteAccessoryType` of an [accessory](#accessories) and its `IfcRelDefinesByType` |
 | type node | `#accessory/<id>/pset/<set name>` | `IfcxParam_Catalog` or `Pset_ManufacturerTypeInformation` of that type |
 | instance | `#accessory/<id>` | the `IfcDiscreteAccessory` of an accessory |
-| type node or instance | `#pset/<set name>` | `IfcxParam_Values`, `IfcxParam_Catalog` or `Pset_ManufacturerTypeInformation` |
+| type node or instance | `#pset/<set name>` | `IfcxParam_Values`, `IfcxParam_Catalog`, `Pset_ManufacturerTypeInformation` or a [standard set](#standard-properties) |
 | instance | `#definesByProperties` | `IfcRelDefinesByProperties` for its values set |
+| instance | `#pset/<set name>/definesByProperties` | `IfcRelDefinesByProperties` for a standard set |
 | type node or instance | `#port/<port id>`, `#port/<port id>/pset`, `#port/<port id>/definesByProperties`, `#nestsPorts` | `IfcDistributionPort`, its `IfcxParam_Port` set and relationship, `IfcRelNests` |
 | type node | `#port/<port id>/definesByObject` | `IfcRelDefinesByObject` from a type port |
 | type node or instance | `#material` | `IfcRelAssociatesMaterial` |
@@ -113,9 +114,9 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 
 | Item | Rule | Status |
 |---|---|---|
-| Values set | `IfcxParam_Values` (provisional name). A type node's set holds every type-scoped input after defaults; an instance's set holds every instance-scoped input after defaults and, for an instance with no type node such as a generated child, every input after defaults. A node gets the set when it holds any exported key or the set is not empty: through `HasPropertySets` on a type, `IfcRelDefinesByProperties` on an instance | settled for the name ([ADR 0012](adr/0012-ifc4-export.md)); the rest draft |
+| Values set | `IfcxParam_Values` (provisional name). A type node's set holds every type-scoped input after defaults; an instance's set holds every instance-scoped input after defaults and, for an instance with no type node such as a generated child, every input after defaults. A value that a [standard property](#standard-properties) takes is not in it. A node gets the set when it holds any exported key or the set is not empty: through `HasPropertySets` on a type, `IfcRelDefinesByProperties` on an instance | settled for the name ([ADR 0012](adr/0012-ifc4-export.md)); the rest draft |
 | Inputs after defaults | the stored value key, else the input's default from the pinned definition (embedded or cached); a `{q, u}` default in SI by [lowering](../spec/grammar-and-lowering.md#lowering) rules 1 and 2 (exact decimal rounded once; `deg` through the fixed factor); an unset input without a default is omitted | draft |
-| Property names | the input id | draft |
+| Property names | the input id, or the names of its [bare references](#standard-properties) | draft |
 | Unresolved definition | the stored value keys only, typed from the JSON value alone since the inline schema is not trusted (number `IfcReal`, boolean `IfcBoolean`, string `IfcLabel`, any other value omitted), and the loss reported | draft |
 | `properties` outputs, property cells, publisher keys | into the values set of the node that holds the key, named by the key's last segment (`bsi::ifc::prop::Width` gives `Width`, `org.example::prop::NominalDiameter` gives `NominalDiameter`); `bsi::ifc::prop::TypeName` is not repeated | draft |
 | Their measure types | a property cell takes its column `type`; a `properties` output takes its expression's type in the pinned definition; both through the value-type table below; a key no pinned definition types is typed from the JSON value as for an unresolved definition | draft |
@@ -139,6 +140,98 @@ no occurrence has no `IfcRelDefinesByType`, no `RepresentationMaps`, no ports, a
 | quantities | no `IfcElementQuantity` and no `Qto_` set; `area`, `volume`, `mass` go to the values set | same | draft |
 
 ADR 0012 settles IFC measure types in SI units; the type names above are draft.
+
+### Standard properties
+
+An `ifcProperty` on an input or a property names the standard property that the value is
+([Properties and IFC attributes](spec-sketch.md#properties-and-ifc-attributes)). This section says where an
+exporter writes such a value, and is provisional ([Annex C](spec-sketch.md#annex-c-open-items) item 178).
+
+A **bare reference** is a property whose expression is one input and nothing else, `= ratedCurrent`. It is a second
+name for the input's value. An input and its bare references on the same node are one value, written by the first
+of these that applies:
+
+1. **`ifcProperty`.** Each one the input or a bare reference states is written to its standard set. When at least
+   one is written, the value is nowhere in `IfcxParam_Values`, under its key and its id neither.
+2. **Bare reference.** Each is written to `IfcxParam_Values` under the last segment of its key, two with the same
+   last segment once, and the input's id is not written.
+3. **Input id.** The value is written to `IfcxParam_Values` under the input's id.
+
+A bare reference counts only where its node holds its key: one whose `when` is false replaces nothing, nor
+does one on an instance for an input on the type. `bsi::ifc::prop::TypeName` is never one: it is written as the
+type's `Name` and not as a property, and the input keeps its own name. Any other property, such as `= width / 2`, goes to its standard
+property, else to `IfcxParam_Values` under its key's last segment.
+
+| Item | Rule |
+|---|---|
+| Node | the node that holds the value: a type node's through `HasPropertySets` on the type, an instance's through `IfcRelDefinesByProperties`. One `IfcPropertySet` per set name and node, named by the set, holding every value of the node that goes there; no set without a property |
+| Fits | the value goes to the standard property when all of these hold, else it stays (below): the target schema has the set and the property; the set applies to the entity, by its applicable classes and their subtypes and, where they name one, the `PredefinedType` written. A type entity counts as the occurrence class it types, `IfcTankType` as `IfcTank`, since IFC4 lists occurrence classes only; its template type allows it there, so `PSET_TYPEDRIVENONLY` only on a type and `PSET_OCCURRENCEDRIVEN` only on an occurrence; the property's kind and data type take the value, as below |
+| Single value | `IfcPropertySingleValue` with the property's own data type, when the table below lists that type for the value type and the value meets the type's rule |
+| Bounded value | `IfcPropertyBoundedValue` with the value as `SetPointValue`, no `UpperBoundValue` and no `LowerBoundValue`, since the definition gives one value and no range; the data type as for a single value. A user who writes an IDS on such a property may see a failure: the [IDS manual](https://github.com/buildingSMART/IDS/blob/master/Documentation/UserManual/property-facet.md) asks for at least one bound and does not mention the set point, and checkers differ ([ADR 0012](adr/0012-ifc4-export.md#export-acceptance)). A value of an input with a `part` does not fit, since `min` or `max` is a bound |
+| Enumerated value | `IfcPropertyEnumeratedValue` with one `IfcLabel` and no `EnumerationReference`, when an enum member's id or a string is one of the property's values, character for character |
+| List, table and reference value | does not fit |
+| Does not fit | the value is written by the next step above and the exporter reports the input or property, the set, the name and which condition failed. That alone is no export error. But the name it falls back to can be that of another value in `IfcxParam_Values`. That is a [name clash](#values-and-properties) and so an export error, even if only one target schema lacks the property, and the report names both values |
+| Same property twice | a catalog field of `Pset_ManufacturerTypeInformation` keeps its property, and a value that names the same one does not fit |
+| Unresolved definition | an `ifcProperty` is in the definition alone, so every value stays as [Unresolved definition](#values-and-properties) says |
+
+| Value type | Data types that take it |
+|---|---|
+| `length` | `IfcLengthMeasure`; `IfcPositiveLengthMeasure` above 0; `IfcNonNegativeLengthMeasure` from 0 |
+| `angle` | `IfcPlaneAngleMeasure`; `IfcPositivePlaneAngleMeasure` above 0 |
+| `area`, `volume`, `mass`, `power`, `pressure`, `time`, `voltage`, `current`, `volumetricFlow` | the one of the table of value types |
+| `temperatureDifference` | none: `IfcThermodynamicTemperatureMeasure` is a temperature, not a difference |
+| `dimensionless` | `IfcReal`, `IfcRatioMeasure`; `IfcPositiveRatioMeasure` above 0; `IfcNormalisedRatioMeasure` from 0 to 1 |
+| `integer` | `IfcInteger`, `IfcCountMeasure` |
+| `boolean` | `IfcBoolean`, `IfcLogical` |
+| `string` | `IfcText`; `IfcLabel` and `IfcIdentifier` up to 255 code points |
+| `{"enum"}` | `IfcLabel` and `IfcText`, the member id |
+| `material`, slot | none |
+
+The standard sets differ between versions, and so can the meaning of one name: `RatedVoltage` of
+`Pset_ElectricalDeviceCommon` is the voltage a device is designed for in IFC4 and the range it is certified for in
+IFC4.3. The set point is true in both. An author reads both before naming a property.
+
+**The way back.** A reader that comes back from IFC finds an input through the pinned definition, on the node that holds
+it, at the first of these places that the file has:
+
+1. the standard property that the `ifcProperty` of the input or of one of its bare references names. A bounded one gives
+   its `SetPointValue`. A property that a catalog field of the node fills, such as `ModelLabel` with the row id, is
+   skipped;
+2. `IfcxParam_Values`, under the last segment of the key of a bare reference;
+3. `IfcxParam_Values`, under the input's id.
+
+In the example below, `ratedCurrent` is found in step 1 by its own `ifcProperty`, `volume` of an IFC4.3 file in step 1 by
+that of `Capacity`, `connection` in step 2 as `ConnectionSize`, and `height` in step 3.
+
+In steps 2 and 3 a name that is also the last segment of another property, one that is no bare reference to this input,
+is not taken: with an input `capacity` that is not set, `capacity` in the file is the value of `x::capacity`.
+In step 2 a name that is the id of another input is not taken either, unless that input has a bare reference that is there
+whenever the input has a value: with inputs `a` and `b` and only `x::a`, `= b`, `a` in the file can be the value of `a`.
+
+**Worked example.** Two type nodes, their definitions resolved, no value null and nothing overridden:
+
+| Class, input or property | Value | `ifcProperty` | IFC4 ADD2 TC1 | IFC4.3 ADD2 |
+|---|---|---|---|---|
+| `IfcElectricFlowStorageDevice`, a vehicle charger, input `ratedCurrent` | 32 A | `Pset_ElectricalDeviceCommon`, `RatedCurrent` | that property, bounded: `IFCPROPERTYBOUNDEDVALUE('RatedCurrent',$,$,$,$,IFCELECTRICCURRENTMEASURE(32.))` | same |
+| the same, property `org.example::prop::RatedCurrent`, `= ratedCurrent` | 32 A | none | not written: the input is, by step 1 | same |
+| the same, input `voltageNominal` | 400 V | `Pset_ElectricalDeviceCommon`, `RatedVoltage` | that property, bounded: `IFCPROPERTYBOUNDEDVALUE('RatedVoltage',$,$,$,$,IFCELECTRICVOLTAGEMEASURE(400.))` | same |
+| `IfcTank`, input `diameter` | 0.4 m | `Pset_TankTypeCommon`, `NominalLengthOrDiameter` | that property, `IfcPositiveLengthMeasure` | same |
+| the same, input `volume` | 0.05 m3 | `Pset_TankTypeCommon`, `NominalCapacity` | that property, `IfcVolumeMeasure` | IFC4.3 has renamed it, so reported; the next row holds the value |
+| the same, property `org.example::prop::Capacity`, `= volume` | 0.05 m3 | `Pset_TankTypeCommon`, `TankNominalCapacity` | IFC4 lacks it, so reported; the row above holds the value | that property, `IfcVolumeMeasure` |
+| the same, input `height` | 0.6 m | none | `IfcxParam_Values`, `height`, `IfcLengthMeasure` | same |
+| the same, input `connection` | 0.02 m | none | not written: the next row holds the value | same |
+| the same, property `org.example::prop::ConnectionSize`, `= connection` | 0.02 m | none | `IfcxParam_Values`, `ConnectionSize`, `IfcLengthMeasure` | same |
+
+Without the row of `Capacity`, an IFC4.3 file would hold `volume` in `IfcxParam_Values`.
+
+The sets of the example were read on 2026-12-22 in the published documentation of IFC4 ADD2 TC1 and of IFC4.3
+([ElectricalDeviceCommon](https://standards.buildingsmart.org/IFC/RELEASE/IFC4/ADD2_TC1/HTML/schema/ifcelectricaldomain/pset/pset_electricaldevicecommon.htm)
+and [4.3](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_ElectricalDeviceCommon.htm),
+[TankTypeCommon](https://standards.buildingsmart.org/IFC/RELEASE/IFC4/ADD2_TC1/HTML/link/pset_tanktypecommon.htm)
+and [4.3](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/Pset_TankTypeCommon.htm)). All are
+`PSET_TYPEDRIVENOVERRIDE`, so they fit a type and an occurrence. `NominalSupplyVoltage`
+of `Pset_ElectricFlowStorageDeviceTypeCommon` is not for the voltage of the charger: that set describes a source of supply, and a
+charger takes its voltage from the grid. No exporter has written them yet.
 
 ## Catalog fields
 

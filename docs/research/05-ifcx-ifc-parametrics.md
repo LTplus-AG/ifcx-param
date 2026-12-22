@@ -709,3 +709,7 @@ standard must say what a viewer does then.
 12. **The roadmap citation.** My tiers doc cites "bSI Technical Roadmap (p.14)" for the
     three levels. The page and wording are not confirmed, so the citation is not yet usable as an
     argument in bSI fora.
+13. **A set point without bounds.** `IfcPropertyBoundedValue` allows one, and several standard properties for one
+    rated value, such as `RatedCurrent`, are bounded. The IDS manual asks for at least one bound and does not mention
+    the set point. Is a rated value without a range written as the set point, and should an IDS find it there? Nobody
+    has asked buildingSMART yet ([Annex C](../spec-sketch.md#annex-c-open-items) item 178).

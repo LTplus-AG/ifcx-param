@@ -166,6 +166,10 @@ const cases = [
   ['an unknown input member', basin, (d) => { d.inputs.width.unit = 'mm'; }],
   ...['min', 'max', 'x', 'y', 'z'].map((part) => [`an input that is the ${part} of its uri`, basin, (d) => { d.inputs.width.part = part; }, true]),
   ...['MIN', 'w', '', null, ['x'], { op: 'lit', args: ['x'] }].map((part) => [`the part ${JSON.stringify(part)} of an input`, basin, (d) => { d.inputs.width.part = part; }]),
+  ...[['an input', (d) => d.inputs.width], ['a property', (d) => (d.properties['bsi::ifc::prop::Width'] = { expr: '= width' })]].flatMap(([what, of]) => [
+    [`${what} that is a standard IFC property`, basin, (d) => { of(d).ifcProperty = { set: 'Pset_A', name: 'X' }; }, true],
+    ...[{ set: 'Qto_A', name: 'X' }, { set: 'Pset_', name: 'X' }, { set: 'pset_A', name: 'X' }, { set: 'Pset_A', name: '' }, { set: 'Pset_A', name: '= x' }, { set: 'Pset_A' }, { name: 'X' }, { set: 'Pset_A', name: 'X', type: 'x' }, 'Pset_A', null, { op: 'lit', args: ['x'] }]
+      .map((v) => [`the ifcProperty ${JSON.stringify(v)} of ${what}`, basin, (d) => { of(d).ifcProperty = v; }])]),
   ['an input without default that is not optional', basin, (d) => { delete d.inputs.width.default; }],
   ['an optional input without default', basin, (d) => { delete d.inputs.width.default; d.inputs.width.optional = true; }, true],
   ['a schedulable input without uri', basin, (d) => { delete d.inputs.width.uri; }],
@@ -246,6 +250,12 @@ const cases = [
   ['a size with a when on a CABLE port with a height', basin, (d) => { const p = d.interface.ports.waste; p.domain = 'CABLE'; p.height = p.size; p.size = { expr: p.size, when: '= true' }; }],
   ['a size with a when on a PIPE port', basin, (d) => { const p = d.interface.ports.waste; p.size = { expr: p.size, when: '= true' }; }],
   ['a frame with a when', basin, (d) => { const p = d.interface.ports.waste; p.frame = { expr: p.frame, when: '= true' }; }],
+  ...['ifcxparam::row', 'usd::xformop', 'bsi::ifc::class', 'bsi::ifc::prop::TypeName', '= a'].map((key) => [
+    `a definition whose properties hold ${key}`, basin, (d) => { d.properties[key] = '= width'; },
+  ]),
+  ...['org.example::prop::Weight', 'bsi::ifc::prop::TypeNames'].map((key) => [
+    `a definition whose properties hold ${key}`, basin, (d) => { d.properties[key] = '= width'; }, true,
+  ]),
   ['a property with a when', basin, (d) => { d.properties['bsi::ifc::prop::Width'] = { expr: '= width', when: '= true' }; }, true],
   ['a voltage on a PIPE port', basin, (d) => { d.interface.ports.waste.voltage = { q: '230', u: 'V' }; }],
   ...[['domain', 'WIRELESS'], ['domain', 'USERDEFINED'], ['domain', 'pipe'], ['flow', 'NOTDEFINED'], ['system', 'USERDEFINED'], ['system', 'NOTDEFINED'], ['system', '']]

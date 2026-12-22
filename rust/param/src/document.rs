@@ -148,8 +148,8 @@ impl Document {
 
     /// What an author or a flex panel edits, as the canonical form states it: `form`, `id`,
     /// `version`, `language` and `class`; `inputs`, each declaration without `ui` (type,
-    /// default, `range`, `step`, `allowed`, `steps`, `displayUnit`, `scope`, `optional`,
-    /// labels); `derived`, each without its `expr`; `checks`, each without its `expr`;
+    /// default, `range`, `step`, `allowed`, `steps`, `displayUnit`, `ifcProperty`, `scope`,
+    /// `optional`, labels); `derived`, each without its `expr`; `checks`, each without its `expr`;
     /// `representations`, the identifier of each entry in order; and `envelopes`, their ids.
     pub fn describe(&self) -> Value {
         let doc = &self.document;

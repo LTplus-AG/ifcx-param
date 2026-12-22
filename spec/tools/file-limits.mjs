@@ -13,7 +13,7 @@ import { digestOf } from '../../docs/examples/tools/canon.mjs';
 import { WEIGHTS, members as valuesOf, placed as entriesOf } from './weights.mjs';
 import { bake as place, block as blockMesh, extrude, frame, revolve } from './geometry.mjs';
 import * as trig from './trig.mjs';
-import { consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower } from '../../docs/examples/tools/lib.mjs';
+import { comparedInputs, consumedIds, EvaluationError, evaluator, isAstNode, jcs, lower, matchingRows } from '../../docs/examples/tools/lib.mjs';
 
 // ---- The numbers of limits.md ----
 
@@ -528,6 +528,8 @@ define('bare', []);
 define('hub', [unshared('a', 'bare'), unshared('b', 'bare'),
   ...['g', 'h'].map((id) => ({ op: 'group', id, when: '= lookup(p, [1], "v", "exact") == 1', ops: [] }))], {
   tables: { p: { package: pin('data-hub'), digest: digestOf(dataFor('hub')) } } });
+// A row for the 1 of its input.
+define('tabled', [], { inputs: count, tables: { t: { columns: { n: { role: 'input' } }, rows: { r1: { n: 1 } } } } });
 define('checking', [], {
   tables: { p: { package: pin('data-checking'), digest: digestOf(dataFor('checking')) } },
   checks: { a: { expr: '= lookup(p, [1], "v", "exact") == 1', severity: 'error', message: { en: 'found' } } } });
@@ -549,12 +551,24 @@ define('checking', [], {
     }
   }
   const { k, id, n, rest } = found;
-  define('sites', [
+  const filler = [
     { op: 'repeat', id: 'r', index: 'i', count: '= n', max: most, key: '= format(i, "0000")', keyKind: 'ordinal', body: keyed(k, unshared(id, 'hub')) },
     shared('w', 'hub'),
+  ];
+  define('sites', [
+    ...filler,
     { op: 'repeat', id: 't', index: 'i', count: 1, max: 1, key: '= s', body: unshared('v', 'checking') },
   ], { inputs: { n: count.n, s: label, label } });
   metered('values', 1, 'values-keys', 'sites', { n, s: 's'.repeat(rest) }, { n, s: 's'.repeat(rest + 1) }, 0);
+  // The same up to the last use, whose key alone passes the limit by one byte. Its values are a row, or none.
+  define('tabled-sites', [
+    ...filler,
+    { op: 'repeat', id: 't', index: 'i', count: 1, max: 1, key: '= s', body: { ...unshared('v', 'tabled'), values: { n: '= m' } } },
+  ], { inputs: { n: count.n, m: count.n, s: label, label } });
+  const s = 's'.repeat(quoted('v:/p') + 2 * rest + 1);
+  add('values-after-table', null, [at('a', 'tabled-sites', { n, s }), at('b', 'one')], [failed('a', 'limitValueBytes'), ok('b', 8)]);
+  add('table-before-values', null, [at('a', 'tabled-sites', { n, m: 2, s }), at('b', 'one')], [failed('a', 'rowNoMatch'), ok('b', 8)]);
+  COUNTS['values-after-table'] = ['values', PER_INSTANCE.values[1] + 1];
 }
 // The text of records at long sites: n iterations of `held`, then k blocks with the material `c`, once and in
 // two shared children, whose paths start at themselves. The last record is a block whose material `m` takes
@@ -920,19 +934,24 @@ function* expand(d, values, out, placed, enclosing = [], site = '') {
         // A material or a slot value passes on as it is, with the default that stands for it.
         bound[k] = input && (input.type === 'material' || input.type.slot) ? values[n.args[0]] ?? input.default : yield* read(n);
       }
+      // Its tables check the values before anything is counted.
+      const inner = docs[definition];
+      for (const t of Object.values(tablesOf(inner))) {
+        if (t.rows && comparedInputs(inner, t).length && !matchingRows(inner, t, bound).length) throw new EvaluationError('no row holds the values', 'rowNoMatch');
+      }
       const own = rooted(site, [op.id, ...keys].join(':'));
       yield ['values', quoted(own)];
       if (!op.shared) { yield* expand(docs[definition], bound, out, placed, frames, own); return; }
       const child = { solids: [], children: [] };
       out.children.push(child);
-      const inner = expand(docs[definition], bound, child, placed);
+      const steps = expand(inner, bound, child, placed);
       const same = jcs([definition, bound]);
-      if (placed?.has(same)) { for (const _ of inner); return; }
+      if (placed?.has(same)) { for (const _ of steps); return; }
       placed?.add(same);
       yield ['values', bytesOf(docs[definition], bound)];
       yield ['frames', frames.length];
       yield ['instances', 1];
-      yield* inner;
+      yield* steps;
     } else unknown(op.op);
   };
   yield* scope(d.representations[0].ops, enclosing, '#/representations/0/ops');

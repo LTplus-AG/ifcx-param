@@ -124,6 +124,9 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   a `bsi::` key other than `bsi::ifc::prop::<name>`, or `bsi::ifc::prop::TypeName`, or a property the
   definition declares, is a load error at its `property`, in a package too (provisional, Annex C item 170).
   A publisher gives the column another key.
+- **Breaking:** `definition`: a key of the definition's own `properties` follows the same list, and one that
+  starts with `=` is refused too. Any other is a load error at the property (provisional, Annex C item
+  170). A publisher gives the property another key, such as `org.example::prop::Weight`.
 - **Breaking:** `definition`: an entry of a package's `accessories` is `{input, label?}`, and a column of the
   role `article`, `gtin` or `text` names the accessory it belongs to as `accessory`, so the article
   number may differ per row (provisional, Annex C item 172). An `article`, `gtin` or `text` in the entry is
@@ -136,8 +139,20 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   to an occurrence, since an instance-scoped input they compare has no value.
 - `document`: `Document::type_nodes` writes the accessories that the values select into
   `ifcxparam::catalog`. One that the row gives no article number is the validation error
-  `accessoryNotOffered`, a new code (provisional, Annex C item 173). The accessories of a stored type
-  node are not checked against its row yet.
+  `accessoryNotOffered`, a new code (provisional, Annex C item 173).
+- **Breaking:** `definition`: value resolution compares the members of `ifcxparam::catalog` that a row
+  gives, such as `articleNumber` and `accessories`, with the row the type node names. One that is
+  missing, extra or different is `catalogField`, and an accessory the row does not offer
+  `accessoryNotOffered`: the instance is not evaluable (provisional, Annex C item 175). A writer stores
+  each member that the row gives, and no other. `NodeError::pointer` and its
+  message name the member.
+- **Breaking:** `definition`: value resolution compares the `bsi::ifc::prop::TypeName` of a type node
+  that names a row with the row id, and the property of each `property` column with its cell. One that
+  is missing, extra or different is `catalogField` on that key. An occurrence's own `ifcxparam::row` or
+  `ifcxparam::catalog` is `typeOverride`, equal to its type node's or not, and so is an own `TypeName`
+  that differs. A different `TypeName` through another `inherits` edge is `inheritsConflict`. The
+  instance is not evaluable (provisional, Annex C item 176). A writer stores the name and the properties
+  of the row, and leaves both keys to the type node.
 - `definition`: an inline table may mix every column role, and an `input` column of a material or slot
   loads. Both were `LoadError::Unsupported`.
 - **Breaking:** `definition`: a second catalog table, a second column with one metadata role in a
@@ -306,6 +321,10 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `definition`, `schema`: an input may have a `part`, one of `min`, `max`, `x`, `y` and `z` (provisional, Annex C
   item 166), for inputs that share a `uri`. Another value is the load error `load`. Like `portCode` it changes no
   result, and it is part of the digests.
+- `definition`, `schema`, `hash`: an input and a property may have an `ifcProperty`, `{set, name}` with a `set` that
+  begins with `Pset_`, the standard IFC property an exporter writes the value to (provisional, Annex C item 177).
+  Another form, or a second value with the same `set` and `name`, is the load error `load`. It is in the document
+  digest and not in the evaluation digest, as `displayUnit` is; every other digest is as before.
 - `expr`, `definition`, `schema`: the value type `current`, with the unit `A`, for inputs, derived values and table
   columns (provisional, Annex C item 167). `generated-1.json` describes it with the kind `Electric current`. A
   reader without this type refuses a definition that uses it.

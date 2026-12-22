@@ -4463,6 +4463,299 @@
       },
       "bytes": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/whens\",\"inputs\":{\"stated\":{\"default\":true,\"type\":\"boolean\"}},\"interface\":{\"ports\":{\"mains\":{\"domain\":\"CABLE\",\"flow\":\"SINK\",\"frame\":{},\"phases\":{\"expr\":{\"args\":[3],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}}}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[\"stated\"],\"op\":\"ref\"}},\"a::R\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
       "digest": "sha256-75506af48c5fe22a0aec227b4cd96f17333d7140d6a85a19c52656efa08b8e85"
+    },
+    {
+      "name": "an input and properties with an ifcProperty (Annex C item 177)",
+      "document": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/standard",
+        "version": "1.0.0",
+        "language": "ifcx-param/1.0",
+        "class": "IfcElectricDistributionBoard",
+        "inputs": {
+          "rated": {
+            "type": "current",
+            "default": {
+              "q": "16",
+              "u": "A"
+            },
+            "ifcProperty": {
+              "set": "Pset_ElectricalDeviceCommon",
+              "name": "RatedCurrent"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "a::P": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "ifcProperty": {
+              "set": "Pset_A",
+              "name": "P"
+            }
+          },
+          "a::Q": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "displayUnit": "mm",
+            "ifcProperty": {
+              "set": "Pset_A",
+              "name": "Q"
+            },
+            "when": {
+              "op": ">",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["rated"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0,
+                    {
+                      "A": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "preimage": {
+        "form": "canonical",
+        "kind": "definition",
+        "id": "example.org/test/standard",
+        "language": "ifcx-param/1.0",
+        "class": "IfcElectricDistributionBoard",
+        "inputs": {
+          "rated": {
+            "type": "current",
+            "default": {
+              "q": "16",
+              "u": "A"
+            }
+          }
+        },
+        "representations": [
+          {
+            "identifier": "Body",
+            "ops": [
+              {
+                "id": "body",
+                "op": "block",
+                "x": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "y": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "z": {
+                  "op": "list",
+                  "args": [
+                    {
+                      "op": "lit",
+                      "args": [
+                        0,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "args": [
+                        1,
+                        {
+                          "m": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "a::P": {
+            "op": "lit",
+            "args": [
+              1,
+              {
+                "m": 1
+              }
+            ]
+          },
+          "a::Q": {
+            "expr": {
+              "op": "lit",
+              "args": [
+                1,
+                {
+                  "m": 1
+                }
+              ]
+            },
+            "when": {
+              "op": ">",
+              "args": [
+                {
+                  "op": "ref",
+                  "args": ["rated"]
+                },
+                {
+                  "op": "lit",
+                  "args": [
+                    0,
+                    {
+                      "A": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "bytes": "{\"class\":\"IfcElectricDistributionBoard\",\"form\":\"canonical\",\"id\":\"example.org/test/standard\",\"inputs\":{\"rated\":{\"default\":{\"q\":\"16\",\"u\":\"A\"},\"type\":\"current\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"properties\":{\"a::P\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"a::Q\":{\"expr\":{\"args\":[1,{\"m\":1}],\"op\":\"lit\"},\"when\":{\"args\":[{\"args\":[\"rated\"],\"op\":\"ref\"},{\"args\":[0,{\"A\":1}],\"op\":\"lit\"}],\"op\":\">\"}}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"body\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}]}]}",
+      "digest": "sha256-551e91f4a074339ed5f98bea5cb7610c6a82db2151ebc3560e6cae5004752399"
     }
   ],
   "packages": [

@@ -262,7 +262,8 @@ fn placed(digest: &str) -> BTreeMap<String, Node> {
     let attributes = format!(
         r#"{{"ifcxparam::ref": {{"definition": "example.org/shelf@1.0.0", "digest": "sha256-{zeros}"}},
         "ifcxparam::catalog": {{"package": "example.org/shelves/a@1.0.0", "digest": "{digest}"}},
-        "ifcxparam::row": "default", "ifcxparam::value::org.example::shelf::mat": {{"ref": "oak"}}}}"#
+        "ifcxparam::row": "default", "bsi::ifc::prop::TypeName": "default",
+        "ifcxparam::value::org.example::shelf::mat": {{"ref": "oak"}}}}"#
     );
     BTreeMap::from([
         ("type".to_string(), node(&attributes, &[])),

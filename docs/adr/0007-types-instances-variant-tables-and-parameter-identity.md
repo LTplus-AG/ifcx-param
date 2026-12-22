@@ -69,6 +69,11 @@ sketch](../spec-sketch.md#tables-and-data-packages).
   belongs to and `part` (`min`, `max`, `x`, `y`, `z`) the end of a range or the coordinate of a
   point (`part` provisional, 2026-12-22, Annex C item 166). A bSDD URI is preferred; otherwise any https URL with dimension and unit per
   ISO 23386.
+* **Standard IFC property.** `ifcProperty: {set, name}` on an input or a property names the
+  `Pset_` property the value is, for an IFC export; the `uri` stays the identity on schedules.
+  No two values of a definition name the same one. It is metadata, as `displayUnit` is
+  (provisional, 2026-12-22, Annex C item 177; the export rule is in
+  [0012](0012-ifc4-export.md)).
 * **Classification.** `classification: [{system, code, version?, uri?}]` on a definition is
   copied to each of its type nodes; a type node carries it exactly when the definition does.
   It is exported with `IfcRelAssociatesClassification`. A definition may declare

@@ -19,13 +19,22 @@ use super::{
     table, token, utf16_order, Catalog, Catalogs, Definition, Host, LoadError, LoadErrors, Member,
     Resolve, Rows,
 };
-use crate::carrier::{CATALOG, REF, ROW};
+use crate::carrier::{CATALOG, REF, ROW, TYPE_NAME};
 use crate::document::Diagnostic;
 use crate::expr::{lower, Lit, NodeKind, Scope, Type, Val};
 use crate::jcs::{canonical_string, parse_document, Value};
 
-/// The key a type node's name is stored under, the row id of one written from a row.
-const TYPE_NAME: &str = "bsi::ifc::prop::TypeName";
+/// The members of `ifcxparam::catalog` a row gives, but for the accessories.
+pub(super) const ROW_FIELDS: [&str; 8] = [
+    "articleNumber",
+    "gln",
+    "gtin",
+    "status",
+    "successor",
+    "text",
+    "validFrom",
+    "validTo",
+];
 /// The key of a type node's classification.
 const CLASSIFICATION: &str = "ifcxparam::classification";
 
@@ -40,6 +49,58 @@ enum Writes {
     Accessory(String, &'static str),
     /// This property.
     Property(String),
+}
+
+/// The members a row gives accessories, by the accessory's id.
+type Fields = BTreeMap<String, BTreeMap<String, Value>>;
+
+/// What a row gives the check of a type node (`spec/value-resolution.md`, Catalog fields of a row),
+/// read from its cells once for the occurrences of a file ([`Catalogs::given`]).
+#[derive(Debug, Default)]
+pub(super) struct Given {
+    /// The members of `ifcxparam::catalog` that say something of the product.
+    pub(super) product: BTreeMap<&'static str, Value>,
+    /// Those of each accessory the row says anything of.
+    pub(super) accessories: Fields,
+    /// The properties whose cells are set, in stored form.
+    pub(super) properties: BTreeMap<String, Value>,
+}
+
+impl Given {
+    /// About how many bytes it takes.
+    pub(super) fn size(&self) -> usize {
+        let accessory = |(id, fields): (&String, &BTreeMap<String, Value>)| {
+            id.len() + MAP + fields.values().map(size).sum::<usize>()
+        };
+        let accessories = self.accessories.iter().map(accessory).sum::<usize>();
+        let property = |(key, v): (&String, &Value)| key.len() + size(v);
+        let properties = self.properties.iter().map(property).sum::<usize>();
+        3 * MAP + self.product.values().map(size).sum::<usize>() + accessories + properties
+    }
+}
+
+/// About how many bytes the first node of a map takes.
+const MAP: usize = 700;
+
+/// About how many bytes a cell takes.
+fn size(cell: &Value) -> usize {
+    match cell {
+        Value::String(text) => 64 + text.len(),
+        Value::Object(members) => {
+            let member = |(k, v): (&String, &Value)| 64 + k.len() + size(v);
+            MAP + members.iter().map(member).sum::<usize>()
+        }
+        _ => 64,
+    }
+}
+
+/// The accessories a type node selects.
+#[derive(Debug, Default)]
+pub(super) struct Selected<'c> {
+    /// Those the row offers, by id, with what the type node stores of each.
+    pub(super) accessories: BTreeMap<&'c str, &'c BTreeMap<String, Value>>,
+    /// Those it gives no article number, by the input that selects them.
+    pub(super) missing: BTreeMap<&'c str, Vec<&'c str>>,
 }
 
 /// The cells of a table's rows that write something on a type node, beside the [`RowIndex`] of the
@@ -122,6 +183,73 @@ impl RowCells {
             Ok(Value::Object(cells)) => cells,
             _ => BTreeMap::new(),
         }
+    }
+
+    /// Whether a row may give a member of `ifcxparam::catalog` or a property.
+    pub(super) fn gives(&self) -> bool {
+        self.columns.values().any(|w| !matches!(w, Writes::Value))
+    }
+
+    /// The properties its columns write.
+    pub(super) fn properties(&self) -> impl Iterator<Item = &str> {
+        self.columns.values().filter_map(|w| match w {
+            Writes::Property(key) => Some(key.as_str()),
+            _ => None,
+        })
+    }
+
+    /// What the row at `row` gives the check of a type node.
+    pub(super) fn given(&self, row: u32) -> Given {
+        let mut given = Given::default();
+        for (column, cell) in self.row(row) {
+            match &self.columns[&column] {
+                Writes::Field(field) => {
+                    given.product.insert(*field, cell);
+                }
+                Writes::Accessory(accessory, field) => {
+                    let fields = given.accessories.entry(accessory.clone()).or_default();
+                    fields.insert((*field).to_string(), cell);
+                }
+                Writes::Property(key) => {
+                    given.properties.insert(key.clone(), cell);
+                }
+                Writes::Value => {}
+            }
+        }
+        given
+    }
+
+    /// The inputs that select an accessory, one for each accessory.
+    pub(super) fn selecting(&self) -> impl Iterator<Item = &str> {
+        self.accessories.values().map(String::as_str)
+    }
+
+    /// The accessories the values of a type node select (`docs/spec-sketch.md`, Accessories), each
+    /// with its `fields` in a row. `held` gives the stored value of an input of `def`, `None` for its
+    /// default.
+    pub(super) fn selected<'c, 'v>(
+        &'c self,
+        def: &Definition,
+        held: impl Fn(&str) -> Option<&'v Value>,
+        fields: &'c Fields,
+    ) -> Selected<'c> {
+        let mut found = Selected::default();
+        for (accessory, input) in &self.accessories {
+            let selects = match held(input) {
+                Some(v) => *v == Value::Bool(true),
+                None => matches!(def.inputs[input].default, Some(Lit::Bool(true))),
+            };
+            if !selects {
+                continue;
+            }
+            match fields.get(accessory) {
+                Some(own) if own.contains_key("articleNumber") => {
+                    found.accessories.insert(accessory, own);
+                }
+                _ => found.missing.entry(input).or_default().push(accessory),
+            }
+        }
+        found
     }
 
     /// About how many bytes it takes.
@@ -620,7 +748,7 @@ impl TypeNodes<'_> {
         let id = table.index.id(row);
         let mut values = self.set.clone();
         let mut cells = BTreeMap::new();
-        let mut accessories: BTreeMap<&str, BTreeMap<String, Value>> = BTreeMap::new();
+        let mut accessories = Fields::new();
         let mut found = Vec::new();
         for (column, cell) in table.cells.row(row) {
             match &table.cells.columns[&column] {
@@ -637,7 +765,7 @@ impl TypeNodes<'_> {
                     values.insert(column, cell);
                 }
                 Writes::Accessory(accessory, field) => {
-                    let fields = accessories.entry(accessory).or_default();
+                    let fields = accessories.entry(accessory.clone()).or_default();
                     fields.insert((*field).to_string(), cell);
                 }
                 Writes::Field(_) | Writes::Property(_) => {
@@ -665,7 +793,7 @@ impl TypeNodes<'_> {
             }
         }
         self.check_tables(&values, true, read)?;
-        let accessories = self.selected(table.cells, &values, accessories, id)?;
+        let accessories = self.selected(table.cells, &values, &accessories, id)?;
         if !self.own.is_empty() {
             self.check_tables(&self.all_values(values.clone()), false, read)?;
         }
@@ -683,28 +811,18 @@ impl TypeNodes<'_> {
         &self,
         cells: &RowCells,
         values: &BTreeMap<String, Value>,
-        mut fields: BTreeMap<&str, BTreeMap<String, Value>>,
+        fields: &Fields,
         row: &str,
     ) -> Result<BTreeMap<String, Value>, Vec<Diagnostic>> {
-        let mut selected = BTreeMap::new();
-        let mut missing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (accessory, input) in &cells.accessories {
-            let selects = match values.get(input) {
-                Some(v) => *v == Value::Bool(true),
-                None => matches!(self.def.inputs[input].default, Some(Lit::Bool(true))),
-            };
-            if !selects {
-                continue;
-            }
-            match fields.remove(accessory.as_str()) {
-                Some(own) if own.contains_key("articleNumber") => {
-                    selected.insert(accessory.clone(), Value::Object(own));
-                }
-                _ => missing.entry(input).or_default().push(accessory),
-            }
-        }
+        let Selected {
+            accessories,
+            missing,
+        } = cells.selected(self.def, |input| values.get(input), fields);
         if missing.is_empty() {
-            return Ok(selected);
+            let stored = |(id, own): (&str, &BTreeMap<String, Value>)| {
+                (id.to_string(), Value::Object(own.clone()))
+            };
+            return Ok(accessories.into_iter().map(stored).collect());
         }
         let not_offered = |(input, accessories): (&str, Vec<&str>)| {
             // One input may select any number, and `limitTable` lets a package have many.
@@ -891,6 +1009,7 @@ mod tests {
     use std::cell::Cell;
 
     use super::*;
+    use crate::carrier::{Composition, Node, NodeFailure};
     use crate::document::Document;
 
     thread_local! {
@@ -949,6 +1068,66 @@ mod tests {
             );
             assert!(compared(&tables(n, same)) <= 4 * n, "{n} tables alike");
         }
+    }
+
+    /// The occurrences of a run read the row of their type node once, whatever the check of it finds.
+    #[test]
+    fn a_run_reads_a_row_once() {
+        let column = r#""no": {"role": "article"}, "about": {"role": "text"}"#;
+        let row = |id: &str| format!(r#""{id}": {{"no": "{id}", "about": {{"en": "wide"}}}}"#);
+        let doc = tables(1, |_| (column.to_string(), [row("a"), row("b")].join(", ")));
+        let (host, none) = (|_: &str, _: &str| None, BTreeMap::new());
+        let rows = doc.type_nodes(None, &none, &host, &Catalogs::default());
+        let rows = rows.expect("no package to load");
+        let mut nodes = BTreeMap::new();
+        for id in ["a", "b"] {
+            let attributes = rows.row(id, &host).expect("a type node").attributes;
+            let inherits = BTreeMap::new();
+            nodes.insert(
+                id.to_string(),
+                Node {
+                    attributes,
+                    inherits,
+                },
+            );
+        }
+        let mut wrong = nodes["b"].clone();
+        let fields = BTreeMap::from([("articleNumber".to_string(), Value::String("a".into()))]);
+        let catalog = Value::Object(fields);
+        wrong.attributes.insert(CATALOG.to_string(), catalog);
+        nodes.insert("wrong".to_string(), wrong);
+        let of = [("a", 3), ("b", 2), ("wrong", 2)];
+        for (target, n) in of {
+            for i in 0..n {
+                let inherits = BTreeMap::from([("aType".to_string(), target.to_string())]);
+                let attributes = BTreeMap::new();
+                nodes.insert(
+                    format!("{target}{i}"),
+                    Node {
+                        attributes,
+                        inherits,
+                    },
+                );
+            }
+        }
+        let catalogs = Catalogs::default();
+        for (target, n) in of {
+            for i in 0..n {
+                let name = format!("{target}{i}");
+                let occurrence = Composition::new(&nodes, &name).expect("composes");
+                let found = (doc.definition()).evaluate_node_in(&occurrence, &[], &host, &catalogs);
+                match (target, found) {
+                    ("wrong", Err(NodeFailure::NotEvaluable(errors))) => {
+                        assert!(errors.iter().all(|e| e.code == "catalogField"));
+                        let members = errors.iter().filter_map(|e| e.pointer.as_deref());
+                        assert_eq!(members.collect::<Vec<_>>(), ["/articleNumber", "/text"]);
+                    }
+                    ("wrong", _) => panic!("{name}: no validation error"),
+                    (_, found) => assert!(found.is_ok(), "{name}: {:?}", found.err()),
+                }
+            }
+        }
+        assert_eq!(catalogs.rows_read(), 2);
     }
 
     /// What is kept between rows stays within its bytes, whatever the values compared weigh.

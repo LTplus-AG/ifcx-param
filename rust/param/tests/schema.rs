@@ -107,6 +107,22 @@ fn the_review_probes_are_load_errors() {
         ),
         (w("portCode").into(), r#""=x""#, "/inputs/w/portCode"),
         (w("part").into(), r#""w""#, "/inputs/w/part"),
+        (
+            w("ifcProperty").into(),
+            r#"{"set": "Qto_A", "name": "X"}"#,
+            "/inputs/w/ifcProperty/set",
+        ),
+        (
+            w("ifcProperty").into(),
+            r#"{"set": "Pset_A"}"#,
+            "/inputs/w/ifcProperty/name",
+        ),
+        (
+            vec!["properties".into()],
+            r#"{"x::P": {"expr": {"op": "lit", "args": [1, {"m": 1}]},
+                "ifcProperty": {"set": "Pset_A", "name": "X", "type": "x"}}}"#,
+            "/properties/x::P/ifcProperty/type",
+        ),
         (w("ui").into(), &widget, "/inputs/w/ui/widget"),
         (
             ["inputs", "mat", "default"].map(String::from).into(),

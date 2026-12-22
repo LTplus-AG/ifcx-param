@@ -118,13 +118,13 @@ export function evaluationProjection(doc) {
   for (const members of Object.values(d.enums || {})) {
     for (const m of members) if (typeof m === 'object') delete m.code;
   }
-  // A property's displayUnit is metadata: {expr, displayUnit} projects to its bare expression, and one
+  // A property's displayUnit and ifcProperty are metadata: it projects to its bare expression, and one
   // with a `when` to {expr, when}, at the top level and in an op's properties.
   const bare = (p) => (Object.hasOwn(p, 'when') ? { expr: p.expr, when: p.when } : propExpr(p));
   const bareProperties = (props) => { for (const k of Object.keys(props)) props[k] = bare(props[k]); };
   if (d.properties) bareProperties(d.properties);
   for (const inp of Object.values(d.inputs || {})) {
-    delete inp.ui; delete inp.displayUnit;
+    delete inp.ui; delete inp.displayUnit; delete inp.ifcProperty;
     if (inp.type && typeof inp.type === 'object' && inp.type.slot && inp.default) inp.default = slotSource(inp.default);
   }
   for (const c of Object.values(d.checks || {})) delete c.message;

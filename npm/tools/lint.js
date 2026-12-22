@@ -123,12 +123,25 @@ function perInstance(doc) {
   return (property) => [...reads(property)].some((name) => found.has(name));
 }
 
+/** The input that `value`, a property, only repeats: a bare reference to one of `inputs`. */
+function repeats(value, inputs) {
+  const expr = own(value, 'expr') ?? value;
+  return own(expr, 'op') === 'ref' && own(inputs, expr.args[0]) !== undefined ? expr.args[0] : undefined;
+}
+
+/** Whether a property that repeats the input `id` is there whenever the input has a value. */
+function always(value, id) {
+  const when = own(value, 'when');
+  return when === undefined || (own(when, 'op') === 'isSet' && own(when.args[0], 'op') === 'ref' && when.args[0].args[0] === id);
+}
+
 /**
  * The warnings for properties that an export gives the name of another property or of an input: it takes the
- * last segment of a key, and a clash in one property set is an error there. A property that is the input of
- * its name, `= width` under `width`, is none. They are those of the `properties` of `doc`, a definition in
- * canonical form, unless `columnsOnly`, and those of the `property` columns of `tables`, each `[path,
- * columns]`, whose rows give its type nodes. `warnings` holds the first, and `total` counts all.
+ * last segment of a key, and a clash in one property set is an error there. A property that only repeats an
+ * input, `= width`, is a second name for it: it does not clash with that input, and where it has another name
+ * the input is not written under its id, which is then free. They are those of the `properties` of `doc`, a
+ * definition in canonical form, unless `columnsOnly`, and those of the `property` columns of `tables`, each
+ * `[path, columns]`, whose rows give its type nodes. `warnings` holds the first, and `total` counts all.
  */
 export function nameWarnings(doc, tables, columnsOnly = false) {
   const warnings = [];
@@ -136,19 +149,24 @@ export function nameWarnings(doc, tables, columnsOnly = false) {
   const add = (held, key, path, value) => {
     const name = last(key);
     const other = held.get(name);
-    const expr = own(value, 'expr') ?? value;
-    const same = own(other, 'input') && own(expr, 'op') === 'ref' && expr.args[0] === name;
-    if (other === undefined || same) {
-      held.set(name, { what: `the property ${short(key)}` });
+    const input = repeats(value, declared);
+    if (other === undefined || (input !== undefined && other.input === input)) {
+      held.set(name, { input, what: `the property ${short(key)}` });
       return;
     }
     total += 1;
     if (warnings.length === MAX_NAMES) return;
     warnings.push({ path, message: `an IFC export gives this property the name ${short(name)}, as it does ${other.what}; two of one name in one property set are an export error, so use another last segment` });
   };
+  const declared = own(doc, 'inputs') ?? {};
   const inputs = entries(doc, 'inputs');
-  const named = (list) => new Map(list.map(([id]) => [id, { input: true, what: `the input ${id}` }]));
   const properties = entries(doc, 'properties');
+  // The `TypeName` is written as the name of the type, so it is no other name of an input.
+  const renamed = new Set(properties.flatMap(([key, value]) => {
+    const id = repeats(value, declared);
+    return id !== undefined && key !== 'bsi::ifc::prop::TypeName' && always(value, id) ? [id] : [];
+  }));
+  const named = (list) => new Map(list.filter(([id]) => !renamed.has(id)).map(([id]) => [id, { input: id, what: `the input ${id}` }]));
   if (!columnsOnly) {
     // A generated child, which has no type node, holds all of them.
     const all = named(inputs);

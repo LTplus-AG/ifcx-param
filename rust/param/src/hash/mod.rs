@@ -63,7 +63,7 @@ pub fn evaluation_projection(definition: &Value) -> Value {
         bare_properties(props);
     }
     for input in values_mut(top.get_mut("inputs")) {
-        remove(input, &["ui", "displayUnit"]);
+        remove(input, &["ui", "displayUnit", "ifcProperty"]);
         let Value::Object(input) = input else {
             continue;
         };
@@ -391,13 +391,14 @@ fn unpin(pin: Option<&mut Value>) {
     }
 }
 
-/// A property written as an object loses its `displayUnit`, and becomes its bare expression when it
-/// has no `when`.
+/// A property written as an object loses its `displayUnit` and `ifcProperty`, and becomes its bare
+/// expression when it has no `when`.
 fn bare_properties(props: &mut BTreeMap<String, Value>) {
     for p in props.values_mut() {
         if let Value::Object(m) = p {
             if m.contains_key("expr") {
                 m.remove("displayUnit");
+                m.remove("ifcProperty");
             }
             if m.contains_key("when") {
                 continue;
