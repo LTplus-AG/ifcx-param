@@ -121,6 +121,7 @@ const HINTS = {
   limitEmbedded: ['Make the document smaller than 4 MiB: move tables to data packages, or supply a lighter mesh.'],
   limitMesh: ['Reduce the points of the mesh.'],
   limitStructure: ['Split the IFCX file or flatten its JSON.'],
+  schemaDiffers: ['Copy the schema descriptor of the key as published, from core-1.ifcx or, by the type of the input, generated-1.json.'],
   limitUseDepth: ['Nest uses at most 8 deep.'],
   limitUseCount: ['Place fewer uses: lower the max of the repeats around them.'],
   limitJsonDepth: ['Flatten the document: shorten long chains of operators with derived values.'],

@@ -87,7 +87,10 @@ pub use context::{Context, Cut, Handedness};
 #[cfg(feature = "conformance")]
 pub(crate) use eval::Trace;
 pub use eval::{Evaluation, Failure, ValidationError};
-pub use file::{FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure};
+pub use file::{
+    check_schemas, FileLimit, FileLimits, FileRun, FileStop, Given, Instance, InstanceFailure,
+    SchemaIssue,
+};
 pub use mesh::Meshes;
 pub(crate) use nest::Nest;
 pub use nest::Resolve;

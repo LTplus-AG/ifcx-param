@@ -203,8 +203,8 @@ are strings or objects in source form and objects in canonical form.
 `schemas` hold one descriptor for each fixed key of the
 [key table](../docs/spec-sketch.md#ifcx-carrier) (`ref`, `row`, `catalog`, `classification`,
 `ifc`, `derived`, `baked`, `bakeProfile`, `definition`, `mesh`, `stale`), with no imports and no
-data. A file that uses a fixed key MUST inline that key's descriptor from the core schema; one
-that differs is a validation error.
+data. A file that uses a fixed key MUST inline that key's descriptor from a published version of the
+core schema; one that differs from all of them is a validation error ([Schema versions](#schema-versions)).
 
 Two descriptors are equal when they are the same JSON value: the same members with equal values
 and arrays in the same order, so member order and whitespace do not matter. Equal RFC 8785
@@ -233,12 +233,53 @@ on the input's type, as [generated-1.json](schemas/generated-1.json) lists:
 | `material` | `{"dataType": "Object", "objectRestrictions": {"values": {"ref": {"dataType": "String"}}}}` |
 | slot | `{"dataType": "Object", "objectRestrictions": {"values": {"definition": {"dataType": "String"}, "digest": {"dataType": "String"}, "values": {"dataType": "Object", "optional": true}}}}` |
 
+**The definition gives the type.** An input's type comes from the pinned definition, never from the
+descriptor: the composed `ifcxparam::ref` names the definition, the key names the input, and the input
+states its `type`. `dimensionless`, `volumetricFlow` and `voltage` have one descriptor in version 1, so
+it could not tell them apart. The descriptor serves readers that do not know ifcx-param. Where it has
+no `quantityKind`, such a reader shows the number without a unit and does not guess one. A reader that
+knows ifcx-param does not trust the descriptor of an unresolved definition at all
+([IFCX carrier](../docs/spec-sketch.md#ifcx-carrier)) (provisional, Annex C item 135).
+
 Since an input's type is fixed for its id and enum membership is checked against the pinned
-definition, every version of a definition gives the same descriptor for a key. Changing an
-input's type needs a new id and a `rename` migration. `path`, `layerSet` and `profileSet` (1.2)
+definition, every version of a definition gives the same descriptor for a key, in one version of the
+projection. Changing an input's type needs a new id and a `rename` migration. `path`, `layerSet` and `profileSet` (1.2)
 have no stored form yet, so no descriptor ([Values, types and
 units](../docs/spec-sketch.md#values-types-and-units)); nor has a `bind` key (1.1, item 76,
 specified in M2).
+
+## Schema versions
+
+Provisional (Annex C item 135). IFCX may add what a descriptor could not say when it was published,
+such as a quantity kind for volume flow or voltage, and a file written before that stays valid.
+
+1. **A published version is never edited.** A change to the core schema or to the generated-schema
+   projection is a new file with the next number, such as `generated-2.json`, beside the ones before
+   it. Version 1 of each is published with the release of v1.0 and may change until then.
+2. **Any published version is valid.** A reader compares each inline descriptor of an `ifcxparam::` key
+   with that key's descriptor in every published version it knows. One that equals any of them is valid;
+   one that equals none is a validation error of the file, `schemaDiffers`, whose `attribute` is the
+   key, unless rule 3 applies. A file stores no version number, since the descriptor identifies itself.
+   Each key is compared by itself, so one file, or several layers merged, may mix versions.
+3. **An added quantity kind is a warning.** For an input whose type `generated-1.json` lists in
+   `mayGainQuantityKind` (`volumetricFlow` and `voltage`), a descriptor that is version 1 with one
+   member `quantityKind` added to its `value` is valid and gets a lint warning. The kind MUST be a
+   string that is not empty and that `generated-1.json` gives no type: `Length` on a `voltage` input is
+   a validation error. The reader checks no more of the kind and reads nothing from it. This lets a v1.0
+   reader open a file written once IFCX has these kinds. It covers no other type: `dimensionless` with a
+   quantity kind, or `length` with another one, is a validation error.
+
+Rule 3 does not extend to the core schema: an unknown member of a derived record can carry meaning, so a
+reader refuses a core descriptor of a version it does not know. An `ifcxparam::` key that is no value,
+slot or `bind` key and that no version it knows holds is `schemaDiffers` too. A type or key that a later
+version adds is compared with the versions that have it. The type comes from the definition, so a reader
+compares no value or slot key of a definition it has not resolved. A value or slot key in `schemas` that
+names no input of its family in a resolved definition is harmless and no error; a tool may give a lint
+warning. The same holds for a `bind` key (1.1), which has no descriptor yet.
+
+A writer inlines the newest version it knows. In a file meant for v1.0 readers it inlines version 1 of
+both schemas, or for an input a later descriptor that rule 3 accepts, since a v1.0 reader refuses any
+other.
 
 ## What the schemas do not check
 

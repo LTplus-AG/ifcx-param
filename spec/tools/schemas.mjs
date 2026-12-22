@@ -28,7 +28,7 @@ export function canonicalSchema(source) {
 }
 
 // The validator for any document, the record validators, the validator of the draft host exchange
-// contract, and the parsed core schema and generated-schema projection.
+// contract, and the parsed versions of the core schema and of the generated-schema projection.
 export function load() {
   const source = read('definition-source-1.schema.json');
   const canonical = read('definition-canonical-1.schema.json');
@@ -44,8 +44,9 @@ export function load() {
     // This one stops at the first error: a message within its limits can hold millions of them.
     validateHostExchange: compiler(false).compile(read('host-exchange-0.schema.json')),
     canonicalCurrent: format(canonical) === format(canonicalSchema(source)),
-    core: read('core-1.ifcx').schemas,
-    generated: read('generated-1.json'),
+    // Every published version, in order (wire-schemas.md, Schema versions).
+    core: [read('core-1.ifcx').schemas],
+    generated: [read('generated-1.json')],
     common: read('common-1.schema.json').$defs,
   };
 }

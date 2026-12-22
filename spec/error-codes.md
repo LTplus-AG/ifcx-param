@@ -133,6 +133,16 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `slotBound` | a slot value that sets an input the `use` binds | same |
 | `childValue` | a generated child's stored value that differs from the value its use site resolves | [Generated children](value-resolution.md#generated-children) |
 
+### Schemas in files
+
+Provisional (Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor differs, and no
+`node` ([Diagnostics](evaluation.md#diagnostics)). An added quantity kind that rule 3 of [Schema
+versions](wire-schemas.md#schema-versions) accepts is a lint warning, which has no code.
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `schemaDiffers` | validation of the file | an inline schema descriptor of an `ifcxparam::` key that equals no published version of the core schema or of the generated-schema projection | [Schema versions](wire-schemas.md#schema-versions) |
+
 ### Resolution
 
 The codes below leave the instance [not evaluable](../docs/spec-sketch.md#instance-status), of kind
