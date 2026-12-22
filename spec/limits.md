@@ -71,7 +71,7 @@ listed under [Decisions](#decisions); this file and its vectors follow each.
 | Polygon points | `limitPoints` | load | 10,000 | The points of each `polygon` op: the length of its `points` list ([Profiles](ops.md#profiles)), fixed at load since a list's length is part of its type. |
 | `repeat` max | `limitRepeat` | load | 10,000 | The `max` of each `repeat` op. |
 | Table size | `limitTable` | load | 10,000 rows; 1,000,000 cells | Each table, inline or in a data package, when the document that holds it loads. Rows: the members of `rows`. Cells: rows times the members of `columns`. |
-| `inherits` depth | `limitInherits` | validation of a node | 8 | `inherits` edges from an occurrence to the farthest node of its [composition](value-resolution.md#composition), over the longest path; a cycle has no end and is past it (provisional, Annex C item 188). |
+| `inherits` depth | `limitInherits` | validation of a node | 8 | `inherits` edges from an occurrence to the farthest node of its [composition](value-resolution.md#composition), over the longest path; a cycle has no end and is past it (Annex C item 188). |
 | `use` depth | `limitUseDepth` | load; evaluation, step 4 | 8 | Depth of the root definition ([recurrence](#the-static-recurrence)). |
 | `use` occurrences | `limitUseCount` | load; evaluation, step 4 | 4,096 | Uses of the root definition ([recurrence](#the-static-recurrence)). In step 4 also the nodes below the root, counted before each is added ([nodes](#nodes-in-step-4)) (nodes: Annex C item 141). |
 | Ops in step 4 | `limitNodeOps` | evaluation, step 4 | 1,000,000 | NodeOps of the instance: the ops, inputs and values that the walks of step 4 go over, on every node, the root too, counted before a node is added ([nodes](#nodes-in-step-4)) (Annex C item 141). |
@@ -96,7 +96,7 @@ it emits no record of its own where it stands, only within its boolean's `operan
 
 ### Counting at intake
 
-Annex C items 161 to 163, and 164, which is provisional.
+Annex C items 161 to 164.
 
 * An IFCX file is UTF-8 without a byte order mark. One that is not valid UTF-8, anywhere, or that starts with the
   bytes EF BB BF is the validation error `fileEncoding` of the file, which is not rendered. A reader does not
@@ -189,8 +189,8 @@ An instance's failure ends its charges. What a tool evaluates past it, such as t
 failed one, charges the file nothing, so it cannot make the instance pending
 ([Canonical order](evaluation.md#canonical-order)).
 
-Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64). The maintainer decided the
-first on 2026-12-22, and the other three are provisional:
+Four more points ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 64), decided
+2026-12-22 (maintainer):
 
 * an instance that fails or is not evaluable keeps what it charged, the charge that exceeded its
   instance limit included;
@@ -395,7 +395,7 @@ its ops.
 * E(d) is what each placement of d reads again, shared or not: its `inputs`, its `tables` that name a
   `package`, and its inline tables that [check its values](value-resolution.md#tables-that-check-themselves),
   each with the inputs it compares, an input once for each table that compares it. A table without such an input
-  counts nothing (provisional, Annex C item 153). M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
+  counts nothing (Annex C item 153). M(o) is the entries in the `values` of the slot value in effect for the slot that o names,
   those of a slot value nested in them not included. [Op weights](#op-weights) gives what each counts.
   The root pays no E, as nothing places it (Annex C item 142).
 
@@ -748,7 +748,7 @@ node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
 
 [vectors/intake.json](vectors/intake.json) holds the vectors of the checks an IFCX reader makes before it
 parses a file: the intake limits, `limitJsonDepth` on an embedded supplied mesh, the member names that
-occur twice (`duplicateMember`, Annex C item 161) and the encoding (`fileEncoding`, provisional,
+occur twice (`duplicateMember`, Annex C item 161) and the encoding (`fileEncoding`,
 Annex C item 164). It is strict JSON with one case per
 line. Some files are hundreds of megabytes, so a case states a recipe and the runner builds the bytes.
 

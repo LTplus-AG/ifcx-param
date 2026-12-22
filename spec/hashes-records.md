@@ -286,7 +286,7 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 ### Record shape
 
-Provisional ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 190). A reader checks a derived record
+Decided 2026-12-22 (maintainer, [Annex C](../docs/spec-sketch.md#annex-c-open-items) item 190). A reader checks a derived record
 from the record alone, before its ports. The first member at fault, in name order by UTF-16 code units, is
 the validation error `recordShape` of the node, with `attribute` `ifcxparam::derived` and `pointer` `/<member>`.
 A missing member is in its place in that order. `pointer` names nothing within the member, and is empty when the

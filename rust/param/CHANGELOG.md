@@ -35,22 +35,22 @@
 - `Evaluation::check_children` checks that the generated children in a file store the values their use sites
   give, and gives a `childValue` for each key that is not so. `Diagnostic` has a new member `node`, the path of
   the node an error is on. npm: `document.checkChildren(path, nodes, values, options)`. The Python wheel has no
-  such function yet (`spec/value-resolution.md`, Generated children; provisional, Annex C item 187).
+  such function yet (`spec/value-resolution.md`, Generated children; Annex C item 187).
 - **Breaking:** `CompositionError::Unsupported` is gone. Two `*Type` edges at one node, an edge to a node that is
   not there and `inherits` past 8 levels are errors of the file now, `typeAmbiguous`, `inheritsMissing` and
   `limitInherits`, in the new `CompositionError::Invalid`, which holds an `EdgeError` for each. They were
-  `unsupported`, which says nothing about the file (provisional, Annex C item 188).
+  `unsupported`, which says nothing about the file (Annex C item 188).
 - `definition`: an object in place of a typed literal that is none, such as `{"enum": "E"}`, is reported at the
   member at fault of the literal whose member names it has, else at the object. It was always reported as if a
-  quantity were meant, at `/q` (`spec/evaluation.md`, Literals that are objects; provisional, Annex C item 189).
+  quantity were meant, at `/q` (`spec/evaluation.md`, Literals that are objects; Annex C item 189).
 - `definition::check_record` checks the stored form of a derived record, `recordShape`, and gives a
   `RecordIssue` at each member at fault. `PortIssue` is another name of that type now (`spec/hashes-records.md`,
-  Record shape; provisional, Annex C item 190).
+  Record shape; Annex C item 190).
 - **Breaking:** `limitCost` counts, for each placed `use`, the inline tables of its definition that compare an
   input, and the inputs they compare. A document just within the limit may now fail to load. The watchdog on
-  table scans no longer counts that work (`spec/limits.md`; provisional, Annex C item 153).
+  table scans no longer counts that work (`spec/limits.md`; Annex C item 153).
 - `conformance`: a part of an intake case may be bytes, `{"hex"}`, and a case may expect `fileEncoding`, for a file
-  that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; provisional, Annex C
+  that is not UTF-8 or starts with a byte order mark (`spec/limits.md`, Counting at intake; Annex C
   item 164). The crate reads text, so the check is the host's. `hashes.json` is at 261, `intake.json` at 128,
   `load.json` at 136, `limits.json` at 125 and `resolution.json` at 496.
 - **Breaking:** an object whose values are those of another row than the one its type node names is `rowMismatch`, and

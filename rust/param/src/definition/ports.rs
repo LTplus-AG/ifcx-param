@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The checks of a stored derived record, for a reader that has no definition or no evaluator: its
-//! shape (`spec/hashes-records.md`, Record shape; provisional, Annex C item 190) and its ports (Port
+//! shape (`spec/hashes-records.md`, Record shape; Annex C item 190) and its ports (Port
 //! digest; item 146).
 
 use std::collections::{BTreeMap, BTreeSet};

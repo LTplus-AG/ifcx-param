@@ -78,7 +78,7 @@ from several levels up is held by the node that has it as an own attribute; ever
 names that node.
 
 Composition follows `inherits` edges at most 8 deep, counted from the occurrence. Three faults of the edges
-leave nothing to resolve (provisional, Annex C item 188):
+leave nothing to resolve (Annex C item 188):
 
 | Code | The edges | Reported on |
 |---|---|---|
@@ -392,7 +392,7 @@ writer rewrites them with the child's other outputs ([no partial writes](evaluat
 
 A validator that evaluates the instance checks each child in the file, at its
 [generated path](transforms-identity.md#generated-identity), and the children of that child in turn
-(provisional, Annex C item 187):
+(Annex C item 187):
 
 1. **The definition.** The child's own `ifcxparam::ref` is the pin of the definition that the use places. When
    it is missing or another, `childValue` is on that key, and the value and slot keys of this child are not compared.
