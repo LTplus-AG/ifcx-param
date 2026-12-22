@@ -4,7 +4,8 @@
 
 //! `limitRecordText` counts what the record form holds as `path`, `material` and `part`
 //! (`spec/limits.md`, Counting record text): of the operands and copies in booleans, the union that
-//! stands for a group, an envelope, a use that is not shared and shared children, a hidden one too.
+//! stands for a group, an envelope, a use that is not shared and shared children. The record of a hidden
+//! block counts nothing.
 //! `file-limits.json` has the same limit at long use sites.
 
 mod common;
@@ -89,44 +90,41 @@ fn the_limit_counts_the_text_of_every_record() {
     let mut ops = joined("g", &["u"], "own");
     ops.push(block("c", r#""material": "= own","#));
     let leaf = definition("leaf", &own, "", &ops);
+    let plain = definition("plain", &own, "", &ops[ops.len() - 1..]);
     let placed = using("w", "leaf", "");
     let repeat = format!(
         r#"{{"op": "repeat", "id": "q", "index": "i", "count": 2, "max": 2,
         "key": "= format(i, \"0\")", "keyKind": "ordinal", "body": {placed}}}"#
     );
     let mid = definition("mid", &own, "", &[repeat]);
-    let bundle = [("leaf", leaf), ("mid", mid)];
+    let bundle = [("leaf", leaf), ("mid", mid), ("plain", plain)];
 
     let inputs = ["both", "long", "fine"].map(material).join(", ");
     let front = block("front", r#""kind": "installation","#);
     let front = front.replacen(r#""id": "front","#, "", 1);
     let interface = format!(r#""interface": {{"envelopes": {{"front": {front}}}}},"#);
-    let root = |emit: bool| {
-        let mut ops = joined("g", &["u", "v"], "both");
-        let long = block("c", r#""material": "= long","#);
-        ops.push(format!(
-            r#"{{"op": "repeat", "id": "r", "index": "i", "count": {BLOCKS}, "max": {BLOCKS}, "body": {long}}}"#
-        ));
-        ops.push(block("d", r#""material": "= fine","#));
-        ops.push(using("n", "mid", ""));
-        ops.push(using("s", "mid", r#""shared": true,"#));
-        let hidden = format!(r#""shared": true, "emit": {emit},"#);
-        ops.push(using("t", "leaf", &hidden));
-        load(&definition("root", &inputs, &interface, &ops), &bundle).expect("loads")
-    };
-    let [drawn, hidden] = [true, false].map(root);
+    let mut ops = joined("g", &["u", "v"], "both");
+    let long = block("c", r#""material": "= long","#);
+    ops.push(format!(
+        r#"{{"op": "repeat", "id": "r", "index": "i", "count": {BLOCKS}, "max": {BLOCKS}, "body": {long}}}"#
+    ));
+    ops.push(block("d", r#""material": "= fine","#));
+    ops.push(using("n", "mid", ""));
+    ops.push(using("s", "mid", r#""shared": true,"#));
+    ops.push(using("t", "leaf", r#""shared": true,"#));
+    ops.push(using("h", "plain", r#""emit": false,"#));
+    let root = load(&definition("root", &inputs, &interface, &ops), &bundle).expect("loads");
     // `n` characters more, which JSON escapes, in the material of each block of the repeat, and in that of
     // the block after it `m` characters of four bytes and `x` of one.
-    let evaluate = |emit: bool, [n, m, x]: [usize; 3]| {
+    let evaluate = |[n, m, x]: [usize; 3]| {
         let (long, wide, short) = (r#"\""#.repeat(n), "\u{1f600}".repeat(m), "x".repeat(x));
         let given = format!(
             r#"{{"both": {{"ref": "b"}}, "long": {{"ref": "m{long}"}}, "fine": {{"ref": "o{wide}{short}"}}}}"#
         );
-        let root = if emit { &drawn } else { &hidden };
         let profile = ["Body", "Clearance"].map(String::from);
         root.definition().evaluate(&object(&given), &profile)
     };
-    let bytes = |more| record_text(&evaluate(true, more).expect("evaluates"));
+    let bytes = |more| record_text(&evaluate(more).expect("evaluates"));
     let least = bytes([0, 0, 0]);
     assert_eq!(bytes([1, 1, 1]), least + 2 * BLOCKS + 4 + 1);
     let (n, rest) = (
@@ -135,14 +133,11 @@ fn the_limit_counts_the_text_of_every_record() {
     );
     let (m, x) = (rest / 4, rest % 4);
     assert_eq!(bytes([n, m, x]), LIMIT);
-    // The records of the hidden child, which no record form lists, count the same.
-    for emit in [true, false] {
-        assert!(evaluate(emit, [n, m, x]).is_ok(), "emit: {emit}");
-        let code = "limitRecordText";
-        assert_eq!(
-            evaluate(emit, [n, m, x + 1]).err(),
-            Some(Failure::Limit { code }),
-            "emit: {emit}, one byte more"
-        );
-    }
+    // The record form does not list the block of the hidden use, and its text does not count.
+    let code = "limitRecordText";
+    assert_eq!(
+        evaluate([n, m, x + 1]).err(),
+        Some(Failure::Limit { code }),
+        "one byte more"
+    );
 }

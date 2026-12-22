@@ -241,7 +241,8 @@ fn errors_past_the_cut_of_a_path_are_told_apart() {
     assert_eq!((found.len(), found.total()), (400, 400));
 }
 
-/// The paths of the load errors of a canonical document with `members`.
+/// The load errors of a canonical document with `members`: the path of each, after its code when
+/// that is not `load`.
 fn canonical_errors(members: &str) -> Vec<String> {
     let text = format!(
         r#"{{"form": "canonical", "kind": "definition", "language": "ifcx-param/1.0", {members}}}"#
@@ -260,11 +261,11 @@ fn one_mistake_of_a_canonical_document_is_one_error() {
             "#/enums/E/1/id",
         ),
         (r#""enums": {"E": [{"id": "a"}, 5]}"#, "#/enums/E/1"),
-        (r#""label": {"en": "e\u0301"}"#, "#/label/en"),
+        (r#""label": {"en": "e\u0301"}"#, "notNfc #/label/en"),
         // The first in a declaration.
         (
             r#""enums": {"E": [{"id": "a", "code": "e\u0301"}, {"id": "b", "code": "e\u0301"}]}"#,
-            "#/enums/E/0/code",
+            "notNfc #/enums/E/0/code",
         ),
         (
             r#""tables": {"t": {"keys": [], "columns": {"c": {"role": "lookup", "type": "integer"}, "d": 5}, "rows": {}}}"#,
@@ -278,7 +279,7 @@ fn one_mistake_of_a_canonical_document_is_one_error() {
     let found = canonical_errors(&format!(r#"{head}, "class": 5, {ifc}"#));
     assert_eq!(found, ["#/class"]);
     let id = r#""id": "example.org/e\u0301", "version": "1.0.0""#;
-    assert_eq!(canonical_errors(&format!("{id}, {proxy}")), ["#/id"]);
+    assert_eq!(canonical_errors(&format!("{id}, {proxy}")), ["notNfc #/id"]);
     // A document in neither form.
     let text = r#"{"form": "sauce", "kind": "definition", "enums": {"E": ["a"]}}"#;
     assert_eq!(errors(text, &[]), ["load #/form"]);

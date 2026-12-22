@@ -1233,11 +1233,11 @@ fn dependencies_are_computed_not_read() {
         "handle pair, 1.0.0 and 1.1.0 at two sites",
         "handle pair, 1.0.0 and 1.0.1 at two sites",
         "two supplied meshes, one placed twice",
-        "supplied meshes hidden, not reached and in a hidden shared child",
+        "supplied meshes hidden, not reached and in a hidden use",
         "supplied meshes of a drawn shared child",
         "supplied meshes of a non-shared use, of its entry only",
-        "supplied meshes of a shared child in a hidden use, both entries",
-        "supplied meshes of a shared child in a hidden one, Body only",
+        "supplied meshes of a hidden use, of its entry only",
+        "supplied meshes beside a shared child with a shared child",
     ] {
         assert!(
             passed.contains(&format!("dependencies/{name}")),

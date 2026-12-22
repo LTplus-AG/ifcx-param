@@ -406,16 +406,6 @@ impl Evaluation {
         &self.children
     }
 
-    /// Adds to `into` every supplied mesh this evaluation resolved, those of its shared children
-    /// included.
-    pub(super) fn resolved(&self, into: &mut BTreeMap<String, Arc<Mesh>>) {
-        let meshes = self.meshes.iter();
-        into.extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
-        for (_, child) in self.children.values() {
-            child.resolved(into);
-        }
-    }
-
     /// The identity of each of [`Evaluation::shared_children`], by use site, under the node at
     /// `parent_path`: this instance's own path, as the file writes it. A child's own children
     /// take its [`GeneratedChild::path`], so two sites of one definition share no identity

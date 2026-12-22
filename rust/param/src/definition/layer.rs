@@ -193,9 +193,13 @@ impl Evaluation {
             .collect()
     }
 
-    /// Every supplied mesh this evaluation and its shared children resolved, by digest.
+    /// Adds to `into` every supplied mesh this evaluation and its shared children resolved, by digest.
     pub(crate) fn supplied_meshes(&self, into: &mut BTreeMap<String, Arc<Mesh>>) {
-        self.resolved(into);
+        let meshes = self.meshes.iter();
+        into.extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
+        for (_, child) in self.shared_children().values() {
+            child.supplied_meshes(into);
+        }
     }
 
     /// The default URI of each baked child whose material is one, which inherits no material node
