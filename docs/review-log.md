@@ -68,9 +68,10 @@ The code and outputs of these runs are not published, and none is an outside rev
 
 - No second evaluator has run the [conformance suite](../npm/README.md#conformance-suite). Only the
   [reference evaluator](../rust/param/README.md) has.
-- wasm32: no geometry bake has run there. The reference math library has (the M0 experiment,
-  [research note 09](research/09-maths-library-experiment.md), and its tests in CI), and ifc-lite's
-  geometry calls ran on fixed cases in
+- wasm32: no cut by a real kernel has run there from this repository. CI runs every test of the crate on
+  `wasm32-wasip1`, and the wall basin, the lever handle and the catalog products bake there to their stored
+  meshes. The tests of `difference` and `union` have a stand-in for the kernel. ifc-lite's geometry calls ran on
+  fixed cases in
   [ifc-lite#13003](https://github.com/LTplus-AG/ifc-lite/pull/13003).
 - The opening of the casement example has not been exported to IFC: openings are v1.1.
 - The buildingSMART validation service itself, the website, has not been run on any export: only its checks were, locally.
