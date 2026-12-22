@@ -451,6 +451,23 @@ test('param_cases shows how a case differs', () => {
   assert.deepEqual(r.cases[0].expected.derived.wasteY, { q: '-0.21', u: 'm' });
 });
 
+test('param_cases names the right form of a quantity expected as a bare number', () => {
+  const key = 'org.example::prop::R/S';
+  const run = (expect) => t.param_cases({ doc: source({
+    derived: { one: { type: 'dimensionless', expr: '= 1.0' }, n: { type: 'integer', expr: '= 1' } }, properties: { [key]: '= 0.35' }, flex: [{ values: {}, expect }],
+  }) });
+  ok(run({ derived: { one: { q: '1', u: '1' }, n: 1 }, properties: { [key]: { q: '0.35', u: '1' } } }));
+  const { ok: passes, cases: [c] } = run({ derived: { one: 1, n: 2 }, properties: { [key]: 0.35 } });
+  assert.equal(passes, false);
+  assert.deepEqual(c.warnings.map((w) => w.path), ['/derived/one', '/properties/org.example::prop::R~1S'].map((at) => `#/flex/0/expect${at}`));
+  assert.match(c.warnings[1].message, /\{"q": "0\.35", "u": "1"\} if it is dimensionless/);
+  assert.equal(run({ derived: { n: 2 } }).cases[0].warnings, undefined);
+  // A bare fraction in `derived` is no literal of any type, so the document does not load.
+  const [load] = run({ derived: { one: 0.35 } }).diagnostics;
+  assert.equal(load.diagnostic.path, '#/flex/0/expect/derived/one');
+  assert.match(load.hint, /\{"q": "0\.35", "u": "1"\}/);
+});
+
 test('param_preview gives ops, counts, bounds and partition, and no mesh', () => {
   const r = ok(t.param_preview({ doc: basin }));
   assert.equal(r.unit, 'mm');
@@ -592,6 +609,7 @@ test('a hint depends on the place', () => {
   assert.notEqual(hintFor('load', '#/inputs/a/default'), general);
   const literal = hintFor('load', '#/flex/0/expect/derived/pitch');
   assert.match(literal, /^An expected value is a typed literal/);
+  assert.match(literal, /\{"q": "0\.35", "u": "1"\}/);
   const schema = JSON.parse(readFileSync(new URL('../../spec/schemas/definition-source-1.schema.json', import.meta.url), 'utf8'));
   const members = schema.$defs.flexCase.properties.expect.properties;
   const [list] = hintFor('load', '#/flex/0/expect/geometry').split('. ');

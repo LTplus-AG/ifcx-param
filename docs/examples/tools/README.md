@@ -178,7 +178,9 @@ recomputes, with the preimages in [Hashes and records](../../../spec/hashes-reco
 paths and project child names, canonical form and identity fields, and that each embedded document
 passes the load rules above unchanged (lowering is a fixed point on it); lookup packages resolved
 and their digests in `dependencies.packages` and `sourceHash`; flex cases of every embedded
-definition, with the context each case states; every baked node's `outputDigest`, content path and
+definition, with the context each case states, and the `values` of its slot defaults against the
+inputs of a candidate the file embeds (names, types and units; not `slotBound`, `slotClass` or
+`slotRequires`); every baked node's `outputDigest`, content path and
 non-empty mesh; baked child edges against each record's `outputDigest` map, in both directions;
 baked child names within the effective bake profile (`Void` allowed); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
@@ -231,7 +233,7 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That an instance whose first evaluation failed carries the `failed` marker.
 - Strings: encoding for export or display, lone surrogates outside embedded documents, bidi
   controls. Two project nodes, two documents with one `id@version`, and the content of
-  `ifcxparam::stale` and of slot `values`.
+  `ifcxparam::stale` and of stored slot `values`.
 - Nested use sites: it does not expand a non-shared `use`. A child named through one (`~` in
   the name) fails with "cannot resolve nested child name", and a non-shared `use` whose
   definition is not embedded or generates children fails with "cannot check generated

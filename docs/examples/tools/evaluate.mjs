@@ -4,8 +4,8 @@
 
 // A small evaluator over canonical ASTs for the scalar parts of the examples, flex cases and ports.
 import { jcs, own } from './canon.mjs';
-import { VALUE_TYPES, norm, rangeStepError, si } from './units.mjs';
-import { combineDims, ifcAttributes, ifcValueError, scaleDim } from './types.mjs';
+import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
+import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, propExpr } from './lower.mjs';
 
 // Unset rule: a missing value key or null cell leaves an input unset. Reading it gives its declared
@@ -304,19 +304,41 @@ export function checkValues(doc, given) {
 }
 // Why a flex case's value `lit` is no typed literal of input type `t` (spec-sketch.md, Flex cases):
 // `valueType`, `enumMember` or null. A material is `{uri}` or the bare URI. A slot value's own
-// `values` are its candidate's to judge. The later types have no literal yet (Annex C item 37).
+// `values` are its candidate's to judge (`slotValueErrors`). The later types have no literal yet
+// (Annex C item 37).
 export function literalError(doc, t, lit) {
   const has = (...keys) => isPlainObject(lit) && Object.keys(lit).sort().join() === keys.join();
   const enumerated = () => (doc.enums[t.enum].some((m) => m.id === lit.member) ? null : 'enumMember');
   if (isPlainObject(t) && 'enum' in t) return has('enum', 'member') && lit.enum === t.enum && typeof lit.member === 'string' ? enumerated() : 'valueType';
   const dim = own(VALUE_TYPES, t)?.dim;
-  const fits = dim ? has('q', 'u') && typeof lit.q === 'string' && own(VALUE_TYPES, t).units.includes(lit.u)
+  const fits = dim ? has('q', 'u') && own(VALUE_TYPES, t).units.includes(lit.u) && converts(lit)
     : t === 'integer' ? Number.isSafeInteger(lit)
       : t === 'boolean' || t === 'string' ? typeof lit === t
         : t === 'material' ? typeof (has('uri') ? lit.uri : lit) === 'string'
           : isPlainObject(t) && 'slot' in t ? isPlainObject(lit) && 'definition' in lit && 'digest' in lit : true;
   return fits ? null : 'valueType';
 }
+// Whether the quantity literal `lit` converts to a finite double.
+const converts = (lit) => { try { si(lit); return true; } catch { return false; } };
+// The members of a slot value's `values`, as a slot `default` or a flex case writes them, that are no
+// scalar literal of the input of `candidate` they name (value-resolution.md, Slots and nested
+// values): a list of {code, pointer}.
+export const slotValueErrors = (candidate, values) => Object.entries(values || {}).flatMap(([k, v]) => {
+  const t = own(candidate.inputs, k)?.type;
+  const code = t === undefined ? 'undeclaredKey' : t === 'material' || t.slot ? 'valueType' : literalError(candidate, t, v);
+  return code ? [{ code, pointer: `/values/${k}` }] : [];
+});
+// The type a literal has by its form, as `typeOf` writes it: a JSON number is an integer, never a
+// quantity, and a quantity may have a compound unit. Undefined for what is no literal.
+const literalType = (lit) => {
+  if (typeof lit === 'number') return 'integer';
+  if (!isPlainObject(lit)) return typeof lit;
+  return 'q' in lit ? unitOf(lit.u)?.[2] : 'enum' in lit ? { enum: lit.enum } : undefined;
+};
+// What is wrong with `lit` as the expected literal of a value of type `t` (spec-sketch.md, Flex
+// cases), or null. A type that is pending (types.mjs) is not judged.
+const expectedError = (lit, t) => (t === null || jcs(literalType(lit) ?? null) === jcs(t) ? null
+  : `${jcs(lit)} is not a literal of the value's type${typeof lit === 'number' ? '; a quantity has a unit, as {"q": "0.35", "u": "1"} for a dimensionless one' : ''}`);
 // Flex cases compared bit-exact: an expected quantity is a decimal that round-trips the evaluated double.
 // "geometry": "none" holds exactly when evaluation ends in an error: a rejected value, a failed `error`
 // check, or an error reaching a port, a property or an `ifc.occurrence` attribute. `error` names the
@@ -354,7 +376,9 @@ export function runFlex(doc, packages = {}) {
           if (!Object.hasOwn(doc.derived || {}, id)) continue;
           const w = attempt(`derived ${id}`, () => si(want));
           const got = attempt(`derived ${id}`, () => r.read(id), (err) => problems.push(`${id}: ${err.message}`));
-          if (w && got && !Object.is(w[0], got[0])) problems.push(`${id}: expected ${w[0]}, computed ${got[0]}`);
+          if (!w || !got) continue;
+          const wrong = Object.is(w[0], got[0]) ? attempt(`derived ${id}`, () => expectedError(want, typeOf({ op: 'ref', args: [id] }, doc)))?.[0] : `expected ${w[0]}, computed ${got[0]}`;
+          if (wrong) problems.push(`${id}: ${wrong}`);
         }
         // A check whose expression raised an evaluation error compares as failed, with severity error.
         for (const [id, want] of Object.entries(wantChecks)) if (own(r.checks, id) !== want) {
@@ -386,9 +410,13 @@ export function runFlex(doc, packages = {}) {
         if (!empty(c.expect.ports) || !empty(expected)) problems.push('evaluation ended in an error, so no ports or properties are written, but the case expects some');
       } else if (evaluated) {
         if (c.expect.ports !== undefined && jcs(ports) !== jcs(c.expect.ports)) problems.push(`ports: expected ${jcs(c.expect.ports)}, computed ${jcs(ports)}`);
+        // Typing reads the columns of a table from its package.
+        const typed = { ...doc, tables: { ...doc.tables, ...packages } };
         for (const [k, want] of Object.entries(expected)) {
           const w = attempt(`property ${k}`, () => si(want));
-          if (w && Object.hasOwn(properties, k) && !Object.is(w[0], own(properties, k))) problems.push(`property ${k}: expected ${w[0]}, computed ${own(properties, k)}`);
+          if (!w || !Object.hasOwn(properties, k)) continue;
+          const wrong = Object.is(w[0], own(properties, k)) ? attempt(`property ${k}`, () => expectedError(want, typeOf(propExpr(doc.properties[k]), typed)))?.[0] : `expected ${w[0]}, computed ${own(properties, k)}`;
+          if (wrong) problems.push(`property ${k}: ${wrong}`);
         }
       }
       if ((c.expect.error ?? null) !== (raised ?? null)) problems.push(`expected error ${c.expect.error ?? 'none'}, got ${raised ?? 'none'}`);

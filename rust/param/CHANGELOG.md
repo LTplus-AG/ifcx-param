@@ -11,7 +11,16 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   `Resolve::exhausted`.
 - `BakedChild::attributes` is gone. Read `mesh` and `envelope`, or call `to_attributes()` for the same
   JSON values or `write_attributes(out)` for their RFC 8785 text.
+- A flex case that expects a quantity as a bare number fails. Write `{"q": "0.35", "u": "1"}` for
+  a dimensionless value and `{"q": "2", "u": "m"}` for a length.
 
+- **Breaking:** `document`: a flex case's `expect.derived` and `expect.properties` take a quantity as
+  `{q, u}` only (`spec/types-numerics.md`, Units of an input's literals). The cases refused from now
+  on, each with the mismatch at that member, are those of a definition that expects a bare number
+  for a dimensionless value, such as `0.35` in `properties` or `1` in either, and those that expect
+  a property as an AST node, such as `{"op": "lit", "args": [0.35, {}]}`. Such a case passed when
+  the number was the value. The definition still loads; a bare fraction in `derived` already failed
+  the wire schema. An `integer` is a bare number as before.
 - **Breaking:** `definition`: a `BakedChild` keeps its mesh packed, as `mesh`, and is hashed and
   written from it. A bake near `limitOutput` built JSON values of hundreds of MiB, which trapped a
   memory-capped wasm module. `to_attributes` builds those values on request. Digests are the same.

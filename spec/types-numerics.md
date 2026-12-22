@@ -149,7 +149,13 @@ A cell of a `lookup` or `property` column and any expression position, such as a
 `values`, an `ifc` value or a property, take every unit of the dimension, compounds included:
 `{"q": "1200", "u": "N/mm2"}` is a pressure there.
 
-A bare JSON number is an integer, never a quantity, in an input's own literals and in a table cell.
+What a flex case expects of a derived value or property, in `expect.derived` and
+`expect.properties`, is a literal of that value's type and takes every unit of the dimension too.
+
+A bare JSON number is an integer, never a quantity, in an input's own literals, in a table cell and
+in `expect.derived` and `expect.properties` (provisional,
+[Annex C](../docs/spec-sketch.md#annex-c-open-items) item 55). `expect.ports` holds stored values, a
+quantity as its SI number.
 So for a `dimensionless` input's `default`:
 
 | Written | Result |
