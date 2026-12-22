@@ -1457,14 +1457,19 @@ fn shared_mesh_failures_follow_parent_then_use_site_order() {
         let own = &own[1..own.len() - 1];
         let ops = format!("[{}, {}, {own}]", shared(1, "z"), shared(2, "a"));
         let doc = load(&definition("root", &ops), &[leaf()]).expect("loads");
-        let given = BTreeMap::from([("w".to_string(), Value::Number(1e303))]);
+        let mat = parse(r#"{"ref": "steel"}"#).unwrap();
+        let far = Value::Number(1e303);
+        let given = BTreeMap::from([("mat".to_string(), mat), ("w".to_string(), far)]);
         doc.definition().evaluate(&given, &[]).expect("evaluates")
     };
     for (n, prefix) in ["#", "z#", "a#"].iter().enumerate() {
-        let Err(BakeError::Evaluation { path, .. }) = eval(n).bake(&mut NoKernel) else {
-            panic!("expected nonFinite")
-        };
-        assert!(path.starts_with(prefix), "{path}");
+        match eval(n).bake(&mut NoKernel) {
+            Err(BakeError::Evaluation { code, path }) => {
+                assert_eq!(code, "nonFinite");
+                assert!(path.starts_with(prefix), "{path}");
+            }
+            other => panic!("expected nonFinite, got {other:?}"),
+        }
     }
     let bake = eval(3).bake(&mut NoKernel).unwrap();
     assert_eq!(bake.children().len(), 1);
