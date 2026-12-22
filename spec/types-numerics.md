@@ -171,6 +171,19 @@ and [`round`](builtins.md#rounding) or `floor` makes an integer of it. Values st
 SI numbers for these types as for every quantity
 ([Stored values](../docs/spec-sketch.md#stored-values)), so 0.35 is stored as `0.35`.
 
+### The unit a value is shown in
+
+A `displayUnit` names the unit in which an editor or a schedule shows a value. It changes no value and no
+[evaluation digest](hashes-records.md#document-digests); the document digest covers it, as it covers every byte. It
+stands on an input, on a property written as an object, and on a `property` column of an inline table or a data
+package. The value MUST be a quantity, and the unit, named, compound or `1`, MUST have its dimension: that of
+the type of the input or column, or of the property's expression. A `dimensionless` value takes a unit of
+dimension `{}`: `1`, or a compound that cancels out, such as `mm/m`. Anything else is a load error at the
+`displayUnit`. An `integer` is a count and takes none, not even `1`, and neither does a string, a boolean, an enum
+member, a material or a slot value ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 198).
+
+A `displayUnit` need not be one of the [units its input's literals take](#units-of-an-inputs-literals).
+
 ### Temperatures
 
 `K` is the only temperature unit, and a `K` value is a temperature difference. There is no unit

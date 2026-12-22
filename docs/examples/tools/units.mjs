@@ -64,7 +64,7 @@ export function unitOf(u) {
 // quantity), the IFCX dataType and quantity kind of a generated value schema (IFCX has no kind for
 // some), and the units an input's literals take: the named units of the dimension unless listed.
 const unitsOf = (dim) => [...UNITS].filter(([, u]) => sameDim(u[2], dim)).map(([name]) => name);
-const sameDim = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, e]) => b[k] === e);
+export const sameDim = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, e]) => b[k] === e);
 const quantityType = (dim, quantityKind, units = unitsOf(dim)) => ({ dim, dataType: 'Real', ...(quantityKind && { quantityKind }), units });
 export const VALUE_TYPES = {
   length: quantityType({ m: 1 }, 'Length'), angle: quantityType({ rad: 1 }, 'Plane angle'),

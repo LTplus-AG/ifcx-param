@@ -47,7 +47,7 @@ const VECTORS: &[Vectors] = vectors![
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
     ("limits.json", Limits, 125, 125),
-    ("load.json", Load, 134, 134),
+    ("load.json", Load, 138, 138),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
     ("numerics.json", Expressions, 185, 185),
@@ -1397,6 +1397,30 @@ fn trig_entries_are_the_reference_library() {
                     && fails("no digest", h)
         ),
         "{got:?}"
+    );
+}
+
+/// A `bakeProfileDigest` case waits for a definition the vectors do not hold, and fails without a digest.
+#[test]
+fn a_bake_profile_case_without_a_digest_fails() {
+    let digest =
+        r#", "digest": "sha256-44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a""#;
+    let case = |digest: &str| {
+        let case = format!(
+            r#""bakeProfileDigest": [{{"name": "a", "definition": "example.org/none@1.0.0",
+                "bakeProfile": {{"representations": ["Body"]}}, "preimage": {{}}, "bytes": "{{}}"{digest}}}]"#
+        );
+        let file = hashes_file("", "").replace(r#""bakeProfileDigest": []"#, &case);
+        outcomes(Kind::Hashes, &file)
+    };
+    let (stated, left_out) = (case(digest), case(""));
+    assert!(
+        matches!(&stated[..], [Wait(NotYet::Definition)]),
+        "{stated:?}"
+    );
+    assert!(
+        matches!(&left_out[..], [f] if fails("digest", f)),
+        "{left_out:?}"
     );
 }
 

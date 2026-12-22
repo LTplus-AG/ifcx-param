@@ -1924,6 +1924,8 @@ mod hashes {
     /// The effective profile of the case's `bakeProfile` for its definition has the case's digest, whose
     /// preimage is checked against its bytes before.
     fn bake_profile(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        // Read before the case can wait, so that one without a digest fails.
+        let want = text(case, "digest")?;
         let Some(doc) = ctx.docs.get(text(case, "definition")?) else {
             return Ok(Outcome::NotYet(NotYet::Definition));
         };
@@ -1933,7 +1935,7 @@ mod hashes {
         };
         let requested = representations(Some(member(case, "bakeProfile")?));
         let got = definition.bake_profile_digest(&requested);
-        same("bakeProfileDigest", &got, text(case, "digest")?)?;
+        same("bakeProfileDigest", &got, want)?;
         Ok(Outcome::Pass)
     }
 

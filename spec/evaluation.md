@@ -299,8 +299,9 @@ A [data package](../docs/spec-sketch.md#tables-and-data-packages) is loaded in t
    the product and of each accessory counted apart, and no two `property` columns name one property, and
    none a key that the [wire schema](wire-schemas.md) keeps for the writer (Annex C item 170).
    A column's `accessory` names one of `accessories`, and each of
-   those has an `article` column (Annex C item 172). Each row id follows the
-   [id grammar](wire-schemas.md#unknown-members).
+   those has an `article` column (Annex C item 172). The `displayUnit` of a `property` column stands on
+   a quantity and has its dimension ([Types and numerics](types-numerics.md#the-unit-a-value-is-shown-in),
+   Annex C item 198). Each row id follows the [id grammar](wire-schemas.md#unknown-members).
    Each cell names a column and fits its role: a `lookup` or `property` cell is a literal of the
    column's type, and the metadata cells follow the
    [role table](../docs/spec-sketch.md#tables-and-data-packages). The names and members of enums

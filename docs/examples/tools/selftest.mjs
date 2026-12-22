@@ -604,6 +604,17 @@ const direct = [
     { type: 'angle', range: [{ q: '0', u: 'rad' }, { q: '2', u: 'rad' }], step: { q: '15', u: 'deg' } },
   ].every((w) => throws(() => lower({ enums: { A: ['x'], B: ['x'] }, inputs: { w: { optional: true, ...w } } })))
     && !throws(() => lower({ enums: { A: ['x'] }, inputs: { e: { type: { enum: 'A' }, default: { enum: 'A', member: 'x' } }, b: { type: 'boolean', default: false }, w: { type: 'length', optional: true, range: [{ q: '0.4', u: 'm' }, { q: '900', u: 'mm' }], step: { q: '10', u: 'mm' } }, n: { type: 'integer', optional: true, range: [1, 8], step: 1 } } }))],
+  ['a displayUnit stands on a quantity and has its dimension, on an input, a property and a property column', () => {
+    const input = (type, displayUnit) => ({ enums: { A: ['x'] }, inputs: { w: { type, optional: true, displayUnit } } });
+    const prop = (expr, displayUnit) => ({ properties: { 'x::P': { expr, displayUnit } } });
+    const column = (type, displayUnit) => ({ tables: { t: { columns: { a: { role: 'property', type, property: 'x::P', uri: 'https://example.org/p', displayUnit } }, rows: {} } } });
+    const good = [input('length', 'mm.m/m'), input('dimensionless', '1'), input('dimensionless', 'mm/m'), input('volumetricFlow', 'l/min'),
+      prop('= 1 m', 'mm'), prop('= 1.0', '1'), prop('= 2 * 1 m2', 'cm2'), column('pressure', 'N/mm2'), column('dimensionless', '1')];
+    const wrong = [['length', 'm2'], ['length', '1'], ['dimensionless', 'mm'], ['integer', '1'], ['boolean', '1'], ['string', 'mm'], [{ enum: 'A' }, '1']];
+    const bad = [...wrong.flatMap((w) => [input(...w), column(...w)].map((d) => ({ enums: { A: ['x'] }, ...d }))), input('material', 'mm'), input({ slot: 'IfcDoor' }, 'mm'),
+      prop('= 1 m', 'm2'), prop('= 1.0', 'mm'), prop('= 1', '1'), prop('= true', '1'), prop('= "a"', 'mm')];
+    return good.every((d) => !throws(() => lowered(d))) && bad.every((d) => throws(() => lowered(d), /displayUnit/));
+  }],
   ['structural members of inputs and tables are checked; structural plain values pass', () => [
     { type: '= x' }, { type: 'length', optional: ref('b') }, { type: 'length', scope: '= s' }, { type: 'length', schedulable: ref('b') },
     { type: 'length', uri: '= u' }, { type: 'length', portCode: '= c' }, { type: 'length', part: '= x' }, { type: 'length', part: 'w' }, { type: 'length', displayUnit: ref('mm') },
@@ -611,7 +622,7 @@ const direct = [
     { type: 'length', ui: { group: ref('g') } },
   ].every((w) => throws(() => lower({ inputs: { w } })))
     && ['catalog', 'package', 'digest', 'mustMatchRow', 'keys', 'columns'].every((k) => throws(() => lower({ inputs: {}, tables: { t: { [k]: ['= x'] } } })))
-    && lower({ inputs: { w: { type: { slot: 'IfcDoor' }, optional: true, displayUnit: 'mm', ui: { group: 'g', visible: '= true' } } },
+    && lower({ inputs: { w: { type: { slot: 'IfcDoor' }, optional: true, ui: { group: 'g', visible: '= true' } } },
       tables: { t: { keys: ['a'], columns: { a: { role: 'lookup', type: 'length' } }, mustMatchRow: true, rows: {} } } }).doc.inputs.w.ui.visible.op === 'lit'],
   ['an object in an expression position is rejected except a frame, a frame rotation and a mirror plane', () => {
     const block = (extra) => ({ representations: [{ identifier: 'Body', ops: [{ op: 'block', id: 'b', ...extra }] }] });

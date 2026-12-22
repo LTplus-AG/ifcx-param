@@ -118,8 +118,8 @@ pub use type_node::{TypeNode, TypeNodes};
 
 use crate::expr::{
     builtin, dimension, input_literal, is_id, lower_item, nfc, resolve_names, typecheck, Defaults,
-    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Val,
-    AREA, VOLTAGE,
+    Error, ErrorCode, Lit, NameKind, Node, NodeKind, Scope, Span, TableRows, Type, TypeEnv, Unit,
+    Val, AREA, VOLTAGE,
 };
 use crate::hash::{digest, evaluation_projection, value_digest};
 use crate::jcs::{canonical_string, parse_document, Value};
@@ -1740,17 +1740,23 @@ impl Loader<'_> {
                     let message = format!("{key:?} is no key a property may have");
                     self.report(invalid(&path, message));
                 }
-                let (expr, when, pointer) = match v {
+                let (expr, when, shown, pointer) = match v {
                     Value::Object(m) if !self.expression(v) => {
                         self.only(m, &["expr", "displayUnit", "ifcProperty", "when"], &path);
                         let when = m
                             .get("when")
                             .map(|w| self.expr(Some(w), &format!("{path}/when"), &Type::Boolean));
-                        (m.get("expr"), when, format!("{path}/expr"))
+                        let shown = m.get("displayUnit");
+                        (m.get("expr"), when, shown, format!("{path}/expr"))
                     }
-                    v => (Some(v), None, path.clone()),
+                    v => (Some(v), None, None, path.clone()),
                 };
                 let node = self.typed_at(expr, &path, &pointer, None, true);
+                if let (Some(node), Some(_)) = (&node, shown) {
+                    if let Ok(Some(typed)) = typecheck(node, &self.env) {
+                        self.display_unit(shown, &typed.ty, &path);
+                    }
+                }
                 if let (Some(node), Some(when)) = (node, present(when)) {
                     out.push(Output {
                         property: Some(key.clone()),
@@ -2183,6 +2189,7 @@ impl Loader<'_> {
                 default = self.keep(lit);
             }
         }
+        self.display_unit(decl.get("displayUnit"), &ty, path);
         let test = self.value_test(decl, &ty, default.as_ref(), path);
         let instance = match decl.get("scope") {
             None => false,
@@ -2387,6 +2394,23 @@ impl Loader<'_> {
             }
         }
         Some(node)
+    }
+
+    /// Reports the `displayUnit` `stated` of a value at `path` that is no quantity or has another
+    /// dimension (`spec/types-numerics.md`, The unit a value is shown in; provisional, Annex C item
+    /// 198). The schema's check reports one that is no unit.
+    fn display_unit(&mut self, stated: Option<&Value>, ty: &Type, path: &str) {
+        let Some(Value::String(u)) = stated else {
+            return;
+        };
+        let Ok(unit) = Unit::parse(u) else { return };
+        let message = match ty {
+            Type::Quantity(dim) if *dim == unit.dim => return,
+            Type::Quantity(_) => "a unit of another dimension than the value",
+            Type::Integer => "an integer is a count and has no unit",
+            _ => "a value that is no quantity has no unit",
+        };
+        self.report(invalid(&format!("{path}/displayUnit"), message));
     }
 
     /// A polygon's `points`: a list of 2D points, each a list of two lengths, at most

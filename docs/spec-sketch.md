@@ -286,7 +286,8 @@ An input has `type`, and optionally `default`, `range`, `step`, `allowed`, `step
 `ifcProperty` ([Properties and IFC attributes](#properties-and-ifc-attributes)), `label` (localised),
 `description` and `ui`. `ui` holds `enabled` and `visible`, and `group` and `order` for grouping and
 ordering inputs in an editor; no other member ([Annex C](#annex-c-open-items) item 24). Values are stored in SI ([Stored values](#stored-values)); `displayUnit`
-only sets how an editor shows them. A
+only sets how an editor shows them, and has the dimension of the type
+([The unit a value is shown in](../spec/types-numerics.md#the-unit-a-value-is-shown-in)). A
 `step` is positive; zero or a negative step is a load error, and so is one whose SI value rounds
 to 0 ([Range, step and allowed](../spec/value-resolution.md#range-step-and-allowed)). A `default`, `range` bound or `step`
 that is not a literal of the input's type is a load error. Only quantity and integer inputs take
@@ -777,7 +778,7 @@ and every other space, is derived on export, not declared ([Annex C](#annex-c-op
 ### Properties and IFC attributes
 
 `properties` maps a property key to an expression, or to `{expr, displayUnit?, ifcProperty?, when?}`, where
-`displayUnit` is metadata like an input's ([Hashes](../spec/hashes-records.md)). A property whose boolean `when` is false is
+`displayUnit` is metadata like an input's ([Hashes](../spec/hashes-records.md)) and has the dimension of the expression. A property whose boolean `when` is false is
 not evaluated and has no key on any node, and a flex case that expects a value of it fails ([Annex C](#annex-c-open-items) item 165). A writer MUST put the property value on the type
 node when every input it and its `when` read, directly or through derived values or datums (1.1), is type-scoped
 and it reads no context, `handedness` included; otherwise on each instance. A key is one that a `property` column may have
@@ -1712,3 +1713,4 @@ Each item names the section it belongs to.
 195. **Decided 2026-12-22 (maintainer).** An importer refuses an ETIM cable point whose x or y is not zero until the person importing accepts our reading of the axes (item 194). It does not guess, since a mirrored point can still lie on the body ([Reference products](../reference/README.md)).
 196. **Decided 2026-12-22 (maintainer).** ETIM does not say which end of a non-return valve is the inlet. The importer asks once for each manufacturer and ETIM class whether port 1 is, remembers the answer and names it in its report ([Duct valve](../reference/README.md#duct-valve)).
 197. **Decided 2026-12-22 (maintainer).** We read the height of an expansion vessel in an ETIM file as ending at the short stub on top of the body, and the length L1 of the connection as starting there. ETIM does not say so in words, so the importer asks before the first row and refuses the rows until the answer is yes ([Expansion vessel](../reference/README.md#expansion-vessel)).
+198. **Decided 2026-12-22 (maintainer).** A `displayUnit` stands only on a quantity and has the dimension of the value; a `dimensionless` value takes a unit of dimension 1. Anything else is a load error at the `displayUnit`, on an input, on a property and on a `property` column of an inline table or a data package. An `integer` is a count and takes none, not even `1` ([The unit a value is shown in](../spec/types-numerics.md#the-unit-a-value-is-shown-in)). Before, any unit passed, and an editor that trusts it would show a length in `kg`. No example, seed or reference definition breaks it.

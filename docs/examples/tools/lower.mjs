@@ -8,6 +8,7 @@ import { hiddenSharedUses, ofErrors } from './booleans.mjs';
 import { inlineTableErrors, packageErrors } from './packages.mjs';
 import { portErrors } from './ports.mjs';
 import { ifcPropertyErrors } from './ifc-property.mjs';
+import { displayUnitErrors } from './display-unit.mjs';
 import { ifcAttributes, ifcError } from './types.mjs';
 import { BASE_UNITS, MAX_EXPONENT, UNITS, VALUE_TYPES, checkDigits, decimalToDouble, norm, quantity, rangeStepError, si } from './units.mjs';
 
@@ -735,7 +736,7 @@ function loadChecks(d, checkNames) {
     const types = propExpr(p.connectionTypes);
     if (types?.op === 'list') types.args.forEach((a, i) => { if (isLitOf(a, (v) => typeof v === 'string')) https(a.args[0], `interface.ports.${id}.connectionTypes[${i}]`); });
   }
-  for (const { code, path, message } of [...portErrors(d), ...ifcPropertyErrors(d)]) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
+  for (const { code, path, message } of [...portErrors(d), ...ifcPropertyErrors(d), ...displayUnitErrors(d)]) throw Object.assign(new Error(`${path} ${message} (${code})`), { code });
   for (const [id, e] of Object.entries(d.interface?.envelopes || {})) {
     const kind = own(ENVELOPE_KINDS, e.kind);
     if (!kind) throw new Error(`interface.envelopes.${id}: unknown kind ${e.kind}`);
