@@ -318,12 +318,13 @@ read with the front at positive Y, so the mapping of MC000481 turns the sign of 
 unconfirmed ([Readings we work with](#readings-we-work-with)). The importer reports it with each point
 it maps, and refuses a point whose x or y is not zero until its user accepts the reading.
 
-**An existing example to check.** [wall-basin.json](../examples/wall-basin.json) gives
-`tapHoleOffset` the URI of EF011468 "Distance to first tap hole" and checks it against the depth. On
-the [MC000287 drawing][d287] that size (W1) runs along the width; the depth offset is EF011467
-"Length to centre tap hole" (Le2). The example also names CT000001 on its port, which neither bSDD
-nor the Viewer links to MC000287. It declares `etim-mc`, with width on X and depth along -Y,
-so its axes are not the drawing's. Not changed here.
+**An existing example to check.** [wall-basin.json](../examples/wall-basin.json) checks
+`tapHoleOffset` against the depth. It gave it the URI of EF011468 "Distance to first tap hole", which
+runs along the width on the [MC000287 drawing][d287] (W1). Corrected on 2026-12-22 to the depth offset,
+EF011467 "Length to centre tap hole" (Le2). Its waste port also named the connection type CT000001
+"Pipe end". Neither bSDD nor the Viewer links a connection type to MC000287, so since 2026-12-22 the
+port names none. One point is not changed: the example declares `etim-mc`, with width on X and depth
+along -Y, so its axes are not the drawing's.
 
 ## Readings we work with
 

@@ -231,7 +231,7 @@ for (const c of bundle.cases) {
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
   const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
-  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${failed(e)}`);
+  const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
@@ -263,7 +263,7 @@ for (const c of bundle.cases) {
   });
   if (!others.some((e) => Object.hasOwn(e.params, 'missingProperty'))) {
     // One mistake is one error, at the deeper path.
-    const deeper = others.filter((e) => unknown(e) !== undefined).map((e) => `#${e.instancePath}/${unknown(e)}`);
+    const deeper = others.filter((e) => unknown(e) !== undefined).map((e) => `#${e.instancePath}/${token(unknown(e))}`);
     const found = [...tableErrors(c).filter(({ path }) => !deeper.some((d) => d.startsWith(`${path}/`))).map((e) => `${e.code} ${e.path}`), ...deeper.map((path) => `load ${path}`)].sort();
     const listed = c.expect.filter((d) => isPackage(c.document) || d.path.startsWith('#/tables/')).map((d) => `${d.code} ${d.path}`).sort();
     ok(isDeepStrictEqual(listed, found), `case ${id}: the errors of tables and packages are ${JSON.stringify(found)}`);

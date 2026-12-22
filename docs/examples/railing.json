@@ -13,8 +13,10 @@
               "default": { "start": [{"q": "0", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}],
                            "segments": [ { "kind": "line", "end": [{"q": "4", "u": "m"}, {"q": "0", "u": "m"}, {"q": "0", "u": "m"}] } ] } },
     "height": { "type": "length", "default": {"q": "1000", "u": "mm"}, "label": {"en": "Railing height"} },
-    "maxPostSpacing": { "type": "length", "default": {"q": "1200", "u": "mm"}, "label": {"en": "Maximum post spacing"} },
-    "maxBalusterGap": { "type": "length", "default": {"q": "110", "u": "mm"}, "label": {"en": "Maximum clear gap"} },
+    "maxPostSpacing": { "type": "length", "default": {"q": "1200", "u": "mm"},
+                        "range": [{"q": "300", "u": "mm"}, {"q": "3000", "u": "mm"}], "label": {"en": "Maximum post spacing"} },
+    "maxBalusterGap": { "type": "length", "default": {"q": "110", "u": "mm"},
+                       "range": [{"q": "20", "u": "mm"}, {"q": "300", "u": "mm"}], "label": {"en": "Maximum clear gap"} },
     "postSize": { "type": "length", "default": {"q": "50", "u": "mm"}, "label": {"en": "Post size"} },
     "balusterDia": { "type": "length", "default": {"q": "16", "u": "mm"}, "label": {"en": "Baluster diameter"} },
     "handrailDia": { "type": "length", "default": {"q": "42.4", "u": "mm"}, "label": {"en": "Handrail diameter"} },
@@ -33,6 +35,10 @@
   "checks": {
     "gapOk": { "expr": "= if(balPerBay == 0, bayLen - postSize, balPitch - balusterDia / 2) <= maxBalusterGap", "severity": "error",
                "message": {"en": "Baluster gap exceeds the limit"} },
+    "postsApart": { "expr": "= bayLen > postSize", "severity": "error",
+                    "message": {"en": "Posts leave no room between them"} },
+    "balustersApart": { "expr": "= balPerBay == 0 || balPitch > balusterDia", "severity": "error",
+                        "message": {"en": "Balusters touch each other"} },
     "boundsOk": { "expr": "= bays <= 199 && balPerBay <= 20", "severity": "error",
                   "message": {"en": "Railing too long for this definition"} }
   },
@@ -73,6 +79,10 @@
   "ifc": { "type": { "PredefinedType": "GUARDRAIL" } },
 
   "flex": [
-    { "values": {}, "expect": { "derived": { "bays": 4, "balPerBay": 8 }, "checks": { "gapOk": "pass", "boundsOk": "pass" } } }
+    { "values": {}, "expect": { "derived": { "bays": 4, "balPerBay": 8 }, "checks": { "gapOk": "pass", "postsApart": "pass", "balustersApart": "pass", "boundsOk": "pass" } } },
+    { "values": { "maxPostSpacing": {"q": "300", "u": "mm"}, "postSize": {"q": "300", "u": "mm"} },
+      "expect": { "checks": { "postsApart": "fail" }, "geometry": "none" } },
+    { "values": { "maxBalusterGap": {"q": "20", "u": "mm"}, "balusterDia": {"q": "120", "u": "mm"} },
+      "expect": { "checks": { "gapOk": "pass", "balustersApart": "fail" }, "geometry": "none" } }
   ]
 }

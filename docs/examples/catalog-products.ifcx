@@ -197,7 +197,7 @@
       "path": "4b3f70bc-d313-5c8c-a5d7-89d5ac89bc0e",
       "children": {
         "Level_1": "4cf2dcd9-e39c-52b6-9d8c-7304fb83af90",
-        "definition:66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4": "1872fd7e-a009-556a-8df4-8cdf3604194f",
+        "definition:567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2": "2c03dba0-879c-578c-bc21-9d5179c66abc",
         "definition:c768539bac5dfd8d13295abc73cc8d602f64745cd44bfdf564809476513a3130": "6d15e59f-5a2b-5004-8c08-cdfc39545251",
         "definition:f34c87fcd8b4c3238dcaa199450043b951096eda87113a2962bdce5e52114fea": "498a0788-ea87-5a9e-8948-1205962db580",
         "definition:4410dbcc6a276be625bfe9f7545c63bfef6a5582af5314f103a684a8a7c7b2f0": "3f639826-e5d2-5e5c-af19-bece231743ab"
@@ -226,9 +226,9 @@
       }
     },
     {
-      "path": "1872fd7e-a009-556a-8df4-8cdf3604194f",
+      "path": "2c03dba0-879c-578c-bc21-9d5179c66abc",
       "attributes": {
-        "ifcxparam::definition": "{\"checks\":{\"tapHoleOnRim\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"tapHoleOffset\"],\"op\":\"ref\"}],\"op\":\"isSet\"}],\"op\":\"!\"},{\"args\":[{\"args\":[\"tapHoleOffset\"],\"op\":\"ref\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"<\"}],\"op\":\"||\"},\"message\":{\"en\":\"Tap hole outside the rim\"},\"severity\":\"error\"},\"wasteFits\":{\"expr\":{\"args\":[{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"},{\"args\":[4],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"<=\"},\"message\":{\"en\":\"Waste outlet too large for the bowl\"},\"severity\":\"error\"}},\"class\":\"IfcSanitaryTerminal\",\"classification\":[{\"code\":\"MC000287\",\"system\":\"ETIM MC\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287\",\"version\":\"3\"}],\"derived\":{\"tailBottom\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"},{\"args\":[\"tailLength\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"neg\"},\"type\":\"length\"},\"wasteY\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"type\":\"length\"}},\"disclaimer\":{\"de\":\"Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.\",\"en\":\"Planning geometry. Check the product data sheet before ordering.\"},\"flex\":[{\"expect\":{\"checks\":{\"tapHoleOnRim\":\"pass\",\"wasteFits\":\"pass\"},\"derived\":{\"tailBottom\":{\"q\":\"-0.45999999999999996\",\"u\":\"m\"},\"wasteY\":{\"q\":\"-0.2\",\"u\":\"m\"}}},\"values\":{\"depth\":{\"q\":\"400\",\"u\":\"mm\"},\"width\":{\"q\":\"500\",\"u\":\"mm\"}}},{\"expect\":{\"checks\":{\"wasteFits\":\"fail\"},\"geometry\":\"none\"},\"values\":{\"depth\":{\"q\":\"300\",\"u\":\"mm\"},\"wasteDiameter\":{\"q\":\"90\",\"u\":\"mm\"}}},{\"expect\":{\"checks\":{\"tapHoleOnRim\":\"fail\"},\"geometry\":\"none\"},\"values\":{\"depth\":{\"q\":\"400\",\"u\":\"mm\"},\"tapHoleOffset\":{\"q\":\"420\",\"u\":\"mm\"}}}],\"form\":\"canonical\",\"frameConvention\":\"etim-mc\",\"id\":\"example.org/sanitary/wall-basin\",\"ifc\":{\"type\":{\"PredefinedType\":{\"args\":[\"WASHHANDBASIN\"],\"op\":\"lit\"}}},\"inputs\":{\"bowlHeight\":{\"default\":{\"q\":\"160\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Bowl height\"},\"range\":[{\"q\":\"100\",\"u\":\"mm\"},{\"q\":\"250\",\"u\":\"mm\"}],\"type\":\"length\"},\"depth\":{\"default\":{\"q\":\"450\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"de\":\"Tiefe\",\"en\":\"Depth\"},\"range\":[{\"q\":\"300\",\"u\":\"mm\"},{\"q\":\"600\",\"u\":\"mm\"}],\"schedulable\":true,\"step\":{\"q\":\"10\",\"u\":\"mm\"},\"type\":\"length\",\"ui\":{\"group\":\"dimensions\",\"order\":2},\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF000049\"},\"material\":{\"default\":{\"uri\":\"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC\"},\"type\":\"material\"},\"tailLength\":{\"default\":{\"q\":\"300\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Waste tail length\"},\"range\":[{\"q\":\"100\",\"u\":\"mm\"},{\"q\":\"500\",\"u\":\"mm\"}],\"type\":\"length\"},\"tapHoleOffset\":{\"displayUnit\":\"mm\",\"label\":{\"de\":\"Abstand zum ersten Hahnloch\",\"en\":\"Distance to first tap hole\"},\"optional\":true,\"schedulable\":true,\"type\":\"length\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011468\"},\"wasteDiameter\":{\"default\":{\"q\":\"32\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Diameter of drain hole\"},\"portCode\":\"1\",\"schedulable\":true,\"type\":\"length\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF020710\"},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"de\":\"Breite\",\"en\":\"Width\"},\"range\":[{\"q\":\"400\",\"u\":\"mm\"},{\"q\":\"900\",\"u\":\"mm\"}],\"schedulable\":true,\"step\":{\"q\":\"10\",\"u\":\"mm\"},\"type\":\"length\",\"ui\":{\"group\":\"dimensions\",\"order\":1},\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF004567\"}},\"interface\":{\"anchors\":{\"wallCentre\":{\"point\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"envelopes\":{\"functional\":{\"kind\":\"functional\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0.55,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"-\"},{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[\"tailBottom\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"installation\":{\"kind\":\"installation\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[\"tailBottom\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"ports\":{\"supply\":{\"domain\":\"PIPE\",\"flow\":\"SINK\",\"frame\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.06,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"1/2 inch\"],\"op\":\"lit\"},\"size\":{\"args\":[0.015,{\"m\":1}],\"op\":\"lit\"},\"system\":\"DOMESTICCOLDWATER\"},\"waste\":{\"code\":{\"args\":[\"1\"],\"op\":\"lit\"},\"connectionTypes\":{\"args\":[{\"args\":[\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001\"],\"op\":\"lit\"}],\"op\":\"list\"},\"domain\":\"PIPE\",\"flow\":\"SOURCE\",\"frame\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"wasteY\"],\"op\":\"ref\"},{\"args\":[\"tailBottom\"],\"op\":\"ref\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"1 1/4 inch\"],\"op\":\"lit\"},\"size\":{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},\"system\":\"DRAINAGE\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"licence\":\"Apache-2.0\",\"manufacturer\":\"Example Sanitary Ltd\",\"outputGrant\":\"ifcx-param-output-1.0\",\"properties\":{\"bsi::ifc::prop::Depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"bowl\",\"material\":{\"args\":[\"material\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"wasteY\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[\"tailLength\"],\"op\":\"ref\"},\"id\":\"tail\",\"material\":{\"args\":[\"material\"],\"op\":\"ref\"},\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}}]}],\"tables\":{\"sizes\":{\"catalog\":\"example.org/sanitary/wall-basin-catalog\",\"mustMatchRow\":true}},\"uri\":\"https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json\",\"version\":\"1.0.0\"}"
+        "ifcxparam::definition": "{\"checks\":{\"tapHoleOnRim\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"tapHoleOffset\"],\"op\":\"ref\"}],\"op\":\"isSet\"}],\"op\":\"!\"},{\"args\":[{\"args\":[{\"args\":[\"tapHoleOffset\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\">=\"},{\"args\":[{\"args\":[\"tapHoleOffset\"],\"op\":\"ref\"},{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"<\"}],\"op\":\"&&\"}],\"op\":\"||\"},\"message\":{\"en\":\"Tap hole outside the rim\"},\"severity\":\"error\"},\"wasteFits\":{\"expr\":{\"args\":[{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"},{\"args\":[4],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"<=\"},\"message\":{\"en\":\"Waste outlet too large for the bowl\"},\"severity\":\"error\"}},\"class\":\"IfcSanitaryTerminal\",\"classification\":[{\"code\":\"MC000287\",\"system\":\"ETIM MC\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/MC000287\",\"version\":\"3\"}],\"derived\":{\"tailBottom\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"},{\"args\":[\"tailLength\"],\"op\":\"ref\"}],\"op\":\"+\"}],\"op\":\"neg\"},\"type\":\"length\"},\"wasteY\":{\"expr\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},\"type\":\"length\"}},\"disclaimer\":{\"de\":\"Planungsgeometrie. Vor der Bestellung das Produktdatenblatt prüfen.\",\"en\":\"Planning geometry. Check the product data sheet before ordering.\"},\"flex\":[{\"expect\":{\"checks\":{\"tapHoleOnRim\":\"pass\",\"wasteFits\":\"pass\"},\"derived\":{\"tailBottom\":{\"q\":\"-0.45999999999999996\",\"u\":\"m\"},\"wasteY\":{\"q\":\"-0.2\",\"u\":\"m\"}}},\"values\":{\"depth\":{\"q\":\"400\",\"u\":\"mm\"},\"width\":{\"q\":\"500\",\"u\":\"mm\"}}},{\"expect\":{\"checks\":{\"wasteFits\":\"fail\"},\"geometry\":\"none\"},\"values\":{\"depth\":{\"q\":\"300\",\"u\":\"mm\"},\"wasteDiameter\":{\"q\":\"90\",\"u\":\"mm\"}}},{\"expect\":{\"checks\":{\"tapHoleOnRim\":\"fail\"},\"geometry\":\"none\"},\"values\":{\"depth\":{\"q\":\"400\",\"u\":\"mm\"},\"tapHoleOffset\":{\"q\":\"420\",\"u\":\"mm\"}}},{\"expect\":{\"checks\":{\"tapHoleOnRim\":\"fail\"},\"geometry\":\"none\"},\"values\":{\"tapHoleOffset\":{\"q\":\"-10\",\"u\":\"mm\"}}}],\"form\":\"canonical\",\"frameConvention\":\"etim-mc\",\"id\":\"example.org/sanitary/wall-basin\",\"ifc\":{\"type\":{\"PredefinedType\":{\"args\":[\"WASHHANDBASIN\"],\"op\":\"lit\"}}},\"inputs\":{\"bowlHeight\":{\"default\":{\"q\":\"160\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Bowl height\"},\"range\":[{\"q\":\"100\",\"u\":\"mm\"},{\"q\":\"250\",\"u\":\"mm\"}],\"type\":\"length\"},\"depth\":{\"default\":{\"q\":\"450\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"de\":\"Tiefe\",\"en\":\"Depth\"},\"range\":[{\"q\":\"300\",\"u\":\"mm\"},{\"q\":\"600\",\"u\":\"mm\"}],\"schedulable\":true,\"step\":{\"q\":\"10\",\"u\":\"mm\"},\"type\":\"length\",\"ui\":{\"group\":\"dimensions\",\"order\":2},\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF000049\"},\"material\":{\"default\":{\"uri\":\"https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC\"},\"type\":\"material\"},\"tailLength\":{\"default\":{\"q\":\"300\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Waste tail length\"},\"range\":[{\"q\":\"100\",\"u\":\"mm\"},{\"q\":\"500\",\"u\":\"mm\"}],\"type\":\"length\"},\"tapHoleOffset\":{\"displayUnit\":\"mm\",\"label\":{\"de\":\"Abstand bis Mitte Hahnloch\",\"en\":\"Length to centre tap hole\"},\"optional\":true,\"schedulable\":true,\"type\":\"length\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011467\"},\"wasteDiameter\":{\"default\":{\"q\":\"32\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"en\":\"Diameter of drain hole\"},\"portCode\":\"1\",\"schedulable\":true,\"type\":\"length\",\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF020710\"},\"width\":{\"default\":{\"q\":\"600\",\"u\":\"mm\"},\"displayUnit\":\"mm\",\"label\":{\"de\":\"Breite\",\"en\":\"Width\"},\"range\":[{\"q\":\"400\",\"u\":\"mm\"},{\"q\":\"900\",\"u\":\"mm\"}],\"schedulable\":true,\"step\":{\"q\":\"10\",\"u\":\"mm\"},\"type\":\"length\",\"ui\":{\"group\":\"dimensions\",\"order\":1},\"uri\":\"https://identifier.buildingsmart.org/uri/etim/etim/10.0/prop/EF004567\"}},\"interface\":{\"anchors\":{\"wallCentre\":{\"point\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"envelopes\":{\"functional\":{\"kind\":\"functional\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0.55,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"-\"},{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[\"tailBottom\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},\"installation\":{\"kind\":\"installation\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[\"tailBottom\"],\"op\":\"ref\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}}},\"ports\":{\"supply\":{\"domain\":\"PIPE\",\"flow\":\"SINK\",\"frame\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[-0.06,{\"m\":1}],\"op\":\"lit\"},{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"1/2 inch\"],\"op\":\"lit\"},\"size\":{\"args\":[0.015,{\"m\":1}],\"op\":\"lit\"},\"system\":\"DOMESTICCOLDWATER\"},\"waste\":{\"code\":{\"args\":[\"1\"],\"op\":\"lit\"},\"domain\":\"PIPE\",\"flow\":\"SOURCE\",\"frame\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"wasteY\"],\"op\":\"ref\"},{\"args\":[\"tailBottom\"],\"op\":\"ref\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"nominalSize\":{\"args\":[\"1 1/4 inch\"],\"op\":\"lit\"},\"size\":{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},\"system\":\"DRAINAGE\"}}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"licence\":\"Apache-2.0\",\"manufacturer\":\"Example Sanitary Ltd\",\"outputGrant\":\"ifcx-param-output-1.0\",\"properties\":{\"bsi::ifc::prop::Depth\":{\"args\":[\"depth\"],\"op\":\"ref\"},\"bsi::ifc::prop::Width\":{\"args\":[\"width\"],\"op\":\"ref\"}},\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"bowl\",\"material\":{\"args\":[\"material\"],\"op\":\"ref\"},\"op\":\"block\",\"x\":{\"args\":[{\"args\":[{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"},{\"args\":[{\"args\":[\"width\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[{\"args\":[\"depth\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"},{\"args\":[0,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"at\":{\"axis\":{\"args\":[{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[-1],\"op\":\"lit\"}],\"op\":\"list\"},\"origin\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[\"wasteY\"],\"op\":\"ref\"},{\"args\":[{\"args\":[\"bowlHeight\"],\"op\":\"ref\"}],\"op\":\"neg\"}],\"op\":\"list\"},\"refDirection\":{\"args\":[{\"args\":[1],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"},{\"args\":[0],\"op\":\"lit\"}],\"op\":\"list\"}},\"depth\":{\"args\":[\"tailLength\"],\"op\":\"ref\"},\"id\":\"tail\",\"material\":{\"args\":[\"material\"],\"op\":\"ref\"},\"op\":\"extrude\",\"profile\":{\"op\":\"circle\",\"radius\":{\"args\":[{\"args\":[\"wasteDiameter\"],\"op\":\"ref\"},{\"args\":[2],\"op\":\"lit\"}],\"op\":\"/\"}}}]}],\"tables\":{\"sizes\":{\"catalog\":\"example.org/sanitary/wall-basin-catalog\",\"mustMatchRow\":true}},\"uri\":\"https://example.org/ifcx-param/sanitary/wall-basin/1.0.0.json\",\"version\":\"1.0.0\"}"
       }
     },
     {
@@ -277,7 +277,7 @@
         "bsi::ifc::prop::TypeName": "B600",
         "ifcxparam::ref": {
           "definition": "example.org/sanitary/wall-basin@1.0.0",
-          "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4"
+          "digest": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2"
         },
         "ifcxparam::row": "B600",
         "ifcxparam::catalog": {
@@ -357,7 +357,7 @@
         "bsi::ifc::prop::TypeName": "B500",
         "ifcxparam::ref": {
           "definition": "example.org/sanitary/wall-basin@1.0.0",
-          "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4"
+          "digest": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2"
         },
         "ifcxparam::row": "B500",
         "ifcxparam::catalog": {
@@ -477,10 +477,10 @@
         },
         "usd::xformop": {"transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0.85, 1]]},
         "ifcxparam::derived": {
-          "inputsHash": "sha256-eed09196a88429a9d2619adbfd9d72bc286a1c744c4b6aff1381121c89b827a2",
-          "sourceHash": "sha256-09f5536596a1ce6d144d8f45035cb0c40e5bf40516385d157ac1959843f86be5",
+          "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+          "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
           "dependencies": {
-            "definition": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+            "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
             "uses": {},
             "packages": {}
           },
@@ -496,7 +496,6 @@
               "flow": "SOURCE",
               "system": "DRAINAGE",
               "code": "1",
-              "connectionTypes": ["https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001"],
               "nominalSize": "1 1/4 inch",
               "size": 0.032
             },
@@ -509,7 +508,7 @@
               "size": 0.015
             }
           },
-          "portsDigest": "sha256-55870559aa3eff751924739071bc60c97716dde5e1f8d57bb86f8a5ea333a436",
+          "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -530,10 +529,10 @@
         },
         "usd::xformop": {"transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [2.2, 0, 0.85, 1]]},
         "ifcxparam::derived": {
-          "inputsHash": "sha256-eed09196a88429a9d2619adbfd9d72bc286a1c744c4b6aff1381121c89b827a2",
-          "sourceHash": "sha256-09f5536596a1ce6d144d8f45035cb0c40e5bf40516385d157ac1959843f86be5",
+          "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+          "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
           "dependencies": {
-            "definition": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+            "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
             "uses": {},
             "packages": {}
           },
@@ -549,7 +548,6 @@
               "flow": "SOURCE",
               "system": "DRAINAGE",
               "code": "1",
-              "connectionTypes": ["https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001"],
               "nominalSize": "1 1/4 inch",
               "size": 0.032
             },
@@ -562,7 +560,7 @@
               "size": 0.015
             }
           },
-          "portsDigest": "sha256-55870559aa3eff751924739071bc60c97716dde5e1f8d57bb86f8a5ea333a436",
+          "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -583,10 +581,10 @@
         },
         "usd::xformop": {"transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [3.4, 0, 0.8, 1]]},
         "ifcxparam::derived": {
-          "inputsHash": "sha256-817d33ae497627e5a28d9cc4e87c7c26cd17bca66f5363ced3ae8b28c680211e",
-          "sourceHash": "sha256-75d5a2dc71481a061fbcd1d0a8939bb76d4291726bcce7b10236b1dc2d632f02",
+          "inputsHash": "sha256-d90d68d991599ac4f383a6322e6ed29d0c19ddc6678e9d76bb6558558441912e",
+          "sourceHash": "sha256-18e4deb5eeac3991eb51bb1c15a662503a5d036c98fa7f52e0644ed59d00f7c6",
           "dependencies": {
-            "definition": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+            "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
             "uses": {},
             "packages": {}
           },
@@ -602,7 +600,6 @@
               "flow": "SOURCE",
               "system": "DRAINAGE",
               "code": "1",
-              "connectionTypes": ["https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001"],
               "nominalSize": "1 1/4 inch",
               "size": 0.032
             },
@@ -615,7 +612,7 @@
               "size": 0.015
             }
           },
-          "portsDigest": "sha256-7a6e10012366be1ec02779f37b4be365c5d1c0f72602da87a3fe5802d645a9e2",
+          "portsDigest": "sha256-c811166396819d813fb4085c22caab340cf809215623be867591c83b334cd420",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }

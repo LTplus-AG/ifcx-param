@@ -8,6 +8,7 @@ import { VALUE_TYPES, norm, rangeStepError, si, unitOf } from './units.mjs';
 import { combineDims, ifcAttributes, ifcValueError, scaleDim, typeOf } from './types.mjs';
 import { CMP, PORT_VALUES, checkAst, isName, isPlainObject, isWritten, propExpr } from './lower.mjs';
 import { portValueError } from './ports.mjs';
+import { normalAxis, orthogonal } from './frames.mjs';
 
 // Unset rule: a missing value key leaves an input unset. Reading it gives its declared
 // default; without a default every read is an error except inside isSet().
@@ -123,6 +124,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     if (n.op === 'div' || n.op === 'mod') return {};
     if (n.op === 'if') return dim(a[1]);
     if (n.op === 'atan2') return { rad: 1 };
+    if (['sin', 'cos', 'tan'].includes(n.op)) return {};
+    if (n.op === 'lookup') return own(DECLARED_DIM, own(own(own(tables, a[0].args[0]), 'columns'), a[2].args[0])?.type) || null;
     if (n.op === 'sqrt' || n.op === 'pow') {
       const x = dim(a[0]);
       return x && scaleDim(x, (e) => (n.op === 'sqrt' ? e / 2 : e * a[1].args[0]));
@@ -242,6 +245,8 @@ export function evaluator(doc, given, packages = {}, context = {}) {
     const t = own(tables, name);
     if (!t || t.catalog) throw new Error(`${name} is not a lookup table`);
     if (!Array.isArray(t.keys) || !t.keys.length) throw new Error(`table ${name} has no keys`);
+    // Of a pinned package the load rules do not see the keys, so their number is checked here.
+    if (keysNode.args.length !== t.keys.length) throw new Error('lookup takes one key value per key column');
     const col = colNode.args[0]; const mode = modeNode.args[0];
     for (const c of [col, ...t.keys]) if (own(t.columns, c)?.role !== 'lookup') throw new Error(`lookup reads column ${c} whose role is not lookup`);
     const keys = ev(keysNode);
@@ -494,7 +499,12 @@ export function evalPort(p, ev) {
       // A `rotate`, or a frame that is an expression, is no frame of these members.
       const other = Object.keys(p.frame).find((m) => !Object.hasOwn(OBJECT_FRAME, m));
       if (other !== undefined) throw new Error(`evaluator does not implement a port frame with ${other}`);
-      const [axis, origin, refDirection] = Object.entries(OBJECT_FRAME).map(([m, d]) => (p.frame[m] === undefined ? [...d] : ev(p.frame[m])));
+      const [axis, origin, refDirection] = Object.entries(OBJECT_FRAME).map(([m, d]) => {
+        const v = p.frame[m] === undefined ? [...d] : ev(p.frame[m]);
+        if (m !== 'origin' && !normalAxis(v)) fail(`the ${m} of a port frame has no length`, 'frameAxis');
+        return v;
+      });
+      if (!orthogonal(axis, refDirection)) fail('the axis and refDirection of a port frame are not at right angles', 'frameAxis');
       r.frame = { origin, axis, refDirection };
     } else if (isWritten(p[k], ev)) r[k] = ev(propExpr(p[k]));
     else continue;

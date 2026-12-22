@@ -6,7 +6,7 @@
 // rules of `ifc` attributes that need it (spec/settable-attributes.md).
 import { readFileSync } from 'node:fs';
 import { jcs, own } from './canon.mjs';
-import { VALUE_TYPES } from './units.mjs';
+import { MAX_EXPONENT, VALUE_TYPES } from './units.mjs';
 
 // A type as the vectors write it: 'integer', 'boolean', 'string', {enum}, a dimension object
 // ({} is dimensionless) or an array for a list; also 'material' and {slot} for those inputs.
@@ -46,7 +46,7 @@ export const combineDims = (a, b, sign) => {
 export const scaleDim = (d, f) => Object.fromEntries(Object.entries(d).map(([k, e]) => [k, f(e)]).filter(([, e]) => e));
 // The type `t`, read or computed, with every exponent of a dimension within its limit.
 const within = (t) => {
-  if (isDim(t) && Object.values(t).some((e) => Math.abs(e) > 2 ** 31 - 1)) throw new IllTyped('a unit exponent outside 32-bit range', 'limitExponent');
+  if (isDim(t) && Object.values(t).some((e) => Math.abs(e) > MAX_EXPONENT)) throw new IllTyped('a unit exponent outside 32-bit range', 'limitExponent');
   return t;
 };
 // The signature of each typed operator and builtin: its result type over the types `t` of its

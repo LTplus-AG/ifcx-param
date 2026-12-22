@@ -1335,7 +1335,7 @@ without its labels, `ui` hints and second language:
     "tailLength": { "type": "length", "default": {"q": "300", "u": "mm"}, "displayUnit": "mm",
                     "range": [{"q": "100", "u": "mm"}, {"q": "500", "u": "mm"}] },
     "tapHoleOffset": { "type": "length", "optional": true, "displayUnit": "mm",
-                       "schedulable": true, "uri": "https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011468" },
+                       "schedulable": true, "uri": "https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011467" },
     "material": { "type": "material", "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"} }
   },
 
@@ -1347,7 +1347,7 @@ without its labels, `ui` hints and second language:
   "checks": {
     "wasteFits": { "expr": "= wasteDiameter <= depth / 4", "severity": "error",
                    "message": {"en": "Waste outlet too large for the bowl"} },
-    "tapHoleOnRim": { "expr": "= !isSet(tapHoleOffset) || tapHoleOffset < depth", "severity": "error",
+    "tapHoleOnRim": { "expr": "= !isSet(tapHoleOffset) || tapHoleOffset >= 0 m && tapHoleOffset < depth", "severity": "error",
                       "message": {"en": "Tap hole outside the rim"} }
   },
 
@@ -1368,7 +1368,6 @@ without its labels, `ui` hints and second language:
       "waste": { "frame": { "origin": [{"q": "0", "u": "m"}, "= wasteY", "= tailBottom"],
                             "axis": [0, 0, -1], "refDirection": [1, 0, 0] },
                  "domain": "PIPE", "flow": "SOURCE", "system": "DRAINAGE", "code": "1",
-                 "connectionTypes": ["https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001"],
                  "nominalSize": "1 1/4 inch", "size": "= wasteDiameter" },
       "supply": { "frame": { "origin": [{"q": "0", "u": "m"}, {"q": "-60", "u": "mm"}, "= -bowlHeight"],
                              "axis": [0, 0, -1], "refDirection": [1, 0, 0] },
@@ -1397,15 +1396,15 @@ package, [examples/wall-basin-catalog.json](examples/wall-basin-catalog.json), w
 has no tap hole.
 
 The
-basin has three flex cases. Width 500 mm and depth 400 mm expect `wasteY`
+basin has four flex cases. Width 500 mm and depth 400 mm expect `wasteY`
 `-0.2 m` and `tailBottom` `-0.45999999999999996 m`, the double that `-(0.16 + 0.3)` gives.
 Depth 300 mm with a 90 mm waste expects `wasteFits` to fail and no geometry. Depth 400 mm
-with `tapHoleOffset` 420 mm expects `tapHoleOnRim` to fail.
+with `tapHoleOffset` 420 mm, and `tapHoleOffset` -10 mm, expect `tapHoleOnRim` to fail.
 
 **By hand, row `B600`.** The bowl is a 0.6 × 0.45 × 0.16 m block, y −0.45 to 0, z −0.16 to 0. The
 tail is a 32 mm cylinder at y −0.225 from z −0.16 down to −0.46. The waste port sits at (0, −0.225,
 −0.46) pointing down. Volume 0.0432 + 0.000241 = 0.043441 m³. `wasteFits`: 0.032 ≤ 0.1125, pass.
-`tapHoleOnRim`: 0.09 < 0.45, pass. The baked mesh in
+`tapHoleOnRim`: 0 ≤ 0.09 < 0.45, pass. The baked mesh in
 [catalog-products.ifcx](examples/catalog-products.ifcx) has these extents and a volume of 0.043440
 m³, since the tail is a 32-gon ([examples/README.md](examples/README.md#what-was-run)).
 
@@ -1428,7 +1427,7 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
   "attributes": {
     "bsi::ifc::class": { "code": "IfcSanitaryTerminal", "uri": "…" },
     "bsi::ifc::prop::TypeName": "B600",
-    "ifcxparam::ref": { "definition": "example.org/sanitary/wall-basin@1.0.0", "digest": "sha256-6693…" },
+    "ifcxparam::ref": { "definition": "example.org/sanitary/wall-basin@1.0.0", "digest": "sha256-567f…" },
     "ifcxparam::row": "B600",
     "ifcxparam::catalog": { "manufacturer": "Example Sanitary Ltd", "articleNumber": "WB-600-450",
       "gtin": "9520000006006", "status": "active", …, "digest": "sha256-f34c…" },
@@ -1439,25 +1438,25 @@ Abbreviated from [catalog-products.ifcx](examples/catalog-products.ifcx).
 
 { "path": "039e09fd-5c07-5fb4-887b-a3f57836d52d",               // occurrence
   "inherits": { "sanitaryTerminalType": "f0a59a2d-77de-54d5-8145-ee357aaf21d8" },
-  "children": { "Body": "734254ad-…", "Clearance.installation": "c171ed23-…", "Clearance.functional": "a0b824ec-…" },
+  "children": { "Body": "eb7403d8-…", "Clearance.installation": "c171ed23-…", "Clearance.functional": "a0b824ec-…" },
   "attributes": { "bsi::ifc::class": { "code": "IfcSanitaryTerminal", "uri": "…" },
     "usd::xformop": { "transform": [[1,0,0,0],[0,1,0,0],[0,0,1,0],[1,0,0.85,1]] },
-    "ifcxparam::derived": { "inputsHash": "sha256-eed0…", "sourceHash": "sha256-09f5…",
-      "dependencies": { "definition": "sha256-6693…", "uses": {}, "packages": {} },
-      "outputDigest": { "Body": "sha256-b4af…", "Clearance.installation": "sha256-7849…", "Clearance.functional": "sha256-f2d9…" },
+    "ifcxparam::derived": { "inputsHash": "sha256-26d3…", "sourceHash": "sha256-5a72…",
+      "dependencies": { "definition": "sha256-567f…", "uses": {}, "packages": {} },
+      "outputDigest": { "Body": "sha256-6273…", "Clearance.installation": "sha256-7849…", "Clearance.functional": "sha256-f2d9…" },
       "ports": { "waste": { "frame": { "origin": [0, -0.225, -0.45999999999999996], "axis": [0,0,-1], "refDirection": [1,0,0] },
                             "domain": "PIPE", "flow": "SOURCE", "system": "DRAINAGE", "code": "1",
-                            "connectionTypes": ["…/CT000001"], "nominalSize": "1 1/4 inch", "size": 0.032 }, … },
-      "portsDigest": "sha256-5587…",
+                            "nominalSize": "1 1/4 inch", "size": 0.032 }, … },
+      "portsDigest": "sha256-e256…",
       "evaluator": "ifcx-param-example-build@1.0.0", "language": "ifcx-param/1.0" } } }
 ```
 
 The record follows items 20 and 21 of [Annex C](#annex-c-open-items): no `tolerance`, and
 `evaluator` as `<name>@<semver>`.
 
-The baked `Body` node `734254ad-…`, shared by both `B600` occurrences, holds
+The baked `Body` node `eb7403d8-…`, shared by both `B600` occurrences, holds
 `usd::usdgeom::mesh`, inherits `material`, and carries `ifcxparam::baked` with
-`outputDigest` `sha256-b4af…`.
+`outputDigest` `sha256-6273…`.
 
 ## Worked example: a casement window
 
@@ -1524,7 +1523,7 @@ Each item names the section it belongs to.
 13. A self-contained prose transcription of the reference maths functions. [Types and numerics](../spec/types-numerics.md#elementary-functions) defines `sin`, `cos`, `tan` and `atan2` as the results of the fdlibm port in `rust/param/src/math` at a pinned commit, with its vectors as a necessary, not sufficient, test set; until the transcription exists, that module is the definition ([ADR 0004](adr/0004-numeric-determinism.md)).
 14. Settled by the [Op catalogue](../spec/ops.md#tessellation): 32 points per circle and 8 sweep segments per started quarter turn of a revolve ([Tessellation](#tessellation), [ADR 0004](adr/0004-numeric-determinism.md)). Amended, provisional, 2026-12-22 (the maintainer has yet to rule): a circle had 16 points, half as many as a full revolve, so two round parts of one radius did not fit. With 32 their corners are the same. The other way round, a revolve of 16 segments a turn, would have fitted too and with fewer points, but it would put every revolve up to 1.9% of its radius inside the true surface. ADR 0004 has the numbers.
 15. A conformance case for each metered limit: [Limits](../spec/limits.md#vectors) gives boundary vectors for each but `limitBooleanDepth` in step 4, which only a test of the crate covers, and `limitListLength`, whose cases come with the 1.2 builtins ([ADR 0013](adr/0013-conformance-and-second-implementation.md)).
-16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); the counting choices are items 111 to 115. Every number stays provisional until calibrated on real content; the op weights are measured (item 22) and watchdog values follow in M1a. Provisional, 2026-12-22 (the maintainer has yet to rule): `limitFileBytes` is 500,000,000, down from 536,870,912, since the longest string of Node 22 has 536,870,888 characters.
+16. Counting rules settled by [Expression and structure limits](../spec/limits.md) and [ADR 0017](adr/0017-resource-limits.md); the counting choices are items 111 to 115. Every number stays provisional until calibrated on real content; the op weights are measured (item 22) and watchdog values follow in M1a. Provisional, 2026-12-22 (the maintainer has yet to rule): `limitFileBytes` is 500,000,000, down from 536,870,912, since the longest string of Node 22 has 536,870,888 characters. Provisional, 2026-12-22 (the maintainer has yet to rule): the kernel-steps watchdog is per instance, and an instance may pass it where the kernel cannot see an instance start and bounds each call by itself ([Watchdogs](../spec/limits.md#watchdogs-and-per-file-limits)).
 17. Example digests are illustrative: the example tool does not conform ([Annex B](#annex-b-observations-about-other-implementations-informative)).
 18. **Decided 2026-12-07 (maintainer).** Migrations are `rename` for inputs in a definition's `migrations`, and `renameRow` and `removeRow` with `mapTo` for package rows, each an ordered list per version; value transforms may be added later. Specified with the M5 upgrade tool ([Enums](#enums), [Tables and data packages](#tables-and-data-packages)).
 19. **Decided 2026-12-07 (maintainer).** `language` values after `ifcx-param/1.3` stay open until the 1.3 release ([Definition documents](#definition-documents)).
@@ -1622,7 +1621,7 @@ Each item names the section it belongs to.
 111. **Decided 2026-12-07 (maintainer).** Dimension exponents are bounded by `limitExponent`, the crate's 32-bit bound, on every dimension load reads or typing computes ([Limits](../spec/limits.md#decisions) L1).
 112. **Decided 2026-12-07 (maintainer).** The names in one compound unit are bounded by `limitUnitNames`, counting every name ([Limits](../spec/limits.md#decisions) L2).
 113. **Decided 2026-12-07 (maintainer).** The digits of a numeral or a `q` are bounded by `limitDigits`, which stays 400 ([Limits](../spec/limits.md#decisions) L3).
-114. **Decided 2026-12-07 (maintainer).** The static recurrence stands as written, a string `lit` charged by its length, with `limitRepeat` on `repeat` `max`; a bound on the walks' work follows with calibration ([Limits](../spec/limits.md#decisions) L4), as item 141.
+114. **Decided 2026-12-07 (maintainer).** The static recurrence stands as written, a string `lit` charged by its length, with `limitRepeat` on `repeat` `max`; a bound on the walks' work follows with calibration ([Limits](../spec/limits.md#decisions) L4), as item 141. **Provisional, 2026-12-22 (the maintainer has yet to rule).** In Cost each name in an `of` counts 1, and an iteration of a `repeat`, a representation entry and a port count at least 1 each ([The static recurrence](../spec/limits.md#the-static-recurrence)).
 115. **Decided 2026-12-07 (maintainer).** The limit table rows whose scope or number M0 set stand as written, with JSON nesting counted on canonical form ([Limits](../spec/limits.md#decisions) L5).
 116. **Decided 2026-12-07 (maintainer).** When a non-shared `use` reads a slot through `slot`, the body key takes the slot's candidate pin and stored `values`, in `sourceHash` form. Ruled 2026-12-07 (maintainer): the key also takes the evaluation digest of every candidate in the slot value, nested ones included ([Hashes and records](../spec/hashes-records.md#decisions) H6). Ruled 2026-12-11: a slot that a slot candidate reads and the slot value sets is keyed by its nested path (`frame.bracket`), not under the use site that expands the candidate; the use site prefix is for a definition a non-shared `use` pins by `ref`; item 120 holds the open case.
 117. **Decided 2026-12-07 (maintainer).** A part whose `material` is the default URI inherits no material node, and the writer reports it, as the export mapping does for `{uri}` defaults ([Hashes and records](../spec/hashes-records.md#decisions) H7).

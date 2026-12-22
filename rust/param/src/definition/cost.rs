@@ -17,8 +17,9 @@ use crate::jcs::Value;
 /// `limitCost`: the weighted cost of the root definition.
 pub(super) const MAX_COST: u64 = 10_000_000;
 
-/// The least weight of an op: what one that failed to load counts, so the count is a lower bound.
-const LEAST: u64 = 1;
+/// The least that an op, an iteration of a `repeat`, a representation entry and a port count. An op
+/// that failed to load counts it too, so the count is a lower bound.
+pub(super) const LEAST: u64 = 1;
 
 /// What a placed `use` pays for each input and package of its definition and each member of its slot
 /// value (`spec/limits.md`, Op weights).
@@ -220,6 +221,11 @@ pub(super) fn bounds(
                 let b = &p.bounds;
                 (0, b.cost, b.uses.saturating_add(1), b.placed)
             }),
+            // A name in an `of` counts as a node.
+            Some(OpKind::Solid {
+                solid: Solid::Boolean(boolean),
+                ..
+            }) => (n, boolean.of.len() as u64, 0, 0),
             Some(OpKind::Solid { .. }) => (n, 0, 0, 0),
             Some(OpKind::Group(ops)) => (n, sum(&cost, ops), sum(&uses, ops), sum(&placed, ops)),
             Some(OpKind::Switch { cases, .. }) => {
@@ -234,7 +240,7 @@ pub(super) fn bounds(
                 ..
             }) => {
                 let (max, key) = (*max as u64, *key_nodes);
-                let each = key.saturating_add(sum(&cost, body));
+                let each = key.saturating_add(sum(&cost, body)).max(LEAST);
                 let [reached, below] = [&uses, &placed].map(|of| max.saturating_mul(sum(of, body)));
                 let n = n.saturating_sub(key);
                 (n, max.saturating_mul(each), reached, below)

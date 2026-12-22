@@ -34,8 +34,8 @@
     "tailLength": { "type": "length", "default": {"q": "300", "u": "mm"}, "displayUnit": "mm",
                     "range": [{"q": "100", "u": "mm"}, {"q": "500", "u": "mm"}], "label": {"en": "Waste tail length"} },
     "tapHoleOffset": { "type": "length", "optional": true, "displayUnit": "mm",
-                       "schedulable": true, "uri": "https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011468",
-                       "label": {"en": "Distance to first tap hole", "de": "Abstand zum ersten Hahnloch"} },
+                       "schedulable": true, "uri": "https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/prop/EF011467",
+                       "label": {"en": "Length to centre tap hole", "de": "Abstand bis Mitte Hahnloch"} },
     "material": { "type": "material",
                   "default": {"uri": "https://identifier.buildingsmart.org/uri/fish/midas-materials/26/class/CERAMIC"} }
   },
@@ -52,7 +52,7 @@
   "checks": {
     "wasteFits": { "expr": "= wasteDiameter <= depth / 4", "severity": "error",
                    "message": {"en": "Waste outlet too large for the bowl"} },
-    "tapHoleOnRim": { "expr": "= !isSet(tapHoleOffset) || tapHoleOffset < depth", "severity": "error",
+    "tapHoleOnRim": { "expr": "= !isSet(tapHoleOffset) || tapHoleOffset >= 0 m && tapHoleOffset < depth", "severity": "error",
                       "message": {"en": "Tap hole outside the rim"} }
   },
 
@@ -73,7 +73,6 @@
       "waste": { "frame": { "origin": [{"q": "0", "u": "m"}, "= wasteY", "= tailBottom"],
                             "axis": [0, 0, -1], "refDirection": [1, 0, 0] },
                  "domain": "PIPE", "flow": "SOURCE", "system": "DRAINAGE", "code": "1",
-                 "connectionTypes": ["https://identifier.buildingsmart.org/uri/etim/etim-mc/2025/class/CT000001"],
                  "nominalSize": "1 1/4 inch", "size": "= wasteDiameter" },
       "supply": { "frame": { "origin": [{"q": "0", "u": "m"}, {"q": "-60", "u": "mm"}, "= -bowlHeight"],
                              "axis": [0, 0, -1], "refDirection": [1, 0, 0] },
@@ -101,6 +100,8 @@
     { "values": { "depth": {"q": "300", "u": "mm"}, "wasteDiameter": {"q": "90", "u": "mm"} },
       "expect": { "checks": { "wasteFits": "fail" }, "geometry": "none" } },
     { "values": { "depth": {"q": "400", "u": "mm"}, "tapHoleOffset": {"q": "420", "u": "mm"} },
+      "expect": { "checks": { "tapHoleOnRim": "fail" }, "geometry": "none" } },
+    { "values": { "tapHoleOffset": {"q": "-10", "u": "mm"} },
       "expect": { "checks": { "tapHoleOnRim": "fail" }, "geometry": "none" } }
   ]
 }

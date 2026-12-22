@@ -73,6 +73,10 @@
                   "message": {"en": "Frame deeper than the wall"} },
     "sashFits": { "expr": "= sashDepth + 10 mm <= frameDepth", "severity": "error",
                   "message": {"en": "Sash deeper than the frame"} },
+    "sashRoom": { "expr": "= sashWidth > 2 * sashBar && sashHeight > 2 * sashBar", "severity": "error",
+                  "message": {"en": "No room for the glass in a sash"} },
+    "glazingFits": { "expr": "= glazingThickness <= sashDepth", "severity": "error",
+                     "message": {"en": "Glazing thicker than the sash"} },
     "sashMin": { "expr": "= sashWidth >= 300 mm", "severity": "warning",
                  "message": {"en": "Sash narrower than 300 mm"} }
   },
@@ -198,6 +202,12 @@
       "expect": { "derived": { "isCut": true, "cutsSill": true, "cutsGlass": false } } },
     { "values": { "width": {"q": "1500", "u": "mm"} },
       "context": { "host": { "thickness": {"q": "300", "u": "mm"} }, "cut": { "height": {"q": "80", "u": "mm"} } },
-      "expect": { "derived": { "cutsSill": false, "cutsSashBar": true, "cutsGlass": false } } }
+      "expect": { "derived": { "cutsSill": false, "cutsSashBar": true, "cutsGlass": false } } },
+    { "values": { "width": {"q": "400", "u": "mm"}, "frameWidth": {"q": "160", "u": "mm"} },
+      "context": { "host": { "thickness": {"q": "300", "u": "mm"} } },
+      "expect": { "checks": { "sashRoom": "fail" }, "geometry": "none" } },
+    { "values": { "glazingThickness": {"q": "60", "u": "mm"} },
+      "context": { "host": { "thickness": {"q": "300", "u": "mm"} } },
+      "expect": { "checks": { "sashRoom": "pass", "glazingFits": "fail" }, "geometry": "none" } }
   ]
 }

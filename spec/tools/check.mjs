@@ -322,6 +322,8 @@ const cases = [
   ['a package cell with a unit outside the unit table', pkg, (d) => { d.rows.B600.width = { q: '600', u: 'furlong' }; }],
   ['a package cell enum literal with a bad member', pkg, (d) => { d.rows.B600.width = { enum: 'DN', member: 'Bad-1' }; }],
   ['a package cell that is a slot value', pkg, (d) => { d.rows.B600.width = { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) }; }, true],
+  ['a package cell slot value with a nested slot value', pkg, (d) => { const pin = { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) }; d.rows.B600.width = { ...pin, values: { s: pin } }; }],
+  ['an inline table cell slot value with a nested slot value', basin, (d) => { const pin = { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64) }; d.tables.inline = { columns: { a: { role: 'input' } }, rows: { r: { a: { ...pin, values: { s: pin } } } } }; }],
   ['a package cell slot value with an extra member', pkg, (d) => { d.rows.B600.width = { definition: 'example.org/a/b@1.0.0', digest: 'sha256-' + '0'.repeat(64), extra: 1 }; }],
   ['a package row id with a hyphen', pkg, (d) => { d.rows['B-600'] = d.rows.B600; }],
   ['an inline table row id with a leading digit', basin, (d) => { d.tables.inline = { columns: { a: { role: 'article' } }, rows: { 600: { a: 'B-600' } } }; }],

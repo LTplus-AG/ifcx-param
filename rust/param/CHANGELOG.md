@@ -203,7 +203,7 @@ Changes to make when moving from 0.4.0 to 0.5.0:
 - `conformance`: a `Resolution` case may expand a row into a type node.
 - `conformance`: a `Load` or `Limits` case may hold a data package, and a `Resolution` or
   `FileLimits` file `packages`.
-- `conformance`: `limits.json` runs 115/115 and `file-limits.json` 106/106, with new cases for
+- `conformance`: `limits.json` runs 123/123 and `file-limits.json` 106/106, with new cases for
   data packages and for
   `limitBooleanDepth`, the cells of `limitTable`, `limitListBytes`, `limitRecords`, `limitRecordText`, `limitValueBytes`, both numbers of `limitFrames` and of
   `limitOutput`, `limitUseDepth`, `limitUseCount`, `limitNodeOps`, `limitSlotBytes` and
@@ -215,6 +215,8 @@ Changes to make when moving from 0.4.0 to 0.5.0:
   and the data packages of its definition, and in step 4 for the members of its slot value, since
   each placement reads them again. The prices are measured (`spec/limits.md`, Op weights; provisional, Annex C
   item 142).
+- `definition`: each operand of a boolean counts in `limitCost`, and an iteration of a `repeat`, a representation
+  entry and a port count at least 1 each (`spec/limits.md`, The static recurrence; provisional, Annex C item 114).
 - `definition`: what a body key reads of a definition is found once, where it loads, not again for
   each shared placement.
 - `definition`: where a charge of step 4 fails, only the quantity it bounds is measured again for each

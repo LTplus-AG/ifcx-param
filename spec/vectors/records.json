@@ -64,7 +64,7 @@
     {
       "name": "basin B600 (catalog-products.ifcx)",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
-      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "digest": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
       "values": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"
@@ -165,7 +165,7 @@
     {
       "name": "basin B500, no tap hole (catalog-products.ifcx)",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
-      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "digest": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
       "values": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"
@@ -265,7 +265,7 @@
     {
       "name": "basin B600, project bake profile Body only",
       "definition": "example.org/sanitary/wall-basin@1.0.0",
-      "digest": "sha256-66938d0185fb373ac2f87b7a40ed76b474c0405c09aaa5facf8e810ba6e5afe4",
+      "digest": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
       "values": {
         "material": {
           "ref": "a243b7a1-718b-572d-82be-88907b548174"

@@ -2488,6 +2488,9 @@ impl Loader<'_> {
             self.report(invalid(&format!("{path}/ops"), "missing or not an array"));
             return None;
         };
+        if ops.is_empty() && when.is_none() {
+            self.weight += cost::LEAST;
+        }
         let ops = self.op_tree(ops, &format!("{path}/ops"), inputs, key.as_deref());
         Some(Entry {
             path: format!("#{path}"),
@@ -3109,6 +3112,7 @@ impl Loader<'_> {
     /// An optional member that is an expression may be `{expr, when}` (item 165).
     fn port(&mut self, id: &str, v: &Value, path: &str) -> Option<Port> {
         let m = self.keep(obj(v, path))?;
+        let weight = self.weight;
         self.only(m, PORT_MEMBERS, path);
         let p = |k: &str| format!("{path}/{k}");
         let mut labels = Vec::new();
@@ -3215,6 +3219,7 @@ impl Loader<'_> {
             }
             members.push((k.clone(), PortMember::Value { node, when }));
         }
+        self.weight = self.weight.max(weight + cost::LEAST);
         Some(Port {
             id: id.to_string(),
             path: format!("#{path}"),

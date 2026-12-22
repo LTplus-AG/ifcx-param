@@ -204,6 +204,13 @@ pub enum KernelFailure {
 /// has to reject what it knows to be degraded itself. An informational note on a result it keeps is
 /// not a failure.
 ///
+/// A kernel's work budget is per call. The trait gives no sign when an instance starts, and one instance
+/// can make many calls, so a kernel that is kept from one bake to the next cannot tell them apart. It
+/// starts a new budget with each call and answers [`KernelFailure::Pending`] when that call spends it. A
+/// host that wants a bound for a whole instance sets it outside the trait, around
+/// [`Evaluation::bake`](crate::definition::Evaluation::bake) or around each item of
+/// [`FileRun::evaluate`](crate::definition::FileRun::evaluate).
+///
 /// ```
 /// use ifcx_param::kernel::{Kernel, KernelFailure, Mesh};
 ///

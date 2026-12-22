@@ -411,7 +411,8 @@ fn bare_properties(props: &mut BTreeMap<String, Value>) {
 }
 
 /// Removes every column whose role is not `input` or `lookup`, with its cells; a row keeps its id.
-/// The pin of a slot value in a cell that is left reduces to its id.
+/// The pin of a slot value in a cell that is left reduces to its id. Its `values` hold scalar
+/// literals only (the wire schema's `slotLiteral`), so no other pin is in a cell.
 fn strip_columns(table: &mut Value) {
     let Value::Object(t) = table else {
         return;

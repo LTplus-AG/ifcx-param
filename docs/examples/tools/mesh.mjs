@@ -5,11 +5,14 @@
 // Illustrative mesh helpers for the bake; coordinates rounded to 1 micrometre.
 
 // An envelope box as a stored mesh. The mesh of a cutOut is spec/tools/geometry.mjs's `envelope`.
-export function envelopeMesh(e, ev) {
+function envelopeMesh(e, ev) {
   if (e.op !== 'block') throw new Error(`no mesh for a ${e.kind} envelope`);
   const [x0, x1] = ev(e.x); const [y0, y1] = ev(e.y); const [z0, z1] = ev(e.z);
   return usdMesh(box(x0, x1, y0, y1, z0, z1));
 }
+// The meshes of the envelopes of a definition whose `when` holds, by id.
+export const envelopeMeshes = (doc, ev) => Object.fromEntries(Object.entries(doc.interface?.envelopes || {})
+  .filter(([, e]) => e.when === undefined || ev(e.when)).map(([id, e]) => [id, envelopeMesh(e, ev)]));
 export const r6 = (v) => { const x = Math.round(v * 1e6) / 1e6; return x === 0 ? 0 : x; };
 export function box(x0, x1, y0, y1, z0, z1) {
   return {

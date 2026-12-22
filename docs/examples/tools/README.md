@@ -2,8 +2,8 @@
 
 Scripts that generate and check the [examples](../README.md). They implement the
 [spec sketch](../../spec-sketch.md) only as far as the examples need: a provisional lowering,
-the example evaluator (a small scalar one using JavaScript's `Math`), and an illustrative mesh
-bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
+the example evaluator (a small scalar one using JavaScript's `Math`, whose trigonometry is not
+pinned; the pinned one is `spec/tools/trig.mjs`), and an illustrative mesh bake. They are not a conforming evaluator, and none exists yet. Licence: MPL-2.0, like the repository's code.
 
 They live under `docs/` so the examples folder can be copied and run on its own. CI runs
 `verify.mjs` on each IFCX file, `selftest.mjs`, `check-lowering.mjs`, `check-numerics.mjs` and `check-settable.mjs`,
@@ -75,7 +75,8 @@ node tools/check-settable.mjs ../../spec/settable-attributes.json .
 Lowering rejects, besides the expression rules of [Text grammar and lowering](../../../spec/grammar-and-lowering.md)
 (a name that is not declared or bound included; `selftest.mjs` turns that check off, since its fixtures
 name undeclared inputs freely): a name of more than 256 characters, with the code `limitName`
-([Limits](../../../spec/limits.md#names)), before any other rule but the nesting depth; an id outside the id grammar, a `version` that is
+([Limits](../../../spec/limits.md#names)), before any other rule but the nesting depth; an id outside the id grammar
+(a key of a `use` op's `values` and of a `switch`'s `cases` included), a `version` that is
 not Semantic Versioning 2.0.0, a URI member that is not an absolute `https` URI, an unknown member
 of an input, port, envelope, check, derived value, anchor, interface output, enum member, inline
 table, flex case or classification entry (`label` and `description` are allowed on each but a
@@ -116,7 +117,10 @@ to a shared name or `handedness`, an input without a default that is not optiona
 body holds a `use` or `element`, a `material` that is not a bare reference to a material input, a `part` without a `material`, a `targetView` that gives a baked child name with a `/` or the name of a part of another entry, a cycle among derived values and datums or among op `of` references, an
 `ifc.type` that reads an instance-scoped input or a context, directly or through derived values and datums, a
 lambda anywhere but as a direct argument of `map` or as a lambda's body (pending), a parenthesised lambda
-variable (which shadows an enum name in its body), an object key that is not NFC, an expression deeper than 256 nodes, expression text or a
+variable (which shadows an enum name in its body), an object key that is not NFC, an expression deeper than 256 nodes
+(`limitAstDepth`), an AST node with an argument that is itself no node, where the op takes one,
+a unit of more than 64 names (`limitUnitNames`), a dimension key that is no base unit or whose exponent
+is no non-zero integer, or is past 2^31 - 1 (`limitExponent`), expression text or a
 literal in an expression position of a document whose `form` is `canonical`, and, on an inline
 table or a package, two rows with one key tuple (rows with a `null` key cell take no part), a
 `lookup` of a column that is not a `lookup` column, a key list whose length differs from `keys`,
@@ -127,7 +131,7 @@ property, a `property` column whose key the writer sets itself or the definition
 cell of another form; a `successor` without a `#` names a row of the same table. It
 also rejects a `form` other than `source` and `canonical`, a `kind` other than `definition` and `package`, a package in source form or without `for`, a `null` `licence` or
 `outputGrant`, a `repeat` index that is not a name (`true` and `false` included), a `lit` holding
-`null` or a dimension with a zero exponent, and a `lit` holding `{q, u}` in a canonical document. Lowering writes every enum member as an object and rejects one without an `id`. It rejects a
+`null` or and a `lit` holding `{q, u}`. Lowering writes every enum member as an object and rejects one without an `id`. It rejects a
 frame with a member other than `origin`, `axis`, `refDirection` and `rotate`, a `rotate` with a
 member other than `axis` and `angle`, and a mirror plane that is not exactly one of `x`, `y`, `z`.
 
@@ -195,8 +199,11 @@ definition, with the context each case states, and its slot defaults against a c
 embeds: its class, the inputs and ports the slot requires, the enum members its uses pass, and the `values` (names, types, units, and
 no input that a `use` of the slot binds), with the [codes](../../../spec/value-resolution.md#slots-and-nested-values)
 `slotClass`, `slotRequires`, `slotBound`, `undeclaredKey`, `valueType` and `enumMember`; every baked node's `outputDigest`, content path and
-non-empty mesh; baked child edges against each record's `outputDigest` map, in both directions;
-baked child names within the effective bake profile (`Void` allowed); a
+non-empty mesh; each entry of the bake profile with a solid op, its own or in a group, baked
+on every evaluated occurrence (what only a repeat, a switch, a boolean or a `use` draws is not followed); baked child edges against each record's `outputDigest` map, in both directions;
+baked child names within the effective bake profile (`Void` allowed), and a child whose name has the form
+of a representation or a generated child is one of them (a child under another name is the writer's
+own and gives a note); a
 derived record on every pinned node except type nodes (a `*Type` edge target, or marked by a
 `*Type` class, a row or catalog fields) and failed first evaluations (no record, no baked
 children); a baked node no record lists is reported as a note, not a failure, since it may await
@@ -205,8 +212,10 @@ child, parametric host with both `cuts` and `baseKnown`, plain host), with `outp
 and `baseKnown` only in records of a definition after v1.0; a record `language` equal to its definition's and `ports`
 present exactly when the definition declares ports; the shape of the ports and their `portsDigest`, from the record
 alone (`portShape`, `portDigest`); ranges and steps of the values an instance is
-evaluated with; the plain wall's `cuts`, `baseKnown` and `BodyBase`; pinned `id@version`;
-properties, the whole port map and, under `Clearance`, envelope meshes, evaluated with the record's
+evaluated with; the plain wall's `cuts`, `baseKnown` and `BodyBase`; pinned `id@version`, on type nodes
+too;
+properties, the whole port map and, under `Clearance`, a mesh for each
+envelope whose `when` holds and no other, evaluated with the record's
 `context`; classification and catalog fields present exactly when the source supplies them, and no
 other catalog field; `TypeName` equal to the row id; `ifcxparam::ifc` equal to the evaluated
 `ifc.type` on type nodes and `ifc.occurrence` on instances, and absent where the definition
@@ -234,8 +243,9 @@ A malformed file gives failed checks and exit 1, not a crash.
 - That a record's `context` matches its host. Re-evaluation uses the context the record states.
 - The values in a record's `outputs` against the definition's `interface.outputs`.
 - The identifiers a project's bake profile lists.
-- Flex cases of the v1.2 and v1.3 drafts, which are not embedded in either file and use
-  functions the example evaluator lacks (`sum`, `map`, `length`).
+- Flex cases of the v1.2 and v1.3 drafts, which are not embedded in either file. The wall and the
+  railing use functions the example evaluator lacks (`sum`, `map`, `length`); `selftest.mjs` runs
+  those of the stair.
 - That inline generated schemas match the definitions.
 - Typing outside `ifc` attributes: dimensions, enum types and boolean conditions. The example evaluator carries no
   dimensions, so `length < angle`, `A.x == B.x` and `if(1, …)` pass. An integer result is
@@ -288,5 +298,5 @@ Needs a built `packages/ifcx` from an ifc-lite checkout (`pnpm install` and
 `pnpm --filter @ifc-lite/ifcx build` at the root of that checkout).
 
 ```sh
-IFCX_DIST=<repo>/packages/ifcx/dist node tools/check-ifclite.mjs catalog-products.ifcx
+IFCX_DIST=<ifc-lite>/packages/ifcx/dist node tools/check-ifclite.mjs catalog-products.ifcx
 ```
