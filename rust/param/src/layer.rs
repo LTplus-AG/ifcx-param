@@ -68,7 +68,7 @@ pub struct Layer {
     /// The IFCX file, RFC 8785 JSON.
     pub json: String,
     /// The occurrences that have no result in it, each with why, and two warnings: for an occurrence
-    /// that is another row than its type node names, and for each part whose material is a default URI
+    /// that a value its type node leaves open makes another row than the one named, and for each part whose material is a default URI
     /// that its use site left as it is, whose baked node names no material (`spec/hashes-records.md`,
     /// H7). An occurrence that failed has the `ifcxparam::stale` marker, and a pending one, such as one
     /// whose boolean had no kernel, has none.

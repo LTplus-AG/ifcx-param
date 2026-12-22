@@ -10,8 +10,8 @@ use std::iter::Enumerate;
 use std::slice;
 
 use super::report::{declaration, Found, LoadErrors};
-use super::{coded, invalid, token, Member as _, OPS};
-use crate::expr::{chars_past, nfc};
+use super::{coded, token, Member as _, OPS};
+use crate::expr::{chars_past, is_nfc, nfc, NOT_NFC};
 use crate::jcs::Value;
 
 /// `limitName`: the characters (code points) of a name.
@@ -83,7 +83,7 @@ pub(super) fn check(doc: &Value, source: bool) -> Result<Found, LoadErrors> {
             let path = path();
             if declaration(&path) != last {
                 last = declaration(&path).to_string();
-                found.before(invalid(&path, "a string or member name not in NFC"));
+                found.before(coded("notNfc", &path, NOT_NFC));
             }
         }
         let ids = ids(&stack, step, v);
@@ -93,10 +93,6 @@ pub(super) fn check(doc: &Value, source: bool) -> Result<Found, LoadErrors> {
         true => Ok(found),
         false => Err(names.finish()),
     }
-}
-
-fn is_nfc(s: &str) -> bool {
-    s.is_ascii() || nfc(s) == s
 }
 
 /// The characters of `name` after NFC, which can triple them, when they pass `limitName`. Member

@@ -148,12 +148,16 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
   unbounded, so an origin beside a face but in its plane passes. After a `difference` there is a
   warning only when the origin lies outside the bounds on every axis, because the cut solid may have
   a boundary plane inside them.
+- `param_check` and `param_preview` warn of a supplied mesh that is not closed: an edge that does not lie
+  between two triangles which face the same way. That is allowed, and the mesh is placed as it is.
+  `param_check` looks at each mesh of the bundle whose digest the document or data package itself holds,
+  `param_preview` at those the instance places. Points at one place count as one. Each mesh is named
+  once, and at most 16 are listed.
 - `warnings` is a list of `{ path, message }` that leaves `ok` as it is. `param_flex` and
   `param_preview` warn of a bare number, other than 0, for a length or another quantity in `values`:
   it is read in SI, so `700` is 700 m. Write the unit, `{"q": "700", "u": "m"}` or
   `{"q": "700", "u": "mm"}`. Inside a slot value a quantity is always the number in SI.
-  They also warn of a string inside a slot value that is not in NFC: it is compared as it is stored, so
-  it equals no text of a definition or a table, even one that looks the same.
+  A string inside a slot value that is not in NFC is the error `notNfc`, since it is compared as it is stored.
 - A member this evaluator does not cover gives `ok: false` and `unsupported` in place of the result.
   A wrong argument or a patch that does not apply gives `problems`, each with a path.
 - Give `doc` as text to have a member name written twice refused: an object has lost the first one
@@ -170,7 +174,7 @@ tools.find((t) => t.name === 'param_check').call({ doc }); // { ok, diagnostics,
 - `param_flex` and `param_preview` take the values of `row`, then `values`, over the defaults.
   `context` binds `handedness` only, and `outputs` is empty, until the evaluator covers more.
 - `row` gives the values of its type node, as `document.typeNode` does. They must be those of a row of
-  each table with `input` columns, `values` included: another combination is `rowNoMatch`. A table that
+  each table with `input` columns, `values` included: another combination is `rowNoMatch`, and that of another row than `row` is `rowMismatch`. A table that
   compares an instance-scoped input the row leaves open checks nothing until `values` gives one, and
   `warnings` names it. Without `row`, no table is checked.
 - A row is found in the inline tables, or for a definition with a `catalog` table in a package of the

@@ -397,7 +397,8 @@ const recordCases = [
   ['a record with ports and no portsDigest', occurrence, (r) => { delete r.portsDigest; }, validateDerived],
   ['a record with a portsDigest and no ports', occurrence, (r) => { delete r.ports; }, validateDerived],
   ['a record with neither ports nor portsDigest', occurrence, (r) => { delete r.ports; delete r.portsDigest; }, validateDerived, true],
-  ['a bakeProfileDigest, which M1c defines', occurrence, (r) => { r.bakeProfileDigest = r.sourceHash; }, validateDerived],
+  ['a record without a bakeProfileDigest', occurrence, (r) => { delete r.bakeProfileDigest; }, validateDerived],
+  ['a plain host record with a bakeProfileDigest', plainHost, (r) => { r.bakeProfileDigest = r.sourceHash; }, validateDerived],
   ['a port record of a PIPE without a size', occurrence, (r) => { delete Object.values(r.ports)[0].size; }, validateDerived],
   ['a port record of a CABLE without a size', occurrence, (r) => { const p = Object.values(r.ports)[0]; p.domain = 'CABLE'; delete p.size; }, validateDerived, true],
   ...[['voltage', 230], ['voltageType', 'AC'], ['phases', 1], ['crossSection', 0.000016]].flatMap(([k, v]) => [['PIPE'], ['CABLE', true]]

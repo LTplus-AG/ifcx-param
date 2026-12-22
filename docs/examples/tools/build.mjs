@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   jcs, sha, digestOf, uuidv5, URL_NS, ID_NS, lower, evaluationDigest, packageEvaluationProjection, inputsHash,
   bakedNode, definitionKey, si, box, merge, translate, cylinderDown, hollowBend, usdMesh, stats, globalId,
-  effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMeshes, ROLE_FIELD, sourcePreimage, isWritten, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
+  bakeProfileDigest, effectiveProfile, evaluator, runFlex, evalPorts, evalIfc, portsPreimage, envelopeMeshes, ROLE_FIELD, sourcePreimage, isWritten, propExpr, CORE_SCHEMAS, inputSchema, PARAM,
 } from './lib.mjs';
 
 const [EX, STOCK, LOG] = process.argv.slice(2);
@@ -112,7 +112,7 @@ const refReader = (ev) => (n) => ev({ op: 'ref', args: [n] });
 // Evaluator and language written into every derived record; the language is the definition's. The
 // evaluator is `<name>@<semver>` (Annex C item 21); v1.0 records have no tolerance (item 20).
 const EVALUATOR = 'ifcx-param-example-build@1.0.0';
-const stamp = (c) => ({ evaluator: EVALUATOR, language: c.doc.language });
+const stamp = (c, profile) => ({ bakeProfileDigest: bakeProfileDigest(c.doc, profile), evaluator: EVALUATOR, language: c.doc.language });
 const T = (x, y, z) => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, y, z, 1]];
 const meshReport = (label, m) => { const s = stats(m); say(`  mesh ${label}: ${s.vertices} vertices, ${s.triangles} triangles, volume ${s.volume.toFixed(9)} m3, bbox ${JSON.stringify(s.bbox)}`); };
 const header = (id) => ({ id, ifcxVersion: 'ifcx_alpha', dataVersion: '1.0.0', author: 'ifcx-param example', timestamp: '2026-12-04T00:00:00Z' });
@@ -190,7 +190,7 @@ say('\n== catalog-products.ifcx (v1.0)');
       sourceHash: sourceHash(c, { values: vals, profile, packages: pk.source }, tag),
       dependencies: dependencies(c, {}, pk.dependencies),
       outputDigest: Object.fromEntries(Object.entries(baked).map(([k, b]) => [k, b.outputDigest])),
-      ports, portsDigest: digestOf(portsPreimage(ports)), ...stamp(c),
+      ports, portsDigest: digestOf(portsPreimage(ports)), ...stamp(c, profile),
     } };
   }
 
@@ -361,7 +361,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
       sourceHash: sourceHash(handle, { values: hVals, context: { handedness: 'normal' }, profile }, `handle:${keyName}`),
       dependencies: dependencies(handle),
       outputDigest: { Body: bHandle.outputDigest }, context: { handedness: 'normal' },
-      ...stamp(handle),
+      ...stamp(handle, profile),
     };
     handles[`handle:${keyName}`] = path;
     say(`  handle:${keyName} path ${path} GlobalId ${globalId(path)} inputsHash ${attrs['ifcxparam::derived'].inputsHash}`);
@@ -381,7 +381,7 @@ say('\n== casement-in-wall.ifcx (v1.1 preview)');
     dependencies: dependencies(window_, { 'handle:sash1': handle.digest, 'handle:sash2': handle.digest }),
     outputDigest: { 'Body.frameMaterial': bFrame.outputDigest, 'Body.glazingMaterial': bGlass.outputDigest, Void: bVoid.outputDigest },
     context: { host: { thickness: th } }, outputs: {},
-    ...stamp(window_),
+    ...stamp(window_, profile),
   };
   say(`  window occurrence inputsHash ${occAttrs['ifcxparam::derived'].inputsHash}`);
   data.push({ path: P.occ, inherits: { windowType: P.type },

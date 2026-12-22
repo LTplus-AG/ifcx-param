@@ -43,16 +43,16 @@ macro_rules! vectors {
 const VECTORS: &[Vectors] = vectors![
     ("builtins.json", Expressions, 108, 108),
     ("file-limits.json", FileLimits, 112, 112),
-    ("hashes.json", Hashes, 248, 248),
+    ("hashes.json", Hashes, 261, 261),
     ("identity.json", Identity, 23, 23),
     ("intake.json", Intake, 128, 114),
     ("limits.json", Limits, 125, 125),
-    ("load.json", Load, 128, 128),
+    ("load.json", Load, 134, 134),
     ("lowering.json", Lowering, 257, 257),
     ("meshes.json", Meshes, 135, 135),
     ("numerics.json", Expressions, 185, 185),
     ("records.json", Records, 21, 21),
-    ("resolution.json", Resolution, 485, 485),
+    ("resolution.json", Resolution, 496, 496),
     ("transforms.json", Transforms, 39, 39),
 ];
 
@@ -825,6 +825,7 @@ fn hashes_file_with(encoding: &str, documents: &str, scenarios: &str) -> String 
         "inputsHash",
         "sourceHash",
         "outputDigest",
+        "bakeProfileDigest",
         "portsDigest",
         "bodyKey",
         "dependencies",
@@ -1232,11 +1233,11 @@ fn dependencies_are_computed_not_read() {
         "handle pair, 1.0.0 and 1.1.0 at two sites",
         "handle pair, 1.0.0 and 1.0.1 at two sites",
         "two supplied meshes, one placed twice",
-        "supplied meshes hidden, not reached and in a hidden shared child",
+        "supplied meshes hidden, not reached and in a hidden use",
         "supplied meshes of a drawn shared child",
         "supplied meshes of a non-shared use, of its entry only",
-        "supplied meshes of a shared child in a hidden use, both entries",
-        "supplied meshes of a shared child in a hidden one, Body only",
+        "supplied meshes of a hidden use, of its entry only",
+        "supplied meshes beside a shared child with a shared child",
     ] {
         assert!(
             passed.contains(&format!("dependencies/{name}")),
@@ -1283,14 +1284,14 @@ fn dependencies_are_computed_not_read() {
     }
 }
 
-/// Every `hashes.json` case passes (`248/248`, zero pending), and `bodyKey` / cut-host `sourceHash`
+/// Every `hashes.json` case passes (`261/261`, zero pending), and `bodyKey` / cut-host `sourceHash`
 /// cases fail when their inputs (`given`, `cuts`, `base`) are mutated without editing `preimage`.
 #[test]
 fn body_keys_and_cuts_are_computed_not_read() {
     let documents = carrier_documents();
     let documents: Vec<&str> = documents.iter().map(String::as_str).collect();
     let base_report = run_with(Kind::Hashes, HASHES, &documents).unwrap();
-    assert_eq!(base_report.cases.len(), 248);
+    assert_eq!(base_report.cases.len(), 261);
     assert!(
         base_report.cases.iter().all(|c| c.outcome == Pass),
         "{:?}",

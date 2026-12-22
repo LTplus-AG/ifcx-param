@@ -197,7 +197,7 @@ export function inlineTableErrors(doc) {
 // The member of the document `path` is in, or the member or item of one.
 const declarationOf = (path) => path.split('/', 3).join('/');
 // The first string or member name not in NFC of each member of the document, and of each member or item of one, by that.
-function nfcErrors(doc) {
+export function nfcErrors(doc) {
   const found = new Map();
   const wrong = (s) => typeof s === 'string' && s !== s.normalize('NFC');
   const walk = (value, steps) => {
@@ -206,7 +206,7 @@ function nfcErrors(doc) {
       const at = [...steps, k]; const v = value[k];
       if (wrong(k) || wrong(v)) {
         const path = pointer(...at); const declaration = declarationOf(path);
-        if (!found.has(declaration)) found.set(declaration, { code: 'load', path, what: 'a string or member name not in NFC' });
+        if (!found.has(declaration)) found.set(declaration, { code: 'notNfc', path, what: 'a string or member name not in NFC' });
       }
       if (v !== null && typeof v === 'object') walk(v, at);
     }
@@ -218,11 +218,10 @@ function nfcErrors(doc) {
 export function packageErrors(pkg) {
   const rules = report(); const errors = report(); const nfc = nfcErrors(pkg);
   if (isTable(pkg)) wholeTable(pkg, null, [], rules);
-  // One mistake is one error, at the deeper path (evaluation.md, Load report).
+  // One mistake is one error, at the deeper path, and text not in NFC is always reported (evaluation.md, Load report).
   for (const { code, path, what } of rules.list()) {
     const other = nfc.get(declarationOf(path));
-    if (other && `${path}/`.startsWith(`${other.path}/`)) nfc.delete(declarationOf(path));
-    if (code !== 'load' || !other?.path.startsWith(`${path}/`)) errors.add(path, what, code);
+    if (code !== 'load' || !other || !`${other.path}/`.startsWith(`${path}/`)) errors.add(path, what, code);
   }
   for (const { code, path, what } of nfc.values()) errors.add(path, what, code);
   return errors.list();
@@ -288,6 +287,15 @@ export const comparedInputs = (doc, { columns }) => sorted(columns).filter((id) 
 // compares without a value: the occurrence is checked in its place.
 export const leavesOpen = (doc, table, values) => comparedInputs(doc, table)
   .some((id) => doc.inputs[id].scope === 'instance' && own(values, id) === undefined);
+// The inputs, in order, whose value in `values`, stored values by input id, is not the one the row `row`
+// gives, when they are the values of another row, but for those the type node, whose own values are
+// `onType`, leaves open: an instance-scoped input it holds no value for.
+export function otherRowInputs(doc, table, row, values, onType) {
+  const rows = matchingRows(doc, table, values);
+  if (!rows.length || rows.includes(row)) return [];
+  return comparedInputs(doc, table).filter((id) => !matchingRows(doc, { columns: { [id]: table.columns[id] }, rows: { [row]: table.rows[row] } }, values).length)
+    .filter((id) => doc.inputs[id].scope !== 'instance' || own(onType, id) !== undefined);
+}
 // The ids, in order, of the rows of a table or package that hold `values`, stored values by input id.
 // An input without a value has its default, or is unset, as a `null` cell is.
 export function matchingRows(doc, table, values) {

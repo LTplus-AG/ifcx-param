@@ -135,6 +135,7 @@ function restamp(f, { source = false } = {}) {
     const rec = n.attributes?.[P + 'derived']; const e = expected.get(n.path);
     if (!rec || !e) continue;
     rec.inputsHash = e.inputsHash; if (source) rec.sourceHash = e.sourceHash;
+    if (source) rec.bakeProfileDigest = e.bakeProfileDigest;
   }
 }
 const throws = (fn) => { try { fn(); return false; } catch { return true; } };
@@ -243,14 +244,16 @@ const cases = [
   ['property column value changed on the B600 type', 'caught', (f) => { typeRow(f, 'B600').attributes['bsi::ifc::prop::Description'] = 'other'; }],
   ['package width cell differs from the type value, mustMatchRow true', 'caught', (f) => {
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
-  ['package width cell differs from the type value, mustMatchRow false, and another row has it', 'ignored', (f) => {
+  ['package width cell differs from the type value, mustMatchRow false, and another row has it', 'caught', (f) => {
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
-    editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B601 = structuredClone(d.rows.B600); d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
+    editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B601 = structuredClone(d.rows.B600); d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }, /are not those of another row than B600: width/],
   ['package width cell differs from the type value, mustMatchRow false, and no row has it', 'caught', (f) => {
     editBasin(f, (d) => { d.tables.sizes.mustMatchRow = false; });
     editDoc(f, 'example.org/sanitary/wall-basin-catalog', (d) => { d.rows.B600.width.q = '610'; d.version = '2026.1.1'; }); }],
   ['bake profile without Clearance while envelopes stay baked', 'caught', (f) => {
-    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body'] }; }],
+    f.data.find((n) => n.attributes?.[P + 'bakeProfile']).attributes[P + 'bakeProfile'] = { representations: ['Body'] }; }, /bakeProfileDigest \S+: baked under/],
+  ['a record without its bakeProfileDigest', 'caught', (f) => {
+    delete node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].bakeProfileDigest; }, /recordShape at \/bakeProfileDigest/],
   ['a port size changed in a record, its digest left as it was', 'caught', (f) => {
     node(f, occurrence(f, 'Basin_1')).attributes[P + 'derived'].ports.waste.size = 0.04; }, /portDigest at \/portsDigest/],
   ['a port system outside its set in a record, its digest refreshed', 'caught', (f) => {
@@ -1110,6 +1113,14 @@ const direct = [
     return shared.every((b) => !loads('1.0', rep(b)) && loads('1.1', rep(b)))
       && element.every((b) => ['1.1', '1.2'].every((r) => rejects({ language: `ifcx-param/${r}`, inputs: {}, ...rep(b) }, /form elementInRepeat needs ifcx-param\/1\.3/)) && loads('1.3', rep(b)))
       && loads('1.0', rep({ op: 'use', id: 'u', slot: 's' })); }],
+  ['emit false on a shared use, or on an op that holds one, needs v1.1, unless an of names that op', () => {
+    const use = (more = {}) => ({ op: 'use', id: 'u', slot: 's', shared: true, ...more });
+    const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
+    const group = (...ops) => ({ op: 'group', id: 'g', emit: false, ops });
+    const hidden = [use({ emit: false }), use({ emit: false, when: false }), group(use()), group({ op: 'group', id: 'h', ops: [use()] })];
+    return hidden.every((o) => rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body(o) }, /form hiddenSharedUse needs ifcx-param\/1\.1/) && loads('1.1', body(o)))
+      && [use({ emit: true }), use({ when: false }), use({ emit: false, shared: false }), group(use({ shared: false }))].every((o) => loads('1.0', body(o)))
+      && rejects({ language: 'ifcx-param/1.0', inputs: {}, ...body({ op: 'union', id: 'j', of: ['g'] }, group(use())) }, /a shared use in an operand/); }],
   ['each construct loads from its release and is a load error one release earlier', () => {
     const body = (...ops) => ({ representations: [{ identifier: 'Body', ops }] });
     const b = { op: 'block', id: 'b', x: '= [0 m, 1 m]', y: '= [0 m, 1 m]', z: '= [0 m, 1 m]' };

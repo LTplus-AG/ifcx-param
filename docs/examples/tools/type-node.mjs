@@ -5,7 +5,7 @@
 // A row of a table as a type node (spec-sketch.md, Expanding a type node, steps 1 to 5).
 import { definitionKey, own } from './canon.mjs';
 import { slotValueErrors } from './evaluate.mjs';
-import { comparedInputs, leavesOpen, matchingRows, selectedAccessories } from './packages.mjs';
+import { comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories } from './packages.mjs';
 import { PARAM, ROLE_FIELD, stored } from './records.mjs';
 import { si, valueTest } from './units.mjs';
 
@@ -60,9 +60,13 @@ export function expandRow({ doc, digest }, id, given = {}, catalog, candidate = 
     return matchingRows(doc, t, all).length ? [] : [['rowNoMatch', first ?? `${PARAM}ref`, { path: pointer(t.name) }]];
   });
   const all = { ...values, ...occurrence };
-  const missed = checked(values, set, true);
+  // The values are not those of another row, but for an input the row leaves open.
+  const ofRow = (held) => otherRowInputs(doc, table, id, held, values).map((k) => ['rowMismatch', k]);
+  const missed = leavesOpen(doc, table, values) ? [] : ofRow(values);
+  if (!missed.length) missed.push(...checked(values, set, true));
   const { accessories, missing } = selectedAccessories(doc, catalog?.doc ?? { columns: {} }, table.rows[id], values, ROLE_FIELD);
   if (!missed.length) missed.push(...missing.map((k) => ['accessoryNotOffered', k]));
+  if (!missed.length && Object.keys(occurrence).length) missed.push(...ofRow(all));
   if (!missed.length && Object.keys(occurrence).length) missed.push(...checked(all, occurrence, false));
   if (missed.length) return errors(...missed);
 

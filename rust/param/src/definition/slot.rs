@@ -13,7 +13,7 @@ use std::sync::Arc;
 use super::nest::{Host, Pin};
 use super::row_index::{self, Key};
 use super::{Definition, Member};
-use crate::expr::{input_literal, ErrorCode, Inputs, Scope, Type, Val};
+use crate::expr::{input_literal, is_nfc, ErrorCode, Inputs, Scope, Type, Val};
 use crate::jcs::{canonical_string, write_string, write_value, Length, Sink, Value};
 use crate::schema::pattern;
 
@@ -311,6 +311,7 @@ fn nested_value(member: &Value) -> Option<(&str, Option<&BTreeMap<String, Value>
 /// A diagnostic code and its message.
 pub(super) type Code = (&'static str, &'static str);
 const VALUE_TYPE: Code = ("valueType", "not a value of the candidate input's type");
+const NOT_NFC: Code = ("notNfc", crate::expr::NOT_NFC);
 const ENUM_MEMBER: Code = ("enumMember", "not a member of the candidate input's enum");
 
 /// What the carrier checks read of a candidate: its `class`, each input with its type when the
@@ -385,15 +386,15 @@ impl Facts {
         }
     }
 
-    /// Why `v` is not a value of input type `t` in `form`: `valueType` or `enumMember`.
+    /// Why `v` is not a value of input type `t` in `form`: `valueType`, `enumMember` or `notNfc`.
     fn value(&self, v: &Value, t: &Type, form: Form) -> Option<Code> {
         read(v, t, form, &self.enums).err()
     }
 }
 
 /// Member `v` of a slot value's `values`, written in `form`, as evaluation reads it for an input
-/// of type `t` whose enums are `enums`; or why it is no such value, `valueType` or
-/// `enumMember`. A slot input reads its presence marker, the pin, which `isSet` reads; a
+/// of type `t` whose enums are `enums`; or why it is no such value, `valueType`, `enumMember` or
+/// `notNfc`. A slot input reads its presence marker, the pin, which `isSet` reads; a
 /// material its node path.
 pub(super) fn read(
     v: &Value,
@@ -421,6 +422,7 @@ pub(super) fn read(
             Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
             _ => Err(VALUE_TYPE),
         },
+        (Form::Stored, Type::String, Value::String(s)) if !is_nfc(s) => Err(NOT_NFC),
         (Form::Stored, t, v) => super::eval::stored(v, t).ok_or(VALUE_TYPE),
         (Form::Literal, t, v) => {
             let mut scope = Scope::new();
@@ -447,13 +449,14 @@ pub(super) fn read(
 /// A carrier check code's place in the table, which settles the one diagnostic of a key or
 /// member that several slots check, as when a `use` by `ref` passes the value on.
 pub(super) fn rank(code: &str) -> usize {
-    const TABLE: [&str; 6] = [
+    const TABLE: [&str; 7] = [
         "slotClass",
         "slotRequires",
         "slotBound",
         "undeclaredKey",
         "valueType",
         "enumMember",
+        "notNfc",
     ];
     TABLE.iter().position(|c| *c == code).unwrap_or(TABLE.len())
 }
@@ -461,7 +464,7 @@ pub(super) fn rank(code: &str) -> usize {
 /// The carrier checks of slot value `value` against what its candidate declares
 /// (`spec/value-resolution.md`, Slots and nested values): at most one of `slotClass` and
 /// `slotRequires`, in that order, with no pointer; then for each member of `values`, in input id
-/// order, at most one of `slotBound`, `undeclaredKey`, `valueType` and `enumMember`, in that
+/// order, at most one of `slotBound`, `undeclaredKey`, `valueType`, `enumMember` and `notNfc`, in that
 /// order, with the pointer `/values/<input id>`. Each comes with its message. `bound` holds the
 /// inputs a `use` naming this slot binds, and `lacks` what [`lacks_member`] says of the candidate.
 pub(super) fn check(

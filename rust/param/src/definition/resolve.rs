@@ -127,6 +127,7 @@ impl Definition {
                     attribute: own[path].clone(),
                     pointer: None,
                     inherited: None,
+                    row: None,
                 }))
             }
             Failure::SlotMember {
@@ -144,6 +145,7 @@ impl Definition {
                     attribute,
                     pointer: Some(pointer),
                     inherited: None,
+                    row: None,
                 }))
             }
             Failure::Validation(errors) => NodeFailure::NotEvaluable(
@@ -159,6 +161,7 @@ impl Definition {
                             attribute,
                             pointer: e.pointer,
                             inherited: None,
+                            row: None,
                         }
                     })
                     .collect(),
@@ -345,7 +348,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             }
             let prefix = self.value_prefix.clone();
             let held = |id: &str| t.attrs.get(format!("{prefix}{id}").as_str()).copied();
-            self.check_tables(&tables, name, &t.own, held);
+            self.check_tables(&tables, named, name, &t.own, held);
             let row = named.map(|(at, row)| (&tables[at], row));
             self.check_fields(name, t, &removed, row);
         }
@@ -408,7 +411,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             }
         }
         let held = |id: &str| values.get(id);
-        self.check_tables(&tables, instance, &occ.own, held);
+        self.check_tables(&tables, named, instance, &occ.own, held);
         if !self.errors.is_empty() {
             return Err(NodeFailure::NotEvaluable(self.errors));
         }
@@ -431,10 +434,12 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
     /// Checks the values `node`, the type node or the occurrence, resolves to against each table
     /// (`spec/value-resolution.md`, Tables that check themselves): `held` gives the stored value of an
     /// input, `None` for its default, and `own` the keys the node holds itself. An occurrence is
-    /// checked when one of those is a value the table compares, or when no type node was.
+    /// checked when one of those is a value the table compares, or when no type node was. Values of
+    /// another row than `named`, the table and the row the type node names, are its `rowMismatch`.
     fn check_tables<'v>(
         &mut self,
         tables: &[Table],
+        named: Option<(usize, u32)>,
         node: &str,
         own: &BTreeMap<&str, &Value>,
         held: impl Fn(&str) -> Option<&'v Value>,
@@ -448,25 +453,43 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
             .filter(|e| e.code != "rowNoMatch")
             .map(|e| e.attribute.clone())
             .collect();
-        for table in tables {
-            let mut keys =
-                (table.index.inputs()).map(|id| (id, format!("{}{id}", self.value_prefix)));
+        // The key of the first value a table compares that `node` holds, and the rows with the values, for
+        // each table that checks them.
+        let mut checked = Vec::new();
+        for (at, table) in tables.iter().enumerate() {
+            let keyed = |id: &str| format!("{}{id}", self.value_prefix);
             let first = (table.index.inputs())
-                .map(|id| format!("{}{id}", self.value_prefix))
+                .map(keyed)
                 .find(|key| own.contains_key(key.as_str()));
-            let checked = match on_type {
+            let checks = match on_type {
                 true => !table.open,
                 false => first.is_some() || table.open || self.type_node.is_none(),
             };
-            if table.index.inputs().next().is_none() || !checked {
+            if table.index.inputs().next().is_none() || !checks {
                 continue;
             }
             // An own value that fails its value test is the evaluation error of step 4.
             let fails = |id: &str| held(id).is_some_and(|v| self.def.value_test(id, v).is_some());
-            if keys.any(|(id, key)| wrong.contains(&key) || fails(id)) {
+            if (table.index.inputs()).any(|id| wrong.contains(&keyed(id)) || fails(id)) {
                 continue;
             }
-            if table.index.matching_set(&held).is_empty() {
+            checked.push((at, first, table.index.matching_set(&held)));
+        }
+        // The table of the named row comes first: after its `rowMismatch` no other says anything.
+        if let Some((at, row)) = named {
+            let rows = checked.iter().find(|(table, ..)| *table == at);
+            let rows = rows.map_or(&[][..], |(_, _, rows)| *rows);
+            if let Some(first) = rows.first().filter(|_| rows.binary_search(&row).is_err()) {
+                let index = &tables[at].index;
+                let differing: Vec<&str> = index.differing(row, &held).collect();
+                if self.other_row(node, own, &differing, index.id(*first)) {
+                    return;
+                }
+            }
+        }
+        for (at, first, rows) in checked {
+            let table = &tables[at];
+            if rows.is_empty() {
                 let mut e =
                     NodeError::validation("rowNoMatch", node, first.as_deref().unwrap_or(REF));
                 e.path = Some(format!("#/tables/{}", token(table.name)));
@@ -479,6 +502,45 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 });
                 self.errors.push(e);
             }
+        }
+    }
+
+    /// Reports `rowMismatch` on the value of each input of `differing`, on `node` for a key it holds itself,
+    /// one of `own`, and else where the type node has it, and says whether there is one. `fits` is a row that
+    /// has the values. An input that the type node leaves open is an occurrence's to set, so it is no error.
+    fn other_row(
+        &mut self,
+        node: &str,
+        own: &BTreeMap<&str, &Value>,
+        differing: &[&str],
+        fits: &str,
+    ) -> bool {
+        let Some((type_name, t)) = self.type_node else {
+            return false;
+        };
+        let mut found = false;
+        for id in differing {
+            let key = format!("{}{id}", self.value_prefix);
+            let holder = t.holder.get(key.as_str()).copied();
+            if self.def.inputs[*id].instance && holder.is_none() {
+                continue;
+            }
+            let at = match own.contains_key(key.as_str()) {
+                true => node,
+                false => holder.unwrap_or(type_name),
+            };
+            self.mismatch(at, &key, Some(fits));
+            found = true;
+        }
+        found
+    }
+
+    /// Reports `rowMismatch` as [`Resolver::report`] does, `fits` a row that has the values.
+    fn mismatch(&mut self, node: &str, key: &str, fits: Option<&str>) {
+        if self.reported.insert((node.to_string(), key.to_string())) {
+            let mut e = NodeError::validation("rowMismatch", node, key);
+            e.row = fits.map(str::to_string);
+            self.errors.push(e);
         }
     }
 
@@ -673,6 +735,8 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                 if table.must_match {
                     let prefix = &self.value_prefix;
                     let held = |id: &str| t.attrs.get(format!("{prefix}{id}").as_str()).copied();
+                    let fits = table.index.matching_set(held);
+                    let fits = fits.first().map(|row| table.index.id(*row));
                     let keys: Vec<String> = (table.index.mismatches(place, held))
                         .map(|id| format!("{prefix}{id}"))
                         .collect();
@@ -680,7 +744,7 @@ impl<'d, 'c, 'n> Resolver<'d, 'c, 'n> {
                         let holder = t.holder.get(key.as_str()).copied();
                         // A key a conflict removed is not compared.
                         if holder.is_some() || !removed.contains(key.as_str()) {
-                            self.report("rowMismatch", holder.unwrap_or(type_name), &key);
+                            self.mismatch(holder.unwrap_or(type_name), &key, fits);
                         }
                     }
                 }

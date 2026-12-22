@@ -166,13 +166,11 @@ export function emitRecords(doc, values, profile, packages = {}) {
 // The digests of the supplied meshes step 6 resolves for one evaluation, distinct and sorted, as
 // `dependencies.meshes` lists them (hashes-records.md, dependencies): hidden or not, but none behind
 // a false `when`. A non-shared `use` adds those of the nested entries of its own key, a shared one
-// none, since its child lists them in its own record, unless it is hidden: it then has no record, nor
-// have the shared children below it (Annex C item 131). `documents` maps the pin of a `ref` to its document.
+// none, since its child lists them in its own record (Annex C item 131). `documents` maps the pin of a
+// `ref` to its document.
 export function suppliedMeshes(doc, values, profile, documents = {}) {
   const found = new Set();
-  // Each instance reads the entries of its own effective profile, a hidden shared child included.
-  const declared = (d) => (e) => effectiveProfile(d, profile).representations.includes(e.identifier);
-  const read = (d, given, reads, hidden) => {
+  const read = (d, given, reads) => {
     const { ev, evWith } = evaluator(d, given);
     const use = (op, at) => {
       const nested = op.ref && own(documents, op.ref.definition);
@@ -182,19 +180,17 @@ export function suppliedMeshes(doc, values, profile, documents = {}) {
     for (const entry of d.representations ?? []) {
       if (!reads(entry) || (entry.when !== undefined && ev(entry.when) !== true)) continue;
       const sameKey = (e) => e.identifier === entry.identifier && e.targetView === entry.targetView;
-      const list = (nodes, off) => {
+      const list = (nodes) => {
         for (const { op, record, kids, nested } of nodes) {
-          const below = off || op.emit === false;
-          if (kids) list(kids, below);
+          if (kids) list(kids);
           else if (record?.record === 'mesh') found.add(record.digest);
-          else if (nested && op.shared !== true) read(nested.doc, nested.values, sameKey, below);
-          else if (nested && below) read(nested.doc, nested.values, declared(nested.doc), true);
+          else if (nested && op.shared !== true) read(nested.doc, nested.values, sameKey);
         }
       };
-      list(walk(entry.ops.map((op) => [op, '']), { frames: [], ev, evWith, locals: {}, scope: new Map(), use }, d, given), hidden);
+      list(walk(entry.ops.map((op) => [op, '']), { frames: [], ev, evWith, locals: {}, scope: new Map(), use }, d, given));
     }
   };
-  read(doc, values, declared(doc), false);
+  read(doc, values, (e) => effectiveProfile(doc, profile).representations.includes(e.identifier));
   return [...found].sort();
 }
 

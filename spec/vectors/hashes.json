@@ -130,9 +130,9 @@
     },
     {
       "name": "mesh hider",
-      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-hider\",\"inputs\":{\"extended\":{\"default\":false,\"type\":\"boolean\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"stand\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"emit\":false,\"id\":\"spare\",\"op\":\"mesh\"},{\"digest\":{\"args\":[\"sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba\"],\"op\":\"lit\"},\"id\":\"extra\",\"op\":\"mesh\",\"when\":{\"args\":[\"extended\"],\"op\":\"ref\"}},{\"emit\":false,\"id\":\"fitting\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-fitting@1.0.0\",\"digest\":\"sha256-b64f4129fef3b9d74f89da6d74d4c19496b483cffbbe2b79c95fc1fc610c8854\"},\"shared\":true,\"values\":{\"capped\":{\"args\":[\"extended\"],\"op\":\"ref\"}}}]}],\"version\":\"1.0.0\"}",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-hider\",\"inputs\":{\"extended\":{\"default\":false,\"type\":\"boolean\"}},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"id\":\"stand\",\"op\":\"block\",\"x\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"y\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"},\"z\":{\"args\":[{\"args\":[0,{\"m\":1}],\"op\":\"lit\"},{\"args\":[1,{\"m\":1}],\"op\":\"lit\"}],\"op\":\"list\"}},{\"digest\":{\"args\":[\"sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c\"],\"op\":\"lit\"},\"emit\":false,\"id\":\"spare\",\"op\":\"mesh\"},{\"digest\":{\"args\":[\"sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba\"],\"op\":\"lit\"},\"id\":\"extra\",\"op\":\"mesh\",\"when\":{\"args\":[\"extended\"],\"op\":\"ref\"}},{\"emit\":false,\"id\":\"fitting\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-fitting@1.0.0\",\"digest\":\"sha256-b64f4129fef3b9d74f89da6d74d4c19496b483cffbbe2b79c95fc1fc610c8854\"},\"values\":{\"capped\":{\"args\":[\"extended\"],\"op\":\"ref\"}}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
-      "digest": "sha256-fce0eb3fa99ec088be422af01b25d5462c631ad4b5c5afc2df8985d368080339"
+      "digest": "sha256-17ea1e435b41b52d7fb0caf2a71b6c0f08efc98ce33d7f0f4f874123625a50ed"
     },
     {
       "name": "mesh fitting",
@@ -160,15 +160,15 @@
     },
     {
       "name": "mesh cover",
-      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-cover\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"emit\":false,\"id\":\"sharer\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-sharer@1.0.0\",\"digest\":\"sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963\"}}]}],\"version\":\"1.0.0\"}",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-cover\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"emit\":false,\"id\":\"holder\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-holder@1.0.0\",\"digest\":\"sha256-8909c7787958d04941cf542fd0122cc52bf6ae40362098594e110912a0c08c48\"}}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
-      "digest": "sha256-63e2f342c9c45119b51572ed0abe2a478a4ae58fd864d2a6326b8f37b97e934f"
+      "digest": "sha256-32f511bffe44838c7b898db0578d3b9fa5f0aef15eeb28ad6feee77519257d8d"
     },
     {
-      "name": "mesh shared cover",
-      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-shared-cover\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"emit\":false,\"id\":\"sharer\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-sharer@1.0.0\",\"digest\":\"sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
+      "name": "mesh outer",
+      "text": "{\"class\":\"IfcBuildingElementProxy\",\"form\":\"canonical\",\"id\":\"example.org/test/mesh-outer\",\"inputs\":{},\"kind\":\"definition\",\"language\":\"ifcx-param/1.0\",\"representations\":[{\"identifier\":\"Body\",\"ops\":[{\"digest\":{\"args\":[\"sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba\"],\"op\":\"lit\"},\"id\":\"reach\",\"op\":\"mesh\"},{\"id\":\"sharer\",\"op\":\"use\",\"ref\":{\"definition\":\"example.org/test/mesh-sharer@1.0.0\",\"digest\":\"sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963\"},\"shared\":true}]}],\"version\":\"1.0.0\"}",
       "canonical": true,
-      "digest": "sha256-0a1965b1d7cdc1ba3725840d9af83e4d00bc0a5d17940ce2ee65d5504eb7a979"
+      "digest": "sha256-e279215fc62c65ad2bc8a7ba19246cd4093571253a6c46346c0caf737da5bb27"
     },
     {
       "name": "nested elbow",
@@ -5910,6 +5910,7 @@
             }
           },
           "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+          "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -6038,6 +6039,7 @@
             }
           },
           "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+          "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -6167,6 +6169,7 @@
             }
           },
           "portsDigest": "sha256-c811166396819d813fb4085c22caab340cf809215623be867591c83b334cd420",
+          "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -6268,6 +6271,7 @@
             }
           },
           "portsDigest": "sha256-8d647f324a51336e5d61eec4075177efa66353b81a913151aee04eb332413ec0",
+          "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
           "evaluator": "ifcx-param-example-build@1.0.0",
           "language": "ifcx-param/1.0"
         }
@@ -7382,13 +7386,13 @@
       "digest": "sha256-ed0c58c979f76a53ce1917a410574289c849bd4de126b29c8c11b43ba4d10332"
     },
     {
-      "name": "supplied meshes hidden, not reached and in a hidden shared child",
+      "name": "supplied meshes hidden, not reached and in a hidden use",
       "definition": "example.org/test/mesh-hider@1.0.0",
       "given": {},
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-b858f2a30921d935ac00caba1262a78d8251d7a4fc26a4e364904d50baea9667",
+        "definition": "sha256-30565c0208eea2a602ca1e64d8bccbc03b3c35c21ecd9b5c222f4ff0310d7214",
         "uses": {
           "fitting": "sha256-298595633871941369b8098313a7d87293e34f5e213b7f3d9d9865cbf5e92b82"
         },
@@ -7402,8 +7406,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-b858f2a30921d935ac00caba1262a78d8251d7a4fc26a4e364904d50baea9667\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"fitting\":\"sha256-298595633871941369b8098313a7d87293e34f5e213b7f3d9d9865cbf5e92b82\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"extended\":false}}",
-      "digest": "sha256-19369022656b3f60f8963505d93f50131c5f261123b1acc1e5efc50c6f94c70a"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-30565c0208eea2a602ca1e64d8bccbc03b3c35c21ecd9b5c222f4ff0310d7214\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"fitting\":\"sha256-298595633871941369b8098313a7d87293e34f5e213b7f3d9d9865cbf5e92b82\"},\"v\":\"ifcx-param-source/1\",\"values\":{\"extended\":false}}",
+      "digest": "sha256-10cf54bd2e1adfcd0e46bbae10f07975e637f06d38e541670cab0a920bbff6f3"
     },
     {
       "name": "supplied meshes of a drawn shared child",
@@ -7456,7 +7460,7 @@
       "digest": "sha256-1fde3ffcd60b697634bbba1698ad837cdf935a1089e7e4767567fd831193c6c7"
     },
     {
-      "name": "supplied meshes of a shared child in a hidden use, both entries",
+      "name": "supplied meshes of a hidden use, of its entry only",
       "definition": "example.org/test/mesh-cover@1.0.0",
       "bakeProfile": {
         "representations": ["Body", "Clearance"]
@@ -7465,10 +7469,10 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-ff55b5186f5a321f85087e9a720908c58a704a2763277616a0a292cb303cacfd",
+        "definition": "sha256-df08f152f3e1d9ed0ef32ba2a64e59637982c8187ed1b79e8ad710390005fb87",
         "uses": {
-          "sharer": "sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b",
-          "sharer/pair": "sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a"
+          "holder": "sha256-3b8041c835a8d03386a732059917b7a3a1d3f9324a665975144653ae1239f171",
+          "holder/pair": "sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a"
         },
         "packages": {},
         "bakeProfile": {
@@ -7478,12 +7482,12 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-ff55b5186f5a321f85087e9a720908c58a704a2763277616a0a292cb303cacfd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"sharer\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\",\"sharer/pair\":\"sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
-      "digest": "sha256-a44b0a6e768280433851cf717e9d258a749ff812887da8436830c6f16c60ec73"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-df08f152f3e1d9ed0ef32ba2a64e59637982c8187ed1b79e8ad710390005fb87\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"holder\":\"sha256-3b8041c835a8d03386a732059917b7a3a1d3f9324a665975144653ae1239f171\",\"holder/pair\":\"sha256-1c2cf672e75054364d0955acd38f8a55284dde03a9be456a4478fc54b182535a\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-3c5e998df188877ce956e237fbfbfbe8519c7162c24c5c48fbb0d17b1ee9ddb3"
     },
     {
-      "name": "supplied meshes of a shared child in a hidden one, Body only",
-      "definition": "example.org/test/mesh-shared-cover@1.0.0",
+      "name": "supplied meshes beside a shared child with a shared child",
+      "definition": "example.org/test/mesh-outer@1.0.0",
       "bakeProfile": {
         "representations": ["Body"]
       },
@@ -7491,7 +7495,7 @@
       "preimage": {
         "v": "ifcx-param-source/1",
         "language": "ifcx-param/1.0",
-        "definition": "sha256-6a266db8b14b147a8cc6983f27edc1281eb4e3c5fecbfd36adf3c8793eafa6fd",
+        "definition": "sha256-b3e6c3ae14a6799873c0d8bad8816f861fc1cf926807d7167a09ce5b015b2175",
         "uses": {
           "sharer": "sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b"
         },
@@ -7503,8 +7507,8 @@
         "context": {},
         "cuts": []
       },
-      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-6a266db8b14b147a8cc6983f27edc1281eb4e3c5fecbfd36adf3c8793eafa6fd\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"sharer\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
-      "digest": "sha256-4af63d6111b4059a2a85892bf25dcec86a26a27a68d797f658ee3dd4e9525be5"
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"context\":{},\"cuts\":[],\"definition\":\"sha256-b3e6c3ae14a6799873c0d8bad8816f861fc1cf926807d7167a09ce5b015b2175\",\"language\":\"ifcx-param/1.0\",\"packages\":{},\"uses\":{\"sharer\":\"sha256-f4d4fbfbea68b984c4ca04d6338d62a168a4abd7dff82409985f1c71b06bcf0b\"},\"v\":\"ifcx-param-source/1\",\"values\":{}}",
+      "digest": "sha256-2cdaece2dd67232806c4cef165f36424327155e51b010018e5f6c0ed1af4a3b9"
     },
     {
       "name": "a nested enum input bound to an enum of the parent",
@@ -8044,6 +8048,143 @@
       "pathName": "baked/sha256-501b2c0818d19dd69901a0d65368e367ccafa4b1ce1544c6735ca6a0554d1eda",
       "path": "f397c9a0-bacd-5004-b5f3-fbf040b4975a",
       "marker": "sha256-81f6994392cc31a358fa95a942764b6416ddd5e708536106de8124c1f93cb891"
+    }
+  ],
+  "bakeProfileDigest": [
+    {
+      "name": "basin, Body and Clearance (catalog-products.ifcx)",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b"
+    },
+    {
+      "name": "basin, Body only",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "basin, no Body in the list: it is always baked",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Clearance"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b"
+    },
+    {
+      "name": "basin, an empty list",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": []
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "basin, another order and one name twice",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Clearance", "Body", "Clearance"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b"
+    },
+    {
+      "name": "basin, an identifier it does not declare",
+      "definition": "example.org/sanitary/wall-basin@1.0.0",
+      "bakeProfile": {
+        "representations": ["Annotation", "Body", "Clearance"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body", "Clearance"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\",\"Clearance\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b"
+    },
+    {
+      "name": "elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)",
+      "definition": "example.org/pipe/copper-elbow@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body", "Clearance"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "elbow, Body only",
+      "definition": "example.org/pipe/copper-elbow@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
+    },
+    {
+      "name": "lever handle, Body only (casement-in-wall.ifcx)",
+      "definition": "example.org/hardware/lever-handle@1.0.0",
+      "bakeProfile": {
+        "representations": ["Body"]
+      },
+      "preimage": {
+        "v": "ifcx-param-profile/1",
+        "bakeProfile": {
+          "representations": ["Body"]
+        }
+      },
+      "bytes": "{\"bakeProfile\":{\"representations\":[\"Body\"]},\"v\":\"ifcx-param-profile/1\"}",
+      "digest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9"
     }
   ],
   "portsDigest": [
@@ -9330,6 +9471,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       }
@@ -9350,6 +9492,7 @@
         "context": {
           "handedness": "normal"
         },
+        "bakeProfileDigest": "sha256-b51dda2865d301599fa2b43f711f4e6fa5b27de79f223886272d6ece65022ff9",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       }
@@ -9413,6 +9556,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       }
@@ -9460,6 +9604,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.1",
         "outputs": {},
@@ -9517,6 +9662,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/9.0",
         "colour": "white"
@@ -9551,6 +9697,7 @@
           }
         },
         "portsDigest": "sha256-250ffd234f16adc0b8363995946da73c8b3fc07de128743e579c6a3a995ec695",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/9.0"
       }
@@ -9583,12 +9730,64 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/9.0"
       },
       "expect": {
         "code": "portDigest",
         "pointer": "/portsDigest"
+      }
+    },
+    {
+      "name": "no bakeProfileDigest",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0"
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/bakeProfileDigest"
       }
     },
     {
@@ -9629,6 +9828,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -9680,6 +9880,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "language": "ifcx-param/1.0"
       },
       "expect": {
@@ -9729,6 +9930,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -9780,6 +9982,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0"
       },
       "expect": {
@@ -9825,6 +10028,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -9875,6 +10079,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -9888,7 +10093,7 @@
       "record": {},
       "expect": {
         "code": "recordShape",
-        "pointer": "/dependencies"
+        "pointer": "/bakeProfileDigest"
       }
     },
     {
@@ -9950,6 +10155,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "tolerance": 0.000001
@@ -10002,6 +10208,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "a/b~c": 1
@@ -10054,6 +10261,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "cuts": [],
@@ -10107,6 +10315,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "outputs": {}
@@ -10159,6 +10368,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "cuts": []
       },
@@ -10210,6 +10420,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.1",
         "cuts": []
@@ -10262,6 +10473,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.1",
         "baseKnown": false
@@ -10314,6 +10526,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.1",
         "cuts": [
@@ -10373,6 +10586,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.1",
         "outputs": []
@@ -10380,6 +10594,120 @@
       "expect": {
         "code": "recordShape",
         "pointer": "/outputs"
+      }
+    },
+    {
+      "name": "a bakeProfileDigest that is the profile itself",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": {
+          "representations": ["Body"]
+        },
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.0"
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/bakeProfileDigest"
+      }
+    },
+    {
+      "name": "a cut host of 1.1 without a bakeProfileDigest",
+      "record": {
+        "inputsHash": "sha256-26d30145bccac22f361a760adc11b5d533d7714880ecfb12ed29bc6f82aece44",
+        "sourceHash": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+        "dependencies": {
+          "definition": "sha256-567f1e45373ba6c25e0068c7f0b562df043e67f6dd63db39caf7183482a3b5b2",
+          "uses": {},
+          "packages": {}
+        },
+        "outputDigest": {
+          "Body": "sha256-88f0683f919260e0d30b67525fa15b034395d167619d6719a21b21b493c418f2",
+          "Clearance.installation": "sha256-7849bea23a644f05dc8ae0e0f48f18c94011aae5ee05ae004582210399144cd5",
+          "Clearance.functional": "sha256-f2d982aa8e20e4637e32777ed2960fec9df11e92f0d98549537c1de123894859"
+        },
+        "ports": {
+          "waste": {
+            "frame": {
+              "origin": [0, -0.225, -0.45999999999999996],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SOURCE",
+            "system": "DRAINAGE",
+            "code": "1",
+            "nominalSize": "1 1/4 inch",
+            "size": 0.032
+          },
+          "supply": {
+            "frame": {
+              "origin": [0, -0.06, -0.16],
+              "axis": [0, 0, -1],
+              "refDirection": [1, 0, 0]
+            },
+            "domain": "PIPE",
+            "flow": "SINK",
+            "system": "DOMESTICCOLDWATER",
+            "nominalSize": "1/2 inch",
+            "size": 0.015
+          }
+        },
+        "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "evaluator": "ifcx-param-example-build@1.0.0",
+        "language": "ifcx-param/1.1",
+        "cuts": [
+          {
+            "child": "5d3a0e8c-6a39-5d0e-9d0c-0f6d2a1f7c11",
+            "void": "Void",
+            "digest": "sha256-5a72845c176ecd2a8f432f687c61f4654e2b775ef350da056667967a286280e5",
+            "transform": [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]
+          }
+        ],
+        "baseKnown": true
+      },
+      "expect": {
+        "code": "recordShape",
+        "pointer": "/bakeProfileDigest"
       }
     },
     {
@@ -10425,6 +10753,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10476,6 +10805,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10526,6 +10856,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10578,6 +10909,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10631,6 +10963,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10683,6 +11016,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10735,6 +11069,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10782,6 +11117,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10831,6 +11167,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10882,6 +11219,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param",
         "language": "ifcx-param/1.0"
       },
@@ -10933,6 +11271,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "my tool@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -10984,6 +11323,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1"
       },
@@ -11035,6 +11375,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/0.9"
       },
@@ -11086,6 +11427,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "context": {}
@@ -11138,6 +11480,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "context": {
@@ -11176,6 +11519,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -11212,6 +11556,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -11262,6 +11607,7 @@
             "size": 0.015
           }
         },
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0"
       },
@@ -11313,6 +11659,7 @@
           }
         },
         "portsDigest": "sha256-e256c60e4574b42ab1202a67f2a24b2e880c68c3f5dfc29c212f23b3e1c2b222",
+        "bakeProfileDigest": "sha256-b4dea6d14225b453a6793c34c47b7ada6c7cf7ce37fdcf4ae0dd98de9d4ccd0b",
         "evaluator": "ifcx-param-example-build@1.0.0",
         "language": "ifcx-param/1.0",
         "x！": 1,
@@ -11766,10 +12113,10 @@
       }
     },
     {
-      "name": "supplied meshes hidden, not reached and in a hidden shared child",
-      "source": "supplied meshes hidden, not reached and in a hidden shared child",
+      "name": "supplied meshes hidden, not reached and in a hidden use",
+      "source": "supplied meshes hidden, not reached and in a hidden use",
       "dependencies": {
-        "definition": "sha256-fce0eb3fa99ec088be422af01b25d5462c631ad4b5c5afc2df8985d368080339",
+        "definition": "sha256-17ea1e435b41b52d7fb0caf2a71b6c0f08efc98ce33d7f0f4f874123625a50ed",
         "uses": {
           "fitting": "sha256-b64f4129fef3b9d74f89da6d74d4c19496b483cffbbe2b79c95fc1fc610c8854"
         },
@@ -11802,28 +12149,28 @@
       }
     },
     {
-      "name": "supplied meshes of a shared child in a hidden use, both entries",
-      "source": "supplied meshes of a shared child in a hidden use, both entries",
+      "name": "supplied meshes of a hidden use, of its entry only",
+      "source": "supplied meshes of a hidden use, of its entry only",
       "dependencies": {
-        "definition": "sha256-63e2f342c9c45119b51572ed0abe2a478a4ae58fd864d2a6326b8f37b97e934f",
+        "definition": "sha256-32f511bffe44838c7b898db0578d3b9fa5f0aef15eeb28ad6feee77519257d8d",
         "uses": {
-          "sharer": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963",
-          "sharer/pair": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
+          "holder": "sha256-8909c7787958d04941cf542fd0122cc52bf6ae40362098594e110912a0c08c48",
+          "holder/pair": "sha256-1c0f453c4167d937d9a6bde66ab8c442abfb28d8bf97e56d0d3eed3bc4f1f152"
         },
         "packages": {},
-        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
+        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7"]
       }
     },
     {
-      "name": "supplied meshes of a shared child in a hidden one, Body only",
-      "source": "supplied meshes of a shared child in a hidden one, Body only",
+      "name": "supplied meshes beside a shared child with a shared child",
+      "source": "supplied meshes beside a shared child with a shared child",
       "dependencies": {
-        "definition": "sha256-0a1965b1d7cdc1ba3725840d9af83e4d00bc0a5d17940ce2ee65d5504eb7a979",
+        "definition": "sha256-e279215fc62c65ad2bc8a7ba19246cd4093571253a6c46346c0caf737da5bb27",
         "uses": {
           "sharer": "sha256-88bbc4842a71ba44ba098094e435f9e93d27f2053617424f60ccaeff6b0e2963"
         },
         "packages": {},
-        "meshes": ["sha256-18248ff3af7c1a9674352a373d5c373f1c4fb2b57a059fd61a9a2d62fe50f9f7", "sha256-b13376427c9c223067ce2fe81491029087c4b70959c51282f56b05a63defc84c"]
+        "meshes": ["sha256-af3453315d85f1e12a163f0d6df9172513b58467b41a5c20784ca28009f198ba"]
       }
     }
   ],
@@ -11875,6 +12222,10 @@
     {
       "name": "a default material and a material node at a use site (V5)",
       "compare": [["sourceHash","generated child at its default material, the length from a slot default","generated child whose slot value names a material node","differ"], ["sourceHash","generated child whose material the use binds","generated child whose use binds a material that is at its own default","differ"]]
+    },
+    {
+      "name": "a bake profile digest follows the effective profile",
+      "compare": [["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, Body only","differ"], ["bakeProfileDigest","basin, Body and Clearance (catalog-products.ifcx)","basin, another order and one name twice","same"], ["bakeProfileDigest","elbow, Body and Clearance: it declares no Clearance (catalog-products.ifcx)","elbow, Body only","same"]]
     },
     {
       "name": "body key against sourceHash",

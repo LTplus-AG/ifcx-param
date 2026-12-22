@@ -74,6 +74,7 @@ expression.
 | `polygon` | evaluation | 6 | a `polygon` with fewer than 3 points, two equal points or zero signed area, one whose outline intersects itself ([O3](ops.md#decisions)), or one where ear clipping finds no ear | same |
 | `mixedPartition` | evaluation | 6 | a representation whose records mix split and unsplit solids only through the records a non-shared `use` merges in, its child pinned by `ref` or selected by a slot (Annex C item 47) | [Material partition](hashes-records.md#material-partition) |
 | `partMaterial` | evaluation | 6 | a record whose part already holds another material, `{ref}` against `{uri}` or two different values, one of them merged in by a non-shared `use` or not (ruled 2026-12-11) | [Material partition](hashes-records.md#material-partition) |
+| `sharedHidden` | evaluation | 6 | a shared `use` that a slot value brings under an `emit: false`, at that `emit` (Annex C item 126) | [Op catalogue](ops.md#a-shared-use-is-not-hidden) |
 | `sharedOperand` | evaluation | 6 | a shared `use` that a slot value brings into an operand of a `difference` or `union`, at the `of` that names the operand (Annex C item 128) | [Op catalogue](ops.md#solids) |
 | `slotCycle` | evaluation | 4 | a cycle between definitions that closes through a slot value | [Steps](../docs/spec-sketch.md#steps) |
 | `meshDifference` | evaluation | 7 | a supplied mesh in a `difference` operand of a procedural record from step 6, which only a slot value can bring there | [Supplied meshes](../docs/spec-sketch.md#supplied-meshes) |
@@ -137,7 +138,7 @@ stored body is shown with a diagnostic (Annex C item 52).
 | `missingMaterial` | a material input that no key supplies, as the resolution table defines it | [Resolution table](value-resolution.md#resolution-table) |
 | `rowUnknown` | `ifcxparam::row` names no row | [Rows](value-resolution.md#rows) |
 | `rowAmbiguous` | `ifcxparam::row` names a row in more than one table | same |
-| `rowMismatch` | under `mustMatchRow`, a value key that differs from the named row | same |
+| `rowMismatch` | a value key that differs from the row the type node names: any under `mustMatchRow`, else one that makes the values those of another row ([Tables that check themselves](value-resolution.md#tables-that-check-themselves) rule 6) | same, or the occurrence |
 | `rowNoMatch` | input values that match no row of a table with `input` columns; an evaluation error for a nested definition (Annex C item 83) | [Tables that check themselves](value-resolution.md#tables-that-check-themselves) |
 | `catalogMissing` | no package pinned under a definition with a catalog table (Annex C item 154) | same |
 | `catalogField` | a type node to be written from a definition without a `manufacturer` or a `uri`, at `/manufacturer` or `/uri` of `ifcxparam::catalog` (Annex C item 171); on a stored type node, a member of `ifcxparam::catalog` that differs from its row, at `/<member>` (Annex C item 175), or its `TypeName` or a property that does, at that key (Annex C item 176) | [Expanding a type node](../docs/spec-sketch.md#expanding-a-type-node), [Catalog fields of a row](value-resolution.md#catalog-fields-of-a-row) |
@@ -229,7 +230,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | `context`, in a definition and on a `use`; field paths; `isBound` | 1.1 |
 | `datums` | 1.1; `frame` and `in`, 1.3 |
 | `interface.outputs`, `interface.voids` | 1.1 |
-| a shared `use` in the body of a `repeat` | 1.1 |
+| a shared `use` in the body of a `repeat`; `emit: false` on a shared `use` or on an op that holds one | 1.1 |
 | the ops `place`, `mirror`, `element`, `line`, `arc`, `polyline` | 1.1 |
 | the representations `FootPrint` and `Annotation` | 1.1 |
 | the builtins `switch`, `len`, `at`, `sum`, `flatten` | 1.1 |
@@ -245,6 +246,7 @@ later one the crate says `unsupported` at the same member. So does a definition 
 | Code | Kind | Condition |
 |---|---|---|
 | `load` | load | any load error no other row names ([E2](evaluation.md#decisions)) |
+| `notNfc` | load in a document; validation of a stored value | text that is not in Unicode NFC: a string of a canonical document or a data package, a member name of any document, at the first in each member of the document ([The graph](evaluation.md#the-graph)); a stored string value, or one in a slot value's `values` ([Stored values](value-resolution.md#stored-values)) (Annex C item 156) |
 | `catalogFamily` | load | a data package checked against a definition version whose catalog table names another package family, or that has no catalog table: the package id, without its version, is in the family when it is the family's id or starts with that and a `/` (Annex C item 136; [Data packages](evaluation.md#data-packages)) |
 
 ### Marker reasons

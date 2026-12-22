@@ -12,7 +12,7 @@ use super::eval::Evaluation;
 use super::file::{self, FileLimit, FileMeter};
 use super::record::Record;
 use super::{utf16_order, Member};
-use crate::hash::{baked_node_path, output_digest_of, ports_digest};
+use crate::hash::{bake_profile_digest, baked_node_path, output_digest_of, ports_digest};
 use crate::jcs::{write_number, JcsError, Value};
 use crate::kernel::polygon::Cap;
 use crate::kernel::{
@@ -420,8 +420,12 @@ impl Evaluation {
             .iter()
             .map(|(k, c)| (k.clone(), string(&c.output_digest)))
             .collect();
+        let profile = (self.source_preimage().get_member("bakeProfile"))
+            .and_then(|profile| bake_profile_digest(profile).ok())
+            .expect("a source preimage has a bake profile, without a number");
         let mut record = BTreeMap::from([
-            ("inputsHash".to_string(), string(stamp.inputs_hash)),
+            ("bakeProfileDigest".to_string(), string(&profile)),
+            ("inputsHash".into(), string(stamp.inputs_hash)),
             ("sourceHash".into(), string(self.source_hash())),
             ("dependencies".into(), self.dependencies()),
             ("outputDigest".into(), Value::Object(output)),

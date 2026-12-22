@@ -80,7 +80,7 @@ export function parse(evaluator, doc) {
   return { text, json: JSON.parse(text), digest: checked.digest };
 }
 
-const DIGEST = /sha256-[0-9a-f]{64}/g;
+export const DIGEST = /sha256-[0-9a-f]{64}/g;
 
 /** What is wrong with the members the tools read of a canonical definition or package `json`
  * before the evaluator has loaded it, or undefined. */

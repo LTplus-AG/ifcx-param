@@ -81,7 +81,8 @@ vector "a slot value in a package's input cell, its pin reduced to the id".
 
 ## Stamp
 
-The stamp is `inputsHash`, `sourceHash` and `dependencies` in the [derived record](#derived-record).
+The stamp is `inputsHash`, `sourceHash`, `bakeProfileDigest` and `dependencies` in the [derived
+record](#derived-record).
 
 ### inputsHash
 
@@ -107,12 +108,31 @@ stale.
 
 `A` does not cover the project's bake profile, and `sourceHash` does, so a writer that changes the
 composed bake profile MUST rebake, or mark stale with the marker reason `stale` ([Annex C](../docs/spec-sketch.md#annex-c-open-items) item 41), every object in a layer it has write authority
-over whose effective profile changes. The stamp records the digest of the effective bake profile, and a reader compares it on read, so
-a reader without an evaluator detects a profile change that arrives in another layer, and objects
-in layers the writer cannot write are flagged when read (Annex C item 71). The member is
-`bakeProfileDigest`, a string, and the core schema's `derived` descriptor has it already, so that the
-descriptor does not change again before v1.0. M1c defines its preimage and adds the member to the role
-table. Until then no record has it.
+over whose effective profile changes. The record has a [digest of the bake
+profile](#bake-profile-digest) of its own, so that a reader finds the objects in other layers.
+
+### Bake profile digest
+
+`bakeProfileDigest` is the digest of `{"v": "ifcx-param-profile/1", "bakeProfile": <the effective profile>}`,
+the profile as in the `sourceHash` preimage: `{"representations": [...]}` with `Body` and each listed
+identifier the definition declares, sorted ([Bake profile](../docs/spec-sketch.md#ifcx-carrier)). It is that of
+the definition the instance pins, so a generated child has its own (Annex C item 71).
+
+A reader without an evaluator sees by it that an object was baked under another bake profile, which may
+have arrived in another layer. It takes the profile from the project node, or `{"representations": ["Body"]}`
+when there is none, and the identifiers from the pinned definition: those of its
+`representations`, and `Clearance` when `interface.envelopes` has a member. It compares the digest of that
+profile with the record's. When they differ, the instance is
+[stale](../docs/spec-sketch.md#instance-status): the reader shows the stored geometry and says that it was
+baked under another profile. That is no validation error, and only a new bake gives another record. An exporter
+does not write the instance (Annex C item 71; [Types and occurrences](../docs/export-ifc4.md#types-and-occurrences)).
+A change of the project's profile that the definition does not follow, such as `Clearance` for one that
+neither declares it nor has envelopes, changes no effective profile and so no digest. When the definition is not to be had, the
+reader cannot compare and reports nothing about the profile.
+
+Every record of an instance has the member; a plain host has no definition, and its record none. Were it optional,
+a reader could not tell an object baked under the right profile from one whose writer left it out
+(Annex C item 71).
 
 ### sourceHash
 
@@ -155,11 +175,10 @@ digest; `uses`, each use site of `sourceHash` `uses` to the document digest pinn
 step 6 resolved, sorted by code units, is present only when it resolved one. A mesh that is hidden
 or stands in an empty boolean is resolved, so it is listed: a bundle packed from the list evaluates
 again. One behind a false `when` or in a case that is not selected is not resolved and not listed.
-A shared child lists its own meshes in its own record; a hidden one has no record, so its meshes, and
-those of the shared children below it, are listed in the record of the instance that holds its `use`
-(provisional, Annex C item 131). The definitions and packages that a hidden shared child reads itself are in no
-record: `uses` and `packages` list none inside a shared child ([H3](#decisions)). A bundle packed from the
-lists of a file then lacks them, which item 131 leaves open.
+A shared child lists what it reads in its own record, and so do the shared children below it: `uses`, `packages`
+and `meshes` list nothing inside a shared child ([H3](#decisions)). Every shared child has a record, since none is
+[hidden](ops.md#a-shared-use-is-not-hidden). So the lists of a file together name every document and mesh that its
+evaluation read (Annex C item 131).
 `dependencies` is a record member, not a hash; a catalog package, which evaluation never reads, is
 not in it.
 
@@ -248,13 +267,14 @@ v1.0 records have no `tolerance` (Annex C item 20), and the schema rejects one.
 
 | Role | Release | Required | Optional |
 |---|---|---|---|
-| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `dependencies`, `outputDigest`, `evaluator`, `language`; `ports` and `portsDigest`, both exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
+| Occurrence, generated child | 1.0 | `inputsHash`, `sourceHash`, `bakeProfileDigest`, `dependencies`, `outputDigest`, `evaluator`, `language`; `ports` and `portsDigest`, both exactly when the definition declares `interface.ports` | `context` (1.0), `outputs` (1.1) |
 | Cut host ([Hosts and cutting](../docs/spec-sketch.md#hosts-and-cutting)) | 1.1 | as an occurrence, plus `cuts`, `baseKnown` | as an occurrence |
 | Plain host | 1.1 | `sourceHash`, `outputDigest`, `cuts`, `baseKnown`, `evaluator` | none |
 
 | Member | Value |
 |---|---|
 | `inputsHash`, `sourceHash` | digests ([Stamp](#stamp)) |
+| `bakeProfileDigest` | the digest of the effective bake profile ([Bake profile digest](#bake-profile-digest)) |
 | `dependencies` | `{definition, uses, packages, meshes?}` ([dependencies](#dependencies)) |
 | `outputDigest` | each stored child name to its outputDigest |
 | `evaluator` | `<name>@<semver>`, as `ifcx-param@0.2.0`, naming the evaluator and its version; informational, in no hash (Annex C item 21) |
@@ -382,7 +402,7 @@ non-shared `use` that gives two or more records enters as one `boolean` record w
 records as `operands`; one record enters as itself (Annex C item 124). An op that
 several booleans name enters each of them whole (Annex C item 125). A boolean whose
 operands leave it empty emits no record, and `emit: false` on an op that expands others hides
-all their records (provisional, Annex C item 126). A non-shared `use` emits the nested
+all their records (Annex C item 126). A non-shared `use` emits the nested
 definition's records at its position, with its frames appended and with `path` under its use site.
 It merges by key: a `use` inside an entry with key K emits the records of the nested entries with
 key K, in their order, each one's `when` first. Nested entries of other keys and nested envelopes
@@ -490,8 +510,9 @@ that of a new bake.
 | `evaluation`, `packages` | a document, its projection, the projection's bytes and digest |
 | `meshes` | a supplied mesh's digest, child name and path, and an embedded definition node's |
 | `inputsHash` | the type node's and the occurrence's attributes, `A`, bytes and digest; inherited and own values |
-| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden shared child, supplied meshes of a definition with two entries under a shared and a non-shared `use`, drawn and hidden, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
+| `sourceHash` | the given values and the preimage; bake profiles, nested versions per use site, a slot value, a slot value with a nested slot value whose pin is reduced and one with no `values`, a nested lookup package, two supplied meshes placed by one definition, supplied meshes that are hidden, behind a false `when` and in a hidden `use`, supplied meshes of a definition with two entries under a shared and a non-shared `use`, a generated child, a cut host (`cuts`, optional `base`). A generated child names the use that produced it in `useSite`; its `context` states `handedness` whether its definition reads it or not. Its `given` values are those its use site gives, not the keys it stores, so a material left out is the default URI, and one bound to an input at its own default is given as that `{uri}`. `root`, where a case has it, is the instance that holds the use, its definition and given values, and evaluating it generates the child with the same `sourceHash`; with a `useSite` of `a/b` it is the instance whose child at `a` holds the use `b`. The slot value of a case may be left at the slot `default`, whose `values` set a length. `bakeProfile`, where a case has it, is the project's: the preimage states the effective profile of the root definition only, and a definition below it may declare more. The case is evaluated under it, and without it under the profile its preimage states |
 | `outputDigest` | layers of opinions, the composed preimage, digest and path; the marker and inherits rules |
+| `bakeProfileDigest` | the bake profile of a project and a definition, the effective profile's preimage and digest; a reader needs no evaluator for it |
 | `portsDigest` | a derived record's ports with their preimage and digest; and records that fail the check of the [port digest](#port-digest), each with the `expect`ed `code` and `pointer` |
 | `derivedRecord` | derived records whole: those a reader takes, and those it refuses for their [shape](#record-shape) or their ports, each with the `expect`ed `code` and `pointer` |
 | `bodyKey` | the given values, representation and restricted preimage; a slot read through `slot` with `slots` for it and a slot nested in its value ([H6](#decisions)); values that only a profile's own frame reads |

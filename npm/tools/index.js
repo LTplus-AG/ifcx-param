@@ -11,9 +11,9 @@ import { bounded, size } from './bounded.js';
 import { bounds } from './bounds.js';
 import { Bundle, MAX_DOCUMENT, MAX_RESULT, bytes, child, freeing, hinted, isObject, own, parse, problem, refuse, reported, short, stringify, token, tokens, withDocument, withParsed } from './document.js';
 import { fragmentsFor, hintFor } from './hints.js';
-import { frameWarnings, nameWarnings } from './lint.js';
+import { digestsIn, frameWarnings, meshWarnings, nameWarnings } from './lint.js';
 import { MAX_OPS, patch } from './patch.js';
-import { bareExpected, bareNumbers, notNfc, rejectedValues } from './values.js';
+import { bareExpected, bareNumbers, rejectedValues } from './values.js';
 
 export { MAX_BUNDLE, MAX_DOCUMENT, MAX_RESULT } from './document.js';
 
@@ -47,6 +47,12 @@ function walkOps(ops, visit) {
   }
 }
 
+/** The supplied mesh of the bundle with the digest `digest`, or undefined. */
+function meshOf(env, digest) {
+  const entry = env.bundle().entries.get(digest);
+  return entry?.kind === 'mesh' ? entry.json : undefined;
+}
+
 /** The members the check counts; `ops` are those of the representations, at any depth. */
 function summary(doc) {
   let ops = 0;
@@ -62,15 +68,17 @@ function checkLoaded(env, loaded, json) {
   const atDefaults = (part) => loaded.flex({}, { part, maxBytes: MAX_RESULT });
   const canonical = JSON.parse(loaded.canonical);
   const names = nameWarnings(canonical, each(own(canonical, 'tables')).flatMap(([name, t]) => (own(t, 'columns') ? [[`#/tables/${token(name)}`, t.columns]] : [])));
+  const meshes = meshWarnings(digestsIn(json), (digest) => meshOf(env, digest));
   const warnings = [
     ...(left === undefined ? [] : [{ path: `#/flex/${left}`, message }]),
     ...names.warnings,
+    ...meshes.warnings,
     ...frameWarnings(json, atDefaults, (digest) => env.bundle().entries.get(digest).json),
   ];
   return {
     ok: !total, diagnostics,
     ...(warnings.length && { warnings }),
-    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + names.total - names.warnings.length] }),
+    ...cutLists({ '/diagnostics': [diagnostics, total], '/warnings': [warnings, warnings.length + [names, meshes].reduce((n, l) => n + l.total - l.warnings.length, 0)] }),
   };
 }
 
@@ -111,7 +119,10 @@ function checkPackage(env, { text, json }) {
   const result = freeing(loaded.document, (document) => document.checkPackage(text, { maxBytes: MAX_RESULT }));
   if (!result.ok) return { ok: false, definition: name, ...reported(result) };
   // The rows of a lookup package are written on no node.
-  const { warnings, total } = result.catalog ? nameWarnings(entry.json, [['#', json.columns]], true) : { warnings: [], total: 0 };
+  const lists = [meshWarnings(digestsIn(json), (digest) => meshOf(env, digest))];
+  if (result.catalog) lists.unshift(nameWarnings(entry.json, [['#', json.columns]], true));
+  const warnings = lists.flatMap((l) => l.warnings);
+  const total = lists.reduce((n, l) => n + l.total, 0);
   return { ok: true, definition: name, diagnostics: [], ...(warnings.length && { warnings }), ...cutLists({ '/warnings': [warnings, total] }) };
 }
 
@@ -187,7 +198,7 @@ function holder(bundle, doc, row) {
 }
 
 /** Evaluates `doc` with the values of the row's type node and `values` over the defaults, and passes the `part`
- * of the instance to `use`. `representations` gives the profile for the loaded document. */
+ * of the instance to `use`, which may add to the warnings. `representations` gives the profile for the loaded document. */
 function evaluate(env, { doc, values = {}, context = {}, row }, part, representations, use) {
   const other = Object.keys(context).find((k) => k !== 'handedness');
   if (other !== undefined) return refuse({ kind: 'load', code: 'load' }, `a release 1.0 definition binds the context handedness only, not ${other}`);
@@ -195,7 +206,7 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
   if (parsed.failure) return parsed.failure;
   const given = parse(env.evaluator, values);
   if (given.failure) return given.failure;
-  const warnings = [...bareNumbers(parsed.json, given.json), ...notNfc(given.json)];
+  const warnings = bareNumbers(parsed.json, given.json);
   const warned = (result) => (warnings.length ? { ...result, warnings } : result);
   const place = row === undefined ? {} : holder(env.bundle, parsed.json, row);
   return warned(withParsed(env, parsed, (loaded) => {
@@ -215,7 +226,7 @@ function evaluate(env, { doc, values = {}, context = {}, row }, part, representa
     const flex = loaded.flex(all, { ...profile, part, maxBytes: MAX_RESULT });
     // An expression reached a member past the evaluator's scope.
     if (flex.unsupported.length) return { ok: false, ...reported(flex) };
-    return use(flex, () => JSON.parse(loaded.canonical));
+    return use(flex, () => JSON.parse(loaded.canonical), warnings);
   // With the package that holds the row, and the documents its cells pin.
   }, JSON.stringify([given.json, place.catalog])));
 }
@@ -309,20 +320,39 @@ function shown(instance, outer, opId, mesh) {
   };
 }
 
+/** The path and the digest of each supplied mesh that `instance` and its shared children place. */
+function placedMeshes(instance) {
+  const { representations, envelopes = {} } = instance.records;
+  const left = [...Object.values(representations).flat(), ...Object.values(envelopes)];
+  const found = [];
+  for (let i = 0; i < left.length; i++) {
+    const { record, path, digest, operands = [] } = left[i];
+    if (record === 'mesh') found.push([path, digest]);
+    // An operand has the path of its boolean where it has none of its own.
+    for (const o of operands) left.push({ ...o, path: o.path ?? path });
+  }
+  return [...found, ...Object.values(instance.sharedChildren ?? {}).flatMap(placedMeshes)];
+}
+
 function preview(env, args) {
   const profile = (loaded) => {
     const { representations, envelopes } = loaded.describe();
     return [...representations, ...(envelopes.length ? ['Clearance'] : [])];
   };
-  return evaluate(env, args, 'geometry', profile, (r, canonical) => {
+  return evaluate(env, args, 'geometry', profile, (r, canonical, warnings) => {
     if (!r.records) return { ok: false, ...reported(r) };
+    const meshes = meshWarnings(placedMeshes(r), (digest) => meshOf(env, digest));
+    warnings.push(...meshes.warnings);
     const bundle = env.bundle();
     const doc = canonical();
     const opId = (path) => {
       const id = own(opAt(bundle, doc, path), 'id');
       return id === undefined ? {} : { id };
     };
-    return { ok: true, unit: 'mm', ...shown(r, [], opId, (digest) => bundle.entries.get(digest).json) };
+    return {
+      ok: true, unit: 'mm', ...shown(r, [], opId, (digest) => bundle.entries.get(digest).json),
+      ...cutLists({ '/warnings': [warnings, warnings.length + meshes.total - meshes.warnings.length] }),
+    };
   });
 }
 
@@ -413,7 +443,7 @@ const INSTANCE = {
   doc: DOC,
   values: { type: 'object', description: 'Input ids to values over the defaults, each a typed literal as a flex case writes it: {"q": "900", "u": "mm"}, 3, true, "text", {"enum": "E", "member": "m"}, or a material\'s URI. A bare number for a quantity is read in SI (700 is 700 m), with a warning. Inside a slot value a quantity is always that number.' },
   context: { type: 'object', properties: { handedness: { enum: ['normal', 'mirrored'] } }, description: 'The evaluation context.' },
-  row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table.' },
+  row: { type: 'string', description: 'A row id of an inline table, or of the catalog package of a definition with a catalog table: its values apply under `values`, and both together must be a row of each table, in its own table that row.' },
 };
 
 const TOOLS = [

@@ -292,7 +292,11 @@ impl Found {
     /// its NFC. The loader may find the same mistake, which [`Found::push`] then reports once.
     pub(super) fn before(&mut self, e: LoadError) {
         let path = e.path().encode_utf16().collect();
-        self.before.entry(path).or_insert((e, false));
+        if e.registry_code() == "notNfc" {
+            self.before.insert(path, (e, false));
+        } else {
+            self.before.entry(path).or_insert((e, false));
+        }
     }
 
     /// Whether an earlier check found a mistake at `path`.
@@ -303,7 +307,8 @@ impl Found {
 
     /// Whether an earlier check found the loader's error `e` at a member inside its own, which says
     /// more. `e` in turn stands for what they found at its member or around it. So one mistake is
-    /// one error, at the deeper path. A member they refuse is not reported as unsupported.
+    /// one error, at the deeper path. A member they refuse is not reported as unsupported. Text that is not in
+    /// NFC is always reported, in place of an `e` with the code `load` at the same member.
     fn repeats(&mut self, e: &LoadError) -> bool {
         if self.before.is_empty() {
             return false;
@@ -313,11 +318,12 @@ impl Found {
         let mut path: Vec<u16> = e.path().encode_utf16().collect();
         path.push(slash);
         for at in (0..path.len()).filter(|&at| path[at] == slash) {
-            if let Some((_, repeated)) = self.before.get_mut(&path[..at]) {
-                if unsupported {
+            if let Some((found, repeated)) = self.before.get_mut(&path[..at]) {
+                let nfc = found.registry_code() == "notNfc";
+                if unsupported || (nfc && at + 1 == path.len() && e.registry_code() == "load") {
                     return true;
                 }
-                *repeated = true;
+                *repeated = !nfc;
             }
         }
         // A limit of the document itself, at the empty path, says nothing of its members.

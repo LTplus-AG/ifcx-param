@@ -128,6 +128,7 @@ that applies of `inheritsConflict`, this table, [Rows](#rows) and the type node'
 | `nullValue` | holds `null`; a writer MUST NOT write `null` into a typed attribute |
 | `valueType` | holds a value of another JSON type than its input's stored form (below) |
 | `enumMember` | holds a string that is not a member id of the input's enum |
+| `notNfc` | holds, for a string input, a string that is not in Unicode NFC |
 | `typeOverride` | is an own key of an occurrence that has a type node, and names a type-scoped input, or is `ifcxparam::row` or `ifcxparam::catalog`, equal to the type node's or not, or is a `bsi::ifc::prop::TypeName` that differs from the type node's (Annex C item 176) |
 
 Stored forms ([Stored values](../docs/spec-sketch.md#stored-values)): a JSON number for a quantity;
@@ -151,13 +152,12 @@ The sketch says an invalid type node and a type-scoped override leave the instan
 the stored body with a diagnostic (Annex C item 52). Value resolution reports all of them, and the instance is not evaluated.
 
 A writer MUST store a string value, a key and a pin in NFC. A reader compares and hashes the text as
-it is stored and never normalises it. A material's `ref` is a node path, so it is written as the file
-writes that path. Input, member and row ids, definition keys and pins are ASCII by their grammars, so
-the rule bears on string values, those in a slot value's `values` included. In a file that breaks it, a
-value looks the same as the one it should equal and is not: the user sees `rowNoMatch` or `rowMismatch`
-for a row that is in the table, `lookupMiss` for a key that is in it, or an `==` that is false with no
-diagnostic at all. Two files that look the same also differ in `inputsHash` and `sourceHash`
-(provisional, Annex C item 156).
+it is stored and never normalises it, and a stored string value that is not in NFC, one in a slot value's
+`values` included, is the error `notNfc`: it looks the same as a text that it does not equal. Input,
+member and row ids, definition keys and pins are ASCII by their grammars, so the rule bears on string
+values. A material's `ref` is a node path, so it is written as the file writes that path. An embedded document is
+[canonical](evaluation.md#the-graph), so text in it that is not in NFC is the load error `notNfc`
+(Annex C item 156).
 
 ## Range, step and allowed
 
@@ -216,26 +216,28 @@ than one table is `rowAmbiguous`, both on `ifcxparam::row`. With a pin no inline
    double bit for bit, an enum member's id); a `null` cell matches only an absent key. Each input
    whose key does not match is `rowMismatch`, reported on that value key, or on the type node when
    the key is absent. Strings are equal code point by code point, as for
-   [`==`](types-numerics.md#operators) and `lookup`: a cell is in NFC, since its document is, so a
-   stored string that is not equals no cell ([Stored values](#stored-values)). A key a conflict removed
+   [`==`](types-numerics.md#operators) and `lookup`. A cell is in NFC, since its document is, and a stored string that is not is an error of its
+   own ([Stored values](#stored-values)). A key a conflict removed
    is not compared. Cells of material and slot inputs give the type node its value and are not compared.
 3. **No row.** A type node without `ifcxparam::row` is compared with no named row, also under
    `mustMatchRow`; its values must still be those of [some row](#tables-that-check-themselves).
 
-Occurrences are never compared with the named row, since they may override instance-scoped inputs. A
-`rowUnknown`, `rowAmbiguous` or `rowMismatch` makes the type node invalid, so its occurrences are
+The values of a type node, and those an occurrence resolves to, are also not those of
+[another row](#tables-that-check-themselves) than the named one, with or without `mustMatchRow`. A
+`rowUnknown`, `rowAmbiguous` or `rowMismatch` on the type node makes it invalid, so its occurrences are
 not evaluable.
 
 ### Tables that check themselves
 
 A table with `input` columns rejects input values that match none of its rows, whether or not the
-type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are Annex C items 153
-to 155 (155 still provisional) and 157.
+type node names one and with or without `mustMatchRow` (Annex C item 83). The rules below are
+Annex C items 153 to 155 and 157.
 
 1. **What is compared.** The resolved value of each input that has an `input` column, its default
    included; a material and a slot are not compared, and a table with no other `input` column has
    nothing to check. A `null` cell stands for unset.
-   Values compare as under `mustMatchRow`. Any row may match, not only the named one.
+   Values compare as under `mustMatchRow`. A table that does not hold the row the type node names has
+   only to have some row that matches; of the one that does, rule 6 says more.
 2. **Which tables.** Each inline table of the definition, by itself, and the catalog table with the rows
    of the package the type node pins. No other package of the family is read: a row that only another
    one holds needs a type node that pins it. In a definition with a catalog table, a type node that pins
@@ -258,10 +260,15 @@ to 155 (155 still provisional) and 157.
    [value test](#range-step-and-allowed), which step 4 reports. No table checks either after `rowUnknown`,
    `rowAmbiguous` or `rowMismatch`. One mistake then gives one message, and one on the occurrence does not
    hide one on the type node.
-6. **Another row.** The values an occurrence resolves to may match other rows than the one its type node
-   names, whether it sets one of them itself or takes all from the type node. It is valid, and a reader
-   SHOULD warn, naming the table and the first matching row in name order, since the article number still
-   comes from the type node. The warning has no code.
+6. **Another row** (Annex C item 155). The order number of an object comes from the row its type node names, so
+   a node whose values are those of other rows of that table is `rowMismatch`. The table checks the type node
+   and the occurrence under the conditions of rules 3 and 5, before any other table does. Each compared
+   input whose value is not the one of the named row is one error, on its value key: on the occurrence when
+   it holds the key itself, else on the node the type node has the key from, or on the type node when no
+   node holds it. An object that is resized keeps its last valid geometry. The message names the first
+   matching row in name order, so that a tool can offer to change the type to it. An instance-scoped input that the
+   type node leaves open is an occurrence's to set and is no error. When only such inputs differ, the
+   occurrence is valid, and a reader SHOULD warn, naming the table and that row. The warning has no code.
 7. **Nested definitions.** Each inline table of a definition is checked when step 6 expands a `use` of it,
    after the value tests of the use and before anything else of the nested definition. The first that
    matches no row, in name order, is the evaluation error `rowNoMatch` at `#/tables/<name>` under the use
@@ -328,7 +335,7 @@ or one an own key overrides:
 | `slotClass` | names a candidate whose `class` differs from the slot input's `class` |
 | `slotRequires` | names a candidate that lacks an input of `requires.inputs` with that exact type or a port of `requires.ports`, or whose enum for such an input lacks a member of an enum that a `use` op naming this slot binds to it, any `use` in the definition, in any branch (Annex C item 150) |
 | `slotBound` | has a `values` member that sets an input which a `use` op naming this slot binds, any `use` in the definition, in any branch |
-| `undeclaredKey`, `valueType`, `enumMember` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
+| `undeclaredKey`, `valueType`, `enumMember`, `notNfc` | has a `values` member that names no input of the candidate, or holds a value that is not that input's stored form |
 
 The diagnostic names the slot key, and for a `values` member the JSON Pointer
 `/values/<input id>` within it. The key gets at most one of `slotClass` and `slotRequires`, in
@@ -381,7 +388,7 @@ A validator that evaluates the instance checks each child in the file, at its
    here and in a slot value within `values`.
 
 Other attributes, the keys of another `definitionKey` among them, are not compared here. A child that the file lacks is not
-`childValue`, and its own children are then not checked. A hidden use has no child, so a node at its path is not looked at.
+`childValue`, and its own children are then not checked. A use whose `when` is false has no child, so a node at its path is not looked at.
 The error is one of the child. It never keeps the instance from being evaluated, and its stored body is still shown.
 
 ## Migrations

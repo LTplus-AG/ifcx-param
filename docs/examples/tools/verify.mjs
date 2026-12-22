@@ -11,8 +11,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   jcs, sha, digestOf, uuidv5, ID_NS, evaluationDigest, packageEvaluationProjection, inputsHash, si, definitionKey,
-  globalId, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
-  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
+  globalId, bakeProfileDigest, effectiveProfile, evaluator, checkValues, runFlex, slotDefaultErrors, evalPorts, recordError, evalIfc, envelopeMeshes, lookupPins, outputPreimage, ROLE_FIELD, sourcePreimage, stored, own,
+  lower, consumedIds, isWritten, propExpr, instanceRead, releaseAllows, catalogErrors, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, PARAM, CORE_KEYS, INPUT_KEY_PREFIXES, CATALOG_MEMBERS, parseInputKey,
 } from './lib.mjs';
 
 // Duplicate member names in a JSON text: the first duplicate's member name, or null. Different
@@ -63,7 +63,7 @@ const nodeValues = (doc, A) => {
 };
 // Those of the values an instance resolves to that the evaluator gets.
 const scalars = (doc, values) => Object.fromEntries(Object.entries(values).filter(([id]) => own(doc.inputs, id) && doc.inputs[id].type !== 'material' && !doc.inputs[id].type.slot));
-const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'dependencies', 'outputDigest', 'evaluator', 'language'];
+const INSTANCE_REQUIRED = ['inputsHash', 'sourceHash', 'bakeProfileDigest', 'dependencies', 'outputDigest', 'evaluator', 'language'];
 const INSTANCE_OPTIONAL = ['context', 'outputs', 'ports', 'portsDigest'];
 // Record members of a release after 1.0 (the role table in spec/hashes-records.md).
 const RECORD_SINCE = { outputs: '1.1', cuts: '1.1', baseKnown: '1.1' };
@@ -391,13 +391,14 @@ export function verify(file) {
       if (ok(cdoc, `use site ${name} of ${n.path} pins an embedded definition`)) { uses[name] = evaluationDigest(cdoc); usePins[name] = cref.digest; }
     }
     ok(same(rec.dependencies?.uses, usePins), `dependencies.uses ${n.path}`);
-    checkTables(doc, A, n.path);
+    checkTables(doc, A, n.path, nodes.get(typeEdge(n)?.[1])?.attributes ?? {});
     const pk = resolvePackages(doc, ` for ${n.path}`);
     ok(same(rec.dependencies?.packages, pk.deps), `dependencies.packages ${n.path}`);
     const eff = effectiveProfile(doc, profile);
     const pre = sourcePreimage(doc, { values, uses, packages: pk.source, profile, context: rec.context || {}, cuts: rec.cuts || [], ...(cutHost && { base: rec.outputDigest?.BodyBase }) });
-    expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre) });
+    expected.set(n.path, { inputsHash: inputs, sourceHash: digestOf(pre), bakeProfileDigest: bakeProfileDigest(doc, profile) });
     ok(rec.sourceHash === digestOf(pre), `sourceHash ${n.path}`);
+    ok(rec.bakeProfileDigest === bakeProfileDigest(doc, profile), `bakeProfileDigest ${n.path}: baked under the project's bake profile`);
     // A child is baked, generated or the writer's own (an occurrence of its own). One that takes the
     // name of a representation, or the id of an op before a `:` or `~`, and is no such node is neither.
     const ids = opIds(doc);
@@ -476,14 +477,18 @@ export function verify(file) {
   // are present exactly when their source is.
   for (const p of typeNodes) attempt(`type node ${p}`, () => checkTypeNode(p));
   // Each inline table with `input` columns, and the pinned package of a catalog table, holds a row of
-  // the node's values. A type node that leaves one of them open to its occurrences is not checked. A
-  // generated child pins no package.
-  function checkTables(doc, A, at, isType) {
+  // the node's values, and not of another row than the node names, but for an input that `onType`, the keys
+  // of the type node, leaves open. A type node that leaves one of them open to its occurrences is not
+  // checked. A generated child pins no package.
+  function checkTables(doc, A, at, onType, isType) {
     const { given } = nodeValues(doc, A);
     for (const [name, t] of Object.entries(doc.tables || {})) {
       const rows = t.catalog ? docs.get(A['ifcxparam::catalog']?.digest) : t;
       if (!rows?.rows || !comparedInputs(doc, rows).length || (isType && leavesOpen(doc, rows, given))) continue;
-      ok(matchingRows(doc, rows, given).length, `the values of ${at} are a row of table ${name}`);
+      if (!ok(matchingRows(doc, rows, given).length, `the values of ${at} are a row of table ${name}`)) continue;
+      const row = own(rows.rows, A['ifcxparam::row']) && A['ifcxparam::row'];
+      const differ = row ? otherRowInputs(doc, rows, row, given, nodeValues(doc, onType).given) : [];
+      ok(!differ.length, `the values of ${at} are not those of another row than ${row}: ${differ.join(', ')}`);
     }
   }
   function checkTypeNode(p) {
@@ -521,7 +526,7 @@ export function verify(file) {
       ok(cat.package === undefined && cat.digest === undefined, `no catalog package pin without a catalog table ${p}`);
       if (table) { columns = table.columns; row = own(table.rows, A['ifcxparam::row']); }
     }
-    checkTables(doc, A, `type node ${p}`, true);
+    checkTables(doc, A, `type node ${p}`, A, true);
     if (A['ifcxparam::row'] === undefined) row = {};
     if (!ok(row, `row ${A['ifcxparam::row']} exists ${p}`)) return;
     const present = (v) => (v === null || v === undefined ? undefined : v);

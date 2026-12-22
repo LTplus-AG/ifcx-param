@@ -175,9 +175,7 @@ The per-file rows count as follows:
   turns out not evaluable, and one for each generated child at each use site that evaluates it,
   reused or not, after the bindings, value tests and table checks of its `use` and the charge of
   `limitValueBytes`, and before its own evaluation. A
-  shared `use` that `emit: false` hides evaluates its child and counts it, though it places none
-  (provisional, Annex C item 126). A flex case counts none, nor do the
-  children it generates.
+  flex case counts none, nor do the children it generates.
 * **Vertices baked**: as `limitOutput` counts them, [mesh by mesh](#counting-a-mesh).
 * **Weighted cost**: Cost of each top-level instance's and flex case's root definition with the
   slot candidates in effect, charged where [step 4](evaluation.md#canonical-order) charges
@@ -233,8 +231,7 @@ All of a scope's are counted before the first is made, so no more records are he
 a boolean's own: one that waits for its scope to close, and one that proves empty, holds its own
 record uncounted, at most one at a time for each `difference` and `union` in the document. A
 hidden record counts nothing, nor does a hidden boolean, which takes no operands, and an empty
-`difference` takes none (Annex C item 125). A hidden shared `use` still evaluates its
-child, whose records count as if it were placed (provisional, Annex C item 126).
+`difference` takes none (Annex C item 125).
 
 ### Counting frames
 
@@ -251,8 +248,7 @@ before a frame or a record is added (Annex C item 158):
 * **250,000 per instance**: each record adds its frames where it counts towards `limitRecords`
   ([Counting records](#counting-records)), after that count, so a record that passes both limits is
   `limitRecords`. The copy of an operand adds the frames of every record in it. A shared child that is placed adds
-  its frames after the charge of `limitValueBytes`, before it counts as an instance evaluated. A shared
-  `use` that `emit: false` hides adds none for itself, but its child's records add theirs.
+  its frames after the charge of `limitValueBytes`, before it counts as an instance evaluated.
 
 No per-file limit counts frames. Step 6 makes a frame where it evaluates an `at`, which Cost pays for,
 step 7 takes a vertex through at most 64, and both are bounded per file. An evaluator can hold a frame once for all
@@ -273,8 +269,7 @@ count and after `limitFrames`: a record that passes several of the three is repo
   child's own record set, so a child counts the same wherever it is placed.
 * A `difference` or `union` counts once the ops of its scope have evaluated, and its record holds no text until
   then. An empty one adds none.
-* The copy of an operand adds the text of every record in it. A hidden record adds none, and the records
-  of a hidden shared `use`'s child add theirs.
+* The copy of an operand adds the text of every record in it. A hidden record adds none.
 
 No per-file limit counts text. Copying what an instance holds at the limit is work of the order that the Cost
 of such an instance stands for, and Cost is bounded per file. A tool can drop the records of an instance

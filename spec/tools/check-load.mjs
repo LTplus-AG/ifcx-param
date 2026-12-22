@@ -37,7 +37,8 @@
 // 8. The errors docs/examples/tools/ports.mjs finds are expected, `portSize` nowhere else, and `load`
 //    at a stated port `domain`, `flow` or `system` or a `keyKind` nowhere else.
 // 9. `load` at a stated `material` is expected exactly where it is not a bare reference to a material
-//    input (Annex C item 147), and at the `emit` of every profile, which the schemas refuse too (item 148).
+//    input (Annex C item 147), and at every `emit` of a profile, which the schemas refuse too (item 148), or that
+//    hides a shared `use` (item 126).
 //    `load` at the `at` of an op or the `frame` of a port is expected exactly where it is an expression
 //    before 1.2 (item 149).
 // 10. `load` at the binding of a nested enum input is expected exactly where the binding has no enum as
@@ -55,9 +56,9 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { load } from './schemas.mjs';
 import { supplied } from './supplied-meshes.mjs';
-import { booleanDepth, ofErrors } from '../../docs/examples/tools/booleans.mjs';
+import { booleanDepth, hiddenSharedUses, ofErrors } from '../../docs/examples/tools/booleans.mjs';
 import { ifcErrors, typeOf } from '../../docs/examples/tools/types.mjs';
-import { catalogErrors, inlineTableErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
+import { catalogErrors, inlineTableErrors, nfcErrors, packageErrors, release } from '../../docs/examples/tools/packages.mjs';
 import { portErrors } from '../../docs/examples/tools/ports.mjs';
 import { ifcPropertyErrors } from '../../docs/examples/tools/ifc-property.mjs';
 import { digestOf } from '../../docs/examples/tools/canon.mjs';
@@ -79,11 +80,11 @@ const anchors = (file) => {
   try { text = readFileSync(resolve(SPEC, file), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return new Set(text.split('\n').filter((l) => /^#+ /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
 };
-// Registry codes of kind load: a row `| `code` | load | ...` or `| load for a literal; ...`, and every row under Resolution but
+// Registry codes of kind load: a row `| `code` | load | ...` `| load for a literal; ...` or `| load in a document; ...`, and every row under Resolution but
 // `meshUnresolved`, which step 6 finds and no loader raises.
 const REGISTRY = readFileSync(resolve(SPEC, 'error-codes.md'), 'utf8');
 const RESOLUTION = REGISTRY.split(/^### Resolution$/m)[1]?.split(/^#/m)[0] ?? '';
-const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load(?: for a literal;[^|]*)? \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
+const LOAD_CODES = new Set([...REGISTRY.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \| load(?: (?:for a literal|in a document);[^|]*)? \|/gm), ...RESOLUTION.matchAll(/^\| `([a-z][A-Za-z0-9]*)` \|/gm)].map((m) => m[1]).filter((c) => c !== 'meshUnresolved'));
 // Of the limits of the static recurrence, which a loader reports at `#` (limits.md, Rules), the one
 // counted again below. A case that expects another fails until this tool counts that one too.
 const WHOLE = 'limitBooleanDepth';
@@ -149,7 +150,8 @@ const early = (doc, frame) => frame?.op !== undefined && ['ifcx-param/1.0', 'ifc
 const REFUSED = {
   targetView: (doc) => childNameErrors(doc ?? {}).map((i) => `/representations/${i}/targetView`),
   material: (doc) => opsOf(doc).filter(([op]) => op.material !== undefined && !isMaterial(doc, op.material)).map(([, at]) => `${at}/material`),
-  emit: (doc) => opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
+  emit: (doc, nested) => [...opsOf(doc).filter(([op, at]) => op.emit !== undefined && at.endsWith('/profile')).map(([, at]) => `${at}/emit`),
+    ...(doc.language === 'ifcx-param/1.0' ? hiddenSharedUses(doc, nested) : [])],
   at: (doc) => opsOf(doc).filter(([op]) => early(doc, op.at)).map(([, at]) => `${at}/at`),
   frame: (doc) => Object.entries(doc?.interface?.ports ?? {}).filter(([, p]) => early(doc, p.frame)).map(([id]) => `/interface/ports/${token(id)}/frame`),
 };
@@ -198,7 +200,7 @@ const pinError = (doc, { package: pin, digest }, documents) => {
   if (!isPackage(pkg)) return 'unresolved';
   if (digestOf(pkg) !== digest) return 'pinMismatch';
   const lookup = Object.values(pkg.columns).map((c) => c.role);
-  return pkg.for === doc.id && release(pkg) <= release(doc) && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : 'load';
+  return pkg.for === doc.id && release(pkg) <= release(doc) && pkg.keys && !pkg.accessories && lookup.includes('lookup') && !lookup.includes('input') && !packageErrors(pkg).length ? null : nfcErrors(pkg).size ? 'notNfc' : 'load';
 };
 // The errors of a case's document that the rules of tables and data packages give, as `code path`.
 const tableErrors = ({ document: doc, definition, bundle: documents }) => {
@@ -232,16 +234,18 @@ for (const c of bundle.cases) {
     || ['op', 'args'].includes(e.params.missingProperty) || ['expr', 'displayUnit', 'ifcProperty', 'when'].includes(e.params.additionalProperty)) && !Object.hasOwn(member(c.document, e.instancePath) ?? {}, 'op');
   const broken = validate(c.document) ? [] : validate.errors.filter((e) => e.keyword !== 'if' && !bare(e));
   const loadAt = (path) => c.expect?.some((d) => d.code === 'load' && d.path === `#${path}`);
-  // The member a failure stands for: a missing one, a row or a property whose name breaks the pattern, or below, in
+  // Text that is not in NFC has its own code in place of `load`.
+  const refusedAt = (path) => loadAt(path) || c.expect?.some((d) => d.code === 'notNfc' && d.path === `#${path}`);
+  // The member a failure stands for: a missing one, a row, an input or a property whose name breaks the pattern, or below, in
   // `at`, the value itself when it is outside its closed set.
   const unknown = (e) => (/^\/accessories\/[^/]+$/.test(e.instancePath) ? e.params.additionalProperty : undefined);
-  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
+  const failed = (e) => e.params.missingProperty ?? unknown(e) ?? (IFC_PROPERTY.test(e.instancePath) ? e.params.additionalProperty : undefined) ?? (/\/(?:rows|inputs|properties)$/.test(e.instancePath) ? e.params.propertyName ?? e.propertyName : undefined);
   const others = broken.filter((e) => !EXPECTED.test(e.instancePath));
   const at = (e) => ((e.keyword === 'enum' && CLOSED.test(e.instancePath)) || (e.keyword === 'false schema' && e.instancePath.endsWith('/profile/emit')) || (e.keyword === 'not' && SIZE.test(e.instancePath)) || (e.keyword === 'pattern' && TARGET.test(e.instancePath)) || (['type', 'pattern'].includes(e.keyword) && IFC_PROPERTY.test(e.instancePath)) ? e.instancePath : failed(e) !== undefined && `${e.instancePath}/${token(failed(e))}`);
   // The schemas refuse the cable fields of a port as a whole, here at the port.
   const cable = cableErrors(c.document).map(({ path }) => path);
   const cableAt = (e) => (e.keyword === 'not' ? cable.filter((p) => p.slice(0, p.lastIndexOf('/')) === e.instancePath) : []);
-  ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && loadAt(at(e)))),
+  ok(others.every((e) => (cableAt(e).length ? cableAt(e).every(loadAt) : at(e) && refusedAt(at(e)))),
     `case ${id}: a document the schemas accept but for an expected missing member, row id, property key, accessory member, closed set, cable field, required size, profile emit, ifcProperty or flex literal: ${JSON.stringify(others.slice(0, 2))}`);
   const refused = new Set(broken.flatMap((e) => EXPECTED.exec(e.instancePath)?.[0] ?? []));
   const faults = [...refused].map((at) => flexFault(member(c.document, at), at) ?? `${at}: no path is fixed for this value`).sort();
@@ -278,7 +282,8 @@ for (const c of bundle.cases) {
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notPinned').map((d) => d.path), unpinnedAt), `case ${id}: notPinned exactly at ${JSON.stringify(unpinnedAt)}`);
   // A definition that does not load says nothing about the boolean that would read it.
   const loads = (d) => d !== undefined && ifcErrors(d).length === 0 && repeated(d).length === 0;
-  const ofs = ofErrors(c.document, (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined));
+  const nested = (pin) => (loads(c.bundle?.[pin]) ? c.bundle[pin] : undefined);
+  const ofs = ofErrors(c.document, nested);
   const ofAt = ofs.map(({ path }) => `#${path}`);
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && d.path.endsWith('/of')).map((d) => d.path), ofAt), `case ${id}: load at an of exactly at ${JSON.stringify(ofAt)}`);
   for (const at of repeated(c.document)) {
@@ -300,12 +305,14 @@ for (const c of bundle.cases) {
   const standard = ifcPropertyErrors(c.document).map(({ path }) => `#${path}`).sort();
   ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'load' && IFC_PROPERTY.test(d.path.slice(1))).map((d) => d.path), standard), `case ${id}: load at an ifcProperty exactly at ${JSON.stringify(standard)}`);
   if (!isPackage(c.document)) {
+    const texts = [...nfcErrors(c.document).values()].map(({ path }) => path).sort();
+    ok(isDeepStrictEqual(c.expect.filter((d) => d.code === 'notNfc' && !d.path.startsWith('#/tables/')).map((d) => d.path), texts.filter((p) => !p.startsWith('#/tables/'))), `case ${id}: notNfc exactly at ${JSON.stringify(texts)}`);
     for (const [at, wrong] of enumBindings(c.document, c.bundle)) ok(loadAt(at) === wrong, `case ${id}: load ${wrong ? '' : 'not '}expected at the enum binding ${at}`);
     const slots = unfit(c.document, c.bundle).sort();
     ok(isDeepStrictEqual(expected.filter((e) => SLOT_CODES.includes(e.split(' ')[0])), slots), `case ${id}: the slot defaults whose candidate does not fit are ${JSON.stringify(slots)}`);
   }
   for (const [name, find] of Object.entries(REFUSED)) {
-    const found = find(c.document).map((p) => `#${p}`).sort();
+    const found = find(c.document, nested).map((p) => `#${p}`).sort();
     // An input can have such a name, as a map key.
     const loads = c.expect.filter((d) => d.code === 'load' && d.path.endsWith(`/${name}`) && !/\/values\/[^/]*$|^#\/inputs\//.test(d.path) && member(c.document, d.path.slice(1)) !== undefined);
     ok(isDeepStrictEqual(loads.map((d) => d.path), found), `case ${id}: load at a ${name} exactly at ${JSON.stringify(found)}`);

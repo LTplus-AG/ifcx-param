@@ -679,7 +679,7 @@ impl Pinned {
             lookup: doc.get_member("keys").is_some() && doc.get_member("accessories").is_none(),
             not_nfc: (!found.is_empty()).then(|| {
                 let e = &found.finish()[0];
-                invalid("", e.to_string())
+                coded(e.registry_code(), "", e.to_string())
             }),
             digests: (evaluation, digest.to_string()),
             checked: Checked::of(resolver, doc)?,

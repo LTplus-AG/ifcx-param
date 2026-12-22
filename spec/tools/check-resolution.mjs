@@ -31,7 +31,7 @@ import * as trig from './trig.mjs';
 const [EX, VECTORS] = process.argv.slice(2);
 if (!EX || !VECTORS) { console.error('usage: node tools/check-resolution.mjs <examples dir> <vectors file>'); process.exit(2); }
 const lib = await import(pathToFileURL(resolve(EX, 'tools/lib.mjs')).href);
-const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows, selectedAccessories, ROLE_FIELD } = lib;
+const { lower, definitionKey, evaluator, EvaluationError, si, decimalToDouble, rangeStepError, consumedIds, isWritten, propExpr, isPlainObject, own, PARAM, VALUE_TYPES, literalError, slotBindings, slotCandidateError, slotDefaultErrors, jcs, sha, comparedInputs, leavesOpen, matchingRows, otherRowInputs, selectedAccessories, ROLE_FIELD } = lib;
 const { validate, common } = load();
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = JSON.parse(readFileSync(VECTORS, 'utf8'));
@@ -153,7 +153,7 @@ function storedError(doc, inp, v) {
   if (typeof t === 'string' && own(VALUE_TYPES, t)?.dim) return vt(typeof v === 'number');
   if (t === 'integer') return vt(Number.isSafeInteger(v));
   if (t === 'boolean') return vt(typeof v === 'boolean');
-  if (t === 'string') return vt(typeof v === 'string');
+  if (t === 'string') return typeof v !== 'string' ? 'valueType' : v === v.normalize('NFC') ? null : 'notNfc';
   if (t === 'material') return vt(isPlainObject(v) && isDeepStrictEqual(Object.keys(v), ['ref']) && typeof v.ref === 'string');
   if (isPlainObject(t) && t.enum !== undefined) {
     if (typeof v !== 'string') return 'valueType';
@@ -220,9 +220,8 @@ function compose(nodes, name, depth = 0, broken = new Set()) {
 }
 
 // Step 6 and the outputs, in the canonical order (evaluation.md). ctx: {doc, E, site, locals,
-// repeatKeys, values, uses, holders, fate, nodes, meshes, recorded}. `meshes` takes the digest of each
-// supplied mesh resolved for the record of the instance, or of the shared child, that lists it, and
-// `recorded` is false below a hidden shared `use`, where no child has a record (Annex C item 131).
+// repeatKeys, values, uses, holders, fate, nodes, meshes}. `meshes` takes the digest of each supplied
+// mesh resolved for the record of the instance, or of the shared child, that lists it.
 const STRUCTURAL = new Set(['id', 'op', 'of', 'emit', 'part', 'kind', 'when', 'label', 'description', 'ref', 'slot', 'shared', 'index', 'keyKind', 'max', 'class', 'style', 'closed']);
 const fp = (ctx, ptr) => `${ctx.site}#${ptr}`;
 function evalAt(ctx, node, ptr) {
@@ -281,8 +280,9 @@ function notePart(ctx, { part, material }, ptr) {
 // An `of` names ops of its own scope: an entry's, one `switch` case's or one iteration's (ops.md, O2).
 // `ctx.scope` maps the id of each op evaluated there to its node, `ctx.nodes` takes the nodes of the
 // ops in list order: {op, named, scope, split, empty, kids}, `kids` those of what an op expands, a
-// non-shared use included. `ctx.fate` says where records go: 'drawn', 'hidden' or 'operand', and in an
-// operand `ctx.sharedOperand` fails at the `of` that names it, in whichever definition that is.
+// non-shared use included. `ctx.fate` says where records go: 'drawn', 'hidden' or 'operand', and in
+// the last two `ctx.undrawnShared` fails for a shared `use`: at the `of` that names the operand, or at the
+// `emit` that hides it, in whichever definition that is.
 const consumedBy = new Map();
 const consumed = (doc, id) => {
   if (!consumedBy.has(doc)) consumedBy.set(doc, consumedIds(doc.representations));
@@ -325,7 +325,9 @@ function walkOp(ctx, op, ptr) {
     ctx.nodes.push(node);
     if (op.id !== undefined) ctx.scope.set(op.id, node);
     const outer = ctx;
-    ctx = { ...ctx, fate, nodes: node.kids, ...(named && { sharedOperand: () => fail(outer, 'sharedOperand', `${firstNaming(outer.doc, op.id)}/of`) }) };
+    ctx = { ...ctx, fate, nodes: node.kids,
+      ...(named ? { undrawnShared: () => fail(outer, 'sharedOperand', `${firstNaming(outer.doc, op.id)}/of`) }
+        : op.emit === false && { undrawnShared: () => fail(outer, 'sharedHidden', `${ptr}/emit`) }) };
   }
   // An op that expands others evaluates its own `at` right after `when`, before `count`, `on`
   // or the slot, even when nothing follows (spec/evaluation.md, E4). Other ops take `at` in name order.
@@ -476,8 +478,8 @@ function outputs(ctx, shared = false) {
 // A use op, after its `at` (walkOp): the slot, bindings in id order, nested value tests in id order, nested checks, nested geometry.
 function expandUse(ctx, op, ptr) {
   const site = `${ctx.site ? ctx.site + '/' : ''}${op.id}${ctx.repeatKeys.map((k) => ':' + k).join('')}`;
-  // Load refuses the ones it sees, so a slot brought this one (Annex C item 128).
-  if (op.shared === true && ctx.fate === 'operand') ctx.sharedOperand();
+  // Load refuses the ones it sees, so a slot brought this one (Annex C items 126 and 128).
+  if (op.shared === true && ctx.fate !== 'drawn') ctx.undrawnShared();
   let pin; let sv = null; let holder = null;
   if (op.ref) pin = op.ref.definition;
   else {
@@ -508,15 +510,14 @@ function expandUse(ctx, op, ptr) {
   // Each inline table of the nested definition; its catalog table has no package, since a `use` pins none.
   for (const t of inlineTables(nd)) if (comparedInputs(nd, t).length && !matchingRows(nd, t, vals).length) throw new Failure({ kind: 'evaluation', code: 'rowNoMatch', path: `${site}#/tables/${t.name}` });
   ctx.uses[site] = hashValues(nd, vals);
-  const recorded = ctx.recorded && (op.shared !== true || ctx.fate === 'drawn');
-  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, sharedOperand: ctx.sharedOperand, nodes: ctx.nodes, recorded, meshes: op.shared === true && recorded ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
-  if (op.shared === true && ctx.fate === 'drawn') ctx.baked.children.push(sub.baked);
+  const sub = { doc: nd, E: evaluator(nd, vals, packagesOf(nd)), site, locals: new Map(), repeatKeys: [], values: vals, uses: ctx.uses, holders, parts: op.shared === true ? new Map() : ctx.parts, mixes: op.shared === true ? new Map() : ctx.mixes, fate: op.shared === true ? 'drawn' : ctx.fate, undrawnShared: ctx.undrawnShared, nodes: ctx.nodes, meshes: op.shared === true ? new Set() : ctx.meshes, baked: { children: op.shared === true ? [] : ctx.baked.children }, path: ctx.path, instanceSite: ctx.instanceSite, generated: ctx.generated };
+  if (op.shared === true) ctx.baked.children.push(sub.baked);
   // Its node and those of its own children (transforms-identity.md, Generated identity): the use site is the
   // one within the instance that places it.
   if (op.shared === true) {
     const name = site.slice(ctx.instanceSite === undefined ? 0 : ctx.instanceSite.length + 1);
     sub.path = lib.uuidv5(lib.ID_NS, `${ctx.path}/${name}`); sub.instanceSite = site; sub.generated = [];
-    if (ctx.fate === 'drawn') ctx.generated.push({ path: sub.path, doc: nd, pin: op.ref ?? { definition: sv.definition, digest: sv.digest }, vals, children: sub.generated });
+    ctx.generated.push({ path: sub.path, doc: nd, pin: op.ref ?? { definition: sv.definition, digest: sv.digest }, vals, children: sub.generated });
   }
   const { failure } = runChecks(sub);
   if (failure) throw failure;
@@ -530,7 +531,7 @@ function expandUse(ctx, op, ptr) {
 // Steps 5 and 6, the outputs and `meshDifference` of step 7 for resolved root values.
 function evaluateRoot(doc, vals, holders, result, path) {
   const generated = [];
-  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', recorded: true, meshes: new Set(), baked: { children: [] } };
+  const ctx = { path, generated, doc, E: evaluator(doc, vals, packagesOf(doc)), site: '', locals: new Map(), repeatKeys: [], values: vals, uses: {}, holders, parts: new Map(), mixes: new Map(), fate: 'drawn', meshes: new Set(), baked: { children: [] } };
   const { checks: c, failure } = runChecks(ctx);
   result.checks = c;
   if (failure) throw failure;
@@ -681,11 +682,21 @@ function runNodes(c) {
   // A table in `open` checks the occurrence in place of the type node.
   const checkTables = (node, keys, vals) => {
     if (diags.some((d) => ['rowUnknown', 'rowAmbiguous', 'rowMismatch'].includes(d.code))) return;
-    for (const t of tables) {
-      const by = comparedInputs(doc, t); const first = by.find((id) => Object.hasOwn(keys, PV + id));
-      const onType = node !== c.instance;
-      if (!by.length || (onType ? open.has(t.name) : tc && first === undefined && !open.has(t.name))) continue;
-      if (by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'))) continue;
+    const firstOf = (t) => comparedInputs(doc, t).find((id) => Object.hasOwn(keys, PV + id));
+    const checking = tables.filter((t) => {
+      const by = comparedInputs(doc, t); const onType = node !== c.instance;
+      if (!by.length || (onType ? open.has(t.name) : tc && firstOf(t) === undefined && !open.has(t.name))) return false;
+      return !by.some((id) => testValue(doc.inputs[id], vals[id]) || diags.some((d) => d.attribute === PV + id && d.code !== 'rowNoMatch'));
+    });
+    // The values of another row than the named one, but for an input the type node leaves open.
+    if (named && checking.includes(named.t)) {
+      const onType = Object.fromEntries(Object.keys(doc.inputs).map((id) => [id, own(tc.attrs, PV + id)]));
+      const differ = otherRowInputs(doc, named.t, named.row, vals, onType);
+      for (const id of differ) diag(Object.hasOwn(keys, PV + id) ? node : tHolder(PV + id) ?? typeName, PV + id, 'rowMismatch');
+      if (differ.length) return;
+    }
+    for (const t of checking) {
+      const first = firstOf(t);
       if (!matchingRows(doc, t, vals).length) diag(node, first === undefined ? REF : PV + first, 'rowNoMatch', { path: `#/tables/${t.name}` });
     }
   };

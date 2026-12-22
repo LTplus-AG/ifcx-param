@@ -420,7 +420,8 @@ test('a row is found in one table, and mustMatchRow holds its values', () => {
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A' })), 0.7);
   assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'N' })), 0.7, 'an empty cell leaves the input unset');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes({}, { A: { w: null } }) }), row: 'A' })), ['load'], 'an empty cell of an input with a default');
-  assert.equal(w(t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(500) } })), 0.5, 'a value goes over the row');
+  const other = t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(500) } });
+  assert.deepEqual(other.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'rowMismatch', attribute: 'w' }], 'a value over the row is not that of another');
   const none = t.param_flex({ doc: doc({ one: sizes() }), row: 'A', values: { w: mm(550) } });
   assert.deepEqual(none.diagnostics.map((e) => e.diagnostic), [{ kind: 'validation', code: 'rowNoMatch', attribute: 'w', path: '#/tables/one' }], 'and must be of some row');
   assert.deepEqual(codes(t.param_flex({ doc: doc({ one: sizes(), two: sizes() }), row: 'A' })), ['rowAmbiguous']);
@@ -619,7 +620,7 @@ test('a row may pin the candidate of a slot', () => {
   }
 });
 
-test('a string of a slot value that is not in NFC gives a warning, and misses the row it looks like', () => {
+test('a string of a slot value that is not in NFC is an error that says so', () => {
   const rows = { A: { label: 'caf\u00e9', size: mm(100) } };
   const child = evaluator.load({
     ...source({
@@ -638,11 +639,13 @@ test('a string of a slot value that is not in NFC gives a warning, and misses th
   });
   const tools = toolsOver([text]);
   const run = (label, name = 'a') => tools.param_preview({ doc, values: { s: { ...ref, values: { label } }, name } });
-  // The evaluator puts a literal of the definition's own input in NFC, so that one needs no warning.
+  // The evaluator puts a literal of the definition's own input in NFC, so that one is no error.
   assert.equal(ok(run('caf\u00e9', 'e\u0301')).warnings, undefined);
   const r = run('cafe\u0301');
-  assert.deepEqual([r.ok, codes(r), r.warnings.map((w) => w.path)], [false, ['lookupMiss'], ['/values/s/values/label']]);
-  assert.match(r.diagnostics[0].hint, /NFC/);
+  const [{ diagnostic, message, hint }] = r.diagnostics;
+  assert.deepEqual([r.ok, codes(r), diagnostic.pointer], [false, ['notNfc'], '/values/label']);
+  assert.match(message, /not in Unicode NFC/);
+  assert.match(hint, /normalize/);
 });
 
 test('param_cases runs every case of the examples in scope', () => {
@@ -769,6 +772,47 @@ test('param_pin computes the digest of a package, a definition and a mesh from t
   doc.representations[0].ops[0].digest = mesh.digest;
   assert.deepEqual(ok(withMesh.param_preview({ doc })).representations[0].bounds, { min: [0, 0, 0], max: [1000, 1000, 1000] });
   assert.equal(t.param_check({ doc }).ok, false, 'a mesh outside the bundle is not found');
+});
+
+test('a supplied mesh that is not closed is a warning', () => {
+  const { points, faceVertexIndices } = JSON.parse(MESH);
+  const mesh = (corners) => {
+    const text = JSON.stringify({ points, faceVertexIndices: corners });
+    return { text, digest: evaluator.digest(text).digest };
+  };
+  const [closed, open, turned] = [faceVertexIndices, faceVertexIndices.slice(3), [0, 1, 2, ...faceVertexIndices.slice(3)]].map(mesh);
+  // Each triangle with corners of its own.
+  const text = JSON.stringify({ points: faceVertexIndices.map((i) => points[i]), faceVertexIndices: faceVertexIndices.map((_, i) => i) });
+  const apart = { text, digest: evaluator.digest(text).digest };
+  const own = toolsOver([closed, open, turned, apart].map((m) => m.text));
+  const warned = (r) => (ok(r).warnings ?? []).map((w) => [w.path, /: (\d+) of its edges/.exec(w.message)[1]]);
+  for (const { digest } of [closed, apart]) {
+    const doc = source(body({ op: 'mesh', digest }));
+    assert.deepEqual([warned(own.param_check({ doc })), warned(own.param_preview({ doc }))], [[], []]);
+  }
+  const doc = source(body({ op: 'mesh', digest: open.digest }, { op: 'mesh', digest: open.digest }, { op: 'mesh', digest: turned.digest }));
+  const at = (i, member = '') => `#/representations/0/ops/${i}${member}`;
+  assert.deepEqual(warned(own.param_check({ doc })), [[at(0, '/digest'), '3'], [at(2, '/digest'), '3']]);
+  assert.deepEqual(warned(own.param_preview({ doc })), [[at(0), '3'], [at(2), '3']]);
+
+  // One of another shape is the evaluator's to refuse.
+  const shapeless = mesh([0, 1, 9]);
+  assert.equal(toolsOver([shapeless.text]).param_check({ doc: source(body({ op: 'mesh', digest: shapeless.digest })) }).warnings, undefined);
+
+  // One that a value brings, in a union: the check names the literal, the preview the op that places it.
+  const chosen = { ...source(body({ op: 'union', id: 'all', of: ['m', 'b'] }, { op: 'mesh', id: 'm', digest: '= d' }, block({ id: 'b' }))),
+    inputs: { d: { type: 'string', default: open.digest } } };
+  assert.deepEqual(warned(own.param_check({ doc: chosen })), [['#/inputs/d/default', '3']]);
+  assert.equal(warned(own.param_preview({ doc: chosen })).length, 1);
+  assert.deepEqual(warned(own.param_preview({ doc: chosen, values: { d: closed.digest } })), []);
+
+  // Past 16, both say how many there are.
+  const texts = Array.from({ length: 17 }, (_, i) => JSON.stringify({ points: points.map((p) => p.map((v) => v * (i + 1))), faceVertexIndices: faceVertexIndices.slice(3) }));
+  const many = source(body(...texts.map((mesh) => ({ op: 'mesh', digest: evaluator.digest(mesh).digest }))));
+  for (const tool of ['param_check', 'param_preview']) {
+    const r = ok(toolsOver(texts)[tool]({ doc: many }));
+    assert.deepEqual([r.warnings.length, r.truncated], [16, { '/warnings': 17 }], tool);
+  }
 });
 
 test('param_pin never guesses', () => {

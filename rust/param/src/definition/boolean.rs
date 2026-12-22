@@ -9,7 +9,8 @@
 //!
 //! Load errors, each at the `of` that breaks the rule: an id that names no op of the entry in the
 //! boolean's scope, an id named twice, a cycle of op references, a supplied mesh in an operand of
-//! a `difference`, and a shared `use` in an operand (Annex C item 128).
+//! a `difference`, and a shared `use` in an operand (Annex C item 128). At an `emit`:
+//! one that hides a shared `use`, which 1.0 has not (Annex C item 126).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -117,11 +118,26 @@ pub(super) struct Place {
 pub(super) struct Written<'v> {
     pub(super) slot: usize,
     pub(super) value: &'v Value,
-    /// Its path, kept for a `difference` or `union` only.
+    /// Its path, kept for a `difference` or `union`, and for an op with `emit: false`.
     pub(super) path: Option<String>,
 }
 
-pub(super) fn is_boolean(op: &str) -> bool {
+impl Written<'_> {
+    fn boolean(&self) -> bool {
+        string(self.value, "op").is_some_and(is_boolean)
+    }
+}
+
+/// Whether [`Written::path`] is kept for `op`.
+pub(super) fn keeps_path(op: &Value) -> bool {
+    string(op, "op").is_some_and(is_boolean) || hides(op)
+}
+
+fn hides(op: &Value) -> bool {
+    op.get_member("emit") == Some(&Value::Bool(false))
+}
+
+fn is_boolean(op: &str) -> bool {
     matches!(op, "difference" | "union")
 }
 
@@ -173,7 +189,8 @@ impl Loader<'_> {
 
     /// Resolves the `of` of every boolean among `ops`, the ops of one entry with record-set key
     /// `key` in document order, whose graph slots start at `base`, marks the ops they name
-    /// consumed, and ranks every op.
+    /// consumed, and ranks every op. An `emit: false` that hides a shared `use` is found here too,
+    /// since an op that an `of` names is not hidden.
     pub(super) fn booleans(&mut self, base: usize, ops: &[Written<'_>], key: Option<&str>) {
         let mut all = Holds::default();
         let own: Vec<Holds> = ops.iter().map(|op| self.holds(op, key)).collect();
@@ -193,6 +210,7 @@ impl Loader<'_> {
         let mut up: Vec<Vec<usize>> = vec![Vec::new(); count];
         let (mut mesh, mut shared) = (vec![false; count], vec![false; count]);
         let mut paths: BTreeMap<usize, &str> = BTreeMap::new();
+        let mut hidden: BTreeMap<usize, &str> = BTreeMap::new();
         let mut ids: BTreeMap<(usize, &str), usize> = BTreeMap::new();
         for (op, own) in ops.iter().zip(own) {
             let n = op.slot - base;
@@ -208,7 +226,12 @@ impl Loader<'_> {
                 ids.entry((place.scope, id)).or_insert(n);
             }
             if let Some(path) = &op.path {
-                paths.insert(n, path);
+                if op.boolean() {
+                    paths.insert(n, path);
+                }
+                if hides(op.value) {
+                    hidden.insert(n, path);
+                }
             }
         }
         for op in ops {
@@ -244,6 +267,25 @@ impl Loader<'_> {
                 (None, None) => continue,
             };
             self.report(invalid(&format!("{path}/of"), message));
+        }
+        let named: BTreeSet<usize> = of.iter().flatten().copied().collect();
+        for (n, path) in hidden {
+            // A boolean gives records only, and a shared use in its operands is an error at its `of`.
+            if named.contains(&n) || paths.contains_key(&n) {
+                continue;
+            }
+            // What the op holds, at any depth.
+            let mut stack = vec![n];
+            let mut found = false;
+            while let Some(op) = stack.pop() {
+                found |= shared[op];
+                stack.extend(&holds[op]);
+            }
+            if found {
+                let what = "emit false on a shared use, or on an op that holds one,";
+                let e = self.beyond("1.1", &format!("{path}/emit"), what);
+                self.report(e);
+            }
         }
         let (meshed, shares) = (above(mesh, &up), above(shared, &up));
         for (&n, path) in &paths {

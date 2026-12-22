@@ -23,7 +23,7 @@ use super::{
 };
 use crate::document::Flex;
 use crate::expr::{
-    evaluate_tracking, input_literal, lower, past_string_cap, typecheck, Charge, EvalError,
+    evaluate_tracking, input_literal, is_nfc, lower, past_string_cap, typecheck, Charge, EvalError,
     EvalErrorCode, LookupMeter, Node, NodeKind, Scope, Type, Val, Values,
 };
 use crate::hash::value_digest;
@@ -36,7 +36,7 @@ use crate::schema::pattern;
 /// A validation error of a given value (`spec/value-resolution.md`, Stored values).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError {
-    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`,
+    /// The registry code (`undeclaredKey`, `nullValue`, `valueType`, `enumMember`, `notNfc`,
     /// `missingMaterial`).
     pub code: &'static str,
     /// The input id or the undeclared key the value names.
@@ -393,9 +393,9 @@ pub struct OtherRow {
 
 impl Evaluation {
     /// A warning, which has no registry code: the occurrence's values match other rows than the
-    /// one its type node names, so the article number of the type node may be another product's
-    /// (`spec/value-resolution.md`, Tables that check themselves). `None` for values given without
-    /// nodes.
+    /// one its type node names, by inputs the type node leaves open to it, so the article number of the
+    /// type node may be another product's (`spec/value-resolution.md`, Tables that check themselves). A
+    /// value that is not open makes it a `rowMismatch`. `None` for values given without nodes.
     pub fn other_row(&self) -> Option<&OtherRow> {
         self.other_row.as_ref()
     }
@@ -404,16 +404,6 @@ impl Evaluation {
     /// and its own evaluation. Each child owns its nested shared instances.
     pub fn shared_children(&self) -> &BTreeMap<String, (Frames, Evaluation)> {
         &self.children
-    }
-
-    /// Adds to `into` every supplied mesh this evaluation resolved, those of its shared children
-    /// included.
-    pub(super) fn resolved(&self, into: &mut BTreeMap<String, Arc<Mesh>>) {
-        let meshes = self.meshes.iter();
-        into.extend(meshes.map(|(digest, mesh)| (digest.clone(), Arc::clone(mesh))));
-        for (_, child) in self.children.values() {
-            child.resolved(into);
-        }
     }
 
     /// The identity of each of [`Evaluation::shared_children`], by use site, under the node at
@@ -1031,13 +1021,7 @@ impl Definition {
                         .collect(),
                 ),
             ),
-            (
-                "bakeProfile".to_string(),
-                obj([(
-                    "representations",
-                    Value::Array(profile.iter().cloned().map(Value::String).collect()),
-                )]),
-            ),
+            ("bakeProfile".to_string(), Self::profile_value(&profile)),
             (
                 "values".to_string(),
                 Value::Object(std::mem::take(&mut run.stored)),
@@ -1252,6 +1236,7 @@ impl Definition {
     pub(super) fn stored_value(&self, input: &Input, v: &Value) -> Result<Val, &'static str> {
         match (v, &input.ty) {
             (Value::Null, _) => Err("nullValue"),
+            (Value::String(s), Type::String) if !is_nfc(s) => Err("notNfc"),
             (Value::Object(m), Type::Material) => match m.get("ref") {
                 Some(Value::String(r)) if m.len() == 1 => Ok(Val::String(r.clone())),
                 _ => Err("valueType"),
@@ -1597,8 +1582,8 @@ pub(super) struct Run<'d> {
     /// Where the records of this run go: a non-shared `use` that a boolean names, or that is
     /// hidden, passes that on to the definition it expands.
     pub(super) fate: Fate,
-    /// Whether the failure being returned is a `sharedOperand` whose boolean a run further up
-    /// holds, which gives it its path.
+    /// Whether the failure being returned is a `sharedOperand` or `sharedHidden` of an op that a run
+    /// further up holds, which gives it its path.
     pub(super) unplaced: bool,
     /// Each supplied mesh resolved so far, by its digest, over every non-shared use the instance
     /// expands, whether or not a record in the record set places it.

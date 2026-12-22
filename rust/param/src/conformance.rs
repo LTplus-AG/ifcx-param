@@ -450,6 +450,7 @@ fn layout(kind: Kind) -> Layout {
         "inputsHash",
         "sourceHash",
         "outputDigest",
+        "bakeProfileDigest",
         "portsDigest",
         "derivedRecord",
         "bodyKey",
@@ -697,6 +698,33 @@ fn owned(v: Option<&Value>) -> BTreeMap<String, Value> {
     }
 }
 
+/// The identifiers a bake profile lists.
+fn representations(bake: Option<&Value>) -> Vec<String> {
+    (items(bake.and_then(|b| get(b, "representations"))).iter())
+        .filter_map(|r| string(Some(r)).map(str::to_string))
+        .collect()
+}
+
+/// What a definition that does not load waits for: one that uses a document the vectors do not hold, or a
+/// literal mesh digest missing from the supplied mesh cases, or one outside the slice subset. Any other
+/// load error is one, and fails.
+fn waits(errors: &crate::definition::LoadErrors) -> Result<NotYet, String> {
+    use crate::definition::LoadError;
+    let unresolved = |e: &&LoadError| matches!(e.registry_code(), "unresolved" | "notPinned");
+    let invalid: Vec<String> = errors
+        .iter()
+        .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))
+        .map(LoadError::to_string)
+        .collect();
+    if !invalid.is_empty() {
+        return Err(invalid.join("; "));
+    }
+    Ok(match errors.iter().any(|e| unresolved(&e)) {
+        true => NotYet::Definition,
+        false => NotYet::Subset,
+    })
+}
+
 /// The definition stored under `key`, evaluated with `values` under the bake profile `bake`
 /// (`{"representations": [...]}`). A definition the documents do not hold, one that uses one
 /// they do not hold, or one outside the slice subset, waits. Invalid values fail regardless.
@@ -710,7 +738,7 @@ fn evaluate_case(
     bake: Option<&Value>,
     context: Option<&crate::definition::Context>,
 ) -> Result<Result<crate::definition::Evaluation, NotYet>, String> {
-    use crate::definition::{Definition, Failure, LoadError};
+    use crate::definition::{Definition, Failure};
     // Absent values are none given; anything else but an object, `null` included, is a bad vector.
     if values.is_some_and(|v| !matches!(v, Value::Object(_))) {
         return Err("the values are not an object".into());
@@ -722,29 +750,9 @@ fn evaluate_case(
     let resolve = ctx.docs;
     let def = match Definition::load_with(doc, resolve) {
         Ok(d) => d,
-        Err(errors) => {
-            // A document the vectors do not hold waits, and so does a literal mesh digest missing
-            // from the supplied mesh cases.
-            let unresolved =
-                |e: &&LoadError| matches!(e.registry_code(), "unresolved" | "notPinned");
-            let invalid: Vec<String> = errors
-                .iter()
-                .filter(|e| matches!(e, LoadError::Invalid { .. }) && !unresolved(e))
-                .map(LoadError::to_string)
-                .collect();
-            if !invalid.is_empty() {
-                return Err(format!("{key}: {}", invalid.join("; ")));
-            }
-            return Ok(Err(match errors.iter().any(|e| unresolved(&e)) {
-                true => NotYet::Definition,
-                false => NotYet::Subset,
-            }));
-        }
+        Err(errors) => return waits(&errors).map(Err).map_err(|e| format!("{key}: {e}")),
     };
-    let profile: Vec<String> = items(bake.and_then(|b| get(b, "representations")))
-        .iter()
-        .filter_map(|r| string(Some(r)).map(str::to_string))
-        .collect();
+    let profile = representations(bake);
     let result = match context {
         Some(context) if context.generated => {
             def.flex(&owned(values), &profile, context, resolve).result
@@ -1612,7 +1620,8 @@ mod hashes {
     //! the SHA-256 of the case's `bytes`, or of its `text`. An `evaluation` or `packages` case's
     //! `document` must project to its `preimage`; a `meshes` case's names and path must follow
     //! from its digest; an `outputDigest` case's `layers` must compose to its `preimage`, with
-    //! its names, path and markers following. A `derivedRecord` case's
+    //! its names, path and markers following. A `bakeProfileDigest` case's `bakeProfile` must give its
+    //! preimage and digest for its definition. A `derivedRecord` case's
     //! `record` must give the `expect` issue or none. A `portsDigest` case's `record` must give the
     //! `expect` issue, or without one pass and hash to the case's digest. An `inputsHash` case's type and occurrence
     //! attributes must compose to its digest for its definition; a `sourceHash` case's definition
@@ -1722,6 +1731,7 @@ mod hashes {
             "packages" => projects(case, package_evaluation_projection)?,
             "meshes" => node_names(case)?,
             "outputDigest" => output(case)?,
+            "bakeProfileDigest" if stated || hashed => return bake_profile(ctx, case),
             "inputsHash" if stated || hashed => return inputs(ctx, case),
             "sourceHash" if stated || hashed => return source(ctx, case),
             "bodyKey" if stated || hashed => return body_key(ctx, case),
@@ -1909,6 +1919,22 @@ mod hashes {
             (Some(_), None) => Err("a marker the composed node does not hold".into()),
             (None, _) => Ok(()),
         }
+    }
+
+    /// The effective profile of the case's `bakeProfile` for its definition has the case's digest, whose
+    /// preimage is checked against its bytes before.
+    fn bake_profile(ctx: &Ctx, case: &Value) -> Result<Outcome, String> {
+        let Some(doc) = ctx.docs.get(text(case, "definition")?) else {
+            return Ok(Outcome::NotYet(NotYet::Definition));
+        };
+        let definition = match crate::definition::Definition::load_with(doc, ctx.docs) {
+            Ok(definition) => definition,
+            Err(errors) => return super::waits(&errors).map(Outcome::NotYet),
+        };
+        let requested = representations(Some(member(case, "bakeProfile")?));
+        let got = definition.bake_profile_digest(&requested);
+        same("bakeProfileDigest", &got, text(case, "digest")?)?;
+        Ok(Outcome::Pass)
     }
 
     /// The type node's attributes, then the occurrence's over them, give the composed node;

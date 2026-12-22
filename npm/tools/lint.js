@@ -5,7 +5,7 @@
 // The lint of `frameConvention` (docs/spec-sketch.md, Frame convention) and of property names
 // (docs/export-ifc4.md, Values and properties).
 import { bounds } from './bounds.js';
-import { isObject, own, short, token } from './document.js';
+import { DIGEST, isObject, own, short, token } from './document.js';
 
 /** Metres. Catalogues give lengths in whole millimetres, so an offset of up to half of one is
  * rounding in the data and not another origin. */
@@ -89,10 +89,72 @@ export function frameWarnings(doc, flex, mesh) {
   return warn(`at the defaults the origin is on no boundary plane of the Body, whose bounds are ${point(min)} to ${point(max)} mm: etim-mc has the origin of a surface-mounted object at the mounting surface, and that of an object with several connectors where their centrelines meet`);
 }
 
-/** How many of the warnings on names are given. */
+/** How many of the warnings on names are given, and of those on meshes. */
 const MAX_NAMES = 16;
 const last = (key) => key.split('::').at(-1);
 const entries = (doc, member) => Object.entries(own(doc, member) ?? {});
+
+/** The number of edges of a supplied mesh that do not lie between two triangles which face the same way:
+ * 0 for a closed one. Points at one place count as one, since a mesh may repeat a corner in each triangle.
+ * Counted once for each mesh of a bundle. 0 too for one of another shape, which the evaluator refuses. */
+const openEdges = (() => {
+  const known = new WeakMap();
+  return (mesh) => {
+    if (known.has(mesh)) return known.get(mesh);
+    const { points, faceVertexIndices: at } = mesh;
+    if (at.length % 3 || !points.every(Array.isArray) || !at.every((i) => points[i] !== undefined)) return 0;
+    const places = new Map();
+    const place = points.map((p) => {
+      const key = p.join();
+      if (!places.has(key)) places.set(key, places.size);
+      return places.get(key);
+    });
+    // Each edge from its lower to its higher point: how often it runs that way less how often back.
+    const runs = new Map();
+    for (let i = 0; i < at.length; i += 3) {
+      for (const [from, to] of [[at[i], at[i + 1]], [at[i + 1], at[i + 2]], [at[i + 2], at[i]]]) {
+        const [a, b] = [place[from], place[to]];
+        const key = Math.min(a, b) * places.size + Math.max(a, b);
+        if (a !== b) runs.set(key, (runs.get(key) ?? 0) + (a < b ? 1 : -1));
+      }
+    }
+    const open = [...runs.values()].filter((n) => n !== 0).length;
+    known.set(mesh, open);
+    return open;
+  };
+})();
+
+/** The warnings for the supplied meshes that are not closed, which is allowed (Annex C item 51). `found`
+ * holds the place and the digest of each, of which the first of a digest counts, and `mesh` gives the
+ * mesh of a digest or undefined. `warnings` holds the first, and `total` counts all. */
+export function meshWarnings(found, mesh) {
+  const first = new Map();
+  for (const [path, digest] of found) if (!first.has(digest)) first.set(digest, path);
+  const warnings = [];
+  let total = 0;
+  for (const [digest, path] of first) {
+    const held = mesh(digest);
+    const open = held ? openEdges(held) : 0;
+    if (!open) continue;
+    total += 1;
+    if (total <= MAX_NAMES) warnings.push({ path, message: `the supplied mesh ${digest} is not closed: ${open} of its edges ${open === 1 ? 'does' : 'do'} not lie between two triangles that face the same way. It is placed as it is, but a volume or a section taken from it may be wrong` });
+  }
+  return { warnings, total };
+}
+
+/** The place and the text of each digest that a string of `doc` holds. */
+export function digestsIn(doc) {
+  const found = [];
+  const left = [['#', doc]];
+  while (left.length) {
+    const [path, v] = left.pop();
+    if (typeof v === 'string') for (const [digest] of v.matchAll(DIGEST)) found.push([path, digest]);
+    // Last first, so that the places come in the order of the document.
+    if (Array.isArray(v)) for (let i = v.length - 1; i >= 0; i--) left.push([`${path}/${i}`, v[i]]);
+    else if (isObject(v)) for (const [key, held] of Object.entries(v).reverse()) left.push([`${path}/${token(key)}`, held]);
+  }
+  return found;
+}
 
 /** The names that the expressions in `value`, a part of a canonical document, read. */
 function reads(value) {

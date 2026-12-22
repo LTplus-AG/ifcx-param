@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { definitionKey, digestOf, globalId, ID_NS, jcs, sha, uuidv5 } from './canon.mjs';
 import { lower } from './lower.mjs';
 import { portsPreimage } from './ports.mjs';
-import { bakedNode, evaluationDigest, inputsHash, packageEvaluationProjection, PARAM, sourcePreimage } from './records.mjs';
+import { bakedNode, bakeProfileDigest, evaluationDigest, inputsHash, packageEvaluationProjection, PARAM, sourcePreimage } from './records.mjs';
 
 const CLASS = 'bsi::ifc::class';
 const at = (x, y, z) => ({ transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x, y, z, 1]] });
@@ -86,7 +86,7 @@ export function applyCase(original, { edit }) {
     // The values are those of the type at the edge named after the class, its own over those of its base; the pin comes through any edge.
     const compose = (n) => ({ ...Object.assign({}, ...Object.values(n?.inherits ?? {}).map((path) => compose(node(path)))), ...n?.attributes });
     const read = { ...compose(node(o.inherits?.[edgeOf(o.attributes[CLASS].code)])), ...o.attributes }; const pin = read[`${PARAM}ref`] = compose(o)[`${PARAM}ref`];
-    const doc = documents.get(pin.digest); if (doc) Object.assign(r, { inputsHash: inputsHash(read, doc), sourceHash: sourceHash(doc, read, r) });
+    const doc = documents.get(pin.digest); if (doc) Object.assign(r, { inputsHash: inputsHash(read, doc), sourceHash: sourceHash(doc, read, r), bakeProfileDigest: bakeProfileDigest(doc, project.attributes[`${PARAM}bakeProfile`]) });
     if (r.ports) r.portsDigest = digestOf(portsPreimage(r.ports));
   }
   // Leaves out the nodes that nothing refers to any more.
@@ -274,6 +274,31 @@ export const CASES = [
       node(occurrence('Elbow_1').children.Body).attributes['usd::usdgeom::mesh'].points[0][0] += 0.001;
       record(occurrence('Elbow_1')).outputDigest['Clearance.functional'] = `sha256-${'0'.repeat(64)}`;
     } },
+  // The elbow has no envelopes, so its effective profile is the same with and without `Clearance`.
+  { name: 'profile changed after baking', errors: ['the instance was baked under another bake profile'], has: ["'Basin_2'", "'Elbow_1'"], without: ["'Basin_1'"], edit({ project, occurrence, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`] = { representations: ['Body'] };
+    keepStamp(occurrence('Basin_1')); keepStamp(occurrence('Elbow_1'));
+  } },
+  { name: 'profile with a representation that no definition has', same: true, edit({ file, project, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`].representations = ['Body', 'Clearance', 'FootPrint'];
+    for (const n of file.data) if (n.attributes?.[`${PARAM}derived`]) keepStamp(n);
+  } },
+  { name: 'records without the digest of a bake profile', errors: ['its derived record has no bakeProfileDigest (recordShape)'], losses: ['the material COPPER is not written'], has: ["'Basin_2'"], without: ["'Basin_1'", "'Elbow_1'"], edit({ occurrence, record, keepStamp }) {
+    for (const o of [occurrence('Basin_1'), occurrence('Elbow_1')]) { delete record(o).bakeProfileDigest; keepStamp(o); }
+  } },
+  // A plain host of 1.1 has no definition, so its record has no such digest.
+  { name: 'record of a plain host', has: ["'Wall_1'"], edit({ storey, add, place, keepStamp }) {
+    keepStamp(add(storey, 'Wall_1', '0f0f0f0f-0000-5000-8000-000000000009', { ...place('IfcWall'), [`${PARAM}derived`]: { cuts: [], baseKnown: true, evaluator: 'example 1', outputDigest: {} } }));
+  } },
+  // The digest is that of `Body` alone, which an instance of such a definition has under every profile.
+  { name: 'definition without representations', has: ["'Elbow_1'"], edit({ occurrence, define }) {
+    define(occurrence('Elbow_1'), (doc) => { delete doc.representations; });
+  } },
+  // Read as `Body` alone: the elbow has no other representation, and the basins were baked with `Clearance`.
+  { name: 'bake profile without a list of representations', losses: ['its bake profile has no list of representations', 'the material CERAMIC is not written'], errors: ['the instance was baked under another bake profile'], has: ["'Elbow_1'"], without: ["'Basin_1'", "'Basin_2'"], edit({ file, project, keepStamp }) {
+    project.attributes[`${PARAM}bakeProfile`] = { cutHeight: 1 };
+    for (const n of file.data) if (n.attributes?.[`${PARAM}derived`]) keepStamp(n);
+  } },
   { name: 'type that cannot be written', errors: ['an attribute string is over 255', 'its type is not written'], edit({ occurrence, typeOf }) {
     typeOf(occurrence('Basin_1')).attributes[`${PARAM}classification`][0].code = LONG;
   } },
