@@ -96,8 +96,15 @@ it emits no record of its own where it stands, only within its boolean's `operan
 
 ### Counting at intake
 
-Provisional (Annex C items 161 to 163).
+Annex C items 161 to 163, and 164, which is provisional.
 
+* An IFCX file is UTF-8 without a byte order mark. One that is not valid UTF-8, anywhere, or that starts with the
+  bytes EF BB BF is the validation error `fileEncoding` of the file, which is not rendered. A reader does not
+  repair it: many decoders put U+FFFD for a byte they cannot read or drop the mark, and two readers would then
+  have two texts of one file. U+FEFF inside the file is a character like any other. The size of the file is checked
+  first, so a file past `limitFileBytes` need not be read. `fileEncoding` comes before every other check and is
+  then the only error of the file, also where another fault stands before the byte. A reader that is given
+  a decoded text and not the bytes cannot check this, and the rule falls to whoever decoded it.
 * An attribute counts by its key as a direct member of an entry's `attributes`: `usd::usdgeom::mesh` for
   a baked mesh, `ifcxparam::definition` and `ifcxparam::mesh` for an embedded document or mesh, a
   string. The same key anywhere else means nothing here.
@@ -745,8 +752,9 @@ node tools/file-limits.mjs --write   # regenerates vectors/file-limits.json
 ## Intake vectors
 
 [vectors/intake.json](vectors/intake.json) holds the vectors of the checks an IFCX reader makes before it
-parses a file: the intake limits, `limitJsonDepth` on an embedded supplied mesh, and the member names that
-occur twice (`duplicateMember`, provisional, Annex C item 161). It is strict JSON with one case per
+parses a file: the intake limits, `limitJsonDepth` on an embedded supplied mesh, the member names that
+occur twice (`duplicateMember`, Annex C item 161) and the encoding (`fileEncoding`, provisional,
+Annex C item 164). It is strict JSON with one case per
 line. Some files are hundreds of megabytes, so a case states a recipe and the runner builds the bytes.
 
 The file holds `format`, `description`, `limits`, the numbers of the table by code, `classes`, the most
@@ -754,9 +762,10 @@ bytes of a `small` and of a `medium` file, and `cases`. A case has:
 
 * `id`, `section`, the file and anchor of the rule it tests, and an optional `note`;
 * `limits`, optional: the numbers it lowers, in the form of the file's `limits`; the others keep theirs;
-* `file`, the recipe: a list of parts. A part is a string, which stands for its UTF-8 bytes, or a pair
-  `[what, n]`, which stands for `what` n times in a row, n an integer of at least 1. `what` is a string
-  or a list of parts;
+* `file`, the recipe: a list of parts. A part is a string, which stands for its UTF-8 bytes, an object
+  `{"hex": "<digits>"}`, which stands for the bytes these lower-case hex digits give, two each, or a pair
+  `[what, n]`, which stands for `what` n times in a row, n an integer of at least 1. `what` is a string,
+  such an object or a list of parts;
 * `bytes` and `sha256`, the length of the built file and its SHA-256 in lower-case hex. A runner
   compares both before it judges the file;
 * `expect`: `{"accept": true}`, or `{"code": "<code>"}` for the validation error of the file.
@@ -764,7 +773,8 @@ bytes of a `small` and of a `medium` file, and `cases`. A case has:
 For example, `["{\"data\":[", ["{\"path\":\"a\"},", 2], "{\"path\":\"a\"}]}"]` is a file of three entries.
 
 `accept` says that the file passes these checks and nothing more: a reader may still find it invalid for
-another reason. A case breaks one rule at most, so no case fixes the order of the checks. A file above
+another reason. A case breaks one rule at most, so no case fixes the order of the checks, but for
+`encoding-first`: a name that occurs twice before a byte that is no UTF-8 is `fileEncoding`. A file above
 both numbers of `classes` is large. A runner may leave out the medium or the large class; it
 states which one and how many cases it left out.
 
@@ -773,8 +783,8 @@ that the file is small. For the number per node of `limitMesh` on an embedded me
 cases only. The other cases test what counts: escapes and characters of several bytes in an
 embedded string, brackets in strings, names written with an escape, whitespace between tokens,
 numbers in several spellings, elements of `points` that are no point, a text that is not JSON,
-keys that mean something only at their place, two entries of one path, and sums over baked and
-embedded meshes.
+keys that mean something only at their place, two entries of one path, sums over baked and
+embedded meshes, and byte sequences that are no UTF-8.
 
 `tools/intake.mjs` generates the file from the table and prints the number of `limitFileBytes` it
 used. In CI it checks that the file is what it generates, builds every case and counts its bytes with
@@ -786,8 +796,7 @@ the classes above, and takes their stored hashes as they stand.
 No vector exists yet for (Annex C item 164):
 
 * a baked curve, since no attribute key for one is specified;
-* bytes that are not UTF-8, which a recipe of strings cannot state, a byte order mark, and an escaped
-  lone surrogate, whose UTF-8 length is not defined.
+* an escaped lone surrogate in an embedded string, whose UTF-8 length is not defined.
 
 ```sh
 node tools/intake.mjs                 # checks

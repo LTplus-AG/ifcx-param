@@ -41,24 +41,26 @@ const COUNTED = {
   limitJsonDepth: { mesh: 'meshDepth' },
 };
 
-// ---- Recipes: a list of parts, a part a string or [string or list of parts, times] ----
+// ---- Recipes: a list of parts, a part a string, {hex: bytes} or [one of these or a list of parts, times] ----
 
 const CHUNK = 1 << 20;
-const unit = (what) => (typeof what === 'string' ? Buffer.from(what, 'utf8') : Buffer.concat(what.map(whole)));
+const plain = (part) => !Array.isArray(part);
+const raw = (part) => (typeof part === 'string' ? Buffer.from(part, 'utf8') : Buffer.from(part.hex, 'hex'));
+const unit = (what) => (plain(what) ? raw(what) : Buffer.concat(what.map(whole)));
 const whole = (part) => {
-  if (typeof part === 'string') return Buffer.from(part, 'utf8');
+  if (plain(part)) return raw(part);
   const one = unit(part[0]);
   return Buffer.alloc(one.length * part[1], one);
 };
-const lengthOf = (part) => (typeof part === 'string' ? Buffer.byteLength(part, 'utf8')
-  : (typeof part[0] === 'string' ? lengthOf(part[0]) : part[0].reduce((n, p) => n + lengthOf(p), 0)) * part[1]);
+const lengthOf = (part) => (typeof part === 'string' ? Buffer.byteLength(part, 'utf8') : plain(part) ? part.hex.length / 2
+  : (plain(part[0]) ? lengthOf(part[0]) : part[0].reduce((n, p) => n + lengthOf(p), 0)) * part[1]);
 // The bytes of a recipe in blocks of about CHUNK, so that no file is held whole.
 function* blocks(parts) {
   for (const part of parts) {
     if (lengthOf(part) <= CHUNK) { yield whole(part); continue; }
     const [what, times] = part;
     const size = lengthOf([what, 1]);
-    if (size > CHUNK) { for (let i = 0; i < times; i++) yield* blocks(typeof what === 'string' ? [what] : what); continue; }
+    if (size > CHUNK) { for (let i = 0; i < times; i++) yield* blocks(plain(what) ? [what] : what); continue; }
     const most = Math.floor(CHUNK / size);
     const block = whole([what, most]);
     for (let left = times; left > 0; left -= most) yield left >= most ? block : block.subarray(0, left * size);
@@ -287,6 +289,28 @@ distinct('names-escaped-backslash', twice(String.raw`\\u0063`, 'c'), 'the first 
 distinct('names-embedded', file(entry('a', DEFINITION, ...string(escaped('{"a":0,"a":0}')))),
   'a duplicate in an embedded definition is a load error of the document, not found at intake');
 
+// The encoding. A byte sequence stands in a string, where any text of UTF-8 may stand.
+const ENCODING = 'limits.md#counting-at-intake';
+const hex = (bytes) => ({ hex: bytes });
+const misread = (id, parts, note) => add(id, parts, { code: 'fileEncoding' }, { note, claims: { misread: 1 }, section: ENCODING });
+const read = (id, parts, note) => add(id, parts, ACCEPT, { note, claims: { misread: 0 }, section: ENCODING });
+const holding = (bytes) => file(entry('a', 'example::b', ...string('x', hex(bytes), 'y')));
+misread('encoding-mark', [hex('efbbbf'), ...file([ENTRY])], 'a byte order mark, then a file that is valid without it');
+misread('encoding-utf-16', [hex('fffe'), hex(Buffer.from('{"data":[]}', 'utf16le').toString('hex'))], 'UTF-16 with its byte order mark');
+misread('encoding-latin-1', holding('e9'), 'é in ISO 8859-1');
+misread('encoding-continuation', holding('80'), 'a continuation byte that continues nothing');
+misread('encoding-short', holding('e282'), 'two bytes of a character of three');
+misread('encoding-long', holding('c0af'), 'a solidus in two bytes, longer than it needs');
+misread('encoding-surrogate', holding('eda080'), 'U+D800, a surrogate');
+misread('encoding-range', holding('f4908080'), 'U+110000, past the last code point');
+misread('encoding-embedded', file(entry('a', DEFINITION, ...string(hex('ff')))), 'in an embedded definition');
+misread('encoding-name', file(['{"path":"a","attributes":{"example::', hex('ff'), '":0}}']), 'in the name of a member');
+misread('encoding-first', file(entry('a', 'example::b', '{"c":0,"c":0}'), entry('a', 'example::b', ...string(hex('ff')))), 'a name that occurs twice stands before the byte: the encoding is reported, alone');
+misread('encoding-end', [...file([ENTRY]), hex('c3')], 'half a character after the end');
+read('encoding-mark-inside', holding('efbbbf'), 'U+FEFF is a byte order mark at the start of the file only');
+read('encoding-last', holding('f48fbfbf'), 'U+10FFFF, the last code point');
+read('encoding-replacement', holding('efbfbd'), 'U+FFFD, which many decoders put for a byte they cannot read');
+
 // ---- The file: strict JSON, one case per line, so a diff names the cases it changes ----
 
 const FIELDS = {
@@ -307,7 +331,7 @@ const check = (cond, what) => { if (!cond) { failures++; console.log('FAIL ' + w
 check(current === out, 'spec/vectors/intake.json is not what tools/intake.mjs gives; run it with --write');
 check(new Set(cases.map((c) => c.id)).size === cases.length, 'duplicate case id');
 const registry = readFileSync(new URL('../error-codes.md', import.meta.url), 'utf8').split('\n');
-for (const code of [...Object.keys(LIMITS), 'duplicateMember']) {
+for (const code of [...Object.keys(LIMITS), 'duplicateMember', 'fileEncoding']) {
   check(registry.some((l) => l.startsWith(`| \`${code}\` |`) && l.split('|')[2].includes('validation of the file')), `error-codes.md has no row for ${code} as a validation error of the file`);
 }
 
@@ -319,14 +343,16 @@ for (const c of cases) {
   const counter = new Counter();
   const held = [];
   for (const b of blocks(c.file)) { counter.push(b); if (size !== 'large') held.push(b); }
-  const { counts } = counter;
+  const counts = counter.end();
   for (const [name, n] of Object.entries(CLAIMS.get(c.id))) check(counts[name] === n, `case ${c.id}: ${counts[name]} ${name}, not ${n}`);
   const broken = Object.entries(COUNTED).flatMap(([code, parts]) => Object.entries(parts)
     .filter(([part, name]) => counts[name] > (c.limits?.[code]?.[part] ?? LIMITS[code][part])).map(() => code));
   if (counts.duplicates) broken.push('duplicateMember');
+  // The encoding comes before all but the size of the file.
+  if (counts.misread && !broken.includes('limitFileBytes')) broken.splice(0, Infinity, 'fileEncoding');
   check(isDeepStrictEqual(broken, c.expect.accept ? [] : [c.expect.code]), `case ${c.id}: breaks ${broken.join(', ') || 'nothing'}`);
-  // Every file is JSON.
-  if (size !== 'large') try { JSON.parse(Buffer.concat(held).toString('utf8')); } catch (e) { check(false, `case ${c.id}: ${e.message}`); }
+  // Every file is JSON, but one in another encoding.
+  if (size !== 'large' && !counts.misread) try { JSON.parse(Buffer.concat(held).toString('utf8')); } catch (e) { check(false, `case ${c.id}: ${e.message}`); }
 }
 for (const [size, n] of Object.entries(skipped)) console.log(`skipped ${n} cases of the ${size} class: not built, their stored hashes taken as they stand`);
 console.log(`${cases.length} intake cases, ${failures} failures`);

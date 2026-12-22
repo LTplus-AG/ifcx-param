@@ -2044,6 +2044,31 @@ fn an_intake_case_builds_its_file() {
         "0 is not",
         &outcome(classes, r#"[["a", 0]]"#, 1, ONCE, accept)
     ));
+    // Bytes in hex, and the encoding of the file.
+    let marked = r#"[{"hex": "efbbbf"}, "0"]"#;
+    const MARKED: &str = "e45825471ed10290785b62676dc5f453d228a1e1d933c45a733e9bb239c9e083";
+    let encoding = r#"{"code": "fileEncoding"}"#;
+    assert_eq!(outcome(classes, marked, 4, MARKED, encoding), Pass);
+    assert!(fails(
+        "the file is not UTF-8",
+        &outcome(classes, marked, 4, MARKED, accept)
+    ));
+    assert!(fails(
+        "the file is UTF-8",
+        &outcome(classes, once, 13, ONCE, encoding)
+    ));
+    for part in [
+        r#"{"hex": "efb"}"#,
+        r#"{"hex": "EF"}"#,
+        r#"{"hex": ""}"#,
+        "{}",
+    ] {
+        let file = format!("[{part}]");
+        assert!(
+            matches!(outcome(classes, &file, 1, ONCE, accept), Fail(_)),
+            "{part}"
+        );
+    }
     // A medium file is built by its own kind only, and not parsed; a large one is not built.
     let medium = r#"{"small": 5, "medium": 40}"#;
     let unbuilt = Wait(NotYet::Unbuilt);
@@ -2064,7 +2089,7 @@ fn the_medium_intake_files_build() {
     let tally = report.tally();
     println!("intake.json, medium files too: {tally}");
     assert_eq!(report.failures(), Vec::<String>::new());
-    assert!(tally.pass >= 109, "{tally}");
+    assert!(tally.pass >= 124, "{tally}");
 }
 
 /// A flex resolution case compares its values, uses, diagnostic and checks: each one wrong fails.

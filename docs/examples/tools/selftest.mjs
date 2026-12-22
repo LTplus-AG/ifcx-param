@@ -1022,6 +1022,12 @@ const direct = [
       const r = spawnSync(process.execPath, [fileURLToPath(new URL('./verify.mjs', import.meta.url)), file], { timeout: 5000 });
       return throws(() => duplicateKey(text)) && throws(() => duplicateKey('{"a": "abc')) && r.status === 1 && /^FAIL cannot read .*truncated\.ifcx: /.test(r.stderr);
     } finally { rmSync(dir, { recursive: true, force: true }); } }],
+  ['verify.mjs reads no file that is not UTF-8 or starts with a byte order mark', () => {
+    const text = readFileSync(`${EX}/catalog-products.ifcx`);
+    const dir = mkdtempSync(join(tmpdir(), 'ifcx-param-')); const file = join(dir, 'encoding.ifcx');
+    const refused = (...parts) => { writeFileSync(file, Buffer.concat(parts.map((p) => Buffer.from(p))));
+      const r = spawnSync(process.execPath, [fileURLToPath(new URL('./verify.mjs', import.meta.url)), file], { timeout: 5000 }); return r.status === 1 && /fileEncoding/.test(r.stderr); };
+    try { return refused([0xef, 0xbb, 0xbf], text) && refused('{"data": [], "a": "', [0xe9], '"}') && !refused(text); } finally { rmSync(dir, { recursive: true, force: true }); } }],
   ['the step check covers every stepped type: angle, length with a base in another unit, integer', () => {
     const at = (inp, v) => checkValues(lowered({ inputs: { x: inp } }), { x: v });
     const deg = (q) => ({ q, u: 'deg' }); const elbow = { type: 'angle', default: deg('90'), range: [deg('15'), deg('90')], step: deg('15') };

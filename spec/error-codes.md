@@ -157,6 +157,16 @@ code `load`.
 |---|---|---|---|
 | `duplicateMember` | validation of the file | two members of one object, anywhere in an IFCX file, with the same name after unescaping | [Trust and strings](../docs/spec-sketch.md#trust-and-strings) |
 
+### Encoding of a file
+
+Provisional (Annex C item 164). The diagnostic carries `kind` and `code` alone
+([Diagnostics](evaluation.md#diagnostics)). A reader reports it alone, since without the encoding it can read
+nothing else; only `limitFileBytes` comes before it.
+
+| Code | Kind | Condition | Defined at |
+|---|---|---|---|
+| `fileEncoding` | validation of the file | an IFCX file that is not valid UTF-8, or that starts with a byte order mark | [Counting at intake](limits.md#counting-at-intake) |
+
 ### Schemas in files
 
 Decided 2026-12-22 (maintainer, Annex C item 135). The diagnostic carries `attribute`, the key whose descriptor

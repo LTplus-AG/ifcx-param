@@ -6,6 +6,7 @@
 // preimages in ../../spec-sketch.md, and re-evaluates the scalar parts it can (flex cases, ports,
 // properties, envelopes) with the small evaluator in evaluate.mjs. Scope: one layer, composition over
 // one `*Type` edge. Usage: node verify.mjs <file.ifcx>; exits 1 on any failure.
+import { isUtf8 } from 'node:buffer';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -561,7 +562,9 @@ if (isMain()) {
   if (!input) { console.error('usage: node verify.mjs <file.ifcx>'); process.exit(2); }
   let file;
   try {
-    const text = readFileSync(input, 'utf8');
+    const bytes = readFileSync(input);
+    if (!isUtf8(bytes) || bytes.subarray(0, 3).equals(Buffer.from('\ufeff'))) throw new Error('it is not UTF-8 without a byte order mark (fileEncoding)');
+    const text = bytes.toString('utf8');
     file = JSON.parse(text);
     const dup = duplicateKey(text);
     if (dup !== null) throw new Error(`duplicate member name ${JSON.stringify(dup)}`);
